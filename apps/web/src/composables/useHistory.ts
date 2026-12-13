@@ -1,9 +1,7 @@
 import { computed, shallowRef } from "vue";
-import type { Puzzle } from "../engine";
-import { puzzleKey } from "../model/puzzle";
 
-interface Entry {
-  readonly puzzle: Puzzle;
+interface Entry<T> {
+  readonly value: T;
   readonly label: string;
 }
 
@@ -11,33 +9,34 @@ const LIMIT = 200;
 const MERGE_WINDOW_MS = 1500;
 
 /**
- * Undo and redo for author edits. Each entry holds an immutable puzzle snapshot and the label of the
- * edit that produced the next state. Consecutive edits with the same merge key, such as typing a
- * title, collapse into one step.
+ * Undo and redo over immutable snapshots. Each entry holds an earlier value and the label of the
+ * change that replaced it, so Undo can say what it takes back. Consecutive changes with the same
+ * merge key, such as typing a title, collapse into one step.
  */
-export function useHistory(initial: Puzzle) {
-  const present = shallowRef<Puzzle>(initial);
-  const past = shallowRef<Entry[]>([]);
-  const future = shallowRef<Entry[]>([]);
+export function useHistory<T>(initial: T, same: (a: T, b: T) => boolean = Object.is) {
+  const present = shallowRef<T>(initial);
+  const past = shallowRef<Entry<T>[]>([]);
+  const future = shallowRef<Entry<T>[]>([]);
   let lastMerge: { key: string; at: number } | null = null;
 
-  function record(next: Puzzle, label: string, mergeKey?: string): void {
+  function record(next: T, label: string, mergeKey?: string): void {
     const now = Date.now();
     const merging = mergeKey !== undefined && lastMerge?.key === mergeKey && now - lastMerge.at < MERGE_WINDOW_MS;
-    if (!merging) past.value = [...past.value, { puzzle: present.value, label }].slice(-LIMIT);
+    if (!merging) past.value = [...past.value, { value: present.value, label }].slice(-LIMIT);
     future.value = [];
     present.value = next;
     lastMerge = mergeKey === undefined ? null : { key: mergeKey, at: now };
   }
 
-  function commit(next: Puzzle, label: string, mergeKey?: string): boolean {
-    if (puzzleKey(next) === puzzleKey(present.value)) return false;
+  /** Records a change unless it leaves the value the same. Returns whether it was recorded. */
+  function commit(next: T, label: string, mergeKey?: string): boolean {
+    if (same(next, present.value)) return false;
     record(next, label, mergeKey);
     return true;
   }
 
-  /** Reopening the same puzzle starts a fresh attempt. Undo must recover the previous one. */
-  function replace(next: Puzzle, label: string): void {
+  /** Records a step even when the value is equal, for example reopening the same puzzle afresh. */
+  function replace(next: T, label: string): void {
     record(next, label);
   }
 
@@ -45,8 +44,8 @@ export function useHistory(initial: Puzzle) {
     const entry = past.value.at(-1);
     if (entry === undefined) return null;
     past.value = past.value.slice(0, -1);
-    future.value = [...future.value, { puzzle: present.value, label: entry.label }];
-    present.value = entry.puzzle;
+    future.value = [...future.value, { value: present.value, label: entry.label }];
+    present.value = entry.value;
     lastMerge = null;
     return entry.label;
   }
@@ -55,10 +54,18 @@ export function useHistory(initial: Puzzle) {
     const entry = future.value.at(-1);
     if (entry === undefined) return null;
     future.value = future.value.slice(0, -1);
-    past.value = [...past.value, { puzzle: present.value, label: entry.label }];
-    present.value = entry.puzzle;
+    past.value = [...past.value, { value: present.value, label: entry.label }];
+    present.value = entry.value;
     lastMerge = null;
     return entry.label;
+  }
+
+  /** Starts over from a value with no steps to undo or redo. */
+  function reset(value: T): void {
+    past.value = [];
+    future.value = [];
+    present.value = value;
+    lastMerge = null;
   }
 
   return {
@@ -71,5 +78,6 @@ export function useHistory(initial: Puzzle) {
     replace,
     undo,
     redo,
+    reset,
   };
 }

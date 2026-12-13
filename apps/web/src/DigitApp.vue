@@ -1,0 +1,680 @@
+<script setup lang="ts">
+// The digit puzzle family: classic Sudoku, its 4 × 4 form and Latin squares without boxes. It keeps
+// its own draft, history and engine tasks, apart from the color and region app.
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from "vue";
+import AppHeader from "./components/AppHeader.vue";
+import AppIcon from "./components/AppIcon.vue";
+import { useEngineTask } from "./composables/useEngineTask";
+import { decodeDigitPuzzle, MAX_TITLE_LENGTH, type CellDigit, type DigitPuzzle, type PuzzleDocument } from "./engine";
+import { downloadPuzzle } from "./model/files";
+import { cellName, scalarLength } from "./model/geometry";
+import type { Mode, SaveResult } from "./model/storage";
+import DigitAnalysis from "./digits/DigitAnalysis.vue";
+import DigitBoard from "./digits/DigitBoard.vue";
+import DigitDesignPanel from "./digits/DigitDesignPanel.vue";
+import DigitPad from "./digits/DigitPad.vue";
+import DigitPlayPanel from "./digits/DigitPlayPanel.vue";
+import {
+  EMPTY_MARKS,
+  isMarksEmpty,
+  sanitizeMarks,
+  withEntry,
+  withErased,
+  withNoteToggled,
+  type DigitMarks,
+} from "./digits/marks";
+import {
+  answerFrom,
+  blankDigitPuzzle,
+  clashesOf,
+  cloneDigitPuzzle,
+  conflictCells,
+  describeClash,
+  digitKey,
+  emptyCellsOf,
+  givenMap,
+  rulesText,
+  valuesOf,
+  withBoxes,
+  withDigitTitle,
+  withGiven,
+  withGrid,
+  type DigitFeedback,
+  type DigitSize,
+} from "./digits/model";
+import { loadDigitDraft, saveDigitDraft } from "./digits/storage";
+import { useHistory } from "./composables/useHistory";
+import morningSquares from "../../../examples/morning-squares.logic-grid.json";
+
+const emit = defineEmits<{ switch: []; open: [document: PuzzleDocument] }>();
+
+interface Notice {
+  id: number;
+  tone: "error" | "info";
+  title: string;
+  text: string;
+}
+
+const notices = ref<Notice[]>([]);
+let noticeId = 0;
+function notify(tone: Notice["tone"], title: string, text: string): void {
+  noticeId += 1;
+  notices.value = [...notices.value.filter((notice) => notice.title !== title), { id: noticeId, tone, title, text }];
+}
+function dismiss(id: number): void {
+  notices.value = notices.value.filter((notice) => notice.id !== id);
+}
+
+const announcement = ref("");
+function announce(message: string): void {
+  // Clearing first makes repeated identical messages audible.
+  announcement.value = "";
+  window.requestAnimationFrame(() => {
+    announcement.value = message;
+  });
+}
+
+// ----- Startup: the saved digit draft, or the example ready to play -----
+const example = (): DigitPuzzle => decodeDigitPuzzle(morningSquares);
+const loaded = loadDigitDraft();
+if (loaded.kind === "unreadable") {
+  notify(
+    "error",
+    "The saved Sudoku draft could not be read.",
+    `A copy was kept in this browser's storage and Morning squares was opened instead. (${loaded.message})`,
+  );
+}
+
+const design = useHistory<DigitPuzzle>(
+  loaded.kind === "loaded" ? loaded.draft.puzzle : example(),
+  (a, b) => digitKey(a) === digitKey(b),
+);
+const puzzle = design.present;
+const key = computed(() => digitKey(puzzle.value));
+const mode = ref<Mode>(loaded.kind === "loaded" ? loaded.draft.mode : "play");
+const play = useHistory<DigitMarks>(loaded.kind === "loaded" ? loaded.draft.marks : EMPTY_MARKS);
+const marks = play.present;
+const size = computed(() => puzzle.value.width * puzzle.value.height);
+
+const selected = ref(0);
+const noteMode = ref(false);
+const board = ref<InstanceType<typeof DigitBoard> | null>(null);
+
+const analysis = useEngineTask();
+const checking = useEngineTask();
+const autoChecking = useEngineTask();
+const feedback = shallowRef<DigitFeedback | null>(null);
+/** The marks a check last found correct. Marks are immutable, so identity means unchanged. */
+const solvedMarks = shallowRef<DigitMarks | null>(null);
+const solved = computed(() => mode.value === "play" && solvedMarks.value !== null && solvedMarks.value === marks.value);
+
+// ----- Derived board state -----
+const values = computed(() => (mode.value === "play" ? valuesOf(puzzle.value, marks.value.entries) : givenMap(puzzle.value)));
+const clashes = computed(() => clashesOf(puzzle.value, values.value));
+const conflicts = computed(() => conflictCells(clashes.value) as ReadonlySet<number>);
+const clashText = computed(() => clashes.value.map((clash) => describeClash(puzzle.value, clash)));
+const givenClashText = computed(() =>
+  clashesOf(puzzle.value, givenMap(puzzle.value)).map((clash) => describeClash(puzzle.value, clash)),
+);
+const NO_ENTRIES: ReadonlyMap<number, number> = new Map();
+const NO_NOTES: ReadonlyMap<number, readonly number[]> = new Map();
+const boardEntries = computed(() => (mode.value === "play" ? marks.value.entries : NO_ENTRIES));
+const boardNotes = computed(() => (mode.value === "play" ? marks.value.notes : NO_NOTES));
+const filled = computed(() => values.value.size);
+
+// ----- Stale-result protection -----
+// Each design snapshot keeps the marks played on it, so undoing a design edit restores them too.
+const savedMarks = new WeakMap<DigitPuzzle, DigitMarks>();
+watch(
+  puzzle,
+  (next, previous) => {
+    savedMarks.set(previous, marks.value);
+    play.reset(savedMarks.get(next) ?? EMPTY_MARKS);
+    if (selected.value >= next.width * next.height) selected.value = 0;
+    solvedMarks.value = null;
+    analysis.invalidate();
+    checking.clear();
+    autoChecking.clear();
+    feedback.value = null;
+  },
+  { flush: "sync" },
+);
+watch(
+  marks,
+  () => {
+    checking.invalidate();
+    autoChecking.clear();
+    feedback.value = null;
+  },
+  { flush: "sync" },
+);
+for (const task of [checking, autoChecking]) {
+  watch(
+    task.state,
+    (state) => {
+      if (state.phase === "done" && state.response.status === "valid") solvedMarks.value = marks.value;
+    },
+    { flush: "sync" },
+  );
+}
+
+// ----- Local draft persistence -----
+const saveState = ref<SaveResult>({ ok: true });
+watch(
+  [puzzle, marks, mode],
+  () => {
+    saveState.value =
+      loaded.kind === "protected"
+        ? { ok: false, message: loaded.message }
+        : saveDigitDraft({ puzzle: puzzle.value, marks: marks.value, mode: mode.value });
+  },
+  { immediate: true },
+);
+
+// ----- Design -----
+function commitDesign(next: DigitPuzzle, label: string, mergeKey?: string): void {
+  savedMarks.set(next, sanitizeMarks(next, marks.value));
+  if (design.commit(next, label, mergeKey)) announce(label);
+}
+
+function replaceDesign(next: DigitPuzzle, label: string): void {
+  design.replace(next, label);
+  announce(label);
+}
+
+const name = (cell: number): string => cellName(puzzle.value.width, cell);
+
+function setGiven(digit: number | null): void {
+  const cell = selected.value;
+  const current = givenMap(puzzle.value).get(cell);
+  if (digit === null && current === undefined) {
+    announce(`${name(cell)} has no given`);
+    return;
+  }
+  commitDesign(
+    withGiven(puzzle.value, cell, digit),
+    digit === null ? `Remove the given at ${name(cell)}` : `Give ${digit} at ${name(cell)}`,
+  );
+}
+
+function setTitle(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const next = withDigitTitle(puzzle.value, input.value);
+  if (next.title !== input.value) input.value = next.title;
+  commitDesign(next, "Rename puzzle", "title");
+}
+
+function startBlank(boardSize: DigitSize): void {
+  replaceDesign(blankDigitPuzzle(boardSize), `Start a blank ${boardSize} × ${boardSize} board`);
+}
+
+function startExample(): void {
+  replaceDesign(example(), "Open Morning squares");
+}
+
+function setBoxes(enabled: boolean): void {
+  commitDesign(withBoxes(puzzle.value, enabled), enabled ? "Use boxes" : "Remove boxes");
+}
+
+function useGrid(boardSize: DigitSize, givens: CellDigit[]): void {
+  const next = withGrid(puzzle.value, boardSize, givens);
+  if (digitKey(next) === key.value) {
+    announce("The pasted grid matches the current givens");
+    return;
+  }
+  // A pasted grid is a different puzzle. In particular a change of width reuses cell IDs.
+  replaceDesign(next, "Use a pasted grid");
+}
+
+function analyze(): void {
+  void analysis.run({ op: "solve", puzzle: cloneDigitPuzzle(puzzle.value) }, key.value);
+}
+
+// ----- Play -----
+function commitMarks(next: DigitMarks, label: string): void {
+  if (!play.commit(next, label)) return;
+  announce(label);
+  autoCheck();
+}
+
+/** A full grid without repeats is checked by the engine at once, so success shows without asking. */
+function autoCheck(): void {
+  const current = values.value;
+  if (clashes.value.length > 0) return;
+  const answer = answerFrom(puzzle.value, current);
+  if (answer === null) return;
+  void autoChecking.run({ op: "check", puzzle: cloneDigitPuzzle(puzzle.value), answer }, key.value);
+}
+
+function playDigit(digit: number): void {
+  const cell = selected.value;
+  const given = givenMap(puzzle.value).get(cell);
+  if (given !== undefined) {
+    announce(`${name(cell)} is a given ${given} and cannot change`);
+    return;
+  }
+  if (noteMode.value) {
+    if (marks.value.entries.has(cell)) {
+      announce(`${name(cell)} holds ${marks.value.entries.get(cell)}. Erase it to take notes.`);
+      return;
+    }
+    const had = marks.value.notes.get(cell)?.includes(digit) ?? false;
+    commitMarks(withNoteToggled(puzzle.value, marks.value, cell, digit), `${had ? "Remove note" : "Note"} ${digit} at ${name(cell)}`);
+    return;
+  }
+  if (marks.value.entries.get(cell) === digit) {
+    announce(`${name(cell)} already holds ${digit}`);
+    return;
+  }
+  commitMarks(withEntry(puzzle.value, marks.value, cell, digit), `Enter ${digit} at ${name(cell)}`);
+}
+
+function playErase(): void {
+  const cell = selected.value;
+  if (givenMap(puzzle.value).has(cell)) {
+    announce(`${name(cell)} is a given and cannot change`);
+    return;
+  }
+  const what = marks.value.entries.has(cell) ? "Erase" : marks.value.notes.has(cell) ? "Clear notes at" : null;
+  if (what === null) {
+    announce(`${name(cell)} is already empty`);
+    return;
+  }
+  commitMarks(withErased(puzzle.value, marks.value, cell), `${what} ${name(cell)}`);
+}
+
+function onDigit(digit: number): void {
+  if (mode.value === "design") setGiven(digit);
+  else playDigit(digit);
+}
+
+function onErase(): void {
+  if (mode.value === "design") setGiven(null);
+  else playErase();
+}
+
+function toggleNotes(): void {
+  if (mode.value !== "play") return;
+  noteMode.value = !noteMode.value;
+  announce(noteMode.value ? "Notes on: digits add or remove pencil marks" : "Notes off: digits fill the cell");
+}
+
+/** The pad keeps keyboard and screen reader users on the board after each press. */
+function fromPad(action: () => void): void {
+  action();
+  board.value?.focus();
+}
+
+function checkAnswer(): void {
+  const current = values.value;
+  const empty = emptyCellsOf(puzzle.value, current);
+  if (empty.length > 0 || clashes.value.length > 0) {
+    checking.clear();
+    feedback.value = { empty: empty.map(name), clashes: clashText.value };
+    return;
+  }
+  feedback.value = null;
+  const answer = answerFrom(puzzle.value, current);
+  if (answer !== null) void checking.run({ op: "check", puzzle: cloneDigitPuzzle(puzzle.value), answer }, key.value);
+}
+
+function resetMarks(): void {
+  if (isMarksEmpty(marks.value)) {
+    announce("There are no marks to clear");
+    return;
+  }
+  commitMarks(EMPTY_MARKS, "Clear every entry and note");
+}
+
+// ----- Undo, redo and modes -----
+const history = computed(() => (mode.value === "design" ? design : play));
+
+function undo(): void {
+  const label = history.value.undo();
+  announce(label === null ? "Nothing to undo" : `Undid: ${label}`);
+  if (label !== null && mode.value === "play") autoCheck();
+}
+
+function redo(): void {
+  const label = history.value.redo();
+  announce(label === null ? "Nothing to redo" : `Redid: ${label}`);
+  if (label !== null && mode.value === "play") autoCheck();
+}
+
+function setMode(next: Mode): void {
+  if (mode.value === next) return;
+  mode.value = next;
+  noteMode.value = false;
+  checking.clear();
+  autoChecking.clear();
+  feedback.value = null;
+  solvedMarks.value = null;
+  announce(next === "play" ? "Play mode. Givens are locked." : "Design mode");
+}
+
+// ----- Files -----
+function exportFile(): void {
+  try {
+    const file = downloadPuzzle(cloneDigitPuzzle(puzzle.value));
+    announce(`Saved ${file}`);
+    notify("info", "Puzzle file saved.", `“${file}” went to your downloads. It contains only the design.`);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    notify("error", "The puzzle file could not be created.", detail);
+  }
+}
+
+function onOpenError(message: string, file: string): void {
+  notify("error", `Could not open “${file}”.`, message);
+}
+
+/**
+ * Opens a digit puzzle to play with fresh marks. The previous design stays one undo step away in
+ * Design, with its marks.
+ */
+function openPuzzle(opened: DigitPuzzle): void {
+  // A fresh object never has marks attached, even when the same file is opened twice.
+  replaceDesign(cloneDigitPuzzle(opened), `Open “${opened.title || "Untitled puzzle"}”`);
+  setMode("play");
+  noteMode.value = false;
+  checking.clear();
+  selected.value = 0;
+  notices.value = notices.value.filter((notice) => notice.tone === "error" && !notice.title.startsWith("Could not open"));
+  notify("info", `Opened “${opened.title || "Untitled puzzle"}”.`, "You are in play mode. Switch to Design to edit or undo the import.");
+}
+
+defineExpose({ openPuzzle });
+
+// ----- Global shortcuts, active only while this app is shown -----
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+}
+
+function onGlobalKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented || event.altKey || isTyping(event.target)) return;
+  if (!(event.ctrlKey || event.metaKey)) return;
+  const letter = event.key.toLowerCase();
+  if (letter === "z" && !event.shiftKey) {
+    event.preventDefault();
+    undo();
+  } else if ((letter === "z" && event.shiftKey) || letter === "y") {
+    event.preventDefault();
+    redo();
+  }
+}
+
+/** A hidden app must not keep searching, nor show a late verdict when it returns. */
+function pauseWork(): void {
+  window.removeEventListener("keydown", onGlobalKeydown);
+  analysis.cancel();
+  if (checking.state.value.phase === "running") checking.clear();
+  if (autoChecking.state.value.phase === "running") autoChecking.clear();
+}
+onActivated(() => window.addEventListener("keydown", onGlobalKeydown));
+onDeactivated(pauseWork);
+onBeforeUnmount(pauseWork);
+
+// ----- Layout and labels -----
+const titleLength = computed(() => scalarLength(puzzle.value.title));
+const kindName = computed(() => (puzzle.value.rules.boxes === null ? "Latin square" : "Sudoku"));
+const selectedName = computed(() => name(selected.value));
+
+function focusBoard(): void {
+  void nextTick(() => board.value?.focus());
+}
+</script>
+
+<template>
+  <a class="skip-link" href="#digit-board-frame" @click.prevent="focusBoard">Skip to the board</a>
+  <div class="app digit-app" :data-mode="mode">
+    <AppHeader
+      family="digits"
+      :mode="mode"
+      :save-state="saveState"
+      @mode="setMode"
+      @switch="emit('switch')"
+      @open="emit('open', $event)"
+      @open-error="onOpenError"
+      @save="exportFile"
+    />
+
+    <div class="notices" aria-live="polite">
+      <div v-if="!saveState.ok" class="notice notice--error" role="alert" data-testid="save-error">
+        <AppIcon name="alert" />
+        <p>
+          <strong>Your draft is not being saved.</strong> {{ saveState.message }} Use <em>Save file</em> to keep a copy
+          before closing this page.
+        </p>
+      </div>
+      <div
+        v-for="notice in notices"
+        :key="notice.id"
+        class="notice"
+        :class="`notice--${notice.tone}`"
+        :role="notice.tone === 'error' ? 'alert' : undefined"
+        :data-testid="`notice-${notice.tone}`"
+      >
+        <AppIcon :name="notice.tone === 'error' ? 'alert' : 'info'" />
+        <p><strong>{{ notice.title }}</strong> {{ notice.text }}</p>
+        <button type="button" class="icon-button icon-button--small" aria-label="Dismiss" @click="dismiss(notice.id)">
+          <AppIcon name="close" />
+        </button>
+      </div>
+    </div>
+
+    <main class="workspace digit-workspace">
+      <section
+        class="stage digit-stage"
+        :aria-labelledby="mode === 'play' ? 'digit-puzzle-title' : undefined"
+        :aria-label="mode === 'design' ? 'Sudoku editor' : undefined"
+      >
+        <div class="stage__head">
+          <p class="eyebrow">
+            {{ mode === "design" ? "Designing" : "Playing" }} · {{ kindName }} {{ puzzle.width }} × {{ puzzle.height }}
+            <span v-if="solved" class="eyebrow__solved" data-testid="solved-badge">· <AppIcon name="check" /> Solved</span>
+          </p>
+          <h1 v-if="mode === 'play'" id="digit-puzzle-title" class="puzzle-title">{{ puzzle.title || "Untitled puzzle" }}</h1>
+          <div v-else class="title-field">
+            <label for="digit-title-input" class="visually-hidden">Puzzle title</label>
+            <input
+              id="digit-title-input"
+              class="puzzle-title puzzle-title--input"
+              :value="puzzle.title"
+              placeholder="Untitled puzzle"
+              autocomplete="off"
+              spellcheck="false"
+              data-testid="digit-title"
+              @input="setTitle"
+            />
+            <span class="title-field__count tabular" :class="{ 'is-near': titleLength > MAX_TITLE_LENGTH - 10 }" aria-hidden="true">
+              {{ titleLength }}/{{ MAX_TITLE_LENGTH }}
+            </span>
+          </div>
+        </div>
+
+        <div class="digit-toolbar" role="toolbar" :aria-label="mode === 'design' ? 'Design history' : 'Play history'">
+          <button
+            type="button"
+            class="button button--quiet"
+            data-testid="digit-undo"
+            :disabled="!history.canUndo.value"
+            :aria-label="history.undoLabel.value ? `Undo: ${history.undoLabel.value}` : 'Undo'"
+            :title="history.undoLabel.value ? `Undo: ${history.undoLabel.value} (Ctrl+Z)` : 'Nothing to undo'"
+            @click="undo"
+          >
+            <AppIcon name="undo" /> <span>Undo</span>
+          </button>
+          <button
+            type="button"
+            class="button button--quiet"
+            data-testid="digit-redo"
+            :disabled="!history.canRedo.value"
+            :aria-label="history.redoLabel.value ? `Redo: ${history.redoLabel.value}` : 'Redo'"
+            :title="history.redoLabel.value ? `Redo: ${history.redoLabel.value} (Ctrl+Shift+Z)` : 'Nothing to redo'"
+            @click="redo"
+          >
+            <AppIcon name="redo" /> <span>Redo</span>
+          </button>
+          <p class="digit-toolbar__hint" data-testid="digit-hint">
+            <template v-if="mode === 'design'">Select a cell, then type or tap a digit to fix it as a given.</template>
+            <template v-else-if="noteMode">Notes: digits add or remove pencil marks in {{ selectedName }}.</template>
+            <template v-else>Select a cell, then type or tap a digit. Givens are locked.</template>
+          </p>
+        </div>
+
+        <div id="digit-board-frame" class="board-frame digit-frame" :class="{ 'is-solved': solved }">
+          <DigitBoard
+            ref="board"
+            :puzzle="puzzle"
+            :entries="boardEntries"
+            :notes="boardNotes"
+            :selected="selected"
+            :conflicts="conflicts"
+            :mode="mode"
+            :note-mode="noteMode"
+            @select="selected = $event"
+            @digit="onDigit"
+            @erase="onErase"
+            @toggle-notes="toggleNotes"
+          />
+        </div>
+      </section>
+
+      <DigitPad
+        class="digit-app__pad"
+        :size="puzzle.width"
+        :mode="mode"
+        :note-mode="noteMode"
+        @digit="fromPad(() => onDigit($event))"
+        @erase="fromPad(onErase)"
+        @toggle-notes="fromPad(toggleNotes)"
+      />
+
+      <aside class="panel digit-panel" :aria-label="mode === 'design' ? 'Puzzle settings and analysis' : 'Play controls'">
+        <template v-if="mode === 'design'">
+          <DigitAnalysis :puzzle="puzzle" :state="analysis.state.value" :puzzle-key="key" @analyze="analyze" @cancel="analysis.cancel" />
+          <DigitDesignPanel
+            :puzzle="puzzle"
+            :clashes="givenClashText"
+            @blank="startBlank"
+            @example="startExample"
+            @boxes="setBoxes"
+            @grid="useGrid"
+          />
+        </template>
+        <template v-else>
+          <DigitPlayPanel
+            :state="checking.state.value"
+            :feedback="feedback"
+            :solved="solved"
+            :filled="filled"
+            :total="size"
+            :clashes="clashText"
+            :can-reset="!isMarksEmpty(marks)"
+            @check="checkAnswer"
+            @reset="resetMarks"
+          />
+          <section class="panel-section" aria-labelledby="digit-rules-title">
+            <h2 id="digit-rules-title" class="panel-section__title">Rules</h2>
+            <p class="hint" data-testid="digit-rules">{{ rulesText(puzzle) }}</p>
+          </section>
+        </template>
+
+        <details class="keyboard-help panel-section">
+          <summary><AppIcon name="keyboard" /> Keyboard controls</summary>
+          <dl>
+            <div><dt>Arrows</dt><dd>Move between cells</dd></div>
+            <div><dt>1 – {{ puzzle.width }}</dt><dd>{{ mode === "design" ? "Fix a given" : "Enter a digit, or toggle a note in notes mode" }}</dd></div>
+            <div><dt>Delete / Backspace / 0</dt><dd>{{ mode === "design" ? "Remove the given" : "Erase the entry or clear the notes" }}</dd></div>
+            <div v-if="mode === 'play'"><dt>N</dt><dd>Turn notes on or off</dd></div>
+            <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo</dd></div>
+          </dl>
+        </details>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <p>Puzzles stay in this browser until you save a file. Nothing is uploaded.</p>
+    </footer>
+
+    <p class="visually-hidden" role="status" aria-live="polite" data-testid="announcer">{{ announcement }}</p>
+  </div>
+</template>
+
+<style scoped>
+.digit-stage {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.digit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.digit-toolbar__hint {
+  flex: 1 1 220px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.digit-frame {
+  justify-items: stretch;
+}
+
+.digit-frame > * {
+  inline-size: min(100%, 560px);
+  justify-self: center;
+}
+
+.digit-app__pad {
+  inline-size: min(100%, 560px);
+  justify-self: center;
+}
+
+.digit-panel {
+  align-content: start;
+}
+
+/* The pad follows the grid in keyboard order in every layout. */
+@media (min-width: 961px) {
+  .digit-stage {
+    grid-row: 1 / 3;
+  }
+
+  .digit-frame > * {
+    inline-size: min(100%, clamp(360px, 100svh - 290px, 560px));
+  }
+
+  .digit-panel {
+    grid-row: 2;
+  }
+}
+
+@media (max-width: 960px) and (min-width: 560px) and (max-height: 560px) {
+  .digit-workspace {
+    grid-template-columns: minmax(0, 1fr) clamp(230px, 36vw, 310px);
+  }
+
+  .digit-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .digit-frame > * {
+    inline-size: min(100%, max(245px, 100svh - 54px));
+  }
+
+  .digit-app__pad {
+    align-self: end;
+    margin-block-end: 20px;
+  }
+
+  .digit-panel {
+    grid-column: 1 / -1;
+  }
+}
+</style>

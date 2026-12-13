@@ -1,0 +1,83 @@
+<script setup lang="ts">
+// On-screen number pad for touch and pointer entry. The shell applies the digit to the selected
+// cell and returns focus to the board.
+import { computed } from "vue";
+
+const props = defineProps<{
+  size: number;
+  mode: "design" | "play";
+  noteMode: boolean;
+  disabled?: boolean;
+}>();
+
+const emit = defineEmits<{
+  digit: [digit: number];
+  erase: [];
+  toggleNotes: [];
+}>();
+
+const digits = computed(() => Array.from({ length: props.size }, (_, index) => index + 1));
+const noting = computed(() => props.mode === "play" && props.noteMode);
+</script>
+
+<template>
+  <div
+    class="digit-pad"
+    :class="{ 'is-noting': noting, 'digit-pad--wide': size > 4 }"
+    :style="{ '--n': size }"
+    role="group"
+    :aria-label="noting ? 'Number pad, notes' : 'Number pad'"
+    data-testid="digit-pad"
+  >
+    <div class="digit-pad__digits">
+      <button
+        v-for="digit in digits"
+        :key="digit"
+        type="button"
+        class="digit-pad__key"
+        :aria-label="noting ? `Note ${digit}` : String(digit)"
+        :aria-keyshortcuts="String(digit)"
+        :disabled="disabled"
+        :data-testid="`digit-key-${digit}`"
+        @click="emit('digit', digit)"
+      >
+        <span class="digit-pad__glyph">{{ digit }}</span>
+      </button>
+    </div>
+    <div class="digit-pad__actions">
+      <button
+        v-if="mode === 'play'"
+        type="button"
+        class="digit-pad__action"
+        :aria-pressed="noteMode"
+        aria-keyshortcuts="N"
+        :disabled="disabled"
+        data-testid="digit-notes"
+        @click="emit('toggleNotes')"
+      >
+        <svg class="digit-pad__icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <path d="M4 16l1-4 8-8 3 3-8 8-4 1z" />
+          <path d="M11.5 5.5l3 3" />
+        </svg>
+        Notes
+        <span class="digit-pad__state" aria-hidden="true">{{ noteMode ? "on" : "off" }}</span>
+      </button>
+      <button
+        type="button"
+        class="digit-pad__action"
+        aria-keyshortcuts="Delete Backspace 0"
+        :disabled="disabled"
+        data-testid="digit-erase"
+        @click="emit('erase')"
+      >
+        <svg class="digit-pad__icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <path d="M7 4h10v12H7l-5-6z" />
+          <path d="M10 8l4 4M14 8l-4 4" />
+        </svg>
+        Erase
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped src="./board-pad.css"></style>

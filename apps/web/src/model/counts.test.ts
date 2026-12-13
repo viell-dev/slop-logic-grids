@@ -112,7 +112,7 @@ describe("count clue versions and files", () => {
   it("keeps the list order and each path's direction through normalizing, cloning and import", () => {
     const reversed = withCounts(colors(3, 2), path([5, 2, 1, 4, 3]), row(0, 1, "blue", "end"), path([3, 4, 1, 2, 5]));
     expect(countsOf(normalizePuzzle(reversed))).toEqual(countsOf(reversed));
-    expect(countsOf(parsePuzzleText(JSON.stringify(reversed)))).toEqual(countsOf(reversed));
+    expect(parsePuzzleText(JSON.stringify(reversed))).toHaveProperty("counts", countsOf(reversed));
     // A different order is a different file, even though it means the same.
     const reordered = withCounts(colors(3, 2), path([3, 4, 1, 2, 5]), row(0, 1, "blue", "end"), path([5, 2, 1, 4, 3]));
     expect(puzzleKey(reordered)).not.toBe(puzzleKey(reversed));

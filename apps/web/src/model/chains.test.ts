@@ -103,7 +103,7 @@ describe("path condition versions and files", () => {
   it("keeps the list order and each path's direction through normalizing, cloning and import", () => {
     const reversed = withChains(colors(3, 2), chain([5, 4, 1, 0], ["same", "different", "different"], "all", true), SECOND);
     expect(chainsOf(normalizePuzzle(reversed))).toEqual(chainsOf(reversed));
-    expect(chainsOf(parsePuzzleText(JSON.stringify(reversed)))).toEqual(chainsOf(reversed));
+    expect(parsePuzzleText(JSON.stringify(reversed))).toHaveProperty("chains", chainsOf(reversed));
     // A different order is a different file, even though it means the same.
     const reordered = withChains(colors(3, 2), SECOND, chain([5, 4, 1, 0], ["same", "different", "different"], "all", true));
     expect(puzzleKey(reordered)).not.toBe(puzzleKey(reversed));

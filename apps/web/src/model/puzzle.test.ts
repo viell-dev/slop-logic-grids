@@ -198,6 +198,7 @@ describe("puzzle versions", () => {
       },
     };
     const imported = parsePuzzleText(JSON.stringify(file));
+    if (imported.version !== 3) throw new Error("Expected a version 3 shape puzzle");
     expect(regionShapeOf(imported)?.cells).toEqual([
       [6, 2],
       [6, 3],
@@ -749,7 +750,7 @@ describe("shape clues", () => {
 
   it("reads shapes in any order and keeps them sorted by cell", () => {
     const file = { ...borders(3, 2), shapes: [[4, T_SHAPE], [0, L_SHAPE]] };
-    expect(shapesOf(parsePuzzleText(JSON.stringify(file)))).toEqual([
+    expect(parsePuzzleText(JSON.stringify(file))).toHaveProperty("shapes", [
       [0, L_SHAPE],
       [4, T_SHAPE],
     ]);
