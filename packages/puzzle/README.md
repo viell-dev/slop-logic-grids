@@ -10,10 +10,11 @@ has no browser or Node.js dependencies. The web application re-exports it from
   `- colors[0][0]: Cell 1 is a hole`.
 - `formatPuzzle(puzzle)` writes the canonical file text of the puzzle's own version. Decoding that
   text returns an equal puzzle.
-- `Puzzle` is the union of `PuzzleV1` to `PuzzleV8`, distinguished by `version`. `answerModeOf`,
-  `relationsOf`, `regionShapeOf`, `runsOf`, `areasOf`, `differencesOf`, `shapesOf`, and `countsOf`
-  read the answer mode, relation clues, region shape, run clues, area clues, size difference clues,
-  shape clues, and count clues of any version. `PUZZLE_VERSION` is the version for new puzzles.
+- `Puzzle` is the union of `PuzzleV1` to `PuzzleV9`, distinguished by `version`. `answerModeOf`,
+  `relationsOf`, `regionShapeOf`, `runsOf`, `areasOf`, `differencesOf`, `shapesOf`, `countsOf`, and
+  `chainsOf` read the answer mode, relation clues, region shape, run clues, area clues, size
+  difference clues, shape clues, count clues, and path conditions of any version. `PUZZLE_VERSION`
+  is the version for new puzzles.
 - `activeCells` and `internalEdges` list a board's active cells and shared sides in answer order.
   They describe the board's geometry whatever the answer mode; an answer lists only the kinds of
   variables its mode enables. `countCells` lists the cells a count clue's target counts.
@@ -22,11 +23,12 @@ has no browser or Node.js dependencies. The web application re-exports it from
 
 ## Puzzle files
 
-Logic Grids reads versions 1 to 8. A file whose `version` is anything else is refused with a message
+Logic Grids reads versions 1 to 9. A file whose `version` is anything else is refused with a message
 naming the supported versions. Version 2 adds an answer mode and color relation clues, version 3
 adds a region shape rule, version 4 adds row and column run clues, version 5 adds area clues,
-version 6 adds size difference clues, version 7 adds shape clues, and version 8 adds count clues.
-Reading an older file never changes its version, its meaning, or its canonical text.
+version 6 adds size difference clues, version 7 adds shape clues, version 8 adds count clues, and
+version 9 adds path conditions. Reading an older file never changes its version, its meaning, or its
+canonical text.
 
 ### Version 1
 
@@ -421,6 +423,65 @@ modes count clues combine with every other clue and rule.
 the file lists them, with fields in the order `color`, `count`, `target`, `display` and a path's
 cells in their drawn order. Every other line matches version 7.
 
+### Version 9
+
+Version 9 retains the version 8 fields and requires a top-level `chains` array. Versions 1 to 8
+reject this field even when the array is empty. In this example the statement “the color changes at
+both steps” must be false. Blue, yellow, yellow works. Blue, yellow, blue fails.
+
+```json
+{
+  "version": 9,
+  "title": "Row of three",
+  "width": 3,
+  "height": 1,
+  "answerMode": "colors",
+  "holes": [],
+  "colors": [],
+  "edges": [],
+  "relations": [],
+  "areas": [],
+  "differences": [],
+  "shapes": [],
+  "counts": [],
+  "chains": [
+    { "cells": [0, 1, 2], "steps": ["different", "different"], "join": "all", "negate": true, "display": "solid" }
+  ],
+  "rules": { "alternate": false, "regionSize": null, "regionShape": null, "runs": null }
+}
+```
+
+A path condition compares the colors along a drawn path. Each entry is an object with exactly these
+fields.
+
+| Field     | Value                                                                       |
+| --------- | --------------------------------------------------------------------------- |
+| `cells`   | 2 to 64 distinct active cells in drawing order, each beside the one before. |
+| `steps`   | One `"same"` or `"different"` per pair of consecutive cells, in order.      |
+| `join`    | `"all"` (every step must match) or `"any"` (at least one must match).       |
+| `negate`  | `true` inverts the joined result once. `false` keeps it.                    |
+| `display` | `"solid"` or `"dashed"`, which only changes how the path is drawn.          |
+
+- Step `i` compares the final colors of `cells[i]` and `cells[i + 1]`. It matches when they are
+  equal for `"same"` or unequal for `"different"`. The step ignores a fixed side or a relation clue
+  between the same cells, and adds no clue to them.
+- The step results are joined with `join`, inverted once when `negate` is `true`, and the result
+  must hold. A failed `"all"` needs at least one mismatched step, and a failed `"any"` needs every
+  step to mismatch.
+- The file keeps the order of `cells` and `steps`. Reversing both lists together preserves the
+  meaning. Reversing only the cells can change it.
+- The format accepts only the listed fields and values. Authors cannot supply executable code.
+
+A puzzle may have up to 64 path conditions in addition to its count clues. Conditions may repeat,
+contradict one another, cross, and share cells or segments with each other and with count paths.
+
+`chains` must be empty in `"borders"` mode, which has no color answers. In `"colors"` and `"both"`
+modes path conditions combine with every other clue and rule.
+
+`formatPuzzle` writes `chains` after `counts` and before `rules`, one condition per line, in the
+order the file lists them, with fields in the order `cells`, `steps`, `join`, `negate`, `display`
+and the cells and steps in their drawn order. Every other line matches version 8.
+
 ### Cells and edges
 
 Cells are numbered from 0 in row-major order: the cell in row `r` and column `c` has ID
@@ -462,6 +523,8 @@ differ, so a colors-only puzzle never has extra answers that differ only in bord
   [Version 7](#version-7).
 - With `counts`, each target has exactly the given number of cells of the given color, as described
   in [Version 8](#version-8).
+- With `chains`, each path condition holds after joining and possibly negating its steps, as
+  described in [Version 9](#version-9).
 - Every clue must match the answer.
 
 Region rules apply only when edge states are answer variables; a colors-only puzzle has no borders
@@ -477,9 +540,9 @@ disables must be empty: a colors-only answer has `"edges": []` and a borders-onl
 
 A request is `{ "op": "solve", "puzzle": Puzzle, "limit"?: n }` or
 `{ "op": "check", "puzzle": Puzzle, "answer": Answer }`. `limit` is a node budget from 1 to 2^53 -
-1; without it the engine uses its default budget. The search for colors that satisfy run clues and
-count clues shares this budget with the search for regions, so a puzzle with runs or counts can be
-inconclusive even in `"colors"` mode. Responses:
+1; without it the engine uses its default budget. The search for colors that satisfy run clues,
+count clues, and path conditions shares this budget with the search for regions, so a puzzle with
+runs, counts, or path conditions can be inconclusive even in `"colors"` mode. Responses:
 
 | Request | Status         | Other fields                                                    |
 | ------- | -------------- | --------------------------------------------------------------- |
@@ -523,16 +586,21 @@ the size difference diagnostics and the version 5 layout that version 6 extends.
 the shape clue diagnostics and the version 6 layout that version 7 extends. `test/counts.test.ts`
 does the same for version 8 and `fixtures/counts.json`, including the count clue diagnostics, the
 version 7 layout that version 8 extends, and the exact answer counts and witnesses of its acceptance
-examples. For small colors-only count examples it also assigns one cell at a time, dropping a branch
-once a count can no longer be met, and requires the same answers as trying every coloring. A 64-cell
-path is enumerated only beside run clues that leave few colorings per row. For borders-only shape,
-area, size difference, and shape clue examples it also tiles the board with placed regions, a second
-independent method, and requires both methods to find the same answers. The tiling matches shape
-clues by placing each turn of the template on the region, while the first method compares normalized
-keys. The area, size difference, and shape clue tests also pin the exact answer counts and unique
-partitions from their acceptance examples. For run clue examples the enumerator first keeps only the
-colorings of each row that match its clue, then checks every candidate against every rule. It
-confirms that keeping column colorings instead, or every coloring where that is affordable, finds
-the same answers. `test/wasm-parity.test.ts` runs the same files through the WebAssembly module in
-Node.js. The Rust tests read the same files, which keeps the native and WebAssembly results tied to
-one set of expectations.
+examples. `test/chains.test.ts` does the same for version 9 and `fixtures/chains.json`, including
+the path condition diagnostics, the version 8 layout that version 9 extends, and the issue's exact
+answer counts and witnesses. For small colors-only count and path condition examples the tests also
+assign one cell at a time, dropping a branch once a count can no longer be met or a condition is
+already settled as failing, and require the same answers as trying every coloring. A condition is
+settled early only as play feedback would settle it: a step with a blank end is undecided, one
+mismatch settles `"all"` and one match settles `"any"`. A 64-cell path is enumerated only beside run
+clues that leave few colorings per row. For borders-only shape, area, size difference, and shape
+clue examples it also tiles the board with placed regions, a second independent method, and requires
+both methods to find the same answers. The tiling matches shape clues by placing each turn of the
+template on the region, while the first method compares normalized keys. The area, size difference,
+and shape clue tests also pin the exact answer counts and unique partitions from their acceptance
+examples. For run clue examples the enumerator first keeps only the colorings of each row that match
+its clue, then checks every candidate against every rule. It confirms that keeping column colorings
+instead, or every coloring where that is affordable, finds the same answers.
+`test/wasm-parity.test.ts` runs the same files through the WebAssembly module in Node.js. The Rust
+tests read the same files, which keeps the native and WebAssembly results tied to one set of
+expectations.

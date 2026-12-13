@@ -688,5 +688,53 @@
     "puzzle": {"version":8,"title":"One coloring","width":3,"height":1,"answerMode":"both","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,1]],"differences":[],"shapes":[],"counts":[{"color":"blue","count":3,"target":{"kind":"row","index":0},"display":"start"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
     "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"blue"]],"edges":[[0,1,"border"],[1,2,"border"]]},
     "status": "invalid"
+  },
+  {
+    "name": "chains: blue, yellow, yellow keeps one step",
+    "puzzle": {"version":9,"title":"Row of three","width":3,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[{"cells":[0,1,2],"steps":["different","different"],"join":"all","negate":true,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"yellow"]],"edges":[]},
+    "status": "valid"
+  },
+  {
+    "name": "chains: blue, yellow, blue changes at both steps",
+    "puzzle": {"version":9,"title":"Row of three","width":3,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[{"cells":[0,1,2],"steps":["different","different"],"join":"all","negate":true,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"blue"]],"edges":[]},
+    "status": "invalid"
+  },
+  {
+    "name": "chains: the crossing conditions answer",
+    "puzzle": {"version":9,"title":"Crossing conditions","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":2,"target":{"kind":"row","index":1},"display":"start"}],"chains":[{"cells":[0,1,4,5],"steps":["different","different","same"],"join":"all","negate":true,"display":"solid"},{"cells":[3,4,1,2],"steps":["same","different","different"],"join":"any","negate":false,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"yellow"],[3,"blue"],[4,"blue"],[5,"yellow"]],"edges":[]},
+    "status": "valid"
+  },
+  {
+    "name": "chains: crossing answer that matches the whole first pattern",
+    "puzzle": {"version":9,"title":"Crossing conditions","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":2,"target":{"kind":"row","index":1},"display":"start"}],"chains":[{"cells":[0,1,4,5],"steps":["different","different","same"],"join":"all","negate":true,"display":"solid"},{"cells":[3,4,1,2],"steps":["same","different","different"],"join":"any","negate":false,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"yellow"],[3,"yellow"],[4,"blue"],[5,"blue"]],"edges":[]},
+    "status": "invalid"
+  },
+  {
+    "name": "chains: crossing answer without C2",
+    "puzzle": {"version":9,"title":"Crossing conditions","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":2,"target":{"kind":"row","index":1},"display":"start"}],"chains":[{"cells":[0,1,4,5],"steps":["different","different","same"],"join":"all","negate":true,"display":"solid"},{"cells":[3,4,1,2],"steps":["same","different","different"],"join":"any","negate":false,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"yellow"],[3,"blue"],[4,"blue"]],"edges":[]},
+    "status": "error"
+  },
+  {
+    "name": "chains: crossing answer that names edges",
+    "puzzle": {"version":9,"title":"Crossing conditions","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":2,"target":{"kind":"row","index":1},"display":"start"}],"chains":[{"cells":[0,1,4,5],"steps":["different","different","same"],"join":"all","negate":true,"display":"solid"},{"cells":[3,4,1,2],"steps":["same","different","different"],"join":"any","negate":false,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"yellow"],[3,"blue"],[4,"blue"],[5,"yellow"]],"edges":[[0,1,"open"]]},
+    "status": "error"
+  },
+  {
+    "name": "chains: both mode answer with one of two partitions",
+    "puzzle": {"version":9,"title":"Pair","width":2,"height":1,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[{"cells":[0,1],"steps":["same"],"join":"all","negate":false,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"blue"]],"edges":[[0,1,"border"]]},
+    "status": "valid"
+  },
+  {
+    "name": "chains: both mode answer with a step that changes color",
+    "puzzle": {"version":9,"title":"Pair","width":2,"height":1,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[{"cells":[0,1],"steps":["same"],"join":"all","negate":false,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"]],"edges":[[0,1,"open"]]},
+    "status": "invalid"
   }
 ]

@@ -4,8 +4,8 @@
 //! it can confirm what the solver reports.
 
 use crate::puzzle::{
-    Answer, CellId, Color, CountClue, CountTarget, EdgeState, Grid, MAX_CELLS, Puzzle, RegionShape,
-    Relation, Runs, Transformations,
+    Answer, CellId, ChainClue, ChainJoin, Color, CountClue, CountTarget, EdgeState, Grid,
+    MAX_CELLS, Puzzle, RegionShape, Relation, Runs, Transformations,
 };
 
 /// Checks that `answer` solves `puzzle`.
@@ -20,9 +20,10 @@ use crate::puzzle::{
 ///
 /// Returns a sentence describing the first problem found. Problems are looked
 /// for in a fixed order: completeness, clues, relations, colors, runs,
-/// counts, borders, region sizes, region shapes, area clues, difference
-/// clues, shape clues. Run, count, area, difference, and shape clue errors
-/// use the row numbers and column letters shown on the board.
+/// counts, path conditions, borders, region sizes, region shapes, area clues,
+/// difference clues, shape clues. Run, count, path condition, area,
+/// difference, and shape clue errors use the row numbers and column letters
+/// shown on the board.
 pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     let grid = puzzle.grid();
     let mode = puzzle.answer_mode();
@@ -100,6 +101,7 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     }
 
     counted_cells(grid, &colors, puzzle.counts())?;
+    path_conditions(grid, &colors, puzzle.chains())?;
 
     let mut regions = Regions::new();
     for &(low, high, state) in &edges {
@@ -247,6 +249,69 @@ fn counted_cells(
                 "{name} has {found} {color} {cells} out of {total}. Count #{number} calls for {count}."
             ));
         }
+    }
+    Ok(())
+}
+
+/// Checks that every path condition holds, in the order of the clues. Each
+/// step is read from the two colors at its ends and compared with what the
+/// step says, the results are joined as the clue says, and the statement they
+/// make must be true, or false for a negated clue. Every clue is judged on
+/// its own, whatever else its cells and sides carry.
+fn path_conditions(
+    grid: &Grid,
+    colors: &[Option<Color>; MAX_CELLS],
+    chains: &[ChainClue],
+) -> Result<(), String> {
+    for (index, clue) in chains.iter().enumerate() {
+        // The first mismatch decides "all". The first match decides "any".
+        // Apply the negation only after that decision.
+        let cells = clue.cells();
+        let same = |pair: &[CellId]| colors[usize::from(pair[0])] == colors[usize::from(pair[1])];
+        let any = clue.join() == ChainJoin::Any;
+        let decisive = cells
+            .windows(2)
+            .zip(clue.steps())
+            .position(|(pair, &step)| {
+                let matched = same(pair) == (step == Relation::Same);
+                matched == any
+            });
+        let statement = if any {
+            decisive.is_some()
+        } else {
+            decisive.is_none()
+        };
+        if statement != clue.negate() {
+            continue;
+        }
+
+        // Every validated path has at least one step. If they all had the
+        // same outcome, use the first to illustrate the failed condition.
+        let step = decisive.unwrap_or(0);
+        let from = coordinate(grid, cells[step]);
+        let to = coordinate(grid, cells[step + 1]);
+        let actual = if same(&cells[step..]) {
+            "the same color"
+        } else {
+            "different colors"
+        };
+        let comparison = match clue.steps()[step] {
+            Relation::Same => "same",
+            Relation::Different => "different",
+        };
+        let reason = match (clue.join(), clue.negate()) {
+            (ChainJoin::All, false) => "Every step must match. This step does not.",
+            (ChainJoin::Any, true) => "No step may match. This step matches.",
+            (ChainJoin::All, true) => "At least one step must fail, but every step matches.",
+            (ChainJoin::Any, false) => "At least one step must match, but none do.",
+        };
+        let number = index + 1;
+        let first = coordinate(grid, cells[0]);
+        let last = coordinate(grid, cells[cells.len() - 1]);
+        return Err(format!(
+            "Path condition #{number} from {first} to {last}. {from} and {to} have {actual}. \
+             The step is marked {comparison}. {reason}"
+        ));
     }
     Ok(())
 }

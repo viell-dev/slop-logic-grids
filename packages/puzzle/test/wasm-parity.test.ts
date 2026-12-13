@@ -8,6 +8,7 @@ import {
   accepted,
   areas,
   cellShapes,
+  chains,
   checkPuzzle,
   checks,
   counts,
@@ -72,6 +73,7 @@ describe("WebAssembly engine against the shared fixtures", () => {
     ...differences.map((entry) => [`version 6 example ${entry.name}`, entry] as const),
     ...cellShapes.map((entry) => [`version 7 example ${entry.name}`, entry] as const),
     ...counts.map((entry) => [`version 8 example ${entry.name}`, entry] as const),
+    ...chains.map((entry) => [`version 9 example ${entry.name}`, entry] as const),
   ])(
     "solves %s as expected",
     (_name, entry) => {
@@ -216,6 +218,56 @@ describe("WebAssembly engine against the shared fixtures", () => {
         const puzzle = decodePuzzle(counts.find((entry) => entry.name === variant)!.puzzle);
         expect(call({ op: "solve", puzzle })).toEqual({ status: "unique", solutions: want });
       }
+    }
+  });
+
+  it("reports a path condition search that runs out of budget as inconclusive, never unique", () => {
+    for (const name of [
+      "Row of three, not both steps change",
+      "Crossing conditions without A1 blue",
+      "Both mode, one coloring and two partitions",
+      "Eight by eight, a 64-cell snake failing at least one step",
+    ]) {
+      const entry = chains.find((candidate) => candidate.name === name);
+      if (!entry) throw new Error(`Missing path condition example ${name}`);
+      const puzzle = decodePuzzle(entry.puzzle);
+      expect(call({ op: "solve", puzzle, limit: 1 }).status).toBe("inconclusive");
+      expect(call({ op: "solve", puzzle }).status).toBe(entry.status);
+    }
+  });
+
+  it("returns the issue's unique path condition answers, whatever the order, direction or stroke", () => {
+    for (const [name, others] of [
+      [
+        "Crossing conditions",
+        [
+          "Crossing conditions with the first path reversed",
+          "Crossing conditions with the second path reversed",
+          "Crossing conditions listed in reverse",
+          "Crossing conditions with dashed paths",
+        ],
+      ],
+      ["Crossing conditions with the first path required whole", []],
+      ["Eight by eight, a 64-cell snake matching every step", ["Eight by eight, a 64-cell snake matching none of the opposite steps"]],
+      ["Both mode, one coloring and one partition", []],
+    ] as const) {
+      const want = enumerateAnswers(decodePuzzle(chains.find((entry) => entry.name === name)!.puzzle));
+      expect(want).toHaveLength(1);
+      for (const variant of [name, ...others]) {
+        const puzzle = decodePuzzle(chains.find((entry) => entry.name === variant)!.puzzle);
+        expect(call({ op: "solve", puzzle })).toEqual({ status: "unique", solutions: want });
+      }
+    }
+  });
+
+  it("explains a path condition mismatch with the path and its comparisons", () => {
+    for (const name of ["chains: blue, yellow, blue changes at both steps", "chains: crossing answer that matches the whole first pattern"]) {
+      const entry = checks.find((candidate) => candidate.name === name)!;
+      const response = call({ op: "check", puzzle: checkPuzzle(entry), answer: entry.answer });
+      expect(response.status).toBe("invalid");
+      const message = (response as { message: string }).message;
+      expect(message).toMatch(/\bA1\b/);
+      expect(message).toMatch(/\b(different|same)\b/i);
     }
   });
 

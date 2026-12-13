@@ -4,6 +4,7 @@ import type {
   AnswerMode,
   AreaClue,
   CellColor,
+  ChainClue,
   CheckRequest,
   CountClue,
   CountTarget,
@@ -20,9 +21,9 @@ import type {
 } from "./types.ts";
 
 /** Every puzzle file version this package reads, oldest first. */
-export const PUZZLE_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+export const PUZZLE_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 /** The newest puzzle file version, which new puzzles should use. */
-export const PUZZLE_VERSION = 8;
+export const PUZZLE_VERSION = 9;
 export const ANSWER_MODES = ["colors", "borders", "both"] as const satisfies readonly AnswerMode[];
 export const MAX_DIMENSION = 8;
 export const MAX_REGION_SIZE = 64;
@@ -37,9 +38,11 @@ export const MAX_DIFFERENCE = MAX_REGION_SIZE - 1;
 export const MAX_COUNTS = 64;
 /** The largest number a count clue may give, whatever the size of its target. */
 export const MAX_COUNT = 64;
-/** The fewest and most cells a count clue's path may name. */
+/** The fewest and most cells a count clue's or path condition's path may name. */
 export const MIN_PATH_CELLS = 2;
 export const MAX_PATH_CELLS = 64;
+/** The most path conditions one puzzle may have, in addition to its count clues. */
+export const MAX_CHAINS = 64;
 
 const CellIdSchema = Schema.Int.check(
   Schema.isGreaterThanOrEqualTo(0, { message: "Expected a cell ID (an integer of at least 0)" }),
@@ -111,6 +114,16 @@ const LineIndexSchema = Schema.Int.check(
   Schema.isGreaterThanOrEqualTo(0, { message: "Expected a line index (an integer of at least 0)" }),
 );
 
+/** A drawn path's cells; whether they exist, differ and touch depends on the board. */
+const PathCellsSchema = Schema.Array(CellIdSchema).check(
+  Schema.isMinLength(MIN_PATH_CELLS, {
+    message: `Expected a path of at least ${MIN_PATH_CELLS} cells`,
+  }),
+  Schema.isMaxLength(MAX_PATH_CELLS, {
+    message: `Expected a path of at most ${MAX_PATH_CELLS} cells`,
+  }),
+);
+
 /**
  * Where a count clue looks. Each kind is its own member, so a known kind reports the problems of
  * its own fields, including fields that belong to another kind.
@@ -120,14 +133,7 @@ export const CountTargetSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("column"), index: LineIndexSchema }),
   Schema.Struct({
     kind: Schema.Literal("path"),
-    cells: Schema.Array(CellIdSchema).check(
-      Schema.isMinLength(MIN_PATH_CELLS, {
-        message: `Expected a path of at least ${MIN_PATH_CELLS} cells`,
-      }),
-      Schema.isMaxLength(MAX_PATH_CELLS, {
-        message: `Expected a path of at most ${MAX_PATH_CELLS} cells`,
-      }),
-    ),
+    cells: PathCellsSchema,
   }),
 ]).annotate({ message: 'Expected a target object whose kind is "row", "column" or "path"' });
 
@@ -162,6 +168,31 @@ export const CountClueSchema = Schema.Struct({
 
 export const CountsSchema = Schema.Array(CountClueSchema).check(
   Schema.isMaxLength(MAX_COUNTS, { message: `Expected at most ${MAX_COUNTS} count clues` }),
+);
+
+/**
+ * A path condition `{ cells, steps, join, negate, display }`, with one step per consecutive pair of
+ * cells. Whether the cells exist and touch depends on the board and is checked with the puzzle.
+ */
+export const ChainClueSchema = Schema.Struct({
+  cells: PathCellsSchema,
+  steps: Schema.Array(RelationSchema),
+  join: Schema.Literals(["all", "any"]),
+  negate: Schema.Boolean,
+  display: Schema.Literals(["solid", "dashed"]),
+}).check(
+  Schema.makeFilter((clue) => {
+    const expected = clue.cells.length - 1;
+    if (clue.steps.length === expected || expected < MIN_PATH_CELLS - 1) return undefined;
+    return {
+      path: ["steps"],
+      issue: `Expected ${expected} ${expected === 1 ? "step" : "steps"}, one per pair of consecutive cells, but found ${clue.steps.length}`,
+    };
+  }),
+);
+
+export const ChainsSchema = Schema.Array(ChainClueSchema).check(
+  Schema.isMaxLength(MAX_CHAINS, { message: `Expected at most ${MAX_CHAINS} path conditions` }),
 );
 
 export const RulesSchema = Schema.Struct({
@@ -296,6 +327,7 @@ interface ShapedPuzzle {
   readonly differences?: ReadonlyArray<ShapedPair>;
   readonly shapes?: ReadonlyArray<readonly [number, unknown]>;
   readonly counts?: ReadonlyArray<{ readonly target: ShapedTarget }>;
+  readonly chains?: ReadonlyArray<{ readonly cells: ReadonlyArray<number> }>;
 }
 
 type ShapedTarget =
@@ -329,6 +361,30 @@ function referenceIssues(puzzle: ShapedPuzzle): PathIssue[] {
       : holes.has(cell)
         ? `Cell ${cell} is a hole`
         : undefined;
+
+  /** A path names distinct active cells, each sharing a side with the one before it. */
+  const checkPath = (at: PropertyKey[], cells: ReadonlyArray<number>): void => {
+    const visited = new Set<number>();
+    cells.forEach((cell, step) => {
+      const problem = describeCell(cell);
+      const previous = cells[step - 1];
+      if (problem !== undefined) {
+        issues.push({ path: [...at, "cells", step], issue: problem });
+      } else if (visited.has(cell)) {
+        issues.push({ path: [...at, "cells", step], issue: `The path visits cell ${cell} twice` });
+      } else if (
+        previous !== undefined &&
+        describeCell(previous) === undefined &&
+        !areNeighbors(width, Math.min(previous, cell), Math.max(previous, cell))
+      ) {
+        issues.push({
+          path: [...at, "cells", step],
+          issue: `Cells ${previous} and ${cell} are consecutive in the path but do not share a side`,
+        });
+      }
+      visited.add(cell);
+    });
+  };
 
   const colored = new Set<number>();
   puzzle.colors.forEach(([cell], index) => {
@@ -406,28 +462,10 @@ function referenceIssues(puzzle: ShapedPuzzle): PathIssue[] {
       }
       return;
     }
-    // A path names distinct active cells, each sharing a side with the one before it.
-    const visited = new Set<number>();
-    target.cells.forEach((cell, step) => {
-      const problem = describeCell(cell);
-      const previous = target.cells[step - 1];
-      if (problem !== undefined) {
-        issues.push({ path: [...at, "cells", step], issue: problem });
-      } else if (visited.has(cell)) {
-        issues.push({ path: [...at, "cells", step], issue: `The path visits cell ${cell} twice` });
-      } else if (
-        previous !== undefined &&
-        describeCell(previous) === undefined &&
-        !areNeighbors(width, Math.min(previous, cell), Math.max(previous, cell))
-      ) {
-        issues.push({
-          path: [...at, "cells", step],
-          issue: `Cells ${previous} and ${cell} are consecutive in the path but do not share a side`,
-        });
-      }
-      visited.add(cell);
-    });
+    checkPath(at, target.cells);
   });
+
+  puzzle.chains?.forEach(({ cells }, index) => checkPath(["chains", index], cells));
 
   return issues;
 }
@@ -512,6 +550,12 @@ function modeIssues(puzzle: ShapedPuzzleV2): PathIssue[] {
       issues.push({
         path: ["counts"],
         issue: "A borders-only puzzle has no color answers, so it cannot have count clues",
+      });
+    }
+    if ((puzzle.chains?.length ?? 0) > 0) {
+      issues.push({
+        path: ["chains"],
+        issue: "A borders-only puzzle has no color answers, so it cannot have path conditions",
       });
     }
   }
@@ -657,6 +701,13 @@ export const PuzzleV8Schema = Schema.Struct({
   counts: CountsSchema,
 }).check(puzzleIssues);
 
+export const PuzzleV9Schema = Schema.Struct({
+  version: Schema.Literal(9),
+  ...puzzleV7Fields,
+  counts: CountsSchema,
+  chains: ChainsSchema,
+}).check(puzzleIssues);
+
 export const PuzzleSchema = Schema.Union([
   PuzzleV1Schema,
   PuzzleV2Schema,
@@ -666,6 +717,7 @@ export const PuzzleSchema = Schema.Union([
   PuzzleV6Schema,
   PuzzleV7Schema,
   PuzzleV8Schema,
+  PuzzleV9Schema,
 ]);
 
 export const AnswerSchema = Schema.Struct({
@@ -724,6 +776,7 @@ const puzzleDecoders = {
   6: Schema.decodeUnknownSync(PuzzleV6Schema, strict),
   7: Schema.decodeUnknownSync(PuzzleV7Schema, strict),
   8: Schema.decodeUnknownSync(PuzzleV8Schema, strict),
+  9: Schema.decodeUnknownSync(PuzzleV9Schema, strict),
 } satisfies Record<Puzzle["version"], (input: unknown) => typeof PuzzleSchema.Type>;
 const decodeAnswerSchema = Schema.decodeUnknownSync(AnswerSchema, strict);
 const decodeRequestSchema = Schema.decodeUnknownSync(RequestSchema, strict);
@@ -829,8 +882,24 @@ function copyPuzzle(puzzle: typeof PuzzleSchema.Type): Puzzle {
   const shapes = puzzle.shapes.map(([cell, shape]): ShapeClue => [cell, copyShape(shape)]);
   const v7 = { ...fields, answerMode, relations, areas, differences, shapes, rules: rulesV4 };
   if (puzzle.version === 7) return { version: 7, ...v7 };
-  return { version: 8, ...v7, counts: puzzle.counts.map(copyCount) };
+  const counts = puzzle.counts.map(copyCount);
+  if (puzzle.version === 8) return { version: 8, ...v7, counts };
+  return { version: 9, ...v7, counts, chains: puzzle.chains.map(copyChain) };
 }
+
+const copyChain = (clue: {
+  readonly cells: ReadonlyArray<number>;
+  readonly steps: ReadonlyArray<ChainClue["steps"][number]>;
+  readonly join: ChainClue["join"];
+  readonly negate: boolean;
+  readonly display: ChainClue["display"];
+}): ChainClue => ({
+  cells: [...clue.cells],
+  steps: [...clue.steps],
+  join: clue.join,
+  negate: clue.negate,
+  display: clue.display,
+});
 
 const copyCount = (clue: {
   readonly color: CountClue["color"];
@@ -851,7 +920,7 @@ function copyAnswer(answer: typeof AnswerSchema.Type): Answer {
   return { colors: copyColors(answer.colors), edges: copyEdges(answer.edges) };
 }
 
-/** "1, 2, 3, 4, 5, 6, 7 and 8" */
+/** "1, 2, 3, 4, 5, 6, 7, 8 and 9" */
 const supportedVersions = `${PUZZLE_VERSIONS.slice(0, -1).join(", ")} and ${PUZZLE_VERSIONS.at(-1)}`;
 
 const isSupportedVersion = (version: unknown): version is (typeof PUZZLE_VERSIONS)[number] =>

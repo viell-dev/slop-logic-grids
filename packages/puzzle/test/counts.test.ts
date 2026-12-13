@@ -162,8 +162,8 @@ describe("count clue files", () => {
     expect(countCells(bend, { kind: "column", index: -1 })).toEqual([]);
   });
 
-  it("makes version 8 the version for new puzzles", () => {
-    expect(PUZZLE_VERSION).toBe(8);
+  it("keeps count limits as later versions add features", () => {
+    expect(PUZZLE_VERSION).toBeGreaterThanOrEqual(8);
     expect(MAX_COUNTS).toBe(64);
     expect(MAX_COUNT).toBe(64);
   });

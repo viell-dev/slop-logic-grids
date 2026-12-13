@@ -128,6 +128,7 @@ export interface PuzzleV1 extends PuzzleFields {
   differences?: never;
   shapes?: never;
   counts?: never;
+  chains?: never;
   rules: Rules;
 }
 
@@ -141,6 +142,7 @@ export interface PuzzleV2 extends PuzzleFields {
   differences?: never;
   shapes?: never;
   counts?: never;
+  chains?: never;
   rules: Rules;
 }
 
@@ -154,6 +156,7 @@ export interface PuzzleV3 extends PuzzleFields {
   differences?: never;
   shapes?: never;
   counts?: never;
+  chains?: never;
   rules: RulesV3;
 }
 
@@ -167,6 +170,7 @@ export interface PuzzleV4 extends PuzzleFields {
   differences?: never;
   shapes?: never;
   counts?: never;
+  chains?: never;
   rules: RulesV4;
 }
 
@@ -191,6 +195,7 @@ export interface PuzzleV5 extends PuzzleFields {
   differences?: never;
   shapes?: never;
   counts?: never;
+  chains?: never;
   rules: RulesV4;
 }
 
@@ -218,6 +223,7 @@ export interface PuzzleV6 extends PuzzleFields {
   differences: DifferenceClue[];
   shapes?: never;
   counts?: never;
+  chains?: never;
   rules: RulesV4;
 }
 
@@ -246,6 +252,7 @@ export interface PuzzleV7 extends PuzzleFields {
    */
   shapes: ShapeClue[];
   counts?: never;
+  chains?: never;
   rules: RulesV4;
 }
 
@@ -295,6 +302,42 @@ export interface PuzzleV8 extends Omit<PuzzleV7, "version" | "counts"> {
    * borders-only puzzle has no color answers, so its list must be empty.
    */
   counts: CountClue[];
+  chains?: never;
+}
+
+/** Whether a path condition needs every step to match (`"all"`) or at least one (`"any"`). */
+export type ChainJoin = "all" | "any";
+
+/** How a path condition is drawn. The display never changes its meaning or the answer. */
+export type ChainDisplay = "solid" | "dashed";
+
+/**
+ * A path condition. `cells` lists 2 to 64 distinct active cells in drawing order, each sharing a
+ * side with the next. `steps` has one comparison per consecutive pair: `steps[i]` matches when the
+ * answer colors of `cells[i]` and `cells[i + 1]` are equal (`"same"`) or unequal (`"different"`).
+ * The step results combine with `join`, and `negate` inverts that single result once; the clue
+ * holds when the final result is true. Steps ignore the side's edge state and any relation clue on
+ * it. Order is kept as written: reversing `cells` and `steps` together keeps the meaning.
+ */
+export interface ChainClue {
+  cells: number[];
+  steps: Relation[];
+  join: ChainJoin;
+  negate: boolean;
+  display: ChainDisplay;
+}
+
+/**
+ * Version 9 of the portable puzzle file, which adds path conditions to version 8. Every other field
+ * keeps its version 8 meaning.
+ */
+export interface PuzzleV9 extends Omit<PuzzleV8, "version" | "chains"> {
+  version: 9;
+  /**
+   * Path conditions, at most 64, in their file order. Conditions may overlap, cross, repeat or
+   * contradict. A borders-only puzzle has no color answers, so its list must be empty.
+   */
+  chains: ChainClue[];
 }
 
 /** A puzzle file of any supported version, distinguished by `version`. */
@@ -306,7 +349,8 @@ export type Puzzle =
   | PuzzleV5
   | PuzzleV6
   | PuzzleV7
-  | PuzzleV8;
+  | PuzzleV8
+  | PuzzleV9;
 
 /**
  * A complete assignment of the puzzle's answer variables, givens included: every active cell's

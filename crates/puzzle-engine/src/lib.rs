@@ -22,7 +22,8 @@
 //! a shared side the difference between the sizes of the regions beside it.
 //! Version 7 can also mark cells with the shape of the region that contains
 //! them. Version 8 can also count the cells of one color in a row, in a
-//! column, or along a path.
+//! column, or along a path. Version 9 can also state how the colors compare
+//! at the steps of a path, and ask for that statement to hold or to fail.
 //!
 //! A disabled variable contributes no choices, so a coloring alone never
 //! gains extra solutions from possible borders. The puzzle cannot include
@@ -66,13 +67,22 @@
 //!   order of a path, the way a clue is drawn, and the sides a path crosses
 //!   play no part, and each clue holds on its own when clues share cells. See
 //!   [`Puzzle::counts`].
+//! - A [`ChainClue`] compares the colors at each step of its path with the
+//!   [`Relation`] the step carries, joins the results into one statement
+//!   that all of them match or that at least one does, and has that
+//!   statement true, or false when the clue is negated. The statement is
+//!   negated once and as a whole. Reversing the cells and the steps together
+//!   changes nothing, the way a clue is drawn plays no part, a step says
+//!   nothing about the side it crosses or a relation there, and each clue
+//!   holds on its own when clues share cells or steps. See
+//!   [`Puzzle::chains`].
 //!
 //! A well-formed puzzle can have conflicting clues or rules, such as a region
 //! size the region shape does not have, a shape too large for the board, a
 //! run longer than its line, a marked cell whose number differs from the
 //! region size, a difference above zero on a side fixed open, a marked cell
-//! whose shape differs from the region shape, or a count above the cells of
-//! its target. Such a puzzle has no solution.
+//! whose shape differs from the region shape, a count above the cells of
+//! its target, or a path condition that fails wherever a relation holds. Such a puzzle has no solution.
 //!
 //! # Entry points
 //!
@@ -90,9 +100,9 @@ mod solve;
 pub use check::check;
 pub use document::InputError;
 pub use puzzle::{
-    Answer, AnswerMode, CellId, Color, CountClue, CountDisplay, CountTarget, EdgeState, Grid,
-    MAX_CELLS, MAX_COUNT, MAX_COUNTS, MAX_DIFFERENCE, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE, MAX_SIDE,
-    MAX_TITLE_CHARS, MIN_PATH_CELLS, Puzzle, RegionShape, Relation, Rules, Runs, SHAPE_SIDE,
-    Transformations,
+    Answer, AnswerMode, CellId, ChainClue, ChainDisplay, ChainJoin, Color, CountClue, CountDisplay,
+    CountTarget, EdgeState, Grid, MAX_CELLS, MAX_CHAINS, MAX_COUNT, MAX_COUNTS, MAX_DIFFERENCE,
+    MAX_RUN_LENGTH, MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS, MIN_PATH_CELLS, Puzzle,
+    RegionShape, Relation, Rules, Runs, SHAPE_SIDE, Transformations,
 };
 pub use solve::{Analysis, DEFAULT_NODE_LIMIT, Status, solve};

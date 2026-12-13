@@ -405,6 +405,72 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_version_9_request_about_conditions_along_paths() {
+        // Three columns and two rows with the first cell blue, one blue cell
+        // in the first row and two in the second, a pattern of steps from A1
+        // to C2 that must not hold as a whole, and a path from A2 to C1 on
+        // which at least one step must match.
+        const CHAINED: &[u8] = br#"{"op":"solve","puzzle":{"version":9,"title":"","width":3,"height":2,"holes":[],"answerMode":"colors","colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":2,"target":{"kind":"row","index":1},"display":"start"}],"chains":[{"cells":[0,1,4,5],"steps":["different","different","same"],"join":"all","negate":true,"display":"solid"},{"cells":[3,4,1,2],"steps":["same","different","different"],"join":"any","negate":false,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}}"#;
+        const ANSWER: &str = r#"{"colors":[[0,"blue"],[1,"yellow"],[2,"yellow"],[3,"blue"],[4,"blue"],[5,"yellow"]],"edges":[]}"#;
+        const WHOLE: &str = r#"{"colors":[[0,"blue"],[1,"yellow"],[2,"yellow"],[3,"yellow"],[4,"blue"],[5,"blue"]],"edges":[]}"#;
+        let mut state = Exchange::new();
+        assert_eq!(
+            exchange(&mut state, CHAINED),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+
+        let request = String::from_utf8_lossy(CHAINED);
+        let check = request
+            .replace(r#""op":"solve""#, r#""op":"check""#)
+            .replacen('{', &format!(r#"{{"answer":{ANSWER},"#), 1);
+        assert_eq!(
+            exchange(&mut state, check.as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        // The answer that follows the whole first pattern is refused.
+        let whole = check.replace(ANSWER, WHOLE);
+        assert_eq!(
+            exchange(&mut state, whole.as_bytes()),
+            r#"{"message":"Path condition #1 from A1 to C2. A1 and B1 have different colors. The step is marked different. At least one step must fail, but every step matches.","status":"invalid"}"#
+        );
+
+        // Requiring the whole pattern leaves that answer alone, requiring
+        // every step of it to fail leaves none, a path read from its other
+        // end and dashed asks the same, turning the cells alone asks
+        // something else, and an older version has no such field.
+        let first = r#""join":"all","negate":true"#;
+        let required = request.replace(first, r#""join":"all","negate":false"#);
+        assert_eq!(
+            exchange(&mut state, required.as_bytes()),
+            format!(r#"{{"solutions":[{WHOLE}],"status":"unique"}}"#)
+        );
+        let no_step = request.replace(first, r#""join":"any","negate":true"#);
+        assert_eq!(
+            exchange(&mut state, no_step.as_bytes()),
+            r#"{"solutions":[],"status":"none"}"#
+        );
+        let turned = request
+            .replace("[3,4,1,2]", "[2,1,4,3]")
+            .replace(
+                r#"["same","different","different"]"#,
+                r#"["different","different","same"]"#,
+            )
+            .replace(r#""display":"solid""#, r#""display":"dashed""#);
+        assert_eq!(
+            exchange(&mut state, turned.as_bytes()),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+        let cells_only = request.replace("[3,4,1,2]", "[2,1,4,3]");
+        let response = exchange(&mut state, cells_only.as_bytes());
+        assert!(response.contains(r#""status":"multiple""#), "{response}");
+        let older = request.replace(r#""version":9"#, r#""version":8"#);
+        assert_eq!(
+            exchange(&mut state, older.as_bytes()),
+            r#"{"message":"puzzle: unknown field \"chains\"","status":"error"}"#
+        );
+    }
+
+    #[test]
     fn can_be_reused_and_releases_each_request() {
         let mut state = Exchange::new();
         let first = exchange(&mut state, SOLVE);

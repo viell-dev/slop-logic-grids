@@ -27,6 +27,7 @@ import type {
   PuzzleV6,
   PuzzleV7,
   PuzzleV8,
+  PuzzleV9,
   RegionShape,
   RelationClue,
   RunLine,
@@ -319,9 +320,9 @@ describe("puzzle files", () => {
     });
   });
 
-  it("makes version 8 the version for new puzzles", () => {
-    expect(PUZZLE_VERSIONS).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(PUZZLE_VERSION).toBe(8);
+  it("makes version 9 the version for new puzzles", () => {
+    expect(PUZZLE_VERSIONS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(PUZZLE_VERSION).toBe(9);
   });
 
   it("reads a version 1 puzzle as asking for both kinds of answer, without relations", () => {
@@ -390,7 +391,7 @@ describe("malformed puzzles", () => {
 
   it("names the unsupported version and the supported ones", () => {
     expect(messageFor("unsupported version")).toBe(
-      "Unsupported puzzle version 99: this version of Logic Grids reads puzzle versions 1, 2, 3, 4, 5, 6, 7 and 8",
+      "Unsupported puzzle version 99: this version of Logic Grids reads puzzle versions 1, 2, 3, 4, 5, 6, 7, 8 and 9",
     );
     expect(messageFor("version 4 written as a string")).toMatch(/^Unsupported puzzle version "4"/);
     expect(messageFor("version 2 written as a string")).toMatch(/^Unsupported puzzle version "2"/);
@@ -1057,7 +1058,7 @@ describe("answer mode examples", () => {
 describe("types", () => {
   it("distinguish the versions by their version field", () => {
     expectTypeOf<Puzzle>().toEqualTypeOf<
-      PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5 | PuzzleV6 | PuzzleV7 | PuzzleV8
+      PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5 | PuzzleV6 | PuzzleV7 | PuzzleV8 | PuzzleV9
     >();
     expectTypeOf<AreaClue>().toEqualTypeOf<[cell: number, size: number]>();
     expectTypeOf<PuzzleV5["areas"]>().toEqualTypeOf<AreaClue[]>();
