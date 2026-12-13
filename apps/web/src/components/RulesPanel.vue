@@ -56,7 +56,7 @@ const modes: { value: AnswerMode; label: string; icon: IconName; description: st
     value: "borders",
     label: "Borders",
     icon: "mode-borders",
-    description: "Players draw borders that divide the board into regions.",
+    description: "Players divide the board into regions. They can draw borders, paint cells, or mix the two.",
   },
   {
     value: "both",

@@ -7,20 +7,33 @@ import { cellName } from "../model/geometry";
 import { activeCount, answerModeOf, asksBorders, asksColors, describeRules } from "../model/puzzle";
 import AppIcon from "./AppIcon.vue";
 
-const props = defineProps<{
-  puzzle: Puzzle;
-  attempt: Attempt;
-  state: TaskState;
-  uncolored: number[] | null;
-  canRestore: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    puzzle: Puzzle;
+    attempt: Attempt;
+    state: TaskState;
+    uncolored: number[] | null;
+    canRestore: boolean;
+    /** Why the marks of a borders-only puzzle do not describe one set of regions. */
+    problem?: string | null;
+    /** Whether a check, asked or not, found the current marks correct. */
+    solved?: boolean;
+  }>(),
+  { problem: null, solved: false },
+);
 const emit = defineEmits<{ check: []; reset: []; restore: [] }>();
 const id = useId();
 
+const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
 const rules = computed(() => describeRules(props.puzzle));
 const colorsOn = computed(() => asksColors(answerModeOf(props.puzzle)));
 const bordersOn = computed(() => asksBorders(answerModeOf(props.puzzle)));
-const bordersDrawn = computed(() => `${props.attempt.borders.size} ${props.attempt.borders.size === 1 ? "border" : "borders"} drawn`);
+const regionsOn = computed(() => answerModeOf(props.puzzle) === "borders");
+const bordersDrawn = computed(() => {
+  const drawn = `${plural(props.attempt.borders.size, "border")} drawn`;
+  const painted = props.attempt.paint.size;
+  return regionsOn.value && painted > 0 ? `${drawn} · ${plural(painted, "cell")} painted` : drawn;
+});
 const totalCells = computed(() => activeCount(props.puzzle));
 const colored = computed(() => props.puzzle.colors.length + props.attempt.colors.size);
 const progress = computed(() => (totalCells.value === 0 ? 0 : colored.value / totalCells.value));
@@ -36,7 +49,13 @@ const verdict = computed(() => {
       text: `Color every cell before checking. Still blank: ${shown}${more}.`,
     } as const;
   }
+  if (props.problem !== null) {
+    return { tone: "warn", title: "The regions are not clear yet.", text: props.problem } as const;
+  }
   const state = props.state;
+  if (state.phase === "idle" && props.solved) {
+    return { tone: "good", title: "Solved!", text: "Every rule and clue holds." } as const;
+  }
   switch (state.phase) {
     case "running":
       return { tone: "busy", title: "Checking…", text: "" } as const;
@@ -89,6 +108,9 @@ const verdict = computed(() => {
         <AppIcon name="reset" /> Reset
       </button>
     </div>
+    <p v-if="regionsOn" class="hint" data-testid="auto-check-hint">
+      A finished answer is recognized as you play. Check answer explains what still breaks a rule.
+    </p>
     <div class="analysis__status" role="status" aria-live="polite" data-testid="check-status">
       <p v-if="verdict" class="verdict" :class="`verdict--${verdict.tone}`" :data-verdict="verdict.tone">
         <span v-if="verdict.tone === 'busy'" class="spinner" aria-hidden="true" />
