@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from "vue";
-import { MAX_COUNTS, type Puzzle } from "../engine";
+import { chainsOf, MAX_CHAINS, MAX_COUNTS, type Puzzle } from "../engine";
 import { MAX_REGION_SIZE, MAX_SIDE, MIN_SIDE, type AnswerMode, type CellColor, type Rules } from "../model/geometry";
 import {
   activeCount,
@@ -45,6 +45,8 @@ const emit = defineEmits<{
   editRuns: [];
   /** Opens the count editor for a new count clue. */
   addCount: [];
+  /** Opens the path condition editor for a new condition. */
+  addChain: [];
 }>();
 
 const id = useId();
@@ -64,6 +66,7 @@ const shapeLetters = computed(() => shapeKey(props.puzzle).length);
 const shapeClueProblems = computed(() => shapeClueWarnings(props.puzzle));
 const countTotal = computed(() => countsOf(props.puzzle).length);
 const countProblems = computed(() => countWarnings(props.puzzle));
+const chainTotal = computed(() => chainsOf(props.puzzle).length);
 const runSummary = computed(() => {
   const value = runs.value;
   if (value === null) return "";
@@ -285,6 +288,31 @@ function setSize(value: number): void {
     </p>
     <p v-for="problem in countProblems" :key="problem" class="hint hint--warn" data-testid="count-warning">
       <AppIcon name="alert" /> {{ problem }}
+    </p>
+    <div v-if="asksColors(mode)" class="shape-setting area-setting count-setting chain-setting" data-testid="chain-setting">
+      <span class="shape-setting__icon" aria-hidden="true"><AppIcon name="chain" /></span>
+      <span class="shape-setting__text">
+        <strong>Path conditions</strong>
+        <span data-testid="chain-summary">
+          {{ chainTotal === 0 ? "None yet." : `${plural(chainTotal, "path condition")}, listed in the path condition key below the board.` }}
+          A path condition compares neighboring cells along a path you draw, asking that every step or at least one keeps
+          or changes color, or that this fails. Choose Add condition, or press P on a cell to start a path there.
+        </span>
+      </span>
+      <div class="button-row shape-setting__actions">
+        <button
+          type="button"
+          class="button button--quiet"
+          data-testid="add-chain"
+          :disabled="chainTotal >= MAX_CHAINS"
+          @click="emit('addChain')"
+        >
+          <AppIcon name="chain" /> Add condition
+        </button>
+      </div>
+    </div>
+    <p v-if="asksColors(mode) && chainTotal >= MAX_CHAINS" class="hint" data-testid="chain-full">
+      A puzzle can have at most {{ MAX_CHAINS }} path conditions. Remove one to add another.
     </p>
     <label v-if="asksBorders(mode)" class="switch">
       <input

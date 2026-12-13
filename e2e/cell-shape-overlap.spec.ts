@@ -82,6 +82,64 @@ for (const withPaths of [false, true]) {
   }
 }
 
+test("paths sharing a starting cell leave each other and the fixed clues readable", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openApp(page);
+  const chains = paths.map(({ target }) => ({
+    cells: target.cells,
+    steps: ["different"],
+    join: "all",
+    negate: true,
+    display: "dashed",
+  }));
+  // A1 also holds a shape. Column B has a relation on the path, C has two steps on a free side.
+  await openPuzzleData(page, {
+    ...puzzle,
+    version: 9,
+    shapes: puzzle.shapes.slice(0, 1),
+    relations: puzzle.relations.slice(0, 6),
+    edges: puzzle.edges.slice(0, 5),
+    differences: puzzle.differences.slice(0, 5),
+    counts: paths,
+    chains,
+  });
+  const svg = board(page);
+  const first = '[data-index="0"]';
+  const count = svg.locator(`[data-testid="count-badge"]${first}`);
+  const condition = svg.locator(`[data-testid="chain-badge"]${first}`);
+  await expect(page.getByTestId("chain-key-step")).toHaveCount(6);
+  await expect(svg.getByTestId("chain-step")).toHaveCount(3);
+  for (const inspecting of [false, true]) {
+    if (inspecting) await page.getByTestId("show-chain").first().click();
+    await expect(svg.getByTestId("shape-badge")).toHaveCount(1);
+    await expect(count).toHaveCount(inspecting ? 0 : 1);
+    await expect(condition).toHaveCount(inspecting ? 1 : 0);
+    await expect(svg.getByTestId("chain-badge")).toHaveCount(inspecting ? 6 : 5);
+    const collisions = await svg.evaluate((root) => {
+      const tags = [...root.querySelectorAll(".chain-step__tag, .chain-badge__tag")];
+      const marks = root.querySelectorAll(
+        ".board__shape-tag, .board__area-tag, .board__glyph, .count-badge__tag, " +
+        ".board__relation circle, .board__bridge, .board__difference-badge, .board__pin",
+      );
+      const hits = [];
+      for (const [i, tag] of tags.entries()) {
+        const a = tag.getBoundingClientRect();
+        for (const other of [...tags.slice(i + 1), ...marks]) {
+          const b = other.getBoundingClientRect();
+          if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
+            hits.push([tag.outerHTML, other.outerHTML]);
+          }
+        }
+      }
+      return hits;
+    });
+    expect(collisions).toEqual([]);
+  }
+  await page.getByTestId("show-count").first().click();
+  await expect(count).toHaveCount(1);
+  await expect(condition).toHaveCount(0);
+});
+
 for (const target of ["row", "path"] as const) {
   test(`all 64 counts sharing a ${target} are reachable without shrinking the cells`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });

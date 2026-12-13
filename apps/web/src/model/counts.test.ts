@@ -83,12 +83,6 @@ function exampleV2(): Puzzle {
 }
 
 describe("count clue versions and files", () => {
-  it("starts new boards at version 8 with no counts, in every answer mode", () => {
-    for (const mode of ["colors", "borders", "both"] as const) {
-      expect(withAnswerMode(blankPuzzle(), mode)).toMatchObject({ version: 8, counts: [] });
-    }
-  });
-
   it("upgrades an older puzzle to version 8 only for a count, and undo keeps the original", () => {
     const shaped = withShapeClue(withAnswerMode(exampleV2(), "both"), 0, { cells: [[0, 0]], transformations: "rotations" });
     const runs = withRunsEnabled(exampleV2(), true);
@@ -271,7 +265,7 @@ describe("count clues on a changing board", () => {
     expect(modeChangeLosses(withCounts(colors(2, 1), row(0)), "borders")).toEqual(["1 color count clue"]);
     expect(modeChangeLosses(puzzle, "both")).toEqual([]);
     const borders = withAnswerMode(puzzle, "borders");
-    expect(borders).toMatchObject({ version: 8, counts: [] });
+    expect(borders).toMatchObject({ version: puzzle.version, counts: [] });
     expect(countsOf(withAnswerMode(withAnswerMode(puzzle, "both"), "colors"))).toEqual(countsOf(puzzle));
     // The puzzle before the switch keeps its counts for undo.
     expect(countsOf(puzzle)).toHaveLength(4);

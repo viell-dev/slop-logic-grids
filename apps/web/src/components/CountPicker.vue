@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId } from "vue";
-import type { Color, CountClue, CountDisplay, Puzzle } from "../engine";
+import type { Color, CountClue, CountDisplay, Puzzle, Relation } from "../engine";
 import { cellColumn, cellCount, cellName, cellRow, columnName, holeSet, neighbor, type Direction } from "../model/geometry";
 import { colorClueMap } from "../model/puzzle";
+import ChainStepMark from "./ChainStepMark.vue";
 import CountBadge from "./CountBadge.vue";
 import { countSymbol, laneOffset, pathLanes, type LineKind } from "./countClues";
 import { cellsBetween, sharesSide, stepPath, tapPath, type PathBoard, type PathEdit } from "./countPath";
@@ -14,19 +15,31 @@ import { cellsBetween, sharesSide, stepPath, tapPath, type PathBoard, type PathE
  * back and tapping an earlier cell cuts the path short there. With a keyboard, the arrows move,
  * Space or Enter does what a tap does, Shift + Arrow extends the path from its end, and Backspace
  * takes the end back. Other paths show faintly for reference. Nothing here changes the puzzle.
+ *
+ * Path conditions draw their paths here too: without a `count` the draft has no badge, and `steps`
+ * marks each step of the draft with = or ≠ at its shared side.
  */
-const props = defineProps<{
-  puzzle: Puzzle;
-  kind: LineKind | "path";
-  line: number;
-  cells: readonly number[];
-  color: Color;
-  count: number;
-  display: CountDisplay;
-  ink: Color | null;
-  /** The puzzle's other count clues, drawn faintly so a new path can be placed beside them. */
-  others: readonly CountClue[];
-}>();
+const props = withDefaults(
+  defineProps<{
+    puzzle: Puzzle;
+    kind: LineKind | "path";
+    line: number;
+    cells: readonly number[];
+    color?: Color;
+    count?: number | null;
+    display: CountDisplay;
+    ink?: Color | null;
+    /** The puzzle's other count clues, drawn faintly so a new path can be placed beside them. */
+    others: readonly CountClue[];
+    /** More paths to draw faintly after the counts, such as the other path conditions. */
+    extraPaths?: readonly (readonly number[])[];
+    /** The draft's comparison at each step, for a path condition. */
+    steps?: readonly Relation[] | null;
+    /** What a cell's place on the path is called in its label: a count's steps, or a condition's cells. */
+    position?: "step" | "cell";
+  }>(),
+  { color: "blue", count: null, ink: null, extraPaths: () => [], steps: null, position: "step" },
+);
 const emit = defineEmits<{
   line: [index: number];
   path: [cells: number[]];
@@ -90,10 +103,10 @@ const cellViews = computed(() =>
           : step === 0
             ? props.cells.length === 1
               ? "path start"
-              : "path start, step 1"
+              : `path start, ${props.position} 1`
             : step === props.cells.length - 1
-              ? `path end, step ${step + 1}`
-              : `path step ${step + 1}`;
+              ? `path end, ${props.position} ${step + 1}`
+              : `path ${props.position} ${step + 1}`;
       label = `${name}: ${hole ? "cut out" : position}`;
     } else {
       label = `${name}${hole ? ", cut out" : ""}: ${props.kind === "row" ? "row" : "column"} ${props.kind === "row" ? cellRow(width.value, cell) + 1 : columnName(cellColumn(width.value, cell))}${chosen ? ", chosen" : ""}`;
@@ -122,25 +135,37 @@ const pathD = (cells: readonly number[], offset: number): string =>
     .join("");
 
 /** The other clues' paths, in their own lanes, with the draft's lane taken last. */
+const otherLists = computed(() => [
+  ...props.others.map((clue) => (clue.target.kind === "path" ? clue.target.cells : null)),
+  ...props.extraPaths,
+]);
+
 const otherPaths = computed(() => {
-  const lists = props.others.map((clue) => (clue.target.kind === "path" ? clue.target.cells : null));
+  const lists = otherLists.value;
   const lanes = pathLanes(lists);
   return lists.flatMap((cells, index) => (cells === null ? [] : [{ key: index, d: pathD(cells, laneOffset(lanes[index] ?? 0)) }]));
 });
 
 const draftPath = computed(() => {
   if (props.kind !== "path" || props.cells.length === 0) return null;
-  const lists = [...props.others.map((clue) => (clue.target.kind === "path" ? clue.target.cells : null)), props.cells];
-  const lane = pathLanes(lists).at(-1) ?? 0;
+  const lane = pathLanes([...otherLists.value, props.cells]).at(-1) ?? 0;
   const offset = laneOffset(lane);
   const first = center(props.cells[0]!);
   const last = center(props.cells.at(-1)!);
+  const steps = props.steps ?? [];
   return {
     d: pathD(props.cells, offset),
     start: { x: first.x + offset, y: first.y + offset },
     end: { x: last.x + offset, y: last.y + offset },
     dashed: props.display === "dashed",
     badge: { x: first.x + 0.22 * SIZE, y: first.y - 0.24 * SIZE },
+    marks: props.cells.slice(1).flatMap((cell, index) => {
+      const relation = steps[index];
+      if (relation === undefined) return [];
+      const a = center(props.cells[index]!);
+      const b = center(cell);
+      return [{ key: index, x: (a.x + b.x) / 2 + offset, y: (a.y + b.y) / 2 + offset, relation }];
+    }),
   };
 });
 
@@ -457,7 +482,7 @@ defineExpose({ cancelStroke });
         :y="view.y + 22"
       >{{ view.name }}</text>
       <path v-for="path in otherPaths" :key="`other-${path.key}`" class="count-picker__other" :d="path.d" />
-      <g v-if="draftPath" class="board__count-path" :class="{ 'is-dashed': draftPath.dashed }">
+      <g v-if="draftPath" class="board__count-path" :class="{ 'is-dashed': draftPath.dashed, 'is-chain': steps !== null }">
         <path class="board__count-casing" :d="draftPath.d" />
         <path class="board__count-line" :d="draftPath.d" />
         <circle class="board__count-end" :cx="draftPath.start.x" :cy="draftPath.start.y" r="7" />
@@ -468,8 +493,19 @@ defineExpose({ cancelStroke });
           {{ view.step + 1 }}
         </text>
       </template>
-      <CountBadge v-if="draftPath" :symbol="symbol" :count="count" :x="draftPath.badge.x" :y="draftPath.badge.y" :scale="0.82" />
-      <CountBadge v-if="lineLabel" :symbol="symbol" :count="count" :x="lineLabel.x" :y="lineLabel.y" />
+      <template v-if="draftPath">
+        <ChainStepMark
+          v-for="mark in draftPath.marks"
+          :key="`mark-${mark.key}`"
+          :relation="mark.relation"
+          :x="mark.x"
+          :y="mark.y"
+          data-testid="picker-step"
+          :data-step="mark.key"
+        />
+      </template>
+      <CountBadge v-if="draftPath && count !== null" :symbol="symbol" :count="count" :x="draftPath.badge.x" :y="draftPath.badge.y" :scale="0.82" />
+      <CountBadge v-if="lineLabel && count !== null" :symbol="symbol" :count="count" :x="lineLabel.x" :y="lineLabel.y" />
     </g>
     <rect
       v-for="view in cellViews"

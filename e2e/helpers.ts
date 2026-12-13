@@ -11,6 +11,16 @@ export function readFixture<T = unknown>(name: string): T {
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** Expected file fields for a new board. Keep imported puzzles and upgrades pinned to their own versions. */
+export const NEW_BOARD_FIELDS = {
+  version: 9,
+  areas: [],
+  differences: [],
+  shapes: [],
+  counts: [],
+  chains: [],
+} as const;
+
 /** Opens the app with empty storage; each Playwright test already gets a fresh browser context. */
 export async function openApp(page: Page): Promise<void> {
   await page.goto("./");
@@ -211,4 +221,46 @@ export async function drawShape(page: Page, cells: readonly (readonly [number, n
   }
   await shapeEditor(page).getByTestId("use-shape").click();
   await expect(shapeEditor(page)).toHaveCount(0);
+}
+
+/** The center of an element, in page coordinates. */
+async function centerOf(target: Locator): Promise<{ x: number; y: number }> {
+  const box = await target.boundingBox();
+  if (box === null) throw new Error("The target has no box");
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/**
+ * Presses the first target and drags through the others, by mouse or, on touch screens, by finger,
+ * as when drawing a path on a dialog's own board.
+ */
+export async function dragThrough(page: Page, targets: readonly Locator[], touch: boolean): Promise<void> {
+  const points = [];
+  for (const target of targets) points.push(await centerOf(target));
+  if (!touch) {
+    await page.mouse.move(points[0]!.x, points[0]!.y);
+    await page.mouse.down();
+    for (const point of points.slice(1)) await page.mouse.move(point.x, point.y, { steps: 6 });
+    await page.mouse.up();
+    return;
+  }
+  const session = await page.context().newCDPSession(page);
+  const touchAt = (type: "touchStart" | "touchMove" | "touchEnd", point?: { x: number; y: number }) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: point === undefined ? [] : [{ x: Math.round(point.x), y: Math.round(point.y), id: 1 }],
+    });
+  await touchAt("touchStart", points[0]);
+  let previous = points[0]!;
+  for (const point of points.slice(1)) {
+    for (let step = 1; step <= 6; step += 1) {
+      await touchAt("touchMove", {
+        x: previous.x + ((point.x - previous.x) * step) / 6,
+        y: previous.y + ((point.y - previous.y) * step) / 6,
+      });
+    }
+    previous = point;
+  }
+  await touchAt("touchEnd");
+  await session.detach();
 }

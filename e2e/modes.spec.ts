@@ -10,6 +10,7 @@ import {
   expectCell,
   expectSide,
   exportPuzzle,
+  NEW_BOARD_FIELDS,
   openApp,
   playInFreshBrowser,
   readFixture,
@@ -34,20 +35,12 @@ function examplePuzzle(title: string): ModeExample["puzzle"] {
   return found.puzzle;
 }
 
-/**
- * A version 2 example as a puzzle started from a blank board saves it: new boards use version 8,
- * which adds the region shape and run rules and the area, difference, shape and count clues that
- * these examples leave off.
- */
+/** A version 2 example authored from scratch includes the newer rules and clue lists. */
 function asNewBoard(title: string): Record<string, unknown> {
   const puzzle = examplePuzzle(title);
   return {
     ...puzzle,
-    version: 8,
-    areas: [],
-    differences: [],
-    shapes: [],
-    counts: [],
+    ...NEW_BOARD_FIELDS,
     rules: { ...(puzzle.rules as object), regionShape: null, runs: null },
   };
 }
