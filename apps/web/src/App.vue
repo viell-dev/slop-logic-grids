@@ -1116,6 +1116,8 @@ function onStrokeKeydown(event: KeyboardEvent, modifier: boolean): void {
 
 function onGlobalKeydown(event: KeyboardEvent): void {
   // While a dialog is open, its own controls have the keyboard.
+  // Dialogs handle native cancel immediately. Waiting for the queued close event
+  // would block shortcuts even after Escape has returned focus to the board.
   if (
     pendingMode.value !== null ||
     editingShape.value ||

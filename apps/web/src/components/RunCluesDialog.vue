@@ -176,6 +176,7 @@ onMounted(() => {
     :aria-labelledby="`${id}-title`"
     :aria-describedby="`${id}-help`"
     data-testid="run-editor"
+    @cancel.prevent="cancel"
     @close="cancel"
   >
     <h2 :id="`${id}-title`" class="confirm__title run-editor__title"><AppIcon name="runs" /> Run clues</h2>

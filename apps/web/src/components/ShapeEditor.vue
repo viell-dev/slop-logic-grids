@@ -300,10 +300,9 @@ function clear(): void {
 }
 
 /** Escape cancels a stroke in progress before it cancels the dialog. */
-function onDialogCancel(event: Event): void {
-  if (stroke === null) return;
-  event.preventDefault();
-  revertStroke();
+function onDialogCancel(): void {
+  if (stroke !== null) revertStroke();
+  else cancel();
 }
 
 // A modal dialog keeps the rest of the page inert, so the puzzle cannot change while it is open.
@@ -322,7 +321,7 @@ onBeforeUnmount(() => endStroke());
     :aria-labelledby="`${id}-title`"
     :aria-describedby="`${id}-help`"
     :data-testid="testId"
-    @cancel="onDialogCancel"
+    @cancel.prevent="onDialogCancel"
     @close="cancel"
   >
     <h2 :id="`${id}-title`" class="confirm__title shape-editor__title"><AppIcon name="shape" /> {{ title }}</h2>

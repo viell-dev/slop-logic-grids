@@ -35,6 +35,7 @@ function answer(confirmed: boolean): void {
     :aria-labelledby="`${id}-title`"
     :aria-describedby="`${id}-body`"
     data-testid="confirm-dialog"
+    @cancel.prevent="answer(false)"
     @close="answer(false)"
   >
     <h2 :id="`${id}-title`" class="confirm__title"><AppIcon name="alert" /> {{ title }}</h2>
