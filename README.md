@@ -97,12 +97,63 @@ around the missing center into six copies of the four-cell shape. You can rotate
 would give you different answers. Try removing either side clue in **Design** and check whether the
 answer is still unique.
 
+### Read row and column clues
+
+Open [Little key](./examples/little-key.logic-grid.json) to try a five-by-five picture puzzle. Each
+number is the length of one continuous stretch of ink. Read the clues beside a row from left to
+right and the clues above a column from top to bottom. Leave a gap between stretches. A cutout
+breaks a stretch and never needs a mark.
+
+Try placing ink in A1. The first row can still hold its pair of ink cells, but column A must be
+empty. Undo that mark. Now look at column C. Its clues are 1 and 3. The single cell, a gap and the
+three-cell stretch take all five spaces. That gives you a starting point for the other lines.
+
+To make your own, choose **Colors** or **Both** and turn on **Row and column runs**. Choose **Edit
+run clues**. Type `2 1` for two ink cells together and a single ink cell later in the line. Type `0`
+for a line without ink. Leave a field empty to let the player use any pattern on that line. Enter
+moves to the next line. Choose **Save clues** to apply the changes together.
+
+You can also select a clue beside the board to edit that line. Ctrl+Enter or ⌘+Enter saves the whole
+set. **Ink is stored as** chooses which of the two cell colors appears black. Changing it reverses
+the roles of the existing colors. Turning runs off removes the line clues and shows the stored
+colors again. **Undo** brings the clues back.
+
+In **Design**, change just column C and analyze after each edit. The original 1 then 3 has one
+answer. Reversing the order to 3 then 1 gives two. Splitting the same four cells into 2 then 2
+leaves no answer. The order and grouping of the runs matter even when the ink total stays the same.
+
+### Combine rules on one board
+
+In [Bend and count](./examples/bend-and-count.logic-grid.json), divide six cells into two Ls and put
+ink in one cell of each row. Look at the side between A1 and B1. The link keeps those cells in the
+same region. The ≠ mark requires different colors. Both clues can hold because the runs describe the
+cell colors and the Ls describe the borders.
+
+In **Design**, choose **Border / open** and click A1–B1 once to remove the link. Analyze the puzzle.
+The two answers have different borders. Undo that change, choose **Different colors** and click
+A1–B1 again to remove just the ≠ mark. This time the two answers put the ink in different cells.
+**Clear side** would remove both clues.
+
 ### Play
 
-Switch to **Play** to try your puzzle with the clues locked. In **Colors** and **Both**, select
-cells to cycle through blue, yellow, and blank. In **Both**, select shared sides to draw or remove
-borders. Cell colors and borders count separately in this mode. Choose **Check answer** to test your
-work.
+Switch to **Play** to try your puzzle with the clues locked. In **Colors** and **Both** without run
+clues, select cells to cycle through blue, yellow, and blank. In **Both**, select shared sides to
+draw or remove borders. Cell colors and borders count separately in this mode. Choose **Check
+answer** to test your work.
+
+With run clues, choose **Ink** (1), **Background** (2) or **Erase** (3). Tap one cell or drag across
+several. Right-click or drag with the right mouse button to mark background. Starting on your
+current mark erases just that kind of mark. Escape cancels a stroke and **Undo** reverses the whole
+stroke. Erasing leaves a cell undecided. A background mark rules out ink there.
+
+Each line's feedback considers only its own clue and the marks on that line. A check mark means the
+ink fits if all blanks are background. An exclamation mark means the clue is impossible with the
+current marks. Otherwise, a clued line still needs more ink.
+
+In **Colors** with every row and column clued, you can leave the background unmarked. When your ink
+matches all the runs, the app checks that picture against every rule. Use **Check answer** for a
+puzzle that needs no ink. If a line has no clue, or the puzzle uses **Both**, mark each active cell
+explicitly.
 
 With the board focused, move with the arrow keys. Use Shift with an arrow to focus a side. Press
 Space or Enter to act on the selection. In **Design**, use B or O on a side to fix a border or
@@ -141,11 +192,11 @@ before opening another puzzle or clearing site data. **Open file** starts the im
 Play mode with a fresh attempt. To undo an import, switch to Design and choose **Undo**. The import
 limit is 256 KiB. Undo history lasts only until the page reloads.
 
-New blank boards use file version 3. You can still open files and drafts from earlier prototypes.
+New blank boards use file version 4. You can still open files and drafts from earlier prototypes.
 They keep their version until an edit needs a newer one. Answer modes and color relations require at
-least version 2. Adding a region shape upgrades a file to version 3. Removing the shape keeps that
-version. The editor saves template cells in row order, so their order in a file can change without
-changing the shape. Older copies of the app cannot read newer file versions.
+least version 2, region shapes require version 3 or later, and run clues require version 4. Removing
+a rule keeps the newer version. The editor saves template cells in row order, so their order in a
+file can change without changing the shape. Older copies of the app cannot read newer file versions.
 
 ## Contributing and reporting problems
 
