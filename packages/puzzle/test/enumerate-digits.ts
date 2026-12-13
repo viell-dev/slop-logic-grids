@@ -1,14 +1,20 @@
 import type { Answer, DigitPuzzle } from "../src/index.ts";
 
 /**
- * Independent references for digit puzzles. Nothing here shares code with the engine, and the
- * counting methods share nothing with each other beyond the list of groups.
+ * Independent references for digit puzzles. Nothing here shares code with the engine or the package
+ * helpers, and the counting methods share nothing with each other beyond the list of groups.
+ *
+ * A group's digits must all differ. A group of N cells on an N by N board therefore holds each digit
+ * once, while a shorter custom group may leave digits out.
  */
 
 /** A grid as N² digits in row-major order, with 0 for an empty cell. */
 export type Grid = number[];
 
-/** Every group of cells that must hold each digit once: rows, columns, then boxes when enabled. */
+/**
+ * Every group of cells whose digits must differ: rows, columns, boxes when enabled, then the
+ * version 12 custom groups as the file lists them, repeats included.
+ */
 export function digitGroups(puzzle: DigitPuzzle): number[][] {
   const n = puzzle.width;
   const groups: number[][] = [];
@@ -26,6 +32,8 @@ export function digitGroups(puzzle: DigitPuzzle): number[][] {
       }
     }
   }
+  // Read the file's field directly rather than through the package's helper.
+  if (puzzle.version === 12) for (const group of puzzle.rules.groups) groups.push([...group]);
   return groups;
 }
 
@@ -111,7 +119,9 @@ export function solveByCells(puzzle: DigitPuzzle, cap = Infinity): string[] {
 /**
  * Method 2: the same question as an exact cover problem, solved with Knuth's Algorithm X. Each
  * choice is one digit in one cell; each constraint is one cell filled or one digit placed in one
- * group. Returns up to `cap` completions as text.
+ * group. A group of N cells must hold every digit, so its constraints are primary: covered exactly
+ * once. A shorter group's constraints are secondary: covered at most once, so a digit may be absent.
+ * Returns up to `cap` completions as text.
  */
 export function solveByExactCover(puzzle: DigitPuzzle, cap = Infinity): string[] {
   const n = puzzle.width;
@@ -125,6 +135,11 @@ export function solveByExactCover(puzzle: DigitPuzzle, cap = Infinity): string[]
   ];
   const columns = new Map<number, Set<number>>();
   const rows = new Map<number, number[]>();
+  const primary = new Set<number>(Array.from({ length: n * n }, (_, cell) => cell));
+  groups.forEach((group, index) => {
+    if (group.length !== n) return;
+    for (let digit = 1; digit <= n; digit += 1) primary.add(n * n + index * n + (digit - 1));
+  });
   for (let cell = 0; cell < n * n; cell += 1) {
     for (let digit = 1; digit <= n; digit += 1) {
       const choice = cell * n + (digit - 1);
@@ -172,17 +187,18 @@ export function solveByExactCover(puzzle: DigitPuzzle, cap = Infinity): string[]
   }
   const found: string[] = [];
   const search = (): void => {
-    if (columns.size === 0) {
+    let smallest: Set<number> | undefined;
+    for (const [constraint, column] of columns) {
+      if (!primary.has(constraint)) continue;
+      if (smallest === undefined || column.size < smallest.size) smallest = column;
+    }
+    if (smallest === undefined) {
       const grid: Grid = new Array<number>(n * n).fill(0);
       for (const choice of chosen) grid[Math.floor(choice / n)] = (choice % n) + 1;
       found.push(gridText(grid));
       return;
     }
-    let smallest: Set<number> | undefined;
-    for (const column of columns.values()) {
-      if (smallest === undefined || column.size < smallest.size) smallest = column;
-    }
-    for (const choice of [...smallest!]) {
+    for (const choice of [...smallest]) {
       if (found.length >= cap) return;
       chosen.push(choice);
       const removed = select(choice);
@@ -198,7 +214,7 @@ export function solveByExactCover(puzzle: DigitPuzzle, cap = Infinity): string[]
 /**
  * Method 3, for 4 by 4 only: try every combination of four row permutations that keep the givens,
  * skipping a combination as soon as two rows repeat a digit in a column, and keep those whose boxes
- * hold too. Needs no choice of search order.
+ * and custom groups hold too. Needs no choice of search order.
  */
 export function solveByRowPermutations(puzzle: DigitPuzzle): string[] {
   if (puzzle.width !== 4) throw new Error("Row permutations are only practical on 4 by 4");
@@ -228,7 +244,7 @@ export function solveByRowPermutations(puzzle: DigitPuzzle): string[] {
         for (const d of rowsFor[3]!) {
           if (!fits([a, b, c], d)) continue;
           const grid = [...a, ...b, ...c, ...d];
-          if (groups.every((group) => new Set(group.map((cell) => grid[cell])).size === 4)) {
+          if (groups.every((group) => new Set(group.map((cell) => grid[cell])).size === group.length)) {
             found.push(gridText(grid));
           }
         }
@@ -238,13 +254,15 @@ export function solveByRowPermutations(puzzle: DigitPuzzle): string[] {
   return found;
 }
 
-/** Whether a complete grid keeps every given and holds each digit once in every group. */
+/** Whether a complete grid keeps every given and holds different digits in every group. */
 export function isCompletion(puzzle: DigitPuzzle, text: string): boolean {
   const grid = gridOf(text);
   const n = puzzle.width;
   if (grid.length !== n * n || grid.some((digit) => !(digit >= 1 && digit <= n))) return false;
   if (puzzle.givens.some(([cell, digit]) => grid[cell] !== digit)) return false;
-  return digitGroups(puzzle).every((group) => new Set(group.map((cell) => grid[cell])).size === n);
+  return digitGroups(puzzle).every(
+    (group) => new Set(group.map((cell) => grid[cell])).size === group.length,
+  );
 }
 
 /**

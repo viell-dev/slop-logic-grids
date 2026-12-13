@@ -1,4 +1,12 @@
-import { areasOf, chainsOf, countsOf, differencesOf, shapesOf, tileRunsOf } from "./modes.ts";
+import {
+  areasOf,
+  chainsOf,
+  countsOf,
+  differencesOf,
+  isDigitPuzzle,
+  shapesOf,
+  tileRunsOf,
+} from "./modes.ts";
 import type {
   Answer,
   ChainClue,
@@ -176,9 +184,17 @@ export function formatPuzzle(puzzle: Puzzle): string {
 `;
 }
 
+/** Custom groups, one per line in file order, each keeping its cells in file order. */
+const formatGroups = (groups: readonly (readonly number[])[]): string =>
+  objectList(
+    groups.map((group) => `[${group.map((cell) => JSON.stringify(cell)).join(", ")}]`),
+    "    ",
+  );
+
 /**
- * Serializes a digit puzzle as its canonical file text: fields in a fixed order, one given per line
- * in file order, the boxes on their own line, and a trailing newline.
+ * Serializes a digit puzzle as the canonical file text of its own version: fields in a fixed order,
+ * one given per line in file order, the boxes on their own line, then for version 12 one group per
+ * line in file order, and a trailing newline.
  */
 export function formatDigitPuzzle(puzzle: DigitPuzzle): string {
   const { boxes } = puzzle.rules;
@@ -186,6 +202,7 @@ export function formatDigitPuzzle(puzzle: DigitPuzzle): string {
     boxes === null
       ? "null"
       : `{ "width": ${JSON.stringify(boxes.width)}, "height": ${JSON.stringify(boxes.height)} }`;
+  const groups = puzzle.version === 12 ? `,\n    "groups": ${formatGroups(puzzle.rules.groups)}` : "";
   return `{
   "version": ${JSON.stringify(puzzle.version)},
   "title": ${JSON.stringify(puzzle.title)},
@@ -193,7 +210,7 @@ export function formatDigitPuzzle(puzzle: DigitPuzzle): string {
   "height": ${JSON.stringify(puzzle.height)},
   "givens": ${tupleList(puzzle.givens, "  ")},
   "rules": {
-    "boxes": ${box}
+    "boxes": ${box}${groups}
   }
 }
 `;
@@ -201,7 +218,7 @@ export function formatDigitPuzzle(puzzle: DigitPuzzle): string {
 
 /** Serializes any puzzle document as the canonical file text of its own version. */
 export function formatDocument(document: PuzzleDocument): string {
-  return document.version === 11 ? formatDigitPuzzle(document) : formatPuzzle(document);
+  return isDigitPuzzle(document) ? formatDigitPuzzle(document) : formatPuzzle(document);
 }
 
 /**

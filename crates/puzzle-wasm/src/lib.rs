@@ -640,6 +640,87 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_version_12_request_about_custom_groups() {
+        // Four by four with boxes. The three givens leave six boards, a
+        // group of three cells two of those, and a group of two the one.
+        const GROUPED: &[u8] = br#"{"op":"solve","puzzle":{"version":12,"title":"Three and two","width":4,"height":4,"givens":[[6,1],[7,2],[11,3]],"rules":{"boxes":{"width":2,"height":2},"groups":[[5,9,14],[5,10]]}}}"#;
+        const ANSWER: &str = r#"{"colors":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,4],[5,3],[6,1],[7,2],[8,2],[9,1],[10,4],[11,3],[12,3],[13,4],[14,2],[15,1]],"edges":[]}"#;
+        // Another board of the givens, with 4 at both B2 and C3.
+        const NEAR: &str = r#"{"colors":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,2],[9,1],[10,4],[11,3],[12,4],[13,3],[14,2],[15,1]],"edges":[]}"#;
+        let mut state = Exchange::new();
+        assert_eq!(
+            exchange(&mut state, GROUPED),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+
+        let request = String::from_utf8_lossy(GROUPED);
+        let check = request
+            .replace(r#""op":"solve""#, r#""op":"check""#)
+            .replacen('{', &format!(r#"{{"answer":{ANSWER},"#), 1);
+        assert_eq!(
+            exchange(&mut state, check.as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        let near = check.replace(ANSWER, NEAR);
+        assert_eq!(
+            exchange(&mut state, near.as_bytes()),
+            r#"{"message":"Group 2 has 4 in both B2 and C3.","status":"invalid"}"#
+        );
+        // Without the second group that board is an answer too, and with
+        // the group moved to B2 and A4 there is none.
+        let first_only = request.replace(",[5,10]]", "]");
+        let response = exchange(&mut state, first_only.as_bytes());
+        assert!(response.contains(r#""status":"multiple""#), "{response}");
+        let near_alone = near.replace(",[5,10]]", "]");
+        assert_eq!(
+            exchange(&mut state, near_alone.as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        let moved = request.replace("[5,10]", "[5,12]");
+        assert_eq!(
+            exchange(&mut state, moved.as_bytes()),
+            r#"{"solutions":[],"status":"none"}"#
+        );
+        // The same groups in another order, and listed again, change nothing.
+        let turned = request.replace("[[5,9,14],[5,10]]", "[[10,5],[14,5,9],[5,10]]");
+        assert_eq!(
+            exchange(&mut state, turned.as_bytes()),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+
+        // A blank 9 by 9 board with a diagonal is inconclusive on one node.
+        let nine = r#"{"op":"solve","limit":1,"puzzle":{"version":12,"title":"","width":9,"height":9,"givens":[],"rules":{"boxes":{"width":3,"height":3},"groups":[[0,10,20,30,40,50,60,70,80]]}}}"#;
+        let response = exchange(&mut state, nine.as_bytes());
+        assert!(
+            response.contains(r#""status":"inconclusive""#),
+            "{response}"
+        );
+        let response = exchange(&mut state, nine.replace(r#""limit":1,"#, "").as_bytes());
+        assert!(response.contains(r#""status":"multiple""#), "{response}");
+
+        // A cell listed twice, a group of one, and a missing list are
+        // malformed; version 11 has no such field and version 13 no reader.
+        for (from, to) in [
+            ("[5,10]", "[5,5]"),
+            ("[5,10]", "[5]"),
+            (r#","groups":[[5,9,14],[5,10]]"#, ""),
+        ] {
+            let response = exchange(&mut state, request.replace(from, to).as_bytes());
+            assert!(response.contains(r#""status":"error""#), "{response}");
+        }
+        let older = request.replace(r#""version":12"#, r#""version":11"#);
+        assert_eq!(
+            exchange(&mut state, older.as_bytes()),
+            r#"{"message":"puzzle.rules: unknown field \"groups\"","status":"error"}"#
+        );
+        let newer = request.replace(r#""version":12"#, r#""version":13"#);
+        assert_eq!(
+            exchange(&mut state, newer.as_bytes()),
+            r#"{"message":"puzzle.version: unsupported puzzle version 13; this engine reads versions 1 to 10 for colors and regions and 11 and 12 for digits","status":"error"}"#
+        );
+    }
+
+    #[test]
     fn can_be_reused_and_releases_each_request() {
         let mut state = Exchange::new();
         let first = exchange(&mut state, SOLVE);

@@ -99,14 +99,21 @@
 //!
 //! # Digit puzzles
 //!
-//! A [`DigitPuzzle`] is a separate document, version 11, on a square board
-//! of 4 by 4 or 9 by 9 cells. Every cell takes a digit from 1 to the side of
-//! the board, and each [`DigitGroup`] holds every digit once: each row, each
-//! column, and each box when the puzzle has boxes. Givens fix digits, and
-//! givens that repeat a digit in a group leave no answer. Only the digits
-//! distinguish answers. The limits and semantics above belong to the color
-//! and region puzzles of versions 1 to 10 and are unchanged by it; see the
-//! [`DigitPuzzle`] type for its own entry points, [`check_digits`] and
+//! A [`DigitPuzzle`] is a separate document, version 11 or 12, on a square
+//! board of 4 by 4 or 9 by 9 cells. Every cell takes a digit from 1 to the
+//! side of the board, and the cells of each [`DigitGroup`] hold different
+//! digits: each row, each column, and each box when the puzzle has boxes,
+//! which therefore hold every digit once. Version 12 adds up to
+//! [`MAX_DIGIT_GROUPS`] custom groups of any two or more cells, at most as
+//! many as the side. A custom group as long as the side holds every digit
+//! once too; a shorter one only keeps its digits apart and may leave any
+//! digit out. Givens fix digits, and givens that repeat a digit in a group
+//! leave no answer. Only the digits distinguish answers, so listing a group
+//! again or its cells in another order changes none. [`DigitPuzzle`]
+//! describes both versions of the document. The limits and semantics above
+//! belong to the color and region puzzles of versions 1 to 10 and are
+//! unchanged by it; see the [`DigitPuzzle`] type for its own entry points,
+//! [`check_digits`] and
 //! [`solve_digits`].
 //!
 //! # Entry points
@@ -125,8 +132,9 @@ mod solve;
 
 pub use check::check;
 pub use digits::{
-    DIGIT_VERSION, DigitAnalysis, DigitAnswer, DigitGroup, DigitGroupKind, DigitPuzzle,
-    MAX_DIGIT_CELLS, MAX_DIGIT_SIDE, check_digits, solve_digits,
+    DIGIT_GROUPS_VERSION, DIGIT_VERSION, DigitAnalysis, DigitAnswer, DigitGroup, DigitGroupKind,
+    DigitPuzzle, MAX_DIGIT_CELLS, MAX_DIGIT_GROUPS, MAX_DIGIT_SIDE, MIN_DIGIT_GROUP_CELLS,
+    check_digits, solve_digits,
 };
 pub use document::InputError;
 pub use puzzle::{

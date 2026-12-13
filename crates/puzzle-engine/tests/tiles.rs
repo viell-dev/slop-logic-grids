@@ -1768,26 +1768,29 @@ fn tile_runs_replace_the_two_color_layer_and_need_cells_to_fill() {
 fn the_version_decides_whether_a_puzzle_has_tile_runs() {
     refused("/version", json!(9), "puzzle: unknown field \"tileRuns\"");
     refused("/version", json!(1), "puzzle: unknown field \"answerMode\"");
-    // Version 11 is a digit puzzle, a document of its own that a request
-    // reads with its own decoder, so the next unknown version stands in.
+    // Versions 11 and 12 are digit puzzles, documents of their own that a
+    // request reads with their own decoder, so the next unknown version
+    // stands in.
     refused(
         "/version",
-        json!(12),
-        "puzzle.version: unsupported puzzle version 12; this engine reads versions 1 to 10 for \
-         colors and regions and 11 for digits",
+        json!(13),
+        "puzzle.version: unsupported puzzle version 13; this engine reads versions 1 to 10 for \
+         colors and regions and 11 and 12 for digits",
     );
-    let mut eleven = tiled(3, 2, &[4], &["1W 1W", "1A 1B"], &["1W 1A", "-", ""]);
-    eleven["version"] = json!(11);
-    assert_eq!(
-        Puzzle::from_value(&eleven)
-            .expect_err("a later version")
-            .to_string(),
-        "puzzle.version: expected a color or region puzzle, found a digit puzzle"
-    );
-    assert_eq!(
-        request(&json!({"op": "solve", "puzzle": eleven}))["status"],
-        "error"
-    );
+    for version in [11, 12] {
+        let mut digits = tiled(3, 2, &[4], &["1W 1W", "1A 1B"], &["1W 1A", "-", ""]);
+        digits["version"] = json!(version);
+        assert_eq!(
+            Puzzle::from_value(&digits)
+                .expect_err("a later version")
+                .to_string(),
+            "puzzle.version: expected a color or region puzzle, found a digit puzzle"
+        );
+        assert_eq!(
+            request(&json!({"op": "solve", "puzzle": digits}))["status"],
+            "error"
+        );
+    }
 
     // Version 10 requires the field, as null when the puzzle keeps the two
     // colors, and no earlier version can have it, null or not.

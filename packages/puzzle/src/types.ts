@@ -445,22 +445,41 @@ export interface DigitBoxes {
   height: number;
 }
 
-/** The rules of a digit puzzle. Every row and column always holds each digit once. */
-export interface DigitRules {
+/**
+ * The rules of a version 11 digit puzzle. Every row and column always holds each digit once.
+ */
+export interface DigitRulesV11 {
   /**
    * The boxes that must also hold each digit once: 2 by 2 on a 4 by 4 board and 3 by 3 on a 9 by 9
    * board, or `null` for rows and columns only.
    */
   boxes: DigitBoxes | null;
+  /** Version 11 has no custom groups. */
+  groups?: never;
 }
 
 /**
- * Version 11 of the portable puzzle file: a square grid of digits that is independent of the color
- * and region family. Every row and column, and every box when `rules.boxes` is set, must hold each
- * digit from 1 to `width` exactly once.
+ * The rules of a version 12 digit puzzle: those of version 11 plus custom groups of cells whose
+ * digits must all differ.
  */
-export interface DigitPuzzle {
-  version: 11;
+export interface DigitRulesV12 {
+  /** As in version 11. */
+  boxes: DigitBoxes | null;
+  /**
+   * Up to 64 groups in file order, numbered from 1 in that order. Each group lists 2 to `width`
+   * distinct cell IDs, in file order, whose digits must all differ. A group of `width` cells
+   * therefore holds every digit once; a shorter group may omit any digits. Cells need not touch,
+   * may belong to several groups, and groups need not cover the board. Repeating a group, or
+   * listing its cells in another order, does not change the answers.
+   */
+  groups: number[][];
+}
+
+/** The rules of a digit puzzle of either version, distinguished by the presence of `groups`. */
+export type DigitRules = DigitRulesV11 | DigitRulesV12;
+
+/** The fields every digit puzzle version shares. */
+interface DigitPuzzleFields {
   /** Up to 100 characters, as for every other version. */
   title: string;
   /** 4 or 9, equal to `height`. */
@@ -469,11 +488,32 @@ export interface DigitPuzzle {
   height: 4 | 9;
   /**
    * Fixed digits on distinct cells, numbered from 0 in row-major order, in file order. Givens may
-   * repeat a digit within a row, column or box; such a puzzle is valid and has no answer.
+   * repeat a digit within a row, column, box or group; such a puzzle is valid and has no answer.
    */
   givens: CellDigit[];
-  rules: DigitRules;
 }
+
+/**
+ * Version 11 of the portable puzzle file: a square grid of digits that is independent of the color
+ * and region family. Every row and column, and every box when `rules.boxes` is set, must hold each
+ * digit from 1 to `width` exactly once.
+ */
+export interface DigitPuzzleV11 extends DigitPuzzleFields {
+  version: 11;
+  rules: DigitRulesV11;
+}
+
+/**
+ * Version 12 of the digit puzzle file: version 11 with a required `rules.groups` list of custom
+ * groups whose digits must all differ.
+ */
+export interface DigitPuzzleV12 extends DigitPuzzleFields {
+  version: 12;
+  rules: DigitRulesV12;
+}
+
+/** A digit puzzle of any supported version, 11 or 12, distinguished by `version`. */
+export type DigitPuzzle = DigitPuzzleV11 | DigitPuzzleV12;
 
 /** Any puzzle document this package reads: a color and region puzzle or a digit puzzle. */
 export type PuzzleDocument = Puzzle | DigitPuzzle;

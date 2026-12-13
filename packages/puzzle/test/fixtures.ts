@@ -91,6 +91,12 @@ export interface DigitCase {
 /** Version 11 digit puzzles, with the solve status each must get. */
 export const digits = readFixture<DigitCase[]>("digits.json");
 
+/**
+ * Digit puzzles about custom groups, mostly version 12, with the solve status each must get. The
+ * first three are the acceptance examples Three and two, Four hooks and Crossing nine.
+ */
+export const digitGroupCases = readFixture<DigitCase[]>("digit-groups.json");
+
 export interface DigitCheckCase {
   name: string;
   /** A digit puzzle, or a color and region puzzle for answers that wrongly carry digits. */
@@ -99,16 +105,16 @@ export interface DigitCheckCase {
   status: "valid" | "invalid" | "error";
 }
 
-/** Answers to check against digit puzzles, and digit answers sent to other puzzles. */
+/** Answers to check against digit puzzles of both versions, and digit answers sent to other puzzles. */
 export const digitChecks = readFixture<DigitCheckCase[]>("digit-checks.json");
 
-/** Inputs that are not valid puzzle documents, most of them close to version 11. */
+/** Inputs that are not valid puzzle documents, most of them close to version 11 or 12. */
 export const digitMalformed = readFixture<Array<{ name: string; puzzle: unknown }>>(
   "digit-malformed.json",
 );
 
 export const digitCase = (name: string): DigitCase => {
-  const entry = digits.find((candidate) => candidate.name === name);
+  const entry = [...digits, ...digitGroupCases].find((candidate) => candidate.name === name);
   if (!entry) throw new Error(`No digit puzzle named ${name}`);
   return entry;
 };

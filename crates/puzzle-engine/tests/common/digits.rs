@@ -10,6 +10,9 @@ pub struct Reference {
     pub side: usize,
     pub boxed: bool,
     pub givens: Vec<(usize, u8)>,
+    /// The custom groups of a version 12 puzzle in the order of its
+    /// document, or nothing for a version 11 puzzle, which has no such list.
+    pub groups: Option<Vec<Vec<usize>>>,
 }
 
 impl Reference {
@@ -18,7 +21,21 @@ impl Reference {
             side,
             boxed,
             givens: givens.to_vec(),
+            groups: None,
         }
+    }
+
+    /// The same puzzle as a version 12 document with these custom groups,
+    /// replacing any it had.
+    pub fn grouped(&self, groups: &[&[usize]]) -> Self {
+        let mut changed = self.clone();
+        changed.groups = Some(groups.iter().map(|group| group.to_vec()).collect());
+        changed
+    }
+
+    /// The custom groups, none for a version 11 puzzle.
+    pub fn custom_groups(&self) -> &[Vec<usize>] {
+        self.groups.as_deref().unwrap_or_default()
     }
 
     /// A puzzle whose givens are written as one row-major string, with a dot
@@ -35,7 +52,7 @@ impl Reference {
         Self::new(side, boxed, &givens)
     }
 
-    /// Reads the parts of a version 11 document the rules depend on.
+    /// Reads the parts of a version 11 or 12 document the rules depend on.
     pub fn read(document: &Value) -> Self {
         let side = usize::try_from(document["width"].as_u64().expect("a width")).expect("small");
         let givens = document["givens"].as_array().expect("givens");
@@ -50,10 +67,24 @@ impl Reference {
                 )
             })
             .collect();
-        Self::new(side, !document["rules"]["boxes"].is_null(), &givens)
+        let mut read = Self::new(side, !document["rules"]["boxes"].is_null(), &givens);
+        read.groups = document["rules"].get("groups").map(|groups| {
+            let groups = groups.as_array().expect("groups");
+            groups
+                .iter()
+                .map(|group| {
+                    let cells = group.as_array().expect("a group").iter();
+                    cells
+                        .map(|cell| usize::try_from(cell.as_u64().expect("a cell")).expect("small"))
+                        .collect()
+                })
+                .collect()
+        });
+        read
     }
 
-    /// The puzzle as a version 11 document.
+    /// The puzzle as a document: version 11, or version 12 when it has a
+    /// list of custom groups, even an empty one.
     pub fn document(&self) -> Value {
         let givens: Vec<Value> = self
             .givens
@@ -64,14 +95,19 @@ impl Reference {
         let boxes = self
             .boxed
             .then(|| json!({ "width": box_side, "height": box_side }));
-        json!({
+        let mut document = json!({
             "version": 11,
             "title": "",
             "width": self.side,
             "height": self.side,
             "givens": givens,
             "rules": { "boxes": boxes },
-        })
+        });
+        if let Some(groups) = &self.groups {
+            document["version"] = json!(12);
+            document["rules"]["groups"] = json!(groups);
+        }
+        document
     }
 
     /// The same puzzle with one given set, replacing any on that cell.
@@ -88,9 +124,11 @@ impl Reference {
         changed
     }
 
-    /// The same givens on a board whose only groups are rows and columns.
+    /// The same givens on a board without boxes, keeping any custom groups.
     pub fn without_boxes(&self) -> Self {
-        Self::new(self.side, false, &self.givens)
+        let mut changed = self.clone();
+        changed.boxed = false;
+        changed
     }
 
     /// The side of a box, for a board that has boxes.
@@ -108,7 +146,11 @@ impl Reference {
                 || column == other_column
                 || (self.boxed
                     && row / part == other_row / part
-                    && column / part == other_column / part))
+                    && column / part == other_column / part)
+                || self
+                    .custom_groups()
+                    .iter()
+                    .any(|group| group.contains(&first) && group.contains(&second)))
     }
 
     /// Whether two givens that see each other hold the same digit.
@@ -182,7 +224,9 @@ impl Reference {
     }
 
     /// Up to `cap` answers, found by filling the emptiest cell with each
-    /// digit its row, column, and box leave free, and nothing cleverer.
+    /// digit the cells it shares a row, column, box, or custom group with
+    /// leave free, and nothing cleverer. A custom group asks for nothing
+    /// but different digits, whatever its length.
     pub fn answers(&self, cap: usize) -> Vec<Vec<u8>> {
         let mut found = Vec::new();
         if let Some(mut board) = self.start() {
@@ -304,8 +348,8 @@ pub fn all_row_boards() -> Vec<[u8; 16]> {
     boards
 }
 
-/// Every full 4 by 4 board that obeys the groups, with or without boxes,
-/// picked out of [`all_row_boards`] one board at a time.
+/// Every full 4 by 4 board that obeys the rows and columns, and the boxes
+/// when asked, picked out of [`all_row_boards`] one board at a time.
 pub fn full_four_by_four(boxed: bool) -> Vec<[u8; 16]> {
     let rules = Reference::new(4, boxed, &[]);
     all_row_boards()

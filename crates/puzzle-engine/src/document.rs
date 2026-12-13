@@ -344,7 +344,7 @@ fn grid_version(fields: &Map<String, Value>, path: &str) -> Decoded<u64> {
     let (version, version_path) = field(fields, path, "version")?;
     match integer(version, &version_path)? {
         version @ 1..=10 => Ok(version),
-        crate::DIGIT_VERSION => fail(
+        version if crate::digits::is_digit_version(version) => fail(
             &version_path,
             "expected a color or region puzzle, found a digit puzzle",
         ),
@@ -352,8 +352,9 @@ fn grid_version(fields: &Map<String, Value>, path: &str) -> Decoded<u64> {
             &version_path,
             format!(
                 "unsupported puzzle version {other}; this engine reads versions 1 to 10 for \
-                 colors and regions and {} for digits",
-                crate::DIGIT_VERSION
+                 colors and regions and {} and {} for digits",
+                crate::DIGIT_VERSION,
+                crate::DIGIT_GROUPS_VERSION
             ),
         ),
     }

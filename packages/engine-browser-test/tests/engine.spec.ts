@@ -77,6 +77,7 @@ test("only one Latin square for Four corners respects its boxes", async ({ page 
   const readings = await page.evaluate(async () => {
     const { engine, fixtures } = window.harness;
     const puzzle = fixtures["four-corners.logic-grid.json"];
+    if (puzzle.version !== 11) throw new Error("Expected the original Four corners file");
     const latin = { ...puzzle, rules: { boxes: null } };
     const response = await engine.runEngine({ op: "solve", puzzle: latin });
     if (response.status !== "multiple") throw new Error(JSON.stringify(response));
@@ -92,6 +93,90 @@ test("only one Latin square for Four corners respects its boxes", async ({ page 
     ["1234341241232341", "valid", "valid"],
     ["4231241331241342", "invalid", "valid"],
   ]);
+});
+
+test("a short group can rule out a filling without having room for every digit", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["three-and-two.logic-grid.json"];
+    if (puzzle.version !== 12) throw new Error("Missing digit groups");
+    const solve = (groups: number[][]) =>
+      engine.runEngine({ op: "solve", puzzle: { ...puzzle, rules: { ...puzzle.rules, groups } } });
+    const [first, second] = puzzle.rules.groups;
+    if (!first || !second) throw new Error("Both groups are required");
+    const full = await solve([first, second]);
+    if (full.status !== "unique") throw new Error(JSON.stringify(full));
+    const pair = await solve([first]);
+    if (pair.status !== "multiple") throw new Error(JSON.stringify(pair));
+    const checks = [];
+    for (const answer of pair.solutions) {
+      const check = await engine.runEngine({ op: "check", puzzle, answer });
+      checks.push({ digits: answer.digits!.map(([, d]) => d).join(""), check });
+    }
+    const impossible = await solve([first, [5, 12]]);
+    const malformed = await solve([first, [5, 5]]);
+    return { full, checks, impossible, malformed: malformed.status, secondOnly: (await solve([second])).status };
+  });
+  const digits = "1234431221433421";
+  expect(result.full.solutions[0]?.digits).toEqual([...digits].map((v, id) => [id, Number(v)]));
+  expect(result.checks.find((entry) => entry.digits === digits)?.check.status).toBe("valid");
+  const wrong = result.checks.find((entry) => entry.digits === "1234341221434321")?.check;
+  expect(wrong).toMatchObject({ status: "invalid" });
+  if (wrong?.status !== "invalid") throw new Error("The group-only violation went undetected");
+  expect(wrong.message).toMatch(/group 2/i);
+  expect(wrong.message).toContain("B2");
+  expect(wrong.message).toContain("C3");
+  expect(result.secondOnly).toBe("multiple");
+  expect(result.impossible).toEqual({ status: "none", solutions: [] });
+  expect(result.malformed).toBe("error");
+});
+
+test("Four hooks replaces the standard boxes with four irregular groups", async ({ page }) => {
+  const statuses = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["four-hooks.logic-grid.json"];
+    if (puzzle.version !== 12) throw new Error("Missing digit groups");
+    const outcomes = [];
+    for (const boxes of [null, { width: 2, height: 2 }]) {
+      for (const groups of [[], puzzle.rules.groups]) {
+        const response = await engine.runEngine({ op: "solve", puzzle: { ...puzzle, rules: { boxes, groups } } });
+        outcomes.push(response.status);
+        if (response.status === "unique") outcomes.push(response.solutions[0]!.digits!.map(([, d]) => d).join(""));
+      }
+    }
+    return outcomes;
+  });
+  expect(statuses).toEqual(["multiple", "unique", "2431124331244312", "multiple", "none"]);
+});
+
+test("both Crossing nine diagonals matter, even when drawn backwards or repeated", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["crossing-nine.logic-grid.json"];
+    if (puzzle.version !== 12) throw new Error("Missing digit groups");
+    const solve = (groups: number[][]) =>
+      engine.runEngine({ op: "solve", puzzle: { ...puzzle, rules: { ...puzzle.rules, groups } } });
+    const [first, second] = puzzle.rules.groups;
+    if (!first || !second) throw new Error("Both diagonals are required");
+    const single = await solve([first]);
+    if (single.status !== "multiple") throw new Error(JSON.stringify(single));
+    const verdicts = [];
+    for (const answer of single.solutions) {
+      const verdict = await engine.runEngine({ op: "check", puzzle, answer });
+      verdicts.push(verdict.status);
+    }
+    const both = await solve([first, second]);
+    const repeated = await solve([second.toReversed(), first.toReversed(), second]);
+    return { both, repeated, verdicts, other: (await solve([second])).status };
+  });
+  const digits = "314785269785269431269134587697512843821346795453897612546923178978651324132478956";
+  expect(result.both).toEqual({
+    status: "unique",
+    solutions: [{ colors: [], edges: [], digits: [...digits].map((value, cell) => [cell, Number(value)]) }],
+  });
+  expect(result.repeated).toEqual(result.both);
+  expect(result.verdicts.sort()).toEqual(["invalid", "valid"]);
+  expect(result.other).toBe("multiple");
 });
 
 test("the downloadable shape puzzle needs both side clues for uniqueness", async ({ page }) => {

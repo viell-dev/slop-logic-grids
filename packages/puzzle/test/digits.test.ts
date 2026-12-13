@@ -8,6 +8,7 @@ import {
   decodeResponse,
   DIGIT_BOXES,
   DIGIT_PUZZLE_VERSION,
+  DIGIT_PUZZLE_VERSIONS,
   DIGIT_SIZES,
   DOCUMENT_VERSIONS,
   formatAnswer,
@@ -105,11 +106,12 @@ const malformedInput = (name: string): unknown => {
 };
 
 describe("digit puzzle documents", () => {
-  it("keeps the color and region family at version 10 and adds version 11 beside it", () => {
+  it("keeps the color and region family at version 10 and adds versions 11 and 12 beside it", () => {
     expect(PUZZLE_VERSIONS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(PUZZLE_VERSION).toBe(10);
-    expect(DIGIT_PUZZLE_VERSION).toBe(11);
-    expect(DOCUMENT_VERSIONS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(DIGIT_PUZZLE_VERSIONS).toEqual([11, 12]);
+    expect(DIGIT_PUZZLE_VERSION).toBe(12);
+    expect(DOCUMENT_VERSIONS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(DIGIT_SIZES).toEqual([4, 9]);
     expect(DIGIT_BOXES).toEqual({ 4: { width: 2, height: 2 }, 9: { width: 3, height: 3 } });
     expect(MAX_DIGIT).toBe(9);
@@ -232,20 +234,23 @@ describe("digit puzzle documents", () => {
 
   it("tells the digit decoder that versions 1 to 10 belong to the other family", () => {
     expect(messageOf(decodeDigitPuzzle, readFixture("unique.json"))).toBe(
-      "Puzzle version 1 is a color and region puzzle, not a digit puzzle (version 11); read it with decodeDocument or decodePuzzle",
+      "Puzzle version 1 is a color and region puzzle, not a digit puzzle (versions 11 and 12); read it with decodeDocument or decodePuzzle",
     );
   });
 
   it("names every supported document version for an unknown one", () => {
-    expect(messageOf(decodeDocument, malformedInput("version 12"))).toBe(
-      "Unsupported puzzle version 12: this version of Logic Grids reads puzzle versions 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11",
+    expect(messageOf(decodeDocument, malformedInput("version 13"))).toBe(
+      "Unsupported puzzle version 13: this version of Logic Grids reads puzzle versions 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 12",
+    );
+    expect(messageOf(decodeDigitPuzzle, malformedInput("version 13"))).toBe(
+      "Unsupported puzzle version 13: this version of Logic Grids reads puzzle versions 11 and 12",
     );
     expect(messageOf(decodeDocument, malformedInput("version 11 written as a string"))).toMatch(
       /^Unsupported puzzle version "11"/,
     );
     // The color and region decoder still lists only its own versions.
-    expect(messageOf(decodePuzzle, malformedInput("version 12"))).toBe(
-      "Unsupported puzzle version 12: this version of Logic Grids reads puzzle versions 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10",
+    expect(messageOf(decodePuzzle, malformedInput("version 13"))).toBe(
+      "Unsupported puzzle version 13: this version of Logic Grids reads puzzle versions 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10",
     );
   });
 
