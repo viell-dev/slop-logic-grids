@@ -1,0 +1,16 @@
+{
+  "version": 11,
+  "title": "The other choice",
+  "width": 4,
+  "height": 4,
+  "givens": [
+    [1, 2],
+    [2, 3],
+    [4, 3],
+    [8, 2],
+    [10, 4]
+  ],
+  "rules": {
+    "boxes": { "width": 2, "height": 2 }
+  }
+}

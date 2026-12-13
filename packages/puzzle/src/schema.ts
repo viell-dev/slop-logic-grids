@@ -12,6 +12,9 @@ import type {
   DifferenceClue,
   DigitPuzzle,
   EdgeValue,
+  HintRequest,
+  HintTechnique,
+  NoHintReason,
   Puzzle,
   PuzzleDocument,
   RegionShape,
@@ -1217,6 +1220,62 @@ function familyIssues(request: {
   return [];
 }
 
+/**
+ * Checks that a hint request's entries fit its board: each on the board, on its own cell and not on
+ * a given, with a digit from 1 to the board's side. The puzzle's own issues are reported by its
+ * schema, so a board that is not square only has its cells checked.
+ */
+function entryIssues(request: {
+  readonly puzzle: ShapedDigitPuzzle;
+  readonly entries: ReadonlyArray<readonly [number, number]>;
+}): PathIssue[] {
+  const issues: PathIssue[] = [];
+  const { width, height, givens } = request.puzzle;
+  const cellCount = width * height;
+  const given = new Set(givens.map(([cell]) => cell));
+  const entered = new Set<number>();
+  request.entries.forEach(([cell, digit], index) => {
+    if (cell >= cellCount) {
+      issues.push({
+        path: ["entries", index, 0],
+        issue: `Cell ${cell} is outside the board (0 to ${cellCount - 1})`,
+      });
+    } else if (given.has(cell)) {
+      issues.push({
+        path: ["entries", index, 0],
+        issue: `Cell ${cell} has a given, so it cannot have an entry`,
+      });
+    } else if (entered.has(cell)) {
+      issues.push({ path: ["entries", index, 0], issue: `Cell ${cell} has more than one entry` });
+    } else {
+      entered.add(cell);
+    }
+    if (width === height && digit > width) {
+      issues.push({
+        path: ["entries", index, 1],
+        issue: `Digit ${digit} does not fit a ${width} by ${width} board (1 to ${width})`,
+      });
+    }
+  });
+  return issues;
+}
+
+/** The techniques a hint may name, simplest first. */
+export const HINT_TECHNIQUES = [
+  "naked-single",
+  "hidden-single",
+  "contradiction",
+] as const satisfies readonly HintTechnique[];
+
+/** The reasons a hint request may give no hint. */
+export const NO_HINT_REASONS = [
+  "complete",
+  "conflict",
+  "impossible",
+  "stuck",
+  "limit",
+] as const satisfies readonly NoHintReason[];
+
 export const RequestSchema = Schema.Union([
   Schema.Struct({
     op: Schema.Literal("solve"),
@@ -1228,6 +1287,12 @@ export const RequestSchema = Schema.Union([
     puzzle: PuzzleDocumentSchema,
     answer: AnswerSchema,
   }).check(Schema.makeFilter((request) => familyIssues(request))),
+  Schema.Struct({
+    op: Schema.Literal("hint"),
+    puzzle: DigitPuzzleSchema,
+    entries: Schema.Array(CellDigitSchema),
+    limit: Schema.optionalKey(LimitSchema),
+  }).check(Schema.makeFilter((request) => entryIssues(request))),
 ]);
 
 const expectedSolutions = {
@@ -1236,6 +1301,10 @@ const expectedSolutions = {
   multiple: [2, 2],
   inconclusive: [0, 1],
 } as const;
+
+const HintMessageSchema = Schema.String.check(
+  Schema.makeFilter((text) => text.trim() === "" ? "Expected an explanation for the hint result" : undefined),
+);
 
 export const ResponseSchema = Schema.Union([
   Schema.Struct({
@@ -1251,6 +1320,18 @@ export const ResponseSchema = Schema.Union([
   ),
   Schema.Struct({ status: Schema.Literal("valid") }),
   Schema.Struct({ status: Schema.Literals(["invalid", "error"]), message: Schema.String }),
+  Schema.Struct({
+    status: Schema.Literal("hint"),
+    cell: CellIdSchema,
+    digit: DigitSchema,
+    technique: Schema.Literals(HINT_TECHNIQUES),
+    message: HintMessageSchema,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("no-hint"),
+    reason: Schema.Literals(NO_HINT_REASONS),
+    message: HintMessageSchema,
+  }),
 ]);
 
 const strict = { onExcessProperty: "error", errors: "all" } as const;
@@ -1543,6 +1624,15 @@ export function decodeRequest(input: unknown): Request {
       answer: copyAnswer(request.answer),
     } satisfies CheckRequest;
   }
+  if (request.op === "hint") {
+    const hint: HintRequest = {
+      op: "hint",
+      puzzle: copyDigitPuzzle(request.puzzle),
+      entries: copyDigits(request.entries),
+    };
+    if (request.limit !== undefined) hint.limit = request.limit;
+    return hint;
+  }
   const solve: SolveRequest = { op: "solve", puzzle: copyDocument(request.puzzle) };
   if (request.limit !== undefined) solve.limit = request.limit;
   return solve;
@@ -1556,6 +1646,12 @@ export function decodeResponse(input: unknown): Response {
     case "invalid":
     case "error":
       return { status: response.status, message: response.message };
+    case "hint": {
+      const { cell, digit, technique, message } = response;
+      return { status: "hint", cell, digit, technique, message };
+    }
+    case "no-hint":
+      return { status: "no-hint", reason: response.reason, message: response.message };
     default:
       return { status: response.status, solutions: response.solutions.map(copyAnswer) };
   }

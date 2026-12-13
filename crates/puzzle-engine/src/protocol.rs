@@ -12,6 +12,8 @@
 //!   budget is [`DEFAULT_NODE_LIMIT`].
 //! - `{"op":"check","puzzle":Puzzle,"answer":Answer}` checks one answer. The
 //!   response is `{"status":"valid"}` or `{"status":"invalid","message":M}`.
+//! - `{"op":"hint",...}` explains one digit of a digit puzzle, as described
+//!   below.
 //! - Anything else gets `{"status":"error","message":M}`.
 //!
 //! An answer always has both lists, `{"colors":[...],"edges":[...]}`. The list
@@ -30,16 +32,38 @@
 //! every cell in ascending order, givens included, and no `tiles` field. No
 //! answer to a puzzle of an earlier version has a `digits` field.
 //!
+//! A digit puzzle also takes
+//! `{"op":"hint","puzzle":DigitPuzzle,"entries":[[cell, digit], ...],"limit":n}`,
+//! which asks for one digit that follows from the givens and from `entries`,
+//! the digits a player has put in other cells. `entries` is required and may
+//! be empty or in any order; an entry for a cell or a digit the board does
+//! not have, for a cell listed before, or for the cell of a given makes the
+//! request an `error`, and so does a puzzle of another version. `limit` is
+//! the same optional budget as for `solve`. The response is one of
+//!
+//! - `{"status":"hint","cell":C,"digit":D,"technique":T,"message":M}`, where
+//!   `T` is `"naked-single"`, `"hidden-single"`, or `"contradiction"` and `M`
+//!   explains in sentences why the empty cell `C` must hold `D`;
+//! - `{"status":"no-hint","reason":R,"message":M}`, where `R` is `"complete"`
+//!   for a full board without a repeat, `"conflict"` for a digit twice in a
+//!   group, `"impossible"` for a board without a repeat that no answer
+//!   keeps, `"stuck"` when the board can be completed and none of the three
+//!   techniques gives a digit, and `"limit"` when the budget ended first.
+//!
+//! No response to a hint request carries an answer. See
+//! [`hint_digits`] for the order in which a hint is
+//! chosen and what the budget pays for.
+//!
 //! `error` means the request itself is unusable: it is not JSON, has unknown or
 //! missing fields, carries an invalid puzzle, or carries an answer that does
 //! not follow the answer format, for example by leaving a cell or an edge out
 //! or by assigning a kind of variable the puzzle leaves out. `invalid` means a
 //! complete, well-formed answer does not solve the puzzle.
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::check::check;
-use crate::digits::{self, check_digits, solve_digits};
+use crate::digits::{self, check_digits, hint_digits, solve_digits};
 use crate::document::{self, InputError};
 use crate::solve::{DEFAULT_NODE_LIMIT, Status, solve};
 
@@ -86,18 +110,7 @@ fn handle(request: &[u8]) -> Result<Value, InputError> {
         "solve" => {
             document::only_fields(fields, ROOT, &["op", "puzzle", "limit"])?;
             let puzzle = field("puzzle")?;
-            let limit = match fields.get("limit") {
-                None => DEFAULT_NODE_LIMIT,
-                Some(limit) => match document::integer(limit, "limit")? {
-                    0 => {
-                        return Err(InputError::new(
-                            "limit",
-                            "expected a whole number of at least 1, found 0",
-                        ));
-                    }
-                    limit => limit,
-                },
-            };
+            let limit = limit_in(fields)?;
             // A digit puzzle is a document of its own with its own search.
             let (status, solutions): (Status, Vec<Value>) = if digits::is_digit_document(puzzle) {
                 let puzzle = digits::puzzle(puzzle, "puzzle")?;
@@ -135,9 +148,32 @@ fn handle(request: &[u8]) -> Result<Value, InputError> {
                 Err(message) => json!({ "status": "invalid", "message": message }),
             })
         }
+        "hint" => {
+            document::only_fields(fields, ROOT, &["op", "puzzle", "entries", "limit"])?;
+            let limit = limit_in(fields)?;
+            // Only a digit puzzle has hints, and its decoder says so.
+            let puzzle = digits::puzzle(field("puzzle")?, "puzzle")?;
+            let entries = digits::entries(field("entries")?, "entries", &puzzle)?;
+            Ok(hint_digits(&puzzle, &entries, limit)?.to_value())
+        }
         other => Err(InputError::new(
             "op",
-            format!("unknown operation {other:?}; expected \"solve\" or \"check\""),
+            format!("unknown operation {other:?}; expected \"solve\", \"check\", or \"hint\""),
         )),
+    }
+}
+
+/// The node budget of a request: its `limit`, or [`DEFAULT_NODE_LIMIT`]
+/// without one.
+fn limit_in(fields: &Map<String, Value>) -> Result<u64, InputError> {
+    match fields.get("limit") {
+        None => Ok(DEFAULT_NODE_LIMIT),
+        Some(limit) => match document::integer(limit, "limit")? {
+            0 => Err(InputError::new(
+                "limit",
+                "expected a whole number of at least 1, found 0",
+            )),
+            limit => Ok(limit),
+        },
     }
 }

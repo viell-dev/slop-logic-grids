@@ -105,6 +105,15 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
   refuse: wrong versions, sizes and boxes, malformed or out of range givens, repeated cells, fields
   of the other family, `groups` outside version 12 or missing from it, malformed, short, long or out
   of range groups, a cell repeated within a group, and more than 64 groups.
+- `digit-hints.json` lists [Sudoku hint
+  requests](https://github.com/viell-dev/slop-logic-grids/issues/41) as
+  `{ name, request, expected }`. `request` is sent exactly as written. `expected` is
+  `{ status: "hint", technique }`, with `cell` and `digit` only when the technique allows one step
+  on that board, `{ status: "no-hint", reason }`, or `{ status: "error" }`. It covers the issue's
+  examples, including the group and diagonal variants, entries in either order, _Morning squares_
+  with a clash, a wrong entry without one, F1 given as 7, and every open cell filled, blank boards,
+  a board whose impossibility takes more than one search node to prove, and malformed entries,
+  puzzles and budgets.
 - `checks.json` lists answers to check, with the expected `valid`, `invalid`, or `error` status.
   `puzzle` names an example file or contains a puzzle of any version.
 - `accepted.json` lists valid puzzles of every version at the edges of the format, and

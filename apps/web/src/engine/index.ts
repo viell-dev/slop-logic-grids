@@ -1,8 +1,10 @@
-import { decodeResponse } from "@logic-grids/puzzle";
+import { decodeResponse, hintIssue } from "@logic-grids/puzzle";
 import type {
   CheckRequest,
   CheckResponse,
   ErrorResponse,
+  HintRequest,
+  HintResponse,
   Request,
   Response,
   SolveRequest,
@@ -13,6 +15,7 @@ import type { WorkerReply, WorkerRequest } from "./protocol.ts";
 export type * from "@logic-grids/puzzle";
 export {
   activeCells,
+  allDigitGroups,
   ANSWER_MODES,
   answerModeOf,
   areasOf,
@@ -34,6 +37,8 @@ export {
   formatDigitPuzzle,
   formatDocument,
   formatPuzzle,
+  HINT_TECHNIQUES,
+  hintIssue,
   internalEdges,
   isDigitPuzzle,
   MAX_CHAINS,
@@ -52,6 +57,7 @@ export {
   MAX_TITLE_LENGTH,
   MIN_DIGIT_GROUP_CELLS,
   MIN_PATH_CELLS,
+  NO_HINT_REASONS,
   PUZZLE_VERSION,
   PUZZLE_VERSIONS,
   regionShapeOf,
@@ -73,6 +79,7 @@ let nextId = 1;
 const statusesFor: Record<Request["op"], ReadonlySet<Response["status"]>> = {
   solve: new Set(["none", "unique", "multiple", "inconclusive", "error"]),
   check: new Set(["valid", "invalid", "error"]),
+  hint: new Set(["hint", "no-hint", "error"]),
 };
 
 function abortReason(signal: AbortSignal): unknown {
@@ -97,6 +104,10 @@ export function runEngine(
   request: CheckRequest,
   signal?: AbortSignal,
 ): Promise<CheckResponse | ErrorResponse>;
+export function runEngine(
+  request: HintRequest,
+  signal?: AbortSignal,
+): Promise<HintResponse | ErrorResponse>;
 export function runEngine(request: Request, signal?: AbortSignal): Promise<Response>;
 export function runEngine(request: Request, signal?: AbortSignal): Promise<Response> {
   return new Promise<Response>((resolve, reject) => {
@@ -142,6 +153,11 @@ export function runEngine(request: Request, signal?: AbortSignal): Promise<Respo
         response = decodeResponse(JSON.parse(reply.json));
         if (!statusesFor[request.op].has(response.status)) {
           throw new Error(`A ${request.op} request cannot have the status "${response.status}"`);
+        }
+        if (request.op === "hint" && response.status === "hint") {
+          // Compare with the board as sent: the caller's object may have changed since.
+          const issue = hintIssue(JSON.parse(message.json) as HintRequest, response);
+          if (issue !== undefined) throw new Error(issue);
         }
       } catch (error) {
         settle(false);

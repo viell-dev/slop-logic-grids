@@ -41,16 +41,8 @@ pub struct DigitAnalysis {
 /// puzzle that placing forced digits alone completes as having one answer.
 #[must_use]
 pub fn solve_digits(puzzle: &DigitPuzzle, node_limit: u64) -> DigitAnalysis {
-    let mut search = Search::new(puzzle, node_limit);
-    let mut state = State::new(puzzle);
-    let consistent = puzzle
-        .givens()
-        .iter()
-        .all(|&(cell, digit)| search.place(&mut state, cell, digit))
-        && search.settle(&mut state);
-    if consistent {
-        search.explore(&state);
-    }
+    let mut search = Search::new(puzzle, node_limit, 2);
+    search.run(puzzle.givens());
 
     let status = match search.found.len() {
         2.. => Status::Multiple,
@@ -68,6 +60,41 @@ pub fn solve_digits(puzzle: &DigitPuzzle, node_limit: u64) -> DigitAnalysis {
         })
         .collect();
     DigitAnalysis { status, solutions }
+}
+
+/// Whether a board can be completed, as far as a budget could tell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Completion {
+    /// At least one answer keeps every digit on the board.
+    Exists,
+    /// No answer keeps every digit on the board.
+    None,
+    /// The budget ran out before an answer was found or ruled out.
+    Unknown,
+}
+
+/// Looks for one answer to `puzzle` that also keeps `entries`, digits in
+/// cells without a given, and stops at the first.
+///
+/// The search is that of [`solve_digits`] with the entries placed after the
+/// givens, so it costs nothing where no choice is left and one node per digit
+/// tried otherwise. Returns what it established with the part of
+/// `node_limit` it did not use.
+pub(super) fn find_completion(
+    puzzle: &DigitPuzzle,
+    entries: &[(CellId, u8)],
+    node_limit: u64,
+) -> (Completion, u64) {
+    let mut search = Search::new(puzzle, node_limit, 1);
+    search.run(puzzle.givens().iter().chain(entries));
+    let completion = if !search.found.is_empty() {
+        Completion::Exists
+    } else if search.exhausted {
+        Completion::Unknown
+    } else {
+        Completion::None
+    };
+    (completion, search.nodes_left)
 }
 
 /// The digits placed so far and those each cell can still hold.
@@ -96,7 +123,7 @@ impl State {
 }
 
 /// The digit a set of one option stands for.
-fn only_digit(options: u16) -> u8 {
+pub(super) fn only_digit(options: u16) -> u8 {
     // A set of digits has at most nine bits.
     u8::try_from(options.trailing_zeros()).unwrap_or(u8::MAX) + 1
 }
@@ -111,7 +138,9 @@ struct Search<'a> {
     nodes_left: u64,
     /// Whether the budget ran out with part of the search unseen.
     exhausted: bool,
-    /// The complete boards found, at most two.
+    /// How many complete boards end the search.
+    wanted: usize,
+    /// The complete boards found, at most as many as are wanted.
     found: Vec<[u8; MAX_DIGIT_CELLS]>,
     /// Cells waiting to take the one digit left to them. Empty between
     /// calls; kept here to be reused.
@@ -119,7 +148,7 @@ struct Search<'a> {
 }
 
 impl<'a> Search<'a> {
-    fn new(puzzle: &'a DigitPuzzle, node_limit: u64) -> Self {
+    fn new(puzzle: &'a DigitPuzzle, node_limit: u64, wanted: usize) -> Self {
         let mut peers = vec![0_u128; puzzle.cell_count()];
         let mut full = Vec::new();
         let mut full_members = Vec::new();
@@ -142,8 +171,22 @@ impl<'a> Search<'a> {
             full,
             nodes_left: node_limit,
             exhausted: false,
+            wanted,
             found: Vec::new(),
             forced: Vec::new(),
+        }
+    }
+
+    /// Places the digits listed on an empty board and completes it in every
+    /// way the budget allows, until as many boards are found as are wanted.
+    fn run<'b>(&mut self, placed: impl IntoIterator<Item = &'b (CellId, u8)>) {
+        let mut state = State::new(self.puzzle);
+        let consistent = placed
+            .into_iter()
+            .all(|&(cell, digit)| self.place(&mut state, cell, digit))
+            && self.settle(&mut state);
+        if consistent {
+            self.explore(&state);
         }
     }
 
@@ -220,11 +263,11 @@ impl<'a> Search<'a> {
     }
 
     /// Completes `state` in every way the budget allows, stopping at the
-    /// second complete board. Returns whether the search should go on.
+    /// last complete board wanted. Returns whether the search should go on.
     fn explore(&mut self, state: &State) -> bool {
         if state.open == 0 {
             self.found.push(state.digits);
-            return self.found.len() < 2;
+            return self.found.len() < self.wanted;
         }
         // Every open cell has at least two digits left, since a cell with
         // one has taken it.

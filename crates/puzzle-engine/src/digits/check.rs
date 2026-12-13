@@ -3,7 +3,7 @@
 //! The checker reads the givens and the groups directly and shares no code
 //! with the search, so it can confirm what the solver reports.
 
-use super::{DigitAnswer, DigitGroup, DigitGroupKind, DigitPuzzle, MAX_DIGIT_CELLS};
+use super::{DigitAnswer, DigitPuzzle, MAX_DIGIT_CELLS, group_name};
 
 /// Checks that `answer` solves `puzzle`.
 ///
@@ -68,24 +68,4 @@ pub fn check_digits(puzzle: &DigitPuzzle, answer: &DigitAnswer) -> Result<(), St
         }
     }
     Ok(())
-}
-
-/// The name of a group as a player would point at it. A box is named by its
-/// first and last cells, and a custom group by its number in the key.
-fn group_name(puzzle: &DigitPuzzle, group: &DigitGroup) -> String {
-    match group.kind() {
-        DigitGroupKind::Row => format!("Row {}", group.index() + 1),
-        DigitGroupKind::Column => format!("Column {}", char::from(b'A' + group.index())),
-        DigitGroupKind::Custom => format!("Group {}", u16::from(group.index()) + 1),
-        DigitGroupKind::Box => {
-            let ends = group.cells().first().zip(group.cells().last());
-            ends.map_or_else(String::new, |(&first, &last)| {
-                format!(
-                    "The box from {} to {}",
-                    puzzle.coordinate(first),
-                    puzzle.coordinate(last)
-                )
-            })
-        }
-    }
 }

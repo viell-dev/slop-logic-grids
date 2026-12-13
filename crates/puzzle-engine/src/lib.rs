@@ -114,14 +114,17 @@
 //! belong to the color and region puzzles of versions 1 to 10 and are
 //! unchanged by it; see the [`DigitPuzzle`] type for its own entry points,
 //! [`check_digits`] and
-//! [`solve_digits`].
+//! [`solve_digits`]. [`hint_digits`] gives a player one digit that follows
+//! from the givens and the digits entered so far, with the reasoning in
+//! sentences, and never reads an answer to do so.
 //!
 //! # Entry points
 //!
 //! [`Puzzle::from_json`] and [`Answer::from_json`] decode documents and report
 //! where a malformed one goes wrong. [`check`] validates one answer and
-//! [`solve`] analyzes a puzzle. [`protocol::respond`] wraps both in the JSON
-//! request and response format used by the browser build.
+//! [`solve`] analyzes a puzzle. [`protocol::respond`] wraps them and the
+//! digit hints in the JSON request and response format used by the browser
+//! build.
 
 mod check;
 mod digits;
@@ -133,8 +136,9 @@ mod solve;
 pub use check::check;
 pub use digits::{
     DIGIT_GROUPS_VERSION, DIGIT_VERSION, DigitAnalysis, DigitAnswer, DigitGroup, DigitGroupKind,
-    DigitPuzzle, MAX_DIGIT_CELLS, MAX_DIGIT_GROUPS, MAX_DIGIT_SIDE, MIN_DIGIT_GROUP_CELLS,
-    check_digits, solve_digits,
+    DigitHint, DigitPuzzle, DigitTechnique, MAX_DIGIT_CELLS, MAX_DIGIT_GROUPS, MAX_DIGIT_SIDE,
+    MAX_HINT_FORCED_STEPS, MIN_DIGIT_GROUP_CELLS, NoHintReason, check_digits, hint_digits,
+    solve_digits,
 };
 pub use document::InputError;
 pub use puzzle::{

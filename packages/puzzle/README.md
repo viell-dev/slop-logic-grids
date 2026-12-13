@@ -28,7 +28,11 @@ has no browser or Node.js dependencies. The web application re-exports it from
 - `activeCells` and `internalEdges` list a board's active cells and shared sides in answer order.
   They describe the board's geometry whatever the answer mode; an answer lists only the kinds of
   variables its mode enables. `countCells` lists the cells a count clue's target counts.
+  `allDigitGroups` lists a digit puzzle's rows, columns, enabled boxes and custom groups as
+  `DigitGroup` values.
 - `decodeAnswer`, `decodeRequest`, and `decodeResponse` validate the other messages' structure.
+  `HINT_TECHNIQUES` and `NO_HINT_REASONS` list the values a hint response may carry, and
+  `hintIssue(request, response)` explains why a hint cannot apply to the board it was requested for.
 - `@logic-grids/puzzle/wasm` loads the engine module and exchanges JSON text with it.
 
 ## Puzzle files
@@ -753,11 +757,12 @@ differs. Every other answer omits `digits`. `formatAnswer` writes `digits` after
 ## Engine messages
 
 A request is `{ "op": "solve", "puzzle": PuzzleDocument, "limit"?: n }` or
-`{ "op": "check", "puzzle": PuzzleDocument, "answer": Answer }`, for a puzzle of any version. The
-optional `limit` is a node budget from 1 to 2^53 − 1. Without it the engine uses its default budget.
-Searches for cell values and regions share this budget. Tile runs, two-color runs, counts and path
-conditions can all give an inconclusive result even in `"colors"` mode. When a tile cell has
-multiple possible values and the engine branches on it, each value tried costs one node.
+`{ "op": "check", "puzzle": PuzzleDocument, "answer": Answer }`, for a puzzle of any version, or a
+[hint request](#hint-requests) for a digit puzzle. The optional `limit` is a node budget from 1 to
+2^53 − 1. Without it the engine uses its default budget. Searches for cell values and regions share
+this budget. Tile runs, two-color runs, counts and path conditions can all give an inconclusive
+result even in `"colors"` mode. When a tile cell has multiple possible values and the engine
+branches on it, each value tried costs one node.
 
 Digit puzzles have the same budget. Each digit tried at a branch costs one node. Filling the only
 possible digit in a cell or the only possible place for a digit in a group costs nothing.
@@ -770,7 +775,9 @@ possible digit in a cell or the only possible place for a digit in a group costs
 | solve   | `inconclusive` | The budget ran out; `solutions` holds none or one answer found. |
 | check   | `valid`        | None.                                                           |
 | check   | `invalid`      | `message` explains which rule or clue the answer breaks.        |
-| either  | `error`        | `message` explains why the request is malformed.                |
+| hint    | `hint`         | `cell`, `digit`, `technique` and `message`; see below.          |
+| hint    | `no-hint`      | `reason` and `message`; see below.                              |
+| any     | `error`        | `message` explains why the request is malformed.                |
 
 The order of `multiple` solutions is not significant. An answer that does not match the puzzle's
 variables, for example one that is incomplete, unsorted, colors a hole, or assigns a variable the
@@ -788,6 +795,45 @@ custom group is `invalid`, and the message names the cells by coordinate and a c
 number. `decodeAnswer` refuses digits beside colors, edges or tiles and digits outside 1 to 9.
 `decodeRequest` also refuses a check whose answer belongs to the other family: a digit puzzle needs
 `digits` and other versions must omit them.
+
+### Hint requests
+
+`{ "op": "hint", "puzzle": DigitPuzzle, "entries": [[cell, digit], ...], "limit"?: n }` asks for one
+explained step from a version 11 or 12 digit puzzle's current play state. `entries` is required and
+lists only the player's digits, in any order. The givens come from the puzzle. Omit pencil marks. An
+entry off the board, on a given, on a cell that already has an entry, or with a digit outside 1 to N
+makes the request an `error`, as does any other puzzle version. `limit` is validated and defaulted
+as for a solve request.
+
+The engine checks the board before suggesting anything. A hint must hold for every possible
+completion. When the engine cannot place a digit, it returns `no-hint` with a `reason` and a
+`message`.
+
+| `reason`     | Meaning                                                                                 |
+| ------------ | --------------------------------------------------------------------------------------- |
+| `complete`   | Every cell is filled and no rule is broken.                                             |
+| `conflict`   | Two placed digits repeat in a row, column, enabled box or custom group.                 |
+| `impossible` | No digits clash, but the current board has no completion.                               |
+| `limit`      | The budget ran out while checking for a completion or trying short contradictions.      |
+| `stuck`      | The board has a completion, but these techniques found no step. Other methods may work. |
+
+For a board with a completion, the engine tries the following techniques in order. A successful
+response has status `hint` and includes `cell`, `digit`, `technique` and `message`.
+
+1. A `naked-single` has just one candidate. Every other digit already appears in a row, column, box
+   or group containing the cell.
+2. A `hidden-single` has just one possible location in a row, column, box or custom group of N
+   cells. A shorter group can rule digits out but cannot require every digit.
+3. For a `contradiction`, the engine tries one of two candidates and follows up to eight singles. If
+   a cell runs out of candidates or a full group has nowhere to put a required digit, the other
+   candidate is forced. The engine prefers proofs with fewer steps.
+
+`cell` is always empty on the requesting board, and `digit` does not repeat a placed digit in any
+group containing it. `hintIssue` checks both conditions. `runEngine` rejects a reply that fails
+either. `message` must contain a nonblank explanation. The search spends one node per digit tried at
+a choice until it finds a completion, then one per assumption it tests for a contradiction. It can
+return a proof it has already found even if the remaining budget runs out. `HintResponse` covers
+both hint results and excludes `error`.
 
 ## Engine module
 
@@ -851,3 +897,13 @@ column, box or full-length group and at most one of each digit in a shorter grou
 288 boxed and 576 unboxed blank 4 by 4 boards and the issues' answers. `test/digits-wasm.test.ts`
 runs the digit and group fixtures through the WebAssembly module, checks every returned answer
 independently, and confirms that a budget only ever turns a result inconclusive.
+
+`test/digit-hints.test.ts` covers hint requests and responses and `fixtures/digit-hints.json`. It
+derives every expected result again with `test/hint-reference.ts`, which applies the three
+techniques from their definitions without engine code, confirms each step against every completion
+counted by two or three methods, and checks the examples from issue 41 cell by cell.
+`test/digit-hints-wasm.test.ts` sends the same file to the WebAssembly module. It accepts any step
+the technique proves when the fixture does not pin a cell, checks each step's premise and its
+agreement with every completion on the smaller examples, and replays the placements in contradiction
+explanations. It also fills _Morning squares_ one hint at a time and checks that small budgets can
+stop the search without producing an unsupported deduction.

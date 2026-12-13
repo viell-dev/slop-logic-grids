@@ -1,0 +1,252 @@
+[
+  {
+    "name": "Example 1: D1 is the only digit left in row 1",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 1","width":4,"height":4,"givens":[[0,1],[1,2],[2,3]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[]},
+    "expected": {"status":"hint","technique":"naked-single","cell":3,"digit":4}
+  },
+  {
+    "name": "Example 1 as entries on a blank board",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Blank","width":4,"height":4,"givens":[],"rules":{"boxes":{"width":2,"height":2}}},"entries":[[0,1],[1,2],[2,3]]},
+    "expected": {"status":"hint","technique":"naked-single","cell":3,"digit":4}
+  },
+  {
+    "name": "Example 1 as entries in reverse order",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Blank","width":4,"height":4,"givens":[],"rules":{"boxes":{"width":2,"height":2}}},"entries":[[2,3],[1,2],[0,1]]},
+    "expected": {"status":"hint","technique":"naked-single","cell":3,"digit":4}
+  },
+  {
+    "name": "Example 1 with a budget of 1000",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 1","width":4,"height":4,"givens":[[0,1],[1,2],[2,3]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[],"limit":1000},
+    "expected": {"status":"hint","technique":"naked-single","cell":3,"digit":4}
+  },
+  {
+    "name": "Example 2: B3 is 3 through the group, column B and row 3",
+    "request": {"op":"hint","puzzle":{"version":12,"title":"Example 2","width":4,"height":4,"givens":[[0,1],[1,2],[8,4]],"rules":{"boxes":null,"groups":[[0,6,9]]}},"entries":[]},
+    "expected": {"status":"hint","technique":"naked-single","cell":9,"digit":3}
+  },
+  {
+    "name": "Example 2 without the group",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 2","width":4,"height":4,"givens":[[0,1],[1,2],[8,4]],"rules":{"boxes":null}},"entries":[]},
+    "expected": {"status":"no-hint","reason":"stuck"}
+  },
+  {
+    "name": "Example 3: only D4 can hold 3 on the diagonal",
+    "request": {"op":"hint","puzzle":{"version":12,"title":"Example 3","width":4,"height":4,"givens":[[2,3],[4,3]],"rules":{"boxes":{"width":2,"height":2},"groups":[[0,5,10,15]]}},"entries":[]},
+    "expected": {"status":"hint","technique":"hidden-single","cell":15,"digit":3}
+  },
+  {
+    "name": "Example 3 with the diagonal shortened to A1, B2 and D4",
+    "request": {"op":"hint","puzzle":{"version":12,"title":"Example 3","width":4,"height":4,"givens":[[2,3],[4,3]],"rules":{"boxes":{"width":2,"height":2},"groups":[[0,5,15]]}},"entries":[]},
+    "expected": {"status":"no-hint","reason":"stuck"}
+  },
+  {
+    "name": "Example 4: assuming 4 at A1 leaves nowhere for 1 in row 3",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 4","width":4,"height":4,"givens":[[1,2],[2,3],[4,3],[8,2],[10,4]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[]},
+    "expected": {"status":"hint","technique":"contradiction"}
+  },
+  {
+    "name": "Blank 4 by 4",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Blank","width":4,"height":4,"givens":[],"rules":{"boxes":{"width":2,"height":2}}},"entries":[]},
+    "expected": {"status":"no-hint","reason":"stuck"}
+  },
+  {
+    "name": "Blank 9 by 9",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"","width":9,"height":9,"givens":[],"rules":{"boxes":{"width":3,"height":3}}},"entries":[]},
+    "expected": {"status":"no-hint","reason":"stuck"}
+  },
+  {
+    "name": "Blank 9 by 9 with both diagonals",
+    "request": {"op":"hint","puzzle":{"version":12,"title":"","width":9,"height":9,"givens":[],"rules":{"boxes":{"width":3,"height":3},"groups":[[0,10,20,30,40,50,60,70,80],[8,16,24,32,40,48,56,64,72]]}},"entries":[]},
+    "expected": {"status":"no-hint","reason":"stuck"}
+  },
+  {
+    "name": "Morning squares",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Morning squares","width":9,"height":9,"givens":[[1,6],[2,4],[5,1],[6,2],[12,3],[13,5],[18,9],[19,5],[21,4],[22,8],[23,2],[24,6],[25,3],[26,7],[28,1],[31,2],[35,3],[36,2],[37,3],[38,7],[42,9],[43,6],[44,5],[45,6],[49,3],[52,1],[54,1],[55,7],[56,3],[57,2],[58,4],[59,8],[61,9],[62,6],[67,7],[68,3],[74,5],[75,1],[78,3],[79,7]],"rules":{"boxes":{"width":3,"height":3}}},"entries":[]},
+    "expected": {"status":"hint","technique":"naked-single"}
+  },
+  {
+    "name": "Morning squares with every open cell entered but I9",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Morning squares","width":9,"height":9,"givens":[[1,6],[2,4],[5,1],[6,2],[12,3],[13,5],[18,9],[19,5],[21,4],[22,8],[23,2],[24,6],[25,3],[26,7],[28,1],[31,2],[35,3],[36,2],[37,3],[38,7],[42,9],[43,6],[44,5],[45,6],[49,3],[52,1],[54,1],[55,7],[56,3],[57,2],[58,4],[59,8],[61,9],[62,6],[67,7],[68,3],[74,5],[75,1],[78,3],[79,7]],"rules":{"boxes":{"width":3,"height":3}}},"entries":[[0,3],[3,7],[4,9],[7,5],[8,8],[9,7],[10,8],[11,2],[14,6],[15,1],[16,4],[17,9],[20,1],[27,5],[29,9],[30,6],[32,7],[33,4],[34,8],[39,8],[40,1],[41,4],[46,4],[47,8],[48,9],[50,5],[51,7],[53,2],[60,5],[63,4],[64,9],[65,6],[66,5],[69,8],[70,2],[71,1],[72,8],[73,2],[76,6],[77,9]]},
+    "expected": {"status":"hint","technique":"naked-single","cell":80,"digit":4}
+  },
+  {
+    "name": "Morning squares with every open cell entered",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Morning squares","width":9,"height":9,"givens":[[1,6],[2,4],[5,1],[6,2],[12,3],[13,5],[18,9],[19,5],[21,4],[22,8],[23,2],[24,6],[25,3],[26,7],[28,1],[31,2],[35,3],[36,2],[37,3],[38,7],[42,9],[43,6],[44,5],[45,6],[49,3],[52,1],[54,1],[55,7],[56,3],[57,2],[58,4],[59,8],[61,9],[62,6],[67,7],[68,3],[74,5],[75,1],[78,3],[79,7]],"rules":{"boxes":{"width":3,"height":3}}},"entries":[[0,3],[3,7],[4,9],[7,5],[8,8],[9,7],[10,8],[11,2],[14,6],[15,1],[16,4],[17,9],[20,1],[27,5],[29,9],[30,6],[32,7],[33,4],[34,8],[39,8],[40,1],[41,4],[46,4],[47,8],[48,9],[50,5],[51,7],[53,2],[60,5],[63,4],[64,9],[65,6],[66,5],[69,8],[70,2],[71,1],[72,8],[73,2],[76,6],[77,9],[80,4]]},
+    "expected": {"status":"no-hint","reason":"complete"}
+  },
+  {
+    "name": "Morning squares with every open cell entered and I9 wrong",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Morning squares","width":9,"height":9,"givens":[[1,6],[2,4],[5,1],[6,2],[12,3],[13,5],[18,9],[19,5],[21,4],[22,8],[23,2],[24,6],[25,3],[26,7],[28,1],[31,2],[35,3],[36,2],[37,3],[38,7],[42,9],[43,6],[44,5],[45,6],[49,3],[52,1],[54,1],[55,7],[56,3],[57,2],[58,4],[59,8],[61,9],[62,6],[67,7],[68,3],[74,5],[75,1],[78,3],[79,7]],"rules":{"boxes":{"width":3,"height":3}}},"entries":[[0,3],[3,7],[4,9],[7,5],[8,8],[9,7],[10,8],[11,2],[14,6],[15,1],[16,4],[17,9],[20,1],[27,5],[29,9],[30,6],[32,7],[33,4],[34,8],[39,8],[40,1],[41,4],[46,4],[47,8],[48,9],[50,5],[51,7],[53,2],[60,5],[63,4],[64,9],[65,6],[66,5],[69,8],[70,2],[71,1],[72,8],[73,2],[76,6],[77,9],[80,8]]},
+    "expected": {"status":"no-hint","reason":"conflict"}
+  },
+  {
+    "name": "Morning squares with 6 entered at A1 beside the given 6 at B1",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Morning squares","width":9,"height":9,"givens":[[1,6],[2,4],[5,1],[6,2],[12,3],[13,5],[18,9],[19,5],[21,4],[22,8],[23,2],[24,6],[25,3],[26,7],[28,1],[31,2],[35,3],[36,2],[37,3],[38,7],[42,9],[43,6],[44,5],[45,6],[49,3],[52,1],[54,1],[55,7],[56,3],[57,2],[58,4],[59,8],[61,9],[62,6],[67,7],[68,3],[74,5],[75,1],[78,3],[79,7]],"rules":{"boxes":{"width":3,"height":3}}},"entries":[[0,6]]},
+    "expected": {"status":"no-hint","reason":"conflict"}
+  },
+  {
+    "name": "Morning squares with 7 entered at A1 without a direct clash",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Morning squares","width":9,"height":9,"givens":[[1,6],[2,4],[5,1],[6,2],[12,3],[13,5],[18,9],[19,5],[21,4],[22,8],[23,2],[24,6],[25,3],[26,7],[28,1],[31,2],[35,3],[36,2],[37,3],[38,7],[42,9],[43,6],[44,5],[45,6],[49,3],[52,1],[54,1],[55,7],[56,3],[57,2],[58,4],[59,8],[61,9],[62,6],[67,7],[68,3],[74,5],[75,1],[78,3],[79,7]],"rules":{"boxes":{"width":3,"height":3}}},"entries":[[0,7]]},
+    "expected": {"status":"no-hint","reason":"impossible"}
+  },
+  {
+    "name": "Morning squares with F1 given as 7",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Morning squares","width":9,"height":9,"givens":[[1,6],[2,4],[5,7],[6,2],[12,3],[13,5],[18,9],[19,5],[21,4],[22,8],[23,2],[24,6],[25,3],[26,7],[28,1],[31,2],[35,3],[36,2],[37,3],[38,7],[42,9],[43,6],[44,5],[45,6],[49,3],[52,1],[54,1],[55,7],[56,3],[57,2],[58,4],[59,8],[61,9],[62,6],[67,7],[68,3],[74,5],[75,1],[78,3],[79,7]],"rules":{"boxes":{"width":3,"height":3}}},"entries":[]},
+    "expected": {"status":"no-hint","reason":"impossible"}
+  },
+  {
+    "name": "Morning squares without boxes",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Morning squares","width":9,"height":9,"givens":[[1,6],[2,4],[5,1],[6,2],[12,3],[13,5],[18,9],[19,5],[21,4],[22,8],[23,2],[24,6],[25,3],[26,7],[28,1],[31,2],[35,3],[36,2],[37,3],[38,7],[42,9],[43,6],[44,5],[45,6],[49,3],[52,1],[54,1],[55,7],[56,3],[57,2],[58,4],[59,8],[61,9],[62,6],[67,7],[68,3],[74,5],[75,1],[78,3],[79,7]],"rules":{"boxes":null}},"entries":[]},
+    "expected": {"status":"hint","technique":"naked-single"}
+  },
+  {
+    "name": "Night watch",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Night watch","width":9,"height":9,"givens":[[2,4],[3,5],[6,7],[7,1],[8,6],[9,8],[20,7],[22,2],[24,9],[27,2],[31,6],[37,5],[41,9],[42,1],[50,5],[54,3],[60,5],[62,9],[64,1],[67,8],[69,4],[75,9],[79,7]],"rules":{"boxes":{"width":3,"height":3}}},"entries":[]},
+    "expected": {"status":"hint","technique":"naked-single","cell":0,"digit":9}
+  },
+  {
+    "name": "Three and two",
+    "request": {"op":"hint","puzzle":{"version":12,"title":"Three and two","width":4,"height":4,"givens":[[6,1],[7,2],[11,3]],"rules":{"boxes":{"width":2,"height":2},"groups":[[5,9,14],[5,10]]}},"entries":[]},
+    "expected": {"status":"hint","technique":"naked-single","cell":3,"digit":4}
+  },
+  {
+    "name": "Three and two with 4s entered at B2 and C3, repeated only in Group 2",
+    "request": {"op":"hint","puzzle":{"version":12,"title":"Three and two","width":4,"height":4,"givens":[[6,1],[7,2],[11,3]],"rules":{"boxes":{"width":2,"height":2},"groups":[[5,9,14],[5,10]]}},"entries":[[5,4],[10,4]]},
+    "expected": {"status":"no-hint","reason":"conflict"}
+  },
+  {
+    "name": "Crossing nine",
+    "request": {"op":"hint","puzzle":{"version":12,"title":"Crossing nine","width":9,"height":9,"givens":[[3,7],[4,8],[7,6],[9,7],[10,8],[13,6],[15,4],[16,3],[18,2],[21,1],[22,3],[25,8],[28,9],[35,3],[37,2],[43,9],[45,4],[52,1],[55,4],[58,2],[59,3],[62,8],[64,7],[65,8],[67,5],[70,2],[71,4],[73,3],[76,7],[77,8]],"rules":{"boxes":{"width":3,"height":3},"groups":[[0,10,20,30,40,50,60,70,80],[8,16,24,32,40,48,56,64,72]]}},"entries":[]},
+    "expected": {"status":"hint","technique":"naked-single"}
+  },
+  {
+    "name": "Four corners",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[]},
+    "expected": {"status":"hint","technique":"naked-single"}
+  },
+  {
+    "name": "Four corners, D2 given as 3 without a direct clash",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[7,3],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[]},
+    "expected": {"status":"no-hint","reason":"impossible"}
+  },
+  {
+    "name": "Four cells in row 1 with three digits left",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Four cells, three digits","width":9,"height":9,"givens":[[4,4],[9,4],[10,9],[11,7],[18,5],[19,8],[20,6],[27,8],[28,6],[29,5],[36,7],[38,4],[39,9],[47,9],[48,5],[54,6],[55,4],[57,7],[64,5],[66,8],[72,9],[73,7],[74,8],[75,6]],"rules":{"boxes":{"width":3,"height":3}}},"entries":[]},
+    "expected": {"status":"no-hint","reason":"impossible"}
+  },
+  {
+    "name": "Four cells in row 1 with three digits left and a budget of 1",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Four cells, three digits","width":9,"height":9,"givens":[[4,4],[9,4],[10,9],[11,7],[18,5],[19,8],[20,6],[27,8],[28,6],[29,5],[36,7],[38,4],[39,9],[47,9],[48,5],[54,6],[55,4],[57,7],[64,5],[66,8],[72,9],[73,7],[74,8],[75,6]],"rules":{"boxes":{"width":3,"height":3}}},"entries":[],"limit":1},
+    "expected": {"status":"no-hint","reason":"limit"}
+  },
+  {
+    "name": "Entries missing",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 1","width":4,"height":4,"givens":[[0,1],[1,2],[2,3]],"rules":{"boxes":{"width":2,"height":2}}}},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "Entries not a list",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 1","width":4,"height":4,"givens":[[0,1],[1,2],[2,3]],"rules":{"boxes":{"width":2,"height":2}}},"entries":{}},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "An entry with three values",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Blank","width":4,"height":4,"givens":[],"rules":{"boxes":{"width":2,"height":2}}},"entries":[[0,1,2]]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "An entry off the board",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Blank","width":4,"height":4,"givens":[],"rules":{"boxes":{"width":2,"height":2}}},"entries":[[16,1]]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "An entry with a negative cell",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Blank","width":4,"height":4,"givens":[],"rules":{"boxes":{"width":2,"height":2}}},"entries":[[-1,1]]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "An entry on a given with the same digit",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 1","width":4,"height":4,"givens":[[0,1],[1,2],[2,3]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[[0,1]]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "An entry on a given with another digit",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 1","width":4,"height":4,"givens":[[0,1],[1,2],[2,3]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[[0,4]]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "Two entries on one cell",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Blank","width":4,"height":4,"givens":[],"rules":{"boxes":{"width":2,"height":2}}},"entries":[[5,1],[5,2]]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "The same entry twice",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Blank","width":4,"height":4,"givens":[],"rules":{"boxes":{"width":2,"height":2}}},"entries":[[5,1],[5,1]]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "Digit 5 on a 4 by 4 board",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Blank","width":4,"height":4,"givens":[],"rules":{"boxes":{"width":2,"height":2}}},"entries":[[5,5]]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "Digit 0",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Blank","width":4,"height":4,"givens":[],"rules":{"boxes":{"width":2,"height":2}}},"entries":[[5,0]]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "Digit 10 on a 9 by 9 board",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Morning squares","width":9,"height":9,"givens":[[1,6],[2,4],[5,1],[6,2],[12,3],[13,5],[18,9],[19,5],[21,4],[22,8],[23,2],[24,6],[25,3],[26,7],[28,1],[31,2],[35,3],[36,2],[37,3],[38,7],[42,9],[43,6],[44,5],[45,6],[49,3],[52,1],[54,1],[55,7],[56,3],[57,2],[58,4],[59,8],[61,9],[62,6],[67,7],[68,3],[74,5],[75,1],[78,3],[79,7]],"rules":{"boxes":{"width":3,"height":3}}},"entries":[[0,10]]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "A fractional digit",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Blank","width":4,"height":4,"givens":[],"rules":{"boxes":{"width":2,"height":2}}},"entries":[[5,1.5]]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "A color and region puzzle",
+    "request": {"op":"hint","puzzle":{"version":1,"title":"One answer: A-D and A-B open","width":3,"height":2,"holes":[],"colors":[[0,"blue"]],"edges":[[0,1,"open"],[0,3,"open"]],"rules":{"alternate":true,"regionSize":3}},"entries":[]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "An unsupported version",
+    "request": {"op":"hint","puzzle":{"version":13,"title":"Example 1","width":4,"height":4,"givens":[[0,1],[1,2],[2,3]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "A malformed puzzle",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 1","width":5,"height":5,"givens":[[0,1],[1,2],[2,3]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "A budget of 0",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 1","width":4,"height":4,"givens":[[0,1],[1,2],[2,3]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[],"limit":0},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "A fractional budget",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 1","width":4,"height":4,"givens":[[0,1],[1,2],[2,3]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[],"limit":1.5},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "A budget as text",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 1","width":4,"height":4,"givens":[[0,1],[1,2],[2,3]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[],"limit":"5"},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "A budget above 2^53 - 1",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 1","width":4,"height":4,"givens":[[0,1],[1,2],[2,3]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[],"limit":9007199254740992},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "An unknown field",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Example 1","width":4,"height":4,"givens":[[0,1],[1,2],[2,3]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[],"notes":[]},
+    "expected": {"status":"error"}
+  },
+  {
+    "name": "Pencil marks sent as entries",
+    "request": {"op":"hint","puzzle":{"version":11,"title":"Blank","width":4,"height":4,"givens":[],"rules":{"boxes":{"width":2,"height":2}}},"entries":[[5,[1,2]]]},
+    "expected": {"status":"error"}
+  }
+]
