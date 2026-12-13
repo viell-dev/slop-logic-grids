@@ -94,7 +94,8 @@ const sideTools = computed(() => sideToolsFor(props.answerMode));
       </button>
     </div>
     <p v-if="answerMode === 'borders'" class="toolbar__hint">
-      Select a line between cells to edit a side. Turn on Cut / restore to change the board shape.
+      Select a line between cells to edit a side. Turn on Cut / restore to change the board shape, or Area size to
+      give a region's size from one of its cells.
     </p>
     <p v-else class="toolbar__hint">
       Select a cell to use the cell tool, or the line between two cells to use the side tool.

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vu
 import type { Puzzle, RegionShape } from "./engine";
 import AnalysisPanel from "./components/AnalysisPanel.vue";
 import AppIcon from "./components/AppIcon.vue";
+import AreaClueDialog from "./components/AreaClueDialog.vue";
 import BoardLegend from "./components/BoardLegend.vue";
 import BoardView from "./components/BoardView.vue";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
@@ -45,7 +46,11 @@ import {
   type RunLine,
 } from "./model/geometry";
 import {
+  MAX_AREA_SIZE,
+  MIN_AREA_SIZE,
+  activeCount,
   answerModeOf,
+  areaClue,
   asksBorders,
   asksColors,
   blankPuzzle,
@@ -61,6 +66,7 @@ import {
   relationClue,
   runsOf,
   withAnswerMode,
+  withAreaClue,
   withColorClue,
   withEdgeClue,
   withHoleToggled,
@@ -126,17 +132,21 @@ const mode = ref<Mode>(loaded.kind === "loaded" ? loaded.draft.mode : "design");
 const attempt = shallowRef<Attempt>(loaded.kind === "loaded" ? loaded.draft.attempt : emptyAttempt());
 const clearedAttempt = shallowRef<Attempt | null>(null);
 const answerMode = computed(() => answerModeOf(puzzle.value));
-// In borders mode the only cell tool removes cells. A missed side should be harmless by default.
+// In borders mode the cell tools cut cells or edit area sizes, and none is on until chosen, so a
+// missed side is harmless by default.
 const cellChoice = ref<CellTool>("blue");
 const sideChoice = ref<SideTool>("edge");
-const cutting = ref(false);
+const regionCellChoice = ref<CellTool | null>(null);
 watch([mode, answerMode], () => {
-  cutting.value = false;
+  regionCellChoice.value = null;
+});
+watch(answerMode, (next) => {
+  if (!cellToolAvailable(cellChoice.value, next)) cellChoice.value = "blue";
 });
 const cellTool = computed<CellTool | null>({
-  get: () => (asksColors(answerMode.value) ? cellChoice.value : cutting.value ? "hole" : null),
+  get: () => (asksColors(answerMode.value) ? cellChoice.value : regionCellChoice.value),
   set: (value) => {
-    if (!asksColors(answerMode.value)) cutting.value = value === "hole";
+    if (!asksColors(answerMode.value)) regionCellChoice.value = value;
     else if (value !== null) cellChoice.value = value;
   },
 });
@@ -260,7 +270,11 @@ function designCell(id: number, action: CellAction): void {
   const tool = cellTool.value;
   const effective = action === "primary" ? (tool === "erase" ? "clear" : tool) : action;
   if (effective === null) {
-    announce("Select a line to edit a side, or enable Cut / restore to change the board shape.");
+    announce("Select a line to edit a side, or turn on Cut / restore or Area size to edit cells.");
+    return;
+  }
+  if (effective === "area") {
+    editArea(id);
     return;
   }
   if ((effective === "blue" || effective === "yellow") && !asksColors(answerMode.value)) {
@@ -275,8 +289,14 @@ function designCell(id: number, action: CellAction): void {
     return;
   }
   if (effective === "clear") {
+    // Erasing takes the kind of clue the chosen tool places, so a color and an area size on the
+    // same cell are removed separately. Without colors, only the area size can be erased.
+    const area = areaClue(p, id);
     if (hole) announce(`${name} is cut out. Use Cut / restore to bring it back.`);
-    else if (colorClue(p, id) === null) announce(`${name} has no clue`);
+    else if (tool === "area" || !asksColors(answerMode.value)) {
+      if (area === null) announce(`${name} has no area size`);
+      else commit(withAreaClue(p, id, null), `Remove area size ${area} from ${name}`);
+    } else if (colorClue(p, id) === null) announce(`${name} has no ${area === null ? "clue" : "color clue"}`);
     else commit(withColorClue(p, id, null), `Clear ${name}`);
     return;
   }
@@ -382,6 +402,53 @@ function cancelShape(): void {
 function removeShape(): void {
   if (regionShape.value === null) return;
   commit(withRegionShape(puzzle.value, null), "Remove region shape");
+}
+
+// ----- Area sizes: each cell's clue is added, changed or removed in its own small dialog -----
+const editingArea = shallowRef<{ id: number; name: string; size: number | null } | null>(null);
+
+function editArea(id: number): void {
+  const p = puzzle.value;
+  const name = cellName(p.width, id);
+  if (mode.value !== "design") return;
+  if (!asksBorders(answerMode.value)) {
+    announce("Area sizes describe regions, so they need a puzzle where players draw borders.");
+    return;
+  }
+  if (holeSet(p).has(id)) {
+    announce(`${name} is cut out. Use Cut / restore to bring it back.`);
+    return;
+  }
+  editingArea.value = { id, name, size: areaClue(p, id) };
+}
+
+function saveArea(size: number): void {
+  const editing = editingArea.value;
+  editingArea.value = null;
+  if (editing === null) return;
+  if (editing.size === size) {
+    announce(`Area size at ${editing.name} unchanged`);
+    return;
+  }
+  commit(
+    withAreaClue(puzzle.value, editing.id, size),
+    editing.size === null
+      ? `Set area size ${size} at ${editing.name}`
+      : `Change area size at ${editing.name} from ${editing.size} to ${size}`,
+  );
+}
+
+function removeArea(): void {
+  const editing = editingArea.value;
+  editingArea.value = null;
+  if (editing === null || editing.size === null) return;
+  commit(withAreaClue(puzzle.value, editing.id, null), `Remove area size ${editing.size} from ${editing.name}`);
+}
+
+function cancelArea(): void {
+  const editing = editingArea.value;
+  editingArea.value = null;
+  if (editing !== null) announce(`Area size at ${editing.name} unchanged`);
 }
 
 // ----- Row and column runs: every clue is edited in one dialog and saved as one step -----
@@ -865,7 +932,7 @@ function onStrokeKeydown(event: KeyboardEvent, modifier: boolean): void {
 
 function onGlobalKeydown(event: KeyboardEvent): void {
   // While a dialog is open, its own controls have the keyboard.
-  if (pendingMode.value !== null || editingShape.value || editingRuns.value !== null) return;
+  if (pendingMode.value !== null || editingShape.value || editingRuns.value !== null || editingArea.value !== null) return;
   const modifier = event.ctrlKey || event.metaKey;
   if (strokePlay.value) {
     if (!isTyping(event.target) || isChoice(event.target)) onStrokeKeydown(event, modifier);
@@ -1083,8 +1150,13 @@ const boardLabel = computed(
             <div v-if="asksBorders(answerMode)"><dt>B / O</dt><dd>On a side: fix a border or keep it open</dd></div>
             <div v-if="asksColors(answerMode)"><dt>S / D</dt><dd>On a side: same or different colors</dd></div>
             <div><dt>X</dt><dd>Cut out or restore a cell</dd></div>
-            <div><dt>Delete</dt><dd>Clear the cell or every clue on the side</dd></div>
+            <div v-if="asksBorders(answerMode)"><dt>A</dt><dd>Add, change or remove the cell's area size</dd></div>
+            <div v-if="asksColors(answerMode) && asksBorders(answerMode)">
+              <dt>Delete</dt><dd>Clear the cell's color clue, or its area size with Area size chosen, or every clue on the side</dd>
+            </div>
+            <div v-else><dt>Delete</dt><dd>Clear the cell or every clue on the side</dd></div>
             <div><dt>1 – 4 / 5 – 8</dt><dd>Choose a cell tool / side tool</dd></div>
+            <div v-if="asksBorders(answerMode)"><dt>9</dt><dd>Choose Area size</dd></div>
             <div v-if="runs"><dt>Run clues</dt><dd>Select a clue beside the board to edit every clue</dd></div>
             <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo</dd></div>
           </dl>
@@ -1173,6 +1245,19 @@ const boardLabel = computed(
       confirm-label="Switch and remove"
       @confirm="applyAnswerMode(pendingMode.mode)"
       @cancel="cancelAnswerMode"
+    />
+
+    <AreaClueDialog
+      v-if="editingArea"
+      :cell="editingArea.name"
+      :size="editingArea.size"
+      :suggested="puzzle.rules.regionSize"
+      :active="activeCount(puzzle)"
+      :min="MIN_AREA_SIZE"
+      :max="MAX_AREA_SIZE"
+      @save="saveArea"
+      @remove="removeArea"
+      @cancel="cancelArea"
     />
 
     <RunCluesDialog v-if="editingRuns" :puzzle="puzzle" :start="editingRuns" @save="saveRuns" @cancel="cancelRuns" />

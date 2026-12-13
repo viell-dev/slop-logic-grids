@@ -27,6 +27,7 @@ import {
   type RegionTool,
 } from "../model/regions";
 import "./board-regions.css";
+import "./board-areas.css";
 import {
   CellTrace,
   SideTrace,
@@ -58,6 +59,7 @@ import {
 import {
   RELATION_TEXT,
   answerModeOf,
+  areaClueMap,
   asksBorders,
   asksColors,
   colorClueMap,
@@ -107,7 +109,8 @@ const props = withDefaults(
  * or Y on a cell that already holds what the tool writes erases it, and a drag that starts there
  * erases that value along its path. Sides keep using `edge` when players also draw borders. While
  * designing, cells and sides keep their `cell` and `edge` events, and choosing a row or column clue
- * by pointer or keyboard sends `editRun` with its zero-based index.
+ * by pointer or keyboard sends `editRun` with its zero-based index. While designing, A on a cell
+ * sends the `area` action, which opens its area size whatever the cell tool.
  */
 const emit = defineEmits<{
   cell: [id: number, action: CellAction];
@@ -229,6 +232,8 @@ const holes = computed(() => holeSet(props.puzzle));
 const givenColors = computed(() => colorClueMap(props.puzzle));
 const givenEdges = computed(() => edgeClueMap(props.puzzle));
 const relations = computed(() => relationClueMap(props.puzzle));
+/** Area clues only mean something while players divide the board, as the file format requires. */
+const areaClues = computed(() => (bordersOn.value ? areaClueMap(props.puzzle) : new Map<number, number>()));
 const solutionView = computed(() => (props.solution ? answerView(props.solution) : null));
 const differentCells = computed(() => new Set(props.difference?.cells ?? []));
 const differentEdges = computed(() => new Set(props.difference?.edges.map((edge) => edge.key) ?? []));
@@ -247,6 +252,8 @@ interface CellView {
   /** The cell's fill class. */
   fill: string;
   given: boolean;
+  /** The number and its position for a cell with an area clue. */
+  areaTag: AreaTag | null;
   differs: boolean;
   label: string;
   /** The clues of the row and column that meet at the cell, which describe it while runs are on. */
@@ -256,6 +263,27 @@ interface CellView {
 interface Point {
   x: number;
   y: number;
+}
+
+/** Keep the number between the side clues, with room for a cell mark below it. */
+interface AreaTag {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  cx: number;
+  cy: number;
+}
+
+const AREA_INSET = 22;
+const AREA_HEIGHT = 30;
+
+function areaTag(left: number, top: number, size: number): AreaTag {
+  const text = String(size);
+  const width = 17 + text.length * 14;
+  const x = left + (SIZE - width) / 2;
+  const y = top + AREA_INSET;
+  return { text, x, y, width, cx: x + width / 2, cy: y + AREA_HEIGHT / 2 };
 }
 
 interface EdgeView {
@@ -306,16 +334,19 @@ const cells = computed<CellView[]>(() => {
     const ink = runs.value?.ink ?? null;
     const run = ink === null || hole || color === null ? null : color === ink ? "ink" : "background";
     const name = cellName(width, id);
+    const area = hole ? null : (areaClues.value.get(id) ?? null);
     let label: string;
     if (hole) label = props.mode === "design" ? `Cell ${name}: cut out` : `Cell ${name}: hole`;
     else if (props.mode === "design") {
       const role = ink === null || given === null ? "" : given === ink ? ", ink" : ", background";
-      label = `Cell ${name}: ${given === null ? "no clue" : `${given} clue${role}`}`;
+      const none = area === null ? "no clue" : colorsOn.value ? "no color clue" : "area clue";
+      label = `Cell ${name}: ${given === null ? none : `${given} clue${role}`}`;
     } else if (paint !== null) label = `Cell ${name}: painted ${paint}`;
     else if (!colorsOn.value) label = `Cell ${name}: no color needed`;
     else if (ink !== null) label = `Cell ${name}: ${run ?? "blank"}${given !== null ? ", fixed" : ""}`;
     else if (color === null) label = `Cell ${name}: uncolored`;
     else label = `Cell ${name}: ${color}${given !== null ? ", fixed" : ""}`;
+    if (area !== null) label += `; its region has ${area === 1 ? "1 cell" : `${area} cells`}`;
     let fill: string;
     if (ink !== null) fill = `board__cell--${run ?? "blank"}`;
     else fill = color === null ? "board__cell--empty" : `board__cell--${color}`;
@@ -332,6 +363,7 @@ const cells = computed<CellView[]>(() => {
       run,
       fill,
       given: given !== null,
+      areaTag: area === null ? null : areaTag(cellX(id), cellY(id), area),
       differs: differentCells.value.has(id),
       label,
       describedBy: ink === null ? undefined : `${clueDomId("row", row)} ${clueDomId("column", column)}`,
@@ -368,7 +400,9 @@ const edges = computed<EdgeView[]>(() =>
       x1 = cellX(edge.a);
       x2 = x1 + SIZE;
       const mid = x1 + SIZE / 2;
-      hit = `${x1},${y1} ${mid},${y1 - reach} ${x2},${y1} ${mid},${y1 + reach}`;
+      // Stop above the number so a tap on it edits the cell. Region strokes use their own tools.
+      const below = !regionsOn.value && areaClues.value.has(edge.b) ? AREA_INSET : reach;
+      hit = `${x1},${y1} ${mid},${y1 - reach} ${x2},${y1} ${mid},${y1 + below}`;
     }
     const name = edgeName(props.puzzle.width, edge.a, edge.b);
     const clue = relation === null ? null : RELATION_TEXT[relation];
@@ -606,12 +640,19 @@ function exclamationPath({ x, y }: Point): string {
   return `M${x} ${y - 8.5}v9`;
 }
 
-function glyphPath(color: CellColor, cx: number, cy: number): string {
+/** Keep the cell's mark below its number and clear of clues on the bottom side. */
+function markY(cell: CellView): number {
+  return cell.y + (cell.areaTag === null ? SIZE / 2 : 68);
+}
+
+function glyphPath(color: CellColor, cell: CellView): string {
+  const cx = cell.x + SIZE / 2;
+  const cy = markY(cell);
   if (color === "blue") {
-    const r = 15;
+    const r = cell.areaTag ? 12 : 15;
     return `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0Z`;
   }
-  const d = 18;
+  const d = cell.areaTag ? 13 : 18;
   return `M${cx} ${cy - d}L${cx + d} ${cy}L${cx} ${cy + d}L${cx - d} ${cy}Z`;
 }
 
@@ -794,7 +835,9 @@ function onKeydown(event: KeyboardEvent): void {
               ? "clear"
               : key === "x" && props.mode === "design"
                 ? "hole"
-                : null;
+                : key === "a" && props.mode === "design"
+                  ? "area"
+                  : null;
     if (action === null) return;
     event.preventDefault();
     if (runPlay.value) activateRunKey(target.id, action);
@@ -869,7 +912,7 @@ function activateRunCell(id: number, tool: RunTool): void {
 
 function activateRunKey(id: number, action: CellAction): void {
   const runsNow = runs.value;
-  if (runsNow === null || action === "hole") return;
+  if (runsNow === null || action === "hole" || action === "area") return;
   if (action === "clear") commitRunStroke({ cells: [id], tool: "erase" });
   else activateRunCell(id, action === "primary" ? props.runTool : toolForColor(runsNow, action));
 }
@@ -1286,7 +1329,7 @@ const focusRing = computed(() => {
 /** The background mark: a light cross that reads as "not ink" without competing with the ink. */
 function crossPath(cell: CellView): string {
   const cx = cell.x + SIZE / 2;
-  const cy = cell.y + SIZE / 2;
+  const cy = markY(cell);
   return `M${cx - 13} ${cy - 13}l26 26m0 -26l-26 26`;
 }
 
@@ -1501,7 +1544,7 @@ defineExpose({
           v-if="cell.paint"
           class="paint-initial"
           :x="cell.x + SIZE / 2"
-          :y="cell.y + SIZE / 2"
+          :y="markY(cell)"
         >{{ cell.paint.charAt(0).toUpperCase() }}</text>
         <template v-if="runsOn">
           <g v-if="cell.run" class="board__run-mark" :class="[`board__run-mark--${cell.run}`, cell.given ? 'is-given' : 'is-placed']">
@@ -1510,8 +1553,19 @@ defineExpose({
           </g>
         </template>
         <g v-else-if="!cell.hole && cell.color" :class="[`board__glyph--${cell.color}`, cell.given ? 'is-given' : 'is-placed']">
-          <path class="board__glyph" :d="glyphPath(cell.color, cell.x + SIZE / 2, cell.y + SIZE / 2)" />
+          <path class="board__glyph" :d="glyphPath(cell.color, cell)" />
           <path v-if="cell.given" class="board__pin" :d="`M${cell.x + 7} ${cell.y + 7}h22l-22 22Z`" />
+        </g>
+        <!-- Draw the number above the cell's marks, under the difference outline. -->
+        <g
+          v-if="cell.areaTag"
+          class="board__area"
+          data-testid="area-tag"
+          :data-cell="cell.id"
+          :data-size="cell.areaTag.text"
+        >
+          <rect class="board__area-tag" :x="cell.areaTag.x" :y="cell.areaTag.y" :width="cell.areaTag.width" :height="AREA_HEIGHT" rx="9" />
+          <text class="board__area-number" :x="cell.areaTag.cx" :y="cell.areaTag.cy + 1">{{ cell.areaTag.text }}</text>
         </g>
         <rect
           v-if="cell.differs"
