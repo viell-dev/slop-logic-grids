@@ -244,6 +244,9 @@ test("Four hooks works with and without boxes", async ({ page }) => {
 });
 
 test("Crossing nine: diagonals from presets, inspecting E5 and a fresh player solving the shared file", async ({ page, browser }, testInfo) => {
+  // Author and export, then enter every missing digit in a second browser context.
+  // Allow time for both workflows and closing the context under parallel load.
+  test.setTimeout(90_000);
   await setMode(page, "Design");
   await pasteGrid(page, CROSSING);
   await page.getByTestId("digit-title").fill("Crossing nine");
