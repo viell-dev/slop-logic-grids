@@ -1274,6 +1274,141 @@ input {
   padding-inline-start: 58px;
 }
 
+/* ---------- Region shape ---------- */
+
+/* Lined up with the switches above it: the icon sits where their tracks are. */
+.shape-setting {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 10px 12px;
+  align-items: start;
+}
+
+.shape-setting__icon {
+  display: grid;
+  place-items: center;
+  block-size: 26px;
+  color: var(--muted);
+}
+
+.shape-setting__text {
+  display: grid;
+  gap: 1px;
+}
+
+.shape-setting__text > span {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.shape-setting__rule,
+.shape-setting__actions {
+  grid-column: 2;
+}
+
+.region-warning__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-inline-start: 4px;
+  color: var(--ink);
+}
+
+.shape-rule {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-small);
+  background: var(--paper);
+}
+
+.shape-rule__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.shape-rule__caption {
+  display: grid;
+  gap: 1px;
+  font-size: 0.92rem;
+}
+
+.shape-rule__caption span {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.shape-rule__ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+
+.shape-rule__way {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+}
+
+.shape-rule__way-label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.shape-rule__way--excluded .shape-rule__way-label {
+  color: var(--bad);
+}
+
+.shape-rule__figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.shape-figure {
+  display: block;
+  flex: none;
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+.shape-figure__cell {
+  fill: color-mix(in srgb, var(--ink-2) 18%, var(--paper-raised));
+  stroke: color-mix(in srgb, var(--ink-2) 40%, var(--paper-raised));
+  stroke-width: 0.6;
+}
+
+.shape-figure__outline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: square;
+}
+
+.shape-figure--crossed .shape-figure__cell {
+  fill: var(--bad-soft);
+}
+
+.shape-figure--crossed .shape-figure__outline {
+  stroke: var(--bad);
+  stroke-dasharray: 2.5 1.5;
+  stroke-linecap: butt;
+}
+
+.shape-figure__cross {
+  stroke: var(--bad);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
 .segmented {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1432,6 +1567,100 @@ input {
   justify-content: flex-end;
   gap: 8px;
   margin-block-start: 16px;
+}
+
+.button--primary[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* ---------- Shape template editor ---------- */
+
+/*
+ * Held at a fixed distance from the top rather than centered, so a longer status line below the
+ * grid never moves the grid under a pointer that is drawing on it.
+ */
+.shape-editor {
+  inline-size: min(420px, calc(100vw - 32px));
+  margin-block: min(6vh, 48px) auto;
+  max-block-size: calc(100dvh - min(6vh, 48px) - 16px);
+  scrollbar-gutter: stable;
+}
+
+.shape-editor__title .icon {
+  color: var(--ink-2);
+}
+
+.shape-editor__help {
+  margin-block-end: 14px;
+}
+
+.shape-editor__frame {
+  inline-size: min(100%, 336px);
+  margin-inline: auto;
+  padding: 6px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-small);
+  background: var(--paper-sunk);
+}
+
+/* Pointer positions map evenly onto the cells, so the grid itself has no padding or border. */
+.shape-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+  aspect-ratio: 1;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.shape-grid__cell {
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0;
+  border: 1px solid var(--hairline);
+  border-radius: 5px;
+  background: var(--paper-raised);
+  cursor: pointer;
+}
+
+.shape-grid__cell.is-filled {
+  border-color: var(--ink-2);
+  background: var(--ink-2);
+}
+
+/* Pieces apart from the largest one are striped as well as tinted, so color is not the only cue. */
+.shape-grid__cell.is-detached {
+  border-color: var(--warn);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--warn) 0 4px,
+    color-mix(in srgb, var(--warn) 55%, var(--paper-raised)) 4px 8px
+  );
+}
+
+.shape-grid__cell:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 1px var(--focus-halo);
+}
+
+@media (hover: hover) {
+  .shape-grid__cell:not(.is-filled):hover {
+    border-color: var(--grid);
+    background: var(--paper);
+  }
+}
+
+.verdict.shape-editor__status {
+  margin-block-start: 14px;
+}
+
+.shape-editor__clear {
+  margin-inline-end: auto;
 }
 
 /* ---------- Verdicts ---------- */
@@ -1645,6 +1874,23 @@ input {
     gap: 10px 12px;
   }
 
+  .shape-setting__rule,
+  .shape-setting__actions {
+    grid-column: 1 / -1;
+  }
+
+  .shape-editor {
+    padding: 16px 12px;
+  }
+
+  .shape-editor__actions .button {
+    padding-inline: 8px;
+  }
+
+  .shape-editor__actions .icon {
+    display: none;
+  }
+
   .brand__tag {
     display: none;
   }
@@ -1803,5 +2049,37 @@ input {
   .region-tool input:checked + .region-tool__face {
     outline: 3px solid Highlight;
     outline-offset: 1px;
+  }
+}
+
+@media (forced-colors: active) {
+  .shape-grid__cell {
+    border-color: GrayText;
+    background: Canvas;
+    forced-color-adjust: none;
+  }
+
+  .shape-grid__cell.is-filled {
+    border-color: CanvasText;
+    background: CanvasText;
+  }
+
+  .shape-grid__cell.is-detached {
+    border-color: CanvasText;
+    background: repeating-linear-gradient(135deg, CanvasText 0 3px, Canvas 3px 7px);
+  }
+
+  .shape-grid__cell:focus-visible {
+    outline-color: Highlight;
+  }
+
+  .shape-figure__cell {
+    fill: Canvas;
+    stroke: GrayText;
+  }
+
+  .shape-figure__outline,
+  .shape-figure__cross {
+    stroke: CanvasText;
   }
 }

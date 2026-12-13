@@ -6,6 +6,7 @@ import type {
   CheckRequest,
   EdgeValue,
   Puzzle,
+  RegionShape,
   RelationClue,
   Request,
   Response,
@@ -13,9 +14,9 @@ import type {
 } from "./types.ts";
 
 /** Every puzzle file version this package reads, oldest first. */
-export const PUZZLE_VERSIONS = [1, 2] as const;
+export const PUZZLE_VERSIONS = [1, 2, 3] as const;
 /** The newest puzzle file version, which new puzzles should use. */
-export const PUZZLE_VERSION = 2;
+export const PUZZLE_VERSION = 3;
 export const ANSWER_MODES = ["colors", "borders", "both"] as const satisfies readonly AnswerMode[];
 export const MAX_DIMENSION = 8;
 export const MAX_REGION_SIZE = 64;
@@ -51,16 +52,92 @@ const TitleSchema = Schema.String.check(
   ),
 );
 
-export const RulesSchema = Schema.Struct({
-  alternate: Schema.Boolean,
-  regionSize: Schema.NullOr(
-    Schema.Int.check(
-      Schema.isBetween(
-        { minimum: 1, maximum: MAX_REGION_SIZE },
-        { message: `Expected null or an integer from 1 to ${MAX_REGION_SIZE}` },
-      ),
+const RegionSizeSchema = Schema.NullOr(
+  Schema.Int.check(
+    Schema.isBetween(
+      { minimum: 1, maximum: MAX_REGION_SIZE },
+      { message: `Expected null or an integer from 1 to ${MAX_REGION_SIZE}` },
     ),
   ),
+);
+
+export const RulesSchema = Schema.Struct({
+  alternate: Schema.Boolean,
+  regionSize: RegionSizeSchema,
+});
+
+/** Shape templates are drawn on their own grid of this many cells per side. */
+const SHAPE_GRID = 8;
+
+const ShapeCoordinateSchema = Schema.Int.check(
+  Schema.isBetween(
+    { minimum: 0, maximum: SHAPE_GRID - 1 },
+    { message: `Expected an integer from 0 to ${SHAPE_GRID - 1}` },
+  ),
+);
+
+/** Checks that a template's cells are distinct, present, and connected through shared sides. */
+function shapeIssues(shape: {
+  readonly cells: ReadonlyArray<readonly [number, number]>;
+}): PathIssue[] {
+  if (shape.cells.length === 0) {
+    return [{ path: ["cells"], issue: "A region shape needs at least one cell" }];
+  }
+  const issues: PathIssue[] = [];
+  const cells = new Set<number>();
+  shape.cells.forEach(([x, y], index) => {
+    const key = y * SHAPE_GRID + x;
+    if (cells.has(key)) {
+      issues.push({
+        path: ["cells", index],
+        issue: `Shape cell [${x}, ${y}] is listed more than once`,
+      });
+    } else {
+      cells.add(key);
+    }
+  });
+  if (issues.length > 0) return issues;
+
+  const [start] = cells;
+  const reached = new Set<number>([start!]);
+  const pending = [start!];
+  while (pending.length > 0) {
+    const key = pending.pop()!;
+    const x = key % SHAPE_GRID;
+    const neighbors = [
+      x > 0 ? key - 1 : -1,
+      x < SHAPE_GRID - 1 ? key + 1 : -1,
+      key - SHAPE_GRID,
+      key + SHAPE_GRID,
+    ];
+    for (const next of neighbors) {
+      if (cells.has(next) && !reached.has(next)) {
+        reached.add(next);
+        pending.push(next);
+      }
+    }
+  }
+  if (reached.size < cells.size) {
+    return [{ path: ["cells"], issue: "The shape's cells must all connect through shared sides" }];
+  }
+  return [];
+}
+
+export const RegionShapeSchema = Schema.Struct({
+  cells: Schema.Array(Schema.Tuple([ShapeCoordinateSchema, ShapeCoordinateSchema])),
+  // A refined string rather than a literal, so that the union with `null` reports what is wrong
+  // instead of treating the field as a tag that matches no member.
+  transformations: Schema.String.pipe(
+    Schema.refine((value): value is RegionShape["transformations"] => value === "rotations", {
+      message: 'Expected "rotations", the only supported transformation',
+    }),
+  ),
+}).check(Schema.makeFilter((shape) => shapeIssues(shape)));
+
+export const RulesV3Schema = Schema.Struct({
+  alternate: Schema.Boolean,
+  regionSize: RegionSizeSchema,
+  regionShape: Schema.NullOr(RegionShapeSchema),
 });
 
 type PathIssue = { path: ReadonlyArray<PropertyKey>; issue: string };
@@ -146,7 +223,11 @@ function referenceIssues(puzzle: ShapedPuzzle): PathIssue[] {
 interface ShapedPuzzleV2 extends ShapedPuzzle {
   readonly answerMode: AnswerMode;
   readonly relations: ReadonlyArray<ShapedPair>;
-  readonly rules: { readonly alternate: boolean; readonly regionSize: number | null };
+  readonly rules: {
+    readonly alternate: boolean;
+    readonly regionSize: number | null;
+    readonly regionShape?: unknown;
+  };
 }
 
 /** Checks that clues and rules only concern the answer variables the answer mode enables. */
@@ -163,6 +244,12 @@ function modeIssues(puzzle: ShapedPuzzleV2): PathIssue[] {
       issues.push({
         path: ["rules", "regionSize"],
         issue: "A colors-only puzzle has no regions, so its region size must be null",
+      });
+    }
+    if ((puzzle.rules.regionShape ?? null) !== null) {
+      issues.push({
+        path: ["rules", "regionShape"],
+        issue: "A colors-only puzzle has no regions, so its region shape must be null",
       });
     }
   } else if (puzzle.answerMode === "borders") {
@@ -215,7 +302,15 @@ export const PuzzleV2Schema = Schema.Struct({
   relations: Schema.Array(RelationClueSchema),
 }).check(Schema.makeFilter((puzzle) => [...referenceIssues(puzzle), ...modeIssues(puzzle)]));
 
-export const PuzzleSchema = Schema.Union([PuzzleV1Schema, PuzzleV2Schema]);
+export const PuzzleV3Schema = Schema.Struct({
+  version: Schema.Literal(3),
+  ...commonPuzzleFields,
+  answerMode: AnswerModeSchema,
+  relations: Schema.Array(RelationClueSchema),
+  rules: RulesV3Schema,
+}).check(Schema.makeFilter((puzzle) => [...referenceIssues(puzzle), ...modeIssues(puzzle)]));
+
+export const PuzzleSchema = Schema.Union([PuzzleV1Schema, PuzzleV2Schema, PuzzleV3Schema]);
 
 export const AnswerSchema = Schema.Struct({
   colors: Schema.Array(CellColorSchema),
@@ -265,6 +360,7 @@ const strict = { onExcessProperty: "error", errors: "all" } as const;
 
 const decodePuzzleV1Schema = Schema.decodeUnknownSync(PuzzleV1Schema, strict);
 const decodePuzzleV2Schema = Schema.decodeUnknownSync(PuzzleV2Schema, strict);
+const decodePuzzleV3Schema = Schema.decodeUnknownSync(PuzzleV3Schema, strict);
 const decodeAnswerSchema = Schema.decodeUnknownSync(AnswerSchema, strict);
 const decodeRequestSchema = Schema.decodeUnknownSync(RequestSchema, strict);
 const decodeResponseSchema = Schema.decodeUnknownSync(ResponseSchema, strict);
@@ -310,6 +406,14 @@ const copyColors = (colors: ReadonlyArray<readonly [number, CellColor[1]]>): Cel
 const copyEdges = (edges: ReadonlyArray<readonly [number, number, EdgeValue[2]]>): EdgeValue[] =>
   edges.map(([a, b, state]) => [a, b, state]);
 
+const copyShape = (shape: {
+  readonly cells: ReadonlyArray<readonly [number, number]>;
+  readonly transformations: RegionShape["transformations"];
+}): RegionShape => ({
+  cells: shape.cells.map(([x, y]) => [x, y]),
+  transformations: shape.transformations,
+});
+
 const copyRelations = (
   relations: ReadonlyArray<readonly [number, number, RelationClue[2]]>,
 ): RelationClue[] => relations.map(([a, b, relation]) => [a, b, relation]);
@@ -322,20 +426,28 @@ function copyPuzzle(puzzle: typeof PuzzleSchema.Type): Puzzle {
     holes: [...puzzle.holes],
     colors: copyColors(puzzle.colors),
     edges: copyEdges(puzzle.edges),
-    rules: { alternate: puzzle.rules.alternate, regionSize: puzzle.rules.regionSize },
   };
-  if (puzzle.version === 1) return { version: 1, ...fields };
+  const rules = { alternate: puzzle.rules.alternate, regionSize: puzzle.rules.regionSize };
+  if (puzzle.version === 1) return { version: 1, ...fields, rules };
+  const answerMode = puzzle.answerMode;
+  const relations = copyRelations(puzzle.relations);
+  if (puzzle.version === 2) return { version: 2, ...fields, answerMode, relations, rules };
+  const { regionShape } = puzzle.rules;
   return {
-    version: 2,
+    version: 3,
     ...fields,
-    answerMode: puzzle.answerMode,
-    relations: copyRelations(puzzle.relations),
+    answerMode,
+    relations,
+    rules: { ...rules, regionShape: regionShape === null ? null : copyShape(regionShape) },
   };
 }
 
 function copyAnswer(answer: typeof AnswerSchema.Type): Answer {
   return { colors: copyColors(answer.colors), edges: copyEdges(answer.edges) };
 }
+
+/** "1, 2 and 3" */
+const supportedVersions = `${PUZZLE_VERSIONS.slice(0, -1).join(", ")} and ${PUZZLE_VERSIONS.at(-1)}`;
 
 const isSupportedVersion = (version: unknown): version is (typeof PUZZLE_VERSIONS)[number] =>
   (PUZZLE_VERSIONS as readonly unknown[]).includes(version);
@@ -348,11 +460,16 @@ const isSupportedVersion = (version: unknown): version is (typeof PUZZLE_VERSION
 export function decodePuzzle(input: unknown): Puzzle {
   if (isRecord(input) && "version" in input && !isSupportedVersion(input.version)) {
     throw new Error(
-      `Unsupported puzzle version ${JSON.stringify(input.version)}: this version of Logic Grids reads puzzle versions ${PUZZLE_VERSIONS.join(" and ")}`,
+      `Unsupported puzzle version ${JSON.stringify(input.version)}: this version of Logic Grids reads puzzle versions ${supportedVersions}`,
     );
   }
+  const version = isRecord(input) ? input.version : undefined;
   const decode =
-    isRecord(input) && input.version === 2 ? decodePuzzleV2Schema : decodePuzzleV1Schema;
+    version === 3
+      ? decodePuzzleV3Schema
+      : version === 2
+        ? decodePuzzleV2Schema
+        : decodePuzzleV1Schema;
   return copyPuzzle(readable("puzzle", () => decode(input)));
 }
 

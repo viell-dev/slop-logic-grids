@@ -25,6 +25,7 @@ export {
   MAX_TITLE_LENGTH,
   PUZZLE_VERSION,
   PUZZLE_VERSIONS,
+  regionShapeOf,
   relationsOf,
 } from "@logic-grids/puzzle";
 

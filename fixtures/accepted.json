@@ -34,5 +34,37 @@
   {
     "name": "version 2 with no clues or rules",
     "input": {"version":2,"title":"","width":1,"height":1,"answerMode":"both","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null}}
+  },
+  {
+    "name": "version 3 with an explicit null region shape",
+    "input": {"version":3,"title":"No shape","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null}}
+  },
+  {
+    "name": "version 3 with a single cell in the template's far corner",
+    "input": {"version":3,"title":"Single","width":1,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[7,7]],"transformations":"rotations"}}}
+  },
+  {
+    "name": "version 3 with every template cell",
+    "input": {"version":3,"title":"Whole template","width":8,"height":8,"answerMode":"both","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[0,1],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,1],[0,2],[1,2],[2,2],[3,2],[4,2],[5,2],[6,2],[7,2],[0,3],[1,3],[2,3],[3,3],[4,3],[5,3],[6,3],[7,3],[0,4],[1,4],[2,4],[3,4],[4,4],[5,4],[6,4],[7,4],[0,5],[1,5],[2,5],[3,5],[4,5],[5,5],[6,5],[7,5],[0,6],[1,6],[2,6],[3,6],[4,6],[5,6],[6,6],[7,6],[0,7],[1,7],[2,7],[3,7],[4,7],[5,7],[6,7],[7,7]],"transformations":"rotations"}}}
+  },
+  {
+    "name": "version 3 with unsorted template cells around an enclosed gap",
+    "input": {"version":3,"title":"Ring","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[2,2],[0,0],[1,2],[2,0],[0,2],[2,1],[1,0],[0,1]],"transformations":"rotations"}}}
+  },
+  {
+    "name": "version 3 with a region size that conflicts with the shape",
+    "input": {"version":3,"title":"Conflict","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":2,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}}
+  },
+  {
+    "name": "version 3 with a shape too large for the board",
+    "input": {"version":3,"title":"Too long","width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[1,0],[2,0],[3,0]],"transformations":"rotations"}}}
+  },
+  {
+    "name": "version 3 colors only with alternation",
+    "input": {"version":3,"title":"Colors","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[0,1,"different"]],"rules":{"alternate":true,"regionSize":null,"regionShape":null}}
+  },
+  {
+    "name": "version 3 with both answer kinds and a shape",
+    "input": {"version":3,"title":"Both","width":3,"height":2,"answerMode":"both","holes":[],"colors":[[5,"yellow"]],"edges":[[2,5,"open"]],"relations":[[0,3,"different"]],"rules":{"alternate":true,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}}
   }
 ]

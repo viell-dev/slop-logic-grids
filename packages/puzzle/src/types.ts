@@ -26,11 +26,43 @@ export type Relation = "same" | "different";
  */
 export type RelationClue = [a: number, b: number, relation: Relation];
 
+/**
+ * A cell of a region shape template: `[x, y]`, measured right and down from the top left of the
+ * template's own 8 by 8 grid. Template cells are independent of board cell IDs and holes.
+ */
+export type ShapeCell = [x: number, y: number];
+
+/**
+ * A template every region must match. `cells` lists 1 to 64 distinct cells, in any order, that
+ * connect through shared sides. Gaps and enclosed holes are allowed. A region matches when it
+ * equals the template moved anywhere and turned by any number of quarter turns, without flipping it.
+ */
+export interface RegionShape {
+  cells: ShapeCell[];
+  /** The orientations a region may take: `"rotations"` allows the four quarter turns. */
+  transformations: "rotations";
+}
+
+/** The rules of a version 1 or 2 puzzle. */
 export interface Rules {
   /** Cells sharing a side must have opposite colors, whatever the edge between them. */
   alternate: boolean;
   /** Every connected region must contain exactly this many cells; `null` disables the rule. */
   regionSize: number | null;
+  regionShape?: never;
+}
+
+/** The rules of a version 3 puzzle, which adds the region shape rule. */
+export interface RulesV3 {
+  /** Cells sharing a side must have opposite colors, whatever the edge between them. */
+  alternate: boolean;
+  /**
+   * Every connected region must contain exactly this many cells; `null` disables the rule. It
+   * applies independently of `regionShape`.
+   */
+  regionSize: number | null;
+  /** Every connected region must match this template; `null` disables the rule. */
+  regionShape: RegionShape | null;
 }
 
 /** The fields every puzzle version shares. */
@@ -44,7 +76,6 @@ interface PuzzleFields {
   colors: CellColor[];
   /** Fixed edge clues. */
   edges: EdgeValue[];
-  rules: Rules;
 }
 
 /**
@@ -56,6 +87,7 @@ export interface PuzzleV1 extends PuzzleFields {
   version: 1;
   answerMode?: never;
   relations?: never;
+  rules: Rules;
 }
 
 /** Version 2 of the portable puzzle file, which adds answer modes and color relation clues. */
@@ -64,10 +96,20 @@ export interface PuzzleV2 extends PuzzleFields {
   answerMode: AnswerMode;
   /** Fixed color relation clues, at most one per shared side. */
   relations: RelationClue[];
+  rules: Rules;
+}
+
+/** Version 3 of the portable puzzle file, which adds the region shape rule to version 2. */
+export interface PuzzleV3 extends PuzzleFields {
+  version: 3;
+  answerMode: AnswerMode;
+  /** Fixed color relation clues, at most one per shared side. */
+  relations: RelationClue[];
+  rules: RulesV3;
 }
 
 /** A puzzle file of any supported version, distinguished by `version`. */
-export type Puzzle = PuzzleV1 | PuzzleV2;
+export type Puzzle = PuzzleV1 | PuzzleV2 | PuzzleV3;
 
 /**
  * A complete assignment of the puzzle's answer variables, givens included: every active cell's

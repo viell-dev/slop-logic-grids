@@ -1,12 +1,12 @@
 import { internalEdges as edgePairs, MAX_TITLE_LENGTH, type Puzzle } from "../engine";
 
 export { activeCells as activeCellIds, MAX_DIMENSION as MAX_SIDE, MAX_REGION_SIZE } from "../engine";
-export type { AnswerMode, Relation, RelationClue } from "../engine";
+export type { AnswerMode, RegionShape, Relation, RelationClue, RulesV3 as Rules } from "../engine";
 export { MAX_TITLE_LENGTH };
 
 export type CellColor = Puzzle["colors"][number][1];
 export type EdgeState = Puzzle["edges"][number][2];
-export type Rules = Puzzle["rules"];
+
 export type Direction = "up" | "down" | "left" | "right";
 
 export const MIN_SIDE = 1;

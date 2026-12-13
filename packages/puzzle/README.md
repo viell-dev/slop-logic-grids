@@ -5,13 +5,14 @@ messages exchanged with the WebAssembly engine. It decodes untrusted input with 
 has no browser or Node.js dependencies. The web application re-exports it from
 `apps/web/src/engine/index.ts`.
 
-- `decodePuzzle(input)` validates parsed JSON of either supported version and returns a fresh
-  `Puzzle` of the same version, or throws an `Error` that lists every problem with its location,
-  such as `- colors[0][0]: Cell 1 is a hole`.
+- `decodePuzzle(input)` validates parsed JSON of any supported version and returns a fresh `Puzzle`
+  of the same version, or throws an `Error` that lists every problem with its location, such as
+  `- colors[0][0]: Cell 1 is a hole`.
 - `formatPuzzle(puzzle)` writes the canonical file text of the puzzle's own version. Decoding that
   text returns an equal puzzle.
-- `Puzzle` is the union `PuzzleV1 | PuzzleV2`, distinguished by `version`. `answerModeOf` and
-  `relationsOf` read the answer mode and relation clues of either version.
+- `Puzzle` is the union `PuzzleV1 | PuzzleV2 | PuzzleV3`, distinguished by `version`.
+  `answerModeOf`, `relationsOf`, and `regionShapeOf` read the answer mode, relation clues, and
+  region shape of any version. `PUZZLE_VERSION` is the version for new puzzles.
 - `activeCells` and `internalEdges` list a board's active cells and shared sides in answer order.
   They describe the board's geometry whatever the answer mode; an answer lists only the kinds of
   variables its mode enables.
@@ -20,9 +21,10 @@ has no browser or Node.js dependencies. The web application re-exports it from
 
 ## Puzzle files
 
-Logic Grids reads versions 1 and 2. A file whose `version` is anything else is refused with a
-message naming the supported versions. Version 2 adds an answer mode and color relation clues;
-reading a version 1 file never changes its meaning or its canonical text.
+Logic Grids reads versions 1, 2, and 3. A file whose `version` is anything else is refused with a
+message naming the supported versions. Version 2 adds an answer mode and color relation clues, and
+version 3 adds a region shape rule. Reading an older file never changes its version, its meaning, or
+its canonical text.
 
 ### Version 1
 
@@ -104,6 +106,58 @@ These checks only reject clues for variables that do not exist. Clues and rules 
 other, such as a same-color relation with alternation or with two different given colors, make a
 valid puzzle with no solution.
 
+### Version 3
+
+A version 3 puzzle file has every version 2 field with `version` set to `3`. Its `rules` require one
+more field, `regionShape`, which is `null` when regions may have any shape. Version 1 and 2 files
+must not have it.
+
+```json
+{
+  "version": 3,
+  "title": "Corners",
+  "width": 3,
+  "height": 2,
+  "answerMode": "borders",
+  "holes": [],
+  "colors": [],
+  "edges": [
+    [0, 1, "open"]
+  ],
+  "relations": [],
+  "rules": {
+    "alternate": false,
+    "regionSize": null,
+    "regionShape": {
+      "cells": [[0, 0], [0, 1], [1, 1]],
+      "transformations": "rotations"
+    }
+  }
+}
+```
+
+A region shape is a template drawn on its own 8 by 8 grid, independent of the board, its holes, and
+its cell IDs.
+
+| Field             | Value                                                                    |
+| ----------------- | ------------------------------------------------------------------------ |
+| `cells`           | 1 to 64 distinct `[x, y]` cells, each coordinate an integer from 0 to 7. |
+| `transformations` | `"rotations"`, the only supported value.                                 |
+
+`x` counts columns to the right and `y` rows downward. The cells may be listed in any order and
+placed anywhere in the template grid. They must connect through shared sides. Touching corners do
+not connect them. A template can include an enclosed hole, such as the middle of a ring.
+
+`"rotations"` allows translation and rotation by 0°, 90°, 180°, or 270°. A mirror image matches only
+if you can also obtain it with those moves. Moving or rotating the template within its grid
+therefore leaves the set of answers unchanged.
+
+In `"colors"` mode, `rules.regionShape` must be `null`, like `rules.regionSize`. In `"borders"` and
+`"both"` modes it may be set together with `rules.regionSize`, and the two rules apply
+independently. The shape determines the area of its regions, so a region size different from the
+number of template cells, or a template that cannot fit on the board, makes a valid puzzle with no
+solution.
+
 ### Cells and edges
 
 Cells are numbered from 0 in row-major order: the cell in row `r` and column `c` has ID
@@ -132,8 +186,9 @@ differ, so a colors-only puzzle never has extra answers that differ only in bord
 - With `alternate`, cells sharing a side have opposite colors, across borders too.
 - A `same` relation requires its two cells to have the same color and a `different` relation
   opposite colors, whatever the edge between them.
-- With a `regionSize`, every region has exactly that many cells. With `null`, regions may have any
-  size.
+- With a `regionSize`, every region has exactly that many cells.
+- With a `regionShape`, every region must match the template under the translations and rotations
+  described in [Version 3](#version-3). Setting either rule to `null` disables only that rule.
 - Every clue must match the answer.
 
 Region rules apply only when edge states are answer variables; a colors-only puzzle has no borders
@@ -184,8 +239,10 @@ Files written by `formatPuzzle` use the integer spelling.
 
 `npm test` from the repository root builds the engine and runs this package's tests:
 `test/schema.test.ts` covers decoding, diagnostics, and round trips of the shared files in
-`fixtures/`, and confirms the expected statuses in `fixtures/modes.json` and the version 2 check
-verdicts by enumerating every answer with `test/enumerate.ts`, which shares no code with the engine.
+`fixtures/`, and confirms the expected statuses in `fixtures/modes.json` and `fixtures/shapes.json`
+and the version 2 and 3 check verdicts by enumerating every answer with `test/enumerate.ts`, which
+shares no code with the engine. For borders-only shape examples it also tiles the board with placed
+regions, a second independent method, and requires both methods to find the same answers.
 `test/wasm-parity.test.ts` runs the same files through the WebAssembly module in Node.js. The Rust
 tests read the same files, which keeps the native and WebAssembly results tied to one set of
 expectations.

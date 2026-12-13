@@ -72,8 +72,8 @@ const noneHint = computed(
   () =>
     ({
       colors: "Try removing a clue, turning off alternating colors, or restoring a cut cell.",
-      borders: "Try removing a side clue, restoring a cut cell, or changing the region size.",
-      both: "Try removing a clue, restoring a cut cell, or changing the region size.",
+      borders: "Try removing a side clue, restoring a cut cell, or changing the region size or shape.",
+      both: "Try removing a clue, restoring a cut cell, or changing the region size or shape.",
     })[mode.value],
 );
 

@@ -1,15 +1,17 @@
-import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { expect, test } from "@playwright/test";
 import {
   analyze,
   answerModeButton,
+  blankBoard,
   cell,
   checkStatus,
   chooseAnswerMode,
   chooseTool,
   expectCell,
   expectSide,
+  exportPuzzle,
   openApp,
+  playInFreshBrowser,
   readFixture,
   setMode,
   setSideClue,
@@ -32,6 +34,15 @@ function examplePuzzle(title: string): ModeExample["puzzle"] {
   return found.puzzle;
 }
 
+/**
+ * A version 2 example as a puzzle started from a blank board saves it: new boards use version 3,
+ * which adds a region shape rule that these examples leave off.
+ */
+function asNewBoard(title: string): Record<string, unknown> {
+  const puzzle = examplePuzzle(title);
+  return { ...puzzle, version: 3, rules: { ...(puzzle.rules as object), regionShape: null } };
+}
+
 const MODE_BUTTON: Record<ModeExample["puzzle"]["answerMode"], AnswerModeName> = {
   colors: "Colors",
   borders: "Borders",
@@ -42,47 +53,6 @@ const MODE_BUTTON: Record<ModeExample["puzzle"]["answerMode"], AnswerModeName> =
 const DRAFT_KEY = "logic-grids.draft.v1";
 const OLD_DRAFT =
   '{"format":1,"puzzle":{"version":1,"title":"Old draft","width":3,"height":2,"holes":[],"colors":[[0,"blue"]],"edges":[[0,1,"open"],[0,3,"open"]],"rules":{"alternate":true,"regionSize":3}},"attempt":{"colors":[[1,"yellow"],[2,"blue"]],"borders":[[1,2]]},"mode":"play"}';
-
-/** Starts a blank board of the given size from the worked example's 3 × 2. */
-async function blankBoard(page: Page, width: number, height: number): Promise<void> {
-  await page.getByRole("button", { name: "Blank board" }).click();
-  for (const [label, wanted] of [
-    ["columns", width],
-    ["rows", height],
-  ] as const) {
-    const value = page.getByTestId(label);
-    for (let step = 0; step < 8; step += 1) {
-      const now = Number(await value.getAttribute("aria-valuenow"));
-      if (now === wanted) break;
-      await page.getByRole("button", { name: `${now < wanted ? "Increase" : "Decrease"} ${label}` }).click();
-      await expect(value).not.toHaveAttribute("aria-valuenow", String(now));
-    }
-    await expect(value).toHaveAttribute("aria-valuenow", String(wanted));
-  }
-}
-
-async function exportPuzzle(page: Page, testInfo: TestInfo): Promise<{ file: string; json: unknown }> {
-  const downloading = page.waitForEvent("download");
-  await page.getByTestId("export").click();
-  const download = await downloading;
-  const file = testInfo.outputPath(download.suggestedFilename());
-  await download.saveAs(file);
-  return { file, json: JSON.parse(await readFile(file, "utf8")) as unknown };
-}
-
-/** Opens a saved file in a separate browser context, which shares no storage with the author's. */
-async function playInFreshBrowser(browser: Browser, file: string, play: (player: Page) => Promise<void>): Promise<void> {
-  const context = await browser.newContext();
-  try {
-    const player = await context.newPage();
-    await openApp(player);
-    await player.getByTestId("file-input").setInputFiles(file);
-    await expect(player.getByTestId("notice-info")).toContainText("You are in play mode");
-    await play(player);
-  } finally {
-    await context.close();
-  }
-}
 
 test("a colors-only puzzle uses same and different clues, and a player solves the shared file", async ({
   page,
@@ -127,7 +97,7 @@ test("a colors-only puzzle uses same and different clues, and a player solves th
   await expect(page.getByTestId("conflict-warning")).toHaveCount(0);
 
   const { file, json } = await exportPuzzle(page, testInfo);
-  expect(json).toEqual(examplePuzzle("Row of three"));
+  expect(json).toEqual(asNewBoard("Row of three"));
 
   await playInFreshBrowser(browser, file, async (player) => {
     await expect(player.getByTestId("play-hint")).toHaveText("Tap a cell to cycle blue → yellow → blank.");
@@ -165,7 +135,7 @@ test("a borders-only puzzle needs no colors, and a player solves the shared file
   await analyze(page, "unique");
 
   const { file, json } = await exportPuzzle(page, testInfo);
-  expect(json).toEqual(examplePuzzle("Horizontal pairs"));
+  expect(json).toEqual(asNewBoard("Horizontal pairs"));
 
   await playInFreshBrowser(browser, file, async (player) => {
     // Players start with the border tool; a tap inside a cell explains where borders go.
@@ -239,7 +209,7 @@ test("one side can carry a color relation and a fixed border at once", async ({ 
   await expectSide(page, "A1", "B1", "fixed border; same color");
 
   const { file, json } = await exportPuzzle(page, testInfo);
-  expect(json).toEqual(examplePuzzle("Same across a border"));
+  expect(json).toEqual(asNewBoard("Same across a border"));
 
   await playInFreshBrowser(browser, file, async (player) => {
     await expectSide(player, "A1", "B1", "border, fixed; same color");

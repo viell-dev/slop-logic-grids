@@ -4,8 +4,9 @@ import type { Puzzle } from "../engine";
 import type { TaskState } from "../composables/useEngineTask";
 import type { Attempt } from "../model/answers";
 import { cellName } from "../model/geometry";
-import { activeCount, answerModeOf, asksBorders, asksColors, describeRules } from "../model/puzzle";
+import { activeCount, answerModeOf, asksBorders, asksColors, describeRules, regionShapeOf } from "../model/puzzle";
 import AppIcon from "./AppIcon.vue";
+import ShapeRule from "./ShapeRule.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -26,6 +27,7 @@ const id = useId();
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
 const rules = computed(() => describeRules(props.puzzle));
+const shape = computed(() => regionShapeOf(props.puzzle));
 const colorsOn = computed(() => asksColors(answerModeOf(props.puzzle)));
 const bordersOn = computed(() => asksBorders(answerModeOf(props.puzzle)));
 const regionsOn = computed(() => answerModeOf(props.puzzle) === "borders");
@@ -87,6 +89,7 @@ const verdict = computed(() => {
     <ol class="rules-list">
       <li v-for="rule in rules" :key="rule">{{ rule }}</li>
     </ol>
+    <ShapeRule v-if="shape !== null" :shape="shape" large />
     <p class="hint">Fixed clues cannot be changed. The key below the board shows how each one looks.</p>
   </section>
 

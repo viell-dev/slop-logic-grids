@@ -32,4 +32,5 @@ export type IconName =
   | "blank"
   | "spark"
   | "keyboard"
+  | "shape"
   | "close";
