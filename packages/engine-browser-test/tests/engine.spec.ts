@@ -156,6 +156,68 @@ for (const example of [
   });
 }
 
+test("the zero in Zero, one, two is satisfied by a single region", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["zero-one-two.logic-grid.json"];
+    if (puzzle.version !== 6) throw new Error("Missing differences");
+    const regions = "AAB" + "A.C" + "DEC";
+    const answer = engine.decodeAnswer({
+      colors: [],
+      edges: engine.internalEdges(puzzle).map(([a, b]) => [a, b, regions[a] === regions[b] ? "open" : "border"]),
+    });
+    const original = await engine.runEngine({ op: "solve", puzzle });
+    const check = await engine.runEngine({ op: "check", puzzle, answer });
+    const divided = await engine.runEngine({ op: "solve", puzzle: { ...puzzle, edges: [[0, 1, "border"]] } });
+    const omitted = [];
+    for (const clue of puzzle.differences) {
+      const differences = puzzle.differences.filter((other) => other !== clue);
+      const response = await engine.runEngine({ op: "solve", puzzle: { ...puzzle, differences } });
+      omitted.push(response.status);
+    }
+    return { original, answer, check, divided, omitted };
+  });
+  expect(result.original).toEqual({ status: "unique", solutions: [result.answer] });
+  expect(result.check.status).toBe("valid");
+  expect(result.divided.status).toBe("none");
+  expect(result.omitted).toEqual(["multiple", "multiple", "multiple"]);
+});
+
+test("each of the three clues on A1–B1 in Three in one rules out a different answer", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["three-in-one.logic-grid.json"];
+    if (puzzle.version !== 6) throw new Error("Missing differences");
+    const answer = (regions: string, ink: string) => engine.decodeAnswer({
+      colors: Array.from(ink, (mark, id) => [id, mark === "#" ? "blue" : "yellow"]),
+      edges: engine.internalEdges(puzzle).map(([a, b]) => [a, b, regions[a] === regions[b] ? "open" : "border"]),
+    });
+    const ink = "##...#";
+    const regions = "ABBACD";
+    const solution = answer(regions, ink);
+    const original = await engine.runEngine({ op: "solve", puzzle });
+    const others = [];
+    for (const [change, alternative] of [
+      [{ edges: [] }, answer("AABCDD", ink)],
+      [{ differences: [[2, 5, 1]] }, answer("ABCADD", ink)],
+      [{ relations: [] }, answer(regions, ".###..")],
+    ] as const) {
+      const modified = engine.decodePuzzle({ ...puzzle, ...change });
+      const solve = await engine.runEngine({ op: "solve", puzzle: modified });
+      const rejected = await engine.runEngine({ op: "check", puzzle, answer: alternative });
+      const accepted = await engine.runEngine({ op: "check", puzzle: modified, answer: alternative });
+      others.push({ alternative, solve, rejected: rejected.status, accepted: accepted.status });
+    }
+    return { original, solution, others };
+  });
+  expect(result.original).toEqual({ status: "unique", solutions: [result.solution] });
+  for (const { alternative, solve, rejected, accepted } of result.others) {
+    expect(solve.status).toBe("multiple");
+    expect("solutions" in solve && sorted(solve.solutions)).toEqual(sorted([result.solution, alternative]));
+    expect([rejected, accepted]).toEqual(["invalid", "valid"]);
+  }
+});
+
 test("checks answers separately from analysis", async ({ page }) => {
   const results = await page.evaluate(async () => {
     const { engine, fixtures, expected } = window.harness;

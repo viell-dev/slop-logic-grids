@@ -62,10 +62,10 @@ cells. The editor shows only the tools that apply to the current answer mode.
 - Use **Cells** to set or erase fixed colors, cut out and restore cells (keys 1–4), or give a region
   its area (9). Cutting removes clues on the cell and its sides. Use **Undo** to recover them. In
   **Borders** mode, turn on **Cut / restore** before changing the board shape.
-- Use **Sides** (keys 5–8) to place clues. **Border / open** cycles through a fixed border, a fixed
-  open side, and neither. **Same color** (=) and **Different colors** (≠) constrain the two cells
-  even across a border. Select the same relation again to remove it. **Clear side** removes both
-  kinds of clue.
+- Use **Sides** (keys 5–8 and 0) to place clues. **Border / open** cycles through a fixed border, a
+  fixed open side, and neither. **Same color** (=) and **Different colors** (≠) constrain the two
+  cells even across a border. Select the same relation again to remove it. **Area difference**
+  compares region sizes. **Clear side** removes every clue on the side.
 
 Try a row of three cells in **Colors** mode. Leave **Alternating colors** off. Make the first cell
 blue, require the first two cells to match, and require the last two to differ. The only answer is
@@ -94,6 +94,22 @@ back.
 For a larger puzzle, try [Four from the top](./examples/four-from-the-top.logic-grid.json). All four
 numbers are different, so they must belong to four separate regions. Their areas add up to all 16
 cells. Which cells in the bottom row must belong to the region of seven?
+
+### Compare the regions on a shared side
+
+A number on a side tells you how many more cells the larger region has than the smaller one. A 2
+could mean regions of one and three cells, or two and four. Either side can have the larger region.
+
+Try a board of just two cells in **Borders**. Choose **Area difference** (0) and select the line
+between them, or focus the side and press G. Enter `0` and analyze the puzzle. Both answers work.
+With the side open, both cells belong to the same region. With a border, each cell belongs to a
+separate region of size one. Fix the side to a border if you want to require separate regions of
+equal size.
+
+In [Zero, one, two](./examples/zero-one-two.logic-grid.json), start by drawing borders at the 1 and
+the 2. Those regions have different sizes, so each pair must be separated. Can you decide whether
+the 0 also needs a border? In **Design**, change the 2 to a 3 and compare the two answers. Change it
+to a 4 and the puzzle has no answer.
 
 ### Give every region the same shape
 
@@ -157,6 +173,15 @@ The two answers have different borders. Undo that change, choose **Different col
 A1–B1 again to remove just the ≠ mark. This time the two answers put the ink in different cells.
 **Clear side** would remove both clues.
 
+In [Three in one](./examples/three-in-one.logic-grid.json), three clues share the side between A1
+and B1. The border separates the regions. The 0 makes their sizes equal, so the 2 in A1 tells you
+the size of B1's region as well. The = mark makes the two cells the same color. Which two cells in
+the top row must be ink?
+
+Try removing just the 0 with **Area difference** and **Remove**. The puzzle now has two solutions
+with different borders. Undo that change and remove just the = mark. This time the two solutions
+have different ink patterns.
+
 ### Play
 
 Switch to **Play** to try your puzzle with the clues locked. In **Colors** and **Both** without run
@@ -215,12 +240,12 @@ before opening another puzzle or clearing site data. **Open file** starts the im
 Play mode with a fresh attempt. To undo an import, switch to Design and choose **Undo**. The import
 limit is 256 KiB. Undo history lasts only until the page reloads.
 
-New blank boards use file version 5. You can still open files and drafts from earlier prototypes.
+New blank boards use file version 6. You can still open files and drafts from earlier prototypes.
 They keep their version until an edit needs a newer one. Answer modes and color relations require at
 least version 2, region shapes require version 3 or later, run clues require version 4 or later, and
-area clues require version 5. Removing a rule keeps the newer version. The editor saves template
-cells in row order, so their order in a file can change without changing the shape. Older copies of
-the app cannot read newer file versions.
+area clues require version 5 or later. Area differences require version 6. Removing a rule keeps the
+newer version. The editor saves template cells in row order, so their order in a file can change
+without changing the shape. Older copies of the app cannot read newer file versions.
 
 ## Contributing and reporting problems
 
