@@ -2,7 +2,20 @@
 import { computed, nextTick, ref, useId, watch } from "vue";
 import type { Puzzle } from "../engine";
 import { MAX_REGION_SIZE, MAX_SIDE, MIN_SIDE, type AnswerMode, type CellColor, type Rules } from "../model/geometry";
-import { activeCount, answerModeOf, areasOf, areaWarnings, asksBorders, asksColors, cluedCount, regionShapeOf, relationConflicts, runsOf } from "../model/puzzle";
+import {
+  activeCount,
+  answerModeOf,
+  areasOf,
+  areaWarnings,
+  asksBorders,
+  asksColors,
+  cluedCount,
+  differencesOf,
+  differenceWarnings,
+  regionShapeOf,
+  relationConflicts,
+  runsOf,
+} from "../model/puzzle";
 import { runWarnings } from "../model/runClues";
 import { backgroundOf } from "../model/runLines";
 import { regionWarnings } from "../model/shapes";
@@ -38,6 +51,8 @@ const regionProblems = computed(() => regionWarnings(props.puzzle));
 const runs = computed(() => runsOf(props.puzzle));
 const areaCount = computed(() => areasOf(props.puzzle).length);
 const areaProblems = computed(() => areaWarnings(props.puzzle));
+const differenceCount = computed(() => differencesOf(props.puzzle).length);
+const differenceProblems = computed(() => differenceWarnings(props.puzzle));
 const runProblems = computed(() => runWarnings(props.puzzle));
 const runSummary = computed(() => {
   const value = runs.value;
@@ -296,6 +311,20 @@ function setSize(value: number): void {
       </span>
     </div>
     <p v-for="problem in areaProblems" :key="problem" class="hint hint--warn" data-testid="area-warning">
+      <AppIcon name="alert" /> {{ problem }}
+    </p>
+    <div v-if="asksBorders(mode)" class="shape-setting area-setting" data-testid="difference-setting">
+      <span class="shape-setting__icon" aria-hidden="true"><AppIcon name="difference" /></span>
+      <span class="shape-setting__text">
+        <strong>Area differences</strong>
+        <span data-testid="difference-summary">
+          {{ differenceCount === 0 ? "None yet." : `${plural(differenceCount, "numbered side")}.` }}
+          A side number compares the sizes of the two regions. A 0 allows a shared region unless you fix a border
+          there. Choose <em>Area difference</em> (0) and select a side, or press G on a side.
+        </span>
+      </span>
+    </div>
+    <p v-for="problem in differenceProblems" :key="problem" class="hint hint--warn" data-testid="difference-warning">
       <AppIcon name="alert" /> {{ problem }}
     </p>
     <p v-for="warning in conflictWarnings" :key="warning" class="hint hint--warn" data-testid="conflict-warning">

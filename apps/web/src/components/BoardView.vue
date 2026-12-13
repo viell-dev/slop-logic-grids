@@ -63,6 +63,8 @@ import {
   asksBorders,
   asksColors,
   colorClueMap,
+  differenceClueMap,
+  differenceText,
   edgeClueMap,
   relationClueMap,
 } from "../model/puzzle";
@@ -110,7 +112,8 @@ const props = withDefaults(
  * erases that value along its path. Sides keep using `edge` when players also draw borders. While
  * designing, cells and sides keep their `cell` and `edge` events, and choosing a row or column clue
  * by pointer or keyboard sends `editRun` with its zero-based index. While designing, A on a cell
- * sends the `area` action, which opens its area size whatever the cell tool.
+ * sends the `area` action, which opens its area size whatever the cell tool, and G on a side sends
+ * the `difference` action, which opens its size difference whatever the side tool.
  */
 const emit = defineEmits<{
   cell: [id: number, action: CellAction];
@@ -138,8 +141,13 @@ const SIDE_KEYS: Readonly<Record<string, EdgeAction>> = {
   delete: "clear",
   backspace: "clear",
 };
-// Relation clues are only placed while designing; in play the letters have no meaning.
-const DESIGN_SIDE_KEYS: Readonly<Record<string, EdgeAction>> = { ...SIDE_KEYS, s: "same", d: "different" };
+// Relation and difference clues are only placed while designing; in play the letters have no meaning.
+const DESIGN_SIDE_KEYS: Readonly<Record<string, EdgeAction>> = {
+  ...SIDE_KEYS,
+  s: "same",
+  d: "different",
+  g: "difference",
+};
 const uid = useId();
 const hatchId = `hatch-${uid}`;
 const cellsClipId = `cells-${uid}`;
@@ -232,6 +240,10 @@ const holes = computed(() => holeSet(props.puzzle));
 const givenColors = computed(() => colorClueMap(props.puzzle));
 const givenEdges = computed(() => edgeClueMap(props.puzzle));
 const relations = computed(() => relationClueMap(props.puzzle));
+/** Size differences compare regions, so like area clues they only show while players divide the board. */
+const sizeDifferences = computed(() =>
+  bordersOn.value ? differenceClueMap(props.puzzle) : new Map<string, number>(),
+);
 /** Area clues only mean something while players divide the board, as the file format requires. */
 const areaClues = computed(() => (bordersOn.value ? areaClueMap(props.puzzle) : new Map<number, number>()));
 const solutionView = computed(() => (props.solution ? answerView(props.solution) : null));
@@ -286,6 +298,38 @@ function areaTag(left: number, top: number, size: number): AreaTag {
   return { text, x, y, width, cx: x + width / 2, cy: y + AREA_HEIGHT / 2 };
 }
 
+/**
+ * A size difference: a number in a badge whose points reach across the side into both cells, so it
+ * reads as comparing them. Sharing the side with another mark moves it away from the middle.
+ */
+interface DifferenceBadge {
+  text: string;
+  /** The center of the number. */
+  x: number;
+  y: number;
+  path: string;
+}
+
+/** Offset for a difference badge sharing a side with another mark. */
+const DIFFERENCE_SHIFT = 20;
+/** The badge's body holds the number; its points reach this much further across the side. */
+const DIFFERENCE_BODY = 22;
+const DIFFERENCE_POINT = 6;
+
+function differenceBadge(center: Point, vertical: boolean, difference: number): DifferenceBadge {
+  const text = String(difference);
+  const halfWidth = (text.length > 1 ? 30 : DIFFERENCE_BODY) / 2;
+  const halfHeight = DIFFERENCE_BODY / 2;
+  const { x, y } = center;
+  // A vertical side compares the cells to its left and right, so the points face sideways.
+  const path = vertical
+    ? `M${x - halfWidth} ${y - halfHeight}H${x + halfWidth}L${x + halfWidth + DIFFERENCE_POINT} ${y}` +
+      `L${x + halfWidth} ${y + halfHeight}H${x - halfWidth}L${x - halfWidth - DIFFERENCE_POINT} ${y}Z`
+    : `M${x - halfWidth} ${y - halfHeight}L${x} ${y - halfHeight - DIFFERENCE_POINT}L${x + halfWidth} ${y - halfHeight}` +
+      `V${y + halfHeight}L${x} ${y + halfHeight + DIFFERENCE_POINT}L${x - halfWidth} ${y + halfHeight}Z`;
+  return { text, x, y, path };
+}
+
 interface EdgeView {
   edge: EdgeRef;
   key: string;
@@ -293,13 +337,12 @@ interface EdgeView {
   y1: number;
   x2: number;
   y2: number;
-  /** The middle of the side, where a relation clue sits. */
+  /** The middle of the side. */
   mx: number;
   my: number;
-  /**
-   * Where a fixed border's rivets, a fixed open side's link, and a difference mark go: the middle,
-   * or beside a relation clue when the side has one.
-   */
+  /** Where a relation clue sits: the middle, or before it when the side also has a size difference. */
+  relationAt: Point;
+  /** The fixed-side markers and solution comparison mark share space with the side's clues. */
   rivets: Point[];
   link: Point;
   diffMark: Point;
@@ -310,6 +353,7 @@ interface EdgeView {
   /** Both cells carry the same paint across an open side, so the area shows as one surface. */
   joined: boolean;
   relation: Relation | null;
+  difference: DifferenceBadge | null;
   differs: boolean;
   hit: string;
   label: string;
@@ -376,6 +420,7 @@ const edges = computed<EdgeView[]>(() =>
   internalEdges(props.puzzle).map((edge) => {
     const given = givenEdges.value.get(edge.key) ?? null;
     const relation = relations.value.get(edge.key) ?? null;
+    const difference = sizeDifferences.value.get(edge.key) ?? null;
     const reach = edgeReach.value;
     let state: EdgeState | null = given;
     if (state === null && props.mode === "play") state = shownAttempt.value?.borders.has(edge.key) ? "border" : null;
@@ -405,18 +450,19 @@ const edges = computed<EdgeView[]>(() =>
       hit = `${x1},${y1} ${mid},${y1 - reach} ${x2},${y1} ${mid},${y1 + below}`;
     }
     const name = edgeName(props.puzzle.width, edge.a, edge.b);
-    const clue = relation === null ? null : RELATION_TEXT[relation];
+    const relationText = relation === null ? null : RELATION_TEXT[relation];
+    const clues = [relationText, difference === null ? null : differenceText(difference)].filter((part) => part !== null);
     let status: string;
     if (props.mode === "design") {
-      status = [given === null ? null : `fixed ${given}`, clue].filter((part) => part !== null).join("; ") || "no clue";
+      status = [...(given === null ? [] : [`fixed ${given}`]), ...clues].join("; ") || "no clue";
     } else if (!bordersOn.value) {
-      status = clue ?? "no clue";
+      status = clues.join("; ") || "no clue";
     } else {
       const answer =
         given !== null ? `${given}, fixed` : state === "border" ? "border" : isImplied ? "implied border" : "open";
-      status = clue === null ? answer : `${answer}; ${clue}`;
+      status = [answer, ...clues].join("; ");
     }
-    const target = interactive.value && (sidesTakeInput.value || relation !== null);
+    const target = interactive.value && (sidesTakeInput.value || relation !== null || difference !== null);
     // A paint tool works on whole cells, so sides leave pointer input to the cells under them.
     const pointer = target && sidesTakeInput.value && !(regionsOn.value && paintTool.value);
     const mx = (x1 + x2) / 2;
@@ -424,6 +470,34 @@ const edges = computed<EdgeView[]>(() =>
     const along = (offset: number): Point =>
       edge.vertical ? { x: mx, y: my + offset } : { x: mx + offset, y: my };
     const shift = relation === null ? 0 : MARKER_SHIFT;
+    const differs = differentEdges.value.has(edge.key);
+    // A fixed link and the diamond comparing two solutions never appear together.
+    // Reserve the same end of the side for either one, opposite the number.
+    const crowded = difference !== null && relation !== null && (given === "open" || differs);
+    let numberAt = along(0);
+    let rivets: Point[];
+    let link: Point;
+    let relationAt = along(0);
+    if (difference !== null) {
+      if (crowded) {
+        // Keep clear of the perpendicular links and badges at both corners.
+        relationAt = along(difference >= 10 ? -5 : -4);
+        numberAt = along(difference >= 10 ? 24 : 21);
+      } else if (relation !== null || given !== null || differs) {
+        relationAt = along(-12);
+        numberAt = along(DIFFERENCE_SHIFT);
+      }
+      rivets = relation === null ? [along(-30), along(-6)] : [along(-36), along(42)];
+      link = along(relation === null ? -14 : -27);
+    } else {
+      // A region board draws every border black, so a fixed one carries a row of rivets to stand out.
+      rivets = regionsOn.value
+        ? [along(-RIVET_SPACING), along(0), along(RIVET_SPACING)]
+        : shift === 0
+          ? [along(0)]
+          : [along(-shift), along(shift)];
+      link = along(-shift);
+    }
     return {
       edge,
       key: `e${edge.key}`,
@@ -433,20 +507,17 @@ const edges = computed<EdgeView[]>(() =>
       y2,
       mx,
       my,
-      // A region board draws every border black, so a fixed one carries a row of rivets to stand out.
-      rivets: regionsOn.value
-        ? [along(-RIVET_SPACING), along(0), along(RIVET_SPACING)]
-        : shift === 0
-          ? [along(0)]
-          : [along(-shift), along(shift)],
-      link: along(-shift),
-      diffMark: along(shift),
+      relationAt,
+      rivets,
+      link,
+      diffMark: difference === null ? along(shift) : along(crowded ? -32 : -20),
       state,
       given: given !== null,
       implied: isImplied,
       joined,
       relation,
-      differs: differentEdges.value.has(edge.key),
+      difference: difference === null ? null : differenceBadge(numberAt, edge.vertical, difference),
+      differs,
       hit,
       label: `Side ${name}: ${status}`,
       target,
@@ -455,8 +526,19 @@ const edges = computed<EdgeView[]>(() =>
   }),
 );
 
+function linkTransform(view: EdgeView): string {
+  const rotate = view.edge.vertical ? " rotate(90)" : "";
+  // The backing on a run board extends past the link. Leave the corner pin visible.
+  const scale = view.difference && (view.relation || runsOn.value) ? " scale(0.65)" : "";
+  return `translate(${view.link.x} ${view.link.y})${rotate}${scale}`;
+}
+
 type RelationView = EdgeView & { relation: Relation };
 const relationViews = computed(() => edges.value.filter((view): view is RelationView => view.relation !== null));
+type DifferenceView = EdgeView & { difference: DifferenceBadge };
+const differenceViews = computed(() =>
+  edges.value.filter((view): view is DifferenceView => view.difference !== null),
+);
 const edgeTargets = computed(() => edges.value.filter((view) => view.target));
 const borderViews = computed(() => edges.value.filter((view) => view.state === "border"));
 
@@ -643,6 +725,13 @@ function exclamationPath({ x, y }: Point): string {
 /** Keep the cell's mark below its number and clear of clues on the bottom side. */
 function markY(cell: CellView): number {
   return cell.y + (cell.areaTag === null ? SIZE / 2 : 68);
+}
+
+/** On boards with numbered sides, leave room for a link above and to the left of the cell. */
+function pinPath(cell: CellView): string {
+  return sizeDifferences.value.size > 0
+    ? `M${cell.x + 17} ${cell.y + 17}h16l-16 16Z`
+    : `M${cell.x + 7} ${cell.y + 7}h22l-22 22Z`;
 }
 
 function glyphPath(color: CellColor, cell: CellView): string {
@@ -1517,7 +1606,7 @@ defineExpose({
           <g
             v-else-if="view.state === 'open' && view.given"
             class="board__bridge"
-            :transform="`translate(${view.link.x} ${view.link.y})${view.edge.vertical ? ' rotate(90)' : ''}`"
+            :transform="linkTransform(view)"
           >
             <rect v-if="runsOn" class="board__run-badge" x="-12" y="-21" width="24" height="42" rx="12" />
             <rect x="-7" y="-16" width="14" height="19" rx="7" />
@@ -1535,8 +1624,21 @@ defineExpose({
         class="board__relation"
         :class="`board__relation--${view.relation}`"
       >
-        <circle :cx="view.mx" :cy="view.my" r="13" />
-        <path :d="relationGlyph(view.relation, view.mx, view.my)" />
+        <circle :cx="view.relationAt.x" :cy="view.relationAt.y" :r="view.difference ? 11 : 13" />
+        <path :d="relationGlyph(view.relation, view.relationAt.x, view.relationAt.y)" />
+      </g>
+
+      <!-- Over borders and paint, so a difference stays readable while players draw or erase. -->
+      <g
+        v-for="view in differenceViews"
+        :key="`difference-${view.key}`"
+        class="board__difference"
+        data-testid="difference-badge"
+        :data-side="view.edge.key"
+        :data-difference="view.difference.text"
+      >
+        <path class="board__difference-badge" :d="view.difference.path" />
+        <text class="board__difference-number" :x="view.difference.x" :y="view.difference.y + 1">{{ view.difference.text }}</text>
       </g>
 
       <template v-for="cell in cells" :key="`glyph-${cell.key}`">
@@ -1549,12 +1651,12 @@ defineExpose({
         <template v-if="runsOn">
           <g v-if="cell.run" class="board__run-mark" :class="[`board__run-mark--${cell.run}`, cell.given ? 'is-given' : 'is-placed']">
             <path v-if="cell.run === 'background'" class="board__run-cross" :d="crossPath(cell)" />
-            <path v-if="cell.given" class="board__pin" :d="`M${cell.x + 7} ${cell.y + 7}h22l-22 22Z`" />
+            <path v-if="cell.given" class="board__pin" :d="pinPath(cell)" />
           </g>
         </template>
         <g v-else-if="!cell.hole && cell.color" :class="[`board__glyph--${cell.color}`, cell.given ? 'is-given' : 'is-placed']">
           <path class="board__glyph" :d="glyphPath(cell.color, cell)" />
-          <path v-if="cell.given" class="board__pin" :d="`M${cell.x + 7} ${cell.y + 7}h22l-22 22Z`" />
+          <path v-if="cell.given" class="board__pin" :d="pinPath(cell)" />
         </g>
         <!-- Draw the number above the cell's marks, under the difference outline. -->
         <g

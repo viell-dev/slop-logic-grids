@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { runsOf, type Puzzle } from "../engine";
-import { answerModeOf, areasOf, asksBorders, asksColors, relationsOf } from "../model/puzzle";
+import { answerModeOf, areasOf, asksBorders, asksColors, differencesOf, relationsOf } from "../model/puzzle";
 import { backgroundOf } from "../model/runLines";
 import "./board-areas.css";
 import "./board-regions.css";
@@ -20,6 +20,10 @@ const regions = computed(() => props.mode === "play" && answerModeOf(props.puzzl
 /** Authors see area sizes whenever they can place them; players only when the puzzle has some. */
 const areaShown = computed(
   () => borders.value && (areasOf(props.puzzle).length > 0 || props.mode === "design"),
+);
+/** Authors see size differences whenever they can place them; players only when the puzzle has some. */
+const differenceShown = computed(
+  () => borders.value && (differencesOf(props.puzzle).length > 0 || props.mode === "design"),
 );
 /** Authors see every relation they can place; players only those the puzzle uses. */
 const relationShown = computed(() => {
@@ -195,6 +199,17 @@ const relationShown = computed(() => {
         </g>
       </svg>
       Region size (counts its own cell)
+    </li>
+    <li v-if="differenceShown" data-testid="legend-difference">
+      <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
+        <rect width="40" height="40" class="board__cell board__cell--empty" />
+        <line x1="20" y1="0" x2="20" y2="40" class="board__grid" />
+        <g class="board__difference" transform="translate(20 20) scale(0.62)">
+          <path class="board__difference-badge" d="M-11 -11H11L17 0L11 11H-11L-17 0Z" />
+          <text class="board__difference-number" x="0" y="1">2</text>
+        </g>
+      </svg>
+      Region size difference (0 also allows one region)
     </li>
     <li>
       <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">

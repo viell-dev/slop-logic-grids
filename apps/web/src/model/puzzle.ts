@@ -1,11 +1,14 @@
 import {
+  MAX_DIFFERENCE,
   PUZZLE_VERSION,
   answerModeOf,
   areasOf,
+  differencesOf,
   regionShapeOf,
   relationsOf,
   runsOf,
   type AreaClue,
+  type DifferenceClue,
   type Puzzle,
   type RegionShape,
 } from "../engine";
@@ -20,6 +23,7 @@ import {
   cellRow,
   clampTitle,
   edgeKey,
+  edgeName,
   holeSet,
   type AnswerMode,
   type CellColor,
@@ -32,11 +36,14 @@ import {
 } from "./geometry";
 import { copyShape, sortShapeCells } from "./shapes";
 
-export { answerModeOf, areasOf, regionShapeOf, relationsOf, runsOf };
+export { MAX_DIFFERENCE, answerModeOf, areasOf, differencesOf, regionShapeOf, relationsOf, runsOf };
 
 /** The smallest and largest size an area clue may give, whether or not the board can hold it. */
 export const MIN_AREA_SIZE = 1;
 export const MAX_AREA_SIZE = MAX_REGION_SIZE;
+
+/** A zero difference permits both a shared region and two distinct regions of the same size. */
+export const MIN_DIFFERENCE = 0;
 
 /** How a relation clue reads in labels and messages. */
 export const RELATION_TEXT: Readonly<Record<Relation, string>> = { same: "same color", different: "different colors" };
@@ -64,6 +71,8 @@ interface Parts {
   relations: RelationClue[];
   /** Area clues: `[cell, size]`, one per marked cell. */
   areas: AreaClue[];
+  /** Size difference clues: `[a, b, difference]`, lower cell first, one per marked side. */
+  differences: DifferenceClue[];
   rules: Rules;
 }
 
@@ -79,6 +88,7 @@ function partsOf(puzzle: Puzzle): Parts {
     edges: puzzle.edges.map(([a, b, state]): [number, number, EdgeState] => [a, b, state]),
     relations: relationsOf(puzzle).map(([a, b, relation]): RelationClue => [a, b, relation]),
     areas: areasOf(puzzle).map(([cell, size]): AreaClue => [cell, size]),
+    differences: differencesOf(puzzle).map(([a, b, difference]): DifferenceClue => [a, b, difference]),
     rules: {
       alternate: puzzle.rules.alternate,
       regionSize: puzzle.rules.regionSize,
@@ -97,13 +107,31 @@ export function copyRuns(runs: Runs | null): Runs | null {
 
 /**
  * Preserve the file version until an edit requires an upgrade: version 2 for answer modes and
- * relation clues, version 3 for a region shape, version 4 for row and column runs, and version 5
- * for area clues. A puzzle never moves to an older version, even when it no longer uses what made
- * it newer. Only undoing the upgrade restores the previous version.
+ * relation clues, version 3 for a region shape, version 4 for row and column runs, version 5 for
+ * area clues, and version 6 for size difference clues. A puzzle never moves to an older version,
+ * even when it no longer uses what made it newer. Only undoing the upgrade restores the previous
+ * version.
  */
 function fromParts(parts: Parts): Puzzle {
-  const { title, width, height, answerMode, holes, colors, edges, relations, areas } = parts;
+  const { title, width, height, answerMode, holes, colors, edges, relations, areas, differences } = parts;
   const { alternate, regionSize, regionShape, runs } = parts.rules;
+  if (differences.length > 0 || parts.version >= 6) {
+    const rules = { alternate, regionSize, regionShape, runs };
+    return {
+      version: 6,
+      title,
+      width,
+      height,
+      answerMode,
+      holes,
+      colors,
+      edges,
+      relations,
+      areas,
+      differences,
+      rules,
+    };
+  }
   if (areas.length > 0 || parts.version >= 5) {
     const rules = { alternate, regionSize, regionShape, runs };
     return { version: 5, title, width, height, answerMode, holes, colors, edges, relations, areas, rules };
@@ -129,6 +157,7 @@ function sortParts(parts: Parts): Parts {
   parts.edges.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   parts.relations.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   parts.areas.sort((x, y) => x[0] - y[0]);
+  parts.differences.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   const shape = parts.rules.regionShape;
   if (shape !== null) shape.cells = sortShapeCells(shape.cells);
   return parts;
@@ -169,6 +198,7 @@ export function blankPuzzle(width = 3, height = 2, answerMode: AnswerMode = "bot
     edges: [],
     relations: [],
     areas: [],
+    differences: [],
     rules: { alternate: false, regionSize: null, regionShape: null, runs: null },
   });
 }
@@ -191,6 +221,15 @@ export function relationClue(puzzle: Puzzle, a: number, b: number): Relation | n
 /** The size an area clue gives for the region containing a cell, or `null` when it has none. */
 export function areaClue(puzzle: Puzzle, id: number): number | null {
   return areasOf(puzzle).find(([cell]) => cell === id)?.[1] ?? null;
+}
+
+/** The size difference a side gives, or `null` when it has none. */
+export function differenceClue(puzzle: Puzzle, a: number, b: number): number | null {
+  return differencesOf(puzzle).find(sameSide(Math.min(a, b), Math.max(a, b)))?.[2] ?? null;
+}
+
+export function differenceClueMap(puzzle: Puzzle): Map<string, number> {
+  return new Map(differencesOf(puzzle).map(([a, b, difference]) => [edgeKey(a, b), difference]));
 }
 
 export function areaClueMap(puzzle: Puzzle): Map<number, number> {
@@ -237,6 +276,28 @@ export function withEdgeClue(puzzle: Puzzle, a: number, b: number, state: EdgeSt
   });
 }
 
+/**
+ * Gives the difference in size between the regions on either side of a side, or removes the clue
+ * with `null`. A difference is kept within the format's range even when the board cannot hold it.
+ * Adding the first difference upgrades the file to version 6. A fixed side and a color relation on
+ * the same side are unaffected.
+ */
+export function withDifferenceClue(puzzle: Puzzle, a: number, b: number, difference: number | null): Puzzle {
+  const low = Math.min(a, b);
+  const high = Math.max(a, b);
+  return edit(puzzle, (parts) => {
+    parts.differences = parts.differences.filter((item) => !sameSide(low, high)(item));
+    if (difference !== null) {
+      parts.differences.push([low, high, Math.min(MAX_DIFFERENCE, Math.max(MIN_DIFFERENCE, Math.round(difference)))]);
+    }
+  });
+}
+
+/** Removes every clue from a side: its fixed state, color relation and size difference. */
+export function withSideCleared(puzzle: Puzzle, a: number, b: number): Puzzle {
+  return withDifferenceClue(withRelationClue(withEdgeClue(puzzle, a, b, null), a, b, null), a, b, null);
+}
+
 export function withRelationClue(puzzle: Puzzle, a: number, b: number, relation: Relation | null): Puzzle {
   const low = Math.min(a, b);
   const high = Math.max(a, b);
@@ -268,6 +329,7 @@ export function withHoleToggled(puzzle: Puzzle, id: number): EditResult {
       parts.areas = parts.areas.filter(([cell]) => cell !== id);
       parts.edges = parts.edges.filter((item) => !touches(item));
       parts.relations = parts.relations.filter((item) => !touches(item));
+      parts.differences = parts.differences.filter((item) => !touches(item));
     }),
   };
 }
@@ -306,6 +368,7 @@ export function withSize(puzzle: Puzzle, width: number, height: number): Puzzle 
     });
     parts.edges = parts.edges.map(remapSide).filter((item) => item !== null);
     parts.relations = parts.relations.map(remapSide).filter((item) => item !== null);
+    parts.differences = parts.differences.map(remapSide).filter((item) => item !== null);
     // Each clue stays with its row or column; lines added at the bottom or right start without one.
     const runs = parts.rules.runs;
     if (runs !== null) {
@@ -393,6 +456,7 @@ export function withAnswerMode(puzzle: Puzzle, mode: AnswerMode): Puzzle {
     if (!asksBorders(mode)) {
       parts.edges = [];
       parts.areas = [];
+      parts.differences = [];
       parts.rules.regionSize = null;
       parts.rules.regionShape = null;
     }
@@ -442,6 +506,8 @@ export function modeChangeLosses(
     if (shape !== null) losses.push(`the region shape rule (${plural(shape.cells.length, "cell")})`);
     const areas = areasOf(puzzle).length;
     if (areas > 0) losses.push(plural(areas, "area size clue"));
+    const differences = differencesOf(puzzle).length;
+    if (differences > 0) losses.push(plural(differences, "area difference clue"));
     if (marks.borders > 0) losses.push(`${plural(marks.borders, "border")} drawn in Play`);
   }
   const paint = marks.paint ?? 0;
@@ -495,6 +561,50 @@ export function areaWarnings(puzzle: Puzzle): string[] {
     );
   }
   return warnings;
+}
+
+/**
+ * Explains size differences that no answer can satisfy: a positive difference across a side fixed
+ * open, which keeps both cells in one region; a positive difference while every region must have
+ * the same size; and one too large for two regions on the board's active cells.
+ */
+export function differenceWarnings(puzzle: Puzzle): string[] {
+  const differences = differencesOf(puzzle);
+  const warnings: string[] = [];
+  const name = (a: number, b: number): string => edgeName(puzzle.width, a, b);
+  const open = differences.find(([a, b, difference]) => difference > 0 && edgeClue(puzzle, a, b) === "open");
+  if (open) {
+    const [a, b, difference] = open;
+    warnings.push(
+      `Side ${name(a, b)} is fixed open, so its cells share a region and cannot differ by ${difference}. The puzzle has no answer.`,
+    );
+  }
+  const fixed = puzzle.rules.regionSize ?? regionShapeOf(puzzle)?.cells.length ?? null;
+  const equal = differences.find(([, , difference]) => difference > 0);
+  if (fixed !== null && equal) {
+    const [a, b, difference] = equal;
+    warnings.push(
+      `Side ${name(a, b)} calls for a difference of ${difference}, but every region has ${plural(fixed, "cell")}, so the puzzle has no answer.`,
+    );
+  }
+  // Two separate regions hold at least one cell each, so they differ by at most two fewer than the board.
+  const active = activeCount(puzzle);
+  const largest = Math.max(0, active - 2);
+  const tooLarge = differences.find(([, , difference]) => difference > largest);
+  if (tooLarge) {
+    const [a, b, difference] = tooLarge;
+    warnings.push(
+      `Side ${name(a, b)} calls for a difference of ${difference}. With ${active} active cells, the difference can be at most ${largest}. The puzzle has no answer.`,
+    );
+  }
+  return warnings;
+}
+
+/** How a size difference on a side reads in labels: what it requires of the two regions. */
+export function differenceText(difference: number): string {
+  return difference === 0
+    ? "area difference 0 (one region, or two of equal size)"
+    : `area difference ${difference} (two regions, one with ${plural(difference, "more cell", "more cells")})`;
 }
 
 export function cluedCount(runs: Runs): number {
@@ -553,6 +663,17 @@ export function describeRules(puzzle: Puzzle): string[] {
   }
   if (areasOf(puzzle).length > 0) {
     lines.push("A number in a cell counts the cells of the region containing it, including that cell.");
+  }
+  const differences = differencesOf(puzzle);
+  if (differences.length > 0) {
+    lines.push(
+      "A number on a side gives the difference in size between the regions containing the two cells beside it.",
+    );
+    if (differences.some(([, , difference]) => difference === 0)) {
+      lines.push(
+        "A 0 allows one region containing both cells, or two regions of the same size. A fixed border on that side rules out the single region.",
+      );
+    }
   }
   if (regionShapeOf(puzzle) !== null) {
     lines.push("Every region has the shape shown below. It may be turned by quarter turns but never flipped over.");

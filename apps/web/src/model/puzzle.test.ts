@@ -7,6 +7,11 @@ import {
   areaWarnings,
   blankPuzzle,
   describeRules,
+  differenceClue,
+  differencesOf,
+  differenceText,
+  differenceWarnings,
+  edgeClue,
   modeChangeLosses,
   normalizePuzzle,
   puzzleKey,
@@ -17,6 +22,7 @@ import {
   withAnswerMode,
   withAreaClue,
   withColorClue,
+  withDifferenceClue,
   withEdgeClue,
   withHoleToggled,
   withRegionShape,
@@ -25,6 +31,7 @@ import {
   withRunInk,
   withRunLines,
   withRunsEnabled,
+  withSideCleared,
   withSize,
   withTitle,
 } from "./puzzle";
@@ -95,14 +102,15 @@ describe("puzzle versions", () => {
     expect(withRegionShape(puzzle, L_SHAPE).version).toBe(3);
   });
 
-  it("uses version 5 for new puzzles across mode changes", () => {
+  it("uses version 6 for new puzzles across mode changes", () => {
     expect(blankPuzzle()).toMatchObject({
-      version: 5,
+      version: 6,
       areas: [],
+      differences: [],
       rules: { alternate: false, regionSize: null, regionShape: null, runs: null },
     });
     const colors = withAnswerMode(blankPuzzle(), "colors");
-    expect(colors).toMatchObject({ version: 5, answerMode: "colors", relations: [], areas: [] });
+    expect(colors).toMatchObject({ version: 6, answerMode: "colors", relations: [], areas: [], differences: [] });
     expect(withAnswerMode(colors, "both")).toEqual(blankPuzzle());
   });
 
@@ -360,7 +368,7 @@ describe("row and column runs", () => {
     const puzzle = withRunLines(withRunsEnabled(withAnswerMode(blankPuzzle(3, 2), "colors"), true), [[], null], [null, [2], []]);
     const text = puzzleFileText(puzzle);
     expect(JSON.parse(text)).toMatchObject({
-      version: 5,
+      version: 6,
       rules: { runs: { ink: "blue", rows: [[], null], columns: [null, [2], []] } },
     });
     expect(parsePuzzleText(text)).toEqual(puzzle);
@@ -387,7 +395,7 @@ describe("row and column runs", () => {
     expect(modeChangeLosses(withRunsEnabled(withAnswerMode(blankPuzzle(), "colors"), true), "borders")).toEqual([
       "the row and column runs rule",
     ]);
-    expect(withAnswerMode(puzzle, "borders")).toMatchObject({ version: 5, rules: { runs: null } });
+    expect(withAnswerMode(puzzle, "borders")).toMatchObject({ version: 6, rules: { runs: null } });
   });
 
   it("swaps which stored color is ink without changing stored colors", () => {
@@ -471,7 +479,7 @@ describe("area clues", () => {
     const puzzle = withAreaClue(withAreaClue(ring(), 8, 3), 0, 3);
     const text = puzzleFileText(puzzle);
     expect(JSON.parse(text)).toMatchObject({
-      version: 5,
+      version: 6,
       areas: [
         [0, 3],
         [8, 3],
@@ -504,7 +512,7 @@ describe("area clues", () => {
     const marked = withAreaClue(withAreaClue(blankPuzzle(3, 1), 0, 1), 2, 2);
     expect(modeChangeLosses(marked, "colors")).toEqual(["2 area size clues"]);
     expect(modeChangeLosses(marked, "borders")).toEqual([]);
-    expect(withAnswerMode(marked, "colors")).toMatchObject({ version: 5, areas: [] });
+    expect(withAnswerMode(marked, "colors")).toMatchObject({ version: 6, areas: [] });
     expect(areasOf(withAnswerMode(marked, "borders"))).toEqual(areasOf(marked));
   });
 
@@ -512,5 +520,131 @@ describe("area clues", () => {
     const rule = "A number in a cell counts the cells of the region containing it, including that cell.";
     expect(describeRules(blankPuzzle())).not.toContain(rule);
     expect(describeRules(withAreaClue(blankPuzzle(), 0, 2))).toContain(rule);
+  });
+});
+
+describe("size difference clues", () => {
+  const borders = (width: number, height: number): Puzzle => withAnswerMode(blankPuzzle(width, height), "borders");
+
+  it("adds, changes and removes one side's difference without touching its other clues", () => {
+    const fixed = withRelationClue(withEdgeClue(blankPuzzle(3, 2), 0, 1, "border"), 0, 1, "same");
+    // Either cell may come first; the file stores the lower ID first.
+    const marked = withDifferenceClue(withDifferenceClue(fixed, 1, 0, 0), 4, 1, 2);
+    expect(differencesOf(marked)).toEqual([
+      [0, 1, 0],
+      [1, 4, 2],
+    ]);
+    expect(differenceClue(marked, 1, 0)).toBe(0);
+    expect(differenceClue(marked, 0, 3)).toBeNull();
+    expect(edgeClue(marked, 0, 1)).toBe("border");
+    expect(relationClue(marked, 0, 1)).toBe("same");
+    expect(differenceClue(withDifferenceClue(marked, 0, 1, 3), 0, 1)).toBe(3);
+
+    const removed = withDifferenceClue(marked, 0, 1, null);
+    expect(differencesOf(removed)).toEqual([[1, 4, 2]]);
+    expect(edgeClue(removed, 0, 1)).toBe("border");
+    expect(relationClue(removed, 0, 1)).toBe("same");
+    // The other clues come off without the difference, and clearing the side takes all three.
+    expect(differenceClue(withEdgeClue(withRelationClue(marked, 0, 1, null), 0, 1, null), 0, 1)).toBe(0);
+    const cleared = withSideCleared(marked, 0, 1);
+    expect([edgeClue(cleared, 0, 1), relationClue(cleared, 0, 1), differenceClue(cleared, 0, 1)]).toEqual([null, null, null]);
+    expect(differencesOf(cleared)).toEqual([[1, 4, 2]]);
+  });
+
+  it("keeps a difference within the format's range, whatever the board holds", () => {
+    expect(differenceClue(withDifferenceClue(borders(2, 1), 0, 1, 63), 0, 1)).toBe(63);
+    expect(differenceClue(withDifferenceClue(borders(2, 1), 0, 1, 99), 0, 1)).toBe(63);
+    expect(differenceClue(withDifferenceClue(borders(2, 1), 0, 1, -2), 0, 1)).toBe(0);
+  });
+
+  it("upgrades an older puzzle to version 6 only for a difference, and undo keeps the original", () => {
+    const areas = withAreaClue(withAnswerMode(exampleV2(), "borders"), 0, 3);
+    expect(areas.version).toBe(5);
+    for (const older of [workedExample(), exampleV2(), withRunsEnabled(exampleV2(), true), areas]) {
+      const before = puzzleKey(older);
+      expect(withSize(older, 4, 3).version).toBe(older.version);
+      expect(withEdgeClue(older, 0, 1, "border").version).toBe(older.version);
+      expect(differencesOf(older)).toEqual([]);
+      const marked = withDifferenceClue(older, 1, 2, 1);
+      expect(marked).toMatchObject({ version: 6, differences: [[1, 2, 1]] });
+      expect(areasOf(marked)).toEqual(areasOf(older));
+      // Removing the last difference keeps version 6; only undo goes back.
+      expect(withDifferenceClue(marked, 1, 2, null)).toMatchObject({ version: 6, differences: [] });
+      expect(puzzleKey(older)).toBe(before);
+    }
+  });
+
+  it("writes differences after the areas and reads them back unchanged", () => {
+    const puzzle = withDifferenceClue(withDifferenceClue(withAreaClue(borders(3, 3), 4, 2), 5, 8, 2), 0, 1, 0);
+    const text = puzzleFileText(puzzle);
+    expect(text.indexOf('"differences"')).toBeGreaterThan(text.indexOf('"areas"'));
+    expect(JSON.parse(text)).toMatchObject({
+      version: 6,
+      areas: [[4, 2]],
+      differences: [
+        [0, 1, 0],
+        [5, 8, 2],
+      ],
+    });
+    expect(parsePuzzleText(text)).toEqual(puzzle);
+    expect(decodePuzzle(JSON.parse(text))).toEqual(puzzle);
+  });
+
+  it("removes the differences around a cut cell, which only undo brings back", () => {
+    const marked = withDifferenceClue(withDifferenceClue(withDifferenceClue(borders(3, 3), 1, 4, 1), 3, 4, 0), 0, 1, 2);
+    const cut = withHoleToggled(marked, 4);
+    expect(cut.ok && differencesOf(cut.puzzle)).toEqual([[0, 1, 2]]);
+    const restored = cut.ok ? withHoleToggled(cut.puzzle, 4) : null;
+    expect(restored?.ok && differencesOf(restored.puzzle)).toEqual([[0, 1, 2]]);
+  });
+
+  it("keeps each difference on its side when the board is resized and drops those that leave", () => {
+    // B1–C1, A2–B2 and C1–C2 on three by two.
+    const marked = withDifferenceClue(withDifferenceClue(withDifferenceClue(borders(3, 2), 1, 2, 1), 3, 4, 2), 2, 5, 0);
+    expect(differencesOf(withSize(marked, 4, 2))).toEqual([
+      [1, 2, 1],
+      [2, 6, 0],
+      [4, 5, 2],
+    ]);
+    expect(differencesOf(withSize(marked, 2, 2))).toEqual([[2, 3, 2]]);
+    expect(differencesOf(withSize(marked, 3, 1))).toEqual([[1, 2, 1]]);
+  });
+
+  it("lists differences before colors-only removes them, and keeps them in both", () => {
+    const marked = withDifferenceClue(withDifferenceClue(blankPuzzle(3, 1), 0, 1, 0), 1, 2, 1);
+    expect(modeChangeLosses(marked, "colors")).toEqual(["2 area difference clues"]);
+    expect(modeChangeLosses(marked, "borders")).toEqual([]);
+    expect(withAnswerMode(marked, "colors")).toMatchObject({ version: 6, differences: [] });
+    expect(differencesOf(withAnswerMode(marked, "borders"))).toEqual(differencesOf(marked));
+  });
+
+  it("warns about differences no answer can satisfy, and never about zero", () => {
+    const pair = borders(2, 1);
+    expect(differenceWarnings(withDifferenceClue(withEdgeClue(pair, 0, 1, "open"), 0, 1, 0))).toEqual([]);
+    expect(differenceWarnings(withDifferenceClue(withEdgeClue(pair, 0, 1, "border"), 0, 1, 0))).toEqual([]);
+    expect(differenceWarnings(withDifferenceClue(withEdgeClue(borders(3, 1), 0, 1, "open"), 0, 1, 1))).toEqual([
+      "Side A1–B1 is fixed open, so its cells share a region and cannot differ by 1. The puzzle has no answer.",
+    ]);
+    expect(differenceWarnings(withDifferenceClue(pair, 0, 1, 1))).toEqual([
+      "Side A1–B1 calls for a difference of 1. With 2 active cells, the difference can be at most 0. The puzzle has no answer.",
+    ]);
+    expect(differenceWarnings(withDifferenceClue(borders(3, 1), 0, 1, 1))).toEqual([]);
+    const sized = withRules(withDifferenceClue(borders(2, 2), 0, 1, 1), { regionSize: 2 });
+    expect(differenceWarnings(sized)).toEqual([
+      "Side A1–B1 calls for a difference of 1, but every region has 2 cells, so the puzzle has no answer.",
+    ]);
+    expect(differenceWarnings(withDifferenceClue(sized, 0, 1, 0))).toEqual([]);
+  });
+
+  it("explains the rule, and what zero allows, only when the puzzle uses them", () => {
+    const rule = "A number on a side gives the difference in size between the regions containing the two cells beside it.";
+    const zero =
+      "A 0 allows one region containing both cells, or two regions of the same size. A fixed border on that side rules out the single region.";
+    expect(describeRules(blankPuzzle())).not.toContain(rule);
+    expect(describeRules(withDifferenceClue(blankPuzzle(), 0, 1, 2))).toContain(rule);
+    expect(describeRules(withDifferenceClue(blankPuzzle(), 0, 1, 2))).not.toContain(zero);
+    expect(describeRules(withDifferenceClue(blankPuzzle(), 0, 1, 0))).toContain(zero);
+    expect(differenceText(0)).toBe("area difference 0 (one region, or two of equal size)");
+    expect(differenceText(1)).toBe("area difference 1 (two regions, one with 1 more cell)");
   });
 });

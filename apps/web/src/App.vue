@@ -7,6 +7,7 @@ import AreaClueDialog from "./components/AreaClueDialog.vue";
 import BoardLegend from "./components/BoardLegend.vue";
 import BoardView from "./components/BoardView.vue";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
+import DifferenceClueDialog from "./components/DifferenceClueDialog.vue";
 import PlayPanel from "./components/PlayPanel.vue";
 import RegionToolbar from "./components/RegionToolbar.vue";
 import { paintName, regionToolForKey, regionToolInfo } from "./components/regionTools";
@@ -47,7 +48,9 @@ import {
 } from "./model/geometry";
 import {
   MAX_AREA_SIZE,
+  MAX_DIFFERENCE,
   MIN_AREA_SIZE,
+  MIN_DIFFERENCE,
   activeCount,
   answerModeOf,
   areaClue,
@@ -58,6 +61,7 @@ import {
   clonePuzzle,
   cluedCount,
   colorClue,
+  differenceClue,
   edgeClue,
   modeChangeLosses,
   puzzleKey,
@@ -68,6 +72,7 @@ import {
   withAnswerMode,
   withAreaClue,
   withColorClue,
+  withDifferenceClue,
   withEdgeClue,
   withHoleToggled,
   withRegionShape,
@@ -76,6 +81,7 @@ import {
   withRunInk,
   withRunLines,
   withRunsEnabled,
+  withSideCleared,
   withSize,
   withTitle,
 } from "./model/puzzle";
@@ -318,7 +324,13 @@ function designCell(id: number, action: CellAction): void {
 }
 
 /** What a click or Space does with each side tool; the border tool cycles border, open, and none. */
-const SIDE_TOOL_ACTIONS = { edge: "cycle", same: "same", different: "different", clear: "clear" } as const;
+const SIDE_TOOL_ACTIONS = {
+  edge: "cycle",
+  same: "same",
+  different: "different",
+  clear: "clear",
+  difference: "difference",
+} as const;
 
 function designEdge(edge: EdgeRef, action: EdgeAction): void {
   const p = puzzle.value;
@@ -327,10 +339,15 @@ function designEdge(edge: EdgeRef, action: EdgeAction): void {
   const resolved = action === "primary" ? SIDE_TOOL_ACTIONS[sideTool.value] : action;
   const currentEdge = edgeClue(p, a, b);
   const currentRelation = relationClue(p, a, b);
+  const currentDifference = differenceClue(p, a, b);
 
   if (resolved === "clear") {
-    if (currentEdge === null && currentRelation === null) announce(`Side ${name} has no clue`);
-    else commit(withRelationClue(withEdgeClue(p, a, b, null), a, b, null), `Clear side ${name}`);
+    if (currentEdge === null && currentRelation === null && currentDifference === null) announce(`Side ${name} has no clue`);
+    else commit(withSideCleared(p, a, b), `Clear side ${name}`);
+    return;
+  }
+  if (resolved === "difference") {
+    editDifference(edge);
     return;
   }
   if (resolved === "same" || resolved === "different") {
@@ -358,7 +375,7 @@ function designEdge(edge: EdgeRef, action: EdgeAction): void {
     withEdgeClue(p, a, b, next),
     next !== null
       ? `Fix side ${name} ${next}`
-      : currentRelation === null
+      : currentRelation === null && currentDifference === null
         ? `Clear side ${name}`
         : `Remove the fixed ${currentEdge} clue from side ${name}`,
   );
@@ -449,6 +466,63 @@ function cancelArea(): void {
   const editing = editingArea.value;
   editingArea.value = null;
   if (editing !== null) announce(`Area size at ${editing.name} unchanged`);
+}
+
+// ----- Size differences: each side's clue is added, changed or removed in its own small dialog -----
+const editingDifference = shallowRef<{
+  a: number;
+  b: number;
+  name: string;
+  difference: number | null;
+  fixed: EdgeState | null;
+} | null>(null);
+
+function editDifference(edge: EdgeRef): void {
+  const p = puzzle.value;
+  if (mode.value !== "design") return;
+  if (!asksBorders(answerMode.value)) {
+    announce("Area differences compare regions, so they need a puzzle where players draw borders.");
+    return;
+  }
+  editingDifference.value = {
+    a: edge.a,
+    b: edge.b,
+    name: edgeName(p.width, edge.a, edge.b),
+    difference: differenceClue(p, edge.a, edge.b),
+    fixed: edgeClue(p, edge.a, edge.b),
+  };
+}
+
+function saveDifference(difference: number): void {
+  const editing = editingDifference.value;
+  editingDifference.value = null;
+  if (editing === null) return;
+  if (editing.difference === difference) {
+    announce(`Area difference on ${editing.name} unchanged`);
+    return;
+  }
+  commit(
+    withDifferenceClue(puzzle.value, editing.a, editing.b, difference),
+    editing.difference === null
+      ? `Set area difference ${difference} on ${editing.name}`
+      : `Change area difference on ${editing.name} from ${editing.difference} to ${difference}`,
+  );
+}
+
+function removeDifference(): void {
+  const editing = editingDifference.value;
+  editingDifference.value = null;
+  if (editing === null || editing.difference === null) return;
+  commit(
+    withDifferenceClue(puzzle.value, editing.a, editing.b, null),
+    `Remove area difference ${editing.difference} from ${editing.name}`,
+  );
+}
+
+function cancelDifference(): void {
+  const editing = editingDifference.value;
+  editingDifference.value = null;
+  if (editing !== null) announce(`Area difference on ${editing.name} unchanged`);
 }
 
 // ----- Row and column runs: every clue is edited in one dialog and saved as one step -----
@@ -624,7 +698,7 @@ function playEdge(edge: EdgeRef, action: EdgeAction): void {
     );
     return;
   }
-  if (action === "same" || action === "different") return;
+  if (action === "same" || action === "different" || action === "difference") return;
   const before = attempt.value;
   const current = before.borders.has(edge.key);
   const next = action === "primary" ? !current : action === "border";
@@ -932,7 +1006,15 @@ function onStrokeKeydown(event: KeyboardEvent, modifier: boolean): void {
 
 function onGlobalKeydown(event: KeyboardEvent): void {
   // While a dialog is open, its own controls have the keyboard.
-  if (pendingMode.value !== null || editingShape.value || editingRuns.value !== null || editingArea.value !== null) return;
+  if (
+    pendingMode.value !== null ||
+    editingShape.value ||
+    editingRuns.value !== null ||
+    editingArea.value !== null ||
+    editingDifference.value !== null
+  ) {
+    return;
+  }
   const modifier = event.ctrlKey || event.metaKey;
   if (strokePlay.value) {
     if (!isTyping(event.target) || isChoice(event.target)) onStrokeKeydown(event, modifier);
@@ -1151,12 +1233,13 @@ const boardLabel = computed(
             <div v-if="asksColors(answerMode)"><dt>S / D</dt><dd>On a side: same or different colors</dd></div>
             <div><dt>X</dt><dd>Cut out or restore a cell</dd></div>
             <div v-if="asksBorders(answerMode)"><dt>A</dt><dd>Add, change or remove the cell's area size</dd></div>
+            <div v-if="asksBorders(answerMode)"><dt>G</dt><dd>On a side: add, change or remove its area difference</dd></div>
             <div v-if="asksColors(answerMode) && asksBorders(answerMode)">
               <dt>Delete</dt><dd>Clear the cell's color clue, or its area size with Area size chosen, or every clue on the side</dd>
             </div>
             <div v-else><dt>Delete</dt><dd>Clear the cell or every clue on the side</dd></div>
             <div><dt>1 – 4 / 5 – 8</dt><dd>Choose a cell tool / side tool</dd></div>
-            <div v-if="asksBorders(answerMode)"><dt>9</dt><dd>Choose Area size</dd></div>
+            <div v-if="asksBorders(answerMode)"><dt>9 / 0</dt><dd>Choose Area size / Area difference</dd></div>
             <div v-if="runs"><dt>Run clues</dt><dd>Select a clue beside the board to edit every clue</dd></div>
             <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo</dd></div>
           </dl>
@@ -1258,6 +1341,20 @@ const boardLabel = computed(
       @save="saveArea"
       @remove="removeArea"
       @cancel="cancelArea"
+    />
+
+    <DifferenceClueDialog
+      v-if="editingDifference"
+      :side="editingDifference.name"
+      :difference="editingDifference.difference"
+      :fixed="editingDifference.fixed"
+      :region-size="puzzle.rules.regionSize ?? regionShape?.cells.length ?? null"
+      :active="activeCount(puzzle)"
+      :min="MIN_DIFFERENCE"
+      :max="MAX_DIFFERENCE"
+      @save="saveDifference"
+      @remove="removeDifference"
+      @cancel="cancelDifference"
     />
 
     <RunCluesDialog v-if="editingRuns" :puzzle="puzzle" :start="editingRuns" @save="saveRuns" @cancel="cancelRuns" />

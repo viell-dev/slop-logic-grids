@@ -56,6 +56,7 @@ export type ToolName =
   | "Border / open"
   | "Same color"
   | "Different colors"
+  | "Area difference"
   | "Clear side";
 
 export async function chooseTool(page: Page, name: ToolName): Promise<void> {
@@ -83,15 +84,23 @@ export async function setMode(page: Page, mode: "Design" | "Play"): Promise<void
   );
 }
 
-/** Clicks a side until its design clue reads as wanted (sides cycle: none → border → open → none). */
+/**
+ * Clicks a side until its fixed design clue reads as wanted (sides cycle: none → border → open →
+ * none). Other clues on the side, such as a relation or a size difference, are left as they are.
+ */
 export async function setSideClue(page: Page, first: string, second: string, wanted: "border" | "open" | null): Promise<void> {
-  const target = wanted === null ? "no clue" : `fixed ${wanted}`;
+  const prefix = `Side ${first}–${second}: `;
+  const fixedOf = (name: string | null): "border" | "open" | null => {
+    const status = name?.startsWith(prefix) ? name.slice(prefix.length) : "";
+    return status.startsWith("fixed border") ? "border" : status.startsWith("fixed open") ? "open" : null;
+  };
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const name = await side(page, first, second).getAttribute("aria-label");
-    if (name === `Side ${first}–${second}: ${target}`) return;
+    if (fixedOf(await side(page, first, second).getAttribute("aria-label")) === wanted) return;
     await side(page, first, second).click();
   }
-  await expectSide(page, first, second, target);
+  const fixed = new RegExp(`^${escape(prefix)}fixed (border|open)`);
+  if (wanted === null) await expect(side(page, first, second)).not.toHaveAccessibleName(fixed);
+  else await expect(side(page, first, second)).toHaveAccessibleName(new RegExp(`^${escape(prefix)}fixed ${wanted}`));
 }
 
 /** Turns the worked example into the unique acceptance case by fixing A1–B1 open. */
