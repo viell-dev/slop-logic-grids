@@ -60,6 +60,17 @@
   font-weight: 500;
 }
 
+.digit-pad__key.is-full .digit-pad__glyph {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+@media (forced-colors: active) {
+  .digit-pad__key.is-full .digit-pad__glyph {
+    text-decoration: underline double;
+  }
+}
+
 .digit-pad__actions {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);

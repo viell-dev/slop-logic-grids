@@ -543,6 +543,7 @@ function focusBoard(): void {
       <DigitPad
         class="digit-app__pad"
         :size="puzzle.width"
+        :values="values"
         :mode="mode"
         :note-mode="noteMode"
         @digit="fromPad(() => onDigit($event))"

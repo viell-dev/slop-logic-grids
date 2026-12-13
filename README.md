@@ -31,6 +31,9 @@ starting digits, called givens, are locked.
 - Use the arrow keys to move. Choose **Notes** or press N to pencil in possibilities. Select a digit
   again to remove that note. Turn notes off to enter an answer. **Undo** brings back the notes that
   the entry replaced. Delete, Backspace or 0 clears an editable cell.
+- A number on the pad turns gray once it appears nine times on the board, or four times on a 4 × 4
+  board. Givens and entries count, even if they conflict. Notes don't count. You can still use the
+  key.
 - Watch for repeated digits as you play. **Check answer** reports conflicts and empty cells. The
   browser checks a completed grid automatically. Notes never count toward the answer.
 - Choose **Other grids** to return to your color or region puzzle. You can switch back to Sudoku

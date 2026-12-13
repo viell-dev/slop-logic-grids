@@ -5,6 +5,7 @@ import { computed } from "vue";
 
 const props = defineProps<{
   size: number;
+  values: ReadonlyMap<number, number>;
   mode: "design" | "play";
   noteMode: boolean;
   disabled?: boolean;
@@ -16,7 +17,18 @@ const emit = defineEmits<{
   toggleNotes: [];
 }>();
 
-const digits = computed(() => Array.from({ length: props.size }, (_, index) => index + 1));
+const digits = computed(() => {
+  const { size, mode, values } = props;
+  // Count every placed digit, including conflicts. Notes are separate from board values.
+  const counts = Array<number>(size + 1).fill(0);
+  for (const digit of values.values()) counts[digit] = (counts[digit] ?? 0) + 1;
+  return Array.from({ length: size }, (_, index) => {
+    const digit = index + 1;
+    const count = counts[digit] ?? 0;
+    const progress = count > size ? `${count} placed, ${size} expected` : `${count} of ${size} placed`;
+    return { digit, full: mode === "play" && count >= size, hint: mode === "play" ? progress : undefined };
+  });
+});
 const noting = computed(() => props.mode === "play" && props.noteMode);
 </script>
 
@@ -31,10 +43,13 @@ const noting = computed(() => props.mode === "play" && props.noteMode);
   >
     <div class="digit-pad__digits">
       <button
-        v-for="digit in digits"
+        v-for="{ digit, full, hint } in digits"
         :key="digit"
         type="button"
         class="digit-pad__key"
+        :class="{ 'is-full': full }"
+        :title="hint"
+        :aria-description="hint"
         :aria-label="noting ? `Note ${digit}` : String(digit)"
         :aria-keyshortcuts="String(digit)"
         :disabled="disabled"
