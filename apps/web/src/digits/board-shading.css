@@ -1,7 +1,7 @@
 /* Shading run clues on the digit board. The clue margins and the grid share one square: each margin
-   is `--depth` half-cells deep, enough for the longest clue, plus a quarter cell for its spacing, so
-   the board keeps the footprint the shell gives it and only the cells shrink. Margin items line up with the cells by sharing the
-   board's border width as padding.
+   is `--span` cells deep, half a cell per number of the longest clue plus a quarter cell for its
+   spacing, so the board keeps the footprint the shell gives it and only the cells shrink. Margin
+   items line up with the cells by sharing the board's border width as padding.
 
    Line states follow the color board's trays: an open clue sits on a faint tray, a satisfied one is
    crossed off on a green tray, an impossible one is outlined in red, and a line without a clue shows
@@ -14,17 +14,18 @@
 
 .digit-shaded {
   --edge: 3px;
-  --span: calc(var(--depth) * 0.5 + 0.25);
 
   container-type: inline-size;
   inline-size: 100%;
-  max-inline-size: calc(var(--digit-board-max, 600px) * (var(--n) + var(--span)) / var(--n));
   margin-inline: auto;
 }
 
+/* An answer board keeps its grid the size of an unshaded one, and its margins come on top. */
 .digit-shaded--view {
   --digit-board-max: 260px;
   --edge: 2px;
+
+  max-inline-size: calc(var(--digit-board-max) * (var(--n) + var(--span)) / var(--n));
 }
 
 .digit-shaded__grid {

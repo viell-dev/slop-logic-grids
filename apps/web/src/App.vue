@@ -1818,7 +1818,7 @@ const boardLabel = computed(
 
 <template>
   <a class="skip-link" href="#board" @click.prevent="board?.focus()">Skip to the board</a>
-  <div class="app" :data-mode="mode">
+  <div class="app" :data-mode="mode" :style="board?.footprint">
     <AppHeader
       family="grid"
       :title="puzzle.title"

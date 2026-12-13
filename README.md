@@ -32,6 +32,9 @@ A template gives you a board and some initial rules. In **Design**, use **Show f
 working on a puzzle. Your clues, current cell, play marks and analysis stay in place. The tool order
 is a local preference and stays out of the puzzle file.
 
+On a large display the board can grow to fit a dense puzzle and its clue margins. Small grids stay
+compact. Dismiss the message after opening a file to give a tall board more room.
+
 ## Write and read hints
 
 In **Design**, choose **Write author hints**. Add one suggestion per page, starting with a small

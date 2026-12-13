@@ -69,13 +69,19 @@ const runs = computed(() =>
     ? null
     : runViews(shading.value, size.value, shadeList.value, props.selected, props.mode),
 );
-const depth = computed(() => (shading.value === null ? 0 : marginDepth(shading.value)));
+/**
+ * Each clue margin is half a cell per number of the longest clue, plus a quarter cell between the
+ * clues and the grid, so both margins and the grid share one square.
+ */
+const span = computed(() => (shading.value === null ? 0 : marginDepth(shading.value) * 0.5 + 0.25));
+/** The board's footprint in cells, margins included, which the shell sizes the board and itself by. */
+const footprint = computed(() => ({ "--board-w": size.value + span.value, "--board-h": props.puzzle.height + span.value }));
 const frame = computed(() =>
   shading.value === null
     ? {}
     : {
         class: ["digit-shaded", `digit-shaded--${props.mode}`],
-        style: { "--n": size.value, "--depth": depth.value },
+        style: { "--n": size.value, "--span": span.value, ...footprint.value },
         "data-testid": "digit-shaded-board",
       },
 );
@@ -179,7 +185,7 @@ function onKeydown(event: KeyboardEvent): void {
   else emit("toggleNotes");
 }
 
-defineExpose({ focus });
+defineExpose({ focus, footprint });
 </script>
 
 <template>
@@ -192,7 +198,7 @@ defineExpose({ focus });
       `digit-board--${mode}`,
       { 'is-noting': mode === 'play' && noteMode, 'is-shading': mode === 'play' && shadeTool && shading !== null, 'has-shading': shading !== null, 'has-groups': groups.length > 0, 'has-many-groups': groups.length > DENSE_GROUPS, 'is-showing-group': highlight !== null },
     ]"
-    :style="{ '--n': size, '--note-columns': noteColumns(size) }"
+    :style="{ '--n': size, '--note-columns': noteColumns(size), ...(shading ? {} : footprint) }"
     :role="interactive ? 'grid' : 'table'"
     :aria-label="boardLabel(puzzle, mode)"
     :aria-readonly="mode === 'view' ? undefined : false"
