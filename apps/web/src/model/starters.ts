@@ -12,6 +12,7 @@ import {
 } from "../engine";
 import { blankDigitPuzzle } from "../digits/model";
 import { blankPuzzle, withRunsEnabled } from "./puzzle";
+import { hintFields } from "./writtenHints";
 import evenPicture from "../../../../examples/even-picture.logic-grid.json";
 import primeTime from "../../../../examples/prime-time.logic-grid.json";
 import morningSquares from "../../../../examples/morning-squares.logic-grid.json";
@@ -91,6 +92,7 @@ export function addDigits(source: Puzzle): DigitCopy {
   return {
     puzzle: {
       ...blankDigitPuzzle(4, true, source.title),
+      ...hintFields(source.authorHints),
       version: 13,
       rules: { boxes: { width: 2, height: 2 }, groups: [], shading: { digits: null, rows, columns } },
     },

@@ -32,6 +32,22 @@ A template gives you a board and some initial rules. In **Design**, use **Show f
 working on a puzzle. Your clues, current cell, play marks and analysis stay in place. The tool order
 is a local preference and stays out of the puzzle file.
 
+## Write and read hints
+
+In **Design**, choose **Write author hints**. Add one suggestion per page, starting with a small
+nudge. Move pages up or down and use **Preview** to try the sequence. Saving the whole list takes
+one undo step. Each puzzle can have up to 16 pages of 500 characters each.
+
+In **Play**, try **Reveal hint 1 of 3** on **Even picture**. The first page suggests where to look.
+You can stop there, reveal another page or use **Earlier** and **Later** to reread only the pages
+you've opened. Reading a hint leaves your moves and the result of **Check answer** alone. The pages
+start hidden again when you leave Play, switch drafts, reload or open a file.
+
+The author writes these hints in advance, so they may suggest a move you've already made. If you
+edit the puzzle later, check that your advice still applies. Anyone with the file can read all the
+pages as plain text. To share with older players that reject the `authorHints` field, remove all
+pages and save a copy.
+
 ## Combine digit and picture clues
 
 Try **New** → [**Even picture**](./examples/even-picture.logic-grid.json) → **Start designing**,
@@ -58,8 +74,8 @@ starting digits allow 284 Sudoku solutions. Just one also fits the picture clues
 Choose **Shading is its own answer** to let players shade independently of the digits. In **Play**,
 press S or choose the shade tool, then click a cell or press Space to cycle through shaded, clear
 and undecided. Mark every cell, including the givens. Changing a shade leaves digits and notes
-alone. Either kind of shading turns off **Hint** because the current deductions use only digit
-rules.
+alone. Either kind of shading turns off the automatic **Hint** button because the current deductions
+use only digit rules. Written hints still work.
 
 You can also start with **Picture puzzle**, enter run clues, then choose **Digits** and **Add digits
 to a copy**. The copy starts with independent shading and 2 × 2 boxes. The original draft keeps its

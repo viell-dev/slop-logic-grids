@@ -750,17 +750,17 @@ line, or the row clues, the column clues and the digits each on one line in file
 
 ### Written hints
 
-Any version may carry `authorHints` right after `title`: advice from the author, in the order a
-player reveals it. A hint may describe the author's intended route rather than the current board,
-and the engine never verifies it.
+Any version may carry `authorHints`. The formatter writes them after `title` in the order a player
+reveals them. The author may have followed a different route through the puzzle. The engine does not
+verify the advice.
 
 ```json
 {
   "version": 11,
   "title": "Four corners",
   "authorHints": [
-    "Look at the two long diagonals.",
-    "Which cells can take a 3 on the main diagonal?"
+    "Look at the two middle columns.",
+    "Column B already has 2, 4 and 1. Which digit belongs in B4?"
   ],
   "width": 4,
   "height": 4,
@@ -782,7 +782,8 @@ and the engine never verifies it.
   never changes the version, and a file without hints keeps its exact text.
 - The list holds 1 to 16 strings. Each holds 1 to 500 Unicode scalar values (characters), has no
   unpaired surrogate, and contains at least one character other than Unicode `White_Space` and
-  U+FEFF, the byte order mark. An emoji counts once and a letter with a combining accent twice.
+  U+FEFF, the byte order mark. The character 🧩 counts once and a letter with a combining accent
+  twice.
 - The decoders keep each hint exactly as written, including surrounding whitespace, line breaks and
   repeats, and keep the order. Hints are plain text, never markup, and must be displayed as text.
 - Errors name the hint by index, such as `- authorHints[2]: The hint contains only whitespace`.
