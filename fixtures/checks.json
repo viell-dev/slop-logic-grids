@@ -532,5 +532,101 @@
     "puzzle": {"version":6,"title":"Pair, zero","width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[0,1,0]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
     "answer": {"colors":[],"edges":[]},
     "status": "error"
+  },
+  {
+    "name": "cell shapes: the ring's unique answer",
+    "puzzle": {"version":7,"title":"Ring Ls","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[5,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"border"],[2,5,"border"],[3,6,"border"],[5,8,"open"],[6,7,"border"],[7,8,"open"]]},
+    "status": "valid"
+  },
+  {
+    "name": "cell shapes: the ring with a straight three at C2 where an L belongs",
+    "puzzle": {"version":7,"title":"Ring Ls","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[5,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"border"],[2,5,"open"],[3,6,"border"],[5,8,"open"],[6,7,"open"],[7,8,"border"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "cell shapes: the ring with every side a border",
+    "puzzle": {"version":7,"title":"Ring Ls","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[5,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"border"],[0,3,"border"],[1,2,"border"],[2,5,"border"],[3,6,"border"],[5,8,"border"],[6,7,"border"],[7,8,"border"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "cell shapes: the straight three at C2 with A3 and B3 joined",
+    "puzzle": {"version":7,"title":"Ring L and line","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[5,{"cells":[[0,0],[1,0],[2,0]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"border"],[2,5,"open"],[3,6,"border"],[5,8,"open"],[6,7,"open"],[7,8,"border"]]},
+    "status": "valid"
+  },
+  {
+    "name": "cell shapes: the straight three at C2 with A3 and B3 apart",
+    "puzzle": {"version":7,"title":"Ring L and line","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[5,{"cells":[[0,0],[1,0],[2,0]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"border"],[2,5,"open"],[3,6,"border"],[5,8,"open"],[6,7,"border"],[7,8,"border"]]},
+    "status": "valid"
+  },
+  {
+    "name": "cell shapes: the S answer drawn for its mirror image",
+    "puzzle": {"version":7,"title":"Mirrored S","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[1,0],[2,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,3,"border"],[1,2,"border"],[1,4,"open"],[2,5,"border"],[3,4,"border"],[4,5,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "cell shapes: the T at B1 pointing down",
+    "puzzle": {"version":7,"title":"T at B1","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[1,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,3,"border"],[1,2,"open"],[1,4,"open"],[2,5,"border"],[3,4,"border"],[4,5,"border"]]},
+    "status": "valid"
+  },
+  {
+    "name": "cell shapes: the T at B1 pointing up",
+    "puzzle": {"version":7,"title":"T at B1","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[1,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"border"],[0,3,"border"],[1,2,"border"],[1,4,"open"],[2,5,"border"],[3,4,"open"],[4,5,"open"]]},
+    "status": "valid"
+  },
+  {
+    "name": "cell shapes: the T at B1 lying on its side cannot fit, so a row of three fails",
+    "puzzle": {"version":7,"title":"T at B1","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[1,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,3,"border"],[1,2,"open"],[1,4,"border"],[2,5,"border"],[3,4,"open"],[4,5,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "cell shapes: a T that also has to be an S",
+    "puzzle": {"version":7,"title":"T and S","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}],[1,{"cells":[[0,0],[1,0],[1,1],[2,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,3,"border"],[1,2,"open"],[1,4,"open"],[2,5,"border"],[3,4,"border"],[4,5,"border"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "cell shapes: the four by three unique answer",
+    "puzzle": {"version":7,"title":"Four clues","width":4,"height":3,"answerMode":"borders","holes":[5],"colors":[],"edges":[],"relations":[],"areas":[[9,3]],"differences":[[2,6,1]],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[7,{"cells":[[0,0],[0,1],[0,2],[1,2]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,4,"open"],[1,2,"border"],[2,3,"open"],[2,6,"border"],[3,7,"open"],[4,8,"border"],[6,7,"border"],[6,10,"open"],[7,11,"open"],[8,9,"border"],[9,10,"open"],[10,11,"border"]]},
+    "status": "valid"
+  },
+  {
+    "name": "cell shapes: the four by three answer with the D2 shape mirrored",
+    "puzzle": {"version":7,"title":"Four clues","width":4,"height":3,"answerMode":"borders","holes":[5],"colors":[],"edges":[],"relations":[],"areas":[[9,3]],"differences":[[2,6,1]],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[7,{"cells":[[0,0],[0,1],[0,2],[1,2]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,4,"open"],[1,2,"border"],[2,3,"open"],[2,6,"open"],[3,7,"open"],[4,8,"border"],[6,7,"open"],[6,10,"border"],[7,11,"border"],[8,9,"border"],[9,10,"open"],[10,11,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "cell shapes: both mode answer with alternation and a fixed color",
+    "puzzle": {"version":7,"title":"Both, alternate","width":3,"height":2,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":true,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"blue"],[3,"yellow"],[4,"blue"],[5,"yellow"]],"edges":[[0,1,"open"],[0,3,"border"],[1,2,"open"],[1,4,"open"],[2,5,"border"],[3,4,"border"],[4,5,"border"]]},
+    "status": "valid"
+  },
+  {
+    "name": "cell shapes: both mode answer with the right colors and the wrong regions",
+    "puzzle": {"version":7,"title":"Both, alternate","width":3,"height":2,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":true,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"blue"],[3,"yellow"],[4,"blue"],[5,"yellow"]],"edges":[[0,1,"open"],[0,3,"border"],[1,2,"open"],[1,4,"border"],[2,5,"border"],[3,4,"open"],[4,5,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "cell shapes: borders answer that colors a cell",
+    "puzzle": {"version":7,"title":"T at B1","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[1,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"]],"edges":[[0,1,"open"],[0,3,"border"],[1,2,"open"],[1,4,"open"],[2,5,"border"],[3,4,"border"],[4,5,"border"]]},
+    "status": "error"
+  },
+  {
+    "name": "cell shapes: answer without a side of the clued region",
+    "puzzle": {"version":7,"title":"T at B1","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[1,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,3,"border"],[1,2,"open"],[1,4,"open"],[2,5,"border"],[3,4,"border"],[4,5,"border"]]},
+    "status": "error"
   }
 ]

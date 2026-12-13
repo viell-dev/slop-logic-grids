@@ -106,7 +106,8 @@ impl EdgeState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AnswerMode {
     /// Cell colors alone. The puzzle has no edge clues, no area clues, no
-    /// difference clues, no region size, and no region shape.
+    /// difference clues, no shape clues, no region size, and no region
+    /// shape.
     Colors,
     /// Edge states alone. The puzzle has no color clues, no relations, no
     /// alternating rule, and no run clues.
@@ -202,7 +203,9 @@ impl Transformations {
     }
 }
 
-/// A template that every region of a puzzle must match.
+/// A template that regions must match: every region of a puzzle as
+/// [`Rules::region_shape`], or the region around one marked cell as a
+/// [shape clue](Puzzle::shape_clues).
 ///
 /// The template is a set of 1 to 64 cells on its own grid of [`SHAPE_SIDE`]
 /// columns and rows, joined into one piece through shared sides. Its position
@@ -490,8 +493,9 @@ impl Grid {
 /// same puzzle as the version 3 document without a region shape, and a
 /// version 3 document to the same puzzle as the version 4 document without
 /// run clues, a version 4 document to the same puzzle as the version 5
-/// document without area clues, and a version 5 document to the same puzzle
-/// as the version 6 document without difference clues.
+/// document without area clues, a version 5 document to the same puzzle as
+/// the version 6 document without difference clues, and a version 6 document
+/// to the same puzzle as the version 7 document without shape clues.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Puzzle {
     pub(crate) title: String,
@@ -507,6 +511,8 @@ pub struct Puzzle {
     pub(crate) area_clues: Vec<(CellId, u8)>,
     /// Sorted by edge, one entry per edge at most.
     pub(crate) difference_clues: Vec<(CellId, CellId, u8)>,
+    /// Sorted by cell, one entry per cell at most.
+    pub(crate) shape_clues: Vec<(CellId, RegionShape)>,
     pub(crate) rules: Rules,
 }
 
@@ -571,6 +577,20 @@ impl Puzzle {
     #[must_use]
     pub fn difference_clues(&self) -> &[(CellId, CellId, u8)] {
         &self.difference_clues
+    }
+
+    /// The cells that carry a shape, each with its shape, in ascending
+    /// order. The region containing such a cell must match the shape, moved
+    /// anywhere and turned as its [`Transformations`] allow. The marked cell
+    /// may be any cell of the region: it says nothing about where the shape
+    /// lies or which way it is turned.
+    ///
+    /// A region may hold several marked cells or none. Marked cells whose
+    /// shapes differ never share a region, and a shape that fits nowhere
+    /// around its cell leaves the puzzle without answers.
+    #[must_use]
+    pub fn shape_clues(&self) -> &[(CellId, RegionShape)] {
+        &self.shape_clues
     }
 
     /// The enabled rules.

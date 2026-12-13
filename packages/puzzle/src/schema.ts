@@ -13,13 +13,14 @@ import type {
   Request,
   Response,
   Runs,
+  ShapeClue,
   SolveRequest,
 } from "./types.ts";
 
 /** Every puzzle file version this package reads, oldest first. */
-export const PUZZLE_VERSIONS = [1, 2, 3, 4, 5, 6] as const;
+export const PUZZLE_VERSIONS = [1, 2, 3, 4, 5, 6, 7] as const;
 /** The newest puzzle file version, which new puzzles should use. */
-export const PUZZLE_VERSION = 6;
+export const PUZZLE_VERSION = 7;
 export const ANSWER_MODES = ["colors", "borders", "both"] as const satisfies readonly AnswerMode[];
 export const MAX_DIMENSION = 8;
 export const MAX_REGION_SIZE = 64;
@@ -163,6 +164,12 @@ export const RegionShapeSchema = Schema.Struct({
   ),
 }).check(Schema.makeFilter((shape) => shapeIssues(shape)));
 
+/**
+ * A shape clue `[cell, shape]`: the region containing `cell` must match a template written like a
+ * non-null `rules.regionShape`. The template need not fit the board.
+ */
+export const ShapeClueSchema = Schema.Tuple([CellIdSchema, RegionShapeSchema]);
+
 export const RulesV3Schema = Schema.Struct({
   alternate: Schema.Boolean,
   regionSize: RegionSizeSchema,
@@ -214,6 +221,7 @@ interface ShapedPuzzle {
   readonly relations?: ReadonlyArray<ShapedPair>;
   readonly areas?: ReadonlyArray<readonly [number, number]>;
   readonly differences?: ReadonlyArray<ShapedPair>;
+  readonly shapes?: ReadonlyArray<readonly [number, unknown]>;
 }
 
 /** Checks the references that depend on the board size. */
@@ -295,6 +303,18 @@ function referenceIssues(puzzle: ShapedPuzzle): PathIssue[] {
     }
   });
 
+  const shaped = new Set<number>();
+  puzzle.shapes?.forEach(([cell], index) => {
+    const problem = describeCell(cell);
+    if (problem !== undefined) {
+      issues.push({ path: ["shapes", index, 0], issue: problem });
+    } else if (shaped.has(cell)) {
+      issues.push({ path: ["shapes", index, 0], issue: `Cell ${cell} has more than one shape clue` });
+    } else {
+      shaped.add(cell);
+    }
+  });
+
   return issues;
 }
 
@@ -341,6 +361,12 @@ function modeIssues(puzzle: ShapedPuzzleV2): PathIssue[] {
       issues.push({
         path: ["differences"],
         issue: "A colors-only puzzle has no regions, so it cannot have size difference clues",
+      });
+    }
+    if ((puzzle.shapes?.length ?? 0) > 0) {
+      issues.push({
+        path: ["shapes"],
+        issue: "A colors-only puzzle has no regions, so it cannot have shape clues",
       });
     }
   } else if (puzzle.answerMode === "borders") {
@@ -480,6 +506,23 @@ export const PuzzleV6Schema = Schema.Struct({
   ]),
 );
 
+export const PuzzleV7Schema = Schema.Struct({
+  version: Schema.Literal(7),
+  ...commonPuzzleFields,
+  answerMode: AnswerModeSchema,
+  relations: Schema.Array(RelationClueSchema),
+  areas: Schema.Array(AreaClueSchema),
+  differences: Schema.Array(DifferenceClueSchema),
+  shapes: Schema.Array(ShapeClueSchema),
+  rules: RulesV4Schema,
+}).check(
+  Schema.makeFilter((puzzle) => [
+    ...referenceIssues(puzzle),
+    ...modeIssues(puzzle),
+    ...runsIssues(puzzle),
+  ]),
+);
+
 export const PuzzleSchema = Schema.Union([
   PuzzleV1Schema,
   PuzzleV2Schema,
@@ -487,6 +530,7 @@ export const PuzzleSchema = Schema.Union([
   PuzzleV4Schema,
   PuzzleV5Schema,
   PuzzleV6Schema,
+  PuzzleV7Schema,
 ]);
 
 export const AnswerSchema = Schema.Struct({
@@ -543,6 +587,7 @@ const puzzleDecoders = {
   4: Schema.decodeUnknownSync(PuzzleV4Schema, strict),
   5: Schema.decodeUnknownSync(PuzzleV5Schema, strict),
   6: Schema.decodeUnknownSync(PuzzleV6Schema, strict),
+  7: Schema.decodeUnknownSync(PuzzleV7Schema, strict),
 } satisfies Record<Puzzle["version"], (input: unknown) => typeof PuzzleSchema.Type>;
 const decodeAnswerSchema = Schema.decodeUnknownSync(AnswerSchema, strict);
 const decodeRequestSchema = Schema.decodeUnknownSync(RequestSchema, strict);
@@ -642,14 +687,27 @@ function copyPuzzle(puzzle: typeof PuzzleSchema.Type): Puzzle {
     b,
     difference,
   ]);
-  return { version: 6, ...fields, answerMode, relations, areas, differences, rules: rulesV4 };
+  if (puzzle.version === 6) {
+    return { version: 6, ...fields, answerMode, relations, areas, differences, rules: rulesV4 };
+  }
+  const shapes = puzzle.shapes.map(([cell, shape]): ShapeClue => [cell, copyShape(shape)]);
+  return {
+    version: 7,
+    ...fields,
+    answerMode,
+    relations,
+    areas,
+    differences,
+    shapes,
+    rules: rulesV4,
+  };
 }
 
 function copyAnswer(answer: typeof AnswerSchema.Type): Answer {
   return { colors: copyColors(answer.colors), edges: copyEdges(answer.edges) };
 }
 
-/** "1, 2, 3, 4, 5 and 6" */
+/** "1, 2, 3, 4, 5, 6 and 7" */
 const supportedVersions = `${PUZZLE_VERSIONS.slice(0, -1).join(", ")} and ${PUZZLE_VERSIONS.at(-1)}`;
 
 const isSupportedVersion = (version: unknown): version is (typeof PUZZLE_VERSIONS)[number] =>

@@ -25,6 +25,14 @@
 //! the region across a marked side which sizes are left to it, and that
 //! region is held to them while it grows.
 //!
+//! A shape in a marked cell leaves the region around that cell only the ways
+//! of laying the shape over the cell, which are few and are listed before the
+//! search begins. The search gives every marked cell its region before it
+//! grows any other, wherever on the board the cell lies, so no region meets a
+//! shape after it has begun to grow, and a shape with no room left is noticed
+//! as soon as the room is gone. A shape also settles the size of its region,
+//! so it joins the numbers in marked cells in everything they do.
+//!
 //! Both searches draw on one budget, and each stops as soon as the analysis
 //! has what it needs from it: two answers are enough to call a puzzle
 //! ambiguous, so a second coloring is looked for only when the borders can be
@@ -303,7 +311,8 @@ impl Board {
 
     /// Finds up to `wanted` different ways of dividing the board into regions
     /// that respect the edge clues, the area clues, the difference clues, the
-    /// region size, and the region shape of `puzzle`, visiting no more search
+    /// shape clues, the region size, and the region shape of `puzzle`,
+    /// visiting no more search
     /// nodes than `budget` has left. Returns them with whether the budget ran
     /// out before the search could finish.
     fn partitions(
@@ -355,11 +364,27 @@ impl Board {
         let Some(differences) = differences else {
             return (Vec::new(), false);
         };
+        // Where every region has one shape, a shape in a marked cell either
+        // repeats it and asks for nothing more, or contradicts it wherever
+        // the regions fall. Only without such a shape do the marked cells
+        // steer the search.
+        let templates = match rules.region_shape {
+            None => Templates::new(self, puzzle, &areas),
+            Some(required) => {
+                let required = turns(required);
+                let clues = puzzle.shape_clues();
+                if clues.iter().any(|&(_, shape)| turns(shape) != required) {
+                    return (Vec::new(), false);
+                }
+                Templates::none()
+            }
+        };
         let mut search = Search {
             board: self,
             size,
             areas: &areas,
             differences: &differences,
+            templates: &templates,
             allowed: [ANY_SIZE; MAX_CELLS],
             narrowed: Vec::new(),
             shape: shape.as_ref(),
@@ -379,7 +404,9 @@ impl Board {
 /// What the numbers in marked cells ask of the regions.
 ///
 /// A number also applies to cells linked to it by open sides and zeros.
-/// Only the open sides force membership in the same region.
+/// Only the open sides force membership in the same region. A shape in a
+/// marked cell counts as the number of its cells here, since the region
+/// around it has exactly that many.
 struct Areas {
     /// For each cell, the required size of its region, or 0 if unknown.
     demand: [u32; MAX_CELLS],
@@ -405,7 +432,10 @@ impl Areas {
     fn new(board: &Board, puzzle: &Puzzle) -> Option<Self> {
         let mut areas = Self::none();
         let equal = board.equal_sizes(puzzle)?;
-        for &(cell, size) in puzzle.area_clues() {
+        let numbers = puzzle.area_clues().iter().copied();
+        let shapes = puzzle.shape_clues().iter();
+        let shapes = shapes.map(|&(cell, shape)| (cell, shape.cell_count()));
+        for (cell, size) in numbers.chain(shapes) {
             let peers = equal[usize::from(cell)];
             let size = u32::from(size);
             for member in indices(peers) {
@@ -580,19 +610,12 @@ struct Placements {
 
 impl Placements {
     fn new(board: &Board, grid: &Grid, shape: RegionShape) -> Self {
-        let side = usize::from(SHAPE_SIDE);
         let (width, height) = (usize::from(grid.width()), usize::from(grid.height()));
         let mut starting_at = [[0; TURNS]; MAX_CELLS];
         for (turn, outline) in turns(shape).into_iter().enumerate() {
             for top in 0..height {
                 for left in 0..width {
-                    // The turned shape with its corner on this cell, unless it
-                    // would stick out of the board.
-                    let region = indices(outline).try_fold(0_u64, |region, cell| {
-                        let (x, y) = (left + cell % side, top + cell / side);
-                        (x < width && y < height).then(|| region | 1 << (y * width + x))
-                    });
-                    if let Some(region) = region
+                    if let Some(region) = laid(grid, outline, left, top)
                         && board.allows(region)
                     {
                         starting_at[region.trailing_zeros() as usize][turn] = region;
@@ -618,6 +641,118 @@ impl Placements {
             }
         }
         covered == free
+    }
+}
+
+/// The cells of the board under a turned shape whose grid has its corner
+/// `left` columns and `top` rows into the board, unless the shape would stick
+/// out of the board.
+fn laid(grid: &Grid, outline: u64, left: usize, top: usize) -> Option<u64> {
+    let side = usize::from(SHAPE_SIDE);
+    let (width, height) = (usize::from(grid.width()), usize::from(grid.height()));
+    indices(outline).try_fold(0_u64, |region, cell| {
+        let (x, y) = (left + cell % side, top + cell / side);
+        (x < width && y < height).then(|| region | 1 << (y * width + x))
+    })
+}
+
+/// What the shapes in marked cells ask of the regions, in a search without
+/// one shape for every region.
+///
+/// The region around a marked cell is its shape, turned and moved so that
+/// some cell of the shape lies on the marked one. A shape of `n` cells with
+/// four different turns can be laid over a cell in at most `4n` ways, so the
+/// regions are listed here once and the search only chooses among them.
+struct Templates {
+    /// The cells that carry a shape.
+    marked: u64,
+    /// For each marked cell in ascending order, the regions that could hold
+    /// it: copies of its shape over it that [`Board::allows`], that take in
+    /// no cell asking for another size, and that take in no cell marked with
+    /// another shape. No region is listed twice for one cell.
+    around: Vec<(usize, Vec<u64>)>,
+}
+
+impl Templates {
+    /// No shapes at all, which leaves a search exactly as it was without
+    /// them.
+    const fn none() -> Self {
+        Self {
+            marked: 0,
+            around: Vec::new(),
+        }
+    }
+
+    /// Lists the regions for each shape clue of `puzzle`. `areas` holds the
+    /// sizes the search works with, the sizes of these shapes among them.
+    fn new(board: &Board, puzzle: &Puzzle, areas: &Areas) -> Self {
+        let grid = puzzle.grid();
+        let width = usize::from(grid.width());
+        let side = usize::from(SHAPE_SIDE);
+        // Two shapes are the same to a region exactly when they turn into
+        // the same outlines.
+        let clues: Vec<(usize, Vec<u64>)> = puzzle
+            .shape_clues()
+            .iter()
+            .map(|&(cell, shape)| (usize::from(cell), turns(shape)))
+            .collect();
+
+        let mut templates = Self::none();
+        for (marked, outlines) in &clues {
+            let (marked, column, row) = (*marked, marked % width, marked / width);
+            // A region that holds a cell marked with another shape would
+            // have to match both.
+            let others = clues
+                .iter()
+                .filter(|(_, other)| other != outlines)
+                .fold(0_u64, |others, &(other, _)| others | 1 << other);
+            let barred = others | areas.rivals[marked];
+            let mut regions = Vec::new();
+            for &outline in outlines {
+                // Each cell of the turned shape takes its turn on the marked
+                // cell. Different cells move the shape to different places,
+                // and different turns give different regions.
+                for cell in indices(outline) {
+                    let corner = column
+                        .checked_sub(cell % side)
+                        .zip(row.checked_sub(cell / side));
+                    if let Some((left, top)) = corner
+                        && let Some(region) = laid(grid, outline, left, top)
+                        && region & barred == 0
+                        && board.allows(region)
+                    {
+                        regions.push(region);
+                    }
+                }
+            }
+            templates.marked |= 1 << marked;
+            templates.around.push((marked, regions));
+        }
+        templates
+    }
+
+    /// Whether every marked cell of `free` still has a region made of cells
+    /// of `free` alone.
+    fn fit(&self, free: u64) -> bool {
+        self.around.iter().all(|(marked, regions)| {
+            free >> marked & 1 == 0 || regions.iter().any(|region| region & !free == 0)
+        })
+    }
+
+    /// Start with the marked cell that has the fewest placements left.
+    /// Two forced shapes can clash even if each still fits on its own.
+    /// Decide those before exploring unrelated parts of the board.
+    fn most_constrained(&self, free: u64) -> Option<&[u64]> {
+        self.around
+            .iter()
+            .filter(|(marked, _)| free >> marked & 1 == 1)
+            .map(|(_, regions)| regions.as_slice())
+            .min_by_key(|regions| {
+                regions
+                    .iter()
+                    .filter(|&&region| region & !free == 0)
+                    .count()
+            })
     }
 }
 
@@ -1218,8 +1353,9 @@ impl Colorings {
 /// Each step takes one cell not yet in a region and tries every region that
 /// could contain it. Since that cell belongs to exactly one region of any
 /// division, every division is reached along exactly one path and no two
-/// results are the same. Starting at a difference clue lets us settle it
-/// before spending the budget dividing unrelated cells.
+/// results are the same. Starting at a cell marked with a shape leaves only
+/// the ways of laying that shape over it, and starting at a difference clue
+/// lets us settle it before spending the budget dividing unrelated cells.
 struct Search<'a> {
     board: &'a Board,
     /// The number of cells every region must have, when the puzzle sets one.
@@ -1230,6 +1366,9 @@ struct Search<'a> {
     /// What the differences on shared sides ask. These are empty when `size`
     /// is set, since regions of one size differ by nothing.
     differences: &'a Differences,
+    /// What the shapes in marked cells ask. These are empty when the puzzle
+    /// requires a shape, since every marked shape then agrees with it.
+    templates: &'a Templates,
     /// For each cell still without a region, the sizes its region may have
     /// as far as the regions chosen so far settle them through difference
     /// clues. A finished region leaves the region across each of its marked
@@ -1266,12 +1405,18 @@ impl Search<'_> {
     /// Whether `free` could still be divided into regions of the required
     /// size and shape: every cell must have a region of the shape to lie in,
     /// each group of cells that can reach one another must hold a whole
-    /// number of regions, every marked cell must still reach as many cells
-    /// as its number asks for, and every cell across a marked side from a
-    /// finished region must still be able to have a size that region left
-    /// it.
+    /// number of regions, every cell marked with a shape must still have
+    /// room for it, every marked cell must still reach as many cells as its
+    /// number asks for, and every cell across a marked side from a finished
+    /// region must still be able to have a size that region left it.
     fn can_divide(&self, free: u64) -> bool {
         if self.shape.is_some_and(|shape| !shape.cover(free)) {
+            return false;
+        }
+        // A cell marked with a shape may lie far from the regions chosen so
+        // far. Looking ahead here notices at once when they have taken the
+        // room every copy of its shape needs.
+        if free & self.templates.marked != 0 && !self.templates.fit(free) {
             return false;
         }
         // A marked cell far from the cells the search fills first is reached
@@ -1335,6 +1480,27 @@ impl Search<'_> {
         }
         let lowest = free.trailing_zeros() as usize;
         let Some(shape) = self.shape else {
+            // A cell marked with a shape comes before any other, so that no
+            // region grows cell by cell toward a shape it cannot know yet.
+            // The cell lies in exactly one region, as any cell does, and its
+            // regions are all different, so no division is found twice. Each
+            // region tried takes a node, as each step of a growing region
+            // does.
+            let templates = self.templates;
+            if let Some(regions) = templates.most_constrained(free) {
+                for &region in regions {
+                    if region & !free == 0 {
+                        if !self.spend() {
+                            return;
+                        }
+                        self.place(free, region);
+                        if self.finished() {
+                            return;
+                        }
+                    }
+                }
+                return;
+            }
             // Prefer a known size, then an end with at most two sizes
             // left by a finished region. Ties go to the lowest cell.
             let seed = indices(free & self.differences.ends)

@@ -20,6 +20,8 @@
 //! clues that list their runs of one color. Version 5 can also mark cells
 //! with the size of the region that contains them. Version 6 can also give
 //! a shared side the difference between the sizes of the regions beside it.
+//! Version 7 can also mark cells with the shape of the region that contains
+//! them.
 //!
 //! A disabled variable contributes no choices, so a coloring alone never
 //! gains extra solutions from possible borders. The puzzle cannot include
@@ -48,6 +50,11 @@
 //!   cells differs from itself by zero. Colors play no part in it, and
 //!   neither does a relation on the same side. See
 //!   [`Puzzle::difference_clues`].
+//! - A cell marked with a shape lies in a region that is a copy of that
+//!   [`RegionShape`], moved and turned as for [`Rules::region_shape`]. The
+//!   cell may be any cell of the region. Regions without such a cell are
+//!   free of the clue, and several marked cells may share a region when
+//!   their shapes agree. See [`Puzzle::shape_clues`].
 //! - With [`Rules::runs`], each row and column that has a clue holds exactly
 //!   the runs its clue lists, in order. A run is a stretch of cells of the
 //!   clues' color with none of that color beside it along the line, so a cell
@@ -57,8 +64,9 @@
 //! A well-formed puzzle can have conflicting clues or rules, such as a region
 //! size the region shape does not have, a shape too large for the board, a
 //! run longer than its line, a marked cell whose number differs from the
-//! region size, or a difference above zero on a side fixed open. Such a
-//! puzzle has no solution.
+//! region size, a difference above zero on a side fixed open, or a marked
+//! cell whose shape differs from the region shape. Such a puzzle has no
+//! solution.
 //!
 //! # Entry points
 //!

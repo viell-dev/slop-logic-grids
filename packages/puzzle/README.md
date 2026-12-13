@@ -10,10 +10,10 @@ has no browser or Node.js dependencies. The web application re-exports it from
   `- colors[0][0]: Cell 1 is a hole`.
 - `formatPuzzle(puzzle)` writes the canonical file text of the puzzle's own version. Decoding that
   text returns an equal puzzle.
-- `Puzzle` is the union `PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5 | PuzzleV6`,
-  distinguished by `version`. `answerModeOf`, `relationsOf`, `regionShapeOf`, `runsOf`, `areasOf`,
-  and `differencesOf` read the answer mode, relation clues, region shape, run clues, area clues, and
-  size difference clues of any version. `PUZZLE_VERSION` is the version for new puzzles.
+- `Puzzle` is the union of `PuzzleV1` to `PuzzleV7`, distinguished by `version`. `answerModeOf`,
+  `relationsOf`, `regionShapeOf`, `runsOf`, `areasOf`, `differencesOf`, and `shapesOf` read the
+  answer mode, relation clues, region shape, run clues, area clues, size difference clues, and shape
+  clues of any version. `PUZZLE_VERSION` is the version for new puzzles.
 - `activeCells` and `internalEdges` list a board's active cells and shared sides in answer order.
   They describe the board's geometry whatever the answer mode; an answer lists only the kinds of
   variables its mode enables.
@@ -22,11 +22,11 @@ has no browser or Node.js dependencies. The web application re-exports it from
 
 ## Puzzle files
 
-Logic Grids reads versions 1, 2, 3, 4, 5, and 6. A file whose `version` is anything else is refused
-with a message naming the supported versions. Version 2 adds an answer mode and color relation
-clues, version 3 adds a region shape rule, version 4 adds row and column run clues, version 5 adds
-area clues, and version 6 adds size difference clues. Reading an older file never changes its
-version, its meaning, or its canonical text.
+Logic Grids reads versions 1 to 7. A file whose `version` is anything else is refused with a message
+naming the supported versions. Version 2 adds an answer mode and color relation clues, version 3
+adds a region shape rule, version 4 adds row and column run clues, version 5 adds area clues,
+version 6 adds size difference clues, and version 7 adds shape clues. Reading an older file never
+changes its version, its meaning, or its canonical text.
 
 ### Version 1
 
@@ -305,6 +305,58 @@ puzzle with no solution.
 `formatPuzzle` writes `differences` after `areas` and before `rules`, one clue per line, in the
 order the file lists them. Every other line matches version 5.
 
+### Version 7
+
+A version 7 puzzle file has every version 6 field with `version` set to `7`. One more top-level
+field, `shapes`, is required, even when it is empty. Version 1 to 6 files must not have it, not even
+as an empty list.
+
+```json
+{
+  "version": 7,
+  "title": "Ring Ls",
+  "width": 3,
+  "height": 3,
+  "answerMode": "borders",
+  "holes": [4],
+  "colors": [],
+  "edges": [],
+  "relations": [],
+  "areas": [],
+  "differences": [],
+  "shapes": [
+    [0, { "cells": [[0, 0], [0, 1], [1, 1]], "transformations": "rotations" }],
+    [5, { "cells": [[0, 0], [0, 1], [1, 1]], "transformations": "rotations" }]
+  ],
+  "rules": { "alternate": false, "regionSize": null, "regionShape": null, "runs": null }
+}
+```
+
+A shape clue `[cell, shape]` marks an active cell. The region containing that cell must match
+`shape`, a template written exactly like a non-null `rules.regionShape` and validated the same way.
+It matches by the same rule as [Version 3](#version-3): the region equals the template moved
+anywhere and turned by any number of quarter turns, but not reflected unless a turn produces the
+reflection. The marked cell may lie anywhere in the region, so it fixes neither the template's
+origin nor its orientation. Each cell may carry at most one shape clue, and `null` is not a shape.
+
+- Regions without a shape clue are unrestricted by it but still obey every other rule and clue.
+- Several clues in one region must each match it. Clues with the same template agree; different
+  templates make a valid puzzle with no answer.
+- The template need not fit the board, so a template too large for its board makes a valid puzzle
+  with no answer.
+- Answers count partitions, not templates: different turns, orders, or choices of a matching
+  template never make different answers.
+
+Shape clues are independent of `regionShape`, `regionSize`, area clues, size difference clues, fixed
+edges, and every color clue and rule. A cell may carry a fixed color, an area clue, and a shape clue
+together. `shapes` must be empty in `"colors"` mode, which has no regions. In `"borders"` and
+`"both"` modes shape clues combine with every other clue and rule, and contradictions make a valid
+puzzle with no solution.
+
+`formatPuzzle` writes `shapes` after `differences` and before `rules`, one clue per line, in the
+order the file lists them. Each clue keeps its template on the same line, with the template's cells
+in their original order. Every other line matches version 6.
+
 ### Cells and edges
 
 Cells are numbered from 0 in row-major order: the cell in row `r` and column `c` has ID
@@ -342,10 +394,12 @@ differ, so a colors-only puzzle never has extra answers that differ only in bord
   cells, as described in [Version 5](#version-5).
 - With `differences`, the regions containing the two cells of each clued side differ in size by
   exactly the clued number, as described in [Version 6](#version-6).
+- With `shapes`, the region containing each marked cell matches the cell's template, as described in
+  [Version 7](#version-7).
 - Every clue must match the answer.
 
 Region rules apply only when edge states are answer variables; a colors-only puzzle has no borders
-and no region size, area, or size difference clues.
+and no region size, area, size difference, or shape clues.
 
 An `Answer` lists every variable and always has both arrays: `colors` has one `[cell, color]` per
 active cell and `edges` one `[a, b, state]` per internal edge, each sorted by ascending IDs, which
@@ -398,12 +452,16 @@ Files written by `formatPuzzle` use the integer spelling.
 `fixtures/runs.json`, and `fixtures/areas.json` and the check verdicts of version 2 and later by
 enumerating every answer with `test/enumerate.ts`, which shares no code with the engine.
 `test/differences.test.ts` does the same for version 6 and `fixtures/differences.json`, including
-the size difference diagnostics and the version 5 layout that version 6 extends. For borders-only
-shape, area, and size difference examples it also tiles the board with placed regions, a second
-independent method, and requires both methods to find the same answers. The area and size difference
-tests also pin the exact answer counts and unique partitions from their acceptance examples. For run
-clue examples the enumerator first keeps only the colorings of each row that match its clue, then
-checks every candidate against every rule. It confirms that keeping column colorings instead, or
-every coloring where that is affordable, finds the same answers. `test/wasm-parity.test.ts` runs the
-same files through the WebAssembly module in Node.js. The Rust tests read the same files, which
-keeps the native and WebAssembly results tied to one set of expectations.
+the size difference diagnostics and the version 5 layout that version 6 extends.
+`test/cell-shapes.test.ts` does the same for version 7 and `fixtures/cell-shapes.json`, including
+the shape clue diagnostics and the version 6 layout that version 7 extends. For borders-only shape,
+area, size difference, and shape clue examples it also tiles the board with placed regions, a second
+independent method, and requires both methods to find the same answers. The tiling matches shape
+clues by placing each turn of the template on the region, while the first method compares normalized
+keys. The area, size difference, and shape clue tests also pin the exact answer counts and unique
+partitions from their acceptance examples. For run clue examples the enumerator first keeps only the
+colorings of each row that match its clue, then checks every candidate against every rule. It
+confirms that keeping column colorings instead, or every coloring where that is affordable, finds
+the same answers. `test/wasm-parity.test.ts` runs the same files through the WebAssembly module in
+Node.js. The Rust tests read the same files, which keeps the native and WebAssembly results tied to
+one set of expectations.

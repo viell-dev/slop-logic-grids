@@ -37,13 +37,26 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
   out of order, a region completed before the other starts, anchors reached late, cycles of sides, a
   number too large to fit, areas, region size and shape, and colors, relations, alternation, runs
   and three clues on one side in `"both"` mode, and a colors-only puzzle with an empty list.
+- `cell-shapes.json` lists version 7 puzzles with shape clues in the same layout. It covers the
+  [shape clue](https://github.com/viell-dev/slop-logic-grids/issues/27) acceptance examples: three
+  by two has 74 partitions, 10 with A1 = 4, one with a T at A1 and two with the T at B1, one again
+  with Ts at both; an S at A1 has one answer, turned or moved on its grid too, and its mirror image
+  none; the ring around B2 has 248 partitions, 10 for two threes, one for Ls at A1 and C2, 16 or 32
+  for either alone, and none with the second L at C1, and a straight three at C2 leaves two answers
+  that A2–A3 = 1 or 2 settles and 0 rules out; and four by three without B2 has 4,612 partitions,
+  one with all four clues, then 8, 9, 2 and 2 without each, none with the D2 template mirrored and a
+  different one for C1–C2 = 3. The rest cover clues listed out of order, anchors reached late,
+  agreeing and conflicting clues in one region, symmetric templates, templates too large for the
+  board, holes, fixed sides, areas, differences, region size and shape rules, fixed colors,
+  relations, alternation and runs in `"both"` mode, and a colors-only puzzle with an empty list.
 - `checks.json` lists answers to check, with the expected `valid`, `invalid`, or `error` status.
   `puzzle` names an example file or contains a puzzle of any version.
 - `accepted.json` lists valid puzzles of every version at the edges of the format, and
   `malformed.json` lists inputs every decoder must refuse, including mixed versions, clues for
   answer variables a mode disables, invalid region shapes, malformed run clues, and malformed or
-  misplaced area and size difference clues.
+  misplaced area, size difference, and shape clues.
 
 Expected statuses never depend on which answers a search finds first. The TypeScript tests confirm
-every `modes.json`, `shapes.json`, `runs.json`, `areas.json`, and `differences.json` status and
-every check verdict of version 2 and later by enumerating all answers independently of the engine.
+every `modes.json`, `shapes.json`, `runs.json`, `areas.json`, `differences.json`, and
+`cell-shapes.json` status and every check verdict of version 2 and later by enumerating all answers
+independently of the engine.

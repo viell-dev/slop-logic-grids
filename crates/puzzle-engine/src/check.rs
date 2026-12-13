@@ -20,9 +20,9 @@ use crate::puzzle::{
 ///
 /// Returns a sentence describing the first problem found. Problems are looked
 /// for in a fixed order: completeness, clues, relations, colors, runs,
-/// borders, region sizes, region shapes, area clues, difference clues. Run,
-/// area, and difference errors use the row numbers and column letters shown
-/// on the board.
+/// borders, region sizes, region shapes, area clues, difference clues, shape
+/// clues. Run, area, difference, and shape clue errors use the row numbers
+/// and column letters shown on the board.
 pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     let grid = puzzle.grid();
     let mode = puzzle.answer_mode();
@@ -122,7 +122,8 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     }
 
     region_areas(grid, &regions, puzzle.area_clues())?;
-    region_differences(grid, &regions, puzzle.difference_clues())
+    region_differences(grid, &regions, puzzle.difference_clues())?;
+    marked_shapes(grid, &regions, puzzle.shape_clues())
 }
 
 /// The name of a cell as the board shows it: its column letter and its row
@@ -283,6 +284,43 @@ fn region_sizes(grid: &Grid, regions: &Regions, size: u8) -> Result<(), String> 
     Ok(())
 }
 
+/// Checks that the region containing each marked cell matches the cell's
+/// shape, in the order of the marked cells. Every clue is judged on its own,
+/// so two marked cells in one region are each compared with it.
+fn marked_shapes(
+    grid: &Grid,
+    regions: &Regions,
+    shapes: &[(CellId, RegionShape)],
+) -> Result<(), String> {
+    for &(marked, shape) in shapes {
+        let region = region_outline(grid, regions, regions.of(marked));
+        let name = coordinate(grid, marked);
+        if region.len() != usize::from(shape.cell_count()) {
+            return Err(format!(
+                "{name} is in a region of {}. Its shape has {}.",
+                cells(u8::try_from(region.len()).unwrap_or(u8::MAX)),
+                cells(shape.cell_count())
+            ));
+        }
+        if !turns(shape).contains(&region) {
+            return Err(format!(
+                "The region containing {name} does not match the shape in {name}, which may be \
+                 turned but not flipped."
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The outline of the region that `name` names.
+fn region_outline(grid: &Grid, regions: &Regions, name: CellId) -> Vec<(u8, u8)> {
+    outline(
+        grid.cells()
+            .filter(|&member| regions.of(member) == name)
+            .map(|member| (member % grid.width(), member / grid.width())),
+    )
+}
+
 /// Checks that every region matches `shape`.
 fn region_shapes(grid: &Grid, regions: &Regions, shape: RegionShape) -> Result<(), String> {
     let turns = turns(shape);
@@ -294,11 +332,7 @@ fn region_shapes(grid: &Grid, regions: &Regions, shape: RegionShape) -> Result<(
             continue;
         }
         seen |= 1 << name;
-        let region = outline(
-            grid.cells()
-                .filter(|&member| regions.of(member) == name)
-                .map(|member| (member % grid.width(), member / grid.width())),
-        );
+        let region = region_outline(grid, regions, name);
         if region.len() != usize::from(shape.cell_count()) {
             return Err(format!(
                 "the region containing cell {cell} has {}, but the required shape has {}",

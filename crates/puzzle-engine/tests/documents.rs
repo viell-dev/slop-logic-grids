@@ -274,7 +274,7 @@ fn puzzle_errors_name_the_place_and_the_problem() {
     assert_eq!(
         puzzle_error("/version", json!(99)),
         "puzzle.version: unsupported puzzle version 99; this engine reads versions 1, 2, 3, \
-         4, 5, and 6"
+         4, 5, 6, and 7"
     );
     assert_eq!(
         puzzle_error("/width", json!(9)),
@@ -1064,8 +1064,12 @@ fn the_version_decides_whether_a_puzzle_has_run_clues() {
     );
     assert_eq!(
         clued_error("/version", json!(7)),
-        "puzzle.version: unsupported puzzle version 7; this engine reads versions 1, 2, 3, \
-         4, 5, and 6"
+        "puzzle: missing field \"areas\""
+    );
+    assert_eq!(
+        clued_error("/version", json!(8)),
+        "puzzle.version: unsupported puzzle version 8; this engine reads versions 1, 2, 3, \
+         4, 5, 6, and 7"
     );
 }
 

@@ -7,6 +7,7 @@ import { enumerateAnswers } from "./enumerate.ts";
 import {
   accepted,
   areas,
+  cellShapes,
   checkPuzzle,
   checks,
   differences,
@@ -68,6 +69,7 @@ describe("WebAssembly engine against the shared fixtures", () => {
     ...runs.map((entry) => [`version 4 example ${entry.name}`, entry] as const),
     ...areas.map((entry) => [`version 5 example ${entry.name}`, entry] as const),
     ...differences.map((entry) => [`version 6 example ${entry.name}`, entry] as const),
+    ...cellShapes.map((entry) => [`version 7 example ${entry.name}`, entry] as const),
   ])(
     "solves %s as expected",
     (_name, entry) => {
@@ -150,6 +152,45 @@ describe("WebAssembly engine against the shared fixtures", () => {
         const puzzle = decodePuzzle(differences.find((entry) => entry.name === variant)!.puzzle);
         expect(call({ op: "solve", puzzle })).toEqual({ status: "unique", solutions: want });
       }
+    }
+  });
+
+  it("reports a shape clue search that runs out of budget as inconclusive", () => {
+    const entry = cellShapes.find((candidate) => candidate.name === "Ring, L at C2");
+    if (!entry) throw new Error("Missing ring with an L at C2");
+    const puzzle = decodePuzzle(entry.puzzle);
+    expect(call({ op: "solve", puzzle, limit: 1 }).status).toBe("inconclusive");
+    expect(call({ op: "solve", puzzle }).status).toBe("multiple");
+  });
+
+  it("returns the issue's unique shape clue answers, whatever the clue order or template orientation", () => {
+    for (const [name, others] of [
+      ["Ring, L at A1 and C2", ["Ring, L at C2 and A1 listed in reverse"]],
+      ["Three by two, T at A1", ["Three by two, T at B1 and T at A1"]],
+      ["Three by two, S at A1", ["Three by two, S at A1 drawn upright", "Three by two, S at A1 drawn elsewhere on its grid"]],
+      ["Three by two, late anchor: only T at C2", []],
+      ["Four by three, every clue", []],
+      ["Four by three with C1-C2 differing by 3", []],
+      ["Both mode, T at A1 with A1 blue and alternation", []],
+    ] as const) {
+      const want = enumerateAnswers(decodePuzzle(cellShapes.find((entry) => entry.name === name)!.puzzle));
+      expect(want).toHaveLength(1);
+      for (const variant of [name, ...others]) {
+        const puzzle = decodePuzzle(cellShapes.find((entry) => entry.name === variant)!.puzzle);
+        expect(call({ op: "solve", puzzle })).toEqual({ status: "unique", solutions: want });
+      }
+    }
+  });
+
+  it("names a cell whose region does not match its shape clue", () => {
+    for (const [name, cell] of [
+      ["cell shapes: the ring with a straight three at C2 where an L belongs", 5],
+      ["cell shapes: the S answer drawn for its mirror image", 0],
+    ] as const) {
+      const entry = checks.find((candidate) => candidate.name === name)!;
+      const response = call({ op: "check", puzzle: checkPuzzle(entry), answer: entry.answer });
+      expect(response.status).toBe("invalid");
+      expect((response as { message: string }).message).toMatch(new RegExp(`\\b${["A", "B", "C"][cell % 3]}${Math.floor(cell / 3) + 1}\\b|\\bcell ${cell}\\b`, "i"));
     }
   });
 

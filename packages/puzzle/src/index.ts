@@ -24,11 +24,13 @@ export {
   PuzzleV4Schema,
   PuzzleV5Schema,
   PuzzleV6Schema,
+  PuzzleV7Schema,
   RegionShapeSchema,
   RequestSchema,
   ResponseSchema,
   RunLineSchema,
   RunsSchema,
+  ShapeClueSchema,
 } from "./schema.ts";
 export { formatAnswer, formatPuzzle } from "./format.ts";
 export {
@@ -38,5 +40,6 @@ export {
   regionShapeOf,
   relationsOf,
   runsOf,
+  shapesOf,
 } from "./modes.ts";
 export { activeCells, internalEdges } from "./topology.ts";
