@@ -4,10 +4,8 @@
 
 mod common;
 
-use common::{puzzle, region_of};
-use puzzle_engine::{
-    Analysis, Answer, Color, DEFAULT_NODE_LIMIT, EdgeState, Puzzle, Status, check, solve,
-};
+use common::{analyze, puzzle, region_of};
+use puzzle_engine::{Answer, Color, DEFAULT_NODE_LIMIT, EdgeState, Puzzle, Status, check};
 use serde_json::{Value, json};
 
 fn grid(
@@ -28,25 +26,6 @@ fn grid(
         "edges": edges,
         "rules": rules,
     }))
-}
-
-/// Analyzes a puzzle and confirms every answer found with the checker.
-fn analyze(puzzle: &Puzzle, node_limit: u64) -> Analysis {
-    let analysis = solve(puzzle, node_limit);
-    for answer in &analysis.solutions {
-        assert_eq!(check(puzzle, answer), Ok(()), "{answer:?}");
-    }
-    let expected = match analysis.status {
-        Status::None => 0..=0,
-        Status::Unique => 1..=1,
-        Status::Multiple => 2..=2,
-        Status::Inconclusive => 0..=1,
-    };
-    assert!(expected.contains(&analysis.solutions.len()), "{analysis:?}");
-    if let [first, second] = analysis.solutions.as_slice() {
-        assert_ne!(first, second, "the two answers must differ");
-    }
-    analysis
 }
 
 fn status(puzzle: &Puzzle) -> Status {

@@ -3,25 +3,46 @@
 //! The checker reads the rules directly and shares no code with the search, so
 //! it can confirm what the solver reports.
 
-use crate::puzzle::{Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, Puzzle};
+use crate::puzzle::{Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, Puzzle, Relation};
 
 /// Checks that `answer` solves `puzzle`.
 ///
 /// The answer must color every active cell, give every shared edge a state,
-/// agree with the clues, and satisfy the enabled rules. A border must always
-/// have different regions on its two sides.
+/// agree with the clues and relations, and satisfy the enabled rules. A border
+/// must always have different regions on its two sides. For a kind of variable
+/// the puzzle's [`AnswerMode`](crate::AnswerMode) leaves out, the answer must
+/// instead assign nothing.
 ///
 /// # Errors
 ///
 /// Returns a sentence describing the first problem found. Problems are looked
-/// for in a fixed order: completeness, clues, colors, borders, region sizes.
+/// for in a fixed order: completeness, clues, relations, colors, borders,
+/// region sizes.
 pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     let grid = puzzle.grid();
-    let colors = cell_colors(grid, answer)?;
+    let mode = puzzle.answer_mode();
+    // A puzzle has no clue or rule about a kind of variable its answers leave
+    // out, so the placeholders below are never read.
+    let colors = if mode.uses_colors() {
+        cell_colors(grid, answer)?
+    } else if let Some(&(cell, _)) = answer.colors.first() {
+        return Err(format!(
+            "cell {cell} is colored, but this puzzle's answers have no colors"
+        ));
+    } else {
+        [None; MAX_CELLS]
+    };
     let adjacencies = grid.adjacencies();
-    let states = edge_states(&adjacencies, answer)?;
-    // Each shared edge with the state the answer gives it.
-    let edges = || adjacencies.iter().copied().zip(states.iter().copied());
+    let edges = if mode.uses_borders() {
+        edge_states(&adjacencies, answer)?
+    } else if let Some(&(low, high, _)) = answer.edges.first() {
+        return Err(format!(
+            "the edge between cells {low} and {high} has a state, but this puzzle's answers have \
+             no borders"
+        ));
+    } else {
+        Vec::new()
+    };
 
     for &(cell, color) in puzzle.color_clues() {
         if colors[usize::from(cell)] != Some(color) {
@@ -31,14 +52,27 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
             ));
         }
     }
-    for &(low, high, state) in puzzle.edge_clues() {
-        if !edges().any(|edge| edge == ((low, high), state)) {
+    for clue in puzzle.edge_clues() {
+        if !edges.contains(clue) {
+            let &(low, high, state) = clue;
             let demand = match state {
                 EdgeState::Open => "stay open",
                 EdgeState::Border => "be a border",
             };
             return Err(format!(
                 "the edge between cells {low} and {high} must {demand}, as the puzzle gives it"
+            ));
+        }
+    }
+    for &(low, high, relation) in puzzle.relations() {
+        let alike = colors[usize::from(low)] == colors[usize::from(high)];
+        if alike != (relation == Relation::Same) {
+            let demand = match relation {
+                Relation::Same => "the same color",
+                Relation::Different => "different colors",
+            };
+            return Err(format!(
+                "cells {low} and {high} must have {demand}, as the puzzle gives it"
             ));
         }
     }
@@ -57,12 +91,12 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     }
 
     let mut regions = Regions::new();
-    for ((low, high), state) in edges() {
+    for &(low, high, state) in &edges {
         if state == EdgeState::Open {
             regions.join(low, high);
         }
     }
-    for ((low, high), state) in edges() {
+    for &(low, high, state) in &edges {
         if state == EdgeState::Border && regions.of(low) == regions.of(high) {
             return Err(format!(
                 "the border between cells {low} and {high} has the same region on both sides"
@@ -111,12 +145,13 @@ fn cell_colors(grid: &Grid, answer: &Answer) -> Result<[Option<Color>; MAX_CELLS
     }
 }
 
-/// The state the answer gives each of `adjacencies`, in their order, once it
-/// is known to settle every one of them exactly once and nothing else.
+/// Each of `adjacencies`, in their order, with the state the answer gives it,
+/// once the answer is known to settle every one of them exactly once and
+/// nothing else.
 fn edge_states(
     adjacencies: &[(CellId, CellId)],
     answer: &Answer,
-) -> Result<Vec<EdgeState>, String> {
+) -> Result<Vec<(CellId, CellId, EdgeState)>, String> {
     let mut states = vec![None; adjacencies.len()];
     for &(low, high, state) in &answer.edges {
         let Ok(index) = adjacencies.binary_search(&(low, high)) else {
@@ -134,7 +169,7 @@ fn edge_states(
         .iter()
         .zip(states)
         .map(|(&(low, high), state)| {
-            state.ok_or_else(|| {
+            state.map(|state| (low, high, state)).ok_or_else(|| {
                 format!("the edge between cells {low} and {high} is neither open nor a border")
             })
         })

@@ -9,11 +9,29 @@ use std::fmt;
 use serde_json::{Map, Value, json};
 
 use crate::puzzle::{
-    Answer, CellId, Color, EdgeState, Grid, MAX_SIDE, MAX_TITLE_CHARS, Puzzle, Rules,
+    Answer, AnswerMode, CellId, Color, EdgeState, Grid, MAX_SIDE, MAX_TITLE_CHARS, Puzzle,
+    Relation, Rules,
 };
 
-/// The document version this engine reads.
-const VERSION: u64 = 1;
+/// The fields of a version 1 puzzle document, all required.
+const FIELDS_V1: &[&str] = &[
+    "version", "title", "width", "height", "holes", "colors", "edges", "rules",
+];
+
+/// The fields of a version 2 puzzle document, all required: those of version 1
+/// with the answer mode and the color relations.
+const FIELDS_V2: &[&str] = &[
+    "version",
+    "title",
+    "width",
+    "height",
+    "holes",
+    "colors",
+    "edges",
+    "rules",
+    "answerMode",
+    "relations",
+];
 
 /// The largest region size a rule can ask for: every cell of the largest
 /// board, [`MAX_CELLS`](crate::MAX_CELLS).
@@ -214,26 +232,37 @@ fn active_cell(value: &Value, path: &str, grid: &Grid) -> Decoded<CellId> {
     }
 }
 
+/// Reads one of a fixed set of names, which `choices` lists for the error.
+fn named<T>(value: &Value, path: &str, read: fn(&str) -> Option<T>, choices: &str) -> Decoded<T> {
+    let name = string(value, path)?;
+    read(name).ok_or_else(|| InputError::new(path, format!("expected {choices}, found {name:?}")))
+}
+
 /// Reads one `[cell, color]` entry.
 fn colored_cell(value: &Value, path: &str, grid: &Grid) -> Decoded<(CellId, Color)> {
     let [id, color] = tuple(value, path)?;
     let id = active_cell(id, &format!("{path}[0]"), grid)?;
-    let color_path = format!("{path}[1]");
-    let name = string(color, &color_path)?;
-    match Color::from_name(name) {
-        Some(color) => Ok((id, color)),
-        None => fail(
-            &color_path,
-            format!("expected \"blue\" or \"yellow\", found {name:?}"),
-        ),
-    }
+    let color = named(
+        color,
+        &format!("{path}[1]"),
+        Color::from_name,
+        "\"blue\" or \"yellow\"",
+    )?;
+    Ok((id, color))
 }
 
-/// Reads one `[low, high, state]` entry. Requiring the lower ID first gives
-/// every shared edge a single spelling, so two entries cannot describe one
-/// edge differently without being recognized as the same edge.
-fn edge(value: &Value, path: &str, grid: &Grid) -> Decoded<(CellId, CellId, EdgeState)> {
-    let [low, high, state] = tuple(value, path)?;
+/// Reads one `[low, high, name]` entry about the edge two cells share.
+/// Requiring the lower ID first gives every shared edge a single spelling, so
+/// two entries cannot describe one edge differently without being recognized
+/// as the same edge.
+fn shared_edge<T>(
+    value: &Value,
+    path: &str,
+    grid: &Grid,
+    read: fn(&str) -> Option<T>,
+    choices: &str,
+) -> Decoded<(CellId, CellId, T)> {
+    let [low, high, name] = tuple(value, path)?;
     let low = active_cell(low, &format!("{path}[0]"), grid)?;
     let high = active_cell(high, &format!("{path}[1]"), grid)?;
     if low == high {
@@ -251,15 +280,30 @@ fn edge(value: &Value, path: &str, grid: &Grid) -> Decoded<(CellId, CellId, Edge
     if !grid.are_adjacent(low, high) {
         return fail(path, format!("cells {low} and {high} do not share a side"));
     }
-    let state_path = format!("{path}[2]");
-    let name = string(state, &state_path)?;
-    match EdgeState::from_name(name) {
-        Some(state) => Ok((low, high, state)),
-        None => fail(
-            &state_path,
-            format!("expected \"open\" or \"border\", found {name:?}"),
-        ),
-    }
+    let name = named(name, &format!("{path}[2]"), read, choices)?;
+    Ok((low, high, name))
+}
+
+/// Reads one `[low, high, state]` entry.
+fn edge(value: &Value, path: &str, grid: &Grid) -> Decoded<(CellId, CellId, EdgeState)> {
+    shared_edge(
+        value,
+        path,
+        grid,
+        EdgeState::from_name,
+        "\"open\" or \"border\"",
+    )
+}
+
+/// Reads one `[low, high, relation]` entry.
+fn relation(value: &Value, path: &str, grid: &Grid) -> Decoded<(CellId, CellId, Relation)> {
+    shared_edge(
+        value,
+        path,
+        grid,
+        Relation::from_name,
+        "\"same\" or \"different\"",
+    )
 }
 
 fn items<'a>(
@@ -279,23 +323,63 @@ fn items<'a>(
 pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     let fields = object(value, path)?;
 
-    // The version comes first: a later format may rename everything else.
+    // The version comes first: it decides which other fields there are.
     let (version, version_path) = field(fields, path, "version")?;
-    let version = integer(version, &version_path)?;
-    if version != VERSION {
-        return fail(
-            &version_path,
-            format!("unsupported puzzle version {version}; this engine reads version {VERSION}"),
-        );
-    }
-    only_fields(
-        fields,
-        path,
-        &[
-            "version", "title", "width", "height", "holes", "colors", "edges", "rules",
-        ],
-    )?;
+    let extended = match integer(version, &version_path)? {
+        1 => false,
+        2 => true,
+        other => {
+            return fail(
+                &version_path,
+                format!("unsupported puzzle version {other}; this engine reads versions 1 and 2"),
+            );
+        }
+    };
+    only_fields(fields, path, if extended { FIELDS_V2 } else { FIELDS_V1 })?;
 
+    let title = title_in(fields, path)?;
+    let grid = grid_in(fields, path)?;
+    let color_clues = color_clues_in(fields, path, &grid)?;
+    let edge_clues = once_per_edge(fields, path, "edges", "clue", |entry, entry_path| {
+        edge(entry, entry_path, &grid)
+    })?;
+    // Version 1 always requires both colors and borders and has no relations.
+    let (answer_mode, relations) = if extended {
+        let (mode, mode_path) = field(fields, path, "answerMode")?;
+        let mode = named(
+            mode,
+            &mode_path,
+            AnswerMode::from_name,
+            "\"colors\", \"borders\", or \"both\"",
+        )?;
+        let relations = once_per_edge(
+            fields,
+            path,
+            "relations",
+            "relation",
+            |entry, entry_path| relation(entry, entry_path, &grid),
+        )?;
+        (mode, relations)
+    } else {
+        (AnswerMode::Both, Vec::new())
+    };
+    let (rules, rules_path) = field(fields, path, "rules")?;
+    let rules = rules_at(rules, &rules_path)?;
+
+    let puzzle = Puzzle {
+        title: title.to_owned(),
+        grid,
+        answer_mode,
+        color_clues,
+        edge_clues,
+        relations,
+        rules,
+    };
+    validate_answer_mode(&puzzle, path)?;
+    Ok(puzzle)
+}
+
+fn title_in<'a>(fields: &'a Map<String, Value>, path: &str) -> Decoded<&'a str> {
     let (title, title_path) = field(fields, path, "title")?;
     let title = string(title, &title_path)?;
     let length = title.chars().count();
@@ -305,7 +389,11 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
             format!("the title has {length} characters; the limit is {MAX_TITLE_CHARS}"),
         );
     }
+    Ok(title)
+}
 
+/// Reads the board: its size and the cells cut out of it.
+fn grid_in(fields: &Map<String, Value>, path: &str) -> Decoded<Grid> {
     let (width, width_path) = field(fields, path, "width")?;
     let width = bounded(width, &width_path, 1, MAX_SIDE)?;
     let (height, height_path) = field(fields, path, "height")?;
@@ -327,10 +415,18 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
             "every cell is a hole; a puzzle needs at least one cell",
         );
     }
+    Ok(grid)
+}
 
+/// Reads the color clues, at most one per cell, sorted by cell.
+fn color_clues_in(
+    fields: &Map<String, Value>,
+    path: &str,
+    grid: &Grid,
+) -> Decoded<Vec<(CellId, Color)>> {
     let mut color_clues: Vec<(CellId, Color)> = Vec::new();
     for (entry, entry_path) in items(fields, path, "colors")? {
-        let clue = colored_cell(entry, &entry_path, &grid)?;
+        let clue = colored_cell(entry, &entry_path, grid)?;
         if color_clues.iter().any(|&(id, _)| id == clue.0) {
             return fail(
                 &entry_path,
@@ -340,36 +436,69 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
         color_clues.push(clue);
     }
     color_clues.sort_unstable_by_key(|&(id, _)| id);
+    Ok(color_clues)
+}
 
-    let mut edge_clues: Vec<(CellId, CellId, EdgeState)> = Vec::new();
-    for (entry, entry_path) in items(fields, path, "edges")? {
-        let clue = edge(entry, &entry_path, &grid)?;
-        if edge_clues
+/// Reads the list `name` of entries about shared edges, at most one per edge,
+/// sorted by edge. `noun` names what a second entry would repeat.
+fn once_per_edge<T: Copy>(
+    fields: &Map<String, Value>,
+    path: &str,
+    name: &str,
+    noun: &str,
+    read: impl Fn(&Value, &str) -> Decoded<(CellId, CellId, T)>,
+) -> Decoded<Vec<(CellId, CellId, T)>> {
+    let mut entries: Vec<(CellId, CellId, T)> = Vec::new();
+    for (entry, entry_path) in items(fields, path, name)? {
+        let found = read(entry, &entry_path)?;
+        if entries
             .iter()
-            .any(|&(low, high, _)| (low, high) == (clue.0, clue.1))
+            .any(|&(low, high, _)| (low, high) == (found.0, found.1))
         {
             return fail(
                 &entry_path,
                 format!(
-                    "the edge between cells {} and {} already has a clue",
-                    clue.0, clue.1
+                    "the edge between cells {} and {} already has a {noun}",
+                    found.0, found.1
                 ),
             );
         }
-        edge_clues.push(clue);
+        entries.push(found);
     }
-    edge_clues.sort_unstable_by_key(|&(low, high, _)| (low, high));
+    entries.sort_unstable_by_key(|&(low, high, _)| (low, high));
+    Ok(entries)
+}
 
-    let (rules, rules_path) = field(fields, path, "rules")?;
-    let rules = rules_at(rules, &rules_path)?;
-
-    Ok(Puzzle {
-        title: title.to_owned(),
-        grid,
-        color_clues,
-        edge_clues,
-        rules,
-    })
+/// Rejects clues and rules that refer to disabled answer variables.
+fn validate_answer_mode(puzzle: &Puzzle, path: &str) -> Decoded<()> {
+    let mode = puzzle.answer_mode.name();
+    let none = |name: &str, what: &str, count: usize| match count {
+        0 => Ok(()),
+        count => fail(
+            &format!("{path}.{name}"),
+            format!("expected no {what} because answerMode is {mode:?}, found {count}"),
+        ),
+    };
+    if !puzzle.answer_mode.uses_borders() {
+        none("edges", "edge clues", puzzle.edge_clues.len())?;
+        if let Some(size) = puzzle.rules.region_size {
+            return fail(
+                &format!("{path}.rules.regionSize"),
+                format!("expected null because answerMode is {mode:?}, found {size}"),
+            );
+        }
+    }
+    if !puzzle.answer_mode.uses_colors() {
+        none("colors", "color clues", puzzle.color_clues.len())?;
+        none("relations", "relations", puzzle.relations.len())?;
+        if puzzle.rules.alternate {
+            return fail(
+                &format!("{path}.rules.alternate"),
+                format!("expected false because answerMode is {mode:?}, found true"),
+            );
+        }
+    }
+    Ok(())
 }
 
 fn rules_at(value: &Value, path: &str) -> Decoded<Rules> {
@@ -391,13 +520,65 @@ fn rules_at(value: &Value, path: &str) -> Decoded<Rules> {
 /// Decodes an answer document found at `path`, for the given puzzle.
 ///
 /// This enforces the answer format: every cell and every shared edge of the
-/// puzzle, each listed once, in ascending order. Whether the answer is correct
+/// puzzle, each listed once, in ascending order, and nothing at all for a kind
+/// of variable the puzzle's answers leave out. Whether the answer is correct
 /// is for [`check`](crate::check) to say.
 pub(crate) fn answer(value: &Value, path: &str, puzzle: &Puzzle) -> Decoded<Answer> {
     let fields = object(value, path)?;
     only_fields(fields, path, &["colors", "edges"])?;
     let grid = puzzle.grid();
+    let mode = puzzle.answer_mode();
 
+    let colors = if mode.uses_colors() {
+        ascending_colors(fields, path, grid)?
+    } else {
+        nothing(fields, path, "colors", mode)?
+    };
+    let edges = if mode.uses_borders() {
+        ascending_edges(fields, path, grid)?
+    } else {
+        nothing(fields, path, "edges", mode)?
+    };
+
+    // Both lists are sorted and name only things the puzzle has, so all that
+    // can still be wrong with them is an omission.
+    if mode.uses_colors()
+        && let Some(cell) = grid.cells().find(|cell| {
+            colors
+                .binary_search_by_key(cell, |&(listed, _)| listed)
+                .is_err()
+        })
+    {
+        return fail(
+            &format!("{path}.colors"),
+            format!("cell {cell} is missing; an answer colors every cell"),
+        );
+    }
+    if mode.uses_borders()
+        && let Some((low, high)) = grid.adjacencies().into_iter().find(|edge| {
+            edges
+                .binary_search_by_key(edge, |&(low, high, _)| (low, high))
+                .is_err()
+        })
+    {
+        return fail(
+            &format!("{path}.edges"),
+            format!(
+                "the edge between cells {low} and {high} is missing; an answer gives every \
+                 shared edge a state"
+            ),
+        );
+    }
+
+    Ok(Answer { colors, edges })
+}
+
+/// Reads an answer's colors, which must name cells in ascending order.
+fn ascending_colors(
+    fields: &Map<String, Value>,
+    path: &str,
+    grid: &Grid,
+) -> Decoded<Vec<(CellId, Color)>> {
     let mut colors: Vec<(CellId, Color)> = Vec::new();
     for (entry, entry_path) in items(fields, path, "colors")? {
         let color = colored_cell(entry, &entry_path, grid)?;
@@ -414,7 +595,15 @@ pub(crate) fn answer(value: &Value, path: &str, puzzle: &Puzzle) -> Decoded<Answ
         }
         colors.push(color);
     }
+    Ok(colors)
+}
 
+/// Reads an answer's edge states, which must name edges in ascending order.
+fn ascending_edges(
+    fields: &Map<String, Value>,
+    path: &str,
+    grid: &Grid,
+) -> Decoded<Vec<(CellId, CellId, EdgeState)>> {
     let mut edges: Vec<(CellId, CellId, EdgeState)> = Vec::new();
     for (entry, entry_path) in items(fields, path, "edges")? {
         let state = edge(entry, &entry_path, grid)?;
@@ -431,34 +620,28 @@ pub(crate) fn answer(value: &Value, path: &str, puzzle: &Puzzle) -> Decoded<Answ
         }
         edges.push(state);
     }
+    Ok(edges)
+}
 
-    // Both lists are sorted and name only things the puzzle has, so all that
-    // can still be wrong with them is an omission.
-    if let Some(cell) = grid.cells().find(|cell| {
-        colors
-            .binary_search_by_key(cell, |&(listed, _)| listed)
-            .is_err()
-    }) {
-        return fail(
-            &format!("{path}.colors"),
-            format!("cell {cell} is missing; an answer colors every cell"),
-        );
-    }
-    if let Some((low, high)) = grid.adjacencies().into_iter().find(|edge| {
-        edges
-            .binary_search_by_key(edge, |&(low, high, _)| (low, high))
-            .is_err()
-    }) {
-        return fail(
-            &format!("{path}.edges"),
+/// Reads the list `name` of an answer to a puzzle whose answers leave that
+/// kind of variable out. The list is still required, and must be empty.
+fn nothing<T>(
+    fields: &Map<String, Value>,
+    path: &str,
+    name: &str,
+    mode: AnswerMode,
+) -> Decoded<Vec<T>> {
+    let (value, path) = field(fields, path, name)?;
+    match array(value, &path)?.len() {
+        0 => Ok(Vec::new()),
+        count => fail(
+            &path,
             format!(
-                "the edge between cells {low} and {high} is missing; an answer gives every \
-                 shared edge a state"
+                "expected no {name} because the puzzle's answerMode is {:?}, found {count}",
+                mode.name()
             ),
-        );
+        ),
     }
-
-    Ok(Answer { colors, edges })
 }
 
 fn parse(text: &str, path: &str) -> Decoded<Value> {
@@ -494,8 +677,9 @@ impl Answer {
     /// # Errors
     ///
     /// Returns the first problem found when the text is not JSON or does not
-    /// follow the answer format: known fields, and every cell and shared edge
-    /// of the puzzle listed once in ascending order.
+    /// follow the answer format: known fields, every cell and shared edge of
+    /// the puzzle listed once in ascending order, and an empty list for a kind
+    /// of variable the puzzle's answers leave out.
     pub fn from_json(text: &str, puzzle: &Puzzle) -> Result<Self, InputError> {
         Self::from_value(&parse(text, "answer")?, puzzle)
     }

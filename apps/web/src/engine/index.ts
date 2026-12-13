@@ -13,6 +13,8 @@ import type { WorkerReply, WorkerRequest } from "./protocol.ts";
 export type * from "@logic-grids/puzzle";
 export {
   activeCells,
+  ANSWER_MODES,
+  answerModeOf,
   decodeAnswer,
   decodePuzzle,
   formatAnswer,
@@ -22,6 +24,8 @@ export {
   MAX_REGION_SIZE,
   MAX_TITLE_LENGTH,
   PUZZLE_VERSION,
+  PUZZLE_VERSIONS,
+  relationsOf,
 } from "@logic-grids/puzzle";
 
 const createWorker = (): Worker =>

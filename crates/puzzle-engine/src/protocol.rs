@@ -14,10 +14,15 @@
 //!   response is `{"status":"valid"}` or `{"status":"invalid","message":M}`.
 //! - Anything else gets `{"status":"error","message":M}`.
 //!
+//! An answer always has both lists, `{"colors":[...],"edges":[...]}`. The list
+//! for a kind of variable that the puzzle's `answerMode` leaves out is empty,
+//! in the solutions of a response and in the answer of a check request alike.
+//!
 //! `error` means the request itself is unusable: it is not JSON, has unknown or
 //! missing fields, carries an invalid puzzle, or carries an answer that does
-//! not follow the answer format, for example by leaving a cell or an edge out.
-//! `invalid` means a complete, well-formed answer does not solve the puzzle.
+//! not follow the answer format, for example by leaving a cell or an edge out
+//! or by assigning a kind of variable the puzzle leaves out. `invalid` means a
+//! complete, well-formed answer does not solve the puzzle.
 
 use serde_json::{Value, json};
 

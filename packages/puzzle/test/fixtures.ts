@@ -20,6 +20,15 @@ export const malformed = readFixture<Array<{ name: string; input: unknown }>>("m
 
 export const accepted = readFixture<Array<{ name: string; input: unknown }>>("accepted.json");
 
+export interface ModeCase {
+  name: string;
+  puzzle: Puzzle;
+  status: "none" | "unique" | "multiple";
+}
+
+/** Version 2 puzzles from the answer mode examples, with the solve status each must get. */
+export const modes = readFixture<ModeCase[]>("modes.json");
+
 export interface CheckCase {
   name: string;
   puzzle: string | Puzzle;

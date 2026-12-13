@@ -3,12 +3,14 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { decodePuzzle, decodeResponse, type Request, type Response } from "../src/index.ts";
 import { instantiateEngine, type WasmEngine } from "../src/wasm.ts";
+import { enumerateAnswers } from "./enumerate.ts";
 import {
   accepted,
   checkPuzzle,
   checks,
   expected,
   malformed,
+  modes,
   puzzleFiles,
   readFixture,
   repoRoot,
@@ -55,6 +57,24 @@ describe("WebAssembly engine against the shared fixtures", () => {
       expect(call({ op: "check", puzzle, answer })).toEqual({ status: "valid" });
     }
   });
+
+  it.each(modes.map((entry) => [entry.name, entry] as const))(
+    "solves version 2 example %s as expected",
+    (_name, entry) => {
+      const puzzle = decodePuzzle(entry.puzzle);
+      const response = call({ op: "solve", puzzle });
+      expect(response.status).toBe(entry.status);
+      if (!("solutions" in response)) throw new Error(`Unexpected response ${JSON.stringify(response)}`);
+      // Every witness is a genuine answer, distinct from the other, and passes the engine's check.
+      const all = enumerateAnswers(puzzle).map((answer) => JSON.stringify(answer));
+      const found = response.solutions.map((answer) => JSON.stringify(answer));
+      expect(new Set(found).size).toBe(found.length);
+      for (const [index, answer] of response.solutions.entries()) {
+        expect(all).toContain(found[index]);
+        expect(call({ op: "check", puzzle, answer })).toEqual({ status: "valid" });
+      }
+    },
+  );
 
   it("reports a search that runs out of budget as inconclusive", () => {
     const puzzle = decodePuzzle(readFixture("multiple.json"));
