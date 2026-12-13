@@ -1,0 +1,16 @@
+{
+  "name": "logic-grids",
+  "private": true,
+  "license": "MIT",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "format:md": "mdrefine format --write \"*.md\"",
+    "check:md": "mdrefine format --check \"*.md\""
+  },
+  "devDependencies": {
+    "mdrefine": "0.9.0"
+  }
+}

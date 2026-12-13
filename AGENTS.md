@@ -6,22 +6,26 @@ deployments, and releases; no person reviews the code. Read [README.md](./README
 
 ## Scope
 
-Logic Grids is a website for designing logic grid puzzles. Its core is authoring: defining
-categories and their items, writing clues, solving the puzzle from those clues to show what they
-establish, and reporting whether they lead to exactly one solution. Supporting features, such as
-saving, sharing, and solving designed puzzles, belong to the project when they serve that authoring
-workflow.
+Support authoring, checking, sharing, and playing custom grid-based logic puzzles. Authors should be
+able to combine rules without editing application code. Follow the [prototype
+tracker](https://github.com/viell-dev/slop-logic-grids/issues/1) for the current subset and
+acceptance cases. Record material design decisions in the relevant issue or pull request. Features
+outside the project scope need a scope decision recorded in an issue.
 
-The first milestone, including the technology stack and hosting, is defined in
-[#1](https://github.com/viell-dev/slop-logic-grids/issues/1). Record material design decisions in
-the issue or pull request that makes them, and keep this file's rules current as they settle.
-Features outside the scope above need a scope decision recorded in an issue.
+- Keep puzzle definitions portable and distinct from play state. Loading a puzzle must never execute
+  author-supplied code.
+- Give shared boundaries a single identity. Keep adjacency and membership independent of rendering
+  coordinates. Fixed clues, submitted answers, and scratch marks have different roles even when
+  attached to the same element.
+- Count distinct answers using the puzzle's answer variables, including borders where applicable.
+  Ignore internal solver labels. Report incomplete searches as inconclusive.
+- Keep one Rust implementation of rule semantics for native and browser use. Test both against
+  shared files. The editor and player must work without private dependencies or a hosted API.
 
 ## Repository workflow
 
-- `main` is protected by a ruleset: changes land through pull requests, nobody bypasses it, and the
-  only allowed merge method is **rebase and merge**, which keeps history linear. Once CI exists, its
-  checks are required too. Branch from `main` with a short kebab-case name.
+- Branch from `main` with a short kebab-case name. Require pull requests and passing checks on
+  `main` with no bypass. Use **rebase and merge** to keep history linear.
 - Every change gets relevant tests and CI, and the author reviews the complete diff after the checks
   pass. Record verification evidence and remaining limits in the pull request.
 - Every issue and pull request gets one `Type:` label and at most one `Status:` label.
