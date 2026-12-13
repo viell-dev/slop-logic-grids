@@ -39,6 +39,29 @@ starting digits, called givens, are locked.
 - Choose **Other grids** to return to your color or region puzzle. You can switch back to Sudoku
   without losing your progress.
 
+### Ask for one move
+
+Choose **Hint** in **Play** to fill one empty cell and see why that digit belongs there. The hint
+uses the starting digits and your entries. It ignores pencil marks, so leaving a possibility out of
+your notes cannot force a move. Use the **Show** link to return to the cell. **Undo** takes back the
+digit and restores any notes it replaced.
+
+The player looks for three kinds of deduction, in order.
+
+1. **Only one digit fits a cell** (a naked single). In a row of four with 1, 2 and 3 already placed,
+   the last cell needs 4.
+2. **Only one cell can hold a digit** (a hidden single). Open [One
+   place](./examples/one-place.logic-grid.json) and look for the 3 on the main diagonal. This works
+   because the diagonal must contain all four digits. A shorter group can leave some digits out.
+3. **One choice leads to a contradiction.** In [The other
+   choice](./examples/the-other-choice.logic-grid.json), every open cell initially has at least two
+   candidates. Try **Hint** to see how testing a candidate can rule it out. The puzzle has three
+   solutions, but some digits are the same in all three.
+
+If your entries leave no way to finish, the player tells you and leaves the grid alone. It also
+leaves the grid alone when it can't confirm a solution within the search limit or these techniques
+don't find a move.
+
 ### Make your own
 
 Switch to **Design**. Choose **Blank 9 × 9** and enter the givens in the grid, or paste a whole

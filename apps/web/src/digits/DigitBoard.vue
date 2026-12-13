@@ -21,6 +21,8 @@ const props = defineProps<{
   differences?: ReadonlySet<number>;
   /** The custom group picked out from the key, zero-based, or null for none. */
   highlightGroup?: number | null;
+  /** The cell the last hint filled, marked until the next edit. */
+  hinted?: number | null;
 }>();
 
 const emit = defineEmits<{
@@ -139,6 +141,7 @@ defineExpose({ focus });
           'is-conflict': cell.conflict,
           'is-different': cell.differs,
           'is-shown': cell.shown,
+          'is-hinted': cell.id === hinted && cell.value !== null,
         }"
         :role="interactive ? 'gridcell' : 'cell'"
         :aria-label="cell.label"
