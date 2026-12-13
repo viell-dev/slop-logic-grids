@@ -6,6 +6,7 @@ import { instantiateEngine, type WasmEngine } from "../src/wasm.ts";
 import { enumerateAnswers } from "./enumerate.ts";
 import {
   accepted,
+  areas,
   checkPuzzle,
   checks,
   expected,
@@ -64,6 +65,7 @@ describe("WebAssembly engine against the shared fixtures", () => {
     ...modes.map((entry) => [`version 2 example ${entry.name}`, entry] as const),
     ...shapes.map((entry) => [`version 3 example ${entry.name}`, entry] as const),
     ...runs.map((entry) => [`version 4 example ${entry.name}`, entry] as const),
+    ...areas.map((entry) => [`version 5 example ${entry.name}`, entry] as const),
   ])(
     "solves %s as expected",
     (_name, entry) => {
@@ -102,6 +104,27 @@ describe("WebAssembly engine against the shared fixtures", () => {
     const puzzle = decodePuzzle(entry.puzzle);
     expect(call({ op: "solve", puzzle, limit: 1 }).status).toBe("inconclusive");
     expect(call({ op: "solve", puzzle }).status).toBe("multiple");
+  });
+
+  it("reports an area clue search that runs out of budget as inconclusive", () => {
+    const entry = areas.find((candidate) => candidate.name === "Ring of eight around a hole without numbers");
+    if (!entry) throw new Error("Missing unnumbered ring");
+    const puzzle = decodePuzzle(entry.puzzle);
+    expect(call({ op: "solve", puzzle, limit: 1 }).status).toBe("inconclusive");
+    expect(call({ op: "solve", puzzle }).status).toBe("multiple");
+  });
+
+  it("returns the issue's unique ring answer for the clues in either order", () => {
+    const want = enumerateAnswers(decodePuzzle(areas.find((entry) => entry.name === "Ring, A1 is 3, B1 is 2 and C3 is 3")!.puzzle));
+    expect(want).toHaveLength(1);
+    for (const name of [
+      "Ring, A1 is 3, B1 is 2 and C3 is 3",
+      "Ring, C3 is 3 then B1 is 2 then A1 is 3, listed late first",
+      "Ring, A1 is 3, B1 is 2, C3 is 3 and A2 repeats 3",
+    ]) {
+      const puzzle = decodePuzzle(areas.find((entry) => entry.name === name)!.puzzle);
+      expect(call({ op: "solve", puzzle })).toEqual({ status: "unique", solutions: want });
+    }
   });
 
   it.each(checks.map((entry) => [entry.name, entry] as const))("checks %s", (_name, entry) => {

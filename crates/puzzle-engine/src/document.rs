@@ -35,6 +35,22 @@ const FIELDS_V2: &[&str] = &[
     "relations",
 ];
 
+/// The fields of a puzzle document from version 5 on, all required: those of
+/// version 2 with the area clues.
+const FIELDS_V5: &[&str] = &[
+    "version",
+    "title",
+    "width",
+    "height",
+    "holes",
+    "colors",
+    "edges",
+    "rules",
+    "answerMode",
+    "relations",
+    "areas",
+];
+
 /// The rules of a version 1 or 2 puzzle document, all required.
 const RULES_V1: &[&str] = &["alternate", "regionSize"];
 
@@ -42,12 +58,12 @@ const RULES_V1: &[&str] = &["alternate", "regionSize"];
 /// earlier versions with the region shape.
 const RULES_V3: &[&str] = &["alternate", "regionSize", "regionShape"];
 
-/// The rules of a version 4 puzzle document, all required: those of version 3
-/// with the run clues.
+/// The rules of a puzzle document from version 4 on, all required: those of
+/// version 3 with the run clues. Version 5 adds no rule.
 const RULES_V4: &[&str] = &["alternate", "regionSize", "regionShape", "runs"];
 
-/// The largest region size a rule can ask for: every cell of the largest
-/// board, [`MAX_CELLS`](crate::MAX_CELLS).
+/// The largest region size a rule or an area clue can ask for: every cell of
+/// the largest board, [`MAX_CELLS`](crate::MAX_CELLS).
 const MAX_REGION_SIZE: u8 = 64;
 
 /// The largest whole number a JSON document can carry exactly through a
@@ -335,19 +351,25 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     // The version comes first: it decides which other fields there are.
     let (version, version_path) = field(fields, path, "version")?;
     let version = match integer(version, &version_path)? {
-        version @ 1..=4 => version,
+        version @ 1..=5 => version,
         other => {
             return fail(
                 &version_path,
                 format!(
-                    "unsupported puzzle version {other}; this engine reads versions 1, 2, 3, and 4"
+                    "unsupported puzzle version {other}; this engine reads versions 1, 2, 3, 4, and \
+                     5"
                 ),
             );
         }
     };
     // Each version keeps the fields of the one before and adds its own.
     let extended = version >= 2;
-    only_fields(fields, path, if extended { FIELDS_V2 } else { FIELDS_V1 })?;
+    let allowed = match version {
+        1 => FIELDS_V1,
+        2..=4 => FIELDS_V2,
+        _ => FIELDS_V5,
+    };
+    only_fields(fields, path, allowed)?;
 
     let title = title_in(fields, path)?;
     let grid = grid_in(fields, path)?;
@@ -376,6 +398,12 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     } else {
         (AnswerMode::Both, Vec::new())
     };
+    // Area clues exist from version 5 on, and an earlier document has none.
+    let area_clues = if version >= 5 {
+        area_clues_in(fields, path, &grid)?
+    } else {
+        Vec::new()
+    };
     let (rules, rules_path) = field(fields, path, "rules")?;
     let rules = rules_at(rules, &rules_path, version, &grid)?;
 
@@ -386,6 +414,7 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
         color_clues,
         edge_clues,
         relations,
+        area_clues,
         rules,
     };
     validate_answer_mode(&puzzle, path)?;
@@ -452,6 +481,28 @@ fn color_clues_in(
     Ok(color_clues)
 }
 
+/// Reads the area clues, at most one per cell, sorted by cell. The bounds of a
+/// size are the same for every board, so a number no region of the board
+/// could reach is still read.
+fn area_clues_in(
+    fields: &Map<String, Value>,
+    path: &str,
+    grid: &Grid,
+) -> Decoded<Vec<(CellId, u8)>> {
+    let mut area_clues: Vec<(CellId, u8)> = Vec::new();
+    for (entry, entry_path) in items(fields, path, "areas")? {
+        let [id, size] = tuple(entry, &entry_path)?;
+        let id = active_cell(id, &format!("{entry_path}[0]"), grid)?;
+        let size = bounded(size, &format!("{entry_path}[1]"), 1, MAX_REGION_SIZE)?;
+        if area_clues.iter().any(|&(listed, _)| listed == id) {
+            return fail(&entry_path, format!("cell {id} already has an area clue"));
+        }
+        area_clues.push((id, size));
+    }
+    area_clues.sort_unstable_by_key(|&(id, _)| id);
+    Ok(area_clues)
+}
+
 /// Reads the list `name` of entries about shared edges, at most one per edge,
 /// sorted by edge. `noun` names what a second entry would repeat.
 fn once_per_edge<T: Copy>(
@@ -494,6 +545,7 @@ fn validate_answer_mode(puzzle: &Puzzle, path: &str) -> Decoded<()> {
     };
     if !puzzle.answer_mode.uses_borders() {
         none("edges", "edge clues", puzzle.edge_clues.len())?;
+        none("areas", "area clues", puzzle.area_clues.len())?;
         if let Some(size) = puzzle.rules.region_size {
             return fail(
                 &format!("{path}.rules.regionSize"),
@@ -528,8 +580,8 @@ fn validate_answer_mode(puzzle: &Puzzle, path: &str) -> Decoded<()> {
 
 /// Reads the rules of a document of the given version. A region shape exists
 /// from version 3 on and run clues from version 4 on, and a document that has
-/// such a rule must say so even when it asks for none. The run clues are
-/// matched to the rows and columns of `grid`.
+/// such a rule must say so even when it asks for none. Version 5 has the rules
+/// of version 4. The run clues are matched to the rows and columns of `grid`.
 fn rules_at(value: &Value, path: &str, version: u64, grid: &Grid) -> Decoded<Rules> {
     let fields = object(value, path)?;
     let allowed = match version {

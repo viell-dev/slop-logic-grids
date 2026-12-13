@@ -35,9 +35,9 @@ function formatRules(puzzle: Puzzle): string {
   const alternate = JSON.stringify(puzzle.rules.alternate);
   const regionSize = JSON.stringify(puzzle.rules.regionSize);
   const fixed = `"alternate": ${alternate}, "regionSize": ${regionSize}`;
-  if (puzzle.version !== 3 && puzzle.version !== 4) return `{ ${fixed} }`;
+  if (puzzle.version === 1 || puzzle.version === 2) return `{ ${fixed} }`;
   const shape = puzzle.rules.regionShape;
-  const runs = puzzle.version === 4 ? puzzle.rules.runs : undefined;
+  const runs = puzzle.version === 3 ? undefined : puzzle.rules.runs;
   if (shape === null && (runs ?? null) === null) {
     return `{ ${fixed}, "regionShape": null${runs === undefined ? "" : ', "runs": null'} }`;
   }
@@ -59,6 +59,8 @@ export function formatPuzzle(puzzle: Puzzle): string {
     puzzle.version !== 1 ? `\n  "answerMode": ${JSON.stringify(puzzle.answerMode)},` : "";
   const relations =
     puzzle.version !== 1 ? `\n  "relations": ${tupleList(puzzle.relations, "  ")},` : "";
+  // Version 5 adds area clues, in their original order, after the relations.
+  const areas = puzzle.version === 5 ? `\n  "areas": ${tupleList(puzzle.areas, "  ")},` : "";
   return `{
   "version": ${JSON.stringify(puzzle.version)},
   "title": ${JSON.stringify(puzzle.title)},
@@ -66,7 +68,7 @@ export function formatPuzzle(puzzle: Puzzle): string {
   "height": ${JSON.stringify(puzzle.height)},${answerMode}
   "holes": [${puzzle.holes.map((cell) => JSON.stringify(cell)).join(", ")}],
   "colors": ${tupleList(puzzle.colors, "  ")},
-  "edges": ${tupleList(puzzle.edges, "  ")},${relations}
+  "edges": ${tupleList(puzzle.edges, "  ")},${relations}${areas}
   "rules": ${formatRules(puzzle)}
 }
 `;

@@ -35,6 +35,9 @@ export const shapes = readFixture<ModeCase[]>("shapes.json");
 /** Version 4 puzzles with row and column run clues, with the solve status each must get. */
 export const runs = readFixture<ModeCase[]>("runs.json");
 
+/** Version 5 puzzles with area clues, with the solve status each must get. */
+export const areas = readFixture<ModeCase[]>("areas.json");
+
 export interface CheckCase {
   name: string;
   puzzle: string | Puzzle;

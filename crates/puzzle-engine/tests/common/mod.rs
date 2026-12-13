@@ -195,6 +195,16 @@ fn divides(document: &Value, board: &Board, borders: u32) -> bool {
     if !size.is_null() && regions.iter().any(|region| region.len() != whole(size)) {
         return false;
     }
+    // Only version 5 has area clues. Each names a cell and the number of
+    // cells in the region around it.
+    for area in document["areas"].as_array().into_iter().flatten() {
+        let marked = whole(&area[0]);
+        let around = regions.iter().find(|region| region.contains(&marked));
+        let around = around.expect("the marked cell is on the board");
+        if around.len() != whole(&area[1]) {
+            return false;
+        }
+    }
     let Some(template) = template(document) else {
         return true;
     };
@@ -209,8 +219,8 @@ fn divides(document: &Value, board: &Board, borders: u32) -> bool {
 
 /// Every answer to a borders-only puzzle, found by trying each combination of
 /// borders and judging it from the document alone: the regions, the borders
-/// between them, the edge clues, the region size, and the region shape are
-/// all worked out here, without the engine. The count therefore says how many
+/// between them, the edge clues, the area clues, the region size, and the
+/// region shape are all worked out here, without the engine. The count therefore says how many
 /// answers there are whichever of them a search happens to find first.
 ///
 /// On the way this confirms that the engine's checker judges every
@@ -498,8 +508,8 @@ pub fn colorings(document: &Value) -> Vec<u64> {
         .collect()
 }
 
-/// Every way of drawing borders that satisfies the edge clues, region size,
-/// and region shape of the puzzle in `document`, each as a set of borders with
+/// Every way of drawing borders that satisfies the edge clues, area clues,
+/// region size, and region shape of the puzzle in `document`, each as a set of borders with
 /// one bit for each side of the board in order. Each combination of borders is
 /// judged from the document alone, as [`settle`] describes.
 pub fn divisions(document: &Value) -> Vec<u32> {

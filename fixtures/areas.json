@@ -1,0 +1,167 @@
+[
+  {
+    "name": "Row of four, A1 is 1 and D1 is 3",
+    "puzzle": {"version":5,"title":"Row of four","width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,1],[3,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Row of four, A1 is 1 and the 3 moved to B1",
+    "puzzle": {"version":5,"title":"Row of four, 3 moved","width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,1],[1,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Row of four, A1 is 1 and D1 is 3 with A1-B1 forced open",
+    "puzzle": {"version":5,"title":"Row of four, forced open","width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"areas":[[0,1],[3,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Row of four, late anchor: only D1 is 4",
+    "puzzle": {"version":5,"title":"Row of four, late anchor","width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[3,4]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Row of four, late anchor D1 is 4 with B1-C1 forced to a border",
+    "puzzle": {"version":5,"title":"Row of four, late anchor blocked","width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[[1,2,"border"]],"relations":[],"areas":[[3,4]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Row of four, A1 is 2 and C1 is 1 leave D1 in an unmarked region",
+    "puzzle": {"version":5,"title":"Row of four, unmarked","width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,2],[2,1]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Row of four, A1 is 64, too large for the board",
+    "puzzle": {"version":5,"title":"Row of four, too large","width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,64]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Row of four, region size 2 agrees with D1 is 2",
+    "puzzle": {"version":5,"title":"Row of four, size agrees","width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[3,2]],"rules":{"alternate":false,"regionSize":2,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Row of four, region size 2 conflicts with A1 is 1",
+    "puzzle": {"version":5,"title":"Row of four, size conflict","width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,1]],"rules":{"alternate":false,"regionSize":2,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Row of four, a domino shape conflicts with A1 is 3",
+    "puzzle": {"version":5,"title":"Row of four, shape conflict","width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[1,0]],"transformations":"rotations"},"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Ring of eight around a hole without numbers",
+    "puzzle": {"version":5,"title":"Ring","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Ring, A1 is 3 and B1 is 2",
+    "puzzle": {"version":5,"title":"Ring, two numbers","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[0,3],[1,2]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Ring, A1 is 3, B1 is 2 and C3 is 3",
+    "puzzle": {"version":5,"title":"Ring, C3 is 3","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[0,3],[1,2],[8,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Ring, A1 is 3, B1 is 2 and C3 is 2",
+    "puzzle": {"version":5,"title":"Ring, C3 is 2","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[0,3],[1,2],[8,2]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Ring, A1 is 3, B1 is 2 and C3 is 4",
+    "puzzle": {"version":5,"title":"Ring, C3 is 4","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[0,3],[1,2],[8,4]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Ring, C3 is 3 then B1 is 2 then A1 is 3, listed late first",
+    "puzzle": {"version":5,"title":"Ring, reversed clues","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[8,3],[1,2],[0,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Ring, A1 is 3, B1 is 2, C3 is 3 and A2 repeats 3",
+    "puzzle": {"version":5,"title":"Ring, repeated 3","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[0,3],[1,2],[8,3],[3,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Ring, A1 is 3, B1 is 2, C3 is 3 and A2 is 2",
+    "puzzle": {"version":5,"title":"Ring, A2 is 2","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[0,3],[1,2],[8,3],[3,2]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Ring, late anchor: only C3 is 7",
+    "puzzle": {"version":5,"title":"Ring, late anchor","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[8,7]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Ring, B1 is 1 and late anchor C3 is 7",
+    "puzzle": {"version":5,"title":"Ring, B1 alone","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[1,1],[8,7]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Ring, A1 is 8 counts every active cell",
+    "puzzle": {"version":5,"title":"Ring, eight","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[0,8]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Ring, A1 is 9 would need the hole, which contributes nothing",
+    "puzzle": {"version":5,"title":"Ring, nine","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[0,9]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Row of three with a hole in B1, A1 is 1 and C1 is 1",
+    "puzzle": {"version":5,"title":"Split row","width":3,"height":1,"answerMode":"borders","holes":[1],"colors":[],"edges":[],"relations":[],"areas":[[0,1],[2,1]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Row of three with a hole in B1, A1 cannot reach 2 across it",
+    "puzzle": {"version":5,"title":"Split row, too large","width":3,"height":1,"answerMode":"borders","holes":[1],"colors":[],"edges":[],"relations":[],"areas":[[0,2]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Three by two, L shape with A1 is 3",
+    "puzzle": {"version":5,"title":"Ls","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Three by two, L shape with A1 is 3 and A1-B1 open",
+    "puzzle": {"version":5,"title":"Ls, open","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"areas":[[0,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Both mode, row of four all blue, A1 is 2 and C1 is 2: equal adjacent regions of one color",
+    "puzzle": {"version":5,"title":"Twins","width":4,"height":1,"answerMode":"both","holes":[],"colors":[[0,"blue"],[1,"blue"],[2,"blue"],[3,"blue"]],"edges":[],"relations":[],"areas":[[0,2],[2,2]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Both mode, row of three, fixed color and area on A1 with alternation",
+    "puzzle": {"version":5,"title":"Overlap","width":3,"height":1,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[[0,2]],"rules":{"alternate":true,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Both mode, row of three, fixed color and area on A1 with a relation",
+    "puzzle": {"version":5,"title":"Overlap, relation","width":3,"height":1,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[1,2,"different"]],"areas":[[0,2]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Both mode, runs, a fixed color and areas need colors and borders",
+    "puzzle": {"version":5,"title":"Runs and areas","width":4,"height":1,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[[0,1],[3,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2]],"columns":[null,null,null,null]}}},
+    "status": "unique"
+  },
+  {
+    "name": "Both mode, runs and areas without a fixed color",
+    "puzzle": {"version":5,"title":"Runs and areas, free","width":4,"height":1,"answerMode":"both","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,1],[3,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2]],"columns":[null,null,null,null]}}},
+    "status": "multiple"
+  },
+  {
+    "name": "Both mode, ring with alternation, A1 is 3, B1 is 2 and C3 is 3",
+    "puzzle": {"version":5,"title":"Ring, alternate","width":3,"height":3,"answerMode":"both","holes":[4],"colors":[[0,"yellow"]],"edges":[],"relations":[],"areas":[[0,3],[1,2],[8,3]],"rules":{"alternate":true,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Colors mode, version 5 without area clues",
+    "puzzle": {"version":5,"title":"Colors","width":2,"height":1,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"rules":{"alternate":true,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  }
+]

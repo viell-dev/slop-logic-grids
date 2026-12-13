@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   activeCells,
   answerModeOf,
+  areasOf,
   decodeAnswer,
   decodePuzzle,
   decodeRequest,
@@ -16,11 +17,13 @@ import {
 } from "../src/index.ts";
 import type {
   AnswerMode,
+  AreaClue,
   Puzzle,
   PuzzleV1,
   PuzzleV2,
   PuzzleV3,
   PuzzleV4,
+  PuzzleV5,
   RegionShape,
   RelationClue,
   RunLine,
@@ -35,6 +38,7 @@ import {
 } from "./enumerate.ts";
 import {
   accepted,
+  areas,
   checkPuzzle,
   checks,
   expected,
@@ -60,6 +64,14 @@ function runsExample(name: string): PuzzleV4 {
   if (!entry) throw new Error(`No runs example named ${name}`);
   const puzzle = decodePuzzle(entry.puzzle);
   if (puzzle.version !== 4) throw new Error(`Expected version 4 for ${name}`);
+  return puzzle;
+}
+
+function areasExample(name: string): PuzzleV5 {
+  const entry = areas.find((candidate) => candidate.name === name);
+  if (!entry) throw new Error(`No area example named ${name}`);
+  const puzzle = decodePuzzle(entry.puzzle);
+  if (puzzle.version !== 5) throw new Error(`Expected version 5 for ${name}`);
   return puzzle;
 }
 
@@ -120,6 +132,63 @@ describe("puzzle files", () => {
       expect(formatPuzzle(decodePuzzle(JSON.parse(text)))).toBe(text);
     },
   );
+
+  it.each(areas.map((entry) => [entry.name, entry.puzzle] as const))(
+    "decodes version 5 example %s and round-trips it through the canonical text",
+    (_name, input) => {
+      const puzzle = decodePuzzle(input);
+      expect(puzzle).toEqual(input);
+      const text = formatPuzzle(puzzle);
+      expect(JSON.parse(text)).toEqual(input);
+      expect(decodePuzzle(JSON.parse(text))).toEqual(puzzle);
+      expect(formatPuzzle(decodePuzzle(JSON.parse(text)))).toBe(text);
+    },
+  );
+
+  it("writes area clues after the relations in their original order, and only in version 5", () => {
+    const reversed = areasExample("Ring, C3 is 3 then B1 is 2 then A1 is 3, listed late first");
+    const text = formatPuzzle(reversed);
+    expect(Object.keys(JSON.parse(text))).toEqual([
+      "version",
+      "title",
+      "width",
+      "height",
+      "answerMode",
+      "holes",
+      "colors",
+      "edges",
+      "relations",
+      "areas",
+      "rules",
+    ]);
+    expect(text).toContain('\n  "relations": [],\n  "areas": [\n    [8, 3],\n    [1, 2],\n    [0, 3]\n  ],\n  "rules": {');
+    expect(formatPuzzle(areasExample("Colors mode, version 5 without area clues"))).toContain(
+      '\n  "areas": [],\n',
+    );
+    for (const entry of [...modes, ...shapes, ...runs]) {
+      expect(formatPuzzle(decodePuzzle(entry.puzzle))).not.toContain("areas");
+    }
+    for (const name of puzzleFiles) expect(formatPuzzle(decodePuzzle(readFixture(name)))).not.toContain("areas");
+  });
+
+  it("reads the area clues of every version", () => {
+    expect(areasOf(decodePuzzle(readFixture("unique.json")))).toEqual([]);
+    expect(areasOf(decodePuzzle(modes[0]!.puzzle))).toEqual([]);
+    expect(areasOf(shapeExample("three by two, L shape alone"))).toEqual([]);
+    expect(areasOf(runsExample(LITTLE_KEY))).toEqual([]);
+    expect(areasOf(areasExample("Ring, C3 is 3 then B1 is 2 then A1 is 3, listed late first"))).toEqual([
+      [8, 3],
+      [1, 2],
+      [0, 3],
+    ]);
+    const everything = decodePuzzle(
+      accepted.find((entry) => entry.name === "version 5 with both answer kinds, every older rule, runs and areas")!.input,
+    );
+    expect(regionShapeOf(everything)).not.toBeNull();
+    expect(runsOf(everything)).not.toBeNull();
+    expect(relationsOf(everything)).toEqual([[0, 3, "different"]]);
+    expect(answerModeOf(everything)).toBe("both");
+  });
 
   it("writes version 2 fields in a fixed place and leaves version 1 files without them", () => {
     const v2 = decodePuzzle(modes.find((entry) => entry.puzzle.answerMode === "both")!.puzzle);
@@ -247,9 +316,9 @@ describe("puzzle files", () => {
     });
   });
 
-  it("makes version 4 the version for new puzzles", () => {
-    expect(PUZZLE_VERSIONS).toEqual([1, 2, 3, 4]);
-    expect(PUZZLE_VERSION).toBe(4);
+  it("makes version 5 the version for new puzzles", () => {
+    expect(PUZZLE_VERSIONS).toEqual([1, 2, 3, 4, 5]);
+    expect(PUZZLE_VERSION).toBe(5);
   });
 
   it("reads a version 1 puzzle as asking for both kinds of answer, without relations", () => {
@@ -283,6 +352,11 @@ describe("puzzle files", () => {
     expect(runsCopy.rows).not.toBe(clued.rules.runs!.rows);
     expect(runsCopy.rows[0]).not.toBe(clued.rules.runs!.rows[0]);
     expect(runsCopy.columns[0]).not.toBe(clued.rules.runs!.columns[0]);
+
+    const marked = areasExample("Row of four, A1 is 1 and D1 is 3");
+    const areasCopy = areasOf(decodePuzzle(marked));
+    expect(areasCopy).not.toBe(marked.areas);
+    expect(areasCopy[0]).not.toBe(marked.areas[0]);
   });
 });
 
@@ -313,11 +387,43 @@ describe("malformed puzzles", () => {
 
   it("names the unsupported version and the supported ones", () => {
     expect(messageFor("unsupported version")).toBe(
-      "Unsupported puzzle version 99: this version of Logic Grids reads puzzle versions 1, 2, 3 and 4",
+      "Unsupported puzzle version 99: this version of Logic Grids reads puzzle versions 1, 2, 3, 4 and 5",
     );
     expect(messageFor("version 4 written as a string")).toMatch(/^Unsupported puzzle version "4"/);
     expect(messageFor("version 2 written as a string")).toMatch(/^Unsupported puzzle version "2"/);
     expect(messageFor("version 3 written as a string")).toMatch(/^Unsupported puzzle version "3"/);
+    expect(messageFor("version 5 written as a string")).toMatch(/^Unsupported puzzle version "5"/);
+  });
+
+  it("requires area clues in version 5 only", () => {
+    expect(messageFor("version 5 without areas")).toContain("- areas: Missing key");
+    expect(messageFor("version 5 without runs")).toContain("- rules.runs: Missing key");
+    for (const name of ["version 4 with areas", "version 3 with areas", "version 2 with areas", "version 1 with areas"]) {
+      expect(messageFor(name)).toContain("- areas: Expected no excess property");
+    }
+    for (const name of ["colors mode with an area clue", "colors mode with alternation and an area clue"]) {
+      expect(messageFor(name)).toContain("- areas: A colors-only puzzle has no regions, so it cannot have area clues");
+    }
+  });
+
+  it("locates area clue problems", () => {
+    for (const name of ["areas as an object", "areas null"]) expect(messageFor(name)).toContain("- areas: Expected array");
+    expect(messageFor("area clue as a bare number")).toContain("- areas[0]: Expected array");
+    expect(messageFor("area clue without a size")).toContain("- areas[0][1]: Missing key");
+    expect(messageFor("area clue with a third entry")).toContain("- areas[0][2]: Expected no excess property");
+    for (const name of ["area size of zero", "area size of 65", "negative area size"]) {
+      expect(messageFor(name)).toContain("- areas[0][1]: Expected an integer from 1 to 64");
+    }
+    expect(messageFor("fractional area size")).toContain("- areas[0][1]: Expected an integer");
+    expect(messageFor("area size as a string")).toContain("- areas[0][1]: Expected number");
+    expect(messageFor("area size null")).toContain("- areas[0][1]: Expected number");
+    expect(messageFor("negative area cell")).toContain("- areas[0][0]: Expected a cell ID");
+    expect(messageFor("area clue outside the board")).toContain("- areas[0][0]: Cell 2 is outside the board (0 to 1)");
+    expect(messageFor("area clue on a hole")).toContain("- areas[0][0]: Cell 1 is a hole");
+    expect(messageFor("one cell given two area clues")).toContain("- areas[2][0]: Cell 0 has more than one area clue");
+    expect(messageFor("one cell given the same area clue twice")).toContain(
+      "- areas[1][0]: Cell 1 has more than one area clue",
+    );
   });
 
   it("requires the region shape in version 3 only", () => {
@@ -697,6 +803,174 @@ describe("run clue examples", () => {
   });
 });
 
+describe("area clue examples", () => {
+  it("cover version 5 in borders and both modes with each status, and colors mode without areas", () => {
+    expect(areas.every((entry) => entry.puzzle.version === 5)).toBe(true);
+    expect(new Set(areas.map((entry) => entry.puzzle.answerMode))).toEqual(new Set(["colors", "borders", "both"]));
+    expect(new Set(areas.map((entry) => entry.status))).toEqual(new Set(["none", "unique", "multiple"]));
+    for (const entry of areas) {
+      if (entry.puzzle.answerMode === "colors") expect(areasOf(entry.puzzle)).toEqual([]);
+    }
+  });
+
+  it.each(areas.map((entry) => [entry.name, entry] as const))(
+    "%s has the expected status by independent enumeration",
+    (_name, entry) => {
+      const puzzle = decodePuzzle(entry.puzzle);
+      const answers = enumerateAnswers(puzzle);
+      expect(statusOf(answers)).toBe(entry.status);
+      if (answerModeOf(puzzle) === "borders") {
+        // Tiling with regions and then reading each clue's region finds exactly the same answers.
+        const key = (list: typeof answers): string[] => list.map((answer) => JSON.stringify(answer)).sort();
+        expect(key(enumerateTilings(puzzle))).toEqual(key(answers));
+      }
+    },
+  );
+
+  /** The regions of an answer as sorted cell lists, sorted by their first cell. */
+  const regionsOf = (puzzle: Puzzle, edges: ReadonlyArray<readonly [number, number, string]>): number[][] => {
+    const parent = new Map(activeCells(puzzle).map((cell) => [cell, cell]));
+    const find = (cell: number): number => (parent.get(cell) === cell ? cell : find(parent.get(cell)!));
+    for (const [a, b, state] of edges) if (state === "open") parent.set(find(a), find(b));
+    const groups = new Map<number, number[]>();
+    for (const cell of parent.keys()) groups.set(find(cell), [...(groups.get(find(cell)) ?? []), cell]);
+    return [...groups.values()].map((group) => group.sort((a, b) => a - b)).sort((a, b) => a[0]! - b[0]!);
+  };
+  const partitions = (name: string): number[][][] => {
+    const puzzle = areasExample(name);
+    return enumerateAnswers(puzzle).map((answer) => regionsOf(puzzle, answer.edges));
+  };
+
+  it("split the row of four as A1 and B1 to D1, wherever the 3 is, unless A1-B1 is open", () => {
+    const want = [[[0], [1, 2, 3]]];
+    expect(partitions("Row of four, A1 is 1 and D1 is 3")).toEqual(want);
+    expect(partitions("Row of four, A1 is 1 and the 3 moved to B1")).toEqual(want);
+    expect(partitions("Row of four, A1 is 1 and D1 is 3 with A1-B1 forced open")).toEqual([]);
+    // Without the numbers the row has eight partitions.
+    const bare = { ...areasExample("Row of four, A1 is 1 and D1 is 3"), areas: [] };
+    expect(enumerateAnswers(bare)).toHaveLength(8);
+  });
+
+  it("count the issue's ring partitions as each number at C3 changes", () => {
+    const counts = Object.fromEntries(
+      [
+        "Ring of eight around a hole without numbers",
+        "Ring, A1 is 3 and B1 is 2",
+        "Ring, A1 is 3, B1 is 2 and C3 is 3",
+        "Ring, A1 is 3, B1 is 2 and C3 is 2",
+        "Ring, A1 is 3, B1 is 2 and C3 is 4",
+        "Ring, A1 is 3, B1 is 2, C3 is 3 and A2 repeats 3",
+        "Ring, A1 is 3, B1 is 2, C3 is 3 and A2 is 2",
+        "Ring, C3 is 3 then B1 is 2 then A1 is 3, listed late first",
+      ].map((name) => [name, enumerateAnswers(areasExample(name)).length]),
+    );
+    expect(Object.values(counts)).toEqual([248, 4, 1, 2, 0, 1, 0, 1]);
+
+    // 2^8 side assignments, less the eight with exactly one border, which the ring bypasses.
+    const ring = areasExample("Ring of eight around a hole without numbers");
+    expect(internalEdges(ring)).toHaveLength(8);
+    expect(2 ** 8 - 8).toBe(248);
+
+    const unique = [
+      [0, 3, 6],
+      [1, 2],
+      [5, 7, 8],
+    ];
+    for (const name of [
+      "Ring, A1 is 3, B1 is 2 and C3 is 3",
+      "Ring, C3 is 3 then B1 is 2 then A1 is 3, listed late first",
+      "Ring, A1 is 3, B1 is 2, C3 is 3 and A2 repeats 3",
+    ]) {
+      expect(partitions(name)).toEqual([unique]);
+    }
+    expect(partitions("Ring, A1 is 3 and B1 is 2")).toContainEqual(unique);
+  });
+
+  it("resolve a late anchor from the region that reaches it", () => {
+    expect(partitions("Row of four, late anchor: only D1 is 4")).toEqual([[[0, 1, 2, 3]]]);
+    expect(partitions("Row of four, late anchor D1 is 4 with B1-C1 forced to a border")).toEqual([]);
+    expect(partitions("Ring, late anchor: only C3 is 7")).toHaveLength(7);
+    expect(partitions("Ring, B1 is 1 and late anchor C3 is 7")).toEqual([
+      [[0, 2, 3, 5, 6, 7, 8], [1]],
+    ]);
+  });
+
+  it("leave other regions free and count only active cells", () => {
+    expect(partitions("Row of four, A1 is 2 and C1 is 1 leave D1 in an unmarked region")).toEqual([
+      [[0, 1], [2], [3]],
+    ]);
+    expect(partitions("Ring, A1 is 8 counts every active cell")).toEqual([[[0, 1, 2, 3, 5, 6, 7, 8]]]);
+    expect(partitions("Ring, A1 is 9 would need the hole, which contributes nothing")).toEqual([]);
+    expect(partitions("Row of three with a hole in B1, A1 is 1 and C1 is 1")).toEqual([[[0], [2]]]);
+    expect(partitions("Row of three with a hole in B1, A1 cannot reach 2 across it")).toEqual([]);
+    expect(partitions("Row of four, A1 is 64, too large for the board")).toEqual([]);
+  });
+
+  it("combine with region size and shape rules", () => {
+    expect(partitions("Row of four, region size 2 agrees with D1 is 2")).toEqual([[[0, 1], [2, 3]]]);
+    expect(partitions("Row of four, region size 2 conflicts with A1 is 1")).toEqual([]);
+    expect(partitions("Row of four, a domino shape conflicts with A1 is 3")).toEqual([]);
+    expect(partitions("Three by two, L shape with A1 is 3")).toHaveLength(2);
+    expect(partitions("Three by two, L shape with A1 is 3 and A1-B1 open")).toEqual([
+      [
+        [0, 1, 3],
+        [2, 4, 5],
+      ],
+    ]);
+  });
+
+  it("combine with fixed colors, relations, alternation and runs in both mode", () => {
+    const twins = areasExample("Both mode, row of four all blue, A1 is 2 and C1 is 2: equal adjacent regions of one color");
+    const [same] = enumerateAnswers(twins);
+    expect(regionsOf(twins, same!.edges)).toEqual([
+      [0, 1],
+      [2, 3],
+    ]);
+    expect(enumerateAnswers(areasExample("Both mode, row of three, fixed color and area on A1 with alternation"))).toEqual([
+      {
+        colors: [
+          [0, "blue"],
+          [1, "yellow"],
+          [2, "blue"],
+        ],
+        edges: [
+          [0, 1, "open"],
+          [1, 2, "border"],
+        ],
+      },
+    ]);
+    // A relation leaves B1's color free: two colorings with the same partition.
+    const related = enumerateAnswers(areasExample("Both mode, row of three, fixed color and area on A1 with a relation"));
+    expect(related).toHaveLength(2);
+    expect(new Set(related.map((answer) => JSON.stringify(answer.edges))).size).toBe(1);
+    // The areas fix the borders and the run clue leaves three colorings; the fixed color picks one.
+    expect(enumerateAnswers(areasExample("Both mode, runs and areas without a fixed color"))).toHaveLength(3);
+    expect(enumerateAnswers(areasExample("Both mode, runs, a fixed color and areas need colors and borders"))).toEqual([
+      {
+        colors: [
+          [0, "blue"],
+          [1, "blue"],
+          [2, "yellow"],
+          [3, "yellow"],
+        ],
+        edges: [
+          [0, 1, "border"],
+          [1, 2, "open"],
+          [2, 3, "open"],
+        ],
+      },
+    ]);
+    const alternating = areasExample("Both mode, ring with alternation, A1 is 3, B1 is 2 and C3 is 3");
+    const [ringAnswer] = enumerateAnswers(alternating);
+    expect(enumerateAnswers(alternating)).toHaveLength(1);
+    expect(regionsOf(alternating, ringAnswer!.edges)).toEqual([
+      [0, 3, 6],
+      [1, 2],
+      [5, 7, 8],
+    ]);
+  });
+});
+
 describe("answer mode examples", () => {
   it("cover every answer mode", () => {
     expect(new Set(modes.map((entry) => entry.puzzle.answerMode))).toEqual(
@@ -731,9 +1005,10 @@ describe("answer mode examples", () => {
   /** Every answer of each distinct puzzle, enumerated once. */
   const answersByPuzzle = new Map<string, Set<string>>();
 
-  it("include version 3 and 4 check answers", () => {
+  it("include version 3, 4 and 5 check answers", () => {
     expect(verdictCases.some((entry) => (entry.puzzle as Puzzle).version === 3)).toBe(true);
     expect(verdictCases.some((entry) => (entry.puzzle as Puzzle).version === 4)).toBe(true);
+    expect(verdictCases.some((entry) => (entry.puzzle as Puzzle).version === 5)).toBe(true);
   });
 
   it.each(verdictCases.map((entry) => [entry.name, entry] as const))(
@@ -776,7 +1051,13 @@ describe("answer mode examples", () => {
 
 describe("types", () => {
   it("distinguish the versions by their version field", () => {
-    expectTypeOf<Puzzle>().toEqualTypeOf<PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4>();
+    expectTypeOf<Puzzle>().toEqualTypeOf<PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5>();
+    expectTypeOf<AreaClue>().toEqualTypeOf<[cell: number, size: number]>();
+    expectTypeOf<PuzzleV5["areas"]>().toEqualTypeOf<AreaClue[]>();
+    expectTypeOf<PuzzleV5["rules"]>().toEqualTypeOf<PuzzleV4["rules"]>();
+    expectTypeOf<PuzzleV4["areas"]>().toEqualTypeOf<undefined>();
+    expectTypeOf<PuzzleV1["areas"]>().toEqualTypeOf<undefined>();
+    expectTypeOf(areasOf).returns.toEqualTypeOf<AreaClue[]>();
     expectTypeOf<PuzzleV2["rules"]["regionShape"]>().toEqualTypeOf<undefined>();
     expectTypeOf<PuzzleV1["rules"]["runs"]>().toEqualTypeOf<undefined>();
     expectTypeOf<PuzzleV2["rules"]["runs"]>().toEqualTypeOf<undefined>();
@@ -813,7 +1094,12 @@ describe("types", () => {
     // @ts-expect-error A version 4 puzzle requires run clues, even if they are null.
     const unclued: PuzzleV4 = { ...v3, version: 4 };
     const v4: PuzzleV4 = { ...v3, version: 4, rules: { ...v3.rules, runs: null } };
-    expect([mixed, partial, shapedV2, unshaped, cluedV3, unclued, v4]).toHaveLength(7);
+    // @ts-expect-error A version 4 puzzle cannot carry area clues.
+    const markedV4: PuzzleV4 = { ...v4, areas: [] };
+    // @ts-expect-error A version 5 puzzle requires area clues, even if there are none.
+    const unmarked: PuzzleV5 = { ...v4, version: 5 };
+    const v5: PuzzleV5 = { ...v4, version: 5, areas: [[0, 64]] };
+    expect([mixed, partial, shapedV2, unshaped, cluedV3, unclued, v4, markedV4, unmarked, v5]).toHaveLength(10);
   });
 });
 
@@ -864,6 +1150,14 @@ describe("engine messages", () => {
     const puzzle = runsExample(LITTLE_KEY);
     expect(decodeRequest({ op: "solve", puzzle })).toEqual({ op: "solve", puzzle });
     expect(() => decodeRequest({ op: "solve", puzzle: { ...puzzle, version: 3 } })).toThrow(/runs/);
+  });
+
+  it("preserves version 5 area clues in requests", () => {
+    const puzzle = areasExample("Ring, C3 is 3 then B1 is 2 then A1 is 3, listed late first");
+    const decoded = decodeRequest({ op: "solve", puzzle });
+    expect(decoded).toEqual({ op: "solve", puzzle });
+    expect(areasOf(decoded.puzzle)[0]).not.toBe(puzzle.areas[0]);
+    expect(() => decodeRequest({ op: "solve", puzzle: { ...puzzle, version: 4 } })).toThrow(/areas/);
   });
 
   it("decodes requests and responses", () => {

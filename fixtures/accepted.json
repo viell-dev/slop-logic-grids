@@ -94,5 +94,33 @@
   {
     "name": "version 4 single cell with an empty row clue",
     "input": {"version":4,"title":"","width":1,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[]],"columns":[null]}}}
+  },
+  {
+    "name": "version 5 single cell with an area of 64, larger than the board",
+    "input": {"version":5,"title":"","width":1,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,64]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 5 colors only with no areas",
+    "input": {"version":5,"title":"Colors","width":2,"height":1,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[0,1,"different"]],"areas":[],"rules":{"alternate":true,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 5 borders only with no areas",
+    "input": {"version":5,"title":"","width":2,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 5 with unsorted area clues around a hole and every cell marked",
+    "input": {"version":5,"title":"Unsorted","width":3,"height":2,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[5,2],[0,1],[3,5],[2,1],[1,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 5 with an area clue beside a fixed color, an edge and a relation on one cell",
+    "input": {"version":5,"title":"Overlap","width":2,"height":1,"answerMode":"both","holes":[],"colors":[[0,"yellow"]],"edges":[[0,1,"border"]],"relations":[[0,1,"same"]],"areas":[[0,1],[1,1]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 5 with both answer kinds, every older rule, runs and areas",
+    "input": {"version":5,"title":"Everything","width":3,"height":2,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[[0,1,"open"]],"relations":[[0,3,"different"]],"areas":[[5,3],[0,3]],"rules":{"alternate":false,"regionSize":3,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":{"ink":"blue","rows":[[3],[]],"columns":[[1],[1],[1]]}}}
+  },
+  {
+    "name": "version 5 largest board with a 64 in its last cell",
+    "input": {"version":5,"title":"","width":8,"height":8,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[63,64]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
   }
 ]

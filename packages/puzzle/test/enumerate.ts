@@ -1,6 +1,7 @@
 import {
   activeCells,
   answerModeOf,
+  areasOf,
   internalEdges,
   regionShapeOf,
   relationsOf,
@@ -150,6 +151,10 @@ function satisfies(puzzle: Puzzle, answer: Answer): boolean {
   if (puzzle.rules.regionSize !== null) {
     if ([...regions.values()].some((region) => region.length !== puzzle.rules.regionSize)) return false;
   }
+  // Each area clue counts the active cells of the region containing its cell.
+  for (const [cell, size] of areasOf(puzzle)) {
+    if (regions.get(find(cell))!.length !== size) return false;
+  }
   const shape = regionShapeOf(puzzle);
   if (shape !== null) {
     const allowed = orientationsOf(shape);
@@ -276,6 +281,9 @@ export function enumerateTilings(puzzle: Puzzle): Answer[] {
   tile(active, []);
 
   return tilings
+    .filter((regions) =>
+      areasOf(puzzle).every(([cell, size]) => regions.find((region) => region.includes(cell))!.length === size),
+    )
     .map((regions): Answer => {
       const regionOf = new Map(regions.flatMap((region, index) => region.map((cell) => [cell, index])));
       return {

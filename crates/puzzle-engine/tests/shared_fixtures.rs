@@ -14,6 +14,7 @@
 //! - `shapes.json`: version 3 puzzles with a region shape, listed the same
 //!   way.
 //! - `runs.json`: version 4 puzzles with run clues, listed the same way.
+//! - `areas.json`: version 5 puzzles with area clues, listed the same way.
 
 use std::path::Path;
 
@@ -80,6 +81,15 @@ fn the_shape_examples_have_the_expected_statuses() {
 #[test]
 fn the_run_examples_have_the_expected_statuses() {
     examples_have_the_expected_statuses("runs.json");
+}
+
+#[test]
+fn the_area_examples_have_the_expected_statuses() {
+    examples_have_the_expected_statuses("areas.json");
+    // The file is about area clues, so every puzzle in it can carry them.
+    for case in cases("areas.json") {
+        assert_eq!(case["puzzle"]["version"], 5, "{}", case["name"]);
+    }
 }
 
 /// Solves every puzzle of a file of `{name, puzzle, status}` cases and

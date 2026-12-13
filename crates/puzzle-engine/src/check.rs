@@ -20,8 +20,8 @@ use crate::puzzle::{
 ///
 /// Returns a sentence describing the first problem found. Problems are looked
 /// for in a fixed order: completeness, clues, relations, colors, runs,
-/// borders, region sizes, region shapes. Run errors use the row numbers and
-/// column letters shown on the board.
+/// borders, region sizes, region shapes, area clues. Run and area errors use
+/// the row numbers and column letters shown on the board.
 pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     let grid = puzzle.grid();
     let mode = puzzle.answer_mode();
@@ -116,10 +116,34 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
         region_sizes(grid, &regions, size)?;
     }
 
-    match puzzle.rules().region_shape {
-        Some(shape) => region_shapes(grid, &regions, shape),
-        None => Ok(()),
+    if let Some(shape) = puzzle.rules().region_shape {
+        region_shapes(grid, &regions, shape)?;
     }
+
+    region_areas(grid, &regions, puzzle.area_clues())
+}
+
+/// Checks that the region containing each marked cell has as many cells as
+/// the cell's number says, in the order of the marked cells.
+fn region_areas(grid: &Grid, regions: &Regions, areas: &[(CellId, u8)]) -> Result<(), String> {
+    for &(marked, size) in areas {
+        let name = regions.of(marked);
+        let count = grid
+            .cells()
+            .filter(|&cell| regions.of(cell) == name)
+            .count();
+        if count != usize::from(size) {
+            let column = char::from(b'A' + marked % grid.width());
+            let row = marked / grid.width() + 1;
+            // A board has at most 64 cells.
+            let count = u8::try_from(count).unwrap_or(u8::MAX);
+            return Err(format!(
+                "{column}{row} is in a region of {}. Its number calls for {size}.",
+                cells(count)
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Checks that every row and column with a clue holds the runs of ink its
