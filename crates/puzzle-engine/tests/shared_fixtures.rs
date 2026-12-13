@@ -20,6 +20,8 @@
 //! - `cell-shapes.json`: version 7 puzzles with shape clues, listed the same
 //!   way.
 //! - `counts.json`: version 8 puzzles with count clues, listed the same way.
+//! - `chains.json`: version 9 puzzles with path conditions, listed the same
+//!   way.
 
 use std::path::Path;
 
@@ -122,6 +124,16 @@ fn the_count_examples_have_the_expected_statuses() {
     // The file is about count clues, so every puzzle in it can carry them.
     for case in cases("counts.json") {
         assert_eq!(case["puzzle"]["version"], 8, "{}", case["name"]);
+    }
+}
+
+#[test]
+fn the_chain_examples_have_the_expected_statuses() {
+    examples_have_the_expected_statuses("chains.json");
+    // The file is about path conditions, so every puzzle in it can carry
+    // them.
+    for case in cases("chains.json") {
+        assert_eq!(case["puzzle"]["version"], 9, "{}", case["name"]);
     }
 }
 

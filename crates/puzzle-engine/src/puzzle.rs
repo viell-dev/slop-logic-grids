@@ -36,8 +36,13 @@ pub const MAX_COUNTS: usize = 64;
 /// than its target is still a clue.
 pub const MAX_COUNT: u8 = 64;
 
-/// The fewest cells a counted path can name.
+/// The fewest cells a path can name, for a count clue and for a path
+/// condition alike.
 pub const MIN_PATH_CELLS: usize = 2;
+
+/// The largest number of path conditions a puzzle can have, beside its count
+/// clues.
+pub const MAX_CHAINS: usize = 64;
 
 /// A cell's position on the board, counted from zero in row-major order.
 ///
@@ -121,7 +126,8 @@ pub enum AnswerMode {
     /// shape.
     Colors,
     /// Edge states alone. The puzzle has no color clues, no relations, no
-    /// count clues, no alternating rule, and no run clues.
+    /// count clues, no path conditions, no alternating rule, and no run
+    /// clues.
     Borders,
     /// Cell colors and edge states, as in every version 1 puzzle.
     Both,
@@ -492,6 +498,116 @@ impl CountClue {
     }
 }
 
+/// How a [`ChainClue`] joins the results of its steps into one statement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ChainJoin {
+    /// Every step matches its comparison.
+    All,
+    /// At least one step matches its comparison.
+    Any,
+}
+
+impl ChainJoin {
+    /// The name used for this join in documents.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Any => "any",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "all" => Some(Self::All),
+            "any" => Some(Self::Any),
+            _ => None,
+        }
+    }
+}
+
+/// How the path of a [`ChainClue`] is drawn. It never changes what the clue
+/// asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ChainDisplay {
+    /// A solid line.
+    Solid,
+    /// A dashed line.
+    Dashed,
+}
+
+impl ChainDisplay {
+    /// The name used for this display in documents.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Solid => "solid",
+            Self::Dashed => "dashed",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "solid" => Some(Self::Solid),
+            "dashed" => Some(Self::Dashed),
+            _ => None,
+        }
+    }
+}
+
+/// A path condition: a statement about how the colors compare at each step
+/// of a drawn path, which an answer must make true or, when
+/// [negated](Self::negate), false.
+///
+/// A path visits between [`MIN_PATH_CELLS`] and 64 distinct active cells.
+/// Each step compares the colors of two consecutive cells sharing a side.
+/// [`Self::join`] combines the comparisons before [`Self::negate`] applies
+/// to the whole statement. Negating [`ChainJoin::All`] requires at least
+/// one mismatch. Negating [`ChainJoin::Any`] requires every step to miss.
+///
+/// Side clues still apply independently wherever the path crosses them.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ChainClue {
+    pub(crate) cells: Vec<CellId>,
+    pub(crate) steps: Vec<Relation>,
+    pub(crate) join: ChainJoin,
+    pub(crate) negate: bool,
+    pub(crate) display: ChainDisplay,
+}
+
+impl ChainClue {
+    /// The cells of the path in the order the author drew them.
+    #[must_use]
+    pub fn cells(&self) -> &[CellId] {
+        &self.cells
+    }
+
+    /// The comparison at each step, one fewer than the cells: the first
+    /// compares the first two cells, and so on along the path.
+    #[must_use]
+    pub fn steps(&self) -> &[Relation] {
+        &self.steps
+    }
+
+    /// How the results of the steps make one statement.
+    #[must_use]
+    pub const fn join(&self) -> ChainJoin {
+        self.join
+    }
+
+    /// Whether the statement must be false instead of true.
+    #[must_use]
+    pub const fn negate(&self) -> bool {
+        self.negate
+    }
+
+    /// How the path is drawn.
+    #[must_use]
+    pub const fn display(&self) -> ChainDisplay {
+        self.display
+    }
+}
+
 /// The rules an author can switch on for a puzzle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rules {
@@ -602,16 +718,10 @@ impl Grid {
 /// a kind of variable the [`AnswerMode`] leaves out, so the checker and the
 /// solver never meet one.
 ///
-/// A version 1 document decodes to the same puzzle as the version 2 document
-/// with [`AnswerMode::Both`] and no relations, a version 2 document to the
-/// same puzzle as the version 3 document without a region shape, and a
-/// version 3 document to the same puzzle as the version 4 document without
-/// run clues, a version 4 document to the same puzzle as the version 5
-/// document without area clues, a version 5 document to the same puzzle as
-/// the version 6 document without difference clues, and a version 6 document
-/// to the same puzzle as the version 7 document without shape clues, and a
-/// version 7 document to the same puzzle as the version 8 document without
-/// count clues.
+/// The decoder fills in defaults for features introduced after the file's
+/// version. For example, version 1 uses [`AnswerMode::Both`] and version 8
+/// has no path conditions. Writing out those defaults in a newer document
+/// gives the same puzzle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Puzzle {
     pub(crate) title: String,
@@ -631,6 +741,8 @@ pub struct Puzzle {
     pub(crate) shape_clues: Vec<(CellId, RegionShape)>,
     /// In the order of the document, repeats included.
     pub(crate) counts: Vec<CountClue>,
+    /// In the order of the document, repeats included.
+    pub(crate) chains: Vec<ChainClue>,
     pub(crate) rules: Rules,
 }
 
@@ -718,6 +830,15 @@ impl Puzzle {
     #[must_use]
     pub fn counts(&self) -> &[CountClue] {
         &self.counts
+    }
+
+    /// The path conditions in the order the author listed them, at most
+    /// [`MAX_CHAINS`]. Every one must hold on its own. They may share cells
+    /// and steps, cross, repeat one another, or contradict one another,
+    /// which leaves the puzzle without answers.
+    #[must_use]
+    pub fn chains(&self) -> &[ChainClue] {
+        &self.chains
     }
 
     /// The enabled rules.

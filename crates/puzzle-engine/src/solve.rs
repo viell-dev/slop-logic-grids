@@ -1,8 +1,8 @@
 //! Search for the answers to a puzzle.
 //!
 //! The current rules never relate a color to an edge: the color rule, the
-//! color relations, the run clues, and the count clues read only colors, and
-//! the region rules read only edges. The set of answers is therefore every valid coloring
+//! color relations, the run clues, the count clues, and the path conditions
+//! read only colors, and the region rules read only edges. The set of answers is therefore every valid coloring
 //! paired with every valid way of drawing the borders, and the two halves are
 //! found separately. Keeping them apart matters for the result as well as the
 //! speed, because a puzzle with thousands of colorings and no valid borders is
@@ -12,11 +12,14 @@
 //! A half the puzzle's answers leave out has exactly one value, the empty one,
 //! so it adds no answers and is never searched.
 //!
-//! Colorings are derived directly wherever no run clue and no count clue
-//! leaves a choice. Where a run clue does, a bounded search tries the ways of
-//! laying the clue's runs along its line. Where a count clue does, the same
-//! search colors one cell at a time and follows each count as far as it
-//! settles the cells it counts, as [`counts`] describes. Borders are found by a bounded search over partitions of the
+//! Colorings are derived directly wherever no run clue, no count clue, and
+//! no path condition leaves a choice. Where a run clue does, a bounded search
+//! tries the ways of laying the clue's runs along its line. Where a count
+//! clue does, the same search colors one cell at a time and follows each
+//! count as far as it settles the cells it counts, as [`counts`] describes.
+//! A path condition that needs every step to come out one way is a set of
+//! ties between cells and takes no search; one that needs only some step to
+//! is followed by the same search, as [`chains`] describes. Borders are found by a bounded search over partitions of the
 //! board into regions. A required shape restricts the search to legal
 //! placements of that shape. Filtering a few size-only answers could miss a
 //! later partition that satisfies the shape rule. The numbers in marked cells
@@ -40,8 +43,10 @@
 //! ambiguous, so a second coloring is looked for only when the borders can be
 //! drawn in one way alone.
 
+mod chains;
 mod counts;
 
+use chains::{ClauseSet, Clauses};
 use counts::{Tallies, TallySet};
 
 use crate::puzzle::{
@@ -84,12 +89,13 @@ pub struct Analysis {
 /// Answers are compared by the cell colors and edge states that the puzzle's
 /// [`AnswerMode`](crate::AnswerMode) includes, and by nothing else. The search
 /// visits at most `node_limit` nodes, counting the choices it tries for run
-/// clues, for count clues, and for regions together; when that is not enough to settle the
+/// clues, for count clues, for path conditions, and for regions together;
+/// when that is not enough to settle the
 /// question the result is [`Status::Inconclusive`], never a guess. A puzzle
 /// whose clues contradict each other outright is recognized as unsolvable
 /// whatever the budget, and colors need the budget only where a run clue
-/// leaves a choice between ways of laying its runs or a count clue leaves a
-/// choice between cells.
+/// leaves a choice between ways of laying its runs, a count clue leaves a
+/// choice between cells, or a path condition leaves a choice between steps.
 #[must_use]
 pub fn solve(puzzle: &Puzzle, node_limit: u64) -> Analysis {
     let mode = puzzle.answer_mode();
@@ -852,22 +858,35 @@ struct Pairs {
 
 impl Pairs {
     fn new(puzzle: &Puzzle, board: &Board) -> Self {
-        let mut same = [0; MAX_CELLS];
         // The alternating rule is a "different" relation on every shared side.
-        let mut different = if puzzle.rules().alternate {
+        let different = if puzzle.rules().alternate {
             board.adjacent
         } else {
             [0; MAX_CELLS]
         };
+        let mut pairs = Self {
+            same: [0; MAX_CELLS],
+            different,
+        };
         for &(low, high, relation) in puzzle.relations() {
-            let pairs = match relation {
-                Relation::Same => &mut same,
-                Relation::Different => &mut different,
-            };
-            pairs[usize::from(low)] |= bit(high);
-            pairs[usize::from(high)] |= bit(low);
+            pairs.tie(
+                usize::from(low),
+                usize::from(high),
+                relation == Relation::Different,
+            );
         }
-        Self { same, different }
+        pairs
+    }
+
+    /// Adds a tie between two cells: different colors, or the same.
+    fn tie(&mut self, first: usize, second: usize, differ: bool) {
+        let pairs = if differ {
+            &mut self.different
+        } else {
+            &mut self.same
+        };
+        pairs[first] |= 1 << second;
+        pairs[second] |= 1 << first;
     }
 
     /// For each cell, the cells whose color its own color settles directly.
@@ -1070,13 +1089,15 @@ struct Crossing {
     place: u8,
 }
 
-/// The lines with a run clue and the tallies of count clues that newly
-/// colored cells have touched, and that are still to be looked at.
+/// The lines with a run clue, the tallies of count clues, and the clauses of
+/// path conditions that newly colored cells have touched, and that are still
+/// to be looked at.
 #[derive(Clone, Copy, Default)]
 struct Pending {
     /// One bit per line.
     lines: u32,
     tallies: TallySet,
+    clauses: ClauseSet,
 }
 
 /// A coloring of some of the cells, with what it means to each line that has
@@ -1115,6 +1136,12 @@ struct Partial {
 /// has its layout, the search tries both colors on a cell one of them
 /// depends on, for a node each. Without count clues none of this happens,
 /// and the search is what it was before they existed.
+///
+/// A path condition that needs every step to come out one way only adds ties
+/// between cells. One that needs some step to is followed like a count clue:
+/// its last open step is colored at once, and while no step of it holds the
+/// search tries both colors on one of its cells, for a node each. Without
+/// such conditions none of this happens either.
 struct Colorings {
     /// The cells an answer colors: every cell of the board, or none at all
     /// when the puzzle's answers have no colors.
@@ -1129,6 +1156,8 @@ struct Colorings {
     crossings: [[Option<Crossing>; 2]; MAX_CELLS],
     /// What the count clues ask.
     tallies: Tallies,
+    /// What the path conditions ask beyond the ties they add to `pairs`.
+    clauses: Clauses,
     /// Partial colorings still to look into. Everything that follows from
     /// each has been colored, no two of them share a coloring, and none of
     /// them shares one with a coloring already handed out.
@@ -1167,11 +1196,14 @@ impl Colorings {
             }
         }
 
-        let pairs = Pairs::new(puzzle, board);
-        // Count clues that contradict one another outright leave no coloring
-        // to look into.
+        // The path conditions come first: they add ties between cells, which
+        // the count clues then read. Conditions that contradict one another
+        // or the ties outright leave no coloring to look into, and neither do
+        // count clues that do.
+        let mut pairs = Pairs::new(puzzle, board);
+        let clauses = Clauses::new(puzzle, &mut pairs);
         let tallies = Tallies::new(puzzle, &pairs);
-        let possible = tallies.is_some();
+        let possible = clauses.is_some() && tallies.is_some();
         let mut colorings = Self {
             // With no cell to color, the one coloring is the empty one.
             cells: if puzzle.answer_mode().uses_colors() {
@@ -1184,6 +1216,7 @@ impl Colorings {
             lines,
             crossings,
             tallies: tallies.unwrap_or_else(Tallies::none),
+            clauses: clauses.unwrap_or_else(Clauses::none),
             pending: Vec::new(),
         };
         if possible {
@@ -1193,8 +1226,8 @@ impl Colorings {
     }
 
     /// The colors the puzzle gives with everything that follows from them, or
-    /// nothing when the clues, the ties between cells, the run clues, and the
-    /// count clues already contradict one another.
+    /// nothing when the clues, the ties between cells, the run clues, the
+    /// count clues, and the path conditions already contradict one another.
     fn start(&self, puzzle: &Puzzle) -> Option<Partial> {
         let runs = puzzle.rules().runs;
         if (runs.is_some() || !puzzle.counts().is_empty())
@@ -1209,11 +1242,12 @@ impl Colorings {
             background: [0; MAX_LINES],
             choices: [0; MAX_LINES],
         };
-        // Every line and every tally is looked at once, clue or no clue on
-        // its cells.
+        // Every line, every tally, and every clause is looked at once, clue
+        // or no clue on its cells.
         let mut pending = Pending {
             lines: (1 << self.lines.len()) - 1,
             tallies: self.tallies.all(),
+            clauses: self.clauses.all(),
         };
         for &(cell, color) in puzzle.color_clues() {
             if !self.assign(&mut given, usize::from(cell), color, &mut pending) {
@@ -1247,7 +1281,7 @@ impl Colorings {
     /// `budget` runs out first.
     fn next(&mut self, budget: &mut Budget) -> Option<(Coloring, Option<Coloring>)> {
         while let Some(state) = self.pending.pop() {
-            let Some(cell) = self.open_cell(&state) else {
+            let Some((cell, first)) = self.open_cell(&state) else {
                 match self.complete(state.colors) {
                     Some(found) => return Some(found),
                     None => continue,
@@ -1258,8 +1292,8 @@ impl Colorings {
                 return None;
             }
             // The two choices share no coloring, since they differ on this
-            // cell. The one pushed last, ink, is looked into first.
-            for color in [self.ink.opposite(), self.ink] {
+            // cell. The one pushed last is looked into first.
+            for color in [first.opposite(), first] {
                 let mut choice = state;
                 let mut pending = Pending::default();
                 if self.assign(&mut choice, cell, color, &mut pending)
@@ -1282,7 +1316,8 @@ impl Colorings {
 
     /// Colors `cell` and everything whose color follows from it through the
     /// ties between cells, notes the newly colored cells on their lines, and
-    /// marks those lines and the tallies that count the cells in `pending`.
+    /// marks those lines, the tallies that count the cells, and the clauses
+    /// with a step at them in `pending`.
     /// Returns `false` when a cell would need both colors.
     fn assign(
         &self,
@@ -1307,31 +1342,40 @@ impl Colorings {
                     pending.lines |= 1 << crossing.line;
                 }
                 pending.tallies |= self.tallies.counting(cell);
+                pending.clauses |= self.clauses.touching(cell);
             }
         }
         true
     }
 
     /// Colors every cell that the remaining layouts of a pending line agree
-    /// on and every cell a pending tally settles, and goes on with the lines
-    /// and tallies this touches until nothing more follows. Returns `false`
-    /// when a line is left without a layout, a tally cannot reach its number,
-    /// or a cell would need both colors.
+    /// on and every cell a pending tally or clause settles, and goes on with
+    /// the lines, tallies, and clauses this touches until nothing more
+    /// follows. Returns `false` when a line is left without a layout, a
+    /// tally cannot reach its number, every step of a clause has failed, or
+    /// a cell would need both colors.
     fn settle(&self, state: &mut Partial, mut pending: Pending) -> bool {
         loop {
             if !self.settle_lines(state, &mut pending) {
                 return false;
             }
-            if pending.tallies == 0 {
+            let settled = if pending.clauses != 0 {
+                let index = pending.clauses.trailing_zeros() as usize;
+                pending.clauses &= pending.clauses - 1;
+                self.clauses.follow(index, &state.colors)
+            } else if pending.tallies != 0 {
+                let index = pending.tallies.trailing_zeros() as usize;
+                pending.tallies &= pending.tallies - 1;
+                self.tallies.follow(index, &state.colors)
+            } else {
                 return true;
-            }
-            let index = pending.tallies.trailing_zeros() as usize;
-            pending.tallies &= pending.tallies - 1;
-            let Some((blue, yellow)) = self.tallies.follow(index, &state.colors) else {
+            };
+            let Some((blue, yellow)) = settled else {
                 return false;
             };
-            // Coloring these cells marks the tally again, so it is looked at
-            // once more with nothing left to settle before it is put down.
+            // Coloring these cells marks the tally or clause again, so it is
+            // looked at once more with nothing left to settle before it is
+            // put down.
             for (leads, color) in [(blue, Color::Blue), (yellow, Color::Yellow)] {
                 for cell in indices(leads) {
                     if !self.assign(state, cell, color, &mut pending) {
@@ -1382,12 +1426,19 @@ impl Colorings {
     }
 
     /// A cell whose color the clues still leave open: one a line with a run
-    /// clue has yet to settle, or else one a count clue still depends on.
+    /// clue has yet to settle, or else one a path condition still depends
+    /// on, or else one a count clue does, with the color to look into
+    /// first: ink, unless another color meets a path condition at once.
     /// Nothing comes back when every such clue is satisfied whatever colors
     /// the cells without one take.
-    fn open_cell(&self, state: &Partial) -> Option<usize> {
-        self.open_line_cell(state)
-            .or_else(|| self.tallies.open_cell(&state.colors))
+    fn open_cell(&self, state: &Partial) -> Option<(usize, Color)> {
+        let first = |cell| (cell, self.ink);
+        self.open_line_cell(state).map(first).or_else(|| {
+            let clause = self.clauses.open_cell(&state.colors);
+            clause
+                .map(|(cell, color)| (cell, color.unwrap_or(self.ink)))
+                .or_else(|| self.tallies.open_cell(&state.colors).map(first))
+        })
     }
 
     /// A cell on which the layouts still open to some line disagree, taken
@@ -1405,11 +1456,12 @@ impl Colorings {
         Some(usize::from(line.cells[place]))
     }
 
-    /// Completes a partial coloring that leaves no line and no count clue a
-    /// choice: one coloring, and a second when the first is not the only
-    /// one. The cells still without a color lie on no line with a clue, and
-    /// every count clue that counts some of them has its number whichever
-    /// colors they take.
+    /// Completes a partial coloring that leaves no line, no count clue, and
+    /// no path condition a choice: one coloring, and a second when the first
+    /// is not the only one. The cells still without a color lie on no line
+    /// with a clue, every count clue that counts some of them has its number
+    /// whichever colors they take, and every path condition with a step at
+    /// some of them is met by a step between cells that have a color.
     fn complete(&self, state: Coloring) -> Option<(Coloring, Option<Coloring>)> {
         let undecided = self.cells & !(state.blue | state.yellow);
         let mut first = state;

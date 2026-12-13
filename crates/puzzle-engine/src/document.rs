@@ -9,113 +9,26 @@ use std::fmt;
 use serde_json::{Map, Value, json};
 
 use crate::puzzle::{
-    Answer, AnswerMode, CellId, Color, CountClue, CountDisplay, CountTarget, EdgeState, Grid,
-    LineClue, MAX_CELLS, MAX_COUNT, MAX_COUNTS, MAX_DIFFERENCE, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE,
-    MAX_SIDE, MAX_TITLE_CHARS, MIN_PATH_CELLS, Puzzle, RegionShape, Relation, Rules, Runs,
-    SHAPE_SIDE, Transformations,
+    Answer, AnswerMode, CellId, ChainClue, ChainDisplay, ChainJoin, Color, CountClue, CountDisplay,
+    CountTarget, EdgeState, Grid, LineClue, MAX_CELLS, MAX_CHAINS, MAX_COUNT, MAX_COUNTS,
+    MAX_DIFFERENCE, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS, MIN_PATH_CELLS,
+    Puzzle, RegionShape, Relation, Rules, Runs, SHAPE_SIDE, Transformations,
 };
 
-/// The fields of a version 1 puzzle document, all required.
-const FIELDS_V1: &[&str] = &[
-    "version", "title", "width", "height", "holes", "colors", "edges", "rules",
-];
-
-/// The fields of a puzzle document from version 2 on, all required: those of
-/// version 1 with the answer mode and the color relations. Versions 3 and 4
-/// add nothing here; their new fields are rules.
-const FIELDS_V2: &[&str] = &[
-    "version",
-    "title",
-    "width",
-    "height",
-    "holes",
-    "colors",
-    "edges",
-    "rules",
-    "answerMode",
-    "relations",
-];
-
-/// The fields of a version 5 puzzle document, all required: those of
-/// version 2 with the area clues.
-const FIELDS_V5: &[&str] = &[
-    "version",
-    "title",
-    "width",
-    "height",
-    "holes",
-    "colors",
-    "edges",
-    "rules",
-    "answerMode",
-    "relations",
-    "areas",
-];
-
-/// The fields of a version 6 puzzle document, all required: those of
-/// version 5 with the difference clues.
-const FIELDS_V6: &[&str] = &[
-    "version",
-    "title",
-    "width",
-    "height",
-    "holes",
-    "colors",
-    "edges",
-    "rules",
-    "answerMode",
-    "relations",
-    "areas",
-    "differences",
-];
-
-/// The fields of a version 7 puzzle document, all required: those of
-/// version 6 with the shape clues.
-const FIELDS_V7: &[&str] = &[
-    "version",
-    "title",
-    "width",
-    "height",
-    "holes",
-    "colors",
-    "edges",
-    "rules",
-    "answerMode",
-    "relations",
-    "areas",
-    "differences",
-    "shapes",
-];
-
-/// The fields of a puzzle document from version 8 on, all required: those of
-/// version 7 with the count clues.
-const FIELDS_V8: &[&str] = &[
-    "version",
-    "title",
-    "width",
-    "height",
-    "holes",
-    "colors",
-    "edges",
-    "rules",
-    "answerMode",
-    "relations",
-    "areas",
-    "differences",
-    "shapes",
-    "counts",
-];
-
-/// The rules of a version 1 or 2 puzzle document, all required.
-const RULES_V1: &[&str] = &["alternate", "regionSize"];
-
-/// The rules of a version 3 puzzle document, all required: those of the
-/// earlier versions with the region shape.
-const RULES_V3: &[&str] = &["alternate", "regionSize", "regionShape"];
-
-/// The rules of a puzzle document from version 4 on, all required: those of
-/// version 3 with the run clues. Versions 5 to 8 add no rule.
-const RULES_V4: &[&str] = &["alternate", "regionSize", "regionShape", "runs"];
+/// Top-level fields are cumulative. Versions 3 and 4 added fields inside
+/// `rules` only. Each reader checks for missing fields when reading them.
+fn puzzle_field(name: &str, version: u64) -> bool {
+    match name {
+        "version" | "title" | "width" | "height" | "holes" | "colors" | "edges" | "rules" => true,
+        "answerMode" | "relations" => version >= 2,
+        "areas" => version >= 5,
+        "differences" => version >= 6,
+        "shapes" => version >= 7,
+        "counts" => version >= 8,
+        "chains" => version >= 9,
+        _ => false,
+    }
+}
 
 /// The largest region size a rule or an area clue can ask for: every cell of
 /// the largest board, [`MAX_CELLS`](crate::MAX_CELLS).
@@ -195,7 +108,15 @@ pub(crate) fn only_fields(
     path: &str,
     allowed: &[&str],
 ) -> Decoded<()> {
-    match fields.keys().find(|name| !allowed.contains(&name.as_str())) {
+    only_fields_matching(fields, path, |name| allowed.contains(&name))
+}
+
+fn only_fields_matching(
+    fields: &Map<String, Value>,
+    path: &str,
+    allowed: impl Fn(&str) -> bool,
+) -> Decoded<()> {
+    match fields.keys().find(|name| !allowed(name)) {
         Some(unknown) => fail(path, format!("unknown field {unknown:?}")),
         None => Ok(()),
     }
@@ -423,28 +344,19 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     // The version comes first: it decides which other fields there are.
     let (version, version_path) = field(fields, path, "version")?;
     let version = match integer(version, &version_path)? {
-        version @ 1..=8 => version,
+        version @ 1..=9 => version,
         other => {
             return fail(
                 &version_path,
                 format!(
                     "unsupported puzzle version {other}; this engine reads versions 1, 2, 3, 4, 5, \
-                     6, 7, and 8"
+                     6, 7, 8, and 9"
                 ),
             );
         }
     };
-    // Each version keeps the fields of the one before and adds its own.
     let extended = version >= 2;
-    let allowed = match version {
-        1 => FIELDS_V1,
-        2..=4 => FIELDS_V2,
-        5 => FIELDS_V5,
-        6 => FIELDS_V6,
-        7 => FIELDS_V7,
-        _ => FIELDS_V8,
-    };
-    only_fields(fields, path, allowed)?;
+    only_fields_matching(fields, path, |name| puzzle_field(name, version))?;
 
     let title = title_in(fields, path)?;
     let grid = grid_in(fields, path)?;
@@ -503,6 +415,12 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     } else {
         Vec::new()
     };
+    // Path conditions exist from version 9 on, in the same way.
+    let chains = if version >= 9 {
+        chains_in(fields, path, &grid)?
+    } else {
+        Vec::new()
+    };
     let (rules, rules_path) = field(fields, path, "rules")?;
     let rules = rules_at(rules, &rules_path, version, &grid)?;
 
@@ -517,6 +435,7 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
         difference_clues,
         shape_clues,
         counts,
+        chains,
         rules,
     };
     validate_answer_mode(&puzzle, path)?;
@@ -728,8 +647,91 @@ fn count_target(value: &Value, path: &str, grid: &Grid) -> Decoded<CountTarget> 
     }
 }
 
-/// Reads the cells of a counted path in their order: different active cells,
-/// each sharing a side with the one before.
+/// Reads the path conditions in the order they are listed. Like count clues,
+/// they may repeat and contradict one another, so each is read on its own.
+fn chains_in(fields: &Map<String, Value>, path: &str, grid: &Grid) -> Decoded<Vec<ChainClue>> {
+    let (value, list_path) = field(fields, path, "chains")?;
+    let entries = array(value, &list_path)?;
+    if entries.len() > MAX_CHAINS {
+        return fail(
+            &list_path,
+            format!(
+                "a puzzle has at most {MAX_CHAINS} path conditions, found {}",
+                entries.len()
+            ),
+        );
+    }
+    entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| chain_clue(entry, &format!("{list_path}[{index}]"), grid))
+        .collect()
+}
+
+/// Reads one path condition: its cells, the comparison at each step between
+/// them, how the steps are joined, whether the statement is negated, and how
+/// the path is drawn. Every field is a plain value from a fixed set, so
+/// nothing in it can be an expression to run.
+fn chain_clue(value: &Value, path: &str, grid: &Grid) -> Decoded<ChainClue> {
+    let fields = object(value, path)?;
+    only_fields(
+        fields,
+        path,
+        &["cells", "steps", "join", "negate", "display"],
+    )?;
+    let (cells, cells_path) = field(fields, path, "cells")?;
+    let cells = path_cells(cells, &cells_path, grid)?;
+
+    let (steps, steps_path) = field(fields, path, "steps")?;
+    let entries = array(steps, &steps_path)?;
+    let expected = cells.len() - 1;
+    if entries.len() != expected {
+        return fail(
+            &steps_path,
+            format!(
+                "a path of {} cells has {expected} {}, one for each pair of cells that follow one \
+                 another, found {}",
+                cells.len(),
+                if expected == 1 { "step" } else { "steps" },
+                entries.len()
+            ),
+        );
+    }
+    let steps = entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            named(
+                entry,
+                &format!("{steps_path}[{index}]"),
+                Relation::from_name,
+                "\"same\" or \"different\"",
+            )
+        })
+        .collect::<Decoded<Vec<Relation>>>()?;
+
+    let (join, join_path) = field(fields, path, "join")?;
+    let join = named(join, &join_path, ChainJoin::from_name, "\"all\" or \"any\"")?;
+    let (negate, negate_path) = field(fields, path, "negate")?;
+    let negate = boolean(negate, &negate_path)?;
+    let (display, display_path) = field(fields, path, "display")?;
+    let display = named(
+        display,
+        &display_path,
+        ChainDisplay::from_name,
+        "\"solid\" or \"dashed\"",
+    )?;
+    Ok(ChainClue {
+        cells,
+        steps,
+        join,
+        negate,
+        display,
+    })
+}
+
+/// Reads the cells of a path in their order: different active cells, each
+/// sharing a side with the one before.
 fn path_cells(value: &Value, path: &str, grid: &Grid) -> Decoded<Vec<CellId>> {
     let entries = array(value, path)?;
     if !(MIN_PATH_CELLS..=MAX_CELLS).contains(&entries.len()) {
@@ -829,6 +831,7 @@ fn validate_answer_mode(puzzle: &Puzzle, path: &str) -> Decoded<()> {
         none("colors", "color clues", puzzle.color_clues.len())?;
         none("relations", "relations", puzzle.relations.len())?;
         none("counts", "count clues", puzzle.counts.len())?;
+        none("chains", "path conditions", puzzle.chains.len())?;
         if puzzle.rules.alternate {
             return fail(
                 &format!("{path}.rules.alternate"),
@@ -847,17 +850,17 @@ fn validate_answer_mode(puzzle: &Puzzle, path: &str) -> Decoded<()> {
 
 /// Reads the rules of a document of the given version. A region shape exists
 /// from version 3 on and run clues from version 4 on, and a document that has
-/// such a rule must say so even when it asks for none. Versions 5 to 8 have
+/// such a rule must say so even when it asks for none. Versions 5 to 9 have
 /// the rules of version 4. The run clues are matched to the rows and columns
 /// of `grid`.
 fn rules_at(value: &Value, path: &str, version: u64, grid: &Grid) -> Decoded<Rules> {
     let fields = object(value, path)?;
-    let allowed = match version {
-        1 | 2 => RULES_V1,
-        3 => RULES_V3,
-        _ => RULES_V4,
-    };
-    only_fields(fields, path, allowed)?;
+    only_fields_matching(fields, path, |name| match name {
+        "alternate" | "regionSize" => true,
+        "regionShape" => version >= 3,
+        "runs" => version >= 4,
+        _ => false,
+    })?;
     let (alternate, alternate_path) = field(fields, path, "alternate")?;
     let alternate = boolean(alternate, &alternate_path)?;
     let (size, size_path) = field(fields, path, "regionSize")?;

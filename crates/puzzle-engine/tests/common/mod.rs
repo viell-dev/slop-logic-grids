@@ -424,8 +424,8 @@ fn clue(runs: &Value, lines: &str, index: usize) -> Option<Vec<usize>> {
 
 /// Whether the coloring that makes the cells of `yellow` yellow and every
 /// other cell blue satisfies the color clues, relations, alternating rule,
-/// count clues, and run clues of the puzzle in `document`. Everything is read from the
-/// document, without the engine's help.
+/// count clues, path conditions, and run clues of the puzzle in `document`.
+/// Everything is read from the document, without the engine's help.
 pub fn colors_hold(document: &Value, yellow: u64) -> bool {
     colors_hold_on(document, &Board::new(document), yellow)
 }
@@ -477,6 +477,30 @@ fn colors_hold_on(document: &Value, board: &Board, yellow: u64) -> bool {
         let wanted = clue["color"] == "yellow";
         let found = counted.iter().filter(|&&cell| is_yellow(cell) == wanted);
         if found.count() != whole(&clue["count"]) {
+            return false;
+        }
+    }
+
+    // Only version 9 has path conditions. Each names the cells of a path, a
+    // comparison for every two cells that follow one another, whether all of
+    // the comparisons or any of them must come out as written, and whether
+    // that statement as a whole is turned around.
+    for clue in document["chains"].as_array().into_iter().flatten() {
+        let cells: Vec<usize> = list(&clue["cells"]).iter().map(whole).collect();
+        let steps = list(&clue["steps"]);
+        assert_eq!(steps.len() + 1, cells.len(), "{clue}");
+        let outcomes: Vec<bool> = (0..steps.len())
+            .map(|step| {
+                let alike = is_yellow(cells[step]) == is_yellow(cells[step + 1]);
+                alike == (steps[step] == "same")
+            })
+            .collect();
+        let statement = if clue["join"] == "all" {
+            !outcomes.contains(&false)
+        } else {
+            outcomes.contains(&true)
+        };
+        if statement == (clue["negate"] == true) {
             return false;
         }
     }

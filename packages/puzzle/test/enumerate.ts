@@ -2,6 +2,7 @@ import {
   activeCells,
   answerModeOf,
   areasOf,
+  chainsOf,
   countsOf,
   differencesOf,
   internalEdges,
@@ -13,6 +14,7 @@ import {
 import type {
   Answer,
   CellColor,
+  ChainClue,
   Color,
   CountClue,
   EdgeState,
@@ -145,6 +147,11 @@ function satisfies(puzzle: Puzzle, answer: Answer): boolean {
   for (const clue of countsOf(puzzle)) {
     if (countedCells(puzzle, clue).filter((cell) => color.get(cell) === clue.color).length !== clue.count) return false;
   }
+  // Each path condition compares the final colors at every step, joins the results and may
+  // invert the joined result once. Edge states and relation clues on the same sides play no part.
+  for (const clue of chainsOf(puzzle)) {
+    if (chainVerdict(clue, color) !== true) return false;
+  }
   // Regions: cells joined through open edges. A colors-only puzzle has no edges and no region size.
   const parent = new Map<number, number>(activeCells(puzzle).map((cell) => [cell, cell]));
   const find = (cell: number): number => {
@@ -185,6 +192,29 @@ function satisfies(puzzle: Puzzle, answer: Answer): boolean {
   return true;
 }
 
+/**
+ * The verdict of a path condition on colors that may leave cells blank: `true` when it holds,
+ * `false` when it fails, and `undefined` while unsettled. A step with a blank end is undecided. One
+ * failed step settles `"all"` as false and one matching step settles `"any"` as true; otherwise the
+ * condition waits for every step, whether or not it is negated.
+ */
+export function chainVerdict(clue: ChainClue, color: ReadonlyMap<number, Color>): boolean | undefined {
+  let decided = 0;
+  let matched = 0;
+  clue.steps.forEach((step, index) => {
+    const a = color.get(clue.cells[index]!);
+    const b = color.get(clue.cells[index + 1]!);
+    if (a === undefined || b === undefined) return;
+    decided += 1;
+    if ((a === b) === (step === "same")) matched += 1;
+  });
+  const failed = decided - matched;
+  let joined: boolean | undefined;
+  if (clue.join === "all") joined = failed > 0 ? false : decided === clue.steps.length ? true : undefined;
+  else joined = matched > 0 ? true : decided === clue.steps.length ? false : undefined;
+  return joined === undefined ? undefined : joined !== clue.negate;
+}
+
 /** Every cell of a count clue's row, column or path, holes included. */
 function countedCells(puzzle: Puzzle, { target }: CountClue): readonly number[] {
   if (target.kind === "path") return target.cells;
@@ -196,8 +226,9 @@ function countedCells(puzzle: Puzzle, { target }: CountClue): readonly number[] 
  * Lists every answer to a small colors-only puzzle by assigning one cell at a time in ID order, a
  * second method that shares no search code with {@link enumerateAnswers}. After each assignment it
  * drops the branch when a count clue already has too many matching cells or too few cells left to
- * reach its number, or when a fixed color, relation or alternation fails between assigned cells.
- * Run clues are checked once every cell has a color.
+ * reach its number, when a path condition is already settled as failing, or when a fixed color,
+ * relation or alternation fails between assigned cells. Run clues are checked once every cell has a
+ * color.
  */
 export function searchColorings(puzzle: Puzzle): Answer[] {
   if (answerModeOf(puzzle) !== "colors") throw new Error("The coloring search only describes colors-only puzzles");
@@ -224,6 +255,7 @@ export function searchColorings(puzzle: Puzzle): Answer[] {
       const open = counted.filter((cell) => !color.has(cell)).length;
       if (matched > clue.count || matched + open < clue.count) return false;
     }
+    for (const clue of chainsOf(puzzle)) if (chainVerdict(clue, color) === false) return false;
     return true;
   };
 

@@ -274,7 +274,7 @@ fn puzzle_errors_name_the_place_and_the_problem() {
     assert_eq!(
         puzzle_error("/version", json!(99)),
         "puzzle.version: unsupported puzzle version 99; this engine reads versions 1, 2, 3, \
-         4, 5, 6, 7, and 8"
+         4, 5, 6, 7, 8, and 9"
     );
     assert_eq!(
         puzzle_error("/width", json!(9)),
@@ -421,6 +421,55 @@ fn a_version_1_puzzle_has_both_kinds_of_answer_and_no_relations() {
     assert_eq!(puzzle.answer_mode(), AnswerMode::Both);
     assert_eq!(puzzle.relations(), []);
     assert_eq!(Ok(puzzle), Puzzle::from_value(&document_v2()));
+}
+
+#[test]
+fn each_document_version_requires_exactly_the_features_available_then() {
+    let expected = Puzzle::from_value(&document()).expect("valid original puzzle");
+    let additions = [
+        (2, "answerMode", json!("both")),
+        (2, "relations", json!([])),
+        (3, "regionShape", Value::Null),
+        (4, "runs", Value::Null),
+        (5, "areas", json!([])),
+        (6, "differences", json!([])),
+        (7, "shapes", json!([])),
+        (8, "counts", json!([])),
+        (9, "chains", json!([])),
+    ];
+    for version in 1..=9 {
+        let mut file = document();
+        file["version"] = json!(version);
+        for &(since, name, ref value) in &additions {
+            if since <= version {
+                if matches!(name, "regionShape" | "runs") {
+                    file["rules"][name] = value.clone();
+                } else {
+                    file[name] = value.clone();
+                }
+            }
+        }
+        assert_eq!(Puzzle::from_value(&file).as_ref(), Ok(&expected));
+        for &(since, name, ref value) in &additions {
+            let mut changed = file.clone();
+            let location = if matches!(name, "regionShape" | "runs") {
+                &mut changed["rules"]
+            } else {
+                &mut changed
+            };
+            let error = if since > version {
+                location[name] = value.clone();
+                "unknown"
+            } else {
+                location.as_object_mut().unwrap().remove(name);
+                "missing"
+            };
+            assert!(
+                decode_error(&changed).ends_with(&format!("{error} field {name:?}")),
+                "version {version}, {name}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -1071,9 +1120,9 @@ fn the_version_decides_whether_a_puzzle_has_run_clues() {
         "puzzle: missing field \"areas\""
     );
     assert_eq!(
-        clued_error("/version", json!(9)),
-        "puzzle.version: unsupported puzzle version 9; this engine reads versions 1, 2, 3, \
-         4, 5, 6, 7, and 8"
+        clued_error("/version", json!(10)),
+        "puzzle.version: unsupported puzzle version 10; this engine reads versions 1, 2, 3, \
+         4, 5, 6, 7, 8, and 9"
     );
 }
 

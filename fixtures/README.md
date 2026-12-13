@@ -60,14 +60,21 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
   runs with either ink, holes and a line of holes, every border rule in `"both"` mode including one
   coloring with two partitions, a 64-cell path on the largest board, and a borders-only puzzle with
   an empty list.
+- `chains.json` covers the [version 9 path
+  conditions](https://github.com/viell-dev/slop-logic-grids/issues/31). Two different-color steps
+  admit 2, 6, 6 and 2 colorings for all, negated all, any and negated any. Negating the two steps
+  separately admits only 2. _Crossing conditions_ has one answer. Reversing the cells of either path
+  gives two answers. Reversing its comparisons too restores the original answer. Other cases include
+  overlapping clues, counts, relations, runs, cutouts, one coloring with two partitions and a path
+  visiting all 64 cells.
 - `checks.json` lists answers to check, with the expected `valid`, `invalid`, or `error` status.
   `puzzle` names an example file or contains a puzzle of any version.
 - `accepted.json` lists valid puzzles of every version at the edges of the format, and
   `malformed.json` lists inputs every decoder must refuse, including mixed versions, clues for
   answer variables a mode disables, invalid region shapes, malformed run clues, and malformed or
-  misplaced area, size difference, shape, and count clues.
+  misplaced area, size difference, shape, and count clues and path conditions.
 
 Expected statuses never depend on which answers a search finds first. The TypeScript tests confirm
 every `modes.json`, `shapes.json`, `runs.json`, `areas.json`, `differences.json`,
-`cell-shapes.json`, and `counts.json` status and every check verdict of version 2 and later by
-enumerating all answers independently of the engine.
+`cell-shapes.json`, `counts.json`, and `chains.json` status and every check verdict of version 2 and
+later by enumerating all answers independently of the engine.

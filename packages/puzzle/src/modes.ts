@@ -1,6 +1,7 @@
 import type {
   AnswerMode,
   AreaClue,
+  ChainClue,
   CountClue,
   DifferenceClue,
   Puzzle,
@@ -50,4 +51,9 @@ export function shapesOf(puzzle: Puzzle): ShapeClue[] {
 /** The puzzle's count clues, in file order. Puzzles before version 8 have none. */
 export function countsOf(puzzle: Puzzle): CountClue[] {
   return puzzle.counts ?? [];
+}
+
+/** The puzzle's path conditions, in file order. Puzzles before version 9 have none. */
+export function chainsOf(puzzle: Puzzle): ChainClue[] {
+  return puzzle.chains ?? [];
 }

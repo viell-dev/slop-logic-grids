@@ -1,6 +1,7 @@
-import { areasOf, countsOf, differencesOf, shapesOf } from "./modes.ts";
+import { areasOf, chainsOf, countsOf, differencesOf, shapesOf } from "./modes.ts";
 import type {
   Answer,
+  ChainClue,
   CountClue,
   Puzzle,
   RegionShape,
@@ -48,6 +49,21 @@ function formatCounts(clues: readonly CountClue[]): string {
         : `{ "kind": ${JSON.stringify(target.kind)}, "index": ${JSON.stringify(target.index)} }`;
     return `    { "color": ${JSON.stringify(color)}, "count": ${JSON.stringify(count)}, "target": ${where}, "display": ${JSON.stringify(display)} }`;
   });
+  return `[\n${lines.join(",\n")}\n  ]`;
+}
+
+/**
+ * Path conditions, one per line, with fields in the order cells, steps, join, negate, display. The
+ * cells and steps keep their drawn order.
+ */
+function formatChains(clues: readonly ChainClue[]): string {
+  if (clues.length === 0) return "[]";
+  const list = (values: readonly unknown[]): string =>
+    `[${values.map((value) => JSON.stringify(value)).join(", ")}]`;
+  const lines = clues.map(
+    ({ cells, steps, join, negate, display }) =>
+      `    { "cells": ${list(cells)}, "steps": ${list(steps)}, "join": ${JSON.stringify(join)}, "negate": ${JSON.stringify(negate)}, "display": ${JSON.stringify(display)} }`,
+  );
   return `[\n${lines.join(",\n")}\n  ]`;
 }
 
@@ -105,6 +121,8 @@ export function formatPuzzle(puzzle: Puzzle): string {
   const shapes = puzzle.version >= 7 ? `\n  "shapes": ${formatShapeClues(shapesOf(puzzle))},` : "";
   // Version 8 adds count clues, in their original order, after the shapes.
   const counts = puzzle.version >= 8 ? `\n  "counts": ${formatCounts(countsOf(puzzle))},` : "";
+  // Version 9 adds path conditions, in their original order, after the counts.
+  const chains = puzzle.version >= 9 ? `\n  "chains": ${formatChains(chainsOf(puzzle))},` : "";
   return `{
   "version": ${JSON.stringify(puzzle.version)},
   "title": ${JSON.stringify(puzzle.title)},
@@ -112,7 +130,7 @@ export function formatPuzzle(puzzle: Puzzle): string {
   "height": ${JSON.stringify(puzzle.height)},${answerMode}
   "holes": [${puzzle.holes.map((cell) => JSON.stringify(cell)).join(", ")}],
   "colors": ${tupleList(puzzle.colors, "  ")},
-  "edges": ${tupleList(puzzle.edges, "  ")},${relations}${areas}${differences}${shapes}${counts}
+  "edges": ${tupleList(puzzle.edges, "  ")},${relations}${areas}${differences}${shapes}${counts}${chains}
   "rules": ${formatRules(puzzle)}
 }
 `;
