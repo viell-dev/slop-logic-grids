@@ -1,3 +1,4 @@
+import corner from "../../../examples/turn-the-corner.logic-grid.json";
 import expected from "../../../fixtures/expected.json";
 import multiple from "../../../fixtures/multiple.json";
 import none from "../../../fixtures/none.json";
@@ -43,6 +44,7 @@ const harness = {
   engine,
   workers,
   fixtures: {
+    "turn-the-corner.logic-grid.json": engine.decodePuzzle(corner),
     "multiple.json": engine.decodePuzzle(multiple),
     "unique.json": engine.decodePuzzle(unique),
     "none.json": engine.decodePuzzle(none),

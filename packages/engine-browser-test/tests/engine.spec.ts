@@ -42,6 +42,23 @@ for (const name of ["multiple.json", "unique.json", "none.json"] as const) {
   });
 }
 
+test("the downloadable shape puzzle needs both side clues for uniqueness", async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["turn-the-corner.logic-grid.json"];
+    const full = await engine.runEngine({ op: "solve", puzzle });
+    if (full.status !== "unique") return [full.status];
+    const check = await engine.runEngine({ op: "check", puzzle, answer: full.solutions[0]! });
+    const single = [];
+    for (const clue of puzzle.edges) {
+      const partial = await engine.runEngine({ op: "solve", puzzle: { ...puzzle, edges: [clue] } });
+      single.push(partial.status);
+    }
+    return [full.status, check.status, ...single];
+  });
+  expect(results).toEqual(["unique", "valid", "multiple", "multiple"]);
+});
+
 test("checks answers separately from analysis", async ({ page }) => {
   const results = await page.evaluate(async () => {
     const { engine, fixtures, expected } = window.harness;
