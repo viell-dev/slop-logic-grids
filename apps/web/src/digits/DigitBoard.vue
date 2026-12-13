@@ -12,7 +12,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch, type FunctionalCompone
 import { digitShadingOf, type DigitPuzzle } from "../engine";
 import { boardLabel, boxLines, cellLines, cellViews, isCell, keyAction, noteColumns, type DigitCellView } from "./board";
 import { groupViews } from "./board-groups";
-import { cellShades, marginDepth, marginKey, runViews } from "./board-shading";
+import { cellShades, clueMarginSpan, marginKey, runViews } from "./board-shading";
 import { baseCells, cellAt, isBatch, NoteDrag, noteKeyAction, toggled, type GridPoint, type NoteSelection } from "./note-selection";
 import type { ShadeAxis } from "./shading";
 
@@ -24,6 +24,8 @@ const props = defineProps<{
   selected: number;
   conflicts: ReadonlySet<number>;
   mode: "design" | "play" | "view";
+  /** Name a read-only preview that shows a design instead of a completed answer. */
+  viewLabel?: string;
   noteMode?: boolean;
   /** Cells that differ between two answers, shown in view mode. */
   differences?: ReadonlySet<number>;
@@ -103,7 +105,7 @@ const runs = computed(() =>
  * Each clue margin is half a cell per number of the longest clue, plus a quarter cell between the
  * clues and the grid, so both margins and the grid share one square.
  */
-const span = computed(() => (shading.value === null ? 0 : marginDepth(shading.value) * 0.5 + 0.25));
+const span = computed(() => clueMarginSpan(shading.value));
 /** The board's footprint in cells, margins included, which the shell sizes the board and itself by. */
 const footprint = computed(() => ({ "--board-w": size.value + span.value, "--board-h": props.puzzle.height + span.value }));
 const frame = computed(() =>
@@ -377,7 +379,7 @@ defineExpose({ focus, footprint });
     ]"
     :style="{ '--n': size, '--note-columns': noteColumns(size), ...(shading ? {} : footprint) }"
     :role="interactive ? 'grid' : 'table'"
-    :aria-label="boardLabel(puzzle, mode)"
+    :aria-label="boardLabel(puzzle, mode, viewLabel)"
     :aria-readonly="mode === 'view' ? undefined : false"
     :aria-multiselectable="selecting ? true : undefined"
     data-testid="digit-board"

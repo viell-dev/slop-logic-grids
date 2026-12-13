@@ -186,9 +186,9 @@ export function keyAction(puzzle: DigitBoardShape, mode: DigitBoardMode, selecte
   return null;
 }
 
-export function boardLabel(puzzle: DigitBoardShape, mode: DigitBoardMode): string {
+export function boardLabel(puzzle: DigitBoardShape, mode: DigitBoardMode, viewLabel?: string): string {
   const kind = puzzle.rules.boxes === null ? "Latin square" : "Sudoku";
-  const what = mode === "view" ? `${kind} answer` : `${kind} grid`;
+  const what = mode === "view" ? (viewLabel ?? `${kind} answer`) : `${kind} grid`;
   const count = rawGroups(puzzle).length;
   const groups = count === 0 ? "" : count === 1 ? ", 1 custom group" : `, ${count} custom groups`;
   const { shading } = puzzle.rules;

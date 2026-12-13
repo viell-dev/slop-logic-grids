@@ -1,0 +1,11 @@
+{
+  "changes": [
+    { "op": "shadeByDigit", "digits": [2, 4] },
+    { "op": "setRun", "axis": "row", "line": 3, "runs": [1, 1] },
+    { "op": "setRun", "axis": "row", "line": 4, "runs": [2] },
+    { "op": "setRun", "axis": "column", "line": "D", "runs": [2] }
+  ],
+  "assumptions": [
+    "I took “the last column” to mean D and “the bottom row” to mean row 4."
+  ]
+}
