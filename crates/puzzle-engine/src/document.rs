@@ -10,17 +10,23 @@ use serde_json::{Map, Value, json};
 
 use crate::puzzle::{
     Answer, AnswerMode, CellId, ChainClue, ChainDisplay, ChainJoin, Color, CountClue, CountDisplay,
-    CountTarget, EdgeState, Grid, Ink, LineClue, MAX_CELLS, MAX_CHAINS, MAX_COUNT, MAX_COUNTS,
-    MAX_DIFFERENCE, MAX_INKS, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS,
-    MIN_PATH_CELLS, Puzzle, RegionShape, Relation, Rules, Runs, SHAPE_SIDE, Tile, TileKind,
-    TileRun, TileRuns, TileValue, Transformations,
+    CountTarget, EdgeState, Grid, Ink, LineClue, MAX_AUTHOR_HINT_CHARS, MAX_AUTHOR_HINTS,
+    MAX_CELLS, MAX_CHAINS, MAX_COUNT, MAX_COUNTS, MAX_DIFFERENCE, MAX_INKS, MAX_RUN_LENGTH,
+    MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS, MIN_PATH_CELLS, Puzzle, RegionShape, Relation,
+    Rules, Runs, SHAPE_SIDE, Tile, TileKind, TileRun, TileRuns, TileValue, Transformations,
 };
+
+/// The optional top-level field of a puzzle document of either family that
+/// lists the author's written hints.
+pub(crate) const AUTHOR_HINTS_FIELD: &str = "authorHints";
 
 /// Top-level fields are cumulative. Versions 3 and 4 added fields inside
 /// `rules` only. Each reader checks for missing fields when reading them.
+/// The written hints belong to no version: a document of any may have them.
 fn puzzle_field(name: &str, version: u64) -> bool {
     match name {
-        "version" | "title" | "width" | "height" | "holes" | "colors" | "edges" | "rules" => true,
+        "version" | "title" | "width" | "height" | "holes" | "colors" | "edges" | "rules"
+        | AUTHOR_HINTS_FIELD => true,
         "answerMode" | "relations" => version >= 2,
         "areas" => version >= 5,
         "differences" => version >= 6,
@@ -368,6 +374,7 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     only_fields_matching(fields, path, |name| puzzle_field(name, version))?;
 
     let title = title_in(fields, path)?;
+    let author_hints = author_hints_in(fields, path)?;
     let grid = grid_in(fields, path)?;
     let color_clues = color_clues_in(fields, path, &grid)?;
     let edge_clues = once_per_edge(fields, path, "edges", "clue", |entry, entry_path| {
@@ -442,6 +449,7 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
 
     let puzzle = Puzzle {
         title: title.to_owned(),
+        author_hints,
         grid,
         answer_mode,
         color_clues,
@@ -471,6 +479,80 @@ pub(crate) fn title_in<'a>(fields: &'a Map<String, Value>, path: &str) -> Decode
         );
     }
     Ok(title)
+}
+
+/// Whether a character leaves a hint blank: one with the Unicode
+/// `White_Space` property, or U+FEFF, which a JavaScript host counts as
+/// white space too.
+fn is_blank(character: char) -> bool {
+    character.is_whitespace() || character == '\u{FEFF}'
+}
+
+/// Reads the written hints of a puzzle document of either family, whatever
+/// its version, in the order of the document. A document without the field
+/// has none, and that is the only way to have none: a list that is there
+/// holds 1 to [`MAX_AUTHOR_HINTS`] strings, each of 1 to
+/// [`MAX_AUTHOR_HINT_CHARS`] Unicode scalar values with at least one that is
+/// not white space.
+///
+/// A hint is kept exactly as written, white space, markup and repeats
+/// included. Text here is always well formed: the JSON reader refuses half
+/// of a surrogate pair before any document is decoded. A problem names the
+/// hint by its place in the list and never repeats its text.
+pub(crate) fn author_hints_in(fields: &Map<String, Value>, path: &str) -> Decoded<Vec<String>> {
+    let Some(value) = fields.get(AUTHOR_HINTS_FIELD) else {
+        return Ok(Vec::new());
+    };
+    let list_path = format!("{path}.{AUTHOR_HINTS_FIELD}");
+    let entries = array(value, &list_path)?;
+    if entries.is_empty() {
+        return fail(
+            &list_path,
+            format!(
+                "expected 1 to {MAX_AUTHOR_HINTS} hints, found 0; a puzzle without hints leaves \
+                 the field out"
+            ),
+        );
+    }
+    if entries.len() > MAX_AUTHOR_HINTS {
+        return fail(
+            &list_path,
+            format!(
+                "expected 1 to {MAX_AUTHOR_HINTS} hints, found {}",
+                entries.len()
+            ),
+        );
+    }
+    entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            let entry_path = format!("{list_path}[{index}]");
+            let hint = string(entry, &entry_path)?;
+            let length = hint.chars().count();
+            if length > MAX_AUTHOR_HINT_CHARS {
+                return fail(
+                    &entry_path,
+                    format!(
+                        "the hint has {length} characters; the limit is {MAX_AUTHOR_HINT_CHARS}"
+                    ),
+                );
+            }
+            if hint.chars().all(is_blank) {
+                return fail(
+                    &entry_path,
+                    if length == 0 {
+                        "the hint is empty; a hint has at least one character that is not white \
+                         space"
+                    } else {
+                        "the hint is blank; a hint has at least one character that is not white \
+                         space"
+                    },
+                );
+            }
+            Ok(hint.to_owned())
+        })
+        .collect()
 }
 
 /// Reads the board: its size and the cells cut out of it.

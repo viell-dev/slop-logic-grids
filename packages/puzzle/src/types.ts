@@ -105,6 +105,13 @@ export interface RulesV4 {
 /** The fields every puzzle version shares. */
 interface PuzzleFields {
   title: string;
+  /**
+   * Optional written advice from the author, in reveal order, in every version. When present it
+   * holds 1 to `MAX_AUTHOR_HINTS` plain-text hints that each pass `authorHintProblem`, kept exactly
+   * as written, repeats included. A puzzle without hints omits the field. The engine ignores it: it
+   * never changes solving, checking, or mechanical hints.
+   */
+  authorHints?: string[];
   width: number;
   height: number;
   /** Cell IDs removed from the board. */
@@ -517,6 +524,13 @@ export type DigitRules = DigitRulesV11 | DigitRulesV12 | DigitRulesV13;
 interface DigitPuzzleFields {
   /** Up to 100 characters, as for every other version. */
   title: string;
+  /**
+   * Optional written advice from the author, in reveal order, in every version. When present it
+   * holds 1 to `MAX_AUTHOR_HINTS` plain-text hints that each pass `authorHintProblem`, kept exactly
+   * as written, repeats included. A puzzle without hints omits the field. The engine ignores it: it
+   * never changes solving, checking, or mechanical hints.
+   */
+  authorHints?: string[];
   /** 4 or 9, equal to `height`. */
   width: 4 | 9;
   /** 4 or 9, equal to `width`. */

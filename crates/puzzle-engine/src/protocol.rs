@@ -68,6 +68,14 @@
 //! [`hint_digits`] for the order in which a hint is
 //! chosen and what the budget pays for.
 //!
+//! A puzzle of any version may carry `authorHints`, the author's written
+//! advice, in any of the three requests. The list is checked as part of the
+//! puzzle, so a malformed one makes the request an `error` that names the
+//! hint by its place, such as `puzzle.authorHints[2]`. No operation reads a
+//! well-formed one: the response is the response to the same puzzle without
+//! it, at the same `limit`, and never repeats its text. Its bytes count
+//! toward [`MAX_REQUEST_BYTES`] like the rest of the request.
+//!
 //! `error` means the request itself is unusable: it is not JSON, has unknown or
 //! missing fields, carries an invalid puzzle, or carries an answer that does
 //! not follow the answer format, for example by leaving a cell or an edge out

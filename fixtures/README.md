@@ -127,6 +127,18 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
   a board whose impossibility takes more than one search node to prove, malformed entries, puzzles
   and budgets, and version 13 puzzles: hints as in version 12 without shading and an `error` with
   shading.
+- `author-hints.json` lists `{ name, puzzle, valid }` entries for the optional [written
+  hints](https://github.com/viell-dev/slop-logic-grids/issues/42) of versions 1 to 13. `puzzle` is
+  always an object, and `valid` says whether every document decoder and the engine accept it. Valid
+  entries have two hints in each version, one hint, 16 hints, hints of exactly 500 characters
+  counted as Unicode scalar values (ASCII, characters outside the Basic Multilingual Plane, and
+  letters with combining accents), repeats, surrounding whitespace and line breaks, markup, a byte
+  order mark before a letter, a zero width space or Mongolian vowel separator alone, which are not
+  `White_Space`, and control characters. Invalid entries have an empty list, 17 hints, an empty
+  hint, 501 characters, hints made only of `White_Space` characters or byte order marks, entries
+  that are not strings, a list of the wrong type, other field names, and hints inside `rules`.
+  Unpaired surrogates have no portable spelling in a shared file, so each runtime tests them
+  separately.
 - `checks.json` lists answers to check, with the expected `valid`, `invalid`, or `error` status.
   `puzzle` names an example file or contains a puzzle of any version.
 - `accepted.json` lists valid puzzles of every version at the edges of the format, and

@@ -125,7 +125,30 @@
 //! [`solve_digits`]. [`hint_digits`] gives a player one digit that follows
 //! from the givens and the digits entered so far, with the reasoning in
 //! sentences, and never reads an answer to do so. It reads no run clue, so
-//! a puzzle with shading gets no hints.
+//! a puzzle with shading gets no automatic hints.
+//!
+//! # Written hints
+//!
+//! A document of either family and of any version, 1 to 13, may carry
+//! `authorHints` at its top level: advice the author wrote for players, to
+//! be shown one piece at a time. The field belongs to no version, so adding
+//! or removing it leaves a document's version as it was. When it is there it
+//! is a list of 1 to [`MAX_AUTHOR_HINTS`] strings, each of 1 to
+//! [`MAX_AUTHOR_HINT_CHARS`] Unicode scalar values, at least one of which
+//! neither has the Unicode `White_Space` property nor is U+FEFF. A puzzle
+//! without hints leaves the field out; `null` and an empty list are
+//! malformed, and so is half of a surrogate pair, which is not text. One
+//! reader checks the list for both families and names a faulty hint by its
+//! place, as in `puzzle.authorHints[2]`, without repeating its text.
+//!
+//! [`Puzzle::author_hints`] and [`DigitPuzzle::author_hints`] return the
+//! hints as written: white space, order, repeats, and markup as plain
+//! characters. [`DigitPuzzle::to_value`] writes them back the same. They are
+//! words for a person and no part of the puzzle's rules. Nothing in this
+//! crate reads them after decoding, so a puzzle with hints gets the verdicts,
+//! answers, hints, and messages of the same puzzle without them, at every
+//! node budget, and no response repeats their text. They are unrelated to a
+//! [`DigitHint`], which the engine proves from the board.
 //!
 //! # Entry points
 //!
@@ -152,9 +175,9 @@ pub use digits::{
 pub use document::InputError;
 pub use puzzle::{
     Answer, AnswerMode, CellId, ChainClue, ChainDisplay, ChainJoin, Color, CountClue, CountDisplay,
-    CountTarget, EdgeState, Grid, Ink, MAX_CELLS, MAX_CHAINS, MAX_COUNT, MAX_COUNTS,
-    MAX_DIFFERENCE, MAX_INKS, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TILES,
-    MAX_TITLE_CHARS, MIN_PATH_CELLS, Puzzle, RegionShape, Relation, Rules, Runs, SHAPE_SIDE, Tile,
-    TileKind, TileRun, TileRuns, TileValue, Transformations,
+    CountTarget, EdgeState, Grid, Ink, MAX_AUTHOR_HINT_CHARS, MAX_AUTHOR_HINTS, MAX_CELLS,
+    MAX_CHAINS, MAX_COUNT, MAX_COUNTS, MAX_DIFFERENCE, MAX_INKS, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE,
+    MAX_SIDE, MAX_TILES, MAX_TITLE_CHARS, MIN_PATH_CELLS, Puzzle, RegionShape, Relation, Rules,
+    Runs, SHAPE_SIDE, Tile, TileKind, TileRun, TileRuns, TileValue, Transformations,
 };
 pub use solve::{Analysis, DEFAULT_NODE_LIMIT, Status, solve};

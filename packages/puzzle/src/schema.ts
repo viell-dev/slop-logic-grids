@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { authorHintProblem, MAX_AUTHOR_HINTS } from "./author-hints.ts";
 import { HINTS_UNAVAILABLE_WITH_SHADING } from "./hints.ts";
 import type {
   Answer,
@@ -115,6 +116,27 @@ const TitleSchema = Schema.String.check(
       : [...title].length > MAX_TITLE_LENGTH
         ? `The title is longer than ${MAX_TITLE_LENGTH} characters`
         : undefined,
+  ),
+);
+
+/** One written hint; `authorHintProblem` describes the rules. */
+const AuthorHintSchema = Schema.String.check(
+  Schema.makeFilter<string>((text) => authorHintProblem(text) ?? undefined),
+);
+
+/**
+ * The optional `authorHints` of every version: 1 to `MAX_AUTHOR_HINTS` hints in reveal order. A
+ * puzzle without hints omits the field rather than writing an empty list.
+ */
+const AuthorHintsSchema = Schema.optionalKey(
+  Schema.Array(AuthorHintSchema).check(
+    Schema.makeFilter<ReadonlyArray<string>>((hints) =>
+      hints.length === 0
+        ? "Expected at least one hint; omit authorHints when there are none"
+        : hints.length > MAX_AUTHOR_HINTS
+          ? `Expected at most ${MAX_AUTHOR_HINTS} hints, but found ${hints.length}`
+          : undefined,
+    ),
   ),
 );
 
@@ -781,6 +803,7 @@ export function areNeighbors(width: number, a: number, b: number): boolean {
 
 const commonPuzzleFields = {
   title: TitleSchema,
+  authorHints: AuthorHintsSchema,
   width: DimensionSchema,
   height: DimensionSchema,
   holes: Schema.Array(CellIdSchema),
@@ -1254,6 +1277,7 @@ function digitIssues(puzzle: ShapedDigitPuzzle): PathIssue[] {
 export const DigitPuzzleV11Schema = Schema.Struct({
   version: Schema.Literal(11),
   title: TitleSchema,
+  authorHints: AuthorHintsSchema,
   width: DigitSizeSchema,
   height: DigitSizeSchema,
   givens: Schema.Array(CellDigitSchema),
@@ -1264,6 +1288,7 @@ export const DigitPuzzleV11Schema = Schema.Struct({
 export const DigitPuzzleV12Schema = Schema.Struct({
   version: Schema.Literal(12),
   title: TitleSchema,
+  authorHints: AuthorHintsSchema,
   width: DigitSizeSchema,
   height: DigitSizeSchema,
   givens: Schema.Array(CellDigitSchema),
@@ -1274,6 +1299,7 @@ export const DigitPuzzleV12Schema = Schema.Struct({
 export const DigitPuzzleV13Schema = Schema.Struct({
   version: Schema.Literal(13),
   title: TitleSchema,
+  authorHints: AuthorHintsSchema,
   width: DigitSizeSchema,
   height: DigitSizeSchema,
   givens: Schema.Array(CellDigitSchema),
@@ -1626,9 +1652,16 @@ const copyRelations = (
   relations: ReadonlyArray<readonly [number, number, RelationClue[2]]>,
 ): RelationClue[] => relations.map(([a, b, relation]) => [a, b, relation]);
 
+/** `{ authorHints }` with a fresh list when the puzzle has hints, or nothing to spread. */
+const copyAuthorHints = (puzzle: {
+  readonly authorHints?: ReadonlyArray<string>;
+}): { authorHints?: string[] } =>
+  puzzle.authorHints === undefined ? {} : { authorHints: [...puzzle.authorHints] };
+
 function copyPuzzle(puzzle: typeof PuzzleSchema.Type): Puzzle {
   const fields = {
     title: puzzle.title,
+    ...copyAuthorHints(puzzle),
     width: puzzle.width,
     height: puzzle.height,
     holes: [...puzzle.holes],
@@ -1735,6 +1768,7 @@ function copyDigitPuzzle(puzzle: typeof DigitPuzzleSchema.Type): DigitPuzzle {
   const { boxes } = puzzle.rules;
   const fields = {
     title: puzzle.title,
+    ...copyAuthorHints(puzzle),
     // The schema has checked that both sides are 4 or 9.
     width: puzzle.width as DigitPuzzle["width"],
     height: puzzle.height as DigitPuzzle["height"],
