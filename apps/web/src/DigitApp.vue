@@ -37,7 +37,8 @@ import {
   shadeState,
   withEntry,
   withErased,
-  withNoteToggled,
+  withNotesCleared,
+  withNotesToggled,
   withShadeCycled,
   type DigitMarks,
 } from "./digits/marks";
@@ -77,6 +78,7 @@ import {
   type DigitSize,
 } from "./digits/model";
 import { loadDigitDraft, saveDigitDraft } from "./digits/storage";
+import { useNotes } from "./digits/useNotes";
 import { useHistory } from "./composables/useHistory";
 import morningSquares from "../../../examples/morning-squares.logic-grid.json";
 
@@ -131,7 +133,8 @@ const marks = play.present;
 const size = computed(() => puzzle.value.width * puzzle.value.height);
 
 const selected = ref(0);
-const noteMode = ref(false);
+const { noteMode, addCells, noteSelection, clearPeerNotes, selectCell, selectNotes, singleNote, toggleAddCells } =
+  useNotes(puzzle, marks, selected);
 /** The custom group shown on the board, zero-based, or null. Showing one is not an edit. */
 const highlightGroup = ref<number | null>(null);
 const customGroups = computed(() => customGroupsOf(puzzle.value));
@@ -189,6 +192,7 @@ watch(
   (next, previous) => {
     savedMarks.set(previous, marks.value);
     play.reset(savedMarks.get(next) ?? EMPTY_MARKS);
+    noteMode.value = false;
     if (selected.value >= next.width * next.height) selected.value = 0;
     // A highlight stays only while the same cells still form that group, so it never points at a
     // group an edit, undo or new puzzle has changed.
@@ -475,30 +479,42 @@ function autoCheck(): void {
   void autoChecking.run({ op: "check", puzzle: cloneDigitPuzzle(puzzle.value), answer }, key.value);
 }
 
+/** Apply one command to the entire selection, including mixed sets of existing notes. */
+function editNotes(digit: number | null): void {
+  const cells = noteSelection.value;
+  if (!cells.length) {
+    announce("Select an empty cell to take notes.");
+    return;
+  }
+  const where = cells.length === 1 ? name(cells[0]!) : `${cells.length} cells`;
+  if (digit === null) {
+    const next = withNotesCleared(puzzle.value, marks.value, cells);
+    if (next === marks.value) announce("There are no notes to clear in the selection.");
+    else commitMarks(next, `Clear notes in ${where}`);
+    return;
+  }
+  const next = withNotesToggled(puzzle.value, marks.value, cells, digit);
+  const added = next.notes.get(cells[0]!)?.includes(digit);
+  commitMarks(next, added ? `Add note ${digit} to ${where}` : `Remove note ${digit} from ${where}`);
+}
+
 function playDigit(digit: number): void {
+  if (noteMode.value) return editNotes(digit);
   const cell = selected.value;
   const given = givenMap(puzzle.value).get(cell);
   if (given !== undefined) {
     announce(`${name(cell)} is a given ${given} and cannot change`);
     return;
   }
-  if (noteMode.value) {
-    if (marks.value.entries.has(cell)) {
-      announce(`${name(cell)} holds ${marks.value.entries.get(cell)}. Erase it to take notes.`);
-      return;
-    }
-    const had = marks.value.notes.get(cell)?.includes(digit) ?? false;
-    commitMarks(withNoteToggled(puzzle.value, marks.value, cell, digit), `${had ? "Remove note" : "Note"} ${digit} at ${name(cell)}`);
-    return;
-  }
   if (marks.value.entries.get(cell) === digit) {
     announce(`${name(cell)} already holds ${digit}`);
     return;
   }
-  commitMarks(withEntry(puzzle.value, marks.value, cell, digit), `Enter ${digit} at ${name(cell)}`);
+  commitMarks(withEntry(puzzle.value, marks.value, cell, digit, clearPeerNotes.value), `Enter ${digit} at ${name(cell)}`);
 }
 
 function playErase(): void {
+  if (noteMode.value) return editNotes(null);
   const cell = selected.value;
   if (givenMap(puzzle.value).has(cell)) {
     announce(`${name(cell)} is a given and cannot change`);
@@ -535,6 +551,7 @@ function playShade(cell: number): void {
 function toggleShadeTool(): void {
   if (mode.value !== "play" || !independent.value) return;
   shadeTool.value = !shadeTool.value;
+  if (shadeTool.value) noteMode.value = false;
   announce(
     shadeTool.value
       ? "Shade tool on: a tap or Space marks the cell shaded, then clear, then undecided"
@@ -545,6 +562,7 @@ function toggleShadeTool(): void {
 function toggleNotes(): void {
   if (mode.value !== "play") return;
   noteMode.value = !noteMode.value;
+  if (noteMode.value) shadeTool.value = false;
   announce(noteMode.value ? "Notes on: digits add or remove pencil marks" : "Notes off: digits fill the cell");
 }
 
@@ -576,9 +594,9 @@ function checkAnswer(): void {
 function placeHint(step: HintStepResponse): boolean {
   const cell = step.cell;
   if (mode.value !== "play" || givenMap(puzzle.value).has(cell) || marks.value.entries.has(cell)) return false;
-  const next = withEntry(puzzle.value, marks.value, cell, step.digit);
+  const next = withEntry(puzzle.value, marks.value, cell, step.digit, clearPeerNotes.value);
   if (next === marks.value) return false;
-  selected.value = cell;
+  selectCell(cell);
   if (!play.commit(next, `Hint: enter ${step.digit} at ${name(cell)}`)) return false;
   autoCheck();
   return true;
@@ -589,11 +607,12 @@ function askHint(): void {
 }
 
 function showHint(cell: number): void {
-  selected.value = cell;
+  selectCell(cell);
   focusBoard();
 }
 
 function resetMarks(): void {
+  singleNote();
   if (isMarksEmpty(marks.value)) {
     announce("There are no marks to clear");
     return;
@@ -653,7 +672,7 @@ function openPuzzle(opened: DigitPuzzle): void {
   // A fresh object never has marks attached, even when the same file is opened twice.
   replaceDesign(cloneDigitPuzzle(opened), `Open “${opened.title || "Untitled puzzle"}”`);
   setMode("play");
-  noteMode.value = false;
+  shadeTool.value = false;
   checking.clear();
   selected.value = 0;
   notices.value = notices.value.filter((notice) => notice.tone === "error" && !notice.title.startsWith("Could not open"));
@@ -698,6 +717,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 /** A hidden app must not keep searching, nor show a late verdict when it returns. */
 function pauseWork(): void {
   window.removeEventListener("keydown", onGlobalKeydown);
+  singleNote();
   analysis.cancel();
   hint.clear();
   if (checking.state.value.phase === "running") checking.clear();
@@ -714,6 +734,12 @@ const kindName = computed(() => {
   return puzzle.value.rules.boxes === null ? "Latin square" : "Sudoku";
 });
 const selectedName = computed(() => name(selected.value));
+const noteGroups = computed(() => {
+  const groups = ["row", "column"];
+  if (puzzle.value.rules.boxes) groups.push("box");
+  if (customGroups.value.length) groups.push("custom group");
+  return new Intl.ListFormat("en", { type: "disjunction" }).format(groups);
+});
 
 function focusBoard(): void {
   void nextTick(() => board.value?.focus());
@@ -817,8 +843,9 @@ function focusBoard(): void {
             <template v-else-if="shadeTool && independent">
               Shade: tap a cell or press Space to mark it shaded, then clear, then undecided. Digits still go in {{ selectedName }}.
             </template>
-            <template v-else-if="noteMode">Notes: digits add or remove pencil marks in {{ selectedName }}.</template>
-            <template v-else>Select a cell, then type or tap a digit. Givens are locked.</template>
+            <template v-else-if="noteMode && addCells">Notes: tap to add or remove cells, then pick a digit.</template>
+            <template v-else-if="noteMode">Notes: drag or use Add cells, then pick a digit.</template>
+            <template v-else>Select a cell, then type or tap a digit.</template>
           </p>
         </div>
 
@@ -832,11 +859,15 @@ function focusBoard(): void {
             :conflicts="conflicts"
             :mode="mode"
             :note-mode="noteMode"
+            :note-selection="noteSelection"
+            :add-cells="addCells"
             :highlight-group="highlightGroup"
             :hinted="mode === 'play' && hint.state.value.phase === 'placed' ? hint.state.value.cell : null"
             :shades="boardShades"
             :shade-tool="mode === 'play' && independent && shadeTool"
-            @select="selected = $event"
+            @select="selectCell"
+            @note-selection="selectNotes"
+            @single-note="singleNote"
             @inspect="inspectGroup"
             @edit-run="(axis, index) => editRuns({ axis, index })"
             @shade="playShade"
@@ -853,10 +884,15 @@ function focusBoard(): void {
         :values="values"
         :mode="mode"
         :note-mode="noteMode"
+        :note-count="noteSelection.length"
+        :add-cells="addCells"
+        :shading="shading"
         :shade-tool="independent ? shadeTool : undefined"
         @digit="fromPad(() => onDigit($event))"
         @erase="fromPad(onErase)"
         @toggle-notes="fromPad(toggleNotes)"
+        @toggle-add-cells="fromPad(toggleAddCells)"
+        @single-note="fromPad(singleNote)"
         @toggle-shade="fromPad(toggleShadeTool)"
       />
 
@@ -927,6 +963,25 @@ function focusBoard(): void {
             @reset="resetMarks"
           />
           <WrittenHints :puzzle="puzzle" mode="play" />
+          <div class="panel-section">
+            <label class="switch">
+              <input
+                v-model="clearPeerNotes"
+                type="checkbox"
+                role="switch"
+                data-testid="digit-clear-peer-notes"
+                aria-labelledby="clear-peer-notes-label"
+                aria-describedby="clear-peer-notes-help"
+              />
+              <span class="switch__track" aria-hidden="true"><span class="switch__thumb" /></span>
+              <span class="switch__text">
+                <strong id="clear-peer-notes-label">Auto-clear matching notes</strong>
+                <span id="clear-peer-notes-help">
+                  Placing a digit removes that note from other cells in the same {{ noteGroups }}.
+                </span>
+              </span>
+            </label>
+          </div>
           <section class="panel-section" aria-labelledby="digit-rules-title">
             <h2 id="digit-rules-title" class="panel-section__title">Rules</h2>
             <p class="hint" data-testid="digit-rules">{{ rulesText(puzzle) }}</p>
@@ -949,7 +1004,12 @@ function focusBoard(): void {
             <div><dt>Arrows</dt><dd>Move between cells</dd></div>
             <div><dt>1 – {{ puzzle.width }}</dt><dd>{{ mode === "design" ? "Fix a given" : "Enter a digit, or toggle a note in notes mode" }}</dd></div>
             <div><dt>Delete / Backspace / 0</dt><dd>{{ mode === "design" ? "Remove the given" : "Erase the entry or clear the notes" }}</dd></div>
-            <div v-if="mode === 'play'"><dt>N</dt><dd>Turn notes on or off</dd></div>
+            <template v-if="mode === 'play'">
+              <div><dt>N</dt><dd>Turn notes on or off</dd></div>
+              <div><dt>Shift + arrows</dt><dd>Extend the selection in Notes</dd></div>
+              <div><dt>Space</dt><dd>In Notes, add or remove the focused cell. Use Add cells to move between picks.</dd></div>
+              <div><dt>Escape</dt><dd>Return to one cell in Notes</dd></div>
+            </template>
             <div v-if="mode === 'play' && independent"><dt>S</dt><dd>Turn the shade tool on or off</dd></div>
             <div v-if="mode === 'play' && independent"><dt>Space</dt><dd>With the shade tool on, mark the cell shaded, then clear, then undecided</dd></div>
             <div v-if="mode === 'design' && shading"><dt>Clue beside the board</dt><dd>Click it, or press Enter on it, to edit that line's runs</dd></div>
@@ -1045,6 +1105,34 @@ function focusBoard(): void {
 .digit-groups {
   display: grid;
   gap: 10px;
+}
+
+/* Leave room for the note controls below a phone board. The history buttons keep their
+   accessible labels, and switching tools doesn't move the grid as the instructions wrap. */
+@media (max-width: 500px) {
+  .digit-app[data-mode="play"] .digit-workspace {
+    padding-block-start: 12px;
+    row-gap: 10px;
+  }
+
+  .digit-app[data-mode="play"] .digit-stage {
+    gap: 8px;
+  }
+
+  .digit-app[data-mode="play"] .digit-toolbar .button {
+    min-block-size: 44px;
+    inline-size: 44px;
+    padding-inline: 0;
+  }
+
+  .digit-app[data-mode="play"] .digit-toolbar .button span {
+    display: none;
+  }
+
+  .digit-app[data-mode="play"] .digit-toolbar__hint {
+    flex-basis: 10rem;
+    line-height: 1.4;
+  }
 }
 
 /* The pad follows the grid in keyboard order in every layout. */

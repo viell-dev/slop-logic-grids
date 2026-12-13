@@ -3,7 +3,9 @@
    that does not rely on color (ring, wavy underline, weight) for forced colors.
    Custom groups are drawn between the cell backgrounds and the digits: diagonals as lines through
    the centers, other groups as dashed outlines inside their cells. Outlines of groups that share
-   cells differ in inset and dash pattern, so overlaps read without color. */
+   cells differ in inset and dash pattern, so overlaps read without color.
+   Cells chosen together for notes share a light tint and a dashed blue outline inset from the
+   cell edge, with no fill pattern over their pencil marks; the active cell keeps its solid ring. */
 
 .digit-board {
   --cell: calc(100cqi / var(--n));
@@ -13,6 +15,7 @@
   --peer: color-mix(in srgb, var(--paper-sunk) 70%, var(--paper-raised));
   --same: color-mix(in srgb, var(--yellow) 30%, var(--paper-raised));
   --selected: var(--blue-soft);
+  --picked: color-mix(in srgb, var(--blue-soft) 55%, var(--paper-raised));
   --ring: var(--blue);
   --group-line: color-mix(in srgb, var(--blue) 55%, var(--paper-raised));
   --group-outline: color-mix(in srgb, var(--ink) 58%, var(--paper-raised));
@@ -40,6 +43,12 @@
   -webkit-user-select: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Keep pinch zoom available. A one-finger drag on cells chooses notes, and the rest of the
+   page, including clue margins, still scrolls. */
+.digit-board.is-selecting {
+  touch-action: pinch-zoom;
 }
 
 .digit-board--view {
@@ -88,6 +97,10 @@
   --cell-bg: var(--shown);
 }
 
+.digit-board__cell.is-picked {
+  --cell-bg: var(--picked);
+}
+
 .digit-board__cell.is-conflict {
   --cell-bg: var(--bad-soft);
 }
@@ -118,6 +131,23 @@
   background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--ring) 14%, transparent) 5px 7px);
   box-shadow: inset 0 0 0 3px var(--ring);
   outline: 2px dashed var(--paper-raised);
+  outline-offset: -3px;
+}
+
+/* Keep dashes at the cell edge, outside all nine note slots even on a phone. Contrast the
+   dashes against the solid focus ring when the active cell is also selected. */
+.digit-board.has-note-batch .digit-board__cell.is-selected::after {
+  background-image: none;
+  outline: none;
+}
+
+.digit-board.has-note-batch .digit-board__cell.is-picked::after {
+  outline: 2px dashed var(--ring);
+  outline-offset: -2px;
+}
+
+.digit-board.has-note-batch .digit-board__cell.is-picked.is-selected::after {
+  outline-color: var(--paper-raised);
   outline-offset: -3px;
 }
 
@@ -211,20 +241,23 @@
 
 .digit-board__notes {
   display: grid;
-  grid-template-columns: repeat(var(--note-columns), 1fr);
-  grid-auto-rows: 1fr;
+  grid-template-columns: repeat(var(--note-columns), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
   place-self: stretch;
-  padding: calc(var(--cell) * 0.04);
+  min-block-size: 0;
+  padding: max(2.5px, calc(var(--cell) * 0.06));
   color: var(--ink-2);
   font-family: var(--font-ui);
   /* Pencil-sized on every board: a 4×4 cell has room for larger notes, but they should not read as values. */
-  font-size: clamp(9px, calc(var(--cell) * 0.235), 18px);
+  font-size: clamp(8px, calc(var(--cell) * 0.28), 18px);
   font-weight: 600;
 }
 
 .digit-board__note {
-  display: grid;
-  place-items: center;
+  /* Center the glyph even when a phone's note slot is shorter than one line of type. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .digit-board__note.is-match {
@@ -346,7 +379,7 @@
 }
 
 @media (hover: hover) {
-  .digit-board:not(.digit-board--view) .digit-board__cell:not(.is-selected):hover {
+  .digit-board:not(.digit-board--view) .digit-board__cell:not(.is-selected, .is-picked):hover {
     --cell-bg: color-mix(in srgb, var(--selected) 55%, var(--paper-raised));
   }
 }
@@ -387,6 +420,29 @@
   .digit-board.is-noting .digit-board__cell.is-selected::after {
     border-style: dashed;
     outline: none;
+  }
+
+  /* The active cell of a batch keeps a solid frame and the chosen cells a dashed one inside. */
+  .digit-board.has-note-batch .digit-board__cell.is-selected::after {
+    border-style: solid;
+  }
+
+  .digit-board.has-note-batch .digit-board__cell.is-picked::after {
+    outline-color: Highlight;
+  }
+
+  .digit-board.has-note-batch .digit-board__cell.is-picked.is-selected::after {
+    forced-color-adjust: none;
+    outline: 2px dashed Canvas;
+    outline-offset: -3px;
+    box-shadow: none;
+  }
+
+  /* Browser text backplates can mask the next line of notes. Use the user's system colors. */
+  .digit-board__note:not(:empty) {
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
   }
 
   .digit-board__cell:focus-visible::after {
