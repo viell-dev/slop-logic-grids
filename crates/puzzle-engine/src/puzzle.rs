@@ -2,11 +2,21 @@
 
 use std::fmt;
 
-/// The largest supported board width and height.
-pub const MAX_SIDE: u8 = 8;
+/// The largest supported board width and height, which a version 14 document
+/// can ask for.
+pub const MAX_SIDE: u8 = 25;
 
-/// The largest number of cells a board can have, holes included.
-pub const MAX_CELLS: usize = 64;
+/// The largest board width and height of a document of versions 1 to 10,
+/// which keep the limit they were written with.
+pub const LEGACY_MAX_SIDE: u8 = 8;
+
+/// The largest number of cells a board can have, holes included: every cell
+/// of a board of [`MAX_SIDE`] columns and rows.
+pub const MAX_CELLS: usize = MAX_SIDE as usize * MAX_SIDE as usize;
+
+/// The largest number of cells a board of versions 1 to 10 can have, holes
+/// included.
+pub const LEGACY_MAX_CELLS: usize = LEGACY_MAX_SIDE as usize * LEGACY_MAX_SIDE as usize;
 
 /// The largest number of Unicode scalar values in a puzzle title.
 pub const MAX_TITLE_CHARS: usize = 100;
@@ -23,30 +33,48 @@ pub const MAX_AUTHOR_HINT_CHARS: usize = 500;
 /// is the shape's own and has nothing to do with the size of a board.
 pub const SHAPE_SIDE: u8 = 8;
 
-/// The largest number of runs the clue for one row or column can list.
-pub const MAX_RUNS_PER_LINE: usize = 8;
+/// The largest number of runs the clue for one row or column can list in a
+/// version 14 document.
+pub const MAX_RUNS_PER_LINE: usize = 25;
 
-/// The longest run a clue can name. Like [`MAX_RUNS_PER_LINE`], it is the
-/// same for every board, so a clue too long for its line is still a clue.
-pub const MAX_RUN_LENGTH: u8 = 8;
+/// The longest run a clue of a version 14 document can name. Like
+/// [`MAX_RUNS_PER_LINE`], it is the same for every board of its version, so
+/// a clue too long for its line is still a clue.
+pub const MAX_RUN_LENGTH: u8 = 25;
+
+/// The largest number of runs the clue for one row or column can list in a
+/// document of versions 4 to 10.
+pub const LEGACY_MAX_RUNS_PER_LINE: usize = 8;
+
+/// The longest run a clue of a document of versions 4 to 10 can name.
+pub const LEGACY_MAX_RUN_LENGTH: u8 = 8;
+
+/// The largest number of cells a region size rule or an area clue can ask
+/// for. It is the same for every board and every version, so a number the
+/// board cannot reach is still a rule or a clue, and a region of a large
+/// board may hold more cells than any of them can name.
+pub const MAX_REGION_SIZE: u8 = 64;
 
 /// The largest difference a clue can ask for between the sizes of two
-/// regions. It is the same for every board: two regions of the largest board
-/// hold 64 cells between them, so their sizes differ by 62 at most, and 63 is
-/// already out of reach.
+/// regions. It is the same for every board and every version, so a
+/// difference no two regions of the board can have is still a clue.
 pub const MAX_DIFFERENCE: u8 = 63;
 
 /// The largest number of count clues a puzzle can have.
 pub const MAX_COUNTS: usize = 64;
 
-/// The largest number a count clue can ask for: every cell of the largest
-/// board. It is the same for every board and every target, so a count larger
-/// than its target is still a clue.
+/// The largest number a count clue can ask for: every cell of the longest
+/// path. It is the same for every board, every version and every target, so
+/// a count larger than its target is still a clue.
 pub const MAX_COUNT: u8 = 64;
 
 /// The fewest cells a path can name, for a count clue and for a path
 /// condition alike.
 pub const MIN_PATH_CELLS: usize = 2;
+
+/// The most cells a path can name, for a count clue and for a path condition
+/// alike, whatever the size of the board.
+pub const MAX_PATH_CELLS: usize = 64;
 
 /// The largest number of path conditions a puzzle can have, beside its count
 /// clues.
@@ -63,8 +91,39 @@ pub const MAX_TILES: usize = 26;
 /// A cell's position on the board, counted from zero in row-major order.
 ///
 /// IDs name places on the full rectangle, so a hole keeps its ID and the cells
-/// after it are not renumbered.
-pub type CellId = u8;
+/// after it are not renumbered. The largest board has [`MAX_CELLS`] of them,
+/// from 0 to 624.
+pub type CellId = u16;
+
+/// The number of 64-bit words that hold one bit for every cell ID.
+const MASK_WORDS: usize = MAX_CELLS.div_ceil(64);
+
+/// A set of cells of a board of any supported size, one bit per cell ID.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct CellMask {
+    pub(crate) words: [u64; MASK_WORDS],
+}
+
+impl CellMask {
+    /// The set without any cell.
+    pub(crate) const EMPTY: Self = Self {
+        words: [0; MASK_WORDS],
+    };
+
+    /// Whether the set holds `cell`. An ID past the last bit is in no set.
+    pub(crate) fn contains(&self, cell: usize) -> bool {
+        self.words
+            .get(cell / 64)
+            .is_some_and(|word| word >> (cell % 64) & 1 == 1)
+    }
+
+    /// Adds `cell` to the set. An ID past the last bit is left out.
+    pub(crate) fn insert(&mut self, cell: usize) {
+        if let Some(word) = self.words.get_mut(cell / 64) {
+            *word |= 1 << (cell % 64);
+        }
+    }
+}
 
 /// One of the two colors a cell can take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -303,32 +362,6 @@ impl fmt::Debug for RegionShape {
     }
 }
 
-/// The clue for one row or column: the lengths of its runs, first to last.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct LineClue {
-    /// The lengths in order, with zeros after the last.
-    lengths: [u8; MAX_RUNS_PER_LINE],
-    count: u8,
-}
-
-impl LineClue {
-    /// Builds a clue from lengths the decoder has already counted and
-    /// bounded. Lengths beyond [`MAX_RUNS_PER_LINE`] are left out.
-    pub(crate) fn new(runs: &[u8]) -> Self {
-        let mut lengths = [0; MAX_RUNS_PER_LINE];
-        let mut count = 0;
-        for (slot, &run) in lengths.iter_mut().zip(runs) {
-            *slot = run;
-            count += 1;
-        }
-        Self { lengths, count }
-    }
-
-    fn lengths(&self) -> &[u8] {
-        &self.lengths[..usize::from(self.count)]
-    }
-}
-
 /// Clues that count the cells of one color along the rows and columns.
 ///
 /// The counted color is the *ink* and the other one is the background. A
@@ -339,16 +372,17 @@ impl LineClue {
 /// clue that lists none leaves its line without ink.
 ///
 /// A clue can list up to [`MAX_RUNS_PER_LINE`] runs of up to
-/// [`MAX_RUN_LENGTH`] cells whatever the size of the board. One that its line
-/// cannot hold leaves the puzzle without answers.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+/// [`MAX_RUN_LENGTH`] cells whatever the size of the board, or up to
+/// [`LEGACY_MAX_RUNS_PER_LINE`] runs of up to [`LEGACY_MAX_RUN_LENGTH`] cells
+/// in a document of versions 4 to 10. One that its line cannot hold leaves
+/// the puzzle without answers.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Runs {
     ink: Color,
-    /// One entry per row from the top. Rows the board does not have, like
-    /// rows without a clue, hold nothing.
-    rows: [Option<LineClue>; MAX_SIDE as usize],
-    /// One entry per column from the left, kept like the rows.
-    columns: [Option<LineClue>; MAX_SIDE as usize],
+    /// One entry per row of the board from the top.
+    rows: Vec<Option<Vec<u8>>>,
+    /// One entry per column of the board from the left.
+    columns: Vec<Option<Vec<u8>>>,
 }
 
 impl Runs {
@@ -356,8 +390,8 @@ impl Runs {
     /// rows and columns of the board.
     pub(crate) fn new(
         ink: Color,
-        rows: [Option<LineClue>; MAX_SIDE as usize],
-        columns: [Option<LineClue>; MAX_SIDE as usize],
+        rows: Vec<Option<Vec<u8>>>,
+        columns: Vec<Option<Vec<u8>>>,
     ) -> Self {
         Self { ink, rows, columns }
     }
@@ -383,31 +417,8 @@ impl Runs {
         Self::line(&self.columns, column)
     }
 
-    fn line(lines: &[Option<LineClue>], index: u8) -> Option<&[u8]> {
-        lines
-            .get(usize::from(index))?
-            .as_ref()
-            .map(LineClue::lengths)
-    }
-}
-
-impl fmt::Debug for Runs {
-    /// Lists each clue as its run lengths, which is how documents and failing
-    /// tests name them. All [`MAX_SIDE`] rows and columns are shown, since
-    /// the clues do not know the size of the board.
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lengths = |lines: &[Option<LineClue>]| -> Vec<Option<Vec<u8>>> {
-            lines
-                .iter()
-                .map(|line| line.as_ref().map(|clue| clue.lengths().to_vec()))
-                .collect()
-        };
-        formatter
-            .debug_struct("Runs")
-            .field("ink", &self.ink)
-            .field("rows", &lengths(&self.rows))
-            .field("columns", &lengths(&self.columns))
-            .finish()
+    fn line(lines: &[Option<Vec<u8>>], index: u8) -> Option<&[u8]> {
+        lines.get(usize::from(index))?.as_deref()
     }
 }
 
@@ -420,7 +431,7 @@ pub enum CountTarget {
     /// Every active cell of a column, counted from zero rightwards.
     Column(u8),
     /// The cells of a path in the order the author drew them: from
-    /// [`MIN_PATH_CELLS`] to 64 different active cells, each sharing a side
+    /// [`MIN_PATH_CELLS`] to [`MAX_PATH_CELLS`] different active cells, each sharing a side
     /// with the one before. The order is kept for drawing and changes nothing
     /// about what is counted.
     Path(Vec<CellId>),
@@ -575,7 +586,8 @@ impl ChainDisplay {
 /// of a drawn path, which an answer must make true or, when
 /// [negated](Self::negate), false.
 ///
-/// A path visits between [`MIN_PATH_CELLS`] and 64 distinct active cells.
+/// A path visits between [`MIN_PATH_CELLS`] and [`MAX_PATH_CELLS`] distinct
+/// active cells.
 /// Each step compares the colors of two consecutive cells sharing a side.
 /// [`Self::join`] combines the comparisons before [`Self::negate`] applies
 /// to the whole statement. Negating [`ChainJoin::All`] requires at least
@@ -741,8 +753,10 @@ pub type TileRun = (u8, char);
 /// line without tiles.
 ///
 /// A clue can list up to [`MAX_RUNS_PER_LINE`] runs of up to
-/// [`MAX_RUN_LENGTH`] cells whatever the size of the board. One that its line
-/// cannot hold leaves the puzzle without answers.
+/// [`MAX_RUN_LENGTH`] cells whatever the size of the board, or up to
+/// [`LEGACY_MAX_RUNS_PER_LINE`] runs of up to [`LEGACY_MAX_RUN_LENGTH`] cells
+/// in a version 10 document. One that its line cannot hold leaves the puzzle
+/// without answers.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TileRuns {
     pub(crate) background: String,
@@ -808,11 +822,12 @@ impl TileRuns {
 }
 
 /// The rules an author can switch on for a puzzle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rules {
     /// Cells sharing a side must have different colors.
     pub alternate: bool,
-    /// Every region must have exactly this many cells, from 1 to 64.
+    /// Every region must have exactly this many cells, from 1 to
+    /// [`MAX_REGION_SIZE`].
     pub region_size: Option<u8>,
     /// Every region must match this shape. The rule stands beside
     /// [`region_size`](Self::region_size): a puzzle may set either or both,
@@ -827,23 +842,33 @@ pub struct Rules {
 ///
 /// Connectivity comes from here and nowhere else: two cells are connected only
 /// when both are active and share a side, so removing a cell removes its
-/// connections with it.
+/// connections with it. Coordinates come from here as well: a cell's column
+/// and row, the cell at a column and row, and the cells along a row or a
+/// column are all asked of the grid, so that no rule works them out from a
+/// cell ID by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grid {
     width: u8,
     height: u8,
-    /// One bit per cell ID, set for active cells.
-    active: u64,
+    /// The active cells.
+    active: CellMask,
 }
 
 impl Grid {
-    /// Builds a grid from dimensions the decoder has already bounded.
-    pub(crate) fn new(width: u8, height: u8, active: u64) -> Self {
-        Self {
+    /// Builds a grid from dimensions the decoder has already bounded, with
+    /// the cells of `holes` cut out.
+    pub(crate) fn new(width: u8, height: u8, holes: &CellMask) -> Self {
+        let mut grid = Self {
             width,
             height,
-            active,
+            active: CellMask::EMPTY,
+        };
+        for cell in 0..grid.cell_count() {
+            if !holes.contains(usize::from(cell)) {
+                grid.active.insert(usize::from(cell));
+            }
         }
+        grid
     }
 
     /// The number of columns.
@@ -860,19 +885,61 @@ impl Grid {
 
     /// The number of cell IDs on the rectangle, holes included.
     #[must_use]
-    pub fn cell_count(&self) -> u8 {
-        self.width * self.height
+    pub fn cell_count(&self) -> CellId {
+        CellId::from(self.width) * CellId::from(self.height)
     }
 
     /// Whether `cell` is on the board and is not a hole.
     #[must_use]
     pub fn is_active(&self, cell: CellId) -> bool {
-        cell < self.cell_count() && self.active & (1 << cell) != 0
+        cell < self.cell_count() && self.active.contains(usize::from(cell))
     }
 
     /// The active cells in ascending order.
     pub fn cells(&self) -> impl Iterator<Item = CellId> + '_ {
         (0..self.cell_count()).filter(|&cell| self.is_active(cell))
+    }
+
+    /// The column of the place `cell` names, counted from zero rightwards.
+    /// The answer means nothing for an ID the rectangle does not have.
+    #[must_use]
+    pub fn column(&self, cell: CellId) -> u8 {
+        // A column is below the width, which fits.
+        u8::try_from(cell % CellId::from(self.width)).unwrap_or(u8::MAX)
+    }
+
+    /// The row of the place `cell` names, counted from zero downwards. An ID
+    /// the rectangle does not have gives a row the board does not have.
+    #[must_use]
+    pub fn row(&self, cell: CellId) -> u8 {
+        u8::try_from(cell / CellId::from(self.width)).unwrap_or(u8::MAX)
+    }
+
+    /// The ID of the place at `column` and `row`, hole or not, or nothing
+    /// when the rectangle has no such place.
+    #[must_use]
+    pub fn cell_at(&self, column: u8, row: u8) -> Option<CellId> {
+        (column < self.width && row < self.height)
+            .then(|| CellId::from(row) * CellId::from(self.width) + CellId::from(column))
+    }
+
+    /// The places of a row from left to right, holes included. A row the
+    /// board does not have has none.
+    pub fn row_cells(&self, row: u8) -> impl Iterator<Item = CellId> + use<> {
+        let (width, height) = (self.width, self.height);
+        let first = CellId::from(row) * CellId::from(width);
+        (0..CellId::from(width))
+            .filter(move |_| row < height)
+            .map(move |column| first + column)
+    }
+
+    /// The places of a column from top to bottom, holes included. A column
+    /// the board does not have has none.
+    pub fn column_cells(&self, column: u8) -> impl Iterator<Item = CellId> + use<> {
+        let (width, height) = (self.width, self.height);
+        (0..CellId::from(height))
+            .filter(move |_| column < width)
+            .map(move |row| row * CellId::from(width) + CellId::from(column))
     }
 
     /// Whether `low` and `high` are active cells sharing a side, with the lower
@@ -882,8 +949,9 @@ impl Grid {
         if low >= high || !self.is_active(low) || !self.is_active(high) {
             return false;
         }
-        let beside = high - low == 1 && !high.is_multiple_of(self.width);
-        let below = high - low == self.width;
+        let width = CellId::from(self.width);
+        let beside = high - low == 1 && !high.is_multiple_of(width);
+        let below = high - low == width;
         beside || below
     }
 
@@ -897,7 +965,7 @@ impl Grid {
             // order is already ascending. On a board one cell wide both names
             // refer to the cell below.
             let beside = low + 1;
-            let below = low + self.width;
+            let below = low + CellId::from(self.width);
             if self.are_adjacent(low, beside) {
                 adjacencies.push((low, beside));
             }
@@ -1004,7 +1072,7 @@ impl Puzzle {
 
     /// The cells that carry a number, each with its number, in ascending
     /// order. The region containing such a cell must have exactly that many
-    /// cells, from 1 to 64, the marked cell included. A region may hold
+    /// cells, from 1 to [`MAX_REGION_SIZE`], the marked cell included. A region may hold
     /// several marked cells or none, and a number no region of the board can
     /// reach leaves the puzzle without answers.
     #[must_use]
@@ -1071,8 +1139,8 @@ impl Puzzle {
 
     /// The enabled rules.
     #[must_use]
-    pub const fn rules(&self) -> Rules {
-        self.rules
+    pub const fn rules(&self) -> &Rules {
+        &self.rules
     }
 }
 

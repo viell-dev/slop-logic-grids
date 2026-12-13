@@ -1,6 +1,6 @@
 import { decodePuzzle, type Puzzle } from "../engine";
 import { restoreAttempt, storeAttempt, type Attempt } from "./answers";
-import { normalizePuzzle } from "./puzzle";
+import { normalizePuzzle, runsOf } from "./puzzle";
 
 export const DRAFT_KEY = "logic-grids.draft.v1";
 export type DraftStorage = Pick<Storage, "getItem" | "setItem"> | null;
@@ -11,6 +11,8 @@ export interface Draft {
   puzzle: Puzzle;
   attempt: Attempt;
   mode: Mode;
+  /** Ink in the author's last applied drawing, separate from the puzzle and from Play. */
+  drawing?: readonly number[];
 }
 
 export type LoadResult<T> =
@@ -80,11 +82,23 @@ export function loadDraft(): LoadResult<Draft> {
   return readDraft(DRAFT_KEY, (value) => {
     const puzzle = normalizePuzzle(decodePuzzle(value.puzzle));
     const mode: Mode = value.mode === "play" ? "play" : "design";
-    return { puzzle, attempt: restoreAttempt(puzzle, value.attempt), mode };
+    const draft: Draft = { puzzle, attempt: restoreAttempt(puzzle, value.attempt), mode };
+    const cells = puzzle.width * puzzle.height;
+    const ink = value.drawing;
+    if (runsOf(puzzle) && Array.isArray(ink) && ink.length <= cells &&
+        ink.every((id, i) => Number.isInteger(id) && id >= 0 && id < cells && (!i || id > ink[i - 1]))) {
+      draft.drawing = ink;
+    }
+    return draft;
   });
 }
 
-// Keep the original envelope. Only the puzzle inside it has changed versions.
 export function saveDraft(draft: Draft): SaveResult {
-  return writeDraft(DRAFT_KEY, { format: 1, puzzle: draft.puzzle, attempt: storeAttempt(draft.attempt), mode: draft.mode });
+  return writeDraft(DRAFT_KEY, {
+    format: 1,
+    puzzle: draft.puzzle,
+    attempt: storeAttempt(draft.attempt),
+    mode: draft.mode,
+    drawing: draft.drawing,
+  });
 }

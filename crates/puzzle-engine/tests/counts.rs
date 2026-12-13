@@ -814,7 +814,7 @@ fn a_decoded_puzzle_keeps_its_count_clues_as_written() {
     let longest = Parts::new(8, 8).counted(&[path(&snake(8, 8), "blue", MAX_COUNT)]);
     assert_eq!(
         longest.puzzle().counts()[0].target(),
-        &CountTarget::Path(snake(8, 8))
+        &CountTarget::Path(snake(8, 8).into_iter().map(u16::from).collect())
     );
 }
 

@@ -1,7 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { decodeResponse, DOCUMENT_VERSIONS, type Answer, type Response } from "../src/index.ts";
+import {
+  decodeResponse,
+  DIGIT_PUZZLE_VERSIONS,
+  DOCUMENT_VERSIONS,
+  type Answer,
+  type Response,
+} from "../src/index.ts";
 import { instantiateEngine, type WasmEngine } from "../src/wasm.ts";
 import { authorHintCases, checkPuzzle, checks, digitChecks, digitHints, repoRoot, sortSolutions } from "./fixtures.ts";
 
@@ -38,7 +44,7 @@ const withoutHints = (puzzle: Puzzle): Puzzle => {
 };
 
 const validCases = authorHintCases.filter(({ valid }) => valid);
-const isDigit = (puzzle: Puzzle): boolean => (puzzle.version as number) >= 11;
+const isDigit = (puzzle: Puzzle): boolean => (DIGIT_PUZZLE_VERSIONS as readonly unknown[]).includes(puzzle.version);
 const hasShading = (puzzle: Puzzle): boolean =>
   puzzle.version === 13 && (puzzle.rules as { shading: unknown }).shading !== null;
 

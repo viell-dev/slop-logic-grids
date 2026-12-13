@@ -106,6 +106,7 @@ test("a blank board can be built up with clues, rules and size, with undo and re
 
   await analyze(page, "unique");
   await page.getByRole("button", { name: "Decrease columns" }).click();
+  await page.getByRole("button", { name: "Resize and remove" }).click();
   await expect(analysisStatus(page)).toContainText("The puzzle changed");
   await expect(cell(page, "D1")).toHaveCount(0);
 });
@@ -162,6 +163,7 @@ test("the last cell cannot be cut out", async ({ page }) => {
   await page.getByRole("button", { name: "Decrease columns" }).click();
   await page.getByRole("button", { name: "Decrease columns" }).click();
   await page.getByRole("button", { name: "Decrease rows" }).click();
+  await page.getByRole("button", { name: "Resize and remove" }).click();
   await expect(board(page)).toHaveAccessibleName(/1 column by 1 row$/);
   await chooseTool(page, "Cut / restore");
   await cell(page, "A1").click();

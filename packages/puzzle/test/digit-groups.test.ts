@@ -208,7 +208,7 @@ describe("version 12 digit documents", () => {
       expect(isDigitPuzzle(puzzleOf(name)), name).toBe(true);
     }
     expect(messageOf(decodePuzzle, digitCase("Three and two").puzzle)).toBe(
-      "Puzzle version 12 is a digit puzzle, not a color and region puzzle (versions 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10); read it with decodeDocument or decodeDigitPuzzle",
+      "Puzzle version 12 is a digit puzzle, not a color and region puzzle (versions 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 14); read it with decodeDocument or decodeDigitPuzzle",
     );
     const puzzle = puzzleOf("Four hooks");
     expect(decodeRequest({ op: "solve", puzzle, limit: 5 })).toEqual({ op: "solve", puzzle, limit: 5 });
@@ -232,7 +232,10 @@ describe("malformed version 12 groups", () => {
     );
     expect(problem("rules with groups but no boxes")).toContain("- rules.boxes: Missing key");
     expect(problem("version 12 written as a string")).toMatch(/^Unsupported puzzle version "12"/);
-    expect(problem("version 14")).toMatch(/^Unsupported puzzle version 14/);
+    // Version 14 is a color and region version, so a digit file claiming it is invalid there.
+    expect(problem("version 14")).toContain("- givens: Expected no excess property");
+    const version15 = { ...(digitMalformed.find((entry) => entry.name === "version 14")!.puzzle as object), version: 15 };
+    expect(messageOf(decodeDocument, version15)).toMatch(/^Unsupported puzzle version 15/);
   });
 
   it("locates problems with the list and its groups, numbering groups from 1", () => {

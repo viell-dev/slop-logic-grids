@@ -21,8 +21,8 @@
 //! added before the search begins: nested clues that cannot both be met would
 //! otherwise be found out only by trying their colorings.
 
-use super::{Coloring, Pairs, indices};
-use crate::puzzle::{CellId, Color, CountClue, CountTarget, Grid, MAX_CELLS, Puzzle};
+use super::{CellSet, Coloring, Pairs, indices};
+use crate::puzzle::{CellId, Color, CountClue, CountTarget, Grid, MAX_PATH_CELLS, Puzzle};
 
 /// A set of tallies, one bit per tally.
 pub(super) type TallySet = u128;
@@ -30,6 +30,11 @@ pub(super) type TallySet = u128;
 /// The most tallies a search keeps: the count clues and what follows from
 /// pairs of them. Further consequences are left to the search.
 const MAX_TALLIES: usize = TallySet::BITS as usize;
+
+/// The most cells one tally can have. A clue counts a row, a column, or a
+/// path, and the longest of those is the longest path whatever the size of
+/// the board; what follows from two clues counts some of the cells of one.
+const MAX_TALLY_CELLS: usize = MAX_PATH_CELLS;
 
 /// The cells of one tally that take their colors together.
 struct Group {
@@ -43,8 +48,8 @@ struct Group {
 }
 
 /// A set of cells with the number of them that must be blue.
-struct Tally {
-    cells: u64,
+struct Tally<S> {
+    cells: S,
     blue: u32,
     /// The groups of tied cells that `cells` meets. No two share a cell, and
     /// together they hold all of `cells`.
@@ -52,19 +57,19 @@ struct Tally {
 }
 
 /// The tallies of a puzzle.
-pub(super) struct Tallies {
-    tallies: Vec<Tally>,
+pub(super) struct Tallies<S> {
+    tallies: Vec<Tally<S>>,
     /// For each cell, the tallies that count it.
-    counting: [TallySet; MAX_CELLS],
+    counting: Vec<TallySet>,
 }
 
-impl Tallies {
-    /// No tallies at all, which leaves a search exactly as it was without
-    /// them.
-    pub(super) const fn none() -> Self {
+impl<S: CellSet> Tallies<S> {
+    /// No tallies at all on a board of `cells` cell IDs, which leaves a
+    /// search exactly as it was without them.
+    pub(super) fn none(cells: usize) -> Self {
         Self {
             tallies: Vec::new(),
-            counting: [0; MAX_CELLS],
+            counting: vec![0; cells],
         }
     }
 
@@ -72,15 +77,15 @@ impl Tallies {
     /// out every coloring before any search: a count above the cells of its
     /// target, two totals for the same cells, a part asked to hold more than
     /// the whole, or cells tied into a contradiction.
-    pub(super) fn new(puzzle: &Puzzle, pairs: &Pairs) -> Option<Self> {
+    pub(super) fn new(puzzle: &Puzzle, pairs: &Pairs<S>) -> Option<Self> {
         let grid = puzzle.grid();
-        let mut asked: Vec<(u64, u32)> = Vec::new();
+        let mut asked: Vec<(S, u32)> = Vec::new();
         for clue in puzzle.counts() {
-            let cells = counted(grid, clue);
+            let cells: S = counted(grid, clue);
             let count = u32::from(clue.count());
             let blue = match clue.color() {
                 Color::Blue => count,
-                Color::Yellow => cells.count_ones().checked_sub(count)?,
+                Color::Yellow => cells.count().checked_sub(count)?,
             };
             note(&mut asked, cells, blue)?;
         }
@@ -92,7 +97,7 @@ impl Tallies {
             for earlier in 0..next {
                 let pair = [asked[earlier], asked[next]];
                 for (inner, outer) in [(pair[0], pair[1]), (pair[1], pair[0])] {
-                    if inner.0 & !outer.0 == 0 {
+                    if inner.0.within(outer.0) {
                         note(
                             &mut asked,
                             outer.0 & !inner.0,
@@ -104,7 +109,7 @@ impl Tallies {
             next += 1;
         }
 
-        let mut tallies: Vec<Tally> = asked
+        let mut tallies: Vec<Tally<S>> = asked
             .into_iter()
             .map(|(cells, blue)| Tally {
                 cells,
@@ -112,22 +117,24 @@ impl Tallies {
                 groups: Vec::new(),
             })
             .collect();
-        let counted = tallies.iter().fold(0, |all, tally| all | tally.cells);
-        let mut grouped = 0_u64;
+        let counted = tallies
+            .iter()
+            .fold(S::EMPTY, |all, tally| all | tally.cells);
+        let mut grouped = S::EMPTY;
         for lead in indices(counted) {
-            if grouped >> lead & 1 == 1 {
+            if grouped.has(lead) {
                 continue;
             }
             // Painting one cell of a group paints all of it, and fails when
             // its ties contradict one another.
-            let mut group = Coloring { blue: 0, yellow: 0 };
+            let mut group = Coloring::NONE;
             if !group.paint(lead, Color::Blue, pairs) {
                 return None;
             }
-            grouped |= group.blue | group.yellow;
+            grouped |= group.decided();
             for tally in &mut tallies {
-                let with = (tally.cells & group.blue).count_ones();
-                let against = (tally.cells & group.yellow).count_ones();
+                let with = (tally.cells & group.blue).count();
+                let against = (tally.cells & group.yellow).count();
                 if with + against != 0 {
                     tally.groups.push(Group {
                         lead,
@@ -138,7 +145,7 @@ impl Tallies {
             }
         }
 
-        let mut counting = [0; MAX_CELLS];
+        let mut counting = vec![0; pairs.same.len()];
         for (index, tally) in tallies.iter().enumerate() {
             for cell in indices(tally.cells) {
                 counting[cell] |= 1 << index;
@@ -161,7 +168,7 @@ impl Tallies {
     }
 
     /// An exact total for these cells, including one implied by nested targets.
-    pub(super) fn blue_total(&self, cells: u64) -> Option<u32> {
+    pub(super) fn blue_total(&self, cells: S) -> Option<u32> {
         self.tallies
             .iter()
             .find(|tally| tally.cells == cells)
@@ -172,23 +179,24 @@ impl Tallies {
     /// must be blue and those that must be yellow, as two sets of cells.
     /// Returns nothing when no coloring of the cells still open gives the
     /// tally its number.
-    pub(super) fn follow(&self, index: usize, colors: &Coloring) -> Option<(u64, u64)> {
+    pub(super) fn follow(&self, index: usize, colors: &Coloring<S>) -> Option<(S, S)> {
         let tally = &self.tallies[index];
-        let decided = colors.blue | colors.yellow;
+        let decided = colors.decided();
         // The blue cells the tally has at least: those colored already, and
         // the smaller of the two numbers each open group can give.
-        let mut least = (tally.cells & colors.blue).count_ones();
+        let mut least = (tally.cells & colors.blue).count();
         // The open groups whose color matters: the lead, how many more blue
         // cells the group's larger number gives, and whether a blue lead
-        // gives the larger.
-        let mut swings = [(0_usize, 0_u32, false); MAX_CELLS];
+        // gives the larger. A tally has at most 64 cells, and so at most 64
+        // groups.
+        let mut swings = [(0_usize, 0_u32, false); MAX_TALLY_CELLS];
         // The sums of extra blue cells the first so many of those groups can
         // give, one bit per sum. A tally has at most 64 cells, so no sum is
         // above 64.
-        let mut reach = [1_u128; MAX_CELLS + 1];
+        let mut reach = [1_u128; MAX_TALLY_CELLS + 1];
         let mut count = 0;
         for group in &tally.groups {
-            if decided >> group.lead & 1 == 1 {
+            if decided.has(group.lead) {
                 continue;
             }
             least += group.with.min(group.against);
@@ -211,7 +219,7 @@ impl Tallies {
         let together = |before: u128, after: u128, total: u32| {
             before & (after << (u128::BITS - 1 - total)).reverse_bits() != 0
         };
-        let (mut blue, mut yellow) = (0, 0);
+        let (mut blue, mut yellow) = (S::EMPTY, S::EMPTY);
         let mut after = 1_u128;
         for (&(lead, extra, blue_gives_more), &before) in
             swings[..count].iter().zip(&reach[..count]).rev()
@@ -224,9 +232,9 @@ impl Tallies {
                 // sum that fits.
                 (true, false) | (false, true) => {
                     if more == blue_gives_more {
-                        blue |= 1 << lead;
+                        blue |= S::of(lead);
                     } else {
-                        yellow |= 1 << lead;
+                        yellow |= S::of(lead);
                     }
                 }
                 // Some choice of numbers reaches the sum, as found above, and
@@ -241,13 +249,13 @@ impl Tallies {
     /// The lead of a group whose color some tally still depends on, taken
     /// from the tally with the fewest such groups, or nothing when every
     /// tally has its number whatever colors the open cells take.
-    pub(super) fn open_cell(&self, colors: &Coloring) -> Option<usize> {
-        let decided = colors.blue | colors.yellow;
+    pub(super) fn open_cell(&self, colors: &Coloring<S>) -> Option<usize> {
+        let decided = colors.decided();
         let open = self.tallies.iter().filter_map(|tally| {
             let mut swings = tally
                 .groups
                 .iter()
-                .filter(|group| decided >> group.lead & 1 == 0 && group.with != group.against);
+                .filter(|group| !decided.has(group.lead) && group.with != group.against);
             let first = swings.next()?;
             Some((swings.count(), first.lead))
         });
@@ -256,16 +264,15 @@ impl Tallies {
 }
 
 /// The cells a clue counts, each once. Holes in a row or column are left out.
-fn counted(grid: &Grid, clue: &CountClue) -> u64 {
-    let (width, height) = (grid.width(), grid.height());
+fn counted<S: CellSet>(grid: &Grid, clue: &CountClue) -> S {
     let set = |cells: &mut dyn Iterator<Item = CellId>| {
         cells
             .filter(|&cell| grid.is_active(cell))
-            .fold(0, |set, cell| set | 1 << cell)
+            .fold(S::EMPTY, |set, cell| set | S::of(usize::from(cell)))
     };
     match clue.target() {
-        &CountTarget::Row(row) => set(&mut (0..width).map(|column| row * width + column)),
-        &CountTarget::Column(column) => set(&mut (0..height).map(|row| row * width + column)),
+        &CountTarget::Row(row) => set(&mut grid.row_cells(row)),
+        &CountTarget::Column(column) => set(&mut grid.column_cells(column)),
         CountTarget::Path(cells) => set(&mut cells.iter().copied()),
     }
 }
@@ -273,15 +280,15 @@ fn counted(grid: &Grid, clue: &CountClue) -> u64 {
 /// Adds a tally of `blue` blue cells among `cells` to `asked`, unless it is
 /// there already. Returns nothing when it cannot be met: the cells are fewer
 /// than the number, or they have been asked for another number.
-fn note(asked: &mut Vec<(u64, u32)>, cells: u64, blue: u32) -> Option<()> {
-    if blue > cells.count_ones() {
+fn note<S: CellSet>(asked: &mut Vec<(S, u32)>, cells: S, blue: u32) -> Option<()> {
+    if blue > cells.count() {
         return None;
     }
     if let Some(&(_, listed)) = asked.iter().find(|&&(listed, _)| listed == cells) {
         return (listed == blue).then_some(());
     }
     // No cells hold no blue ones, which asks for nothing.
-    if cells != 0 && asked.len() < MAX_TALLIES {
+    if !cells.is_empty() && asked.len() < MAX_TALLIES {
         asked.push((cells, blue));
     }
     Some(())

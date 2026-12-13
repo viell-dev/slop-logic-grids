@@ -23,7 +23,11 @@ export function lineName(line: LineRef): string {
   return line.axis === "row" ? `row ${line.index + 1}` : `column ${columnName(line.index)}`;
 }
 
-/** The text a clue is edited as: empty for no clue, 0 for no ink, otherwise its runs in order. */
+/**
+ * The text a clue is edited as: empty for no clue, 0 for no ink, otherwise its runs in order,
+ * separated by spaces. {@link parseRunText} reads it back, except a run longer than nine cells on a
+ * compact line, which cannot fit there; an editor keeps such a clue while its text is unchanged.
+ */
 export function runText(line: RunLine): string {
   if (line === null) return "";
   return line.length === 0 ? "0" : line.join(" ");
@@ -32,27 +36,53 @@ export function runText(line: RunLine): string {
 export type ParsedLine = { ok: true; line: RunLine } | { ok: false; message: string };
 
 /**
- * Reads what an author typed for one line. An empty field means no clue and a lone 0 means no ink.
- * Runs may be separated by spaces or commas. Since a run is at most eight cells long, every digit
- * is a run of its own, so "21" and "2 1" are the same clue, which numeric keypads without a space
- * key can still enter.
+ * The longest line on which every digit an author types is a run of its own. No run longer than
+ * nine cells fits on such a line, so writing runs together loses nothing there.
  */
-export function parseRunText(text: string): ParsedLine {
+export const COMPACT_RUN_LINE = 9;
+
+/** How many cells a row or column has: the board's width for a row and its height for a column. */
+export function lineLength(puzzle: Pick<Puzzle, "width" | "height">, line: LineRef): number {
+  return line.axis === "row" ? puzzle.width : puzzle.height;
+}
+
+/** Whether every digit typed for a line of this many cells is a run of its own, as in `21`. */
+export function isCompactLine(length: number): boolean {
+  return length <= COMPACT_RUN_LINE;
+}
+
+/**
+ * Reads what an author typed for one line of `length` cells. An empty field means no clue and a
+ * lone 0 means no ink. Runs may be separated by spaces, commas, semicolons or periods; numeric
+ * keypads that lack a space key usually offer a period or comma.
+ *
+ * On a line of at most {@link COMPACT_RUN_LINE} cells, which includes every board older versions
+ * allow, every digit is a run of its own, so "21" and "2 1" are the same clue. On a longer line each
+ * number is one run, so "12 3" is a run of twelve then a run of three. The length defaults to a
+ * compact line, as on every board before longer sides existed.
+ */
+export function parseRunText(text: string, length: number = COMPACT_RUN_LINE): ParsedLine {
   const trimmed = text.trim();
   if (trimmed === "") return { ok: true, line: null };
   if (/^0+$/u.test(trimmed)) return { ok: true, line: [] };
+  const compact = isCompactLine(length);
   const runs: number[] = [];
-  for (const token of trimmed.split(/[\s,]+/u)) {
+  for (const token of trimmed.split(/[\s,;.]+/u)) {
+    if (token === "") continue;
     if (!/^\d+$/u.test(token)) {
-      return { ok: false, message: `Use digits from 1 to ${MAX_RUN_LENGTH}, not “${token}”.` };
+      return { ok: false, message: `Use numbers from 1 to ${MAX_RUN_LENGTH}, not “${token}”.` };
     }
-    for (const digit of token) {
-      const length = Number(digit);
-      if (length === 0) return { ok: false, message: "Type 0 on its own for a line with no ink." };
-      if (length > MAX_RUN_LENGTH) return { ok: false, message: `A run is at most ${MAX_RUN_LENGTH} cells long.` };
-      runs.push(length);
+    for (const number of compact ? [...token] : [token]) {
+      const run = Number(number);
+      if (run === 0) return { ok: false, message: "Type 0 on its own for a line with no ink." };
+      if (run > MAX_RUN_LENGTH) {
+        const split = compact ? "" : " Separate runs with a space or comma.";
+        return { ok: false, message: `A run is at most ${MAX_RUN_LENGTH} cells long.${split}` };
+      }
+      runs.push(run);
     }
   }
+  if (runs.length === 0) return { ok: false, message: "Type the runs, type 0 or leave the field empty." };
   if (runs.length > MAX_RUNS_PER_LINE) return { ok: false, message: `A line takes at most ${MAX_RUNS_PER_LINE} runs.` };
   return { ok: true, line: runs };
 }

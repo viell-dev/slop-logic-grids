@@ -113,11 +113,12 @@ and undecided. Mark every cell, including the givens. Changing a shade leaves di
 alone. Either kind of shading turns off the automatic **Hint** button because the current deductions
 use only digit rules. Written hints still work.
 
-You can also start with **Picture puzzle**, enter run clues, then choose **Digits** and **Add digits
-to a copy**. The copy starts with independent shading and 2 × 2 boxes. The original draft keeps its
-marks. This works on a full 4 × 4 board with a **Colors** answer and no other clues or rules besides
-two-color runs. For a 9 × 9 board, start with **Classic Sudoku** and add runs. Digit grids can also
-have custom groups. Region borders, cutouts and multicolor tiles are separate tools for other grids.
+You can also start with **Picture puzzle** on a 4 × 4 or 9 × 9 board. Choose **Add digits** when you
+start, or draw the picture first and choose **Digits** and **Add digits to a copy**. The copy starts
+with independent shading and 2 × 2 or 3 × 3 boxes. The original draft keeps its marks. Copying works
+on a full board with a **Colors** answer and no other rules or clues besides two-color runs. You can
+add custom digit groups. Region borders, cutouts and multicolor tiles cannot yet share a board with
+digits.
 
 ## Play Sudoku
 
@@ -229,8 +230,18 @@ inconclusive. Finding one answer alone does not establish uniqueness.
 
 ## Design and play
 
-For color and region puzzles, start with **Blank board**, up to eight rows and eight columns. In
-**Design**, use **Answer** to choose what players must solve. The same choice determines which
+Choose **New** and enter the number of columns and rows, or pick a common size. Color, region and
+picture puzzles can be any rectangle from 1 × 1 to 25 × 25. Choose **Resize board** under **Board**
+to change both dimensions in one edit. Cells, clues and play marks keep their positions from the top
+left. The editor lists any work that would be cropped. **Undo** brings it back.
+
+On boards wider or taller than eight cells, the view controls appear when there’s room to zoom in.
+Choose **Board overview** and tap the part you want to work on, or use **Zoom in** for smaller
+steps. Turn on **Pan** to drag without marking cells or pinch with two fingers to zoom. **Fit
+board** shows the whole puzzle again. Point to a cell or move to it with the keyboard to read its
+full row and column clues. Moving around never splits the puzzle or changes where a line starts.
+
+In **Design**, use **Answer** to choose what players must solve. The same choice determines which
 differences count when checking uniqueness.
 
 | Answer mode | What makes an answer complete                                     |
@@ -441,8 +452,21 @@ Try placing ink in A1. The first row can still hold its pair of ink cells, but c
 empty. Undo that mark. Now look at column C. Its clues are 1 and 3. The single cell, a gap and the
 three-cell stretch take all five spaces. That gives you a starting point for the other lines.
 
-To make your own, choose **Colors** or **Both** and turn on **Row and column runs**. Choose **Edit
-run clues**. Type `2 1` for two ink cells together and a single ink cell later in the line. Type `0`
+To make your own, start with **New** → **Picture puzzle**, or turn on **Row and column runs** with
+**Colors** or **Both** selected. Choose **Draw picture** and paint the ink you want players to find.
+The clues update as you draw. On larger boards, choose **Overview** and tap anywhere in the picture
+for a closer view. **Fit** returns to the starting scale. If a long clue starts with an ellipsis,
+move to a cell on that line to read the full clue below the drawing.
+
+Try a frame on a 20 × 15 board. Its top and bottom clues should each read 20, its outer columns 15
+and the other lines `1 1`. Apply the clues and analyze the puzzle to check whether just one picture
+fits. **Use clues** saves the drawing in your local draft, so you can keep drawing after a reload.
+Only the clues go into the file. Replacing the puzzle or editing the clues by hand clears the
+working picture.
+
+To enter or adjust clues directly, choose **Edit run clues**. Type `2 1` for two ink cells together
+and a single ink cell later in the line. On lines of ten cells or more, `12` means twelve. On
+shorter lines it means one then two. A space, comma or period separates runs on any line. Type `0`
 for a line without ink. Leave a field empty to let the player use any pattern on that line. Enter
 moves to the next line. Choose **Save clues** to apply the changes together.
 
@@ -587,10 +611,11 @@ The browser saves two local drafts, one for digits and one for colors and region
 own play marks. **Save file** downloads the [puzzle definition](./packages/puzzle/README.md) without
 those marks or the solver's answers. Save a copy before opening another puzzle or clearing site
 data. **Open file** chooses the matching draft and starts a fresh attempt in **Play**. To undo an
-import, switch to **Design** and choose **Undo**. The import limit is 256 KiB. Undo history lasts
-only until the page reloads.
+import, switch to **Design** and choose **Undo**. The puzzle import limit is 1 MiB. Undo history
+lasts only until the page reloads.
 
-New color and region puzzles use file version 10. Digit puzzles start at version 11 and move to
+New color and region puzzles use file version 10. A side, run length or number of runs on one line
+greater than eight upgrades the file to version 14. Digit puzzles start at version 11 and move to
 version 12 when you add a custom group or version 13 when you add shading. You can still open files
 and drafts from earlier prototypes. They keep their version until an edit needs a newer one.
 Removing a rule keeps the newer version. Older copies of the app cannot read newer file versions.
@@ -609,6 +634,7 @@ Removing a rule keeps the newer version. Older copies of the app cannot read new
 | 11            | Sudoku and Latin squares         |
 | 12            | Custom digit groups              |
 | 13            | Digit grids with run clues       |
+| 14            | Larger boards and longer runs    |
 
 The editor saves template cells in row order, so their order in a file can change without changing
 the shape. It saves paths in the order you drew them.

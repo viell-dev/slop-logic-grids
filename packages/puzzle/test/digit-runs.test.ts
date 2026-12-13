@@ -190,7 +190,10 @@ describe("malformed version 13 shading", () => {
     expect(problem("version 12 with null shading")).toContain("- rules.shading: Expected no excess property");
     expect(problem("version 11 with shading")).toContain("- rules.shading: Expected no excess property");
     expect(problem("version 10 with digit shading")).toContain("- rules.shading: Expected no excess property");
-    expect(problem("version 14")).toMatch(/^Unsupported puzzle version 14/);
+    // Version 14 is a color and region version, so a digit file claiming it is invalid there.
+    expect(problem("version 14")).toContain("- givens: Expected no excess property");
+    const version15 = { ...(digitMalformed.find((entry) => entry.name === "version 14")!.puzzle as object), version: 15 };
+    expect(messageOf(decodeDocument, version15)).toMatch(/^Unsupported puzzle version 15/);
   });
 
   it("locates problems with the shading object and its fields", () => {

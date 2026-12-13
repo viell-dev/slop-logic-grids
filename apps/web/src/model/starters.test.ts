@@ -33,6 +33,24 @@ describe("starting points", () => {
     }
   });
 
+  it("starts rectangular designs at the requested size and keeps their rules after reopening", () => {
+    for (const starter of STARTERS.filter((item) => item.layout !== "digits")) {
+      const design = starter.create(20, 15);
+      expect(design).toMatchObject({ version: 14, width: 20, height: 15 });
+      expect(decodeDocument(JSON.parse(formatDocument(design)))).toEqual(design);
+    }
+  });
+
+  it("adds digits to a nine by nine picture, carrying across the entire run and written hints", () => {
+    const lines = [[9], ...Array.from({ length: 8 }, () => null)];
+    const picture = withRunLines(withRunsEnabled(blankPuzzle(9, 9, "colors"), true), lines, lines);
+    const { puzzle } = addDigits({ ...picture, authorHints: ["Start at the top."] });
+    expect(decodeDocument(puzzle)).toMatchObject({
+      version: 13, width: 9, height: 9, authorHints: ["Start at the top."],
+      rules: { boxes: { width: 3, height: 3 }, shading: { digits: null, rows: lines, columns: lines } },
+    });
+  });
+
   it("explains incompatible boards without dropping rules or clipping long clues", () => {
     const p = blankPuzzle(4, 4, "colors");
     for (const original of [

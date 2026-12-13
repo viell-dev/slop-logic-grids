@@ -272,7 +272,11 @@ function placeRuns(line: readonly number[], active: ReadonlySet<number>, clue: r
   return placements;
 }
 
-function satisfies(puzzle: Puzzle, answer: Answer): boolean {
+/**
+ * Whether a complete answer meets every rule and clue of the puzzle, read directly from the README.
+ * It assumes the answer lists the puzzle's variables; callers check that structure themselves.
+ */
+export function satisfies(puzzle: Puzzle, answer: Answer): boolean {
   const color = new Map<number, Color>(answer.colors);
   const edge = new Map<string, EdgeState>(answer.edges.map(([a, b, state]) => [`${a}-${b}`, state]));
 

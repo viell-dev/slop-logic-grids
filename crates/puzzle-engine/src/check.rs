@@ -4,8 +4,8 @@
 //! it can confirm what the solver reports.
 
 use crate::puzzle::{
-    Answer, CellId, ChainClue, ChainJoin, Color, CountClue, CountTarget, EdgeState, Grid,
-    MAX_CELLS, Puzzle, RegionShape, Relation, Runs, TileRun, TileRuns, TileValue, Transformations,
+    Answer, CellId, ChainClue, ChainJoin, Color, CountClue, CountTarget, EdgeState, Grid, Puzzle,
+    RegionShape, Relation, Runs, TileRun, TileRuns, TileValue, Transformations,
 };
 
 /// Checks that `answer` solves `puzzle`.
@@ -31,12 +31,13 @@ use crate::puzzle::{
 pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     let grid = puzzle.grid();
     let mode = puzzle.answer_mode();
+    let count = usize::from(grid.cell_count());
     // A puzzle has no clue or rule about a kind of variable its answers leave
     // out, so the placeholders below are never read.
     let tiles = answered_tiles(puzzle, answer)?;
     let colors = if tiles.is_some() {
         // A tile puzzle has no clue or rule that reads a color.
-        [None; MAX_CELLS]
+        vec![None; count]
     } else if mode.uses_colors() {
         cell_colors(grid, answer)?
     } else if let Some(&(cell, _)) = answer.colors.first() {
@@ -44,7 +45,7 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
             "cell {cell} is colored, but this puzzle's answers have no colors"
         ));
     } else {
-        [None; MAX_CELLS]
+        vec![None; count]
     };
     let adjacencies = grid.adjacencies();
     let edges = if mode.uses_borders() {
@@ -104,7 +105,7 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
         }
     }
 
-    if let Some(runs) = puzzle.rules().runs {
+    if let Some(runs) = &puzzle.rules().runs {
         line_runs(grid, &colors, runs)?;
     }
 
@@ -116,12 +117,7 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
         tile_lines(grid, tiles, tile_runs)?;
     }
 
-    let mut regions = Regions::new();
-    for &(low, high, state) in &edges {
-        if state == EdgeState::Open {
-            regions.join(low, high);
-        }
-    }
+    let regions = Regions::new(grid, &edges);
     for &(low, high, state) in &edges {
         if state == EdgeState::Border && regions.of(low) == regions.of(high) {
             return Err(format!(
@@ -131,7 +127,7 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     }
 
     if let Some(size) = puzzle.rules().region_size {
-        region_sizes(grid, &regions, size)?;
+        region_sizes(grid, &regions, usize::from(size))?;
     }
 
     if let Some(shape) = puzzle.rules().region_shape {
@@ -143,22 +139,18 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     marked_shapes(grid, &regions, puzzle.shape_clues())
 }
 
+/// The letter the board shows for a column. A board has at most 25 columns,
+/// so the letters run from A to Y.
+fn column_letter(column: u8) -> char {
+    char::from(b'A' + column)
+}
+
 /// The name of a cell as the board shows it: its column letter and its row
 /// number.
 fn coordinate(grid: &Grid, cell: CellId) -> String {
-    let column = char::from(b'A' + cell % grid.width());
-    let row = cell / grid.width() + 1;
+    let column = column_letter(grid.column(cell));
+    let row = u16::from(grid.row(cell)) + 1;
     format!("{column}{row}")
-}
-
-/// The number of cells in the region that `name` names.
-fn region_count(grid: &Grid, regions: &Regions, name: CellId) -> u8 {
-    let count = grid
-        .cells()
-        .filter(|&cell| regions.of(cell) == name)
-        .count();
-    // A board has at most 64 cells.
-    u8::try_from(count).unwrap_or(u8::MAX)
 }
 
 /// Checks that the regions beside each side with a difference clue differ in
@@ -172,7 +164,7 @@ fn region_differences(
     for &(low, high, difference) in differences {
         let (first, second) = (regions.of(low), regions.of(high));
         let (low_name, high_name) = (coordinate(grid, low), coordinate(grid, high));
-        let low_count = region_count(grid, regions, first);
+        let low_count = regions.count(first);
         if first == second {
             if difference != 0 {
                 return Err(format!(
@@ -183,9 +175,9 @@ fn region_differences(
             }
             continue;
         }
-        let high_count = region_count(grid, regions, second);
+        let high_count = regions.count(second);
         let found = low_count.abs_diff(high_count);
-        if found != difference {
+        if found != usize::from(difference) {
             return Err(format!(
                 "{low_name} is in a region of {} and {high_name} is in a region of {}, a \
                  difference of {found}. The clue between them calls for {difference}.",
@@ -201,8 +193,8 @@ fn region_differences(
 /// the cell's number says, in the order of the marked cells.
 fn region_areas(grid: &Grid, regions: &Regions, areas: &[(CellId, u8)]) -> Result<(), String> {
     for &(marked, size) in areas {
-        let count = region_count(grid, regions, regions.of(marked));
-        if count != size {
+        let count = regions.count(regions.of(marked));
+        if count != usize::from(size) {
             return Err(format!(
                 "{} is in a region of {}. Its number calls for {size}.",
                 coordinate(grid, marked),
@@ -219,25 +211,24 @@ fn region_areas(grid: &Grid, regions: &Regions, areas: &[(CellId, u8)]) -> Resul
 /// column has no color to count.
 fn counted_cells(
     grid: &Grid,
-    colors: &[Option<Color>; MAX_CELLS],
+    colors: &[Option<Color>],
     counts: &[CountClue],
 ) -> Result<(), String> {
-    let (width, height) = (grid.width(), grid.height());
     for (index, clue) in counts.iter().enumerate() {
         let (color, count) = (clue.color(), clue.count());
         let has_color = |cell: &CellId| colors[usize::from(*cell)] == Some(color);
         let (found, total, name) = match clue.target() {
             &CountTarget::Row(row) => {
-                let cells = (0..width).map(|column| row * width + column);
+                let cells = grid.row_cells(row);
                 let cells: Vec<CellId> = cells.filter(|&cell| grid.is_active(cell)).collect();
                 let found = cells.iter().filter(|&cell| has_color(cell)).count();
                 (found, cells.len(), format!("Row {}", row + 1))
             }
             &CountTarget::Column(column) => {
-                let cells = (0..height).map(|row| row * width + column);
+                let cells = grid.column_cells(column);
                 let cells: Vec<CellId> = cells.filter(|&cell| grid.is_active(cell)).collect();
                 let found = cells.iter().filter(|&cell| has_color(cell)).count();
-                let letter = char::from(b'A' + column);
+                let letter = column_letter(column);
                 (found, cells.len(), format!("Column {letter}"))
             }
             CountTarget::Path(cells) => {
@@ -273,7 +264,7 @@ fn counted_cells(
 /// its own, whatever else its cells and sides carry.
 fn path_conditions(
     grid: &Grid,
-    colors: &[Option<Color>; MAX_CELLS],
+    colors: &[Option<Color>],
     chains: &[ChainClue],
 ) -> Result<(), String> {
     for (index, clue) in chains.iter().enumerate() {
@@ -331,27 +322,25 @@ fn path_conditions(
 
 /// Checks that every row and column with a clue holds the runs of ink its
 /// clue lists, rows first.
-fn line_runs(grid: &Grid, colors: &[Option<Color>; MAX_CELLS], runs: Runs) -> Result<(), String> {
+fn line_runs(grid: &Grid, colors: &[Option<Color>], runs: &Runs) -> Result<(), String> {
     let ink = runs.ink();
     // A hole has no color, so it ends a run just as a background cell does.
     let inked = |cell: CellId| colors[usize::from(cell)] == Some(ink);
     for row in 0..grid.height() {
         if let Some(clue) = runs.row(row) {
-            let cells = (0..grid.width()).map(|column| row * grid.width() + column);
             compare_runs(
                 format_args!("Row {}", row + 1),
-                &stretches(cells.map(inked)),
+                &stretches(grid.row_cells(row).map(inked)),
                 clue,
             )?;
         }
     }
     for column in 0..grid.width() {
         if let Some(clue) = runs.column(column) {
-            let cells = (0..grid.height()).map(|row| row * grid.width() + column);
-            let letter = char::from(b'A' + column);
+            let letter = column_letter(column);
             compare_runs(
                 format_args!("Column {letter}"),
-                &stretches(cells.map(inked)),
+                &stretches(grid.column_cells(column).map(inked)),
                 clue,
             )?;
         }
@@ -365,7 +354,7 @@ fn line_runs(grid: &Grid, colors: &[Option<Color>; MAX_CELLS], runs: Runs) -> Re
 fn answered_tiles(
     puzzle: &Puzzle,
     answer: &Answer,
-) -> Result<Option<[Option<TileValue>; MAX_CELLS]>, String> {
+) -> Result<Option<Vec<Option<TileValue>>>, String> {
     let Some(tile_runs) = puzzle.tile_runs() else {
         return match answer.tiles.first() {
             Some(&(cell, _)) => Err(format!(
@@ -389,8 +378,8 @@ fn cell_tiles(
     grid: &Grid,
     tile_runs: &TileRuns,
     answer: &Answer,
-) -> Result<[Option<TileValue>; MAX_CELLS], String> {
-    let mut tiles = [None; MAX_CELLS];
+) -> Result<Vec<Option<TileValue>>, String> {
+    let mut tiles = vec![None; usize::from(grid.cell_count())];
     for &(cell, value) in &answer.tiles {
         if !grid.is_active(cell) {
             return Err(format!("cell {cell} is not a cell of this puzzle"));
@@ -419,7 +408,7 @@ fn cell_tiles(
 /// cells.
 fn fixed_tiles(
     grid: &Grid,
-    tiles: &[Option<TileValue>; MAX_CELLS],
+    tiles: &[Option<TileValue>],
     tile_runs: &TileRuns,
 ) -> Result<(), String> {
     for &(cell, fixed) in tile_runs.fixed() {
@@ -443,7 +432,7 @@ fn fixed_tiles(
 /// line.
 fn tile_lines(
     grid: &Grid,
-    tiles: &[Option<TileValue>; MAX_CELLS],
+    tiles: &[Option<TileValue>],
     tile_runs: &TileRuns,
 ) -> Result<(), String> {
     // A hole has no value, so it ends a run just as background does.
@@ -453,21 +442,19 @@ fn tile_lines(
     };
     for row in 0..grid.height() {
         if let Some(clue) = tile_runs.row(row) {
-            let cells = (0..grid.width()).map(|column| row * grid.width() + column);
             compare_tile_runs(
                 format_args!("Row {}", row + 1),
-                &tile_stretches(cells.map(tile)),
+                &tile_stretches(grid.row_cells(row).map(tile)),
                 clue,
             )?;
         }
     }
     for column in 0..grid.width() {
         if let Some(clue) = tile_runs.column(column) {
-            let cells = (0..grid.height()).map(|row| row * grid.width() + column);
-            let letter = char::from(b'A' + column);
+            let letter = column_letter(column);
             compare_tile_runs(
                 format_args!("Column {letter}"),
-                &tile_stretches(cells.map(tile)),
+                &tile_stretches(grid.column_cells(column).map(tile)),
                 clue,
             )?;
         }
@@ -563,13 +550,9 @@ fn compare_runs(line: std::fmt::Arguments<'_>, found: &[u8], clue: &[u8]) -> Res
 }
 
 /// Counts active cells by region and reports the first cell in a region of the wrong size.
-fn region_sizes(grid: &Grid, regions: &Regions, size: u8) -> Result<(), String> {
-    let mut counts = [0_u8; MAX_CELLS];
+fn region_sizes(grid: &Grid, regions: &Regions, size: usize) -> Result<(), String> {
     for cell in grid.cells() {
-        counts[usize::from(regions.of(cell))] += 1;
-    }
-    for cell in grid.cells() {
-        let count = counts[usize::from(regions.of(cell))];
+        let count = regions.count(regions.of(cell));
         if count != size {
             return Err(format!(
                 "the region containing cell {cell} has {}, but every region needs {}",
@@ -595,8 +578,8 @@ fn marked_shapes(
         if region.len() != usize::from(shape.cell_count()) {
             return Err(format!(
                 "{name} is in a region of {}. Its shape has {}.",
-                cells(u8::try_from(region.len()).unwrap_or(u8::MAX)),
-                cells(shape.cell_count())
+                cells(region.len()),
+                cells(usize::from(shape.cell_count()))
             ));
         }
         if !turns(shape).contains(&region) {
@@ -614,7 +597,7 @@ fn region_outline(grid: &Grid, regions: &Regions, name: CellId) -> Vec<(u8, u8)>
     outline(
         grid.cells()
             .filter(|&member| regions.of(member) == name)
-            .map(|member| (member % grid.width(), member / grid.width())),
+            .map(|member| (grid.column(member), grid.row(member))),
     )
 }
 
@@ -622,19 +605,18 @@ fn region_outline(grid: &Grid, regions: &Regions, name: CellId) -> Vec<(u8, u8)>
 fn region_shapes(grid: &Grid, regions: &Regions, shape: RegionShape) -> Result<(), String> {
     let turns = turns(shape);
     // Each region is looked at once, when its lowest cell comes up.
-    let mut seen = 0_u64;
+    let mut seen = vec![false; usize::from(grid.cell_count())];
     for cell in grid.cells() {
         let name = regions.of(cell);
-        if seen & (1 << name) != 0 {
+        if std::mem::replace(&mut seen[usize::from(name)], true) {
             continue;
         }
-        seen |= 1 << name;
         let region = region_outline(grid, regions, name);
         if region.len() != usize::from(shape.cell_count()) {
             return Err(format!(
                 "the region containing cell {cell} has {}, but the required shape has {}",
-                cells(u8::try_from(region.len()).unwrap_or(u8::MAX)),
-                cells(shape.cell_count())
+                cells(region.len()),
+                cells(usize::from(shape.cell_count()))
             ));
         }
         if !turns.contains(&region) {
@@ -680,8 +662,8 @@ fn turns(shape: RegionShape) -> Vec<Vec<(u8, u8)>> {
 
 /// The color the answer gives each cell, indexed by cell ID, once it is known
 /// to color every active cell exactly once and nothing else.
-fn cell_colors(grid: &Grid, answer: &Answer) -> Result<[Option<Color>; MAX_CELLS], String> {
-    let mut colors = [None; MAX_CELLS];
+fn cell_colors(grid: &Grid, answer: &Answer) -> Result<Vec<Option<Color>>, String> {
+    let mut colors = vec![None; usize::from(grid.cell_count())];
     for &(cell, color) in &answer.colors {
         if !grid.is_active(cell) {
             return Err(format!("cell {cell} is not a cell of this puzzle"));
@@ -730,7 +712,7 @@ fn edge_states(
         .collect()
 }
 
-fn cells(count: u8) -> String {
+fn cells(count: usize) -> String {
     if count == 1 {
         "1 cell".to_owned()
     } else {
@@ -740,17 +722,35 @@ fn cells(count: u8) -> String {
 
 /// The regions formed by joining cells across open edges, as a union-find
 /// forest in which every region is named by one of its cells.
+///
+/// Once every open edge has joined its two cells, every cell points
+/// straight at the cell that names its region, and each name knows how many
+/// cells its region has. A large board can have several hundred regions and
+/// as many clues that ask about them, so neither is worked out again for
+/// each question.
 struct Regions {
-    parent: [CellId; MAX_CELLS],
+    /// For each cell ID, the cell that names its region. While the regions
+    /// are being joined it may be a cell on the way to that one.
+    parent: Vec<CellId>,
+    /// For each cell ID that names a region, the number of active cells in
+    /// the region.
+    counts: Vec<usize>,
 }
 
 impl Regions {
-    fn new() -> Self {
-        let mut parent = [0; MAX_CELLS];
-        for (cell, slot) in (0..).zip(&mut parent) {
-            *slot = cell;
+    /// The regions of `grid` that the open edges among `edges` make.
+    fn new(grid: &Grid, edges: &[(CellId, CellId, EdgeState)]) -> Self {
+        let mut regions = Self {
+            parent: (0..grid.cell_count()).collect(),
+            counts: Vec::new(),
+        };
+        for &(low, high, state) in edges {
+            if state == EdgeState::Open {
+                regions.join(low, high);
+            }
         }
-        Self { parent }
+        regions.settle(grid);
+        regions
     }
 
     /// The cell that names the region containing `cell`.
@@ -764,5 +764,28 @@ impl Regions {
     fn join(&mut self, first: CellId, second: CellId) {
         let (first, second) = (self.of(first), self.of(second));
         self.parent[usize::from(first)] = second;
+    }
+
+    /// Points every cell straight at the name of its region and counts the
+    /// active cells of each region.
+    fn settle(&mut self, grid: &Grid) {
+        for cell in 0..grid.cell_count() {
+            let name = self.of(cell);
+            // Every cell on the way gets the name too, so no chain is walked
+            // twice.
+            let mut on_the_way = cell;
+            while on_the_way != name {
+                on_the_way = std::mem::replace(&mut self.parent[usize::from(on_the_way)], name);
+            }
+        }
+        self.counts = vec![0; self.parent.len()];
+        for cell in grid.cells() {
+            self.counts[usize::from(self.parent[usize::from(cell)])] += 1;
+        }
+    }
+
+    /// The number of cells in the region that `name` names.
+    fn count(&self, name: CellId) -> usize {
+        self.counts[usize::from(name)]
     }
 }

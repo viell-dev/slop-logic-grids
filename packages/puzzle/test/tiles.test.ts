@@ -207,9 +207,9 @@ describe("tile run files", () => {
     expect(input.tileRuns!.inks[1]).toEqual({ id: 2, color: "#187ea8" });
   });
 
-  it("makes version 10 the version for new puzzles, with up to 8 inks and 26 tiles", () => {
-    expect(PUZZLE_VERSION).toBe(10);
-    expect(PUZZLE_VERSIONS.at(-1)).toBe(10);
+  it("adds tile runs in version 10, with up to 8 inks and 26 tiles", () => {
+    expect(PUZZLE_VERSIONS).toContain(10);
+    expect(PUZZLE_VERSION).toBeGreaterThanOrEqual(10);
     expect(MAX_INKS).toBe(8);
     expect(MAX_TILES).toBe(26);
     expect(TILE_BACKGROUND).toBe(".");

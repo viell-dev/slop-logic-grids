@@ -77,6 +77,16 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
   answer and `2A` none. The rest cover fixed values, reversed, repainted, reordered and look-alike
   inks, every split orientation, holes, the largest palette with maximal lines on the largest board,
   border rules beside tiles in `"both"` mode, and version 10 puzzles without a tile layer.
+- `large-grids.json` lists `{ name, puzzle, status }` entries for version 14, whose boards reach 25
+  by 25, with the solve `status` each must get: `none`, `unique`, `multiple`, or `error` for an
+  input every decoder and the engine must refuse. The 20 by 15 _Blue frame_ has first and last rows
+  of 20, first and last columns of 15 and `1 1` everywhere else, which leaves one answer, and none
+  with a yellow corner. The rest cover boards from 1 by 1 to 25 by 25, cell and edge IDs up to 624,
+  runs of 25 and up to 25 runs in a line in two colors and tiles, holes, large boards forced by
+  region sizes, area, size difference and shape clues, counts and paths, and blank boards with many
+  answers. Errors cover version 10 files beyond its 8 by 8 board and 8 runs of 8, version 14 sides,
+  runs and run counts above 25, references past cell 624, the limits that version 14 keeps, and
+  missing or extra fields.
 - `digits.json` lists version 11 digit puzzles in the same layout. It covers the [digit
   group](https://github.com/viell-dev/slop-logic-grids/issues/38) acceptance examples. _Morning
   squares_ has 40 givens and one answer, two without C1, and none with F1 as 7 (no direct clash) or
@@ -128,7 +138,7 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
   and budgets, and version 13 puzzles: hints as in version 12 without shading and an `error` with
   shading.
 - `author-hints.json` lists `{ name, puzzle, valid }` entries for the optional [written
-  hints](https://github.com/viell-dev/slop-logic-grids/issues/42) of versions 1 to 13. `puzzle` is
+  hints](https://github.com/viell-dev/slop-logic-grids/issues/42) of versions 1 to 14. `puzzle` is
   always an object, and `valid` says whether every document decoder and the engine accept it. Valid
   entries have two hints in each version, one hint, 16 hints, hints of exactly 500 characters
   counted as Unicode scalar values (ASCII, characters outside the Basic Multilingual Plane, and
@@ -149,6 +159,9 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
 Expected statuses never depend on which answers a search finds first. The TypeScript tests confirm
 every `modes.json`, `shapes.json`, `runs.json`, `areas.json`, `differences.json`,
 `cell-shapes.json`, `counts.json`, `chains.json`, and `tiles.json` status and every check verdict of
-version 2 and later by enumerating all answers independently of the engine. Every `digits.json`,
-`digit-groups.json` and `digit-runs.json` status and `digit-checks.json` verdict is confirmed the
-same way, with two or three independent counting methods.
+version 2 and later by enumerating all answers independently of the engine. The `large-grids.json`
+boards are too large to enumerate, so the tests check a hand-built answer for each `unique` entry
+and two for each `multiple` entry with the same independent rules, and enumerate only boards whose
+lines admit few values. Every `digits.json`, `digit-groups.json` and `digit-runs.json` status and
+`digit-checks.json` verdict is confirmed the same way, with two or three independent counting
+methods.

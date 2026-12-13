@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import large from "../../../fixtures/large-grids.json" with { type: "json" };
 import type { Puzzle } from "../../../apps/web/src/engine/index.ts";
 
 test.beforeEach(async ({ page, baseURL }) => {
@@ -848,6 +849,33 @@ test("checks answers separately from analysis", async ({ page }) => {
   });
   expect(results[0]).toEqual({ status: "valid" });
   expect(results[1].status).toBe("invalid");
+});
+
+test("the production worker reads, solves and checks large grids through the last cell", async ({ page }) => {
+  const cases = [
+    "Blue frame, twenty by fifteen",
+    "Single cells with clues at the far corner",
+    "Tiles on twenty-five by twenty-five fixed at the far corner",
+  ].map((name) => large.find((entry) => entry.name === name)!.puzzle);
+  const results = await page.evaluate(async (files) => {
+    const { engine } = window.harness;
+    const answers = [];
+    for (const file of files) {
+      const puzzle = engine.decodePuzzle(file);
+      const response = await engine.runEngine({ op: "solve", puzzle });
+      if (response.status !== "unique") throw new Error(`${puzzle.title} gave ${response.status}`);
+      const answer = response.solutions[0]!;
+      const check = await engine.runEngine({ op: "check", puzzle, answer });
+      answers.push({ answer, check: check.status });
+    }
+    return answers;
+  }, cases);
+  expect(results.map(({ check }) => check)).toEqual(["valid", "valid", "valid"]);
+  expect(results[0]!.answer.colors).toEqual(Array.from({ length: 300 }, (_, id) => [
+    id, id < 20 || id >= 280 || id % 20 === 0 || id % 20 === 19 ? "blue" : "yellow",
+  ]));
+  expect(results[1]!.answer.edges).toContainEqual([623, 624, "border"]);
+  expect(results[2]!.answer.tiles?.at(-1)?.[0]).toBe(624);
 });
 
 test("reports malformed requests as errors and keeps working", async ({ page }) => {

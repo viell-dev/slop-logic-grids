@@ -120,7 +120,7 @@ fn answer_of(board: &[u8], shaded: Option<&[usize]>) -> DigitAnswer {
         shaded: shaded.map(|cells| {
             cells
                 .iter()
-                .map(|&cell| u8::try_from(cell).expect("small"))
+                .map(|&cell| u16::try_from(cell).expect("small"))
                 .collect()
         }),
     }

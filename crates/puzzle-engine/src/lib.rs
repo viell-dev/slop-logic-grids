@@ -8,9 +8,14 @@
 //!
 //! # Puzzle semantics
 //!
-//! A board is a rectangle of at most 8 by 8 cells, numbered from zero in
-//! row-major order. A hole removes its cell and every connection the cell had.
-//! The remaining cells are the *active* cells.
+//! A board is a rectangle of cells, numbered from zero in row-major order.
+//! Its width and its height are chosen separately: each is at most
+//! [`LEGACY_MAX_SIDE`] in a document of versions 1 to 10 and at most
+//! [`MAX_SIDE`] in one of version 14. A hole removes its cell and every
+//! connection the cell had. The remaining cells are the *active* cells.
+//! [`Grid`] turns a cell ID into its column and row and back, and lists the
+//! cells of a row or a column, so nothing else needs to know how the cells
+//! are numbered.
 //!
 //! The puzzle's [`AnswerMode`] determines which values distinguish solutions.
 //! A coloring assigns a [`Color`] to every active cell. A partition assigns an
@@ -27,6 +32,16 @@
 //! Version 10 can also replace the two colors with a palette of tiles and
 //! give rows and columns clues that list their runs of tiles. An answer then
 //! assigns a [`TileValue`] to every active cell in place of a color.
+//! Version 14 has the fields and the meaning of version 10 on a larger
+//! board: up to 25 columns and 25 rows, and so cell IDs up to 624, with up
+//! to [`MAX_RUNS_PER_LINE`] runs of up to [`MAX_RUN_LENGTH`] cells in the
+//! clue of a line, tile clues included. Every other limit is the one the
+//! older versions have: a shape is still drawn on a grid of [`SHAPE_SIDE`]
+//! by [`SHAPE_SIDE`], a region size and a marked area are at most
+//! [`MAX_REGION_SIZE`], a difference is at most [`MAX_DIFFERENCE`], a count
+//! is at most [`MAX_COUNT`], and a path has at most [`MAX_PATH_CELLS`]
+//! cells. A version 14 board may be small, and a document of versions 1 to
+//! 10 reads exactly as it did before version 14 existed.
 //!
 //! A disabled variable contributes no choices, so a coloring alone never
 //! gains extra solutions from possible borders. The puzzle cannot include
@@ -119,8 +134,8 @@
 //! second answer value of every cell, and answers that differ in it are
 //! different answers. [`DigitPuzzle`] describes all three versions of the
 //! document. The limits and semantics above
-//! belong to the color and region puzzles of versions 1 to 10 and are
-//! unchanged by it; see the [`DigitPuzzle`] type for its own entry points,
+//! belong to the color and region puzzles of versions 1 to 10 and 14 and
+//! are unchanged by it; see the [`DigitPuzzle`] type for its own entry points,
 //! [`check_digits`] and
 //! [`solve_digits`]. [`hint_digits`] gives a player one digit that follows
 //! from the givens and the digits entered so far, with the reasoning in
@@ -129,7 +144,7 @@
 //!
 //! # Written hints
 //!
-//! A document of either family and of any version, 1 to 13, may carry
+//! A document of either family and of any version, 1 to 14, may carry
 //! `authorHints` at its top level: advice the author wrote for players, to
 //! be shown one piece at a time. The field belongs to no version, so adding
 //! or removing it leaves a document's version as it was. When it is there it
@@ -175,9 +190,11 @@ pub use digits::{
 pub use document::InputError;
 pub use puzzle::{
     Answer, AnswerMode, CellId, ChainClue, ChainDisplay, ChainJoin, Color, CountClue, CountDisplay,
-    CountTarget, EdgeState, Grid, Ink, MAX_AUTHOR_HINT_CHARS, MAX_AUTHOR_HINTS, MAX_CELLS,
-    MAX_CHAINS, MAX_COUNT, MAX_COUNTS, MAX_DIFFERENCE, MAX_INKS, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE,
-    MAX_SIDE, MAX_TILES, MAX_TITLE_CHARS, MIN_PATH_CELLS, Puzzle, RegionShape, Relation, Rules,
-    Runs, SHAPE_SIDE, Tile, TileKind, TileRun, TileRuns, TileValue, Transformations,
+    CountTarget, EdgeState, Grid, Ink, LEGACY_MAX_CELLS, LEGACY_MAX_RUN_LENGTH,
+    LEGACY_MAX_RUNS_PER_LINE, LEGACY_MAX_SIDE, MAX_AUTHOR_HINT_CHARS, MAX_AUTHOR_HINTS, MAX_CELLS,
+    MAX_CHAINS, MAX_COUNT, MAX_COUNTS, MAX_DIFFERENCE, MAX_INKS, MAX_PATH_CELLS, MAX_REGION_SIZE,
+    MAX_RUN_LENGTH, MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TILES, MAX_TITLE_CHARS, MIN_PATH_CELLS,
+    Puzzle, RegionShape, Relation, Rules, Runs, SHAPE_SIDE, Tile, TileKind, TileRun, TileRuns,
+    TileValue, Transformations,
 };
 pub use solve::{Analysis, DEFAULT_NODE_LIMIT, Status, solve};

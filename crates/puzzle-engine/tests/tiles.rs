@@ -919,12 +919,9 @@ fn the_largest_board_and_palette_are_searched_by_clue_and_not_by_value() {
     full_palette(&mut filled);
     let analysis = analyze(&puzzle(&filled), 1);
     assert_eq!(analysis.status, Status::Unique);
-    assert!(
-        analysis.solutions[0]
-            .tiles
-            .iter()
-            .all(|&(cell, tile)| { tile == TileValue::Tile(char::from(b'A' + cell % 8)) })
-    );
+    assert!(analysis.solutions[0].tiles.iter().all(|&(cell, tile)| {
+        Some(tile) == ('A'..='H').nth(usize::from(cell % 8)).map(TileValue::Tile)
+    }));
 
     // With no clue at all, two of the fillings are found at once.
     let mut open = unclued(8, 8, &[]);
@@ -1769,13 +1766,13 @@ fn the_version_decides_whether_a_puzzle_has_tile_runs() {
     refused("/version", json!(9), "puzzle: unknown field \"tileRuns\"");
     refused("/version", json!(1), "puzzle: unknown field \"answerMode\"");
     // Versions 11 to 13 are digit puzzles, documents of their own that a
-    // request reads with their own decoder, so the next unknown version
-    // stands in.
+    // request reads with their own decoder, and version 14 is this document
+    // on a larger board, so the next unknown version stands in.
     refused(
         "/version",
-        json!(14),
-        "puzzle.version: unsupported puzzle version 14; this engine reads versions 1 to 10 for \
-         colors and regions and 11 to 13 for digits",
+        json!(15),
+        "puzzle.version: unsupported puzzle version 15; this engine reads versions 1 to 10 and \
+         14 for colors and regions and 11 to 13 for digits",
     );
     for version in [11, 12] {
         let mut digits = tiled(3, 2, &[4], &["1W 1W", "1A 1B"], &["1W 1A", "-", ""]);

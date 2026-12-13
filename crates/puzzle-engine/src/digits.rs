@@ -2,9 +2,9 @@
 //! cells that must all hold different digits.
 //!
 //! A [`DigitPuzzle`] is a document of its own, version 11, 12 or 13, beside the
-//! color and region [`Puzzle`](crate::Puzzle) of versions 1 to 10. Nothing
-//! here reads or changes that puzzle, whose boards stay within 64 cells; a
-//! digit board has up to 81.
+//! color and region [`Puzzle`](crate::Puzzle) of versions 1 to 10 and 14.
+//! Nothing here reads or changes that puzzle or its limits; a digit board
+//! has 16 or 81 cells.
 //!
 //! The board is N by N cells, for N of 4 or 9, numbered from zero in
 //! row-major order. Every cell takes a digit from 1 to N. A [`DigitGroup`] is
@@ -309,8 +309,10 @@ impl DigitPuzzle {
     /// row number, so that cell 0 is `A1`.
     #[must_use]
     pub fn coordinate(&self, cell: CellId) -> String {
-        let column = char::from(b'A' + cell % self.side);
-        let row = cell / self.side + 1;
+        let side = CellId::from(self.side);
+        // A column of a board of at most 9 by 9 has a letter from A to I.
+        let column = u8::try_from(cell % side).map_or('?', |column| char::from(b'A' + column));
+        let row = cell / side + 1;
         format!("{column}{row}")
     }
 
@@ -401,12 +403,20 @@ fn groups_of(side: u8, boxes: Option<(u8, u8)>) -> Vec<DigitGroup> {
     let group = |kind, index, cells| DigitGroup { kind, index, cells };
     let mut groups = Vec::new();
     for row in 0..side {
-        let cells = (0..side).map(|column| row * side + column).collect();
-        groups.push(group(DigitGroupKind::Row, row, cells));
+        let cells = (0..side).map(|column| row * side + column);
+        groups.push(group(
+            DigitGroupKind::Row,
+            row,
+            cells.map(CellId::from).collect(),
+        ));
     }
     for column in 0..side {
-        let cells = (0..side).map(|row| row * side + column).collect();
-        groups.push(group(DigitGroupKind::Column, column, cells));
+        let cells = (0..side).map(|row| row * side + column);
+        groups.push(group(
+            DigitGroupKind::Column,
+            column,
+            cells.map(CellId::from).collect(),
+        ));
     }
     if let Some((width, height)) = boxes {
         let across = side / width;
@@ -414,6 +424,7 @@ fn groups_of(side: u8, boxes: Option<(u8, u8)>) -> Vec<DigitGroup> {
             let (left, top) = (index % across * width, index / across * height);
             let cells = (0..height)
                 .flat_map(|row| (0..width).map(move |column| (top + row) * side + left + column))
+                .map(CellId::from)
                 .collect();
             groups.push(group(DigitGroupKind::Box, index, cells));
         }
@@ -568,7 +579,7 @@ fn cell_at(value: &Value, path: &str, side: u8) -> Decoded<CellId> {
     let whole = document::integer(value, path)?;
     let last = side * side - 1;
     match u8::try_from(whole) {
-        Ok(cell) if cell <= last => Ok(cell),
+        Ok(cell) if cell <= last => Ok(CellId::from(cell)),
         _ => fail(
             path,
             format!(

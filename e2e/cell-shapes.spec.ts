@@ -360,6 +360,7 @@ test("shapes stay on their cells through resizing, cutting and undo", async ({ p
   await expect(badgeAt(page, 5)).toHaveAttribute("data-letter", "B");
   await expectCell(page, "D1", "no clue");
   await page.getByRole("button", { name: "Decrease rows" }).click();
+  await page.getByRole("button", { name: "Resize and remove" }).click();
   await expect(badges(page)).toHaveCount(1);
   await page.getByRole("button", { name: /^Undo: Resize board to 4 × 1/ }).click();
   await expect(badges(page)).toHaveCount(2);

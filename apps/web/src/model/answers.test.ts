@@ -24,6 +24,7 @@ import {
   withEdgeClue,
   withHoleToggled,
   withRelationClue,
+  withRunsEnabled,
   withTileClue,
   withTileRuns,
 } from "./puzzle";
@@ -219,6 +220,20 @@ describe("saved drafts", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("keeps a local drawing separate and ignores a damaged drawing without losing the design", () => {
+    const items = useStorage();
+    const puzzle = withRunsEnabled(blankPuzzle(25, 25, "colors"), true);
+    const draft = { puzzle, mode: "design" as const, attempt: emptyAttempt(), drawing: [0, 624] };
+    expect(saveDraft(draft)).toEqual({ ok: true });
+    expect(loadDraft()).toEqual({ kind: "loaded", draft });
+    const saved = JSON.parse(items.get(DRAFT_KEY)!);
+    expect(saved.puzzle).not.toHaveProperty("drawing");
+    for (const drawing of [[625], [0, 0], ["1"], [3, 1], "oops"]) {
+      items.set(DRAFT_KEY, JSON.stringify({ ...saved, drawing }));
+      expect(loadDraft()).toEqual({ kind: "loaded", draft: { puzzle, mode: "design", attempt: emptyAttempt() } });
+    }
   });
 
   it("from the first prototype load with their puzzle, marks, and mode", () => {

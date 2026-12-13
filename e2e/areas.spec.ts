@@ -220,6 +220,7 @@ test("sizes stay on their cells through resizing, cutting and undo", async ({ pa
   await expectCell(page, "B2", "area clue; its region has 3 cells");
   await expectCell(page, "D1", "no clue");
   await page.getByRole("button", { name: "Decrease rows" }).click();
+  await page.getByRole("button", { name: "Resize and remove" }).click();
   await expect(tags(page)).toHaveCount(1);
   await page.getByRole("button", { name: /^Undo: Resize board to 4 × 1/ }).click();
   await expectCell(page, "B2", "area clue; its region has 3 cells");

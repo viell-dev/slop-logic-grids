@@ -14,6 +14,9 @@ import {
 } from "./puzzle";
 import {
   clueFits,
+  COMPACT_RUN_LINE,
+  isCompactLine,
+  lineLength,
   lineSegments,
   parseRunText,
   runText,
@@ -47,15 +50,45 @@ describe("typed run clues", () => {
   it("explains what it cannot read", () => {
     expect(parseRunText("2 0")).toMatchObject({ ok: false, message: expect.stringMatching(/0 on its own/) });
     expect(parseRunText("10")).toMatchObject({ ok: false, message: expect.stringMatching(/0 on its own/) });
-    expect(parseRunText("9")).toMatchObject({ ok: false, message: expect.stringMatching(/at most 8/) });
     expect(parseRunText("2-1")).toMatchObject({ ok: false, message: expect.stringMatching(/“2-1”/) });
-    expect(parseRunText("111111111")).toMatchObject({ ok: false, message: expect.stringMatching(/at most 8 runs/) });
-    expect(parseRunText("11111111")).toEqual({ ok: true, line: [1, 1, 1, 1, 1, 1, 1, 1] });
+    expect(parseRunText(", ;")).toMatchObject({ ok: false, message: expect.stringMatching(/leave the field empty/) });
+    expect(parseRunText("1".repeat(26))).toMatchObject({ ok: false, message: expect.stringMatching(/at most 25 runs/) });
+  });
+
+  it("accepts up to 25 runs and runs longer than a short line, which only analysis rules out", () => {
+    expect(parseRunText("9")).toEqual({ ok: true, line: [9] });
+    expect(parseRunText("111111111")).toEqual({ ok: true, line: Array(9).fill(1) });
+    expect(parseRunText("1".repeat(25))).toEqual({ ok: true, line: Array(25).fill(1) });
+  });
+
+  it("reads each number as one run on a line longer than nine cells", () => {
+    expect(COMPACT_RUN_LINE).toBe(9);
+    expect(parseRunText("21", 9)).toEqual({ ok: true, line: [2, 1] });
+    expect(parseRunText("21", 10)).toEqual({ ok: true, line: [21] });
+    for (const text of ["12 3", "12,3", "12.3", " 12 ; 3 ", "012 3"]) {
+      expect(parseRunText(text, 25)).toEqual({ ok: true, line: [12, 3] });
+    }
+    expect(parseRunText("25", 25)).toEqual({ ok: true, line: [25] });
+    expect(parseRunText("0", 25)).toEqual({ ok: true, line: [] });
+    expect(parseRunText("26", 25)).toMatchObject({ ok: false, message: expect.stringMatching(/at most 25 .*separate runs/i) });
+    expect(parseRunText("12 00", 25)).toMatchObject({ ok: false, message: expect.stringMatching(/0 on its own/) });
+    expect(parseRunText("2a", 25)).toMatchObject({ ok: false, message: expect.stringMatching(/“2a”/) });
+    expect(parseRunText(Array(25).fill("1").join(" "), 25)).toEqual({ ok: true, line: Array(25).fill(1) });
+  });
+
+  it("measures each line by the side it runs along", () => {
+    const board = { width: 12, height: 5 };
+    expect(lineLength(board, { axis: "row", index: 0 })).toBe(12);
+    expect(lineLength(board, { axis: "column", index: 11 })).toBe(5);
+    expect([9, 10].map(isCompactLine)).toEqual([true, false]);
   });
 
   it("writes each kind of clue so that reading it back gives the same clue", () => {
     for (const line of [null, [], [3], [1, 1, 2]]) {
       expect(parseRunText(runText(line))).toEqual({ ok: true, line });
+    }
+    for (const line of [null, [], [25], [12, 1, 10], Array(25).fill(1)]) {
+      expect(parseRunText(runText(line), 25)).toEqual({ ok: true, line });
     }
     expect(runText(null)).toBe("");
     expect(runText([])).toBe("0");

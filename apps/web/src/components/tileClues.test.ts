@@ -43,13 +43,23 @@ describe("parseTileLine", () => {
     expect(parseTileLine("2", IDS)).toMatchObject({ ok: false, message: expect.stringContaining("after 2") });
     expect(parseTileLine("1A2", IDS)).toMatchObject({ ok: false, message: expect.stringContaining("after 2") });
     expect(parseTileLine("0A", IDS)).toMatchObject({ ok: false, message: expect.stringContaining("0 on its own") });
-    expect(parseTileLine("9A", IDS)).toMatchObject({ ok: false, message: expect.stringContaining("at most 8") });
-    expect(parseTileLine("ABABABABA", IDS)).toMatchObject({ ok: false, message: expect.stringContaining("at most 8 runs") });
+    expect(parseTileLine("26A", IDS)).toMatchObject({ ok: false, message: expect.stringContaining("at most 25") });
+    expect(parseTileLine("AB".repeat(13), IDS)).toMatchObject({ ok: false, message: expect.stringContaining("at most 25 runs") });
     expect(parseTileLine("1#", IDS)).toMatchObject({ ok: false, message: expect.stringContaining("length and a tile letter") });
   });
 
+  it("reads two-digit lengths and up to 25 runs, as a 25-cell line can hold", () => {
+    expect(parseTileLine("12A 13b", IDS)).toEqual({ ok: true, line: [[12, "A"], [13, "B"]] });
+    expect(parseTileLine("25W", IDS)).toEqual({ ok: true, line: [[25, "W"]] });
+    expect(parseTileLine("10A9B", IDS)).toEqual({ ok: true, line: [[10, "A"], [9, "B"]] });
+    expect(parseTileLine("9A", IDS)).toEqual({ ok: true, line: [[9, "A"]] });
+    const alternating = "AB".repeat(12) + "A";
+    const parsed = parseTileLine(alternating, IDS);
+    expect(parsed.ok && parsed.line?.length).toBe(25);
+  });
+
   it("round-trips through the edited text", () => {
-    for (const line of [null, [], [[1, "A"], [1, "A"]], [[8, "W"]]] as const) {
+    for (const line of [null, [], [[1, "A"], [1, "A"]], [[8, "W"]], [[25, "W"]], [[12, "A"], [10, "B"]]] as const) {
       const parsed = parseTileLine(tileLineText(line === null ? null : line.map(([n, t]) => [n, t])), IDS);
       expect(parsed.ok && sameTileLine(parsed.line, line === null ? null : line.map(([n, t]) => [n, t]))).toBe(true);
     }

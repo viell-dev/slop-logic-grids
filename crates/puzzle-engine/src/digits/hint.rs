@@ -419,7 +419,7 @@ impl<'a> Layout<'a> {
 
     /// The cells of the board in its order.
     fn cells(&self) -> impl Iterator<Item = CellId> + use<> {
-        let side = self.puzzle.side();
+        let side = CellId::from(self.puzzle.side());
         0..side * side
     }
 

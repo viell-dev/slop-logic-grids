@@ -349,6 +349,7 @@ test("relation clues follow their cells through resizing, cutouts, undo, and rel
 
   await page.getByRole("button", { name: "Decrease columns" }).click();
   await page.getByRole("button", { name: "Decrease columns" }).click();
+  await page.getByRole("button", { name: "Resize and remove" }).click();
   await expect(side(page, "B1", "C1")).toHaveCount(0);
   await expectSide(page, "B1", "B2", "fixed border; different colors");
   await page.getByRole("button", { name: "Undo: Resize board to 2 × 2" }).click();

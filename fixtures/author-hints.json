@@ -65,6 +65,11 @@
     "valid": true
   },
   {
+    "name": "version 14 with two hints",
+    "puzzle": {"version":14,"title":"Nine in a row","authorHints":["The row is one run.","Nine cells, nine of ink."],"width":9,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":null,"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[9]],"columns":[null,null,null,null,null,null,null,null,null]}}},
+    "valid": true
+  },
+  {
     "name": "one hint",
     "puzzle": {"version":13,"title":"Even picture","authorHints":["Shade the even digits."],"width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}},
     "valid": true
@@ -267,6 +272,11 @@
   {
     "name": "hints inside the rules",
     "puzzle": {"version":12,"title":"Three and two","width":4,"height":4,"givens":[[6,1],[7,2],[11,3]],"rules":{"boxes":{"width":2,"height":2},"groups":[[5,9,14],[5,10]],"authorHints":["Inside the rules"]}},
+    "valid": false
+  },
+  {
+    "name": "hint list as a number in version 14",
+    "puzzle": {"version":14,"title":"Nine in a row","authorHints":14,"width":9,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":null,"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[9]],"columns":[null,null,null,null,null,null,null,null,null]}}},
     "valid": false
   }
 ]

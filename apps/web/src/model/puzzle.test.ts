@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodePuzzle, PUZZLE_VERSION, type Puzzle, type RegionShape, type TileRuns } from "../engine";
+import { decodePuzzle, type Puzzle, type RegionShape, type TileRuns } from "../engine";
 import { parsePuzzleText, puzzleFileText } from "./files";
 import {
   areaClue,
@@ -51,6 +51,7 @@ import {
   withTileLines,
   withTileRuns,
   withTitle,
+  SMALL_BOARD_VERSION,
 } from "./puzzle";
 import { workedExample } from "./example";
 
@@ -121,7 +122,7 @@ describe("puzzle versions", () => {
 
   it("uses the current format with empty clue lists for new puzzles in every mode", () => {
     const empty = {
-      version: PUZZLE_VERSION,
+      version: SMALL_BOARD_VERSION,
       relations: [],
       areas: [],
       differences: [],
@@ -392,7 +393,7 @@ describe("row and column runs", () => {
     const puzzle = withRunLines(withRunsEnabled(withAnswerMode(blankPuzzle(3, 2), "colors"), true), [[], null], [null, [2], []]);
     const text = puzzleFileText(puzzle);
     expect(JSON.parse(text)).toMatchObject({
-      version: PUZZLE_VERSION,
+      version: SMALL_BOARD_VERSION,
       rules: { runs: { ink: "blue", rows: [[], null], columns: [null, [2], []] } },
     });
     expect(parsePuzzleText(text)).toEqual(puzzle);
@@ -503,7 +504,7 @@ describe("area clues", () => {
     const puzzle = withAreaClue(withAreaClue(ring(), 8, 3), 0, 3);
     const text = puzzleFileText(puzzle);
     expect(JSON.parse(text)).toMatchObject({
-      version: PUZZLE_VERSION,
+      version: SMALL_BOARD_VERSION,
       areas: [
         [0, 3],
         [8, 3],
@@ -603,7 +604,7 @@ describe("size difference clues", () => {
     const text = puzzleFileText(puzzle);
     expect(text.indexOf('"differences"')).toBeGreaterThan(text.indexOf('"areas"'));
     expect(JSON.parse(text)).toMatchObject({
-      version: PUZZLE_VERSION,
+      version: SMALL_BOARD_VERSION,
       areas: [[4, 2]],
       differences: [
         [0, 1, 0],
@@ -736,7 +737,7 @@ describe("shape clues", () => {
     expect(text.indexOf('"shapes"')).toBeGreaterThan(text.indexOf('"differences"'));
     expect(text.indexOf('"shapes"')).toBeLessThan(text.indexOf('"rules"'));
     expect(JSON.parse(text)).toMatchObject({
-      version: PUZZLE_VERSION,
+      version: SMALL_BOARD_VERSION,
       areas: [[1, 4]],
       differences: [[0, 3, 1]],
       shapes: [
@@ -1070,7 +1071,7 @@ describe("tile palettes", () => {
         { id: "ab", kind: "solid", ink: 1 },
       ],
       fixed: [[0, "Q"]],
-      rows: [[[1, "Q"], [1, "."]], [[9, "W"]]],
+      rows: [[[1, "Q"], [1, "."]], [[26, "W"]]],
       columns: [null],
     };
     const problems = tileRunsProblems(broken);
@@ -1085,7 +1086,7 @@ describe("tile palettes", () => {
       "Tile W is split, so its two halves need different inks.",
       "1 fixed cell names a tile the palette does not have: Q.",
       "Row 1 names Q, ., which the palette does not have. The background cannot form a run.",
-      "Row 2 needs every run length to be a whole number from 1 to 8.",
+      "Row 2 needs every run length to be a whole number from 1 to 25.",
     ]);
     // The model keeps such a value as given so the author can repair it; the decoder still rejects it.
     const kept = withTileRuns(blankPuzzle(1, 2, "colors"), broken);

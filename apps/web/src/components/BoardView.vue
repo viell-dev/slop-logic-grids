@@ -42,10 +42,12 @@ import {
 import "./board-regions.css";
 import "./board-areas.css";
 import "./board-shapes.css";
+import BoardCanvas from "./BoardCanvas.vue";
 import BoardChains from "./BoardChains.vue";
 import BoardCounts from "./BoardCounts.vue";
 import { chainsThrough } from "./chainClues";
 import { countsThrough, marginLabels, pathStarts } from "./countClues";
+import { wantsCanvas } from "./boardZoom";
 import { describeShape, normalizeCells, shapeBounds, shapeKey, shapeKeyMap, type ShapeKeyEntry } from "../model/shapes";
 import {
   CellTrace,
@@ -254,11 +256,40 @@ const TILE_CLUE_SIZE = 36;
 const stepX = computed(() => (tilesOn.value ? TILE_STEP_X : CLUE_STEP_X));
 const stepY = computed(() => (tilesOn.value ? TILE_STEP_Y : CLUE_STEP_Y));
 const clueLines = computed(() => runs.value ?? tiles.value);
+/**
+ * How much wider each digit after the first makes an entry of a row clue, so that the two-digit
+ * runs of a large board keep apart. A column clue stacks its entries, which have room across.
+ */
+const DIGIT_WIDTH = 23;
+/** Extra space before a number of several digits, so `12 12` never reads as `1212`. */
+const NUMBER_GAP = 16;
 
 const mostRuns = (lines: readonly (readonly unknown[] | null)[] | undefined): number =>
   Math.max(1, ...(lines ?? []).map((line) => line?.length ?? 0));
+
+/** The texts of a run or tile clue's entries, as its tray shows them. */
+function entryTexts(line: AnyLineClue): string[] {
+  if (line === null) return ["–"];
+  if (line.length === 0) return ["0"];
+  return line.map((entry) => String(typeof entry === "number" ? entry : entry[0]));
+}
+
+/** The room one entry of a row clue takes across the tray. */
+function entryWidth(text: string): number {
+  const extra = Math.max(0, text.length - 1);
+  return stepX.value + extra * DIGIT_WIDTH + (extra > 0 ? NUMBER_GAP : 0);
+}
+
+const widestRow = computed(() =>
+  Math.max(
+    stepX.value,
+    ...(clueLines.value?.rows ?? []).map((line: AnyLineClue) =>
+      entryTexts(line).reduce((sum, text) => sum + entryWidth(text), 0),
+    ),
+  ),
+);
 const rowTrayWidth = computed(
-  () => TRAY_START + (runStatusShown.value ? STATUS_SLOT : 0) + mostRuns(clueLines.value?.rows) * stepX.value + TRAY_END,
+  () => TRAY_START + (runStatusShown.value ? STATUS_SLOT : 0) + widestRow.value + TRAY_END,
 );
 const columnTrayHeight = computed(
   () => TRAY_START + (runStatusShown.value ? STATUS_SLOT : 0) + mostRuns(clueLines.value?.columns) * stepY.value + TRAY_END,
@@ -283,8 +314,15 @@ const gridRight = computed(() => originX.value + props.puzzle.width * SIZE);
 const gridBottom = computed(() => originY.value + props.puzzle.height * SIZE);
 const viewWidth = computed(() => gridRight.value + margin.value + countBand.value.right);
 const viewHeight = computed(() => gridBottom.value + margin.value + countBand.value.bottom);
+/**
+ * A large board you work on gets a canvas that fits it or zooms in and scrolls, with its own view
+ * controls. Smaller boards keep the shell's sizing, and finished answers and comparisons only shrink.
+ */
+const canvasOn = computed(() => wantsCanvas(props.puzzle.width, props.puzzle.height, interactive.value));
 /** A board with long clues keeps a readable size and scrolls on narrow screens; witnesses only shrink. */
-const runScroll = computed(() => interactive.value && (linesOn.value || countMargins.value.labels.length > 0));
+const runScroll = computed(
+  () => !canvasOn.value && interactive.value && (linesOn.value || countMargins.value.labels.length > 0),
+);
 /** In play, sides only take input when players draw borders; otherwise they just carry clues. */
 const sidesTakeInput = computed(() => props.mode === "design" || (props.mode === "play" && bordersOn.value));
 const edgeReach = computed(() =>
@@ -832,6 +870,8 @@ const rows = computed(() => {
 
 /** One row or column of either kind of clue, as its tray reads it. */
 type AnyLineReport = LineReport | TileLineReport;
+/** The clue of one row or column: run lengths, or tile runs. */
+type AnyLineClue = LineReport["clue"] | TileLineReport["clue"];
 
 /** Every row and column judged from the marks this board shows: givens, then play marks or an answer. */
 const report = computed<{ rows: readonly AnyLineReport[]; columns: readonly AnyLineReport[] } | null>(() => {
@@ -929,22 +969,33 @@ function clueView(line: AnyLineReport, highlighted: boolean): ClueView {
     ? { x: countBand.value.left + CLUE_OUTER, y: lineStart + TRAY_INSET, width: rowTrayWidth.value, height: SIZE - TRAY_INSET * 2 }
     : { x: lineStart + TRAY_INSET, y: countBand.value.top + CLUE_OUTER, width: SIZE - TRAY_INSET * 2, height: columnTrayHeight.value };
   const middle = lineStart + SIZE / 2;
-  // Numbers end at the grid side of the tray, so the last run sits next to the board.
+  // Numbers end at the grid side of the tray, so the last run sits next to the board. In a row
+  // each entry is as wide as its digits need, measured back from that end.
+  const ends: number[] = [];
+  let end = tray.x + tray.width - TRAY_END;
+  for (let position = count - 1; position >= 0; position -= 1) {
+    ends[position] = end;
+    end -= entryWidth(entries[position]!.text);
+  }
   const numbers = entries.map(({ text, tile }, position): ClueNumber => {
     const fromEnd = count - 1 - position;
-    const centerX = row ? tray.x + tray.width - TRAY_END - stepAcross / 2 - fromEnd * stepAcross : middle;
+    const across = row ? entryWidth(text) : stepAcross;
+    const start = ends[position]! - across;
+    const centerX = row ? start + across / 2 : middle;
     const centerY = row ? middle : tray.y + tray.height - TRAY_END - stepDown / 2 - fromEnd * stepDown;
     const key = `${position}`;
     if (tile === null || tileRuns === null) return { key, text, x: centerX, y: centerY, tile: null, letter: null, pick: null };
-    // The tile, then its length: side by side in both margins.
+    // The tile, then its length: side by side in both margins. A longer number keeps its right
+    // edge where a single digit ends; in a column the tile moves aside a little to make room.
     const half = TILE_CLUE_SIZE / 2;
-    const swatchX = row ? centerX - 33 : middle - 38;
+    const extra = Math.max(0, text.length - 1);
+    const swatchX = row ? start + 2 : middle - 38 - extra * 2;
     const shape = tileShape(tileRuns, tile, swatchX, centerY - half, TILE_CLUE_SIZE);
     const pick = tilePlay.value
       ? {
-          x: row ? centerX - stepAcross / 2 : tray.x,
+          x: row ? start : tray.x,
           y: row ? tray.y : centerY - stepDown / 2,
-          width: row ? stepAcross : tray.width,
+          width: row ? across : tray.width,
           height: row ? tray.height : stepDown,
           domKey: entryKey({ axis: line.axis, index: line.index, entry: position }),
           label: `${line.name} run ${position + 1} of ${count}: ${text} ${tileValueText(tile)}. Pick tile ${tile}`,
@@ -953,7 +1004,7 @@ function clueView(line: AnyLineReport, highlighted: boolean): ClueView {
     return {
       key,
       text,
-      x: row ? centerX + 19 : middle + 20,
+      x: row ? ends[position]! - 16 - (extra * DIGIT_WIDTH) / 2 : middle + 20 - extra,
       y: centerY,
       tile: shape,
       letter: { x: swatchX + half, y: centerY },
@@ -1057,6 +1108,7 @@ type Target =
   | ({ kind: "entry" } & EntryRef);
 const current = ref<Target>({ kind: "cell", id: 0 });
 const root = ref<SVGSVGElement | null>(null);
+const canvas = ref<InstanceType<typeof BoardCanvas> | null>(null);
 const focusVisible = ref(false);
 /** Authors choose a clue to edit it; players only read clues. */
 const cluesFocusable = computed(() => linesOn.value && props.mode === "design");
@@ -1200,7 +1252,18 @@ async function focusTarget(target: Target): Promise<void> {
   current.value = target;
   await nextTick();
   const element = root.value?.querySelector<SVGElement>(`[data-key="${targetKey(target)}"]`);
-  element?.focus();
+  // On a canvas the focus handler scrolls just enough to show the target and its neighbors.
+  element?.focus({ preventScroll: canvasOn.value });
+}
+
+function jumpToCell(point: Point): void {
+  const { width, height } = props.puzzle;
+  const column = Math.max(0, Math.min(width - 1, Math.floor((point.x - originX.value) / SIZE)));
+  const row = Math.max(0, Math.min(height - 1, Math.floor((point.y - originY.value) / SIZE)));
+  const id = row * width + column;
+  hoverCell.value = null;
+  hoverLine.value = null;
+  if (cellFocusable(id)) void focusTarget({ kind: "cell", id });
 }
 
 function move(direction: Direction, toEdge: boolean): void {
@@ -1327,6 +1390,8 @@ function onFocus(target: Target, event: FocusEvent): void {
   hasFocus.value = true;
   const element = event.target as Element | null;
   focusVisible.value = element?.matches(":focus-visible") ?? false;
+  // Keyboard focus may leave the visible part of a zoomed canvas. A tap or click is already in view.
+  if (canvasOn.value && focusVisible.value) canvas.value?.reveal(focusRing.value);
 }
 
 function onBlur(): void {
@@ -1951,10 +2016,27 @@ const boardStyle = computed(() => {
   return style;
 });
 
-/** Keep wide clue margins inside the board's scroller. */
-const RunScroll: FunctionalComponent<{ on: boolean }> = (scroll, { slots }) =>
-  scroll.on ? h("div", { class: "board-runs-scroll" }, slots.default?.()) : slots.default?.();
-RunScroll.props = { on: { type: Boolean, required: true } };
+/** A large board goes on its canvas; wide clue margins on a smaller one stay inside a scroller. */
+const BoardSurround: FunctionalComponent<{ canvas: boolean; scroll: boolean }> = (surround, { slots }) => {
+  if (surround.canvas) {
+    return h(
+      BoardCanvas,
+      {
+        ref: canvas,
+        view: { width: viewWidth.value, height: viewHeight.value },
+        grid: { x: originX.value, y: originY.value, width: props.puzzle.width * SIZE, height: props.puzzle.height * SIZE },
+        drawing: `${uid}-drawing`,
+        onJump: jumpToCell,
+        lines: linesOn.value ? clueViews.value.filter((clue) => clue.highlighted).map((clue) => clue.label) : null,
+        unit: SIZE,
+        resetKey: `${props.puzzle.width}x${props.puzzle.height}`,
+      },
+      { default: slots.default },
+    );
+  }
+  return surround.scroll ? h("div", { class: "board-runs-scroll" }, slots.default?.()) : slots.default?.();
+};
+BoardSurround.props = { canvas: { type: Boolean, required: true }, scroll: { type: Boolean, required: true } };
 
 // A cell has two badge slots. A shape always occupies the left one. When all three kinds
 // meet, inspecting a condition temporarily gives it the count's place on the right.
@@ -2024,7 +2106,7 @@ defineExpose({
 </script>
 
 <template>
-  <RunScroll :on="runScroll">
+  <BoardSurround :canvas="canvasOn" :scroll="runScroll">
   <svg
     ref="root"
     class="board"
@@ -2117,7 +2199,7 @@ defineExpose({
       @choose="emit('countLabel', $event)"
     />
 
-    <g aria-hidden="true">
+    <g :id="`${uid}-drawing`" :class="{ 'legend--runs': linesOn }" aria-hidden="true">
       <template v-for="cell in cells" :key="`fill-${cell.key}`">
         <rect
           v-if="cell.hole"
@@ -2471,5 +2553,5 @@ defineExpose({
       />
     </g>
   </svg>
-  </RunScroll>
+  </BoardSurround>
 </template>

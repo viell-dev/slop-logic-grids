@@ -9,20 +9,61 @@ use std::fmt;
 use serde_json::{Map, Value, json};
 
 use crate::puzzle::{
-    Answer, AnswerMode, CellId, ChainClue, ChainDisplay, ChainJoin, Color, CountClue, CountDisplay,
-    CountTarget, EdgeState, Grid, Ink, LineClue, MAX_AUTHOR_HINT_CHARS, MAX_AUTHOR_HINTS,
-    MAX_CELLS, MAX_CHAINS, MAX_COUNT, MAX_COUNTS, MAX_DIFFERENCE, MAX_INKS, MAX_RUN_LENGTH,
-    MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS, MIN_PATH_CELLS, Puzzle, RegionShape, Relation,
-    Rules, Runs, SHAPE_SIDE, Tile, TileKind, TileRun, TileRuns, TileValue, Transformations,
+    Answer, AnswerMode, CellId, CellMask, ChainClue, ChainDisplay, ChainJoin, Color, CountClue,
+    CountDisplay, CountTarget, EdgeState, Grid, Ink, LEGACY_MAX_RUN_LENGTH,
+    LEGACY_MAX_RUNS_PER_LINE, LEGACY_MAX_SIDE, MAX_AUTHOR_HINT_CHARS, MAX_AUTHOR_HINTS, MAX_CHAINS,
+    MAX_COUNT, MAX_COUNTS, MAX_DIFFERENCE, MAX_INKS, MAX_PATH_CELLS, MAX_REGION_SIZE,
+    MAX_RUN_LENGTH, MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS, MIN_PATH_CELLS, Puzzle,
+    RegionShape, Relation, Rules, Runs, SHAPE_SIDE, Tile, TileKind, TileRun, TileRuns, TileValue,
+    Transformations,
 };
+
+/// The first document version whose boards can have up to [`MAX_SIDE`]
+/// columns and rows and whose run clues can list up to [`MAX_RUNS_PER_LINE`]
+/// runs of up to [`MAX_RUN_LENGTH`] cells. It has the fields of version 10
+/// and continues the color and region versions after the digit versions.
+pub(crate) const LARGE_GRID_VERSION: u64 = 14;
+
+/// The limits that depend on the version of a color and region document.
+/// Every other limit is the same for all of them.
+#[derive(Clone, Copy)]
+struct Limits {
+    /// The largest board width and height.
+    side: u8,
+    /// The most runs the clue for one line can list.
+    runs_per_line: usize,
+    /// The longest run a clue can name.
+    run_length: u8,
+}
+
+impl Limits {
+    /// The limits of a document of the given version. Versions 1 to 10 keep
+    /// the limits they were written with.
+    const fn of(version: u64) -> Self {
+        if version >= LARGE_GRID_VERSION {
+            Self {
+                side: MAX_SIDE,
+                runs_per_line: MAX_RUNS_PER_LINE,
+                run_length: MAX_RUN_LENGTH,
+            }
+        } else {
+            Self {
+                side: LEGACY_MAX_SIDE,
+                runs_per_line: LEGACY_MAX_RUNS_PER_LINE,
+                run_length: LEGACY_MAX_RUN_LENGTH,
+            }
+        }
+    }
+}
 
 /// The optional top-level field of a puzzle document of either family that
 /// lists the author's written hints.
 pub(crate) const AUTHOR_HINTS_FIELD: &str = "authorHints";
 
 /// Top-level fields are cumulative. Versions 3 and 4 added fields inside
-/// `rules` only. Each reader checks for missing fields when reading them.
-/// The written hints belong to no version: a document of any may have them.
+/// `rules` only, and version 14 has the fields of version 10. Each reader
+/// checks for missing fields when reading them. The written hints belong to
+/// no version: a document of any may have them.
 fn puzzle_field(name: &str, version: u64) -> bool {
     match name {
         "version" | "title" | "width" | "height" | "holes" | "colors" | "edges" | "rules"
@@ -37,10 +78,6 @@ fn puzzle_field(name: &str, version: u64) -> bool {
         _ => false,
     }
 }
-
-/// The largest region size a rule or an area clue can ask for: every cell of
-/// the largest board, [`MAX_CELLS`](crate::MAX_CELLS).
-const MAX_REGION_SIZE: u8 = 64;
 
 /// The largest whole number a JSON document can carry exactly through a
 /// JavaScript host, `Number.MAX_SAFE_INTEGER`.
@@ -217,7 +254,7 @@ where
 /// Reads a cell ID that lies on the board, hole or not.
 fn cell(value: &Value, path: &str, grid: &Grid) -> Decoded<CellId> {
     let whole = integer(value, path)?;
-    match u8::try_from(whole) {
+    match CellId::try_from(whole) {
         Ok(id) if id < grid.cell_count() => Ok(id),
         _ => fail(
             path,
@@ -349,7 +386,7 @@ pub(crate) fn items<'a>(
 fn grid_version(fields: &Map<String, Value>, path: &str) -> Decoded<u64> {
     let (version, version_path) = field(fields, path, "version")?;
     match integer(version, &version_path)? {
-        version @ 1..=10 => Ok(version),
+        version @ (1..=10 | LARGE_GRID_VERSION) => Ok(version),
         version if crate::digits::is_digit_version(version) => fail(
             &version_path,
             "expected a color or region puzzle, found a digit puzzle",
@@ -357,8 +394,8 @@ fn grid_version(fields: &Map<String, Value>, path: &str) -> Decoded<u64> {
         other => fail(
             &version_path,
             format!(
-                "unsupported puzzle version {other}; this engine reads versions 1 to 10 for \
-                 colors and regions and {} to {} for digits",
+                "unsupported puzzle version {other}; this engine reads versions 1 to 10 and \
+                 {LARGE_GRID_VERSION} for colors and regions and {} to {} for digits",
                 crate::DIGIT_VERSION,
                 crate::DIGIT_SHADING_VERSION
             ),
@@ -370,12 +407,13 @@ fn grid_version(fields: &Map<String, Value>, path: &str) -> Decoded<u64> {
 pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     let fields = object(value, path)?;
     let version = grid_version(fields, path)?;
+    let limits = Limits::of(version);
     let extended = version >= 2;
     only_fields_matching(fields, path, |name| puzzle_field(name, version))?;
 
     let title = title_in(fields, path)?;
     let author_hints = author_hints_in(fields, path)?;
-    let grid = grid_in(fields, path)?;
+    let grid = grid_in(fields, path, limits)?;
     let color_clues = color_clues_in(fields, path, &grid)?;
     let edge_clues = once_per_edge(fields, path, "edges", "clue", |entry, entry_path| {
         edge(entry, entry_path, &grid)
@@ -440,12 +478,12 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     // Tile runs exist from version 10 on. Such a document must say so even
     // when it has none, and an earlier one cannot have the field at all.
     let tile_runs = if version >= 10 {
-        tile_runs_in(fields, path, &grid)?
+        tile_runs_in(fields, path, &grid, limits)?
     } else {
         None
     };
     let (rules, rules_path) = field(fields, path, "rules")?;
-    let rules = rules_at(rules, &rules_path, version, &grid)?;
+    let rules = rules_at(rules, &rules_path, version, &grid, limits)?;
 
     let puzzle = Puzzle {
         title: title.to_owned(),
@@ -555,23 +593,24 @@ pub(crate) fn author_hints_in(fields: &Map<String, Value>, path: &str) -> Decode
         .collect()
 }
 
-/// Reads the board: its size and the cells cut out of it.
-fn grid_in(fields: &Map<String, Value>, path: &str) -> Decoded<Grid> {
+/// Reads the board: its size, within the limits of the document's version,
+/// and the cells cut out of it.
+fn grid_in(fields: &Map<String, Value>, path: &str, limits: Limits) -> Decoded<Grid> {
     let (width, width_path) = field(fields, path, "width")?;
-    let width = bounded(width, &width_path, 1, MAX_SIDE)?;
+    let width = bounded(width, &width_path, 1, limits.side)?;
     let (height, height_path) = field(fields, path, "height")?;
-    let height = bounded(height, &height_path, 1, MAX_SIDE)?;
+    let height = bounded(height, &height_path, 1, limits.side)?;
 
-    let board = Grid::new(width, height, u64::MAX);
-    let mut holes = 0_u64;
+    let board = Grid::new(width, height, &CellMask::EMPTY);
+    let mut holes = CellMask::EMPTY;
     for (entry, entry_path) in items(fields, path, "holes")? {
         let id = cell(entry, &entry_path, &board)?;
-        if holes & (1 << id) != 0 {
+        if holes.contains(usize::from(id)) {
             return fail(&entry_path, format!("cell {id} is listed more than once"));
         }
-        holes |= 1 << id;
+        holes.insert(usize::from(id));
     }
-    let grid = Grid::new(width, height, !holes);
+    let grid = Grid::new(width, height, &holes);
     if grid.cells().next().is_none() {
         return fail(
             &format!("{path}.holes"),
@@ -715,6 +754,7 @@ fn count_target(value: &Value, path: &str, grid: &Grid) -> Decoded<CountTarget> 
     // The kind comes first: it decides which other field there is.
     let (kind, kind_path) = field(fields, path, "kind")?;
     let kind = string(kind, &kind_path)?;
+    // A side of the board is small enough for either kind of number.
     let line = |noun: &str, count: u8| -> Decoded<u8> {
         only_fields(fields, path, &["kind", "index"])?;
         let (index, index_path) = field(fields, path, "index")?;
@@ -834,21 +874,21 @@ fn chain_clue(value: &Value, path: &str, grid: &Grid) -> Decoded<ChainClue> {
 /// sharing a side with the one before.
 fn path_cells(value: &Value, path: &str, grid: &Grid) -> Decoded<Vec<CellId>> {
     let entries = array(value, path)?;
-    if !(MIN_PATH_CELLS..=MAX_CELLS).contains(&entries.len()) {
+    if !(MIN_PATH_CELLS..=MAX_PATH_CELLS).contains(&entries.len()) {
         return fail(
             path,
             format!(
-                "a path has from {MIN_PATH_CELLS} to {MAX_CELLS} cells, found {}",
+                "a path has from {MIN_PATH_CELLS} to {MAX_PATH_CELLS} cells, found {}",
                 entries.len()
             ),
         );
     }
     let mut cells: Vec<CellId> = Vec::with_capacity(entries.len());
-    let mut listed = 0_u64;
+    let mut listed = CellMask::EMPTY;
     for (index, entry) in entries.iter().enumerate() {
         let entry_path = format!("{path}[{index}]");
         let id = active_cell(entry, &entry_path, grid)?;
-        if listed & (1 << id) != 0 {
+        if listed.contains(usize::from(id)) {
             return fail(&entry_path, format!("cell {id} is listed more than once"));
         }
         if let Some(&previous) = cells.last()
@@ -859,7 +899,7 @@ fn path_cells(value: &Value, path: &str, grid: &Grid) -> Decoded<Vec<CellId>> {
                 format!("cells {previous} and {id} do not share a side"),
             );
         }
-        listed |= 1 << id;
+        listed.insert(usize::from(id));
         cells.push(id);
     }
     Ok(cells)
@@ -1040,18 +1080,23 @@ fn tile_value(value: &Value, path: &str, tiles: &[Tile]) -> Decoded<TileValue> {
 
 /// Reads the required `tileRuns` field, which is `null` in a puzzle that
 /// keeps the two colors.
-fn tile_runs_in(fields: &Map<String, Value>, path: &str, grid: &Grid) -> Decoded<Option<TileRuns>> {
+fn tile_runs_in(
+    fields: &Map<String, Value>,
+    path: &str,
+    grid: &Grid,
+    limits: Limits,
+) -> Decoded<Option<TileRuns>> {
     let (tile_runs, tile_runs_path) = field(fields, path, "tileRuns")?;
     match tile_runs {
         Value::Null => Ok(None),
-        tile_runs => tile_runs_at(tile_runs, &tile_runs_path, grid).map(Some),
+        tile_runs => tile_runs_at(tile_runs, &tile_runs_path, grid, limits).map(Some),
     }
 }
 
 /// Reads the tile runs: the palette, the fixed cells, and one clue for every
 /// row and column of the board. Every field is a plain value from a fixed
 /// set, so nothing in it can be an expression to run.
-fn tile_runs_at(value: &Value, path: &str, grid: &Grid) -> Decoded<TileRuns> {
+fn tile_runs_at(value: &Value, path: &str, grid: &Grid, limits: Limits) -> Decoded<TileRuns> {
     let fields = object(value, path)?;
     only_fields(
         fields,
@@ -1108,16 +1153,19 @@ fn tile_runs_at(value: &Value, path: &str, grid: &Grid) -> Decoded<TileRuns> {
     }
     fixed.sort_unstable_by_key(|&(id, _)| id);
 
-    let rows = tile_lines(fields, path, "rows", "row", grid.height(), grid, &tiles)?;
-    let columns = tile_lines(
-        fields,
-        path,
-        "columns",
-        "column",
-        grid.width(),
-        grid,
-        &tiles,
-    )?;
+    let lines = |name: &str, noun: &str, count: u8| {
+        let (value, list_path) = field(fields, path, name)?;
+        let entries = line_entries(value, &list_path, noun, count, grid)?;
+        entries
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| {
+                tile_line(entry, &format!("{list_path}[{index}]"), &tiles, limits)
+            })
+            .collect::<Decoded<Vec<_>>>()
+    };
+    let rows = lines("rows", "row", grid.height())?;
+    let columns = lines("columns", "column", grid.width())?;
     Ok(TileRuns {
         background,
         inks,
@@ -1180,23 +1228,20 @@ fn tile_at(value: &Value, path: &str, inks: &[Ink]) -> Decoded<Tile> {
     Ok(Tile { id, kind })
 }
 
-/// Reads the list `name` of tile clues for the board's rows or columns,
-/// which `noun` names for the error: one entry for each of the `count`
-/// lines, in order.
-fn tile_lines(
-    fields: &Map<String, Value>,
-    path: &str,
-    name: &str,
+/// Reads the list of clues for the board's rows or columns, which `noun`
+/// names for the error. The list has one entry for each of the `count` lines,
+/// in order, so that a clue cannot be attached to a line by mistake.
+fn line_entries<'a>(
+    value: &'a Value,
+    list_path: &str,
     noun: &str,
     count: u8,
     grid: &Grid,
-    tiles: &[Tile],
-) -> Decoded<Vec<Option<Vec<TileRun>>>> {
-    let (value, list_path) = field(fields, path, name)?;
-    let entries = array(value, &list_path)?;
+) -> Decoded<&'a [Value]> {
+    let entries = array(value, list_path)?;
     if entries.len() != usize::from(count) {
         return fail(
-            &list_path,
+            list_path,
             format!(
                 "expected one clue for each {noun} of the {}x{} grid, {count} in all, found {}",
                 grid.width(),
@@ -1205,18 +1250,20 @@ fn tile_lines(
             ),
         );
     }
-    entries
-        .iter()
-        .enumerate()
-        .map(|(index, entry)| tile_line(entry, &format!("{list_path}[{index}]"), tiles))
-        .collect()
+    Ok(entries)
 }
 
 /// Reads the tile clue for one line: `null` for a line without a clue, or
 /// its runs in order, which may be none at all. Each run is a length and a
 /// tile of the palette; background is never a run. The bounds are the same
-/// for every board, so a clue that cannot fit its line is still read.
-fn tile_line(value: &Value, path: &str, tiles: &[Tile]) -> Decoded<Option<Vec<TileRun>>> {
+/// for every board of the document's version, so a clue that cannot fit its
+/// line is still read.
+fn tile_line(
+    value: &Value,
+    path: &str,
+    tiles: &[Tile],
+    limits: Limits,
+) -> Decoded<Option<Vec<TileRun>>> {
     let runs = match value {
         Value::Null => return Ok(None),
         Value::Array(runs) => runs,
@@ -1230,11 +1277,12 @@ fn tile_line(value: &Value, path: &str, tiles: &[Tile]) -> Decoded<Option<Vec<Ti
             );
         }
     };
-    if runs.len() > MAX_RUNS_PER_LINE {
+    if runs.len() > limits.runs_per_line {
         return fail(
             path,
             format!(
-                "a clue lists at most {MAX_RUNS_PER_LINE} runs, found {}",
+                "a clue lists at most {} runs, found {}",
+                limits.runs_per_line,
                 runs.len()
             ),
         );
@@ -1244,7 +1292,7 @@ fn tile_line(value: &Value, path: &str, tiles: &[Tile]) -> Decoded<Option<Vec<Ti
         .map(|(index, run)| {
             let run_path = format!("{path}[{index}]");
             let [length, tile] = tuple(run, &run_path)?;
-            let length = bounded(length, &format!("{run_path}[0]"), 1, MAX_RUN_LENGTH)?;
+            let length = bounded(length, &format!("{run_path}[0]"), 1, limits.run_length)?;
             let tile_path = format!("{run_path}[1]");
             if tile == "." {
                 return fail(&tile_path, "a run names a tile; background has no runs");
@@ -1257,10 +1305,16 @@ fn tile_line(value: &Value, path: &str, tiles: &[Tile]) -> Decoded<Option<Vec<Ti
 
 /// Reads the rules of a document of the given version. A region shape exists
 /// from version 3 on and run clues from version 4 on, and a document that has
-/// such a rule must say so even when it asks for none. Versions 5 to 10 have
-/// the rules of version 4. The run clues are matched to the rows and columns
-/// of `grid`.
-fn rules_at(value: &Value, path: &str, version: u64, grid: &Grid) -> Decoded<Rules> {
+/// such a rule must say so even when it asks for none. Versions 5 to 10 and
+/// version 14 have the rules of version 4. The run clues are matched to the
+/// rows and columns of `grid`.
+fn rules_at(
+    value: &Value,
+    path: &str,
+    version: u64,
+    grid: &Grid,
+    limits: Limits,
+) -> Decoded<Rules> {
     let fields = object(value, path)?;
     only_fields_matching(fields, path, |name| match name {
         "alternate" | "regionSize" => true,
@@ -1288,7 +1342,7 @@ fn rules_at(value: &Value, path: &str, version: u64, grid: &Grid) -> Decoded<Rul
         let (runs, runs_path) = field(fields, path, "runs")?;
         match runs {
             Value::Null => None,
-            runs => Some(runs_at(runs, &runs_path, grid)?),
+            runs => Some(runs_at(runs, &runs_path, grid, limits)?),
         }
     } else {
         None
@@ -1303,51 +1357,30 @@ fn rules_at(value: &Value, path: &str, version: u64, grid: &Grid) -> Decoded<Rul
 
 /// Reads the run clues: the color they count and one clue for every row and
 /// column of the board.
-fn runs_at(value: &Value, path: &str, grid: &Grid) -> Decoded<Runs> {
+fn runs_at(value: &Value, path: &str, grid: &Grid, limits: Limits) -> Decoded<Runs> {
     let fields = object(value, path)?;
     only_fields(fields, path, &["ink", "rows", "columns"])?;
     let (ink, ink_path) = field(fields, path, "ink")?;
     let ink = named(ink, &ink_path, Color::from_name, "\"blue\" or \"yellow\"")?;
-    let rows = line_clues(fields, path, "rows", "row", grid.height(), grid)?;
-    let columns = line_clues(fields, path, "columns", "column", grid.width(), grid)?;
+    let lines = |name: &str, noun: &str, count: u8| {
+        let (value, list_path) = field(fields, path, name)?;
+        let entries = line_entries(value, &list_path, noun, count, grid)?;
+        entries
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| line_clue(entry, &format!("{list_path}[{index}]"), limits))
+            .collect::<Decoded<Vec<_>>>()
+    };
+    let rows = lines("rows", "row", grid.height())?;
+    let columns = lines("columns", "column", grid.width())?;
     Ok(Runs::new(ink, rows, columns))
-}
-
-/// Reads the list `name` of clues for the board's rows or columns, which
-/// `noun` names for the error. The list has one entry for each of the `count`
-/// lines, in order, so that a clue cannot be attached to a line by mistake.
-fn line_clues(
-    fields: &Map<String, Value>,
-    path: &str,
-    name: &str,
-    noun: &str,
-    count: u8,
-    grid: &Grid,
-) -> Decoded<[Option<LineClue>; MAX_SIDE as usize]> {
-    let (value, list_path) = field(fields, path, name)?;
-    let entries = array(value, &list_path)?;
-    if entries.len() != usize::from(count) {
-        return fail(
-            &list_path,
-            format!(
-                "expected one clue for each {noun} of the {}x{} grid, {count} in all, found {}",
-                grid.width(),
-                grid.height(),
-                entries.len()
-            ),
-        );
-    }
-    let mut clues = [None; MAX_SIDE as usize];
-    for ((entry, clue), index) in entries.iter().zip(&mut clues).zip(0..) {
-        *clue = line_clue(entry, &format!("{list_path}[{index}]"))?;
-    }
-    Ok(clues)
 }
 
 /// Reads the clue for one line: `null` for a line without a clue, or the
 /// lengths of its runs in order, which may be none at all. The bounds are the
-/// same for every board, so a clue that cannot fit its line is still read.
-fn line_clue(value: &Value, path: &str) -> Decoded<Option<LineClue>> {
+/// same for every board of the document's version, so a clue that cannot fit
+/// its line is still read.
+fn line_clue(value: &Value, path: &str, limits: Limits) -> Decoded<Option<Vec<u8>>> {
     let lengths = match value {
         Value::Null => return Ok(None),
         Value::Array(lengths) => lengths,
@@ -1361,20 +1394,22 @@ fn line_clue(value: &Value, path: &str) -> Decoded<Option<LineClue>> {
             );
         }
     };
-    if lengths.len() > MAX_RUNS_PER_LINE {
+    if lengths.len() > limits.runs_per_line {
         return fail(
             path,
             format!(
-                "a clue lists at most {MAX_RUNS_PER_LINE} runs, found {}",
+                "a clue lists at most {} runs, found {}",
+                limits.runs_per_line,
                 lengths.len()
             ),
         );
     }
-    let mut runs = [0; MAX_RUNS_PER_LINE];
-    for ((length, run), index) in lengths.iter().zip(&mut runs).zip(0..) {
-        *run = bounded(length, &format!("{path}[{index}]"), 1, MAX_RUN_LENGTH)?;
-    }
-    Ok(Some(LineClue::new(&runs[..lengths.len()])))
+    lengths
+        .iter()
+        .enumerate()
+        .map(|(index, length)| bounded(length, &format!("{path}[{index}]"), 1, limits.run_length))
+        .collect::<Decoded<Vec<u8>>>()
+        .map(Some)
 }
 
 /// The cells in the first column of a shape's grid, one bit per cell.

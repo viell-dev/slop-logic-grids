@@ -313,6 +313,7 @@ test("a cutout or a smaller board drops the paths it breaks, says so, and undo b
   await expect(paths(page)).toHaveCount(1);
 
   await page.getByRole("button", { name: "Decrease columns" }).click();
+  await page.getByRole("button", { name: "Resize and remove" }).click();
   await expect(page.getByTestId("notice-info").filter({ hasText: "count clue removed" })).toContainText("1 count clue removed.");
   await expect(keyEntries(page)).toHaveCount(1);
   await page.getByRole("button", { name: "Undo: Resize board to 2 × 2 (removes 1 count clue)" }).click();

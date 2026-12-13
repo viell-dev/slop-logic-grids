@@ -194,12 +194,12 @@ fn totals_agree(side: u8, shading: &DigitShading) -> bool {
 /// The rows and then the columns of a board that have a run clue.
 fn clued_lines(side: u8, shading: &DigitShading) -> Vec<Line> {
     let rows = (0..side).zip(shading.rows()).map(|(row, clue)| {
-        let cells = (0..side).map(|column| row * side + column).collect();
-        (cells, clue)
+        let cells = (0..side).map(|column| CellId::from(row * side + column));
+        (cells.collect(), clue)
     });
     let columns = (0..side).zip(shading.columns()).map(|(column, clue)| {
-        let cells = (0..side).map(|row| row * side + column).collect();
-        (cells, clue)
+        let cells = (0..side).map(|row| CellId::from(row * side + column));
+        (cells.collect(), clue)
     });
     rows.chain(columns)
         .filter_map(|(cells, clue): (Vec<CellId>, &RunLine)| {
@@ -515,7 +515,7 @@ impl<'a> Search<'a> {
             let mut peers = self.peers[at];
             while peers != 0 {
                 // A board has at most 81 cells.
-                let peer = u8::try_from(peers.trailing_zeros()).unwrap_or(u8::MAX);
+                let peer = CellId::try_from(peers.trailing_zeros()).unwrap_or(CellId::MAX);
                 peers &= peers - 1;
                 let options = &mut state.options[usize::from(peer)];
                 if *options & bit == 0 {

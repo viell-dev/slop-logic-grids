@@ -3,8 +3,8 @@
 
 use puzzle_engine::protocol::{MAX_REQUEST_BYTES, respond};
 use puzzle_engine::{
-    Answer, AnswerMode, Color, DEFAULT_NODE_LIMIT, EdgeState, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE,
-    Puzzle, Relation, Rules, Transformations,
+    Answer, AnswerMode, Color, DEFAULT_NODE_LIMIT, EdgeState, LEGACY_MAX_RUN_LENGTH,
+    LEGACY_MAX_RUNS_PER_LINE, Puzzle, Relation, Rules, Transformations,
 };
 use serde_json::{Value, json};
 
@@ -227,7 +227,7 @@ fn a_puzzle_decodes_into_its_board_clues_and_rules() {
         [(0, 1, EdgeState::Open), (3, 6, EdgeState::Border)]
     );
     assert_eq!(
-        puzzle.rules(),
+        *puzzle.rules(),
         Rules {
             alternate: false,
             region_size: None,
@@ -273,8 +273,8 @@ fn puzzle_errors_name_the_place_and_the_problem() {
     );
     assert_eq!(
         puzzle_error("/version", json!(99)),
-        "puzzle.version: unsupported puzzle version 99; this engine reads versions 1 to 10 for \
-         colors and regions and 11 to 13 for digits"
+        "puzzle.version: unsupported puzzle version 99; this engine reads versions 1 to 10 and \
+         14 for colors and regions and 11 to 13 for digits"
     );
     assert_eq!(
         puzzle_error("/width", json!(9)),
@@ -692,7 +692,7 @@ fn a_version_3_puzzle_may_ask_for_no_shape() {
     let unshaped = changed(shaped(), "/rules/regionShape", json!(null));
     let puzzle = Puzzle::from_value(&unshaped).expect("the document is valid");
     assert_eq!(
-        puzzle.rules(),
+        *puzzle.rules(),
         Rules {
             alternate: false,
             region_size: None,
@@ -931,7 +931,8 @@ fn a_colors_only_puzzle_has_no_region_shape() {
 #[test]
 fn version_4_adds_run_clues() {
     let puzzle = Puzzle::from_json(&clued().to_string()).expect("the document is valid");
-    let runs = puzzle.rules().runs.expect("the puzzle has run clues");
+    let runs = puzzle.rules().runs.clone();
+    let runs = runs.expect("the puzzle has run clues");
     assert_eq!(runs.ink(), Color::Blue);
     assert_eq!(runs.row(0), Some(&[2][..]));
     assert_eq!(runs.row(1), Some(&[1][..]));
@@ -945,12 +946,12 @@ fn version_4_adds_run_clues() {
     assert_eq!(runs.row(u8::MAX), None);
     // The other rules stay off unless they are asked for.
     assert_eq!(
-        puzzle.rules(),
+        *puzzle.rules(),
         Rules {
             alternate: false,
             region_size: None,
             region_shape: None,
-            runs: Some(runs),
+            runs: Some(runs.clone()),
         }
     );
 
@@ -958,7 +959,7 @@ fn version_4_adds_run_clues() {
     let yellow = changed(clued(), "/rules/runs/ink", json!("yellow"));
     let yellow = Puzzle::from_value(&yellow).expect("the document is valid");
     assert_eq!(
-        yellow.rules().runs.map(|runs| runs.ink()),
+        yellow.rules().runs.as_ref().map(puzzle_engine::Runs::ink),
         Some(Color::Yellow)
     );
     assert_ne!(yellow, puzzle);
@@ -973,6 +974,7 @@ fn version_4_adds_run_clues() {
         ordered
             .rules()
             .runs
+            .as_ref()
             .and_then(|runs| runs.row(0).map(<[u8]>::to_vec)),
         Some(vec![1, 2])
     );
@@ -982,7 +984,7 @@ fn version_4_adds_run_clues() {
 
     // A clue is read whether or not its line can hold it. The longest one
     // lists eight runs of eight cells, on any board.
-    let longest = vec![MAX_RUN_LENGTH; MAX_RUNS_PER_LINE];
+    let longest = vec![LEGACY_MAX_RUN_LENGTH; LEGACY_MAX_RUNS_PER_LINE];
     assert_eq!(longest, [8; 8]);
     let overfull = changed(clued(), "/rules/runs/columns/1", json!(longest));
     let overfull = Puzzle::from_value(&overfull).expect("the document is valid");
@@ -990,6 +992,7 @@ fn version_4_adds_run_clues() {
         overfull
             .rules()
             .runs
+            .as_ref()
             .and_then(|runs| runs.column(1).map(<[u8]>::to_vec)),
         Some(longest)
     );
@@ -1006,7 +1009,8 @@ fn version_4_adds_run_clues() {
     let free = json!({ "ink": "yellow", "rows": [null, null], "columns": [null, null, null] });
     let free =
         Puzzle::from_value(&changed(clued(), "/rules/runs", free)).expect("the document is valid");
-    let free = free.rules().runs.expect("the puzzle has run clues");
+    let free = free.rules().runs.as_ref();
+    let free = free.expect("the puzzle has run clues");
     assert_eq!(free.ink(), Color::Yellow);
     assert!((0..8).all(|line| free.row(line).is_none() && free.column(line).is_none()));
 
@@ -1021,7 +1025,7 @@ fn a_version_4_puzzle_may_have_no_run_clues() {
     let plain = changed(clued(), "/rules/runs", json!(null));
     let puzzle = Puzzle::from_value(&plain).expect("the document is valid");
     assert_eq!(
-        puzzle.rules(),
+        *puzzle.rules(),
         Rules {
             alternate: false,
             region_size: None,
@@ -1615,7 +1619,7 @@ fn an_oversized_request_is_refused_before_it_is_parsed() {
         .expect("errors carry a message");
     assert!(message.starts_with("request: "), "{message}");
     assert!(
-        message.ends_with("is too long; the limit is 262144"),
+        message.ends_with("is too long; the limit is 1048576"),
         "{message}"
     );
 

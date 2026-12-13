@@ -5,7 +5,6 @@ export {
   AreaClueSchema,
   CellDigitSchema,
   CellTileSchema,
-  areNeighbors,
   ChainClueSchema,
   ChainsSchema,
   CountClueSchema,
@@ -37,6 +36,7 @@ export {
   DigitShadingSchema,
   DOCUMENT_VERSIONS,
   HINT_TECHNIQUES,
+  LEGACY_MAX_DIMENSION,
   MAX_COUNT,
   MAX_CHAINS,
   MAX_COUNTS,
@@ -68,18 +68,24 @@ export {
   PuzzleV8Schema,
   PuzzleV9Schema,
   PuzzleV10Schema,
+  PuzzleV14Schema,
   RegionShapeSchema,
   RequestSchema,
   ResponseSchema,
   RunLineSchema,
+  RunLineV14Schema,
   RunsSchema,
+  RunsV14Schema,
   ShapeClueSchema,
   TILE_BACKGROUND,
   TILE_KINDS,
   TileInkSchema,
   TileLineSchema,
+  TileLineV14Schema,
   TileRunSchema,
+  TileRunV14Schema,
   TileRunsSchema,
+  TileRunsV14Schema,
   TileSchema,
 } from "./schema.ts";
 export { authorHintProblem, MAX_AUTHOR_HINT_LENGTH, MAX_AUTHOR_HINTS } from "./author-hints.ts";
@@ -114,4 +120,11 @@ export {
   shapesOf,
   tileRunsOf,
 } from "./modes.ts";
-export { activeCells, allDigitGroups, countCells, internalEdges, type DigitGroup } from "./topology.ts";
+export {
+  activeCells,
+  allDigitGroups,
+  areNeighbors,
+  countCells,
+  internalEdges,
+  type DigitGroup,
+} from "./topology.ts";

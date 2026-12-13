@@ -153,8 +153,8 @@ test("no clue and no ink look different in the editor and stay different in the 
   await expect(runInput(page, "row", 1)).toHaveAttribute("placeholder", "no clue");
 
   // A clue that cannot be read blocks saving and says why; one that cannot fit is kept with a warning.
-  await runInput(page, "column", 0).fill("9");
-  await expect(page.getByTestId("run-status-column-0")).toContainText("at most 8");
+  await runInput(page, "column", 0).fill("10");
+  await expect(page.getByTestId("run-status-column-0")).toContainText("Type 0 on its own");
   await runInput(page, "column", 1).fill("3");
   await expect(page.getByTestId("run-status-column-1")).toHaveText("Needs 3, has 2");
   await expect(runEditor(page).getByTestId("save-runs")).toHaveAttribute("aria-disabled", "true");
@@ -400,6 +400,7 @@ test("resizing keeps clues on their lines, and the ink color can be swapped", as
   await setMode(page, "Design");
   await page.getByRole("button", { name: "Increase columns" }).click();
   await page.getByRole("button", { name: "Decrease rows" }).click();
+  await page.getByRole("button", { name: "Resize and remove" }).click();
   await expect(line(page, "column", 5)).toBeVisible();
   await expect(line(page, "row", 4)).toHaveCount(0);
   await page.getByTestId("edit-runs").click();

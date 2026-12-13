@@ -64,7 +64,7 @@ export function chainsOf(puzzle: Puzzle): ChainClue[] {
 
 /** The puzzle's tile runs, or `null`. Puzzles before version 10 have none. */
 export function tileRunsOf(puzzle: Puzzle): TileRuns | null {
-  return puzzle.version === 10 ? puzzle.tileRuns : null;
+  return puzzle.tileRuns ?? null;
 }
 
 /** Whether a document is a digit puzzle, version 11 to 13, rather than a color and region puzzle. */
