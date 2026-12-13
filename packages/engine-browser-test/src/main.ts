@@ -5,10 +5,10 @@ import unique from "../../../fixtures/unique.json";
 import * as engine from "../../../apps/web/src/engine/index.ts";
 
 /** Records every worker the engine starts and whether it was terminated. */
-const workers: Array<{ terminated: boolean }> = [];
+const workers: Array<{ worker: Worker; terminated: boolean }> = [];
 
 class TrackedWorker extends Worker {
-  readonly record = { terminated: false };
+  readonly record = { worker: this, terminated: false };
 
   constructor(url: string | URL, options?: WorkerOptions) {
     super(url, options);
@@ -25,9 +25,8 @@ globalThis.Worker = TrackedWorker;
 
 /**
  * Dominoes cannot cover a chessboard with two opposite corners removed: both corners have the same
- * color, so 31 dominoes would need 31 cells of each color. A backtracking search does not see
- * that argument and takes a very long time to rule out every arrangement, which gives the
- * cancellation tests a search to interrupt.
+ * color, so 31 dominoes would need 31 cells of each color. This gives the partition search
+ * enough work to exercise cancellation and the node budget.
  */
 const slow: engine.Puzzle = {
   version: 1,

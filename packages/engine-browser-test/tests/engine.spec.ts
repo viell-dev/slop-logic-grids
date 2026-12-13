@@ -89,42 +89,47 @@ test("cancels before the worker replies, then runs a fresh request", async ({ pa
 });
 
 test("cancels a running search and a newer request still gets its own answer", async ({ page }) => {
+  // Warm the actual module. The next request will reuse this worker. Signal receipt on the same
+  // channel as the reply so even a fast search cannot deliver its result before the signal.
+  await page.evaluate(() =>
+    window.harness.engine.runEngine({ op: "solve", puzzle: window.harness.fixtures["unique.json"] }),
+  );
+  expect(page.workers()).toHaveLength(1);
+  await page.workers()[0]!.evaluate(() => {
+    const handle = self.onmessage!;
+    self.onmessage = (event) => {
+      self.postMessage("search-received");
+      return handle.call(self, event);
+    };
+  });
   const result = await page.evaluate(async () => {
     const { engine, fixtures, slow, workers } = window.harness;
-    // Load the engine first so that the abort lands during the search, not during start-up.
-    await engine.runEngine({ op: "solve", puzzle: fixtures["unique.json"] });
+    const staleWorker = workers.at(-1)!;
     const controller = new AbortController();
     const started = performance.now();
-    let settledBeforeAbort = false;
+    staleWorker.worker.addEventListener("message", (event) => {
+      if (event.data === "search-received") controller.abort();
+    }, { once: true });
     const stale = engine
       .runEngine({ op: "solve", puzzle: slow, limit: Number.MAX_SAFE_INTEGER }, controller.signal)
       .then(
-        (response) => {
-          settledBeforeAbort = !controller.signal.aborted;
-          return { resolved: response.status };
-        },
+        (response) => ({ resolved: response.status }),
         (error: unknown) => ({ rejected: (error as Error).name }),
       );
-    const staleWorker = workers.at(-1)!;
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    controller.abort();
+    const outcome = await stale;
     const newer = await engine.runEngine({ op: "solve", puzzle: fixtures["multiple.json"] });
     return {
-      stale: await stale,
-      settledBeforeAbort,
+      stale: outcome,
       staleTerminated: staleWorker.terminated,
       newer: newer.status,
+      workerCount: workers.length,
       elapsed: performance.now() - started,
     };
   });
-  expect(
-    result.settledBeforeAbort,
-    "The slow puzzle finished within 250 ms; choose a harder one so the abort lands mid-search",
-  ).toBe(false);
   expect(result.stale).toEqual({ rejected: "AbortError" });
   expect(result.staleTerminated).toBe(true);
   expect(result.newer).toBe("multiple");
-  // The newer request did not wait for the abandoned search.
+  expect(result.workerCount).toBe(2);
   expect(result.elapsed).toBeLessThan(10_000);
 });
 
