@@ -59,6 +59,69 @@ test("the downloadable shape puzzle needs both side clues for uniqueness", async
   expect(results).toEqual(["unique", "valid", "multiple", "multiple"]);
 });
 
+test("the order of equal-total runs changes the number of answers to Little key", async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["little-key.logic-grid.json"];
+    const runs = engine.runsOf(puzzle);
+    if (!runs) throw new Error("Missing run clues");
+    const solve = (middle: number[]) =>
+      engine.runEngine({
+        op: "solve",
+        puzzle: engine.decodePuzzle({
+          ...puzzle,
+          rules: {
+            ...puzzle.rules,
+            runs: { ...runs, columns: runs.columns.with(2, middle) },
+          },
+        }),
+      });
+
+    // Keep an independent solution here. The downloadable file contains only the clues.
+    const picture = ["..##.", ".#..#", "..##.", "..#..", ".##.."];
+    const answer = engine.decodeAnswer({
+      colors: Array.from(picture.join(""), (mark, id) => [id, mark === "#" ? "blue" : "yellow"]),
+      edges: [],
+    });
+    const check = await engine.runEngine({ op: "check", puzzle, answer });
+    const original = await engine.runEngine({ op: "solve", puzzle });
+    const reversed = await solve([3, 1]);
+    const split = await solve([2, 2]);
+    return { check, original, answer, reversed: reversed.status, split: split.status };
+  });
+  expect(results.check).toEqual({ status: "valid" });
+  expect(results.original).toEqual({ status: "unique", solutions: [results.answer] });
+  expect(results.reversed).toBe("multiple");
+  expect(results.split).toBe("none");
+});
+
+test("the two clues on A1–B1 in Bend and count constrain different parts of the answer", async ({ page }) => {
+  const { original, noLink, noRelation } = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["bend-and-count.logic-grid.json"];
+    if (puzzle.version !== 4 || !puzzle.rules.runs || !puzzle.rules.regionShape) {
+      throw new Error("Bend and count must combine runs with a region shape");
+    }
+    return {
+      original: await engine.runEngine({ op: "solve", puzzle }),
+      noLink: await engine.runEngine({ op: "solve", puzzle: { ...puzzle, edges: [] } }),
+      noRelation: await engine.runEngine({ op: "solve", puzzle: { ...puzzle, relations: [] } }),
+    };
+  });
+
+  expect([original.status, noLink.status, noRelation.status]).toEqual(["unique", "multiple", "multiple"]);
+  if (!("solutions" in original && "solutions" in noLink && "solutions" in noRelation)) {
+    throw new Error("The solver did not return answers for all three puzzles");
+  }
+  const answer = original.solutions[0]!;
+  expect(noLink.solutions).toContainEqual(answer);
+  expect(noRelation.solutions).toContainEqual(answer);
+  for (const other of noLink.solutions) expect(other.colors).toEqual(answer.colors);
+  for (const other of noRelation.solutions) expect(other.edges).toEqual(answer.edges);
+  expect(noLink.solutions[0]!.edges).not.toEqual(noLink.solutions[1]!.edges);
+  expect(noRelation.solutions[0]!.colors).not.toEqual(noRelation.solutions[1]!.colors);
+});
+
 test("checks answers separately from analysis", async ({ page }) => {
   const results = await page.evaluate(async () => {
     const { engine, fixtures, expected } = window.harness;

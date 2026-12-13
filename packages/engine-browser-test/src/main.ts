@@ -1,3 +1,5 @@
+import bend from "../../../examples/bend-and-count.logic-grid.json";
+import littleKey from "../../../examples/little-key.logic-grid.json";
 import corner from "../../../examples/turn-the-corner.logic-grid.json";
 import expected from "../../../fixtures/expected.json";
 import multiple from "../../../fixtures/multiple.json";
@@ -44,6 +46,8 @@ const harness = {
   engine,
   workers,
   fixtures: {
+    "bend-and-count.logic-grid.json": engine.decodePuzzle(bend),
+    "little-key.logic-grid.json": engine.decodePuzzle(littleKey),
     "turn-the-corner.logic-grid.json": engine.decodePuzzle(corner),
     "multiple.json": engine.decodePuzzle(multiple),
     "unique.json": engine.decodePuzzle(unique),
