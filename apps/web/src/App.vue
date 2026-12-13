@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { MAX_CHAINS, MAX_COUNTS, type ChainClue, type CountClue, type Puzzle, type RegionShape } from "./engine";
 import AnalysisPanel from "./components/AnalysisPanel.vue";
 import AppIcon from "./components/AppIcon.vue";
@@ -8,6 +8,8 @@ import BoardLegend from "./components/BoardLegend.vue";
 import BoardView from "./components/BoardView.vue";
 import ChainClueDialog from "./components/ChainClueDialog.vue";
 import ChainKey from "./components/ChainKey.vue";
+import ClueNav from "./components/ClueNav.vue";
+import { bringBoardIntoView, revealEntryBesideBoard, showBoardFromEntry, type ClueKind } from "./components/clueNav";
 import { chainShort, chainsThrough } from "./components/chainClues";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
 import CountClueDialog from "./components/CountClueDialog.vue";
@@ -15,6 +17,7 @@ import CountKey from "./components/CountKey.vue";
 import { countShort, countsThrough } from "./components/countClues";
 import DifferenceClueDialog from "./components/DifferenceClueDialog.vue";
 import PlayPanel from "./components/PlayPanel.vue";
+import PlayRules from "./components/PlayRules.vue";
 import RegionToolbar from "./components/RegionToolbar.vue";
 import { paintName, regionToolForKey, regionToolInfo } from "./components/regionTools";
 import RulesPanel from "./components/RulesPanel.vue";
@@ -627,10 +630,38 @@ watch(puzzle, () => {
   shapeHighlight.value = null;
 });
 
+/** Show in the shape key: picks the shape out, or stops, and brings the board into view. */
+function showShape(letter: string | null): void {
+  shapeHighlight.value = letter;
+  if (letter === null) return;
+  void nextTick(() => showBoardFromEntry({ kind: "shape", id: letter }));
+  announce(`Showing shape ${letter} on the board`);
+}
+
+/** Stop in the row below the board: nothing of that kind is picked out any more. */
+function clearHighlight(kind: ClueKind): void {
+  const stopped =
+    kind === "shape"
+      ? shapeHighlight.value === null ? null : `shape ${shapeHighlight.value}`
+      : kind === "count"
+        ? countHighlight.value === null ? null : `count #${countHighlight.value + 1}`
+        : chainHighlight.value === null ? null : `path condition #${chainHighlight.value + 1}`;
+  if (kind === "shape") shapeHighlight.value = null;
+  else if (kind === "count") countHighlight.value = null;
+  else chainHighlight.value = null;
+  if (stopped !== null) announce(`Stopped showing ${stopped}`);
+}
+
+/** Return from a key or the settings to the last cell, side or clue used on the board. */
+function returnToBoard(): void {
+  void board.value?.focus().then(bringBoardIntoView);
+}
+
 /**
  * I on a cell: reads its shape clue and the count clues and path conditions through it aloud, picks
- * one of them out on the board and brings its key entry into view. Pressing I again on the same cell
- * moves on to the next count or condition through it, counts first. Nothing here changes a mark.
+ * one of them out on the board and brings its key entry into view when the board can stay in view
+ * too; the row below the board leads to the entry otherwise. Pressing I again on the same cell moves
+ * on to the next count or condition through it, counts first. Nothing here changes a mark.
  */
 function inspectCell(id: number): void {
   const p = puzzle.value;
@@ -652,7 +683,8 @@ function inspectCell(id: number): void {
   if (entry !== undefined) {
     shapeHighlight.value = entry.letter;
     parts.push(`its region is shape ${entry.letter}, ${describeShape(entry.shape.cells)}. Turns are allowed, flips are not.`);
-    document.querySelector(`.shape-key__entry[data-letter="${entry.letter}"]`)?.scrollIntoView({ block: "nearest" });
+    const letter = entry.letter;
+    void nextTick(() => revealEntryBesideBoard({ kind: "shape", id: letter }));
   }
   const items = [
     ...countIndices.map((index) => ({ kind: "count" as const, index })),
@@ -676,8 +708,7 @@ function inspectCell(id: number): void {
     parts.push(
       `Showing ${shown.kind === "count" ? "count" : "path condition"} #${shown.index + 1}${items.length > 1 ? "; press I again for the next" : ""}.`,
     );
-    const key = shown.kind === "count" ? ".count-key__entry" : ".chain-key__entry";
-    document.querySelector(`${key}[data-index="${shown.index}"]`)?.scrollIntoView({ block: "nearest" });
+    void nextTick(() => revealEntryBesideBoard({ kind: shown.kind, id: shown.index }));
   }
   announce(`${name}: ${parts.join(" ")}`);
 }
@@ -757,12 +788,14 @@ function onCountLabel(index: number): void {
   else showCount(countHighlight.value === index ? null : index);
 }
 
-function showCount(index: number | null): void {
+function showCount(index: number | null, fromKey = false): void {
   countHighlight.value = index;
   if (index === null) return;
   chainHighlight.value = null;
-  // The key can run for several screens. Bring the highlight into view without moving keyboard focus.
-  document.getElementById("board")?.scrollIntoView({ block: "nearest" });
+  // The key can run for several screens. Bring the highlight into view; from a key entry that
+  // cannot stay in view, focus moves to the way back to it.
+  if (fromKey) void nextTick(() => showBoardFromEntry({ kind: "count", id: index }));
+  else bringBoardIntoView();
   const clue = counts.value[index];
   if (clue !== undefined) announce(`Showing count #${index + 1}: ${countShort(puzzle.value, clue, runInk.value)}`);
 }
@@ -835,12 +868,14 @@ watch(puzzle, () => {
   chainHighlight.value = null;
 }, { flush: "sync" });
 
-function showChain(index: number | null, speak = true): void {
+function showChain(index: number | null, speak = true, fromKey = false): void {
   chainHighlight.value = index;
   if (index === null) return;
   countHighlight.value = null;
-  // The key can run for several screens. Bring the highlight into view without moving keyboard focus.
-  document.getElementById("board")?.scrollIntoView({ block: "nearest" });
+  // The key can run for several screens. Bring the highlight into view; from a key entry that
+  // cannot stay in view, focus moves to the way back to it.
+  if (fromKey) void nextTick(() => showBoardFromEntry({ kind: "chain", id: index }));
+  else bringBoardIntoView();
   const clue = chains.value[index];
   if (speak && clue !== undefined) announce(`Showing path condition #${index + 1}: ${chainShort(puzzle.value.width, clue)}`);
 }
@@ -1436,6 +1471,36 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 onMounted(() => window.addEventListener("keydown", onGlobalKeydown));
 onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKeydown));
 
+// ----- Layout -----
+// Matches the single-column breakpoint in styles.css. Wide screens show the controls atop the side panel.
+const wideQuery = window.matchMedia("(min-width: 961px)");
+const wideLayout = ref(wideQuery.matches);
+const dock = ref<HTMLElement | null>(null);
+const details = ref<HTMLElement | null>(null);
+const references = ref<HTMLElement | null>(null);
+function onLayoutChange(event: MediaQueryListEvent): void {
+  // Moving an element between layouts drops focus. Keep the same control visible and focused.
+  const active = document.activeElement;
+  wideLayout.value = event.matches;
+  if (!(active instanceof HTMLElement)) return;
+  if (dock.value?.contains(active) || references.value?.contains(active) || details.value?.contains(active)) {
+    void nextTick(() => {
+      const target = active.isConnected ? active : dock.value?.querySelector("button");
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+  }
+}
+wideQuery.addEventListener("change", onLayoutChange);
+onBeforeUnmount(() => wideQuery.removeEventListener("change", onLayoutChange));
+
+/** Follows the link below the controls to the rules or settings, and moves focus there for keyboard users. */
+function showDetails(event: MouseEvent): void {
+  event.preventDefault();
+  details.value?.scrollIntoView({ block: "start" });
+  details.value?.focus({ preventScroll: true });
+}
+
 const titleLength = computed(() => scalarLength(puzzle.value.title));
 /** What I does on a cell, which depends on the clues the puzzle can have. */
 const inspectHelp = computed(() => {
@@ -1527,6 +1592,7 @@ const boardLabel = computed(
 
     <main class="workspace">
       <section
+        id="board-stage"
         class="stage"
         :aria-labelledby="mode === 'play' ? 'puzzle-title' : undefined"
         :aria-label="mode === 'design' ? 'Puzzle editor' : undefined"
@@ -1619,138 +1685,175 @@ const boardLabel = computed(
           />
         </div>
 
-        <BoardLegend :mode="mode" :puzzle="puzzle" />
-
-        <ShapeKey
-          :puzzle="puzzle"
-          :mode="mode"
-          :highlight="shapeHighlight"
-          @highlight="shapeHighlight = $event"
-          @edit="editShapeClue"
-        />
-
-        <CountKey
-          :puzzle="puzzle"
-          :mode="mode"
-          :attempt="attempt"
-          :highlight="countHighlight"
-          @highlight="showCount"
-          @edit="editCount"
-          @remove="removeCount"
-        />
-
-        <ChainKey
-          :puzzle="puzzle"
-          :mode="mode"
-          :attempt="attempt"
-          :highlight="chainHighlight"
-          @highlight="showChain"
-          @edit="editChain"
-          @remove="removeChain"
-        />
-
-        <details class="keyboard-help">
-          <summary><AppIcon name="keyboard" /> Keyboard controls</summary>
-          <dl v-if="mode === 'design'" id="keyboard-help">
-            <div><dt>Arrows</dt><dd>Move between cells</dd></div>
-            <div><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
-            <div><dt>Space / Enter</dt><dd>Apply the cell or side tool</dd></div>
-            <div v-if="runs"><dt>B / Y</dt><dd>On a cell: fix it blue ({{ toolForColor(runs, "blue") }}) or yellow ({{ toolForColor(runs, "yellow") }})</dd></div>
-            <div v-else-if="asksColors(answerMode)"><dt>B / Y</dt><dd>On a cell: fix it blue or yellow</dd></div>
-            <div v-if="asksBorders(answerMode)"><dt>B / O</dt><dd>On a side: fix a border or keep it open</dd></div>
-            <div v-if="asksColors(answerMode)"><dt>S / D</dt><dd>On a side: same or different colors</dd></div>
-            <div><dt>X</dt><dd>Cut out or restore a cell</dd></div>
-            <div v-if="asksBorders(answerMode)"><dt>A</dt><dd>Add, change or remove the cell's area size</dd></div>
-            <div v-if="asksBorders(answerMode)"><dt>S</dt><dd>On a cell: add, change or remove its shape</dd></div>
-            <div v-if="asksColors(answerMode)"><dt>C</dt><dd>On a cell: add a count clue with a path starting there</dd></div>
-            <div v-if="asksColors(answerMode)"><dt>P</dt><dd>On a cell: add a path condition starting there</dd></div>
-            <div v-if="asksBorders(answerMode) || counts.length > 0 || chains.length > 0"><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
-            <div v-if="asksBorders(answerMode)"><dt>G</dt><dd>On a side: add, change or remove its area difference</dd></div>
-            <div v-if="asksColors(answerMode) && asksBorders(answerMode)">
-              <dt>Delete</dt><dd>Clear the cell's color clue, or its area size with Area size chosen, or every clue on the side</dd>
-            </div>
-            <div v-else><dt>Delete</dt><dd>Clear the cell or every clue on the side</dd></div>
-            <div><dt>1 – 4 / 5 – 8</dt><dd>Choose a cell tool / side tool</dd></div>
-            <div v-if="asksBorders(answerMode)"><dt>9 / 0 / H</dt><dd>Choose Area size / Area difference / Cell shape</dd></div>
-            <div v-if="runs"><dt>Run clues</dt><dd>Select a clue beside the board to edit every clue</dd></div>
-            <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo</dd></div>
-          </dl>
-          <dl v-else-if="runPlay && runs" id="keyboard-help">
-            <div><dt>Arrows</dt><dd>Move between cells</dd></div>
-            <div><dt>Space / Enter</dt><dd>Use the chosen tool on the cell</dd></div>
-            <div><dt>Delete</dt><dd>Erase the cell</dd></div>
-            <div><dt>B / Y</dt><dd>Mark the cell blue ({{ toolForColor(runs, "blue") }}) or yellow ({{ toolForColor(runs, "yellow") }})</dd></div>
-            <div><dt>1 – 3</dt><dd>Choose ink, background, or erase</dd></div>
-            <div v-if="answerMode !== 'both' && (counts.length > 0 || chains.length > 0)"><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
-            <template v-if="answerMode === 'both'">
-              <div><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
-              <div><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
-              <div><dt>Space / Enter</dt><dd>On a side: draw or erase a border</dd></div>
-            </template>
-            <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo a stroke</dd></div>
-          </dl>
-          <dl v-else-if="regionPlay" id="keyboard-help">
-            <div><dt>Arrows</dt><dd>Move between cells</dd></div>
-            <div><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
-            <div><dt>Space / Enter</dt><dd>Use the chosen tool on the cell or side</dd></div>
-            <div><dt>1 – 7</dt><dd>Choose border, a paint, or an eraser</dd></div>
-            <div><dt>I</dt><dd>On a cell: read its shape and show it in the key</dd></div>
-            <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo a stroke</dd></div>
-          </dl>
-          <dl v-else id="keyboard-help">
-            <div><dt>Arrows</dt><dd>Move between cells</dd></div>
-            <div v-if="asksBorders(answerMode)"><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
-            <div v-else><dt>Shift + Arrow</dt><dd>Read a same or different clue on a side</dd></div>
-            <div v-if="asksColors(answerMode)"><dt>Space / Enter</dt><dd>On a cell: cycle its color</dd></div>
-            <div v-if="asksBorders(answerMode)"><dt>Space / Enter</dt><dd>On a side: draw or erase a border</dd></div>
-            <div v-if="asksColors(answerMode)"><dt>B / Y</dt><dd>On a cell: blue or yellow</dd></div>
-            <div v-if="asksBorders(answerMode)"><dt>B / O</dt><dd>On a side: border or open</dd></div>
-            <div v-if="asksBorders(answerMode) || counts.length > 0 || chains.length > 0"><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
-            <div><dt>Delete</dt><dd>Clear the cell or side</dd></div>
-          </dl>
-        </details>
+        <!-- The turn's controls follow the board. On wide screens the same instance moves to the top of the side panel. -->
+        <Teleport to="#board-controls-slot" defer :disabled="!wideLayout">
+          <div ref="dock" class="dock" data-testid="board-controls">
+            <AnalysisPanel
+              v-if="mode === 'design'"
+              :puzzle="puzzle"
+              :state="analysis.state.value"
+              :puzzle-key="key"
+              @analyze="analyze"
+              @cancel="analysis.cancel"
+            />
+            <PlayPanel
+              v-else
+              :puzzle="puzzle"
+              :attempt="attempt"
+              :state="checking.state.value"
+              :uncolored="uncolored"
+              :problem="regionProblem"
+              :solved="solved"
+              :filled="checkFilled"
+              :can-restore="clearedAttempt !== null"
+              @check="checkAnswer"
+              @reset="resetAttempt"
+              @restore="restoreAttempt"
+            />
+            <a v-if="!wideLayout" class="dock__more" href="#puzzle-details" data-testid="details-link" @click="showDetails">
+              {{ mode === "design" ? "Board, answer and rule settings" : "Read the rules" }}
+            </a>
+          </div>
+        </Teleport>
       </section>
 
-      <aside class="panel" :aria-label="mode === 'design' ? 'Puzzle settings and analysis' : 'Play controls'">
-        <template v-if="mode === 'design'">
-          <RulesPanel
-            :puzzle="puzzle"
-            @resize="resize"
-            @rules="setRules"
-            @answer-mode="requestAnswerMode"
-            @blank="startBlank"
-            @example="startExample"
-            @edit-shape="editShape"
-            @remove-shape="removeShape"
-            @runs="setRuns"
-            @run-ink="setRunInk"
-            @edit-runs="editRuns()"
-            @add-count="addCount()"
-            @add-chain="addChain()"
-          />
-          <AnalysisPanel
-            :puzzle="puzzle"
-            :state="analysis.state.value"
-            :puzzle-key="key"
-            @analyze="analyze"
-            @cancel="analysis.cancel"
-          />
-        </template>
-        <PlayPanel
-          v-else
+      <!-- Keep the wide-screen controls ahead of potentially hundreds of key buttons in tab order. -->
+      <aside
+        id="puzzle-details"
+        ref="details"
+        class="panel"
+        tabindex="-1"
+        :aria-label="mode === 'design' ? 'Puzzle settings and analysis' : 'Play controls'"
+      >
+        <div id="board-controls-slot" class="dock-slot" />
+        <button v-if="!wideLayout" type="button" class="button button--quiet panel__back" @click="returnToBoard">
+          Back to board
+        </button>
+        <RulesPanel
+          v-if="mode === 'design'"
           :puzzle="puzzle"
-          :attempt="attempt"
-          :state="checking.state.value"
-          :uncolored="uncolored"
-          :problem="regionProblem"
-          :solved="solved"
-          :filled="checkFilled"
-          :can-restore="clearedAttempt !== null"
-          @check="checkAnswer"
-          @reset="resetAttempt"
-          @restore="restoreAttempt"
+          @resize="resize"
+          @rules="setRules"
+          @answer-mode="requestAnswerMode"
+          @blank="startBlank"
+          @example="startExample"
+          @edit-shape="editShape"
+          @remove-shape="removeShape"
+          @runs="setRuns"
+          @run-ink="setRunInk"
+          @edit-runs="editRuns()"
+          @add-count="addCount()"
+          @add-chain="addChain()"
         />
+        <PlayRules v-else :puzzle="puzzle" />
       </aside>
+
+      <!-- On narrow screens the keys follow the actions in both visual and keyboard order. -->
+      <Teleport to="#board-stage" defer :disabled="wideLayout">
+        <div ref="references" class="references">
+          <ClueNav
+            :puzzle="puzzle"
+            :shape-highlight="shapeHighlight"
+            :count-highlight="countHighlight"
+            :chain-highlight="chainHighlight"
+            @clear="clearHighlight"
+          />
+
+          <BoardLegend :mode="mode" :puzzle="puzzle" />
+
+          <ShapeKey
+            :puzzle="puzzle"
+            :mode="mode"
+            :highlight="shapeHighlight"
+            @highlight="showShape"
+            @edit="editShapeClue"
+            @board="returnToBoard"
+          />
+
+          <CountKey
+            :puzzle="puzzle"
+            :mode="mode"
+            :attempt="attempt"
+            :highlight="countHighlight"
+            @highlight="showCount($event, true)"
+            @edit="editCount"
+            @remove="removeCount"
+            @board="returnToBoard"
+          />
+
+          <ChainKey
+            :puzzle="puzzle"
+            :mode="mode"
+            :attempt="attempt"
+            :highlight="chainHighlight"
+            @highlight="showChain($event, true, true)"
+            @edit="editChain"
+            @remove="removeChain"
+            @board="returnToBoard"
+          />
+
+          <details class="keyboard-help">
+            <summary><AppIcon name="keyboard" /> Keyboard controls</summary>
+            <dl v-if="mode === 'design'" id="keyboard-help">
+              <div><dt>Arrows</dt><dd>Move between cells</dd></div>
+              <div><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
+              <div><dt>Space / Enter</dt><dd>Apply the cell or side tool</dd></div>
+              <div v-if="runs"><dt>B / Y</dt><dd>On a cell: fix it blue ({{ toolForColor(runs, "blue") }}) or yellow ({{ toolForColor(runs, "yellow") }})</dd></div>
+              <div v-else-if="asksColors(answerMode)"><dt>B / Y</dt><dd>On a cell: fix it blue or yellow</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>B / O</dt><dd>On a side: fix a border or keep it open</dd></div>
+              <div v-if="asksColors(answerMode)"><dt>S / D</dt><dd>On a side: same or different colors</dd></div>
+              <div><dt>X</dt><dd>Cut out or restore a cell</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>A</dt><dd>Add, change or remove the cell's area size</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>S</dt><dd>On a cell: add, change or remove its shape</dd></div>
+              <div v-if="asksColors(answerMode)"><dt>C</dt><dd>On a cell: add a count clue with a path starting there</dd></div>
+              <div v-if="asksColors(answerMode)"><dt>P</dt><dd>On a cell: add a path condition starting there</dd></div>
+              <div v-if="asksBorders(answerMode) || counts.length > 0 || chains.length > 0"><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>G</dt><dd>On a side: add, change or remove its area difference</dd></div>
+              <div v-if="asksColors(answerMode) && asksBorders(answerMode)">
+                <dt>Delete</dt><dd>Clear the cell's color clue, or its area size with Area size chosen, or every clue on the side</dd>
+              </div>
+              <div v-else><dt>Delete</dt><dd>Clear the cell or every clue on the side</dd></div>
+              <div><dt>1 – 4 / 5 – 8</dt><dd>Choose a cell tool / side tool</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>9 / 0 / H</dt><dd>Choose Area size / Area difference / Cell shape</dd></div>
+              <div v-if="runs"><dt>Run clues</dt><dd>Select a clue beside the board to edit every clue</dd></div>
+              <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo</dd></div>
+            </dl>
+            <dl v-else-if="runPlay && runs" id="keyboard-help">
+              <div><dt>Arrows</dt><dd>Move between cells</dd></div>
+              <div><dt>Space / Enter</dt><dd>Use the chosen tool on the cell</dd></div>
+              <div><dt>Delete</dt><dd>Erase the cell</dd></div>
+              <div><dt>B / Y</dt><dd>Mark the cell blue ({{ toolForColor(runs, "blue") }}) or yellow ({{ toolForColor(runs, "yellow") }})</dd></div>
+              <div><dt>1 – 3</dt><dd>Choose ink, background, or erase</dd></div>
+              <div v-if="answerMode !== 'both' && (counts.length > 0 || chains.length > 0)"><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
+              <template v-if="answerMode === 'both'">
+                <div><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
+                <div><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
+                <div><dt>Space / Enter</dt><dd>On a side: draw or erase a border</dd></div>
+              </template>
+              <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo a stroke</dd></div>
+            </dl>
+            <dl v-else-if="regionPlay" id="keyboard-help">
+              <div><dt>Arrows</dt><dd>Move between cells</dd></div>
+              <div><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
+              <div><dt>Space / Enter</dt><dd>Use the chosen tool on the cell or side</dd></div>
+              <div><dt>1 – 7</dt><dd>Choose border, a paint, or an eraser</dd></div>
+              <div><dt>I</dt><dd>On a cell: read its shape and show it in the key</dd></div>
+              <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo a stroke</dd></div>
+            </dl>
+            <dl v-else id="keyboard-help">
+              <div><dt>Arrows</dt><dd>Move between cells</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
+              <div v-else><dt>Shift + Arrow</dt><dd>Read a same or different clue on a side</dd></div>
+              <div v-if="asksColors(answerMode)"><dt>Space / Enter</dt><dd>On a cell: cycle its color</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>Space / Enter</dt><dd>On a side: draw or erase a border</dd></div>
+              <div v-if="asksColors(answerMode)"><dt>B / Y</dt><dd>On a cell: blue or yellow</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>B / O</dt><dd>On a side: border or open</dd></div>
+              <div v-if="asksBorders(answerMode) || counts.length > 0 || chains.length > 0"><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
+              <div><dt>Delete</dt><dd>Clear the cell or side</dd></div>
+            </dl>
+          </details>
+        </div>
+      </Teleport>
     </main>
 
     <footer class="footer">

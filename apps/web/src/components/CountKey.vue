@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId } from "vue";
+import { computed, nextTick, useId } from "vue";
 import { countCells, countsOf, runsOf, type Puzzle } from "../engine";
 import type { Attempt } from "../model/answers";
 import { cellName } from "../model/geometry";
@@ -8,6 +8,8 @@ import AppIcon from "./AppIcon.vue";
 import CountBadge from "./CountBadge.vue";
 import { countSentence, countSymbol, countTally, displayText, tallyText } from "./countClues";
 import "./board-counts.css";
+import "./clue-nav.css";
+import { focusEntryAfterRemoval } from "./clueNav";
 import type { BoardMode } from "./types";
 
 /**
@@ -21,6 +23,8 @@ const emit = defineEmits<{
   highlight: [index: number | null];
   edit: [index: number];
   remove: [index: number];
+  /** Returns to the board, to the place last used on it. */
+  board: [];
   add: [];
 }>();
 const id = useId();
@@ -62,11 +66,30 @@ const entries = computed(() => {
 function toggle(index: number): void {
   emit("highlight", props.highlight === index ? null : index);
 }
+
+/**
+ * Removing an entry takes its buttons away. Focus moves to the entry now in its place, or to the
+ * board once the key is empty, rather than dropping to the top of the page.
+ */
+async function remove(index: number): Promise<void> {
+  const before = entries.value.length;
+  emit("remove", index);
+  await nextTick();
+  const remaining = entries.value.length;
+  if (remaining >= before) return;
+  if (remaining === 0) emit("board");
+  else focusEntryAfterRemoval("count", index, remaining);
+}
 </script>
 
 <template>
-  <section v-if="entries.length > 0" class="count-key-section" :aria-labelledby="`${id}-title`" data-testid="count-key">
-    <h2 :id="`${id}-title`" class="count-key__title">Count key</h2>
+  <section id="count-key" v-if="entries.length > 0" class="count-key-section" :aria-labelledby="`${id}-title`" data-testid="count-key">
+    <div class="clue-key__head">
+      <h2 :id="`${id}-title`" class="count-key__title" tabindex="-1">Count key</h2>
+      <button type="button" class="button button--quiet clue-key__board" data-testid="key-to-board" @click="emit('board')">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" /></svg> Back to board
+      </button>
+    </div>
     <p class="hint count-key__intro">
       Each count asks for exactly that many cells of its color in a row, a column, or the cells along a path. Its
       symbol shows the color. Press I on a cell to find the counts through it. When several numbers
@@ -78,6 +101,7 @@ function toggle(index: number): void {
         :key="entry.index"
         class="count-key__entry"
         :class="{ 'is-lit': highlight === entry.index }"
+        :id="`count-entry-${entry.index}`"
         data-testid="count-key-entry"
         :data-index="entry.index"
       >
@@ -103,11 +127,20 @@ function toggle(index: number): void {
             >
               <AppIcon name="search" /> Show #{{ entry.number }}
             </button>
+            <button
+              v-if="highlight === entry.index"
+              type="button"
+              class="button button--quiet"
+              data-testid="entry-to-board"
+              @click="emit('board')"
+            >
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" /></svg> Back to board
+            </button>
             <template v-if="mode === 'design'">
               <button type="button" class="button button--quiet" data-testid="edit-count" @click="emit('edit', entry.index)">
                 <AppIcon name="count" /> Edit #{{ entry.number }}
               </button>
-              <button type="button" class="button button--quiet" data-testid="remove-count" @click="emit('remove', entry.index)">
+              <button type="button" class="button button--quiet" data-testid="remove-count" @click="remove(entry.index)">
                 <AppIcon name="erase" /> Remove #{{ entry.number }}
               </button>
             </template>

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
+import { useActionStatus } from "../composables/useActionStatus";
 import type { Puzzle } from "../engine";
 import type { TaskState } from "../composables/useEngineTask";
 import type { Attempt } from "../model/answers";
 import { cellName } from "../model/geometry";
-import { activeCount, answerModeOf, asksBorders, asksColors, blanksAreBackground, describeRules, regionShapeOf, runsOf } from "../model/puzzle";
+import { activeCount, answerModeOf, asksBorders, asksColors, blanksAreBackground, runsOf } from "../model/puzzle";
 import AppIcon from "./AppIcon.vue";
-import ShapeRule from "./ShapeRule.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -28,8 +28,6 @@ const emit = defineEmits<{ check: []; reset: []; restore: [] }>();
 const id = useId();
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
-const rules = computed(() => describeRules(props.puzzle));
-const shape = computed(() => regionShapeOf(props.puzzle));
 const colorsOn = computed(() => asksColors(answerModeOf(props.puzzle)));
 const bordersOn = computed(() => asksBorders(answerModeOf(props.puzzle)));
 const regionsOn = computed(() => answerModeOf(props.puzzle) === "borders");
@@ -96,18 +94,17 @@ const verdict = computed(() => {
       return null;
   }
 });
+
+const { status, afterAction } = useActionStatus(() => props.state.phase);
+function check(): void {
+  // aria-disabled keeps the keyboard position while the worker is busy.
+  if (props.state.phase === "running") return;
+  emit("check");
+  void afterAction();
+}
 </script>
 
 <template>
-  <section class="panel-section" :aria-labelledby="`${id}-rules`">
-    <h2 :id="`${id}-rules`" class="panel-section__title">Rules</h2>
-    <ol class="rules-list">
-      <li v-for="rule in rules" :key="rule">{{ rule }}</li>
-    </ol>
-    <ShapeRule v-if="shape !== null" :shape="shape" large />
-    <p class="hint">Fixed clues cannot be changed. The key below the board shows how each one looks.</p>
-  </section>
-
   <section class="panel-section" :aria-labelledby="`${id}-answer`">
     <h2 :id="`${id}-answer`" class="panel-section__title">Your answer</h2>
     <div v-if="colorsOn" class="progress" aria-hidden="true">
@@ -120,24 +117,14 @@ const verdict = computed(() => {
       <template v-if="bordersOn">{{ bordersDrawn }}</template>
     </p>
     <div class="button-row">
-      <button type="button" class="button button--primary" data-testid="check" :disabled="state.phase === 'running'" @click="emit('check')">
+      <button type="button" class="button button--primary" data-testid="check" :aria-disabled="state.phase === 'running'" @click="check">
         <AppIcon name="check" /> Check answer
       </button>
       <button type="button" class="button button--quiet" @click="emit('reset')">
         <AppIcon name="reset" /> Reset
       </button>
     </div>
-    <p v-if="regionsOn" class="hint" data-testid="auto-check-hint">
-      A finished answer is recognized as you play. Check answer explains what still breaks a rule.
-    </p>
-    <p v-else-if="blanksBackground" class="hint" data-testid="auto-check-hint">
-      Blank cells count as background. Once your ink matches every clue, a finished picture is recognized as you
-      play. Check answer explains what still breaks a rule.
-    </p>
-    <p v-else-if="runs" class="hint" data-testid="run-check-hint">
-      Mark every cell ink or background, then choose Check answer.
-    </p>
-    <div class="analysis__status" role="status" aria-live="polite" data-testid="check-status">
+    <div ref="status" class="analysis__status" role="status" aria-live="polite" data-testid="check-status">
       <p v-if="verdict" class="verdict" :class="`verdict--${verdict.tone}`" :data-verdict="verdict.tone">
         <span v-if="verdict.tone === 'busy'" class="spinner" aria-hidden="true" />
         <AppIcon v-else :name="verdict.tone === 'good' ? 'check' : verdict.tone === 'neutral' ? 'info' : 'alert'" />
@@ -153,5 +140,15 @@ const verdict = computed(() => {
         </span>
       </p>
     </div>
+    <p v-if="regionsOn" class="hint" data-testid="auto-check-hint">
+      A finished answer is recognized as you play. Check answer explains what still breaks a rule.
+    </p>
+    <p v-else-if="blanksBackground" class="hint" data-testid="auto-check-hint">
+      Blank cells count as background. Once your ink matches every clue, a finished picture is recognized as you
+      play. Check answer explains what still breaks a rule.
+    </p>
+    <p v-else-if="runs" class="hint" data-testid="run-check-hint">
+      Mark every cell ink or background, then choose Check answer.
+    </p>
   </section>
 </template>

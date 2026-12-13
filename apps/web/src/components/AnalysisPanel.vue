@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
+import { useActionStatus } from "../composables/useActionStatus";
 import type { Answer, Puzzle } from "../engine";
 import type { TaskState } from "../composables/useEngineTask";
 import { answerDifference, answerView } from "../model/answers";
@@ -112,21 +113,32 @@ watch(
   { immediate: true },
 );
 onBeforeUnmount(() => window.clearInterval(timer));
+
+const { status, afterAction } = useActionStatus(() => props.state.phase);
+function analyze(): void {
+  emit("analyze");
+  void afterAction();
+}
 </script>
 
 <template>
   <section class="panel-section analysis" :aria-labelledby="`${id}-title`">
     <div class="panel-section__head">
       <h2 :id="`${id}-title`" class="panel-section__title">Analysis</h2>
-      <button v-if="phase === 'running'" type="button" class="button button--quiet" @click="emit('cancel')">
-        <AppIcon name="stop" /> Cancel
-      </button>
-      <button v-else type="button" class="button button--primary" data-testid="analyze" @click="emit('analyze')">
-        <AppIcon name="search" /> {{ phase === "idle" ? "Analyze puzzle" : "Analyze again" }}
+      <!-- One button that turns into Cancel and back keeps keyboard focus through a run. -->
+      <button
+        type="button"
+        class="button"
+        :class="phase === 'running' ? 'button--quiet' : 'button--primary'"
+        :data-testid="phase === 'running' ? undefined : 'analyze'"
+        @click="phase === 'running' ? emit('cancel') : analyze()"
+      >
+        <template v-if="phase === 'running'"><AppIcon name="stop" /> Cancel</template>
+        <template v-else><AppIcon name="search" /> {{ phase === "idle" ? "Analyze puzzle" : "Analyze again" }}</template>
       </button>
     </div>
 
-    <div class="analysis__status" role="status" aria-live="polite" data-testid="analysis-status">
+    <div ref="status" class="analysis__status" role="status" aria-live="polite" data-testid="analysis-status">
       <p v-if="phase === 'idle'" class="verdict verdict--neutral">
         <AppIcon name="info" />
         <span>Find out whether the rules and clues allow exactly one answer. Analysis runs in this browser.</span>
