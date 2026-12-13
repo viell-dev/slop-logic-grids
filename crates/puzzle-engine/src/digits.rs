@@ -1,17 +1,26 @@
 //! Digit puzzles: square boards whose cells hold digits, with groups of
-//! cells that must each hold every digit once.
+//! cells that must all hold different digits.
 //!
-//! A [`DigitPuzzle`] is a document of its own, version 11, beside the color
-//! and region [`Puzzle`](crate::Puzzle) of versions 1 to 10. Nothing here
-//! reads or changes that puzzle, whose boards stay within 64 cells; a digit
-//! board has up to 81.
+//! A [`DigitPuzzle`] is a document of its own, version 11 or 12, beside the
+//! color and region [`Puzzle`](crate::Puzzle) of versions 1 to 10. Nothing
+//! here reads or changes that puzzle, whose boards stay within 64 cells; a
+//! digit board has up to 81.
 //!
 //! The board is N by N cells, for N of 4 or 9, numbered from zero in
 //! row-major order. Every cell takes a digit from 1 to N. A [`DigitGroup`] is
-//! a set of N cells that must hold every digit from 1 to N once. Each row and
-//! each column is a group, and so is each box when the puzzle has boxes. A
-//! given fixes the digit of its cell. Givens that repeat a digit in a group
-//! make a well-formed puzzle with no answer.
+//! a set of cells that must hold different digits. Each row and each column
+//! is a group, and so is each box when the puzzle has boxes. A given fixes
+//! the digit of its cell. Givens that repeat a digit in a group make a
+//! well-formed puzzle with no answer.
+//!
+//! Version 12 adds the groups an author chooses, each any 2 to N different
+//! cells of the board. The cells need not touch, a cell may lie in several
+//! groups, and the groups need not cover the board. A group of N cells holds
+//! every digit once, as a row does. A shorter one only keeps its digits
+//! apart and leaves the others out: three cells of a 4 by 4 board may hold
+//! 1, 2 and 4, and nothing asks them for a 3. Listing the cells of a group in
+//! another order, listing a group twice, or listing a row, column or box
+//! again changes no answer.
 //!
 //! [`check_digits`] validates one answer by reading the groups directly, and
 //! [`solve_digits`] searches for answers. The two share the puzzle and
@@ -28,8 +37,20 @@ use crate::puzzle::CellId;
 pub use check::check_digits;
 pub use solve::{DigitAnalysis, solve_digits};
 
-/// The document version of a digit puzzle.
+/// The first document version of a digit puzzle, whose groups are its rows,
+/// its columns, and its boxes.
 pub const DIGIT_VERSION: u64 = 11;
+
+/// The document version of a digit puzzle that lists groups of its own in
+/// `rules.groups`.
+pub const DIGIT_GROUPS_VERSION: u64 = 12;
+
+/// The most groups a document can list in `rules.groups`.
+pub const MAX_DIGIT_GROUPS: usize = 64;
+
+/// The fewest cells a group listed in `rules.groups` can have. The most is
+/// the side of the board.
+pub const MIN_DIGIT_GROUP_CELLS: usize = 2;
 
 /// The longest side of a digit board, and so its largest digit.
 pub const MAX_DIGIT_SIDE: u8 = 9;
@@ -50,9 +71,12 @@ pub enum DigitGroupKind {
     Column,
     /// The cells of one box.
     Box,
+    /// The cells one entry of `rules.groups` lists.
+    Custom,
 }
 
-/// A set of cells that must hold every digit of the puzzle once.
+/// A set of cells that must hold different digits. One with as many cells as
+/// the puzzle has digits therefore holds every digit once.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DigitGroup {
     kind: DigitGroupKind,
@@ -68,14 +92,18 @@ impl DigitGroup {
     }
 
     /// The group's place among those of its kind, from zero. Rows count from
-    /// the top, columns from the left, and boxes in row-major order.
+    /// the top, columns from the left, boxes in row-major order, and custom
+    /// groups in the order of the document, where the key numbers them from
+    /// one.
     #[must_use]
     pub fn index(&self) -> u8 {
         self.index
     }
 
-    /// The cells of the group in ascending order, as many as the puzzle has
-    /// digits.
+    /// The cells of the group, each once. A row, column or box has as many
+    /// as the puzzle has digits, in ascending order. A custom group has two
+    /// or more, at most as many as the puzzle has digits, in the order of the
+    /// document.
     #[must_use]
     pub fn cells(&self) -> &[CellId] {
         &self.cells
@@ -83,16 +111,61 @@ impl DigitGroup {
 }
 
 /// A digit puzzle: a square board, its givens, and its groups.
+///
+/// # The document
+///
+/// A version 11 document has exactly these fields:
+///
+/// ```json
+/// {
+///   "version": 11,
+///   "title": "Four corners",
+///   "width": 4,
+///   "height": 4,
+///   "givens": [[1, 2], [5, 4]],
+///   "rules": { "boxes": { "width": 2, "height": 2 } }
+/// }
+/// ```
+///
+/// `width` and `height` are both 4 or both 9. `givens` lists `[cell, digit]`
+/// pairs, at most one per cell. `rules.boxes` is `null` or the one box size
+/// of the board, 2 by 2 or 3 by 3.
+///
+/// A version 12 document has the same fields and one more, which it must
+/// have: `rules.groups`, a list of 0 to 64 groups, each a list of 2 to N
+/// different cell IDs of the board.
+///
+/// ```json
+/// "rules": { "boxes": null, "groups": [[0, 5, 10, 15], [3, 6]] }
+/// ```
+///
+/// A version 11 document with `rules.groups` is malformed, and so is a
+/// version 12 document without it, a cell listed twice in one group, and any
+/// unknown field. A decoded puzzle keeps its version, the order of its
+/// groups, and the order of the cells in each, and encodes back to the
+/// document it was read from. Groups are numbered from 1 in the order of the
+/// document.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DigitPuzzle {
+    version: u64,
     title: String,
     side: u8,
     boxes: Option<(u8, u8)>,
     givens: Vec<(CellId, u8)>,
     groups: Vec<DigitGroup>,
+    /// How many of the groups are rows, columns, and boxes. The custom
+    /// groups follow them.
+    built_in: usize,
 }
 
 impl DigitPuzzle {
+    /// The version of the document the puzzle was read from, 11 or 12. Only
+    /// version 12 lists custom groups, and it stays version 12 with none.
+    #[must_use]
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
     /// The title, which may be empty.
     #[must_use]
     pub fn title(&self) -> &str {
@@ -100,7 +173,7 @@ impl DigitPuzzle {
     }
 
     /// The number of cells along each side, 4 or 9. It is also the largest
-    /// digit and the number of cells in every group.
+    /// digit and the number of cells in every row, column, and box.
     #[must_use]
     pub fn side(&self) -> u8 {
         self.side
@@ -112,8 +185,8 @@ impl DigitPuzzle {
         usize::from(self.side) * usize::from(self.side)
     }
 
-    /// The width and height of the boxes, or nothing for a puzzle whose only
-    /// groups are its rows and columns.
+    /// The width and height of the boxes, or nothing for a puzzle without
+    /// them.
     #[must_use]
     pub fn boxes(&self) -> Option<(u8, u8)> {
         self.boxes
@@ -127,10 +200,25 @@ impl DigitPuzzle {
     }
 
     /// Every group: the rows from the top, then the columns from the left,
-    /// then the boxes in row-major order when the puzzle has them.
+    /// then the boxes in row-major order when the puzzle has them, then the
+    /// custom groups in the order of the document.
     #[must_use]
     pub fn groups(&self) -> &[DigitGroup] {
         &self.groups
+    }
+
+    /// The groups `rules.groups` lists, in the order of the document, repeats
+    /// included. A version 11 puzzle has none.
+    #[must_use]
+    pub fn custom_groups(&self) -> &[DigitGroup] {
+        &self.groups[self.built_in..]
+    }
+
+    /// Whether a group has as many cells as the puzzle has digits, and so
+    /// holds every digit once. Every row, column, and box does.
+    #[must_use]
+    pub fn is_full(&self, group: &DigitGroup) -> bool {
+        group.cells.len() == usize::from(self.side)
     }
 
     /// The name of a cell as the board shows it: its column letter and its
@@ -147,8 +235,8 @@ impl DigitPuzzle {
     /// # Errors
     ///
     /// Returns the first problem found when the text is not JSON, is not
-    /// version 11, has unknown or missing fields, or describes a board, box
-    /// size, or given this engine cannot interpret.
+    /// version 11 or 12, has unknown or missing fields, or describes a board,
+    /// box size, given, or group this engine cannot interpret.
     pub fn from_json(text: &str) -> Result<Self, InputError> {
         Self::from_value(&document::parse(text, "puzzle")?)
     }
@@ -162,7 +250,8 @@ impl DigitPuzzle {
         puzzle(value, "puzzle")
     }
 
-    /// Encodes the puzzle in the document format.
+    /// Encodes the puzzle in the document format, in the version it was read
+    /// from, with its givens, its groups, and their cells in their order.
     #[must_use]
     pub fn to_value(&self) -> Value {
         let givens: Vec<Value> = self
@@ -173,13 +262,19 @@ impl DigitPuzzle {
         let boxes = self
             .boxes
             .map(|(width, height)| json!({ "width": width, "height": height }));
+        let mut rules = json!({ "boxes": boxes });
+        if self.version >= DIGIT_GROUPS_VERSION {
+            let groups: Vec<&[CellId]> =
+                self.custom_groups().iter().map(DigitGroup::cells).collect();
+            rules["groups"] = json!(groups);
+        }
         json!({
-            "version": DIGIT_VERSION,
+            "version": self.version,
             "title": self.title,
             "width": self.side,
             "height": self.side,
             "givens": givens,
-            "rules": { "boxes": boxes },
+            "rules": rules,
         })
     }
 }
@@ -215,7 +310,12 @@ fn groups_of(side: u8, boxes: Option<(u8, u8)>) -> Vec<DigitGroup> {
 pub(crate) fn is_digit_document(value: &Value) -> bool {
     value
         .get("version")
-        .is_some_and(|version| document::integer(version, "") == Ok(DIGIT_VERSION))
+        .is_some_and(|version| document::integer(version, "").is_ok_and(is_digit_version))
+}
+
+/// Whether a document version is one of the digit puzzle's.
+pub(crate) fn is_digit_version(version: u64) -> bool {
+    (DIGIT_VERSION..=DIGIT_GROUPS_VERSION).contains(&version)
 }
 
 /// Decodes a digit puzzle document found at `path` in the input.
@@ -223,10 +323,13 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<DigitPuzzle> {
     let fields = document::object(value, path)?;
     let (version, version_path) = document::field(fields, path, "version")?;
     let version = document::integer(version, &version_path)?;
-    if version != DIGIT_VERSION {
+    if !is_digit_version(version) {
         return fail(
             &version_path,
-            format!("expected version {DIGIT_VERSION} for a digit puzzle, found {version}"),
+            format!(
+                "expected version {DIGIT_VERSION} or {DIGIT_GROUPS_VERSION} for a digit puzzle, \
+                 found {version}"
+            ),
         );
     }
     document::only_fields(
@@ -255,14 +358,34 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<DigitPuzzle> {
 
     let givens = givens_in(fields, path, side)?;
     let (rules, rules_path) = document::field(fields, path, "rules")?;
-    let boxes = boxes_at(rules, &rules_path, side, box_side)?;
+    let rules = document::object(rules, &rules_path)?;
+    // Only version 12 has the list of custom groups, and it must have it.
+    let grouped = version >= DIGIT_GROUPS_VERSION;
+    let known: &[&str] = if grouped {
+        &["boxes", "groups"]
+    } else {
+        &["boxes"]
+    };
+    document::only_fields(rules, &rules_path, known)?;
+    let (boxes, boxes_path) = document::field(rules, &rules_path, "boxes")?;
+    let boxes = boxes_at(boxes, &boxes_path, side, box_side)?;
+    let custom = if grouped {
+        groups_in(rules, &rules_path, side)?
+    } else {
+        Vec::new()
+    };
 
+    let mut groups = groups_of(side, boxes);
+    let built_in = groups.len();
+    groups.extend(custom);
     Ok(DigitPuzzle {
+        version,
         title: title.to_owned(),
         side,
         boxes,
         givens,
-        groups: groups_of(side, boxes),
+        groups,
+        built_in,
     })
 }
 
@@ -283,37 +406,82 @@ fn givens_in(fields: &Map<String, Value>, path: &str, side: u8) -> Decoded<Vec<(
 /// Reads a `[cell, digit]` pair of a board with the given side.
 fn cell_digit(value: &Value, path: &str, side: u8) -> Decoded<(CellId, u8)> {
     let [cell, digit] = document::tuple(value, path)?;
-    let cell_path = format!("{path}[0]");
-    let whole = document::integer(cell, &cell_path)?;
-    let last = side * side - 1;
-    let cell = match u8::try_from(whole) {
-        Ok(cell) if cell <= last => cell,
-        _ => {
-            return fail(
-                &cell_path,
-                format!(
-                    "cell {whole} is outside the {side}x{side} grid, whose cell IDs run from 0 \
-                     to {last}"
-                ),
-            );
-        }
-    };
+    let cell = cell_at(cell, &format!("{path}[0]"), side)?;
     let digit = document::bounded(digit, &format!("{path}[1]"), 1, side)?;
     Ok((cell, digit))
 }
 
-/// Reads the rules, which say whether the board has boxes and how large.
-fn boxes_at(value: &Value, path: &str, side: u8, box_side: u8) -> Decoded<Option<(u8, u8)>> {
-    let fields = document::object(value, path)?;
-    document::only_fields(fields, path, &["boxes"])?;
-    let (boxes, boxes_path) = document::field(fields, path, "boxes")?;
+/// Reads the ID of a cell of a board with the given side.
+fn cell_at(value: &Value, path: &str, side: u8) -> Decoded<CellId> {
+    let whole = document::integer(value, path)?;
+    let last = side * side - 1;
+    match u8::try_from(whole) {
+        Ok(cell) if cell <= last => Ok(cell),
+        _ => fail(
+            path,
+            format!(
+                "cell {whole} is outside the {side}x{side} grid, whose cell IDs run from 0 to \
+                 {last}"
+            ),
+        ),
+    }
+}
+
+/// Reads the custom groups in the order of the document, keeping the order
+/// of the cells in each.
+fn groups_in(fields: &Map<String, Value>, path: &str, side: u8) -> Decoded<Vec<DigitGroup>> {
+    let (list, list_path) = document::field(fields, path, "groups")?;
+    let count = document::array(list, &list_path)?.len();
+    if count > MAX_DIGIT_GROUPS {
+        return fail(
+            &list_path,
+            format!("expected at most {MAX_DIGIT_GROUPS} groups, found {count}"),
+        );
+    }
+    let mut groups = Vec::with_capacity(count);
+    for ((entry, entry_path), index) in document::items(fields, path, "groups")?.zip(0_u8..) {
+        let listed = document::array(entry, &entry_path)?;
+        if !(MIN_DIGIT_GROUP_CELLS..=usize::from(side)).contains(&listed.len()) {
+            return fail(
+                &entry_path,
+                format!(
+                    "expected {MIN_DIGIT_GROUP_CELLS} to {side} cells in a group of a \
+                     {side}x{side} grid, found {}",
+                    listed.len()
+                ),
+            );
+        }
+        let mut seen = [false; MAX_DIGIT_CELLS];
+        let mut cells = Vec::with_capacity(listed.len());
+        for (position, cell) in listed.iter().enumerate() {
+            let cell_path = format!("{entry_path}[{position}]");
+            let cell = cell_at(cell, &cell_path, side)?;
+            if std::mem::replace(&mut seen[usize::from(cell)], true) {
+                return fail(
+                    &cell_path,
+                    format!("cell {cell} is listed more than once in the group"),
+                );
+            }
+            cells.push(cell);
+        }
+        groups.push(DigitGroup {
+            kind: DigitGroupKind::Custom,
+            index,
+            cells,
+        });
+    }
+    Ok(groups)
+}
+
+/// Reads whether the board has boxes and how large.
+fn boxes_at(boxes: &Value, boxes_path: &str, side: u8, box_side: u8) -> Decoded<Option<(u8, u8)>> {
     if boxes.is_null() {
         return Ok(None);
     }
-    let fields = document::object(boxes, &boxes_path)?;
-    document::only_fields(fields, &boxes_path, &["width", "height"])?;
+    let fields = document::object(boxes, boxes_path)?;
+    document::only_fields(fields, boxes_path, &["width", "height"])?;
     for name in ["width", "height"] {
-        let (length, length_path) = document::field(fields, &boxes_path, name)?;
+        let (length, length_path) = document::field(fields, boxes_path, name)?;
         let length = document::integer(length, &length_path)?;
         if length != u64::from(box_side) {
             return fail(

@@ -10,8 +10,8 @@ has no browser or Node.js dependencies. The web application re-exports it from
   location, such as `- colors[0][0]: Cell 1 is a hole`. `PuzzleDocument` is `Puzzle | DigitPuzzle`,
   and `isDigitPuzzle` tells them apart.
 - `decodePuzzle(input)` reads only the color and region family, versions 1 to 10, and returns a
-  `Puzzle`. `decodeDigitPuzzle(input)` reads only version 11 and returns a `DigitPuzzle`. Each names
-  the other family when given its version.
+  `Puzzle`. `decodeDigitPuzzle(input)` reads only versions 11 and 12 and returns a `DigitPuzzle`.
+  Each names the other family when given its version.
 - `formatDocument(document)` writes the canonical file text of the document's own version, using
   `formatPuzzle` or `formatDigitPuzzle`. Decoding that text returns an equal document.
 - `Puzzle` is the union of `PuzzleV1` to `PuzzleV10`, distinguished by `version`. `answerModeOf`,
@@ -19,9 +19,12 @@ has no browser or Node.js dependencies. The web application re-exports it from
   `chainsOf`, and `tileRunsOf` read the answer mode, relation clues, region shape, run clues, area
   clues, size difference clues, shape clues, count clues, path conditions, and tile runs of any
   version. `PUZZLE_VERSION` is the version for new color and region puzzles and
-  `DIGIT_PUZZLE_VERSION` the version of digit puzzles; `DOCUMENT_VERSIONS` lists every version.
-  `DIGIT_SIZES`, `DIGIT_BOXES`, and `MAX_DIGIT` describe digit boards. `MAX_INKS`, `MAX_TILES`,
-  `TILE_BACKGROUND`, and `TILE_KINDS` describe the limits and values of a tile palette.
+  `DIGIT_PUZZLE_VERSION` the newest digit version, 12; `DIGIT_PUZZLE_VERSIONS` lists 11 and 12 and
+  `DOCUMENT_VERSIONS` lists every version. `DigitPuzzle` is `DigitPuzzleV11 | DigitPuzzleV12`, and
+  `digitGroupsOf` reads a digit puzzle's custom groups, none before version 12. `DIGIT_SIZES`,
+  `DIGIT_BOXES`, `MAX_DIGIT`, `MAX_DIGIT_GROUPS`, and `MIN_DIGIT_GROUP_CELLS` describe digit boards.
+  `MAX_INKS`, `MAX_TILES`, `TILE_BACKGROUND`, and `TILE_KINDS` describe the limits and values of a
+  tile palette.
 - `activeCells` and `internalEdges` list a board's active cells and shared sides in answer order.
   They describe the board's geometry whatever the answer mode; an answer lists only the kinds of
   variables its mode enables. `countCells` lists the cells a count clue's target counts.
@@ -30,15 +33,17 @@ has no browser or Node.js dependencies. The web application re-exports it from
 
 ## Puzzle files
 
-Logic Grids reads versions 1 to 11. A file whose `version` is anything else is refused with a
+Logic Grids reads versions 1 to 12. A file whose `version` is anything else is refused with a
 message naming the supported versions. Versions 1 to 10 form the color and region family, in which
 each version extends the one before it. Version 11 is an independent digit puzzle described in
-[Version 11](#version-11); it shares only the title rules with the other versions, and new color and
-region puzzles still use version 10. In the color and region family, version 2 adds an answer mode
-and color relation clues, version 3 adds a region shape rule, version 4 adds row and column run
-clues, version 5 adds area clues, version 6 adds size difference clues, version 7 adds shape clues,
-version 8 adds count clues, version 9 adds path conditions, and version 10 adds multicolor tile
-runs. Reading an older file never changes its version, its meaning, or its canonical text.
+[Version 11](#version-11), and version 12 adds custom groups to it, described in [Version
+12](#version-12). The digit versions share only the title rules with the other versions, and new
+color and region puzzles still use version 10. In the color and region family, version 2 adds an
+answer mode and color relation clues, version 3 adds a region shape rule, version 4 adds row and
+column run clues, version 5 adds area clues, version 6 adds size difference clues, version 7 adds
+shape clues, version 8 adds count clues, version 9 adds path conditions, and version 10 adds
+multicolor tile runs. Reading an older file never changes its version, its meaning, or its canonical
+text.
 
 ### Version 1
 
@@ -628,6 +633,56 @@ or `answerMode`, are refused, and versions 1 to 10 refuse `givens`.
 `formatDigitPuzzle` writes the fields in the order shown, one given per line. The box dimensions or
 `null` occupy their own line inside `rules`.
 
+### Version 12
+
+Version 12 has exactly the fields of version 11 with one addition: `rules.groups`, a required list
+of custom groups. The digits in a group must all differ. A group of N cells therefore holds every
+digit once, while a shorter group may leave any digits out: three cells on a 4 by 4 board may hold
+1, 2 and 4, and nothing requires a 3 there. Groups add to the rows, columns and optional boxes. This
+4 by 4 example has exactly one answer, `1234 4312 2143 3421` in row order. Without its groups it has
+six, Group 1 alone leaves two and Group 2 alone four.
+
+```json
+{
+  "version": 12,
+  "title": "Three and two",
+  "width": 4,
+  "height": 4,
+  "givens": [
+    [6, 1],
+    [7, 2],
+    [11, 3]
+  ],
+  "rules": {
+    "boxes": { "width": 2, "height": 2 },
+    "groups": [
+      [5, 9, 14],
+      [5, 10]
+    ]
+  }
+}
+```
+
+| Field   | Value                                                                       |
+| ------- | --------------------------------------------------------------------------- |
+| `rules` | `{ "boxes": boxes, "groups": groups }`, with `boxes` exactly as version 11. |
+
+- `groups` lists 0 to 64 groups. Each group is an array of 2 to N distinct cell IDs on the board.
+  The file keeps the order of the groups and of the cells in each group, and groups are numbered
+  from 1 in that order, as in a key.
+- Cells need not touch, a cell may belong to several groups, and groups need not cover the board.
+  Two diagonals, irregular regions or a pair of distant cells are all groups.
+- Listing a group's cells in another order, repeating a whole group, or repeating a row, column or
+  box as a group leaves the answers unchanged.
+- A cell listed twice in one group, a group of fewer than 2 or more than N cells, a cell outside the
+  board, and more than 64 groups are malformed. Versions 1 to 11 refuse `groups`, and version 12
+  requires it, even when empty.
+- Givens that repeat a digit within a group are a valid file with no answer, as for rows.
+
+`formatDigitPuzzle` writes version 12 like version 11, then `groups` after `boxes`: `[]` on one
+line, or one group per line in file order with its cells in file order. A version 11 file keeps its
+version 11 text.
+
 ### Cells and edges
 
 Cells are numbered from 0 in row-major order: the cell in row `r` and column `c` has ID
@@ -728,10 +783,11 @@ is not one uppercase letter or `"."`, because it is malformed for every puzzle.
 For digit puzzles the statuses mean the same. A digit answer that is incomplete, unsorted, lists a
 cell twice or outside the board, holds a digit above N, or carries colors, edges or tiles is an
 `error`, as is an answer without `digits` to a digit puzzle or one with `digits` to any earlier
-version. A complete answer that changes a given or repeats a digit in a row, column or enabled box
-is `invalid`, and the message names the cells by coordinate. `decodeAnswer` refuses digits beside
-colors, edges or tiles and digits outside 1 to 9. `decodeRequest` also refuses a check whose answer
-belongs to the other family: a digit puzzle needs `digits` and other versions must omit them.
+version. A complete answer that changes a given or repeats a digit in a row, column, enabled box or
+custom group is `invalid`, and the message names the cells by coordinate and a custom group by its
+number. `decodeAnswer` refuses digits beside colors, edges or tiles and digits outside 1 to 9.
+`decodeRequest` also refuses a check whose answer belongs to the other family: a digit puzzle needs
+`digits` and other versions must omit them.
 
 ## Engine module
 
@@ -786,9 +842,12 @@ results tied to one set of expectations.
 
 `test/digits.test.ts` covers version 11, `fixtures/digits.json`, `fixtures/digit-checks.json`, and
 `fixtures/digit-malformed.json`: decoding, diagnostics, canonical text, the request and response
-contract, and every expected status and check verdict. `test/enumerate-digits.ts` counts completions
-in two independent ways, a search over cells and an exact cover search with Knuth's Algorithm X, and
-on 4 by 4 boards a third way that tries every combination of row permutations. All methods find 288
-boxed and 576 unboxed blank 4 by 4 boards and the issue's answers. `test/digits-wasm.test.ts` runs
-the digit fixtures through the WebAssembly module, checks every returned answer independently, and
-confirms that a budget only ever turns a result inconclusive.
+contract, and every expected status and check verdict. `test/digit-groups.test.ts` covers version 12
+and `fixtures/digit-groups.json` in the same way, including the exact counts of the custom group
+acceptance examples. `test/enumerate-digits.ts` counts completions in two independent ways, a search
+over cells and an exact cover search with Knuth's Algorithm X, and on 4 by 4 boards a third way that
+tries every combination of row permutations. The exact cover search requires every digit in a row,
+column, box or full-length group and at most one of each digit in a shorter group. All methods find
+288 boxed and 576 unboxed blank 4 by 4 boards and the issues' answers. `test/digits-wasm.test.ts`
+runs the digit and group fixtures through the WebAssembly module, checks every returned answer
+independently, and confirms that a budget only ever turns a result inconclusive.

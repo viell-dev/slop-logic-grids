@@ -5,6 +5,9 @@
 //!
 //! - `digits.json`: version 11 puzzles as `{name, puzzle, status}`, with the
 //!   status a solve request must give them.
+//! - `digit-groups.json`: version 12 puzzles with custom groups in the same
+//!   layout, beside version 11 ones to compare them with. The first three
+//!   are the acceptance puzzles of the issue that defines the groups.
 //! - `digit-checks.json`: answers as `{name, puzzle, answer, status}`, with
 //!   the status a check request must give them.
 //! - `digit-malformed.json`: documents as `{name, puzzle}` that no decoder
@@ -19,7 +22,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use common::digits::{Reference, board_of, full_four_by_four};
+use common::digits::{Reference, board_of, cells_of, full_four_by_four};
 use puzzle_engine::protocol::respond;
 use puzzle_engine::{
     DEFAULT_NODE_LIMIT, DigitAnswer, DigitPuzzle, Puzzle, Status, check_digits, solve_digits,
@@ -59,7 +62,7 @@ fn reference_status(reference: &Reference, four_by_four: &[Vec<[u8; 16]>; 2]) ->
     let boards = &four_by_four[usize::from(reference.boxed)];
     match boards
         .iter()
-        .filter(|board| reference.keeps_givens(*board))
+        .filter(|board| reference.accepts(*board))
         .count()
     {
         0 => "none",
@@ -68,14 +71,18 @@ fn reference_status(reference: &Reference, four_by_four: &[Vec<[u8; 16]>; 2]) ->
     }
 }
 
-#[test]
-fn the_digit_examples_have_the_expected_statuses() {
+/// Holds every case of a file of puzzles to its status, by the reference, by
+/// the engine, and through the request format, and to the document it
+/// encodes back to. Returns each puzzle as the reference read it, with the
+/// first of the boards the engine found for it.
+fn examples(file: &str, versions: &[u64]) -> Vec<(Reference, Option<Vec<u8>>)> {
     let four_by_four = [full_four_by_four(false), full_four_by_four(true)];
     let mut seen = Vec::new();
-    for case in cases("digits.json") {
+    for case in cases(file) {
         let name = &case["name"];
         let document = &case["puzzle"];
-        assert_eq!(document["version"], 11, "{name}");
+        let version = document["version"].as_u64().expect("a version");
+        assert!(versions.contains(&version), "{name}");
         let puzzle =
             DigitPuzzle::from_value(document).unwrap_or_else(|error| panic!("{name}: {error}"));
         let reference = Reference::read(document);
@@ -84,7 +91,13 @@ fn the_digit_examples_have_the_expected_statuses() {
             reference_status(&reference, &four_by_four),
             "{name}"
         );
-        seen.push((reference.side, reference.boxed));
+        assert_eq!(puzzle.version(), version, "{name}");
+        assert_eq!(&puzzle.to_value(), document, "{name}");
+        assert_eq!(
+            puzzle.custom_groups().len(),
+            reference.custom_groups().len(),
+            "{name}"
+        );
 
         let analysis = solve_digits(&puzzle, DEFAULT_NODE_LIMIT);
         let (status, witnesses) = match analysis.status {
@@ -125,11 +138,76 @@ fn the_digit_examples_have_the_expected_statuses() {
 
         // The decoder of the earlier versions has no use for the document.
         assert!(Puzzle::from_value(document).is_err(), "{name}");
+        let first = analysis.solutions.first();
+        seen.push((reference, first.map(|answer| board_of(&answer.to_value()))));
     }
+    seen
+}
+
+#[test]
+fn the_digit_examples_have_the_expected_statuses() {
+    let seen = examples("digits.json", &[11]);
     // The file covers both sizes, each with and without boxes.
     for kind in [(4, true), (4, false), (9, true), (9, false)] {
-        assert!(seen.contains(&kind), "digits.json has no {kind:?} puzzle");
+        assert!(
+            seen.iter()
+                .any(|(reference, _)| (reference.side, reference.boxed) == kind),
+            "digits.json has no {kind:?} puzzle"
+        );
     }
+}
+
+#[test]
+fn the_group_examples_have_the_expected_statuses() {
+    let seen = examples("digit-groups.json", &[11, 12]);
+    // The acceptance puzzles come first, each with its one answer.
+    let acceptance = [
+        (4, true, 2, "1234431221433421"),
+        (4, false, 4, "2431124331244312"),
+        (
+            9,
+            true,
+            2,
+            "314785269785269431269134587697512843821346795453897612546923178978651324132478956",
+        ),
+    ];
+    assert!(seen.len() >= acceptance.len());
+    for ((reference, found), (side, boxed, groups, answer)) in seen.iter().zip(acceptance) {
+        assert_eq!((reference.side, reference.boxed), (side, boxed));
+        assert_eq!(reference.custom_groups().len(), groups);
+        assert_eq!(reference.answers(2), [cells_of(answer)]);
+        assert_eq!(found.as_deref(), Some(cells_of(answer).as_slice()));
+    }
+    // The file covers both sizes, each with and without boxes, short and
+    // full groups, a puzzle without any, and the most a document can list.
+    for kind in [(4, true), (4, false), (9, true), (9, false)] {
+        assert!(
+            seen.iter().any(|(reference, _)| {
+                (reference.side, reference.boxed) == kind && !reference.custom_groups().is_empty()
+            }),
+            "digit-groups.json has no {kind:?} puzzle with groups"
+        );
+    }
+    let groups = || {
+        seen.iter().flat_map(|(reference, _)| {
+            reference
+                .custom_groups()
+                .iter()
+                .map(move |group| (group.len(), reference.side))
+        })
+    };
+    assert!(groups().any(|(cells, side)| cells == side), "a full group");
+    assert!(groups().any(|(cells, side)| cells < side), "a short group");
+    let counts = |count: usize| {
+        seen.iter().any(|(reference, _)| {
+            reference
+                .groups
+                .as_ref()
+                .is_some_and(|groups| groups.len() == count)
+        })
+    };
+    assert!(counts(0), "a version 12 puzzle without groups");
+    assert!(counts(64), "a puzzle with 64 groups");
 }
 
 /// Whether an answer document follows the answer format for a board of the
@@ -243,9 +321,13 @@ fn malformed_digit_documents_are_rejected_with_an_explanation() {
         assert_eq!(response["status"], "error", "{name}: {response}");
         assert!(response["message"].is_string(), "{name}: {response}");
         match serde_json::from_str::<Value>(document) {
-            // A document that says it is version 11 gets the digit
+            // A document that says it is version 11 or 12 gets the digit
             // decoder's explanation.
-            Ok(value) if value.get("version") == Some(&json!(11)) => {
+            Ok(value)
+                if [json!(11), json!(12)]
+                    .iter()
+                    .any(|version| value.get("version") == Some(version)) =>
+            {
                 assert_eq!(response["message"], error.to_string(), "{name}");
             }
             Ok(_) => {}

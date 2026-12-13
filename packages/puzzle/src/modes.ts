@@ -66,7 +66,15 @@ export function tileRunsOf(puzzle: Puzzle): TileRuns | null {
   return puzzle.version === 10 ? puzzle.tileRuns : null;
 }
 
-/** Whether a document is a version 11 digit puzzle rather than a color and region puzzle. */
+/** Whether a document is a version 11 or 12 digit puzzle rather than a color and region puzzle. */
 export function isDigitPuzzle(document: PuzzleDocument): document is DigitPuzzle {
-  return document.version === 11;
+  return document.version === 11 || document.version === 12;
+}
+
+/**
+ * The puzzle's custom groups, in file order, each with its cells in file order. Version 11 puzzles
+ * have none. The lists are the puzzle's own arrays, not copies.
+ */
+export function digitGroupsOf(puzzle: DigitPuzzle): number[][] {
+  return puzzle.version === 12 ? puzzle.rules.groups : [];
 }

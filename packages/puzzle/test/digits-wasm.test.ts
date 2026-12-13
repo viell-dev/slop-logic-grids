@@ -22,6 +22,7 @@ import {
   checks,
   digitCase,
   digitChecks,
+  digitGroupCases,
   digitMalformed,
   digits,
   expected,
@@ -191,6 +192,68 @@ describe("WebAssembly engine against the digit fixtures", () => {
       { op: "explain", puzzle },
     ]) {
       expect(call(request).status, JSON.stringify(request)).toBe("error");
+    }
+  });
+});
+
+describe("WebAssembly engine against the custom group fixtures", () => {
+  it.each(digitGroupCases.map((entry) => [entry.name, entry] as const))(
+    "solves %s as expected",
+    (_name, entry) => {
+      const puzzle = decodeDigitPuzzle(entry.puzzle);
+      const response = call({ op: "solve", puzzle });
+      expect(response.status).toBe(entry.status);
+      const texts = expectGenuine(puzzle, solutionsOf(response));
+      const all = solveByCells(puzzle, 3);
+      if (all.length <= 2) expect(new Set(texts)).toEqual(new Set(all));
+    },
+    30_000,
+  );
+
+  it("returns the issue's unique answers for the three acceptance examples", () => {
+    for (const [name, text] of [
+      ["Three and two", "1234431221433421"],
+      ["Four hooks", "2431124331244312"],
+      [
+        "Crossing nine",
+        "314785269785269431269134587697512843821346795453897612546923178978651324132478956",
+      ],
+    ] as const) {
+      const puzzle = decodeDigitPuzzle(digitCase(name).puzzle);
+      expect(call({ op: "solve", puzzle }), name).toEqual({ status: "unique", solutions: [answerOf(text)] });
+    }
+  });
+
+  it("names the group and cells when the full answer breaks Group 2", () => {
+    const puzzle = decodeDigitPuzzle(digitCase("Three and two").puzzle);
+    const response = call({ op: "check", puzzle, answer: answerOf("1234341221434321") });
+    expect(response.status).toBe("invalid");
+    const message = (response as { message: string }).message;
+    expect(message).toMatch(/\bgroup 2\b/i);
+    expect(message).toMatch(/\bB2\b/);
+    expect(message).toMatch(/\bC3\b/);
+  });
+
+  it("reports blank boards with diagonals and a tiny budget as inconclusive", () => {
+    for (const name of ["Blank 9 by 9 with both diagonals", "Blank 9 by 9 without boxes, with both diagonals"]) {
+      const puzzle = decodeDigitPuzzle(digitCase(name).puzzle);
+      const response = call({ op: "solve", puzzle, limit: 1 });
+      expect(response.status, name).toBe("inconclusive");
+      expect(solutionsOf(response).length).toBeLessThanOrEqual(1);
+      expectGenuine(puzzle, solutionsOf(response));
+    }
+  });
+
+  it("never lets a budget change a conclusion with custom groups", () => {
+    for (const entry of digitGroupCases) {
+      const puzzle = decodeDigitPuzzle(entry.puzzle);
+      for (const limit of [1, 10, 1000]) {
+        const response = call({ op: "solve", puzzle, limit });
+        expect(["inconclusive", entry.status], `${entry.name} with ${limit}`).toContain(response.status);
+        const solutions = solutionsOf(response);
+        if (response.status === "inconclusive") expect(solutions.length).toBeLessThanOrEqual(1);
+        expectGenuine(puzzle, solutions);
+      }
     }
   });
 });

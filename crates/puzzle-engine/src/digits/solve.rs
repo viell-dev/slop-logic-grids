@@ -2,10 +2,18 @@
 //!
 //! Every cell keeps the set of digits it can still hold. Placing a digit
 //! removes it from the cells that share a group with its cell, a cell left
-//! with one digit takes it, and a digit left with one cell in a group goes
-//! there. Those steps need no choice and no budget. Where they stop, the
-//! search picks the open cell with the fewest digits left and tries each in
-//! turn, counting one node per digit tried.
+//! with one digit takes it, and a digit left with one cell in a group that
+//! holds every digit goes there. Those steps need no choice and no budget.
+//! Where they stop, the search picks the open cell with the fewest digits
+//! left and tries each in turn, counting one node per digit tried.
+//!
+//! Only a group with as many cells as the puzzle has digits holds every
+//! digit. A shorter group keeps its digits apart and asks for nothing more,
+//! so no digit is ever placed because such a group lacks it. Custom groups
+//! add to the cells a cell shares a group with and, when full, to the groups
+//! searched for a digit's last cell; a group listed again, or one with the
+//! cells of a row, column or box, adds nothing. A puzzle without custom
+//! groups is searched exactly as before they existed.
 
 use super::{DigitAnswer, DigitPuzzle, MAX_DIGIT_CELLS};
 use crate::puzzle::CellId;
@@ -97,6 +105,9 @@ struct Search<'a> {
     puzzle: &'a DigitPuzzle,
     /// For each cell, the other cells of its groups, one bit per cell.
     peers: Vec<u128>,
+    /// The cells of each different group that holds every digit: the rows,
+    /// columns, and boxes, then the full custom groups that repeat none.
+    full: Vec<&'a [CellId]>,
     nodes_left: u64,
     /// Whether the budget ran out with part of the search unseen.
     exhausted: bool,
@@ -110,6 +121,8 @@ struct Search<'a> {
 impl<'a> Search<'a> {
     fn new(puzzle: &'a DigitPuzzle, node_limit: u64) -> Self {
         let mut peers = vec![0_u128; puzzle.cell_count()];
+        let mut full = Vec::new();
+        let mut full_members = Vec::new();
         for group in puzzle.groups() {
             let members = group
                 .cells()
@@ -118,10 +131,15 @@ impl<'a> Search<'a> {
             for &cell in group.cells() {
                 peers[usize::from(cell)] |= members & !(1 << cell);
             }
+            if puzzle.is_full(group) && !full_members.contains(&members) {
+                full_members.push(members);
+                full.push(group.cells());
+            }
         }
         Self {
             puzzle,
             peers,
+            full,
             nodes_left: node_limit,
             exhausted: false,
             found: Vec::new(),
@@ -169,18 +187,18 @@ impl<'a> Search<'a> {
         true
     }
 
-    /// Places every digit that has one cell left in a group, until no group
-    /// has such a digit. Returns whether the board is still free of
-    /// contradictions.
+    /// Places every digit that has one cell left in a group that holds
+    /// every digit, until no such group has such a digit. Returns whether
+    /// the board is still free of contradictions.
     fn settle(&mut self, state: &mut State) -> bool {
-        let puzzle = self.puzzle;
+        let side = self.puzzle.side();
         loop {
             let mut changed = false;
-            for group in puzzle.groups() {
-                for digit in 1..=puzzle.side() {
+            for index in 0..self.full.len() {
+                let cells = self.full[index];
+                for digit in 1..=side {
                     let bit = 1_u16 << (digit - 1);
-                    let mut places = group
-                        .cells()
+                    let mut places = cells
                         .iter()
                         .filter(|&&cell| state.options[usize::from(cell)] & bit != 0);
                     match (places.next(), places.next()) {

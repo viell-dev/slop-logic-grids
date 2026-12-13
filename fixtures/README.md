@@ -86,14 +86,25 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
   direct clash, clashes in a column, a row and only a box, boards filled except I9 or D4 or
   completely, a minimal 9 by 9 that single candidates cannot finish, blank 9 by 9 boards for small
   budgets, a single given at cell 80, and a 100-character title.
-- `digit-checks.json` lists answers to version 11 puzzles, and digit answers sent to earlier
+- `digit-groups.json` lists digit puzzles with [custom
+  groups](https://github.com/viell-dev/slop-logic-grids/issues/40) in the same layout, mostly
+  version 12. The first three entries are the acceptance examples, each with one answer. _Three and
+  two_ has 6 answers without groups, 2 with Group 1 alone and 4 with Group 2 alone, and none with
+  Group 2 moved to B2 and A4. _Four hooks_ has none with boxes added, 2 with boxes alone, and 144
+  without givens or boxes. _Crossing nine_ has 217 without groups, and 2 or 14 with either diagonal
+  alone. The rest cover version 11 copies, empty group lists, permuted groups, cells and givens,
+  repeated groups and built-in groups written as groups, givens repeated only within a group, a
+  short group that leaves a digit out, distant pairs, blank 9 by 9 boards for small budgets, and 64
+  groups.
+- `digit-checks.json` lists answers to version 11 and 12 puzzles, and digit answers sent to earlier
   versions, with `name`, `puzzle`, `answer`, and the expected `valid`, `invalid`, or `error` status.
   `puzzle` is always an object. It covers both answers of each acceptance example, changed givens,
-  repeated digits including the last cell of row 9, answers valid only without boxes, and malformed
-  answers.
+  repeated digits including the last cell of row 9, answers valid only without boxes or groups, an
+  answer that breaks only Group 2 of _Three and two_, and malformed answers.
 - `digit-malformed.json` lists `{ name, puzzle }` inputs every document decoder and the engine must
-  refuse: wrong versions, sizes and boxes, malformed or out of range givens, repeated cells, and
-  fields of the other family.
+  refuse: wrong versions, sizes and boxes, malformed or out of range givens, repeated cells, fields
+  of the other family, `groups` outside version 12 or missing from it, malformed, short, long or out
+  of range groups, a cell repeated within a group, and more than 64 groups.
 - `checks.json` lists answers to check, with the expected `valid`, `invalid`, or `error` status.
   `puzzle` names an example file or contains a puzzle of any version.
 - `accepted.json` lists valid puzzles of every version at the edges of the format, and
@@ -104,6 +115,6 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
 Expected statuses never depend on which answers a search finds first. The TypeScript tests confirm
 every `modes.json`, `shapes.json`, `runs.json`, `areas.json`, `differences.json`,
 `cell-shapes.json`, `counts.json`, `chains.json`, and `tiles.json` status and every check verdict of
-version 2 and later by enumerating all answers independently of the engine. Every `digits.json`
-status and `digit-checks.json` verdict is confirmed the same way, with two or three independent
-counting methods.
+version 2 and later by enumerating all answers independently of the engine. Every `digits.json` and
+`digit-groups.json` status and `digit-checks.json` verdict is confirmed the same way, with two or
+three independent counting methods.

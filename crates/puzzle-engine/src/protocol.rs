@@ -21,8 +21,11 @@
 //! ...]`, a tile ID or `"."` for every cell in ascending order, and its
 //! `colors` list is empty. No other answer has a `tiles` field.
 //!
-//! A puzzle of version 11 is a [`DigitPuzzle`](crate::DigitPuzzle) and takes
-//! the same two requests with the same statuses. Its answers are
+//! A puzzle of version 11 or 12 is a [`DigitPuzzle`](crate::DigitPuzzle) and
+//! takes the same two requests with the same statuses and the same `limit`.
+//! Version 12 adds the custom groups of `rules.groups`, and an answer that
+//! repeats a digit in one is `invalid` with a message naming the group by
+//! its number and the two cells. Its answers are
 //! `{"colors":[],"edges":[],"digits":[[cell, digit], ...]}`, with a digit for
 //! every cell in ascending order, givens included, and no `tiles` field. No
 //! answer to a puzzle of an earlier version has a `digits` field.

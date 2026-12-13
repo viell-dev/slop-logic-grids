@@ -8,7 +8,8 @@ use super::{DigitAnswer, DigitGroup, DigitGroupKind, DigitPuzzle, MAX_DIGIT_CELL
 /// Checks that `answer` solves `puzzle`.
 ///
 /// The answer must give every cell of the board one digit the board has,
-/// keep every given, and repeat no digit in any group.
+/// keep every given, and repeat no digit in any group. A group shorter than
+/// the side of the board may leave digits out.
 ///
 /// # Errors
 ///
@@ -16,7 +17,9 @@ use super::{DigitAnswer, DigitGroup, DigitGroupKind, DigitPuzzle, MAX_DIGIT_CELL
 /// for in a fixed order: completeness, the givens in the order of the puzzle,
 /// then the groups in the order of [`DigitPuzzle::groups`]. Given and group
 /// errors name cells by the column letters and row numbers shown on the
-/// board.
+/// board. A custom group is named by its number in the document, from one,
+/// as `Group 2 has 4 in both B2 and C3.`, with the two cells in the order
+/// of the board whatever the order of the group.
 pub fn check_digits(puzzle: &DigitPuzzle, answer: &DigitAnswer) -> Result<(), String> {
     let side = puzzle.side();
     let mut digits = [0_u8; MAX_DIGIT_CELLS];
@@ -58,8 +61,8 @@ pub fn check_digits(puzzle: &DigitPuzzle, answer: &DigitAnswer) -> Result<(), St
                 return Err(format!(
                     "{} has {digit} in both {} and {}.",
                     group_name(puzzle, group),
-                    puzzle.coordinate(earlier),
-                    puzzle.coordinate(cell)
+                    puzzle.coordinate(earlier.min(cell)),
+                    puzzle.coordinate(earlier.max(cell))
                 ));
             }
         }
@@ -68,11 +71,12 @@ pub fn check_digits(puzzle: &DigitPuzzle, answer: &DigitAnswer) -> Result<(), St
 }
 
 /// The name of a group as a player would point at it. A box is named by its
-/// first and last cells.
+/// first and last cells, and a custom group by its number in the key.
 fn group_name(puzzle: &DigitPuzzle, group: &DigitGroup) -> String {
     match group.kind() {
         DigitGroupKind::Row => format!("Row {}", group.index() + 1),
         DigitGroupKind::Column => format!("Column {}", char::from(b'A' + group.index())),
+        DigitGroupKind::Custom => format!("Group {}", u16::from(group.index()) + 1),
         DigitGroupKind::Box => {
             let ends = group.cells().first().zip(group.cells().last());
             ends.map_or_else(String::new, |(&first, &last)| {
