@@ -95,7 +95,8 @@ test("a blank board can be built up with clues, rules and size, with undo and re
   // Undo steps back through the side clue and the color clue; redo replays them.
   await page.getByRole("button", { name: "Undo: Fix side A1–A2 border" }).click();
   await expectSide(page, "A1", "A2", "no clue");
-  await board(page).click({ position: { x: 1, y: 1 } });
+  await cell(page, "A1").focus();
+  await expect(cell(page, "A1")).toBeFocused();
   await page.keyboard.press("Control+z");
   await expectCell(page, "A1", "no clue");
   await page.keyboard.press("Control+Shift+z");
