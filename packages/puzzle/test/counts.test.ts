@@ -26,6 +26,7 @@ import {
   areas,
   cellShapes,
   checks,
+  colorPuzzle,
   counts,
   differences,
   malformed,
@@ -447,7 +448,7 @@ describe("count clue messages and types", () => {
     const puzzle = countsExample("Around the bend");
     const decoded = decodeRequest({ op: "solve", puzzle });
     expect(decoded).toEqual({ op: "solve", puzzle });
-    expect(countsOf(decoded.puzzle)[0]).not.toBe(puzzle.counts[0]);
+    expect(countsOf(colorPuzzle(decoded.puzzle))[0]).not.toBe(puzzle.counts[0]);
     expect(() => decodeRequest({ op: "solve", puzzle: { ...puzzle, version: 7 } })).toThrow(/counts/);
     const { counts: _omitted, ...withoutCounts } = puzzle;
     expect(() => decodeRequest({ op: "solve", puzzle: withoutCounts })).toThrow(/counts/);

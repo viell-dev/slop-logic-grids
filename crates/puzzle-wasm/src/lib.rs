@@ -541,6 +541,105 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_version_11_request_about_digits_in_groups() {
+        // Four by four with two by two boxes. The six givens leave one way
+        // to write 1 to 4 once in every row, column, and box.
+        const DIGITS: &[u8] = br#"{"op":"solve","puzzle":{"version":11,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2}}}}"#;
+        const ANSWER: &str = r#"{"colors":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,4],[9,1],[10,2],[11,3],[12,2],[13,3],[14,4],[15,1]],"edges":[]}"#;
+        const SECOND: &str = r#"{"colors":[],"digits":[[0,4],[1,2],[2,3],[3,1],[4,2],[5,4],[6,1],[7,3],[8,3],[9,1],[10,2],[11,4],[12,1],[13,3],[14,4],[15,2]],"edges":[]}"#;
+        let mut state = Exchange::new();
+        assert_eq!(
+            exchange(&mut state, DIGITS),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+
+        let request = String::from_utf8_lossy(DIGITS);
+        let check = request
+            .replace(r#""op":"solve""#, r#""op":"check""#)
+            .replacen('{', &format!(r#"{{"answer":{ANSWER},"#), 1);
+        assert_eq!(
+            exchange(&mut state, check.as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        // The other way to fill the rows and columns keeps every given and
+        // repeats digits in the boxes.
+        let other = check.replace(ANSWER, SECOND);
+        let response = exchange(&mut state, other.as_bytes());
+        assert!(response.contains(r#""status":"invalid""#), "{response}");
+        assert!(
+            response.contains("B1") && response.contains("A2"),
+            "{response}"
+        );
+        // A changed given is named by its coordinate.
+        let changed = check.replace("[0,1],[1,2],[2,3]", "[0,1],[1,3],[2,2]");
+        let response = exchange(&mut state, changed.as_bytes());
+        assert!(response.contains(r#""status":"invalid""#), "{response}");
+        assert!(response.contains("B1"), "{response}");
+        // An answer that leaves a cell out, or has no digits at all, is no
+        // answer to this puzzle.
+        let short = check.replace(",[15,1]", "");
+        let response = exchange(&mut state, short.as_bytes());
+        assert!(response.contains(r#""status":"error""#), "{response}");
+        let bare = check.replace(ANSWER, r#"{"colors":[],"edges":[]}"#);
+        let response = exchange(&mut state, bare.as_bytes());
+        assert!(response.contains(r#""status":"error""#), "{response}");
+
+        // Without boxes both fillings are answers, a repeated given leaves
+        // none whatever the budget, a blank nine by nine is beyond a budget
+        // of one, and a cell numbered 80 exists only there.
+        let boxes = r#"{"boxes":{"width":2,"height":2}}"#;
+        let plain = request.replace(boxes, r#"{"boxes":null}"#);
+        let response = exchange(&mut state, plain.as_bytes());
+        assert!(response.contains(r#""status":"multiple""#), "{response}");
+        assert!(
+            response.contains(ANSWER) && response.contains(SECOND),
+            "{response}"
+        );
+        let both = check
+            .replace(boxes, r#"{"boxes":null}"#)
+            .replace(ANSWER, SECOND);
+        assert_eq!(
+            exchange(&mut state, both.as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        let clash = request
+            .replace("[[1,2],", "[[0,2],[1,2],")
+            .replacen('{', r#"{"limit":1,"#, 1);
+        assert_eq!(
+            exchange(&mut state, clash.as_bytes()),
+            r#"{"solutions":[],"status":"none"}"#
+        );
+        let nine = r#"{"op":"solve","limit":1,"puzzle":{"version":11,"title":"","width":9,"height":9,"givens":[[80,9]],"rules":{"boxes":{"width":3,"height":3}}}}"#;
+        let response = exchange(&mut state, nine.as_bytes());
+        assert!(
+            response.contains(r#""status":"inconclusive""#),
+            "{response}"
+        );
+        let response = exchange(&mut state, nine.replace(r#""limit":1,"#, "").as_bytes());
+        assert!(response.contains(r#""status":"multiple""#), "{response}");
+        assert!(response.contains("[80,9]]"), "{response}");
+        let outside = request.replace("[14,4]]", "[80,4]]");
+        let response = exchange(&mut state, outside.as_bytes());
+        assert!(response.contains(r#""status":"error""#), "{response}");
+
+        // An earlier version has no such fields, and its answers no digits.
+        let older = request.replace(r#""version":11"#, r#""version":10"#);
+        let response = exchange(&mut state, older.as_bytes());
+        assert!(response.contains(r#""status":"error""#), "{response}");
+        let carried = String::from_utf8_lossy(SOLVE)
+            .replace(r#""op":"solve""#, r#""op":"check""#)
+            .replacen(
+                '{',
+                r#"{"answer":{"colors":[[0,"blue"]],"edges":[],"digits":[[0,1]]},"#,
+                1,
+            );
+        assert_eq!(
+            exchange(&mut state, carried.as_bytes()),
+            r#"{"message":"answer: unknown field \"digits\"","status":"error"}"#
+        );
+    }
+
+    #[test]
     fn can_be_reused_and_releases_each_request() {
         let mut state = Exchange::new();
         let first = exchange(&mut state, SOLVE);

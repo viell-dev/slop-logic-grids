@@ -846,14 +846,13 @@ fn the_version_decides_whether_a_puzzle_has_count_clues() {
             }
         }
     }
-    // Version 8 requires it, and no later version is known.
+    // Version 8 requires it. Digit puzzles have a separate decoder.
     let mut newer = older.clone();
     newer["version"] = json!(8);
     assert_eq!(decode_error(&newer), "puzzle: missing field \"counts\"");
     assert_eq!(
         changed_error("/version", json!(11)),
-        "puzzle.version: unsupported puzzle version 11; this engine reads versions 1, 2, 3, 4, \
-         5, 6, 7, 8, 9, and 10"
+        "puzzle.version: expected a color or region puzzle, found a digit puzzle"
     );
 
     // Answers with borders alone have no cells for a clue to count.

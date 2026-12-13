@@ -20,6 +20,7 @@ import {
   areas,
   cellShapes,
   checks,
+  colorPuzzle,
   differences,
   malformed,
   modes,
@@ -432,7 +433,7 @@ describe("shape clue messages and types", () => {
     const puzzle = cellShapesExample(RING_LS_REVERSED);
     const decoded = decodeRequest({ op: "solve", puzzle });
     expect(decoded).toEqual({ op: "solve", puzzle });
-    expect(shapesOf(decoded.puzzle)[0]).not.toBe(puzzle.shapes[0]);
+    expect(shapesOf(colorPuzzle(decoded.puzzle))[0]).not.toBe(puzzle.shapes[0]);
     expect(() => decodeRequest({ op: "solve", puzzle: { ...puzzle, version: 6 } })).toThrow(/shapes/);
     const { shapes: _omitted, ...withoutShapes } = puzzle;
     expect(() => decodeRequest({ op: "solve", puzzle: withoutShapes })).toThrow(/shapes/);

@@ -5,16 +5,22 @@ messages exchanged with the WebAssembly engine. It decodes untrusted input with 
 has no browser or Node.js dependencies. The web application re-exports it from
 `apps/web/src/engine/index.ts`.
 
-- `decodePuzzle(input)` validates parsed JSON of any supported version and returns a fresh `Puzzle`
-  of the same version, or throws an `Error` that lists every problem with its location, such as
-  `- colors[0][0]: Cell 1 is a hole`.
-- `formatPuzzle(puzzle)` writes the canonical file text of the puzzle's own version. Decoding that
-  text returns an equal puzzle.
+- `decodeDocument(input)` validates parsed JSON of any supported version and returns a fresh
+  `PuzzleDocument` of the same version, or throws an `Error` that lists every problem with its
+  location, such as `- colors[0][0]: Cell 1 is a hole`. `PuzzleDocument` is `Puzzle | DigitPuzzle`,
+  and `isDigitPuzzle` tells them apart.
+- `decodePuzzle(input)` reads only the color and region family, versions 1 to 10, and returns a
+  `Puzzle`. `decodeDigitPuzzle(input)` reads only version 11 and returns a `DigitPuzzle`. Each names
+  the other family when given its version.
+- `formatDocument(document)` writes the canonical file text of the document's own version, using
+  `formatPuzzle` or `formatDigitPuzzle`. Decoding that text returns an equal document.
 - `Puzzle` is the union of `PuzzleV1` to `PuzzleV10`, distinguished by `version`. `answerModeOf`,
   `relationsOf`, `regionShapeOf`, `runsOf`, `areasOf`, `differencesOf`, `shapesOf`, `countsOf`,
   `chainsOf`, and `tileRunsOf` read the answer mode, relation clues, region shape, run clues, area
   clues, size difference clues, shape clues, count clues, path conditions, and tile runs of any
-  version. `PUZZLE_VERSION` is the version for new puzzles. `MAX_INKS`, `MAX_TILES`,
+  version. `PUZZLE_VERSION` is the version for new color and region puzzles and
+  `DIGIT_PUZZLE_VERSION` the version of digit puzzles; `DOCUMENT_VERSIONS` lists every version.
+  `DIGIT_SIZES`, `DIGIT_BOXES`, and `MAX_DIGIT` describe digit boards. `MAX_INKS`, `MAX_TILES`,
   `TILE_BACKGROUND`, and `TILE_KINDS` describe the limits and values of a tile palette.
 - `activeCells` and `internalEdges` list a board's active cells and shared sides in answer order.
   They describe the board's geometry whatever the answer mode; an answer lists only the kinds of
@@ -24,12 +30,15 @@ has no browser or Node.js dependencies. The web application re-exports it from
 
 ## Puzzle files
 
-Logic Grids reads versions 1 to 10. A file whose `version` is anything else is refused with a
-message naming the supported versions. Version 2 adds an answer mode and color relation clues,
-version 3 adds a region shape rule, version 4 adds row and column run clues, version 5 adds area
-clues, version 6 adds size difference clues, version 7 adds shape clues, version 8 adds count clues,
-version 9 adds path conditions, and version 10 adds multicolor tile runs. Reading an older file
-never changes its version, its meaning, or its canonical text.
+Logic Grids reads versions 1 to 11. A file whose `version` is anything else is refused with a
+message naming the supported versions. Versions 1 to 10 form the color and region family, in which
+each version extends the one before it. Version 11 is an independent digit puzzle described in
+[Version 11](#version-11); it shares only the title rules with the other versions, and new color and
+region puzzles still use version 10. In the color and region family, version 2 adds an answer mode
+and color relation clues, version 3 adds a region shape rule, version 4 adds row and column run
+clues, version 5 adds area clues, version 6 adds size difference clues, version 7 adds shape clues,
+version 8 adds count clues, version 9 adds path conditions, and version 10 adds multicolor tile
+runs. Reading an older file never changes its version, its meaning, or its canonical text.
 
 ### Version 1
 
@@ -569,6 +578,56 @@ keep their meaning in `"both"` mode and are independent of the tiles. A `"border
 one tile per line in file order with fields in the order shown, one fixed value per line, and the
 row and column clues each on one line. Every other line matches version 9.
 
+### Version 11
+
+Version 11 is a digit puzzle, such as a classic Sudoku or, without boxes, a Latin square. Every row
+and column, and every box when boxes are enabled, must hold each digit from 1 to N exactly once,
+where N is the board's side. This 4 by 4 example has exactly one answer, `1234 3412 4123 2341` in
+row order. Without boxes it has a second, `4231 2413 3124 1342`, which repeats digits in boxes.
+
+```json
+{
+  "version": 11,
+  "title": "Four corners",
+  "width": 4,
+  "height": 4,
+  "givens": [
+    [1, 2],
+    [5, 4],
+    [6, 1],
+    [9, 1],
+    [10, 2],
+    [14, 4]
+  ],
+  "rules": {
+    "boxes": { "width": 2, "height": 2 }
+  }
+}
+```
+
+A digit puzzle is an object with exactly these fields. The color and region fields, such as `holes`
+or `answerMode`, are refused, and versions 1 to 10 refuse `givens`.
+
+| Field    | Value                                                                           |
+| -------- | ------------------------------------------------------------------------------- |
+| `title`  | At most 100 characters and no unpaired surrogate.                               |
+| `width`  | 4 or 9.                                                                         |
+| `height` | Equal to `width`.                                                               |
+| `givens` | `[cell, digit]` pairs on distinct cells, with digits from 1 to N, in any order. |
+| `rules`  | `{ "boxes": boxes }`, where `boxes` is `{ "width", "height" }` or `null`.       |
+
+- Boxes must be exactly 2 by 2 on a 4 by 4 board and 3 by 3 on a 9 by 9 board. `null` leaves only
+  the rows and columns. A classic puzzle has boxes.
+- Cells are numbered from 0 in row-major order, as in every version, so a 9 by 9 board has cells 0
+  to 80. A coordinate such as C1 names column C of row 1, which is cell 2.
+- Givens hold in every answer. A puzzle with repeated givens in a row, column or box is a valid file
+  with no answer. Even without direct clashes, the givens can make completion impossible.
+- The file keeps the order of the givens. Their order carries no meaning.
+- Every cell is part of the board. The givens are the only clues in this version.
+
+`formatDigitPuzzle` writes the fields in the order shown, one given per line. The box dimensions or
+`null` occupy their own line inside `rules`.
+
 ### Cells and edges
 
 Cells are numbered from 0 in row-major order: the cell in row `r` and column `c` has ID
@@ -631,14 +690,22 @@ one `[cell, value]` per active cell, fixed cells included, sorted by cell ID. Ev
 omits `tiles`. Neither the palette order nor an ink's color is an answer variable. `formatAnswer`
 writes `tiles` after `edges`.
 
+An answer to a digit puzzle is `{ "colors": [], "edges": [], "digits": [[0, d], …] }` with one
+`[cell, digit]` for each of the N² cells, givens included, in ascending cell order, and no `tiles`.
+Its digits are its only answer variables, so two answers are distinct exactly when some cell's digit
+differs. Every other answer omits `digits`. `formatAnswer` writes `digits` after `edges`.
+
 ## Engine messages
 
-A request is `{ "op": "solve", "puzzle": Puzzle, "limit"?: n }` or
-`{ "op": "check", "puzzle": Puzzle, "answer": Answer }`. The optional `limit` is a node budget from
-1 to 2^53 − 1. Without it the engine uses its default budget. Searches for cell values and regions
-share this budget. Tile runs, two-color runs, counts and path conditions can all give an
-inconclusive result even in `"colors"` mode. When a tile cell has multiple possible values and the
-engine branches on it, each value tried costs one node.
+A request is `{ "op": "solve", "puzzle": PuzzleDocument, "limit"?: n }` or
+`{ "op": "check", "puzzle": PuzzleDocument, "answer": Answer }`, for a puzzle of any version. The
+optional `limit` is a node budget from 1 to 2^53 − 1. Without it the engine uses its default budget.
+Searches for cell values and regions share this budget. Tile runs, two-color runs, counts and path
+conditions can all give an inconclusive result even in `"colors"` mode. When a tile cell has
+multiple possible values and the engine branches on it, each value tried costs one node.
+
+Digit puzzles have the same budget. Each digit tried at a branch costs one node. Filling the only
+possible digit in a cell or the only possible place for a digit in a group costs nothing.
 
 | Request | Status         | Other fields                                                    |
 | ------- | -------------- | --------------------------------------------------------------- |
@@ -657,6 +724,14 @@ rule or clue is `invalid`. For tile puzzles, a missing `tiles` array, `tiles` on
 tile layer, a value naming no tile of the puzzle, or a value on a hole is also an `error`.
 `decodeAnswer` and `decodeRequest` refuse an answer that has both colors and tiles, or a value that
 is not one uppercase letter or `"."`, because it is malformed for every puzzle.
+
+For digit puzzles the statuses mean the same. A digit answer that is incomplete, unsorted, lists a
+cell twice or outside the board, holds a digit above N, or carries colors, edges or tiles is an
+`error`, as is an answer without `digits` to a digit puzzle or one with `digits` to any earlier
+version. A complete answer that changes a given or repeats a digit in a row, column or enabled box
+is `invalid`, and the message names the cells by coordinate. `decodeAnswer` refuses digits beside
+colors, edges or tiles and digits outside 1 to 9. `decodeRequest` also refuses a check whose answer
+belongs to the other family: a digit puzzle needs `digits` and other versions must omit them.
 
 ## Engine module
 
@@ -708,3 +783,12 @@ requires every method to find the same answers. On boards of up to six cells it 
 clues while listing lines. `test/wasm-parity.test.ts` runs the same files through the WebAssembly
 module in Node.js. The Rust tests read the same files, which keeps the native and WebAssembly
 results tied to one set of expectations.
+
+`test/digits.test.ts` covers version 11, `fixtures/digits.json`, `fixtures/digit-checks.json`, and
+`fixtures/digit-malformed.json`: decoding, diagnostics, canonical text, the request and response
+contract, and every expected status and check verdict. `test/enumerate-digits.ts` counts completions
+in two independent ways, a search over cells and an exact cover search with Knuth's Algorithm X, and
+on 4 by 4 boards a third way that tries every combination of row permutations. All methods find 288
+boxed and 576 unboxed blank 4 by 4 boards and the issue's answers. `test/digits-wasm.test.ts` runs
+the digit fixtures through the WebAssembly module, checks every returned answer independently, and
+confirms that a budget only ever turns a result inconclusive.

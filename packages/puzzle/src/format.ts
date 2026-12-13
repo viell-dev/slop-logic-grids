@@ -3,7 +3,9 @@ import type {
   Answer,
   ChainClue,
   CountClue,
+  DigitPuzzle,
   Puzzle,
+  PuzzleDocument,
   RegionShape,
   RunLine,
   Runs,
@@ -175,14 +177,42 @@ export function formatPuzzle(puzzle: Puzzle): string {
 }
 
 /**
+ * Serializes a digit puzzle as its canonical file text: fields in a fixed order, one given per line
+ * in file order, the boxes on their own line, and a trailing newline.
+ */
+export function formatDigitPuzzle(puzzle: DigitPuzzle): string {
+  const { boxes } = puzzle.rules;
+  const box =
+    boxes === null
+      ? "null"
+      : `{ "width": ${JSON.stringify(boxes.width)}, "height": ${JSON.stringify(boxes.height)} }`;
+  return `{
+  "version": ${JSON.stringify(puzzle.version)},
+  "title": ${JSON.stringify(puzzle.title)},
+  "width": ${JSON.stringify(puzzle.width)},
+  "height": ${JSON.stringify(puzzle.height)},
+  "givens": ${tupleList(puzzle.givens, "  ")},
+  "rules": {
+    "boxes": ${box}
+  }
+}
+`;
+}
+
+/** Serializes any puzzle document as the canonical file text of its own version. */
+export function formatDocument(document: PuzzleDocument): string {
+  return document.version === 11 ? formatDigitPuzzle(document) : formatPuzzle(document);
+}
+
+/**
  * Serializes an answer in the same layout as {@link formatPuzzle}. An answer to a tile puzzle lists
- * its tiles after the edges.
+ * its tiles after the edges, and an answer to a digit puzzle its digits.
  */
 export function formatAnswer(answer: Answer, indent = ""): string {
-  const tiles =
-    answer.tiles === undefined ? "" : `,\n${indent}  "tiles": ${tupleList(answer.tiles, `${indent}  `)}`;
+  const list = (field: string, items: ReadonlyArray<ReadonlyArray<unknown>> | undefined): string =>
+    items === undefined ? "" : `,\n${indent}  "${field}": ${tupleList(items, `${indent}  `)}`;
   return `{
 ${indent}  "colors": ${tupleList(answer.colors, `${indent}  `)},
-${indent}  "edges": ${tupleList(answer.edges, `${indent}  `)}${tiles}
+${indent}  "edges": ${tupleList(answer.edges, `${indent}  `)}${list("tiles", answer.tiles)}${list("digits", answer.digits)}
 ${indent}}`;
 }

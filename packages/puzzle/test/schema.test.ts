@@ -46,6 +46,7 @@ import {
   areas,
   checkPuzzle,
   checks,
+  colorPuzzle,
   expected,
   malformed,
   modes,
@@ -1142,7 +1143,7 @@ describe("engine messages", () => {
     const request = { op: "solve", puzzle };
     const decoded = decodeRequest(request);
     expect(decoded).toEqual(request);
-    expect(decoded.puzzle.relations?.[0]).not.toBe(puzzle.relations?.[0]);
+    expect(colorPuzzle(decoded.puzzle).relations?.[0]).not.toBe(puzzle.relations?.[0]);
     expect(() => decodeRequest({ op: "solve", puzzle: { ...puzzle, version: 1 } })).toThrow();
     expect(() => decodeRequest({ op: "solve", puzzle: { ...puzzle, answerMode: "borders" } })).toThrow();
   });
@@ -1165,7 +1166,7 @@ describe("engine messages", () => {
     const puzzle = areasExample("Ring, C3 is 3 then B1 is 2 then A1 is 3, listed late first");
     const decoded = decodeRequest({ op: "solve", puzzle });
     expect(decoded).toEqual({ op: "solve", puzzle });
-    expect(areasOf(decoded.puzzle)[0]).not.toBe(puzzle.areas[0]);
+    expect(areasOf(colorPuzzle(decoded.puzzle))[0]).not.toBe(puzzle.areas[0]);
     expect(() => decodeRequest({ op: "solve", puzzle: { ...puzzle, version: 4 } })).toThrow(/areas/);
   });
 

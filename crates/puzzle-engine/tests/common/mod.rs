@@ -5,6 +5,8 @@
     reason = "each test binary uses a different part of this module"
 )]
 
+pub mod digits;
+
 use puzzle_engine::{
     Analysis, Answer, AnswerMode, CellId, Color, DEFAULT_NODE_LIMIT, EdgeState, Puzzle, Status,
     check, solve,
