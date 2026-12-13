@@ -17,16 +17,11 @@
     "format:md": "mdrefine format --write \"*.md\" \"packages/*/*.md\" \"fixtures/*.md\"",
     "check:md": "mdrefine format --check \"*.md\" \"packages/*/*.md\" \"fixtures/*.md\""
   },
-  "overrides": {
-    "mdrefine": {
-      "minimatch": "11.0.12"
-    }
-  },
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@types/node": "24.19.4",
     "@vitejs/plugin-vue": "6.0.11",
-    "mdrefine": "0.9.0",
+    "mdrefine": "0.9.1",
     "typescript": "6.0.3",
     "vite": "8.4.0",
     "vitest": "5.1.2",
