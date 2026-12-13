@@ -24,9 +24,11 @@
 //!
 //! [`check_digits`] validates one answer by reading the groups directly, and
 //! [`solve_digits`] searches for answers. The two share the puzzle and
-//! nothing else.
+//! nothing else. [`hint_digits`] explains one digit that follows from the
+//! givens and the digits a player has entered.
 
 mod check;
+mod hint;
 mod solve;
 
 use serde_json::{Map, Value, json};
@@ -35,6 +37,7 @@ use crate::document::{self, Decoded, InputError, fail};
 use crate::puzzle::CellId;
 
 pub use check::check_digits;
+pub use hint::{DigitHint, DigitTechnique, MAX_HINT_FORCED_STEPS, NoHintReason, hint_digits};
 pub use solve::{DigitAnalysis, solve_digits};
 
 /// The first document version of a digit puzzle, whose groups are its rows,
@@ -279,6 +282,26 @@ impl DigitPuzzle {
     }
 }
 
+/// The name of a group as a player would point at it. A box is named by its
+/// first and last cells, and a custom group by its number in the key.
+fn group_name(puzzle: &DigitPuzzle, group: &DigitGroup) -> String {
+    match group.kind() {
+        DigitGroupKind::Row => format!("Row {}", group.index() + 1),
+        DigitGroupKind::Column => format!("Column {}", char::from(b'A' + group.index())),
+        DigitGroupKind::Custom => format!("Group {}", u16::from(group.index()) + 1),
+        DigitGroupKind::Box => {
+            let ends = group.cells().first().zip(group.cells().last());
+            ends.map_or_else(String::new, |(&first, &last)| {
+                format!(
+                    "The box from {} to {}",
+                    puzzle.coordinate(first),
+                    puzzle.coordinate(last)
+                )
+            })
+        }
+    }
+}
+
 /// The rows, columns, and boxes of a board, in that order.
 fn groups_of(side: u8, boxes: Option<(u8, u8)>) -> Vec<DigitGroup> {
     let group = |kind, index, cells| DigitGroup { kind, index, cells };
@@ -409,6 +432,23 @@ fn cell_digit(value: &Value, path: &str, side: u8) -> Decoded<(CellId, u8)> {
     let cell = cell_at(cell, &format!("{path}[0]"), side)?;
     let digit = document::bounded(digit, &format!("{path}[1]"), 1, side)?;
     Ok((cell, digit))
+}
+
+/// Reads the digits a player has entered, a list of `[cell, digit]` pairs
+/// found at `path`, for the given puzzle. Each names a cell and a digit of
+/// the board. Whether the cells are free of givens and listed once is for
+/// [`hint_digits`] to say.
+pub(crate) fn entries(
+    value: &Value,
+    path: &str,
+    puzzle: &DigitPuzzle,
+) -> Decoded<Vec<(CellId, u8)>> {
+    let listed = document::array(value, path)?;
+    listed
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| cell_digit(entry, &format!("{path}[{index}]"), puzzle.side()))
+        .collect()
 }
 
 /// Reads the ID of a cell of a board with the given side.

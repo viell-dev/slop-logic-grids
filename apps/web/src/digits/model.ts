@@ -1,10 +1,12 @@
 import {
   DIGIT_BOXES,
   MIN_DIGIT_GROUP_CELLS,
+  allDigitGroups as groupsOf,
   digitGroupsOf,
   type Answer,
   type CellDigit,
   type DigitBoxes,
+  type DigitGroup,
   type DigitPuzzle,
 } from "../engine";
 import { cellName, clampTitle, columnName } from "../model/geometry";
@@ -156,47 +158,7 @@ export function checkGroupDraft(puzzle: DigitPuzzle, cells: readonly number[], e
   return { ok: true, duplicate: duplicate < 0 ? null : duplicate };
 }
 
-export type GroupKind = "row" | "column" | "box" | "group";
-
-export interface DigitGroup {
-  readonly kind: GroupKind;
-  /**
-   * Zero-based within its kind: row 0 is the top row, box 0 the top-left box, and group 0 the first
-   * custom group in the file, called Group 1.
-   */
-  readonly index: number;
-  readonly cells: readonly number[];
-}
-
-/**
- * Every group whose digits must differ: rows, then columns, then boxes when enabled, then custom
- * groups in file order. Only groups as large as the board hold every digit.
- */
-export function groupsOf(puzzle: DigitPuzzle): DigitGroup[] {
-  const size = puzzle.width;
-  const groups: DigitGroup[] = [];
-  for (let row = 0; row < size; row += 1) {
-    groups.push({ kind: "row", index: row, cells: Array.from({ length: size }, (_, column) => row * size + column) });
-  }
-  for (let column = 0; column < size; column += 1) {
-    groups.push({ kind: "column", index: column, cells: Array.from({ length: size }, (_, row) => row * size + column) });
-  }
-  const boxes = puzzle.rules.boxes;
-  if (boxes !== null) {
-    const across = size / boxes.width;
-    for (let box = 0; box < size; box += 1) {
-      const top = Math.floor(box / across) * boxes.height;
-      const left = (box % across) * boxes.width;
-      const cells: number[] = [];
-      for (let y = 0; y < boxes.height; y += 1) {
-        for (let x = 0; x < boxes.width; x += 1) cells.push((top + y) * size + left + x);
-      }
-      groups.push({ kind: "box", index: box, cells });
-    }
-  }
-  customGroupsOf(puzzle).forEach((cells, index) => groups.push({ kind: "group", index, cells }));
-  return groups;
-}
+export { groupsOf };
 
 function groupName(group: DigitGroup): string {
   if (group.kind === "row") return `Row ${group.index + 1}`;

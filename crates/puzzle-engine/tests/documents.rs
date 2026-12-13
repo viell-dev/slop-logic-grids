@@ -1552,8 +1552,8 @@ fn malformed_requests_get_an_error_response() {
         error("request: missing field \"op\"")
     );
     assert_eq!(
-        request(&json!({ "op": "hint", "puzzle": document() })),
-        error("op: unknown operation \"hint\"; expected \"solve\" or \"check\"")
+        request(&json!({ "op": "count", "puzzle": document() })),
+        error("op: unknown operation \"count\"; expected \"solve\", \"check\", or \"hint\"")
     );
     assert_eq!(
         request(&json!({ "op": "solve" })),

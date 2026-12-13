@@ -11,8 +11,10 @@ import hooks from "../../../examples/four-hooks.logic-grid.json";
 import littleKey from "../../../examples/little-key.logic-grid.json";
 import morning from "../../../examples/morning-squares.logic-grid.json";
 import crossing from "../../../examples/one-crossing.logic-grid.json";
+import onePlace from "../../../examples/one-place.logic-grid.json";
 import repeat from "../../../examples/one-repeat.logic-grid.json";
 import sharedStep from "../../../examples/shared-step.logic-grid.json";
+import otherChoice from "../../../examples/the-other-choice.logic-grid.json";
 import shortGroups from "../../../examples/three-and-two.logic-grid.json";
 import three from "../../../examples/three-in-one.logic-grid.json";
 import corner from "../../../examples/turn-the-corner.logic-grid.json";
@@ -77,8 +79,10 @@ const harness = {
     "little-key.logic-grid.json": engine.decodePuzzle(littleKey),
     "morning-squares.logic-grid.json": engine.decodeDigitPuzzle(morning),
     "one-crossing.logic-grid.json": engine.decodePuzzle(crossing),
+    "one-place.logic-grid.json": engine.decodeDigitPuzzle(onePlace),
     "one-repeat.logic-grid.json": engine.decodePuzzle(repeat),
     "shared-step.logic-grid.json": engine.decodePuzzle(sharedStep),
+    "the-other-choice.logic-grid.json": engine.decodeDigitPuzzle(otherChoice),
     "three-and-two.logic-grid.json": engine.decodeDigitPuzzle(shortGroups),
     "three-in-one.logic-grid.json": engine.decodePuzzle(three),
     "turn-the-corner.logic-grid.json": engine.decodePuzzle(corner),

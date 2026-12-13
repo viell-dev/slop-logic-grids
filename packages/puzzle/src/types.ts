@@ -550,7 +550,24 @@ export interface CheckRequest {
   answer: Answer;
 }
 
-export type Request = SolveRequest | CheckRequest;
+/**
+ * Asks for one explained step from a digit puzzle's current play state: the givens plus the
+ * player's `entries`. Pencil marks are not part of the request.
+ */
+export interface HintRequest {
+  op: "hint";
+  /** A version 11 or 12 digit puzzle. */
+  puzzle: DigitPuzzle;
+  /**
+   * The player's entries only, in any order: each on the board, on a distinct cell without a
+   * given, with a digit from 1 to the board's side. Givens are read from the puzzle.
+   */
+  entries: CellDigit[];
+  /** Search node budget, validated and defaulted as for a solve request. */
+  limit?: number;
+}
+
+export type Request = SolveRequest | CheckRequest | HintRequest;
 
 export type SolveStatus = "none" | "unique" | "multiple" | "inconclusive";
 
@@ -577,4 +594,47 @@ export interface ErrorResponse {
 
 export type CheckResponse = ValidResponse | InvalidResponse;
 
-export type Response = SolveResponse | CheckResponse | ErrorResponse;
+/**
+ * How a hint's digit follows from the current board:
+ *
+ * - `naked-single`: the cell has no other possible digit.
+ * - `hidden-single`: the digit has no other possible cell in a full row, column, box or group.
+ * - `contradiction`: assuming the cell's only other candidate forces a short chain of placements
+ *   that ends in a contradiction.
+ */
+export type HintTechnique = "naked-single" | "hidden-single" | "contradiction";
+
+/**
+ * Why no hint was given:
+ *
+ * - `complete`: every cell is filled and the board has no conflict.
+ * - `conflict`: two digits clash in a row, column, box or group.
+ * - `impossible`: no clash is visible, but the current board has no completion.
+ * - `stuck`: the board has a completion, but the supported techniques found no step. It does not
+ *   mean no logical step exists.
+ * - `limit`: the search budget ran out before the result was known.
+ */
+export type NoHintReason = "complete" | "conflict" | "impossible" | "stuck" | "limit";
+
+/** One digit for one empty cell, with a player-facing explanation of why it is forced. */
+export interface HintStepResponse {
+  status: "hint";
+  /** An empty cell of the requesting board: neither a given nor an entry. */
+  cell: number;
+  /** A digit from 1 to the board's side. */
+  digit: number;
+  technique: HintTechnique;
+  message: string;
+}
+
+/** The board was left untouched; `message` explains why to the player. */
+export interface NoHintResponse {
+  status: "no-hint";
+  reason: NoHintReason;
+  message: string;
+}
+
+/** A hint request's result other than an error. */
+export type HintResponse = HintStepResponse | NoHintResponse;
+
+export type Response = SolveResponse | CheckResponse | HintResponse | ErrorResponse;

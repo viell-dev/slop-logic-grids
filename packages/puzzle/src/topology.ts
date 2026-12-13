@@ -1,4 +1,5 @@
-import type { CountTarget, Puzzle } from "./types.ts";
+import { digitGroupsOf } from "./modes.ts";
+import type { CountTarget, DigitPuzzle, Puzzle } from "./types.ts";
 
 type Board = Pick<Puzzle, "width" | "height" | "holes">;
 
@@ -48,4 +49,43 @@ export function internalEdges(board: Board): Array<[a: number, b: number]> {
     if (below < width * height && !holes.has(below)) edges.push([a, below]);
   }
   return edges;
+}
+
+export interface DigitGroup {
+  readonly kind: "row" | "column" | "box" | "group";
+  /**
+   * Zero-based within its kind: row 0 is the top row, box 0 the top-left box, and group 0 the first
+   * custom group in the file, called Group 1.
+   */
+  readonly index: number;
+  readonly cells: readonly number[];
+}
+
+/**
+ * Built-in and custom groups in check order. Only groups as long as a row need every digit.
+ */
+export function allDigitGroups(puzzle: DigitPuzzle): DigitGroup[] {
+  const size = puzzle.width;
+  const groups: DigitGroup[] = [];
+  for (let row = 0; row < size; row += 1) {
+    groups.push({ kind: "row", index: row, cells: Array.from({ length: size }, (_, column) => row * size + column) });
+  }
+  for (let column = 0; column < size; column += 1) {
+    groups.push({ kind: "column", index: column, cells: Array.from({ length: size }, (_, row) => row * size + column) });
+  }
+  const boxes = puzzle.rules.boxes;
+  if (boxes !== null) {
+    const across = size / boxes.width;
+    for (let box = 0; box < size; box += 1) {
+      const top = Math.floor(box / across) * boxes.height;
+      const left = (box % across) * boxes.width;
+      const cells: number[] = [];
+      for (let y = 0; y < boxes.height; y += 1) {
+        for (let x = 0; x < boxes.width; x += 1) cells.push((top + y) * size + left + x);
+      }
+      groups.push({ kind: "box", index: box, cells });
+    }
+  }
+  digitGroupsOf(puzzle).forEach((cells, index) => groups.push({ kind: "group", index, cells }));
+  return groups;
 }

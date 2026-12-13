@@ -4,6 +4,8 @@ import {
   isDigitPuzzle,
   type Answer,
   type DigitPuzzle,
+  type HintTechnique,
+  type NoHintReason,
   type Puzzle,
   type PuzzleDocument,
   type SolveResponse,
@@ -116,5 +118,28 @@ export const digitMalformed = readFixture<Array<{ name: string; puzzle: unknown 
 export const digitCase = (name: string): DigitCase => {
   const entry = [...digits, ...digitGroupCases].find((candidate) => candidate.name === name);
   if (!entry) throw new Error(`No digit puzzle named ${name}`);
+  return entry;
+};
+
+export interface DigitHintCase {
+  name: string;
+  /** Sent to the engine exactly as written; error cases are malformed on purpose. */
+  request: Record<string, unknown>;
+  /**
+   * The result the engine must give. A hint pins `cell` and `digit` only when its technique allows
+   * one placement on that board; otherwise any placement the technique proves is correct.
+   */
+  expected:
+    | { status: "hint"; technique: HintTechnique; cell?: number; digit?: number }
+    | { status: "no-hint"; reason: NoHintReason }
+    | { status: "error" };
+}
+
+/** Hint requests for digit puzzles, shared with the Rust tests. */
+export const digitHints = readFixture<DigitHintCase[]>("digit-hints.json");
+
+export const digitHint = (name: string): DigitHintCase => {
+  const entry = digitHints.find((candidate) => candidate.name === name);
+  if (!entry) throw new Error(`No hint case named ${name}`);
   return entry;
 };

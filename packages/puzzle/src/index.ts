@@ -32,6 +32,7 @@ export {
   DigitRulesV11Schema,
   DigitRulesV12Schema,
   DOCUMENT_VERSIONS,
+  HINT_TECHNIQUES,
   MAX_COUNT,
   MAX_CHAINS,
   MAX_COUNTS,
@@ -48,6 +49,7 @@ export {
   MAX_TITLE_LENGTH,
   MIN_DIGIT_GROUP_CELLS,
   MIN_PATH_CELLS,
+  NO_HINT_REASONS,
   PUZZLE_VERSION,
   PUZZLE_VERSIONS,
   PuzzleDocumentSchema,
@@ -76,6 +78,7 @@ export {
   TileRunsSchema,
   TileSchema,
 } from "./schema.ts";
+export { hintIssue } from "./hints.ts";
 export { formatAnswer, formatDigitPuzzle, formatDocument, formatPuzzle } from "./format.ts";
 export {
   answerModeOf,
@@ -91,4 +94,4 @@ export {
   shapesOf,
   tileRunsOf,
 } from "./modes.ts";
-export { activeCells, countCells, internalEdges } from "./topology.ts";
+export { activeCells, allDigitGroups, countCells, internalEdges, type DigitGroup } from "./topology.ts";

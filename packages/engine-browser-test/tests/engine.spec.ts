@@ -179,6 +179,108 @@ test("both Crossing nine diagonals matter, even when drawn backwards or repeated
   expect(result.other).toBe("multiple");
 });
 
+test("a hint names the only place on a diagonal and never fills a shorter group by elimination", async ({ page }) => {
+  const { step, shortened, filled, conflict, overlap } = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["one-place.logic-grid.json"];
+    if (puzzle.version !== 12) throw new Error("Missing custom group");
+    const step = await engine.runEngine({ op: "hint", puzzle, entries: [] });
+    const short = { ...puzzle, rules: { ...puzzle.rules, groups: [[0, 5, 15]] } };
+    const shortened = await engine.runEngine({ op: "hint", puzzle: short, entries: [] });
+    // The same constraint must be used when the two 3s came from Play.
+    const filled = await engine.runEngine({ op: "hint", puzzle: { ...puzzle, givens: [] }, entries: [[4, 3], [2, 3]] });
+    const conflict = await engine.runEngine({ op: "hint", puzzle, entries: [[0, 1], [15, 1]] });
+    const overlap = await engine.runEngine({ op: "hint", puzzle, entries: [[2, 3]] });
+    return { step, shortened, filled, conflict, overlap };
+  });
+  for (const result of [step, filled]) {
+    expect(result).toMatchObject({ status: "hint", technique: "hidden-single", cell: 15, digit: 3 });
+    expect(result.message).toMatch(/group 1/i);
+    expect(result.message).toContain("D4");
+    expect(result).not.toHaveProperty("solutions");
+  }
+  expect(shortened).toMatchObject({ status: "no-hint", reason: "stuck" });
+  expect(conflict).toMatchObject({ status: "no-hint", reason: "conflict" });
+  expect(overlap.status).toBe("error");
+});
+
+test("a hint can prove one placement on a puzzle with three answers and no initial single", async ({ page }) => {
+  const step = await page.evaluate(() => {
+    const { engine, fixtures } = window.harness;
+    return engine.runEngine({ op: "hint", puzzle: fixtures["the-other-choice.logic-grid.json"], entries: [] });
+  });
+  if (step.status !== "hint") throw new Error(JSON.stringify(step));
+  expect(step.technique).toBe("contradiction");
+  // These are all the open cells fixed across the three completions, regardless of search order.
+  expect([[0, 1], [3, 4], [5, 4], [12, 4]]).toContainEqual([step.cell, step.digit]);
+  expect(step.message).toContain("ABCD"[step.cell % 4]! + (1 + Math.floor(step.cell / 4)));
+  expect(step).not.toHaveProperty("solutions");
+});
+
+test("an aborted hint cannot reach its caller and a fresh worker can check the final move", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures, workers } = window.harness;
+    const puzzle = fixtures["morning-squares.logic-grid.json"];
+    const controller = new AbortController();
+    const pending = engine.runEngine({ op: "hint", puzzle, entries: [] }, controller.signal);
+    controller.abort();
+    const outcome = await pending.then((r) => r.status, (error: unknown) => (error as Error).name);
+    const solve = await engine.runEngine({ op: "solve", puzzle });
+    if (solve.status !== "unique") throw new Error(JSON.stringify(solve));
+    const answer = solve.solutions[0]!;
+    const givens = new Map(puzzle.givens);
+    const entries = answer.digits!.filter(([id]) => !givens.has(id));
+    const step = await engine.runEngine({ op: "hint", puzzle, entries: entries.slice(0, -1) });
+    const done = await engine.runEngine({ op: "hint", puzzle, entries });
+    const limited = await engine.runEngine({ op: "hint", puzzle: { ...puzzle, givens: [] }, entries: [], limit: 1 });
+    const check = await engine.runEngine({ op: "check", puzzle, answer });
+    return { outcome, stopped: workers[0]!.terminated, count: workers.length, step, done, limited, check };
+  });
+  expect(result).toMatchObject({
+    outcome: "AbortError",
+    stopped: true,
+    count: 2,
+    step: { status: "hint", cell: 80, digit: 4, technique: "naked-single" },
+    done: { status: "no-hint", reason: "complete" },
+    limited: { status: "no-hint", reason: "limit" },
+    check: { status: "valid" },
+  });
+});
+
+test("the client rejects misplaced hints and replies meant for another operation", async ({ page }) => {
+  const results = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["one-place.logic-grid.json"];
+    const original = Worker.prototype.postMessage;
+    const bogus = { status: "hint", technique: "naked-single", cell: 8, digit: 2, message: "Invalid move" };
+    const replies = [
+      { ...bogus, cell: 16 }, // Beyond the last cell.
+      { ...bogus, digit: 5 }, // Above the largest digit on this board.
+      { ...bogus, cell: 2 }, // A given.
+      { ...bogus, cell: 0 }, // The player's entry.
+      { ...bogus, cell: 15, digit: 1 }, // Repeats A1 only on the diagonal.
+      { ...bogus, cell: 8, digit: 1 }, // Repeats A1 only in the column.
+      { status: "none", solutions: [] },
+    ];
+    const outcomes: string[] = [];
+    try {
+      for (const reply of replies) {
+        Worker.prototype.postMessage = function (this: Worker, message: { id: number }): void {
+          const data = { id: message.id, ok: true, json: JSON.stringify(reply) };
+          queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", { data })));
+        } as Worker["postMessage"];
+        const outcome = await engine.runEngine({ op: "hint", puzzle, entries: [[0, 1]] })
+          .then((response) => response.status, (error: unknown) => (error as Error).name);
+        outcomes.push(outcome);
+      }
+    } finally {
+      Worker.prototype.postMessage = original;
+    }
+    return outcomes;
+  });
+  expect(results).toEqual(Array(7).fill("Error"));
+});
+
 test("the downloadable shape puzzle needs both side clues for uniqueness", async ({ page }) => {
   const results = await page.evaluate(async () => {
     const { engine, fixtures } = window.harness;

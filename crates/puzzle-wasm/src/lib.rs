@@ -721,6 +721,89 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_hint_request_about_a_digit_puzzle() {
+        // Four by four with boxes. A1 can be 1 or 4, and 4 there forces D1
+        // and B2 to be 1, which leaves row 3 without a cell for 1.
+        const HINT: &[u8] = br#"{"op":"hint","puzzle":{"version":11,"title":"The other choice","width":4,"height":4,"givens":[[1,2],[2,3],[4,3],[8,2],[10,4]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[]}"#;
+        let mut state = Exchange::new();
+        let response = exchange(&mut state, HINT);
+        assert!(
+            response.starts_with(r#"{"cell":0,"digit":1,"message":"A1 "#),
+            "{response}"
+        );
+        assert!(
+            response.ends_with(r#"","status":"hint","technique":"contradiction"}"#),
+            "{response}"
+        );
+        for named in ["Suppose A1 held 4", "D1", "B2", "row 3", "A1 cannot be 4"] {
+            assert!(response.contains(named), "{response}");
+        }
+        // A hint carries no answer.
+        assert!(!response.contains("solutions"), "{response}");
+        assert_eq!(exchange(&mut state, HINT), response);
+
+        // With that digit entered the row of three gives the fourth, and
+        // the entries may come in any order.
+        let request = String::from_utf8_lossy(HINT);
+        let entered = request.replace(r#""entries":[]"#, r#""entries":[[0,1]]"#);
+        let response = exchange(&mut state, entered.as_bytes());
+        assert!(
+            response.starts_with(r#"{"cell":3,"digit":4,"#) && response.contains("naked-single"),
+            "{response}"
+        );
+        let more = request.replace(r#""entries":[]"#, r#""entries":[[3,4],[0,1]]"#);
+        let turned = request.replace(r#""entries":[]"#, r#""entries":[[0,1],[3,4]]"#);
+        let response = exchange(&mut state, more.as_bytes());
+        assert!(response.contains(r#""status":"hint""#), "{response}");
+        assert_eq!(exchange(&mut state, turned.as_bytes()), response);
+
+        // A digit beside itself, a digit that leaves no answer, and a
+        // budget too small to tell each get their reason and no digit.
+        for (entries, limit, reason) in [
+            ("[[0,2]]", "", "conflict"),
+            ("[[0,4]]", "", "impossible"),
+            ("[]", r#""limit":1,"#, "limit"),
+        ] {
+            let sent = request
+                .replace(r#""entries":[]"#, &format!(r#""entries":{entries}"#))
+                .replacen('{', &format!("{{{limit}"), 1);
+            let response = exchange(&mut state, sent.as_bytes());
+            assert!(
+                response.ends_with(&format!(r#""reason":"{reason}","status":"no-hint"}}"#)),
+                "{response}"
+            );
+            assert!(!response.contains(r#""cell""#), "{response}");
+        }
+        let blank = request.replace("[[1,2],[2,3],[4,3],[8,2],[10,4]]", "[]");
+        let response = exchange(&mut state, blank.as_bytes());
+        assert!(
+            response.ends_with(r#""reason":"stuck","status":"no-hint"}"#),
+            "{response}"
+        );
+
+        // An entry on a given, one listed twice, a missing list, and a
+        // puzzle of an earlier version are malformed requests.
+        for (from, to) in [
+            (r#""entries":[]"#, r#""entries":[[1,2]]"#),
+            (r#""entries":[]"#, r#""entries":[[0,1],[0,1]]"#),
+            (r#","entries":[]"#, ""),
+            (r#""version":11"#, r#""version":10"#),
+        ] {
+            let response = exchange(&mut state, request.replace(from, to).as_bytes());
+            assert!(response.contains(r#""status":"error""#), "{response}");
+        }
+        assert_eq!(
+            exchange(
+                &mut state,
+                request
+                    .replace(r#""entries":[]"#, r#""entries":[[16,1]]"#)
+                    .as_bytes()
+            ),
+            r#"{"message":"entries[0][0]: cell 16 is outside the 4x4 grid, whose cell IDs run from 0 to 15","status":"error"}"#
+        );
+    }
+
+    #[test]
     fn can_be_reused_and_releases_each_request() {
         let mut state = Exchange::new();
         let first = exchange(&mut state, SOLVE);
