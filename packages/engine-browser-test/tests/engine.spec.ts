@@ -43,6 +43,57 @@ for (const name of ["multiple.json", "unique.json", "none.json"] as const) {
   });
 }
 
+test("Morning squares needs C1 for uniqueness and a wrong F1 fails without a duplicate", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["morning-squares.logic-grid.json"];
+    const solve = (givens: typeof puzzle.givens, limit?: number) =>
+      engine.runEngine({ op: "solve", puzzle: { ...puzzle, givens }, limit });
+    const full = await solve(puzzle.givens);
+    if (full.status !== "unique") throw new Error(JSON.stringify(full));
+    const solution = full.solutions[0]!;
+    const pair = await solve(puzzle.givens.filter(([id]) => id !== 2));
+    if (pair.status !== "multiple") throw new Error(JSON.stringify(pair));
+    const witnesses = [];
+    for (const answer of pair.solutions) {
+      // Check both against the original givens. Only one still has 4 at C1.
+      const check = await engine.runEngine({ op: "check", puzzle, answer });
+      witnesses.push([answer.digits![2]![1], check.status]);
+    }
+    const wrong = await solve(puzzle.givens.map(([id, value]) => [id, id === 5 ? 7 : value]));
+    const blank = await solve([], 1);
+    const legacy = await engine.runEngine({ op: "check", puzzle: fixtures["unique.json"], answer: solution });
+    return { solution, witnesses, wrong, blank: blank.status, legacy: legacy.status };
+  });
+  const digits = "364791258782356149951482637519627483237814965648935712173248596496573821825169374";
+  expect(result.solution).toEqual({ colors: [], edges: [], digits: [...digits].map((d, id) => [id, Number(d)]) });
+  expect(result.witnesses.sort()).toEqual([[4, "valid"], [8, "invalid"]]);
+  expect(result.wrong).toEqual({ status: "none", solutions: [] });
+  expect(result.blank).toBe("inconclusive");
+  expect(result.legacy).toBe("error");
+});
+
+test("only one Latin square for Four corners respects its boxes", async ({ page }) => {
+  const readings = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["four-corners.logic-grid.json"];
+    const latin = { ...puzzle, rules: { boxes: null } };
+    const response = await engine.runEngine({ op: "solve", puzzle: latin });
+    if (response.status !== "multiple") throw new Error(JSON.stringify(response));
+    const results = [];
+    for (const answer of response.solutions) {
+      const boxed = await engine.runEngine({ op: "check", puzzle, answer });
+      const plain = await engine.runEngine({ op: "check", puzzle: latin, answer });
+      results.push([answer.digits!.map(([, digit]) => digit).join(""), boxed.status, plain.status]);
+    }
+    return results;
+  });
+  expect(sorted(readings)).toEqual([
+    ["1234341241232341", "valid", "valid"],
+    ["4231241331241342", "invalid", "valid"],
+  ]);
+});
+
 test("the downloadable shape puzzle needs both side clues for uniqueness", async ({ page }) => {
   const results = await page.evaluate(async () => {
     const { engine, fixtures } = window.harness;

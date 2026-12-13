@@ -170,3 +170,42 @@ test("checking by keyboard keeps focus during the first worker download and afte
   await expect(action).toBeEnabled();
   await expect(action).toBeFocused();
 });
+
+test("changing a Sudoku given while its first search is running discards that solution", async ({ page }) => {
+  const gate = await gateEngine(page);
+  await openApp(page);
+  await page.getByTestId("switch-to-digits").click();
+  await setMode(page, "Design");
+  const status = analysisStatus(page);
+  try {
+    await page.getByTestId("analyze").click();
+    await gate.requested;
+    await expect(status).toContainText("Searching for answers");
+    await page.getByTestId("digit-cell-2").click();
+    await page.keyboard.press("Delete");
+    await expect(status).toContainText("The puzzle changed");
+  } finally {
+    gate.release();
+  }
+  await analyze(page, "multiple");
+  await expect(page.getByRole("table", { name: /Sudoku answer/ })).toHaveCount(2);
+});
+
+test("cancelled Sudoku analysis stays cancelled when switching to another editor", async ({ page }) => {
+  const gate = await gateEngine(page);
+  await openApp(page);
+  await page.getByTestId("switch-to-digits").click();
+  await setMode(page, "Design");
+  try {
+    await page.getByTestId("analyze").click();
+    await gate.requested;
+    await page.getByTestId("analysis-cancel").click();
+    await expect(analysisStatus(page)).toContainText("Analysis cancelled");
+    await page.getByTestId("switch-to-grid").click();
+  } finally {
+    gate.release();
+  }
+  await page.getByTestId("switch-to-digits").click();
+  await expect(analysisStatus(page)).toContainText("Analysis cancelled");
+  await analyze(page, "unique");
+});
