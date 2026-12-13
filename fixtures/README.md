@@ -67,14 +67,24 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
   gives two answers. Reversing its comparisons too restores the original answer. Other cases include
   overlapping clues, counts, relations, runs, cutouts, one coloring with two partitions and a path
   visiting all 64 cells.
+- `tiles.json` lists version 10 puzzles in the same layout. It covers the [tile
+  run](https://github.com/viell-dev/slop-logic-grids/issues/35) acceptance examples. _Three by two_
+  has one answer, its rows alone allow three, and swapping A and B in the columns leaves none. On
+  five by five the rows alone allow 18,000 boards and all ten clues one; swapping the first two
+  column clues gives 2, the first and fourth 0, replacing B with A 16, and replacing A and B with
+  W 48. Three cells over four values have 64 answers without a clue and one with an empty clue,
+  `1A 1B` with a fixed middle background gives A.B, and with the middle cut out `1A 1A` has one
+  answer and `2A` none. The rest cover fixed values, reversed, repainted, reordered and look-alike
+  inks, every split orientation, holes, the largest palette with maximal lines on the largest board,
+  border rules beside tiles in `"both"` mode, and version 10 puzzles without a tile layer.
 - `checks.json` lists answers to check, with the expected `valid`, `invalid`, or `error` status.
   `puzzle` names an example file or contains a puzzle of any version.
 - `accepted.json` lists valid puzzles of every version at the edges of the format, and
   `malformed.json` lists inputs every decoder must refuse, including mixed versions, clues for
   answer variables a mode disables, invalid region shapes, malformed run clues, and malformed or
-  misplaced area, size difference, shape, and count clues and path conditions.
+  misplaced area, size difference, shape, and count clues, path conditions, and tile layers.
 
 Expected statuses never depend on which answers a search finds first. The TypeScript tests confirm
 every `modes.json`, `shapes.json`, `runs.json`, `areas.json`, `differences.json`,
-`cell-shapes.json`, `counts.json`, and `chains.json` status and every check verdict of version 2 and
-later by enumerating all answers independently of the engine.
+`cell-shapes.json`, `counts.json`, `chains.json`, and `tiles.json` status and every check verdict of
+version 2 and later by enumerating all answers independently of the engine.

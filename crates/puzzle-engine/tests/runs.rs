@@ -580,6 +580,7 @@ fn colored(rows: &[&str]) -> Answer {
     Answer {
         colors: (0..).zip(colors).collect(),
         edges: vec![],
+        tiles: Vec::new(),
     }
 }
 

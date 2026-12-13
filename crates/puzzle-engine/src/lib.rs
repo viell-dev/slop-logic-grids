@@ -24,6 +24,9 @@
 //! them. Version 8 can also count the cells of one color in a row, in a
 //! column, or along a path. Version 9 can also state how the colors compare
 //! at the steps of a path, and ask for that statement to hold or to fail.
+//! Version 10 can also replace the two colors with a palette of tiles and
+//! give rows and columns clues that list their runs of tiles. An answer then
+//! assigns a [`TileValue`] to every active cell in place of a color.
 //!
 //! A disabled variable contributes no choices, so a coloring alone never
 //! gains extra solutions from possible borders. The puzzle cannot include
@@ -77,6 +80,16 @@
 //!   holds on its own when clues share cells or steps. See
 //!   [`Puzzle::chains`].
 //!
+//! - With [`TileRuns`], every cell holds one tile of the palette or
+//!   background, each fixed cell holds its fixed value, and each row and
+//!   column that has a clue holds exactly the runs its clue lists, in order,
+//!   each with its length and its tile. A run is a stretch of cells holding
+//!   one tile, so background, a hole, the end of the line, and a cell of
+//!   another tile each end one: two runs of one tile need a gap between
+//!   them, and runs of different tiles may touch. Tiles are told apart by
+//!   their IDs alone, never by how they are drawn. See
+//!   [`Puzzle::tile_runs`].
+//!
 //! A well-formed puzzle can have conflicting clues or rules, such as a region
 //! size the region shape does not have, a shape too large for the board, a
 //! run longer than its line, a marked cell whose number differs from the
@@ -101,8 +114,9 @@ pub use check::check;
 pub use document::InputError;
 pub use puzzle::{
     Answer, AnswerMode, CellId, ChainClue, ChainDisplay, ChainJoin, Color, CountClue, CountDisplay,
-    CountTarget, EdgeState, Grid, MAX_CELLS, MAX_CHAINS, MAX_COUNT, MAX_COUNTS, MAX_DIFFERENCE,
-    MAX_RUN_LENGTH, MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS, MIN_PATH_CELLS, Puzzle,
-    RegionShape, Relation, Rules, Runs, SHAPE_SIDE, Transformations,
+    CountTarget, EdgeState, Grid, Ink, MAX_CELLS, MAX_CHAINS, MAX_COUNT, MAX_COUNTS,
+    MAX_DIFFERENCE, MAX_INKS, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TILES,
+    MAX_TITLE_CHARS, MIN_PATH_CELLS, Puzzle, RegionShape, Relation, Rules, Runs, SHAPE_SIDE, Tile,
+    TileKind, TileRun, TileRuns, TileValue, Transformations,
 };
 pub use solve::{Analysis, DEFAULT_NODE_LIMIT, Status, solve};

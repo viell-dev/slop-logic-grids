@@ -101,6 +101,7 @@ fn relations_and_one_color_settle_a_row() {
         Answer {
             colors: vec![(0, Blue), (1, Blue), (2, Yellow)],
             edges: vec![],
+            tiles: Vec::new(),
         }
     );
 
@@ -236,6 +237,7 @@ fn a_square_divides_into_pairs_two_ways_without_any_color() {
         Answer {
             colors: vec![],
             edges: vec![(0, 1, Open), (0, 2, Border), (1, 3, Border), (2, 3, Open)],
+            tiles: Vec::new(),
         }
     );
 }
@@ -260,6 +262,7 @@ fn a_relation_and_an_edge_clue_on_one_side_are_independent() {
                 Answer {
                     colors: vec![(0, Blue), (1, second)],
                     edges: vec![(0, 1, state)],
+                    tiles: Vec::new(),
                 }
             );
         }
@@ -426,6 +429,7 @@ fn the_checker_reads_relations_whatever_the_edge_between() {
     let answer = |colors: [Color; 3], edges: [EdgeState; 2]| Answer {
         colors: (0..).zip(colors).collect(),
         edges: vec![(0, 1, edges[0]), (1, 2, edges[1])],
+        tiles: Vec::new(),
     };
 
     for edges in [
@@ -456,14 +460,17 @@ fn the_checker_rejects_an_answer_to_what_the_puzzle_leaves_out() {
     let complete = Answer {
         colors: colored.clone(),
         edges: joined.clone(),
+        tiles: Vec::new(),
     };
     let colors_alone = Answer {
         colors: colored,
         edges: vec![],
+        tiles: Vec::new(),
     };
     let borders_alone = Answer {
         colors: vec![],
         edges: joined,
+        tiles: Vec::new(),
     };
     let pair = Parts::new(2, 1);
 

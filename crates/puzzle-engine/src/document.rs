@@ -10,9 +10,10 @@ use serde_json::{Map, Value, json};
 
 use crate::puzzle::{
     Answer, AnswerMode, CellId, ChainClue, ChainDisplay, ChainJoin, Color, CountClue, CountDisplay,
-    CountTarget, EdgeState, Grid, LineClue, MAX_CELLS, MAX_CHAINS, MAX_COUNT, MAX_COUNTS,
-    MAX_DIFFERENCE, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS, MIN_PATH_CELLS,
-    Puzzle, RegionShape, Relation, Rules, Runs, SHAPE_SIDE, Transformations,
+    CountTarget, EdgeState, Grid, Ink, LineClue, MAX_CELLS, MAX_CHAINS, MAX_COUNT, MAX_COUNTS,
+    MAX_DIFFERENCE, MAX_INKS, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS,
+    MIN_PATH_CELLS, Puzzle, RegionShape, Relation, Rules, Runs, SHAPE_SIDE, Tile, TileKind,
+    TileRun, TileRuns, TileValue, Transformations,
 };
 
 /// Top-level fields are cumulative. Versions 3 and 4 added fields inside
@@ -26,6 +27,7 @@ fn puzzle_field(name: &str, version: u64) -> bool {
         "shapes" => version >= 7,
         "counts" => version >= 8,
         "chains" => version >= 9,
+        "tileRuns" => version >= 10,
         _ => false,
     }
 }
@@ -344,13 +346,13 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     // The version comes first: it decides which other fields there are.
     let (version, version_path) = field(fields, path, "version")?;
     let version = match integer(version, &version_path)? {
-        version @ 1..=9 => version,
+        version @ 1..=10 => version,
         other => {
             return fail(
                 &version_path,
                 format!(
                     "unsupported puzzle version {other}; this engine reads versions 1, 2, 3, 4, 5, \
-                     6, 7, 8, and 9"
+                     6, 7, 8, 9, and 10"
                 ),
             );
         }
@@ -421,6 +423,13 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     } else {
         Vec::new()
     };
+    // Tile runs exist from version 10 on. Such a document must say so even
+    // when it has none, and an earlier one cannot have the field at all.
+    let tile_runs = if version >= 10 {
+        tile_runs_in(fields, path, &grid)?
+    } else {
+        None
+    };
     let (rules, rules_path) = field(fields, path, "rules")?;
     let rules = rules_at(rules, &rules_path, version, &grid)?;
 
@@ -436,9 +445,11 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
         shape_clues,
         counts,
         chains,
+        tile_runs,
         rules,
     };
     validate_answer_mode(&puzzle, path)?;
+    validate_tile_layer(&puzzle, path)?;
     Ok(puzzle)
 }
 
@@ -848,9 +859,316 @@ fn validate_answer_mode(puzzle: &Puzzle, path: &str) -> Decoded<()> {
     Ok(())
 }
 
+/// Rejects two-color clues and rules beside tile runs, which replace that
+/// layer, and tile runs in a puzzle whose answers leave the cells out.
+fn validate_tile_layer(puzzle: &Puzzle, path: &str) -> Decoded<()> {
+    if puzzle.tile_runs.is_none() {
+        return Ok(());
+    }
+    if !puzzle.answer_mode.uses_colors() {
+        return fail(
+            &format!("{path}.tileRuns"),
+            format!(
+                "expected null because answerMode is {:?}, found tile runs",
+                puzzle.answer_mode.name()
+            ),
+        );
+    }
+    let none = |name: &str, what: &str, count: usize| match count {
+        0 => Ok(()),
+        count => fail(
+            &format!("{path}.{name}"),
+            format!("expected no {what} because tileRuns replaces the two colors, found {count}"),
+        ),
+    };
+    none("colors", "color clues", puzzle.color_clues.len())?;
+    none("relations", "relations", puzzle.relations.len())?;
+    none("counts", "count clues", puzzle.counts.len())?;
+    none("chains", "path conditions", puzzle.chains.len())?;
+    if puzzle.rules.alternate {
+        return fail(
+            &format!("{path}.rules.alternate"),
+            "expected false because tileRuns replaces the two colors, found true",
+        );
+    }
+    if puzzle.rules.runs.is_some() {
+        return fail(
+            &format!("{path}.rules.runs"),
+            "expected null because tileRuns replaces the two colors, found run clues",
+        );
+    }
+    Ok(())
+}
+
+/// Reads a color as appearance: `#` and exactly six ASCII hex digits, in
+/// either case, kept as written.
+fn hex_color(value: &Value, path: &str) -> Decoded<String> {
+    let text = string(value, path)?;
+    let digits = text.strip_prefix('#').unwrap_or("");
+    if digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit()) {
+        Ok(text.to_owned())
+    } else {
+        fail(
+            path,
+            format!("expected a color written as # and six hex digits, found {text:?}"),
+        )
+    }
+}
+
+/// Reads a tile ID: one uppercase ASCII letter. Whether the palette has it
+/// is for the caller to say.
+fn tile_id(value: &Value, path: &str) -> Decoded<char> {
+    let text = string(value, path)?;
+    let mut letters = text.chars();
+    match (letters.next(), letters.next()) {
+        (Some(letter), None) if letter.is_ascii_uppercase() => Ok(letter),
+        _ => fail(
+            path,
+            format!("expected a tile ID, one uppercase letter from A to Z, found {text:?}"),
+        ),
+    }
+}
+
+/// Reads the ID of a tile the palette has.
+fn listed_tile(value: &Value, path: &str, tiles: &[Tile]) -> Decoded<char> {
+    let id = tile_id(value, path)?;
+    if tiles.iter().any(|tile| tile.id == id) {
+        Ok(id)
+    } else {
+        fail(path, format!("the palette has no tile {id}"))
+    }
+}
+
+/// Reads the value of a cell: a tile of the palette, or `"."` for
+/// background.
+fn tile_value(value: &Value, path: &str, tiles: &[Tile]) -> Decoded<TileValue> {
+    if value == "." {
+        Ok(TileValue::Background)
+    } else {
+        listed_tile(value, path, tiles).map(TileValue::Tile)
+    }
+}
+
+/// Reads the required `tileRuns` field, which is `null` in a puzzle that
+/// keeps the two colors.
+fn tile_runs_in(fields: &Map<String, Value>, path: &str, grid: &Grid) -> Decoded<Option<TileRuns>> {
+    let (tile_runs, tile_runs_path) = field(fields, path, "tileRuns")?;
+    match tile_runs {
+        Value::Null => Ok(None),
+        tile_runs => tile_runs_at(tile_runs, &tile_runs_path, grid).map(Some),
+    }
+}
+
+/// Reads the tile runs: the palette, the fixed cells, and one clue for every
+/// row and column of the board. Every field is a plain value from a fixed
+/// set, so nothing in it can be an expression to run.
+fn tile_runs_at(value: &Value, path: &str, grid: &Grid) -> Decoded<TileRuns> {
+    let fields = object(value, path)?;
+    only_fields(
+        fields,
+        path,
+        &["background", "inks", "tiles", "fixed", "rows", "columns"],
+    )?;
+    let (background, background_path) = field(fields, path, "background")?;
+    let background = hex_color(background, &background_path)?;
+
+    let mut inks: Vec<Ink> = Vec::new();
+    for (entry, entry_path) in items(fields, path, "inks")? {
+        let ink = object(entry, &entry_path)?;
+        only_fields(ink, &entry_path, &["id", "color"])?;
+        let (id, id_path) = field(ink, &entry_path, "id")?;
+        let id = bounded(id, &id_path, 1, MAX_INKS)?;
+        if inks.iter().any(|listed| listed.id == id) {
+            return fail(&id_path, format!("ink {id} is listed more than once"));
+        }
+        let (color, color_path) = field(ink, &entry_path, "color")?;
+        let color = hex_color(color, &color_path)?;
+        inks.push(Ink { id, color });
+    }
+    if inks.is_empty() {
+        return fail(&format!("{path}.inks"), "a palette needs at least one ink");
+    }
+
+    let mut tiles: Vec<Tile> = Vec::new();
+    for (entry, entry_path) in items(fields, path, "tiles")? {
+        let tile = tile_at(entry, &entry_path, &inks)?;
+        if tiles.iter().any(|listed| listed.id == tile.id) {
+            return fail(
+                &format!("{entry_path}.id"),
+                format!("tile {} is listed more than once", tile.id),
+            );
+        }
+        tiles.push(tile);
+    }
+    if tiles.is_empty() {
+        return fail(
+            &format!("{path}.tiles"),
+            "a palette needs at least one tile",
+        );
+    }
+
+    let mut fixed: Vec<(CellId, TileValue)> = Vec::new();
+    for (entry, entry_path) in items(fields, path, "fixed")? {
+        let [id, value] = tuple(entry, &entry_path)?;
+        let id = active_cell(id, &format!("{entry_path}[0]"), grid)?;
+        let value = tile_value(value, &format!("{entry_path}[1]"), &tiles)?;
+        if fixed.iter().any(|&(listed, _)| listed == id) {
+            return fail(&entry_path, format!("cell {id} already has a fixed value"));
+        }
+        fixed.push((id, value));
+    }
+    fixed.sort_unstable_by_key(|&(id, _)| id);
+
+    let rows = tile_lines(fields, path, "rows", "row", grid.height(), grid, &tiles)?;
+    let columns = tile_lines(
+        fields,
+        path,
+        "columns",
+        "column",
+        grid.width(),
+        grid,
+        &tiles,
+    )?;
+    Ok(TileRuns {
+        background,
+        inks,
+        tiles,
+        fixed,
+        rows,
+        columns,
+    })
+}
+
+/// Reads one tile of a palette: its ID, its kind, and the inks the kind
+/// needs, each of which the palette must list.
+fn tile_at(value: &Value, path: &str, inks: &[Ink]) -> Decoded<Tile> {
+    let fields = object(value, path)?;
+    // The kind comes first: it decides which other fields there are.
+    let (kind, kind_path) = field(fields, path, "kind")?;
+    let kind = string(kind, &kind_path)?;
+    let ink = |name: &str| -> Decoded<u8> {
+        let (ink, ink_path) = field(fields, path, name)?;
+        let id = bounded(ink, &ink_path, 1, MAX_INKS)?;
+        if inks.iter().any(|listed| listed.id == id) {
+            Ok(id)
+        } else {
+            fail(&ink_path, format!("the palette has no ink {id}"))
+        }
+    };
+    let halves = || -> Decoded<(u8, u8)> {
+        only_fields(fields, path, &["id", "kind", "top", "bottom"])?;
+        let (top, bottom) = (ink("top")?, ink("bottom")?);
+        if top == bottom {
+            return fail(
+                path,
+                format!("a split tile needs two different inks, not ink {top} twice"),
+            );
+        }
+        Ok((top, bottom))
+    };
+    let kind = match kind {
+        "solid" => {
+            only_fields(fields, path, &["id", "kind", "ink"])?;
+            TileKind::Solid { ink: ink("ink")? }
+        }
+        "rising" => {
+            let (top, bottom) = halves()?;
+            TileKind::Rising { top, bottom }
+        }
+        "falling" => {
+            let (top, bottom) = halves()?;
+            TileKind::Falling { top, bottom }
+        }
+        other => {
+            return fail(
+                &kind_path,
+                format!("expected \"solid\", \"rising\", or \"falling\", found {other:?}"),
+            );
+        }
+    };
+    let (id, id_path) = field(fields, path, "id")?;
+    let id = tile_id(id, &id_path)?;
+    Ok(Tile { id, kind })
+}
+
+/// Reads the list `name` of tile clues for the board's rows or columns,
+/// which `noun` names for the error: one entry for each of the `count`
+/// lines, in order.
+fn tile_lines(
+    fields: &Map<String, Value>,
+    path: &str,
+    name: &str,
+    noun: &str,
+    count: u8,
+    grid: &Grid,
+    tiles: &[Tile],
+) -> Decoded<Vec<Option<Vec<TileRun>>>> {
+    let (value, list_path) = field(fields, path, name)?;
+    let entries = array(value, &list_path)?;
+    if entries.len() != usize::from(count) {
+        return fail(
+            &list_path,
+            format!(
+                "expected one clue for each {noun} of the {}x{} grid, {count} in all, found {}",
+                grid.width(),
+                grid.height(),
+                entries.len()
+            ),
+        );
+    }
+    entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| tile_line(entry, &format!("{list_path}[{index}]"), tiles))
+        .collect()
+}
+
+/// Reads the tile clue for one line: `null` for a line without a clue, or
+/// its runs in order, which may be none at all. Each run is a length and a
+/// tile of the palette; background is never a run. The bounds are the same
+/// for every board, so a clue that cannot fit its line is still read.
+fn tile_line(value: &Value, path: &str, tiles: &[Tile]) -> Decoded<Option<Vec<TileRun>>> {
+    let runs = match value {
+        Value::Null => return Ok(None),
+        Value::Array(runs) => runs,
+        other => {
+            return fail(
+                path,
+                format!(
+                    "expected null or an array of [length, tile] runs, found {}",
+                    kind(other)
+                ),
+            );
+        }
+    };
+    if runs.len() > MAX_RUNS_PER_LINE {
+        return fail(
+            path,
+            format!(
+                "a clue lists at most {MAX_RUNS_PER_LINE} runs, found {}",
+                runs.len()
+            ),
+        );
+    }
+    runs.iter()
+        .enumerate()
+        .map(|(index, run)| {
+            let run_path = format!("{path}[{index}]");
+            let [length, tile] = tuple(run, &run_path)?;
+            let length = bounded(length, &format!("{run_path}[0]"), 1, MAX_RUN_LENGTH)?;
+            let tile_path = format!("{run_path}[1]");
+            if tile == "." {
+                return fail(&tile_path, "a run names a tile; background has no runs");
+            }
+            Ok((length, listed_tile(tile, &tile_path, tiles)?))
+        })
+        .collect::<Decoded<Vec<TileRun>>>()
+        .map(Some)
+}
+
 /// Reads the rules of a document of the given version. A region shape exists
 /// from version 3 on and run clues from version 4 on, and a document that has
-/// such a rule must say so even when it asks for none. Versions 5 to 9 have
+/// such a rule must say so even when it asks for none. Versions 5 to 10 have
 /// the rules of version 4. The run clues are matched to the rows and columns
 /// of `grid`.
 fn rules_at(value: &Value, path: &str, version: u64, grid: &Grid) -> Decoded<Rules> {
@@ -1045,14 +1363,38 @@ fn region_shape(value: &Value, path: &str) -> Decoded<RegionShape> {
 /// is for [`check`](crate::check) to say.
 pub(crate) fn answer(value: &Value, path: &str, puzzle: &Puzzle) -> Decoded<Answer> {
     let fields = object(value, path)?;
-    only_fields(fields, path, &["colors", "edges"])?;
     let grid = puzzle.grid();
     let mode = puzzle.answer_mode();
+    let tile_runs = puzzle.tile_runs();
+    if tile_runs.is_some() {
+        only_fields(fields, path, &["colors", "edges", "tiles"])?;
+    } else {
+        // Only an answer to a tile puzzle has tiles, and no other may list
+        // any, not even none.
+        only_fields(fields, path, &["colors", "edges"])?;
+    }
 
-    let colors = if mode.uses_colors() {
+    let colors = if tile_runs.is_some() {
+        let (colors, colors_path) = field(fields, path, "colors")?;
+        match array(colors, &colors_path)?.len() {
+            0 => Vec::new(),
+            count => {
+                return fail(
+                    &colors_path,
+                    format!(
+                        "expected no colors because the puzzle's cells take tiles, found {count}"
+                    ),
+                );
+            }
+        }
+    } else if mode.uses_colors() {
         ascending_colors(fields, path, grid)?
     } else {
         nothing(fields, path, "colors", mode)?
+    };
+    let tiles = match tile_runs {
+        Some(tile_runs) => ascending_tiles(fields, path, grid, tile_runs)?,
+        None => Vec::new(),
     };
     let edges = if mode.uses_borders() {
         ascending_edges(fields, path, grid)?
@@ -1062,7 +1404,20 @@ pub(crate) fn answer(value: &Value, path: &str, puzzle: &Puzzle) -> Decoded<Answ
 
     // Both lists are sorted and name only things the puzzle has, so all that
     // can still be wrong with them is an omission.
-    if mode.uses_colors()
+    if tile_runs.is_some()
+        && let Some(cell) = grid.cells().find(|cell| {
+            tiles
+                .binary_search_by_key(cell, |&(listed, _)| listed)
+                .is_err()
+        })
+    {
+        return fail(
+            &format!("{path}.tiles"),
+            format!("cell {cell} is missing; an answer gives every cell a tile or background"),
+        );
+    }
+    if tile_runs.is_none()
+        && mode.uses_colors()
         && let Some(cell) = grid.cells().find(|cell| {
             colors
                 .binary_search_by_key(cell, |&(listed, _)| listed)
@@ -1090,7 +1445,38 @@ pub(crate) fn answer(value: &Value, path: &str, puzzle: &Puzzle) -> Decoded<Answ
         );
     }
 
-    Ok(Answer { colors, edges })
+    Ok(Answer {
+        colors,
+        edges,
+        tiles,
+    })
+}
+
+/// Reads an answer's tile values, which must name cells in ascending order.
+fn ascending_tiles(
+    fields: &Map<String, Value>,
+    path: &str,
+    grid: &Grid,
+    tile_runs: &TileRuns,
+) -> Decoded<Vec<(CellId, TileValue)>> {
+    let mut tiles: Vec<(CellId, TileValue)> = Vec::new();
+    for (entry, entry_path) in items(fields, path, "tiles")? {
+        let [id, value] = tuple(entry, &entry_path)?;
+        let id = active_cell(id, &format!("{entry_path}[0]"), grid)?;
+        let value = tile_value(value, &format!("{entry_path}[1]"), tile_runs.tiles())?;
+        if let Some(&(previous, _)) = tiles.last()
+            && previous >= id
+        {
+            return fail(
+                &entry_path,
+                format!(
+                    "list each cell once in ascending order; cell {id} follows cell {previous}"
+                ),
+            );
+        }
+        tiles.push((id, value));
+    }
+    Ok(tiles)
 }
 
 /// Reads an answer's colors, which must name cells in ascending order.
@@ -1199,7 +1585,9 @@ impl Answer {
     /// Returns the first problem found when the text is not JSON or does not
     /// follow the answer format: known fields, every cell and shared edge of
     /// the puzzle listed once in ascending order, and an empty list for a kind
-    /// of variable the puzzle's answers leave out.
+    /// of variable the puzzle's answers leave out. An answer to a puzzle with
+    /// tile runs has no colors and a `tiles` list with a value for every
+    /// cell; any other answer has no `tiles` field.
     pub fn from_json(text: &str, puzzle: &Puzzle) -> Result<Self, InputError> {
         Self::from_value(&parse(text, "answer")?, puzzle)
     }
@@ -1226,6 +1614,18 @@ impl Answer {
             .iter()
             .map(|&(low, high, state)| json!([low, high, state.name()]))
             .collect();
-        json!({ "colors": colors, "edges": edges })
+        let mut value = json!({ "colors": colors, "edges": edges });
+        // An answer to a tile puzzle names every cell, and a board has at
+        // least one, so the list is empty exactly when the puzzle has no
+        // tiles and its answers leave the field out.
+        if !self.tiles.is_empty() {
+            let tiles: Vec<Value> = self
+                .tiles
+                .iter()
+                .map(|&(cell, tile)| json!([cell, tile.symbol().to_string()]))
+                .collect();
+            value["tiles"] = Value::Array(tiles);
+        }
+        value
     }
 }

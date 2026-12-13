@@ -129,6 +129,7 @@ export interface PuzzleV1 extends PuzzleFields {
   shapes?: never;
   counts?: never;
   chains?: never;
+  tileRuns?: never;
   rules: Rules;
 }
 
@@ -143,6 +144,7 @@ export interface PuzzleV2 extends PuzzleFields {
   shapes?: never;
   counts?: never;
   chains?: never;
+  tileRuns?: never;
   rules: Rules;
 }
 
@@ -157,6 +159,7 @@ export interface PuzzleV3 extends PuzzleFields {
   shapes?: never;
   counts?: never;
   chains?: never;
+  tileRuns?: never;
   rules: RulesV3;
 }
 
@@ -171,6 +174,7 @@ export interface PuzzleV4 extends PuzzleFields {
   shapes?: never;
   counts?: never;
   chains?: never;
+  tileRuns?: never;
   rules: RulesV4;
 }
 
@@ -196,6 +200,7 @@ export interface PuzzleV5 extends PuzzleFields {
   shapes?: never;
   counts?: never;
   chains?: never;
+  tileRuns?: never;
   rules: RulesV4;
 }
 
@@ -224,6 +229,7 @@ export interface PuzzleV6 extends PuzzleFields {
   shapes?: never;
   counts?: never;
   chains?: never;
+  tileRuns?: never;
   rules: RulesV4;
 }
 
@@ -253,6 +259,7 @@ export interface PuzzleV7 extends PuzzleFields {
   shapes: ShapeClue[];
   counts?: never;
   chains?: never;
+  tileRuns?: never;
   rules: RulesV4;
 }
 
@@ -340,6 +347,82 @@ export interface PuzzleV9 extends Omit<PuzzleV8, "version" | "chains"> {
   chains: ChainClue[];
 }
 
+/**
+ * An ink of a tile palette. `id` is an integer from 1 to 8 that tiles refer to, and `color` is `#`
+ * followed by exactly six hexadecimal digits in either case, kept as written. Different inks may
+ * share a color; only the ID identifies an ink.
+ */
+export interface TileInk {
+  id: number;
+  color: string;
+}
+
+/**
+ * A whole square tile. `id` is one uppercase ASCII letter from `A` to `Z`, the value a cell takes.
+ * A `"solid"` tile fills the square with one ink. A split tile divides the square along a diagonal
+ * into two triangles of different inks: `"rising"` (`/`) puts `top` at the upper left and `"falling"`
+ * (`\`) puts `top` at the upper right, with `bottom` in the opposite triangle. Inks are referred to
+ * by ID, so changing an ink's color never changes a tile's value.
+ */
+export type Tile =
+  | { id: string; kind: "solid"; ink: number }
+  | { id: string; kind: "rising" | "falling"; top: number; bottom: number };
+
+/** How a tile fills its square: one ink, or two inks divided along either diagonal. */
+export type TileKind = Tile["kind"];
+
+/**
+ * A cell's value in a tile puzzle: a tile ID (one uppercase ASCII letter from `A` to `Z`) or `"."`
+ * for background, which is distinct from a solid tile of any color, from an undecided cell and from
+ * a hole.
+ */
+export type TileValue = string;
+
+/** A cell ID with its tile value: `[cell, value]`. */
+export type CellTile = [cell: number, value: TileValue];
+
+/** One run of a tile clue: `length` consecutive cells (1 to 8) holding the tile `tile`. */
+export type TileRun = [length: number, tile: string];
+
+/**
+ * The clue for one row or column of a tile puzzle: its maximal runs of one tile in reading order.
+ * `null` leaves the line unrestricted and `[]` requires background on every active cell. Otherwise
+ * it lists 1 to 8 runs whatever the board size. Runs of the same tile need at least one background
+ * cell or hole between them; runs of different tiles may touch.
+ */
+export type TileLine = TileRun[] | null;
+
+/**
+ * The multicolor run layer of a version 10 puzzle, which replaces the two-color layer. Every active
+ * cell takes one value: background or one of `tiles`.
+ */
+export interface TileRuns {
+  /** The background's color, in the same notation as an ink's. */
+  background: string;
+  /** The palette's inks, at least one, with distinct IDs, in file order. Order carries no meaning. */
+  inks: TileInk[];
+  /** The tiles, at least one, with distinct IDs, in file order. Order carries no meaning. */
+  tiles: Tile[];
+  /** Fixed values on distinct active cells, in file order. */
+  fixed: CellTile[];
+  /** One clue per row, top to bottom: `height` entries. */
+  rows: TileLine[];
+  /** One clue per column, left to right: `width` entries. */
+  columns: TileLine[];
+}
+
+/**
+ * Version 10 of the portable puzzle file, which adds tile runs to version 9. With `tileRuns` set,
+ * the puzzle's color answers are tile values instead of two colors, and the two-color fields
+ * (`colors`, `relations`, `counts`, `chains`, `rules.alternate` and `rules.runs`) must be inactive.
+ * Every other field keeps its version 9 meaning.
+ */
+export interface PuzzleV10 extends Omit<PuzzleV9, "version" | "tileRuns"> {
+  version: 10;
+  /** The tile layer, or `null` to keep the two-color rules. A borders-only puzzle must use `null`. */
+  tileRuns: TileRuns | null;
+}
+
 /** A puzzle file of any supported version, distinguished by `version`. */
 export type Puzzle =
   | PuzzleV1
@@ -350,16 +433,22 @@ export type Puzzle =
   | PuzzleV6
   | PuzzleV7
   | PuzzleV8
-  | PuzzleV9;
+  | PuzzleV9
+  | PuzzleV10;
 
 /**
  * A complete assignment of the puzzle's answer variables, givens included: every active cell's
  * color and every internal edge's state, each list sorted by ascending IDs. Both lists are always
  * present; the list for a kind of variable the puzzle's answer mode disables must be empty.
+ *
+ * A puzzle with tile runs replaces colors with `tiles`: `colors` is empty and `tiles` gives every
+ * active cell's value, fixed cells included, in ascending cell order. Every other answer omits
+ * `tiles`.
  */
 export interface Answer {
   colors: CellColor[];
   edges: EdgeValue[];
+  tiles?: CellTile[];
 }
 
 export interface SolveRequest {

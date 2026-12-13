@@ -736,5 +736,161 @@
     "puzzle": {"version":9,"title":"Pair","width":2,"height":1,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[{"cells":[0,1],"steps":["same"],"join":"all","negate":false,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
     "answer": {"colors":[[0,"blue"],[1,"yellow"]],"edges":[[0,1,"open"]]},
     "status": "invalid"
+  },
+  {
+    "name": "tiles: the three by two answer",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"W"],[1,"."],[2,"W"],[3,"A"],[4,"B"],[5,"."]]},
+    "status": "valid"
+  },
+  {
+    "name": "tiles: three by two with A and B swapped",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"W"],[1,"."],[2,"W"],[3,"B"],[4,"A"],[5,"."]]},
+    "status": "invalid"
+  },
+  {
+    "name": "tiles: three by two with A moved beside the gap",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"W"],[1,"."],[2,"W"],[3,"A"],[4,"."],[5,"B"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "tiles: three by two with background where W belongs",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"W"],[1,"."],[2,"."],[3,"A"],[4,"B"],[5,"."]]},
+    "status": "invalid"
+  },
+  {
+    "name": "tiles: three by two against a fixed A at B2",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[[4,"A"]],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"W"],[1,"."],[2,"W"],[3,"A"],[4,"B"],[5,"."]]},
+    "status": "invalid"
+  },
+  {
+    "name": "tiles: the answer with the inks of A and B reversed",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":3,"bottom":2},{"id":"B","kind":"falling","top":3,"bottom":2}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"W"],[1,"."],[2,"W"],[3,"A"],[4,"B"],[5,"."]]},
+    "status": "valid"
+  },
+  {
+    "name": "tiles: the answer with the palette listed in reverse",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":3,"color":"#ffb54d"},{"id":2,"color":"#187ea8"},{"id":1,"color":"#ffffff"}],"tiles":[{"id":"B","kind":"falling","top":2,"bottom":3},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"W","kind":"solid","ink":1}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"W"],[1,"."],[2,"W"],[3,"A"],[4,"B"],[5,"."]]},
+    "status": "valid"
+  },
+  {
+    "name": "tiles: the five by five answer",
+    "puzzle": {"version":10,"title":"Five by five","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"A"],[1,"B"]],[[1,"B"],[1,"A"]],[[1,"W"]],[[1,"A"],[1,"A"]],[[1,"B"],[1,"B"]]],"columns":[[[1,"A"],[1,"B"]],[[1,"B"],[1,"A"]],[[1,"W"]],[[1,"A"],[1,"A"]],[[1,"B"],[1,"B"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"A"],[1,"."],[2,"."],[3,"."],[4,"B"],[5,"."],[6,"B"],[7,"."],[8,"A"],[9,"."],[10,"."],[11,"."],[12,"W"],[13,"."],[14,"."],[15,"."],[16,"A"],[17,"."],[18,"A"],[19,"."],[20,"B"],[21,"."],[22,"."],[23,"."],[24,"B"]]},
+    "status": "valid"
+  },
+  {
+    "name": "tiles: the five by five answer with A and B exchanged",
+    "puzzle": {"version":10,"title":"Five by five","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"A"],[1,"B"]],[[1,"B"],[1,"A"]],[[1,"W"]],[[1,"A"],[1,"A"]],[[1,"B"],[1,"B"]]],"columns":[[[1,"A"],[1,"B"]],[[1,"B"],[1,"A"]],[[1,"W"]],[[1,"A"],[1,"A"]],[[1,"B"],[1,"B"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"B"],[1,"."],[2,"."],[3,"."],[4,"A"],[5,"."],[6,"A"],[7,"."],[8,"B"],[9,"."],[10,"."],[11,"."],[12,"W"],[13,"."],[14,"."],[15,"."],[16,"B"],[17,"."],[18,"B"],[19,"."],[20,"A"],[21,"."],[22,"."],[23,"."],[24,"A"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "tiles: a look-alike in place of its twin",
+    "puzzle": {"version":10,"title":"Pair","width":2,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#ffffff"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"X","kind":"solid","ink":2}],"fixed":[],"rows":[[[1,"W"],[1,"X"]]],"columns":[null,null]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"W"],[1,"W"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "tiles: two A runs across a hole",
+    "puzzle": {"version":10,"title":"Row of three","width":3,"height":1,"answerMode":"colors","holes":[1],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"A"],[1,"A"]]],"columns":[null,null,null]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"A"],[2,"A"]]},
+    "status": "valid"
+  },
+  {
+    "name": "tiles: both mode answer with one of two partitions",
+    "puzzle": {"version":10,"title":"Two by two","width":2,"height":2,"answerMode":"both","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3},{"id":"C","kind":"rising","top":3,"bottom":2},{"id":"D","kind":"falling","top":3,"bottom":2}],"fixed":[],"rows":[[[1,"A"],[1,"B"]],[[1,"C"],[1,"D"]]],"columns":[[[1,"A"],[1,"C"]],[[1,"B"],[1,"D"]]]},"rules":{"alternate":false,"regionSize":2,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,2,"border"],[1,3,"border"],[2,3,"open"]],"tiles":[[0,"A"],[1,"B"],[2,"C"],[3,"D"]]},
+    "status": "valid"
+  },
+  {
+    "name": "tiles: both mode answer with a region of three",
+    "puzzle": {"version":10,"title":"Two by two","width":2,"height":2,"answerMode":"both","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3},{"id":"C","kind":"rising","top":3,"bottom":2},{"id":"D","kind":"falling","top":3,"bottom":2}],"fixed":[],"rows":[[[1,"A"],[1,"B"]],[[1,"C"],[1,"D"]]],"columns":[[[1,"A"],[1,"C"]],[[1,"B"],[1,"D"]]]},"rules":{"alternate":false,"regionSize":2,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,2,"open"],[1,3,"border"],[2,3,"border"]],"tiles":[[0,"A"],[1,"B"],[2,"C"],[3,"D"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "tiles: answer without tiles",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[]},
+    "status": "error"
+  },
+  {
+    "name": "tiles: answer with colors instead of tiles",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"blue"],[3,"yellow"],[4,"blue"],[5,"yellow"]],"edges":[]},
+    "status": "error"
+  },
+  {
+    "name": "tiles: answer missing a cell",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"W"],[1,"."],[2,"W"],[3,"A"],[4,"B"]]},
+    "status": "error"
+  },
+  {
+    "name": "tiles: answer with unsorted tiles",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[5,"."],[4,"B"],[3,"A"],[2,"W"],[1,"."],[0,"W"]]},
+    "status": "error"
+  },
+  {
+    "name": "tiles: answer with a cell given twice",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"W"],[0,"W"],[1,"."],[2,"W"],[3,"A"],[4,"B"],[5,"."]]},
+    "status": "error"
+  },
+  {
+    "name": "tiles: answer with a tile on a hole",
+    "puzzle": {"version":10,"title":"Row of three","width":3,"height":1,"answerMode":"colors","holes":[1],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"A"],[1,"A"]]],"columns":[null,null,null]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"A"],[1,"A"],[2,"A"]]},
+    "status": "error"
+  },
+  {
+    "name": "tiles: answer with an unknown tile",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"W"],[1,"."],[2,"W"],[3,"A"],[4,"C"],[5,"."]]},
+    "status": "error"
+  },
+  {
+    "name": "tiles: answer with edges in colors mode",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"open"],[1,4,"open"],[2,5,"open"],[3,4,"open"],[4,5,"open"]],"tiles":[[0,"W"],[1,"."],[2,"W"],[3,"A"],[4,"B"],[5,"."]]},
+    "status": "error"
+  },
+  {
+    "name": "tiles: both mode answer without edges",
+    "puzzle": {"version":10,"title":"Two by two","width":2,"height":2,"answerMode":"both","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3},{"id":"C","kind":"rising","top":3,"bottom":2},{"id":"D","kind":"falling","top":3,"bottom":2}],"fixed":[],"rows":[[[1,"A"],[1,"B"]],[[1,"C"],[1,"D"]]],"columns":[[[1,"A"],[1,"C"]],[[1,"B"],[1,"D"]]]},"rules":{"alternate":false,"regionSize":2,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"A"],[1,"B"],[2,"C"],[3,"D"]]},
+    "status": "error"
+  },
+  {
+    "name": "tiles: answer with tiles to a puzzle without them",
+    "puzzle": {"version":10,"title":"Pair","width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":null,"rules":{"alternate":false,"regionSize":1,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"border"]],"tiles":[]},
+    "status": "error"
+  },
+  {
+    "name": "tiles: two-color answer to version 10 without tiles",
+    "puzzle": {"version":10,"title":"Row of three","width":3,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[{"cells":[0,1,2],"steps":["different","different"],"join":"all","negate":false,"display":"solid"}],"tileRuns":null,"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"blue"]],"edges":[]},
+    "status": "valid"
+  },
+  {
+    "name": "tiles: answer with both colors and tiles",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"]],"edges":[],"tiles":[[0,"W"],[1,"."],[2,"W"],[3,"A"],[4,"B"],[5,"."]]},
+    "status": "error"
+  },
+  {
+    "name": "tiles: answer with a lowercase tile",
+    "puzzle": {"version":10,"title":"Three by two","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[],"tiles":[[0,"w"],[1,"."],[2,"w"],[3,"a"],[4,"b"],[5,"."]]},
+    "status": "error"
   }
 ]

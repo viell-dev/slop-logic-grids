@@ -3,6 +3,7 @@ export {
   ANSWER_MODES,
   AnswerSchema,
   AreaClueSchema,
+  CellTileSchema,
   areNeighbors,
   ChainClueSchema,
   ChainsSchema,
@@ -19,10 +20,12 @@ export {
   MAX_COUNTS,
   MAX_DIFFERENCE,
   MAX_DIMENSION,
+  MAX_INKS,
   MAX_PATH_CELLS,
   MAX_REGION_SIZE,
   MAX_RUN_LENGTH,
   MAX_RUNS_PER_LINE,
+  MAX_TILES,
   MAX_TITLE_LENGTH,
   MIN_PATH_CELLS,
   PUZZLE_VERSION,
@@ -37,12 +40,20 @@ export {
   PuzzleV7Schema,
   PuzzleV8Schema,
   PuzzleV9Schema,
+  PuzzleV10Schema,
   RegionShapeSchema,
   RequestSchema,
   ResponseSchema,
   RunLineSchema,
   RunsSchema,
   ShapeClueSchema,
+  TILE_BACKGROUND,
+  TILE_KINDS,
+  TileInkSchema,
+  TileLineSchema,
+  TileRunSchema,
+  TileRunsSchema,
+  TileSchema,
 } from "./schema.ts";
 export { formatAnswer, formatPuzzle } from "./format.ts";
 export {
@@ -55,5 +66,6 @@ export {
   relationsOf,
   runsOf,
   shapesOf,
+  tileRunsOf,
 } from "./modes.ts";
 export { activeCells, countCells, internalEdges } from "./topology.ts";

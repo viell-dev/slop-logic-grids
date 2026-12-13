@@ -28,6 +28,7 @@ import type {
   PuzzleV7,
   PuzzleV8,
   PuzzleV9,
+  PuzzleV10,
   RegionShape,
   RelationClue,
   RunLine,
@@ -320,9 +321,9 @@ describe("puzzle files", () => {
     });
   });
 
-  it("makes version 9 the version for new puzzles", () => {
-    expect(PUZZLE_VERSIONS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(PUZZLE_VERSION).toBe(9);
+  it("uses the last supported version for new puzzles", () => {
+    expect(PUZZLE_VERSIONS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(PUZZLE_VERSION).toBe(10);
   });
 
   it("reads a version 1 puzzle as asking for both kinds of answer, without relations", () => {
@@ -391,7 +392,7 @@ describe("malformed puzzles", () => {
 
   it("names the unsupported version and the supported ones", () => {
     expect(messageFor("unsupported version")).toBe(
-      "Unsupported puzzle version 99: this version of Logic Grids reads puzzle versions 1, 2, 3, 4, 5, 6, 7, 8 and 9",
+      "Unsupported puzzle version 99: this version of Logic Grids reads puzzle versions 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10",
     );
     expect(messageFor("version 4 written as a string")).toMatch(/^Unsupported puzzle version "4"/);
     expect(messageFor("version 2 written as a string")).toMatch(/^Unsupported puzzle version "2"/);
@@ -1058,7 +1059,7 @@ describe("answer mode examples", () => {
 describe("types", () => {
   it("distinguish the versions by their version field", () => {
     expectTypeOf<Puzzle>().toEqualTypeOf<
-      PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5 | PuzzleV6 | PuzzleV7 | PuzzleV8 | PuzzleV9
+      PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5 | PuzzleV6 | PuzzleV7 | PuzzleV8 | PuzzleV9 | PuzzleV10
     >();
     expectTypeOf<AreaClue>().toEqualTypeOf<[cell: number, size: number]>();
     expectTypeOf<PuzzleV5["areas"]>().toEqualTypeOf<AreaClue[]>();
@@ -1173,7 +1174,13 @@ describe("engine messages", () => {
     expect(decodeRequest({ op: "solve", puzzle, limit: 10 })).toMatchObject({ limit: 10 });
     expect(() => decodeRequest({ op: "solve", puzzle, limit: 0 })).toThrow(/node budget/);
     expect(() => decodeRequest({ op: "explain", puzzle })).toThrow(/Invalid engine request/);
-    for (const entry of checks.filter((check) => check.name !== "answer with an unknown field")) {
+    // These answers are malformed whatever the puzzle; tiles.test.ts covers the last two.
+    const unreadable = new Set([
+      "answer with an unknown field",
+      "tiles: answer with both colors and tiles",
+      "tiles: answer with a lowercase tile",
+    ]);
+    for (const entry of checks.filter((check) => !unreadable.has(check.name))) {
       expect(decodeRequest({ op: "check", puzzle: checkPuzzle(entry), answer: entry.answer }).op).toBe(
         "check",
       );

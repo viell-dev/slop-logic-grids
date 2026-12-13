@@ -22,6 +22,7 @@
 //! - `counts.json`: version 8 puzzles with count clues, listed the same way.
 //! - `chains.json`: version 9 puzzles with path conditions, listed the same
 //!   way.
+//! - `tiles.json`: version 10 puzzles with tile runs, listed the same way.
 
 use std::path::Path;
 
@@ -137,6 +138,35 @@ fn the_chain_examples_have_the_expected_statuses() {
     }
 }
 
+#[test]
+fn the_tile_examples_have_the_expected_statuses() {
+    examples_have_the_expected_statuses("tiles.json");
+    // The file is about version 10. An answer to a puzzle with tile runs
+    // lists a tile or background for every cell and no color, and an answer
+    // to one that keeps the two colors lists no tiles.
+    let mut tiled = 0;
+    for case in cases("tiles.json") {
+        let name = &case["name"];
+        assert_eq!(case["puzzle"]["version"], 10, "{name}");
+        let puzzle =
+            Puzzle::from_value(&case["puzzle"]).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let cells = match puzzle.tile_runs() {
+            Some(_) => puzzle.grid().cells().count(),
+            None => 0,
+        };
+        tiled += usize::from(puzzle.tile_runs().is_some());
+        for answer in solve(&puzzle, DEFAULT_NODE_LIMIT).solutions {
+            assert_eq!(answer.tiles.len(), cells, "{name}");
+            assert!(cells == 0 || answer.colors.is_empty(), "{name}");
+            assert_eq!(
+                answer.to_value().get("tiles").is_some(),
+                cells > 0,
+                "{name}"
+            );
+        }
+    }
+    assert!(tiled > 0, "tiles.json has no puzzle with tile runs");
+}
 /// Solves every puzzle of a file of `{name, puzzle, status}` cases and
 /// compares what the search established with the status the file gives.
 fn examples_have_the_expected_statuses(file: &str) {

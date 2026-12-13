@@ -136,8 +136,8 @@ describe("path condition files", () => {
     expect(input.chains[0]).toEqual({ cells: [0, 1, 4, 5], steps: ["different", "different", "same"], join: "all", negate: true, display: "solid" });
   });
 
-  it("makes version 9 the version for new puzzles, with up to 64 conditions of up to 64 cells", () => {
-    expect(PUZZLE_VERSION).toBe(9);
+  it("keeps version 9 or later for new puzzles, with up to 64 conditions of up to 64 cells", () => {
+    expect(PUZZLE_VERSION).toBeGreaterThanOrEqual(9);
     expect(MAX_CHAINS).toBe(64);
     expect(MAX_PATH_CELLS).toBe(64);
   });

@@ -10,11 +10,12 @@ has no browser or Node.js dependencies. The web application re-exports it from
   `- colors[0][0]: Cell 1 is a hole`.
 - `formatPuzzle(puzzle)` writes the canonical file text of the puzzle's own version. Decoding that
   text returns an equal puzzle.
-- `Puzzle` is the union of `PuzzleV1` to `PuzzleV9`, distinguished by `version`. `answerModeOf`,
-  `relationsOf`, `regionShapeOf`, `runsOf`, `areasOf`, `differencesOf`, `shapesOf`, `countsOf`, and
-  `chainsOf` read the answer mode, relation clues, region shape, run clues, area clues, size
-  difference clues, shape clues, count clues, and path conditions of any version. `PUZZLE_VERSION`
-  is the version for new puzzles.
+- `Puzzle` is the union of `PuzzleV1` to `PuzzleV10`, distinguished by `version`. `answerModeOf`,
+  `relationsOf`, `regionShapeOf`, `runsOf`, `areasOf`, `differencesOf`, `shapesOf`, `countsOf`,
+  `chainsOf`, and `tileRunsOf` read the answer mode, relation clues, region shape, run clues, area
+  clues, size difference clues, shape clues, count clues, path conditions, and tile runs of any
+  version. `PUZZLE_VERSION` is the version for new puzzles. `MAX_INKS`, `MAX_TILES`,
+  `TILE_BACKGROUND`, and `TILE_KINDS` describe the limits and values of a tile palette.
 - `activeCells` and `internalEdges` list a board's active cells and shared sides in answer order.
   They describe the board's geometry whatever the answer mode; an answer lists only the kinds of
   variables its mode enables. `countCells` lists the cells a count clue's target counts.
@@ -23,12 +24,12 @@ has no browser or Node.js dependencies. The web application re-exports it from
 
 ## Puzzle files
 
-Logic Grids reads versions 1 to 9. A file whose `version` is anything else is refused with a message
-naming the supported versions. Version 2 adds an answer mode and color relation clues, version 3
-adds a region shape rule, version 4 adds row and column run clues, version 5 adds area clues,
-version 6 adds size difference clues, version 7 adds shape clues, version 8 adds count clues, and
-version 9 adds path conditions. Reading an older file never changes its version, its meaning, or its
-canonical text.
+Logic Grids reads versions 1 to 10. A file whose `version` is anything else is refused with a
+message naming the supported versions. Version 2 adds an answer mode and color relation clues,
+version 3 adds a region shape rule, version 4 adds row and column run clues, version 5 adds area
+clues, version 6 adds size difference clues, version 7 adds shape clues, version 8 adds count clues,
+version 9 adds path conditions, and version 10 adds multicolor tile runs. Reading an older file
+never changes its version, its meaning, or its canonical text.
 
 ### Version 1
 
@@ -482,6 +483,92 @@ modes path conditions combine with every other clue and rule.
 order the file lists them, with fields in the order `cells`, `steps`, `join`, `negate`, `display`
 and the cells and steps in their drawn order. Every other line matches version 8.
 
+### Version 10
+
+Version 10 retains the version 9 fields and requires a top-level `tileRuns` after `chains` and
+before `rules`. Versions 1 to 9 reject this field even when it is `null`. `null` keeps every version
+9 rule. A tile layer replaces the two-color layer: each active cell takes one value, either a tile
+from the puzzle's palette or background, and row and column clues list ordered runs of tiles. In
+this example from [#18](https://github.com/viell-dev/slop-logic-grids/issues/18), the two Ws in the
+top row need a gap, while A may touch B. Only `W.W` over `AB.` satisfies every clue.
+
+```json
+{
+  "version": 10,
+  "title": "Three by two",
+  "width": 3,
+  "height": 2,
+  "answerMode": "colors",
+  "holes": [],
+  "colors": [],
+  "edges": [],
+  "relations": [],
+  "areas": [],
+  "differences": [],
+  "shapes": [],
+  "counts": [],
+  "chains": [],
+  "tileRuns": {
+    "background": "#161820",
+    "inks": [
+      { "id": 1, "color": "#ffffff" },
+      { "id": 2, "color": "#187ea8" },
+      { "id": 3, "color": "#ffb54d" }
+    ],
+    "tiles": [
+      { "id": "W", "kind": "solid", "ink": 1 },
+      { "id": "A", "kind": "rising", "top": 2, "bottom": 3 },
+      { "id": "B", "kind": "falling", "top": 2, "bottom": 3 }
+    ],
+    "fixed": [],
+    "rows": [[[1, "W"], [1, "W"]], [[1, "A"], [1, "B"]]],
+    "columns": [[[1, "W"], [1, "A"]], [[1, "B"]], [[1, "W"]]]
+  },
+  "rules": { "alternate": false, "regionSize": null, "regionShape": null, "runs": null }
+}
+```
+
+A tile layer is an object with exactly these fields.
+
+| Field        | Value                                                                             |
+| ------------ | --------------------------------------------------------------------------------- |
+| `background` | The background color: `#` and exactly six hexadecimal digits, in either case.     |
+| `inks`       | 1 to 8 inks `{ "id", "color" }` with distinct integer IDs from 1 to 8.            |
+| `tiles`      | 1 to 26 tiles with distinct IDs, each one uppercase ASCII letter from `A` to `Z`. |
+| `fixed`      | `[cell, value]` pairs on distinct active cells; a value is a tile ID or `"."`.    |
+| `rows`       | One clue per row, top to bottom.                                                  |
+| `columns`    | One clue per column, left to right.                                               |
+
+- A tile is `{ "id", "kind": "solid", "ink" }` or
+  `{ "id", "kind": "rising" | "falling", "top", "bottom" }`, naming inks from the palette. A split
+  tile needs two different inks. A `"rising"` tile (`/`) puts `top` in the upper left triangle and a
+  `"falling"` tile (`\`) puts it in the upper right, with `bottom` in the opposite triangle.
+  Swapping the inks or the direction gives a different tile.
+- Tiles refer to inks by ID and clues, fixed values and answers refer to tiles by ID. Reordering the
+  palette, or changing an ink's color consistently, changes no value and no answer. Different inks
+  may share a color, so two tiles can look identical and still be different values; an editor tells
+  them apart by ID. The file keeps the order of the lists and the spelling of colors.
+- `"."` is background. A positive white tile, background, an undecided cell, and a hole are four
+  different things. Background is not an ink and never forms a run.
+- A line clue is `null` (no clue), `[]` (no tiles: every active cell is background), or 1 to 8
+  `[length, tile]` runs with lengths from 1 to 8, whatever the board size. The dot cannot appear in
+  a run, and a run must name one of the puzzle's tiles.
+- A run is a maximal stretch of one tile. Background or a hole ends it. Two runs of the same tile
+  need at least one background cell or hole between them, while runs of different tiles may touch. A
+  hole takes no value.
+- Fixed values hold in every answer. A fixed `"."` requires background.
+- Impossible clues, such as runs too long for their line or clues that contradict fixed values,
+  remain valid files, so a solver can report that they have no answer.
+
+The tile layer replaces only the two-color layer. `colors`, `relations`, `counts`, and `chains` must
+be empty, `rules.alternate` must be `false`, and `rules.runs` must be `null`. Border rules and clues
+keep their meaning in `"both"` mode and are independent of the tiles. A `"borders"` puzzle must use
+`null`.
+
+`formatPuzzle` writes `tileRuns` after `chains`: `null` on one line, or the background, one ink and
+one tile per line in file order with fields in the order shown, one fixed value per line, and the
+row and column clues each on one line. Every other line matches version 9.
+
 ### Cells and edges
 
 Cells are numbered from 0 in row-major order: the cell in row `r` and column `c` has ID
@@ -497,11 +584,11 @@ Clue lists need not be sorted. The decoder and formatter preserve their order.
 
 ### Meaning of an answer
 
-The answer mode decides which answer variables a puzzle has: every active cell's color when it is
-`"colors"` or `"both"`, and every internal edge's state when it is `"borders"` or `"both"`. A
-version 1 puzzle uses `"both"`. Variables fixed by clues remain answer variables, and they remain
-answer variables when a rule is disabled. Two answers are distinct when any of these variables
-differ, so a colors-only puzzle never has extra answers that differ only in borders.
+In `"colors"` or `"both"`, each active cell takes a color or, with tile runs enabled, a tile value.
+In `"borders"` or `"both"`, each internal edge takes a state. A version 1 puzzle uses `"both"`.
+Variables fixed by clues remain answer variables, and they remain answer variables when a rule is
+disabled. Two answers are distinct when any of these variables differ, so a colors-only puzzle never
+has extra answers that differ only in borders.
 
 - **Open** edges connect their two cells. A **region** is a set of active cells connected through
   open edges.
@@ -525,6 +612,9 @@ differ, so a colors-only puzzle never has extra answers that differ only in bord
   in [Version 8](#version-8).
 - With `chains`, each path condition holds after joining and possibly negating its steps, as
   described in [Version 9](#version-9).
+- With `tileRuns`, every active cell's answer is a tile value instead of a color, fixed values hold,
+  and every clued row and column has exactly its clued runs, as described in [Version
+  10](#version-10).
 - Every clue must match the answer.
 
 Region rules apply only when edge states are answer variables; a colors-only puzzle has no borders
@@ -536,13 +626,19 @@ is the order of `activeCells` and `internalEdges`. The array for a kind of varia
 disables must be empty: a colors-only answer has `"edges": []` and a borders-only answer
 `"colors": []`.
 
+An answer to a puzzle with tile runs has `"colors": []`, the usual `edges`, and a `tiles` array of
+one `[cell, value]` per active cell, fixed cells included, sorted by cell ID. Every other answer
+omits `tiles`. Neither the palette order nor an ink's color is an answer variable. `formatAnswer`
+writes `tiles` after `edges`.
+
 ## Engine messages
 
 A request is `{ "op": "solve", "puzzle": Puzzle, "limit"?: n }` or
-`{ "op": "check", "puzzle": Puzzle, "answer": Answer }`. `limit` is a node budget from 1 to 2^53 -
-1; without it the engine uses its default budget. The search for colors that satisfy run clues,
-count clues, and path conditions shares this budget with the search for regions, so a puzzle with
-runs, counts, or path conditions can be inconclusive even in `"colors"` mode. Responses:
+`{ "op": "check", "puzzle": Puzzle, "answer": Answer }`. The optional `limit` is a node budget from
+1 to 2^53 − 1. Without it the engine uses its default budget. Searches for cell values and regions
+share this budget. Tile runs, two-color runs, counts and path conditions can all give an
+inconclusive result even in `"colors"` mode. When a tile cell has multiple possible values and the
+engine branches on it, each value tried costs one node.
 
 | Request | Status         | Other fields                                                    |
 | ------- | -------------- | --------------------------------------------------------------- |
@@ -557,7 +653,10 @@ runs, counts, or path conditions can be inconclusive even in `"colors"` mode. Re
 The order of `multiple` solutions is not significant. An answer that does not match the puzzle's
 variables, for example one that is incomplete, unsorted, colors a hole, or assigns a variable the
 answer mode disables, makes the check request malformed (`error`); a complete answer that breaks a
-rule or clue is `invalid`.
+rule or clue is `invalid`. For tile puzzles, a missing `tiles` array, `tiles` on a puzzle without a
+tile layer, a value naming no tile of the puzzle, or a value on a hole is also an `error`.
+`decodeAnswer` and `decodeRequest` refuse an answer that has both colors and tiles, or a value that
+is not one uppercase letter or `"."`, because it is malformed for every puzzle.
 
 ## Engine module
 
@@ -600,7 +699,12 @@ template on the region, while the first method compares normalized keys. The are
 and shape clue tests also pin the exact answer counts and unique partitions from their acceptance
 examples. For run clue examples the enumerator first keeps only the colorings of each row that match
 its clue, then checks every candidate against every rule. It confirms that keeping column colorings
-instead, or every coloring where that is affordable, finds the same answers.
-`test/wasm-parity.test.ts` runs the same files through the WebAssembly module in Node.js. The Rust
-tests read the same files, which keeps the native and WebAssembly results tied to one set of
-expectations.
+instead, or every coloring where that is affordable, finds the same answers. `test/tiles.test.ts`
+covers version 10 and `fixtures/tiles.json`, including the tile layer diagnostics, the version 9
+layout that version 10 extends, and the issue's exact answer counts. It lists each line's values in
+two independent ways, by placing the clue's runs with their required gaps and by trying every value
+on every cell and reading the runs back, by rows and by columns wherever that is affordable, and
+requires every method to find the same answers. On boards of up to six cells it also ignores the
+clues while listing lines. `test/wasm-parity.test.ts` runs the same files through the WebAssembly
+module in Node.js. The Rust tests read the same files, which keeps the native and WebAssembly
+results tied to one set of expectations.

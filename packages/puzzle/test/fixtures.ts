@@ -50,6 +50,9 @@ export const counts = readFixture<ModeCase[]>("counts.json");
 /** Version 9 puzzles with path conditions, with the solve status each must get. */
 export const chains = readFixture<ModeCase[]>("chains.json");
 
+/** Version 10 puzzles with tile runs, or without them, with the solve status each must get. */
+export const tiles = readFixture<ModeCase[]>("tiles.json");
+
 export interface CheckCase {
   name: string;
   puzzle: string | Puzzle;

@@ -44,6 +44,14 @@ pub const MIN_PATH_CELLS: usize = 2;
 /// clues.
 pub const MAX_CHAINS: usize = 64;
 
+/// The largest number of inks a tile palette can list. Ink IDs run from 1 to
+/// this number.
+pub const MAX_INKS: u8 = 8;
+
+/// The largest number of tiles a palette can list: one for each uppercase
+/// ASCII letter.
+pub const MAX_TILES: usize = 26;
+
 /// A cell's position on the board, counted from zero in row-major order.
 ///
 /// IDs name places on the full rectangle, so a hole keeps its ID and the cells
@@ -608,6 +616,189 @@ impl ChainClue {
     }
 }
 
+/// The value an answer gives a cell of a puzzle with [`TileRuns`].
+///
+/// Confirmed background is a value of its own. It is neither a white tile
+/// nor a hole, and an answer says it outright for every cell that takes no
+/// tile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum TileValue {
+    /// No tile. Written as `"."` in documents.
+    Background,
+    /// The tile with this ID, one uppercase ASCII letter.
+    Tile(char),
+}
+
+impl TileValue {
+    /// The spelling used for this value in documents: `.` for background, or
+    /// the tile's letter.
+    #[must_use]
+    pub const fn symbol(self) -> char {
+        match self {
+            Self::Background => '.',
+            Self::Tile(id) => id,
+        }
+    }
+}
+
+impl fmt::Display for TileValue {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}", self.symbol())
+    }
+}
+
+/// One ink of a tile palette. Its color is appearance only: two inks that
+/// look alike are still two inks, and repainting one changes no answer.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Ink {
+    pub(crate) id: u8,
+    pub(crate) color: String,
+}
+
+impl Ink {
+    /// The ink's identity, from 1 to [`MAX_INKS`].
+    #[must_use]
+    pub const fn id(&self) -> u8 {
+        self.id
+    }
+
+    /// The ink's color as the document spells it: `#` and six hex digits.
+    #[must_use]
+    pub fn color(&self) -> &str {
+        &self.color
+    }
+}
+
+/// How a tile is filled. Every kind is one whole-cell value; the halves of a
+/// split tile are never answer variables of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TileKind {
+    /// One ink over the whole square.
+    Solid {
+        /// The ID of the ink.
+        ink: u8,
+    },
+    /// Split along the `/` diagonal, with `top` at the upper left.
+    Rising {
+        /// The ID of the ink at the upper left.
+        top: u8,
+        /// The ID of the ink at the lower right.
+        bottom: u8,
+    },
+    /// Split along the `\` diagonal, with `top` at the upper right.
+    Falling {
+        /// The ID of the ink at the upper right.
+        top: u8,
+        /// The ID of the ink at the lower left.
+        bottom: u8,
+    },
+}
+
+/// One tile of a palette: its identity and how it is filled. Only the
+/// identity matters to the rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Tile {
+    pub(crate) id: char,
+    pub(crate) kind: TileKind,
+}
+
+impl Tile {
+    /// The tile's identity, one uppercase ASCII letter.
+    #[must_use]
+    pub const fn id(&self) -> char {
+        self.id
+    }
+
+    /// How the tile is filled.
+    #[must_use]
+    pub const fn kind(&self) -> TileKind {
+        self.kind
+    }
+}
+
+/// One run of a tile clue: its length and the ID of its tile.
+pub type TileRun = (u8, char);
+
+/// A palette of tiles, with clues that list the runs of tiles along the rows
+/// and columns. A puzzle that has these takes a [`TileValue`] for every cell
+/// in place of one of the two colors.
+///
+/// A *run* is a stretch of cells holding one tile next to one another in a
+/// row or column. Background, a hole, the end of the line, and a cell of
+/// another tile each end it, so two runs of the same tile have at least one
+/// background cell or hole between them, while runs of different tiles may
+/// touch. A clue lists every run of its line in order with its length and
+/// tile: left to right for a row and top to bottom for a column. A line
+/// without a clue may hold anything, and a clue that lists no runs leaves its
+/// line without tiles.
+///
+/// A clue can list up to [`MAX_RUNS_PER_LINE`] runs of up to
+/// [`MAX_RUN_LENGTH`] cells whatever the size of the board. One that its line
+/// cannot hold leaves the puzzle without answers.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TileRuns {
+    pub(crate) background: String,
+    /// In the order of the document, with distinct IDs.
+    pub(crate) inks: Vec<Ink>,
+    /// In the order of the document, with distinct IDs.
+    pub(crate) tiles: Vec<Tile>,
+    /// Sorted by cell, one entry per cell at most.
+    pub(crate) fixed: Vec<(CellId, TileValue)>,
+    /// One entry per row of the board from the top.
+    pub(crate) rows: Vec<Option<Vec<TileRun>>>,
+    /// One entry per column of the board from the left.
+    pub(crate) columns: Vec<Option<Vec<TileRun>>>,
+}
+
+impl TileRuns {
+    /// The color drawn behind the cells, as the document spells it. It is
+    /// appearance only.
+    #[must_use]
+    pub fn background(&self) -> &str {
+        &self.background
+    }
+
+    /// The inks in the order the author listed them.
+    #[must_use]
+    pub fn inks(&self) -> &[Ink] {
+        &self.inks
+    }
+
+    /// The tiles in the order the author listed them. The order changes no
+    /// value.
+    #[must_use]
+    pub fn tiles(&self) -> &[Tile] {
+        &self.tiles
+    }
+
+    /// Whether the palette has a tile with this ID.
+    #[must_use]
+    pub fn has_tile(&self, id: char) -> bool {
+        self.tiles.iter().any(|tile| tile.id == id)
+    }
+
+    /// The cells whose value the puzzle fixes, in ascending order.
+    #[must_use]
+    pub fn fixed(&self) -> &[(CellId, TileValue)] {
+        &self.fixed
+    }
+
+    /// The clue for a row, counted from zero downwards: its runs from left
+    /// to right, or nothing when the row has no clue. An empty list is a
+    /// clue, and asks for a row without tiles.
+    #[must_use]
+    pub fn row(&self, row: u8) -> Option<&[TileRun]> {
+        self.rows.get(usize::from(row))?.as_deref()
+    }
+
+    /// The clue for a column, counted from zero rightwards: its runs from
+    /// top to bottom, or nothing when the column has no clue.
+    #[must_use]
+    pub fn column(&self, column: u8) -> Option<&[TileRun]> {
+        self.columns.get(usize::from(column))?.as_deref()
+    }
+}
+
 /// The rules an author can switch on for a puzzle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rules {
@@ -743,6 +934,8 @@ pub struct Puzzle {
     pub(crate) counts: Vec<CountClue>,
     /// In the order of the document, repeats included.
     pub(crate) chains: Vec<ChainClue>,
+    /// The tile palette and its clues, which replace the two colors.
+    pub(crate) tile_runs: Option<TileRuns>,
     pub(crate) rules: Rules,
 }
 
@@ -841,6 +1034,16 @@ impl Puzzle {
         &self.chains
     }
 
+    /// The tile palette and its run clues, when the puzzle has them. They
+    /// replace the two-color layer: such a puzzle has no color clues,
+    /// relations, count clues, path conditions, alternating rule, or
+    /// two-color run clues, and its answers give every cell a [`TileValue`]
+    /// and no color. Border clues and rules stand beside them unchanged.
+    #[must_use]
+    pub const fn tile_runs(&self) -> Option<&TileRuns> {
+        self.tile_runs.as_ref()
+    }
+
     /// The enabled rules.
     #[must_use]
     pub const fn rules(&self) -> Rules {
@@ -852,7 +1055,9 @@ impl Puzzle {
 ///
 /// An answer from [`solve`](crate::solve) lists every active cell and every
 /// shared edge once, in ascending order, clues included. The list for a kind
-/// of variable the puzzle's [`AnswerMode`] leaves out is empty.
+/// of variable the puzzle's [`AnswerMode`] leaves out is empty. An answer to
+/// a puzzle with [`TileRuns`] lists a [`TileValue`] for every active cell in
+/// `tiles` and no colors; every other answer has no tiles.
 /// [`check`](crate::check) accepts any value and rejects one that is
 /// incomplete, assigns a variable the puzzle leaves out, or refers to
 /// something the puzzle does not have.
@@ -864,4 +1069,7 @@ pub struct Answer {
     /// The state of each shared edge, lower cell ID first, or nothing when the
     /// puzzle's answers have no borders.
     pub edges: Vec<(CellId, CellId, EdgeState)>,
+    /// The value of each cell of a puzzle with [`TileRuns`], background
+    /// included, or nothing for any other puzzle.
+    pub tiles: Vec<(CellId, TileValue)>,
 }

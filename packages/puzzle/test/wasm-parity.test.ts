@@ -22,6 +22,7 @@ import {
   runs,
   shapes,
   sortSolutions,
+  tiles,
 } from "./fixtures.ts";
 
 const wasmPath = join(
@@ -74,6 +75,7 @@ describe("WebAssembly engine against the shared fixtures", () => {
     ...cellShapes.map((entry) => [`version 7 example ${entry.name}`, entry] as const),
     ...counts.map((entry) => [`version 8 example ${entry.name}`, entry] as const),
     ...chains.map((entry) => [`version 9 example ${entry.name}`, entry] as const),
+    ...tiles.map((entry) => [`version 10 example ${entry.name}`, entry] as const),
   ])(
     "solves %s as expected",
     (_name, entry) => {
@@ -90,6 +92,8 @@ describe("WebAssembly engine against the shared fixtures", () => {
         expect(call({ op: "check", puzzle, answer })).toEqual({ status: "valid" });
       }
     },
+    // The rows-only five by five has 18,000 answers to enumerate.
+    30_000,
   );
 
   it("reports a search that runs out of budget as inconclusive", () => {
@@ -260,6 +264,62 @@ describe("WebAssembly engine against the shared fixtures", () => {
     }
   });
 
+  it("reports a tile run search that runs out of budget as inconclusive, never unique", () => {
+    // The rows alone leave thousands of boards; no search can show two of them without a choice.
+    for (const name of ["Five by five, rows only"]) {
+      const entry = tiles.find((candidate) => candidate.name === name);
+      if (!entry) throw new Error(`Missing tile example ${name}`);
+      const puzzle = decodePuzzle(entry.puzzle);
+      expect(call({ op: "solve", puzzle, limit: 1 }).status).toBe("inconclusive");
+      expect(call({ op: "solve", puzzle }).status).toBe(entry.status);
+    }
+    // A budget can stop a search early but never changes a conclusion it reaches.
+    for (const entry of tiles) {
+      const puzzle = decodePuzzle(entry.puzzle);
+      for (const limit of [1, 2, 10, 100]) {
+        expect(["inconclusive", entry.status]).toContain(call({ op: "solve", puzzle, limit }).status);
+      }
+    }
+  });
+
+  it("returns the issue's unique tile answers, whatever the palette order, ink colors or ink order", () => {
+    for (const [name, others] of [
+      [
+        "Three by two",
+        [
+          "Three by two with the inks of A and B reversed",
+          "Three by two with ink 2 repainted",
+          "Three by two with the palette listed in reverse",
+          "Three by two on a light background",
+          "Three by two with every given fixed",
+          "Three by two, rows only with B fixed at B2",
+        ],
+      ],
+      ["Five by five", ["Five by five with a look-alike of A that no clue uses"]],
+      ["Two by two, all four orientations", []],
+      ["Eight by two with the largest palette and a maximal line", []],
+      ["Eight by eight with every line maximal", []],
+      ["Row of three without the middle, 1A 1A", []],
+      ["Both mode, four orientations with region size 2 and A1-B1 open", []],
+    ] as const) {
+      const want = enumerateAnswers(decodePuzzle(tiles.find((entry) => entry.name === name)!.puzzle));
+      expect(want).toHaveLength(1);
+      for (const variant of [name, ...others]) {
+        const puzzle = decodePuzzle(tiles.find((entry) => entry.name === variant)!.puzzle);
+        expect(call({ op: "solve", puzzle })).toEqual({ status: "unique", solutions: want });
+      }
+    }
+  });
+
+  it("returns two distinct tile witnesses from the enumerated answers", () => {
+    for (const name of ["Five by five, first two column clues swapped", "Both mode, four orientations with region size 2"]) {
+      const puzzle = decodePuzzle(tiles.find((entry) => entry.name === name)!.puzzle);
+      const response = call({ op: "solve", puzzle });
+      if (!("solutions" in response)) throw new Error(`Unexpected response ${JSON.stringify(response)}`);
+      expect(response.status).toBe("multiple");
+      expect(sortSolutions(response.solutions)).toEqual(sortSolutions(enumerateAnswers(puzzle)));
+    }
+  });
   it("explains a path condition mismatch with the path and its comparisons", () => {
     for (const name of ["chains: blue, yellow, blue changes at both steps", "chains: crossing answer that matches the whole first pattern"]) {
       const entry = checks.find((candidate) => candidate.name === name)!;

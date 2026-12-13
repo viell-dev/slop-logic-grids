@@ -77,6 +77,7 @@ fn count_answers(puzzle: &Puzzle) -> usize {
                         (low, high, state)
                     })
                     .collect(),
+                tiles: Vec::new(),
             };
             check(puzzle, &answer).is_ok()
         })
