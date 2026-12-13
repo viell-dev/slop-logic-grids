@@ -15,7 +15,8 @@ import RulesPanel from "./components/RulesPanel.vue";
 import RunCluesDialog from "./components/RunCluesDialog.vue";
 import RunToolbar from "./components/RunToolbar.vue";
 import { runToolForKey } from "./components/runTools";
-import ShapeEditor from "./components/ShapeEditor.vue";
+import ShapeEditor, { type ShapePreset } from "./components/ShapeEditor.vue";
+import ShapeKey from "./components/ShapeKey.vue";
 import ToolPalette from "./components/ToolPalette.vue";
 import { cellToolAvailable, sideToolAvailable, sideToolsFor, toolForKey } from "./components/tools";
 import type { CellAction, CellTool, EdgeAction, SideTool } from "./components/types";
@@ -69,6 +70,7 @@ import {
   RELATION_TEXT,
   relationClue,
   runsOf,
+  shapeClue,
   withAnswerMode,
   withAreaClue,
   withColorClue,
@@ -81,10 +83,12 @@ import {
   withRunInk,
   withRunLines,
   withRunsEnabled,
+  withShapeClue,
   withSideCleared,
   withSize,
   withTitle,
 } from "./model/puzzle";
+import { describeShape, shapeKey, shapeKeyMap } from "./model/shapes";
 import { applyRegionStroke, readRegions, type RegionStroke, type RegionTool } from "./model/regions";
 import {
   allLines,
@@ -283,6 +287,10 @@ function designCell(id: number, action: CellAction): void {
     editArea(id);
     return;
   }
+  if (effective === "shape") {
+    editShapeClue(id);
+    return;
+  }
   if ((effective === "blue" || effective === "yellow") && !asksColors(answerMode.value)) {
     announce("This puzzle asks for regions, so cells take no color clues.");
     return;
@@ -295,15 +303,30 @@ function designCell(id: number, action: CellAction): void {
     return;
   }
   if (effective === "clear") {
-    // Erasing takes the kind of clue the chosen tool places, so a color and an area size on the
-    // same cell are removed separately. Without colors, only the area size can be erased.
+    // Erasing takes the kind of clue the chosen tool places, so a color, an area size and a shape on
+    // the same cell are removed separately. Without colors or a region tool, every clue goes.
     const area = areaClue(p, id);
+    const shape = shapeClue(p, id);
     if (hole) announce(`${name} is cut out. Use Cut / restore to bring it back.`);
-    else if (tool === "area" || !asksColors(answerMode.value)) {
+    else if (tool === "shape") {
+      if (shape === null) announce(`${name} has no shape`);
+      else commit(withShapeClue(p, id, null), `Remove shape from ${name}`);
+    } else if (tool === "area") {
       if (area === null) announce(`${name} has no area size`);
       else commit(withAreaClue(p, id, null), `Remove area size ${area} from ${name}`);
-    } else if (colorClue(p, id) === null) announce(`${name} has no ${area === null ? "clue" : "color clue"}`);
-    else commit(withColorClue(p, id, null), `Clear ${name}`);
+    } else if (!asksColors(answerMode.value)) {
+      if (area === null && shape === null) announce(`${name} has no clue`);
+      else {
+        const label = shape === null
+          ? `Remove area size ${area} from ${name}`
+          : area === null
+            ? `Remove shape from ${name}`
+            : `Remove area size ${area} and shape from ${name}`;
+        commit(withShapeClue(withAreaClue(p, id, null), id, null), label);
+      }
+    } else if (colorClue(p, id) === null) {
+      announce(`${name} has no ${area === null && shape === null ? "clue" : "color clue"}`);
+    } else commit(withColorClue(p, id, null), `Clear ${name}`);
     return;
   }
   if (effective === "blue" || effective === "yellow") {
@@ -466,6 +489,93 @@ function cancelArea(): void {
   const editing = editingArea.value;
   editingArea.value = null;
   if (editing !== null) announce(`Area size at ${editing.name} unchanged`);
+}
+
+// ----- Cell shapes: each cell's shape is drawn in the shape dialog, apart from the region shape rule -----
+const editingShapeClue = shallowRef<{ id: number; name: string; shape: RegionShape | null; area: number | null } | null>(
+  null,
+);
+/** The shapes already in the puzzle, which an author can start a cell's drawing from. */
+const shapePresets = computed<ShapePreset[]>(() => {
+  const presets: ShapePreset[] = [];
+  if (regionShape.value !== null) presets.push({ label: "Region shape", shape: regionShape.value });
+  for (const entry of shapeKey(puzzle.value)) presets.push({ label: `Shape ${entry.letter}`, shape: entry.shape });
+  return presets;
+});
+/** The size a cell's shape should have, and what asks for it, for the dialog to point out. */
+const shapeClueTarget = computed(() => {
+  const editing = editingShapeClue.value;
+  if (editing === null) return { size: null, source: undefined };
+  if (editing.area !== null) return { size: editing.area, source: `The area size at ${editing.name}` };
+  const size = puzzle.value.rules.regionSize;
+  if (size !== null) return { size, source: "The region size rule" };
+  const shape = regionShape.value;
+  if (shape !== null) return { size: shape.cells.length, source: "The region shape" };
+  return { size: null, source: undefined };
+});
+
+function editShapeClue(id: number): void {
+  const p = puzzle.value;
+  const name = cellName(p.width, id);
+  if (mode.value !== "design") return;
+  if (!asksBorders(answerMode.value)) {
+    announce("Cell shapes describe regions, so they need a puzzle where players draw borders.");
+    return;
+  }
+  if (holeSet(p).has(id)) {
+    announce(`${name} is cut out. Use Cut / restore to bring it back.`);
+    return;
+  }
+  editingShapeClue.value = { id, name, shape: shapeClue(p, id), area: areaClue(p, id) };
+}
+
+function saveShapeClue(shape: RegionShape): void {
+  const editing = editingShapeClue.value;
+  editingShapeClue.value = null;
+  if (editing === null) return;
+  const next = withShapeClue(puzzle.value, editing.id, shape);
+  if (puzzleKey(next) === key.value) {
+    announce(`Shape at ${editing.name} unchanged`);
+    return;
+  }
+  const cells = plural(shape.cells.length, "cell");
+  commit(next, `${editing.shape === null ? "Set" : "Change"} shape at ${editing.name} (${cells})`);
+}
+
+function removeShapeClue(): void {
+  const editing = editingShapeClue.value;
+  editingShapeClue.value = null;
+  if (editing === null || editing.shape === null) return;
+  commit(withShapeClue(puzzle.value, editing.id, null), `Remove shape from ${editing.name}`);
+}
+
+function cancelShapeClue(): void {
+  const editing = editingShapeClue.value;
+  editingShapeClue.value = null;
+  if (editing !== null) announce(`Shape at ${editing.name} unchanged`);
+}
+
+/** The shape whose clue cells stand out on the board. Showing a shape never changes a mark. */
+const shapeHighlight = ref<string | null>(null);
+watch(puzzle, () => {
+  // An edit or import can give the same letter to a different shape.
+  shapeHighlight.value = null;
+});
+
+/** I on a cell: reads its shape clue aloud, picks it out on the board and brings its key entry into view. */
+function inspectCell(id: number): void {
+  const p = puzzle.value;
+  const name = cellName(p.width, id);
+  const entry = asksBorders(answerMode.value) ? shapeKeyMap(shapeKey(p)).get(id) : undefined;
+  if (entry === undefined) {
+    announce(`${name} has no shape clue`);
+    return;
+  }
+  shapeHighlight.value = entry.letter;
+  announce(`${name}: its region is shape ${entry.letter}, ${describeShape(entry.shape.cells)}. Turns are allowed, flips are not.`);
+  document
+    .querySelector(`.shape-key__entry[data-letter="${entry.letter}"]`)
+    ?.scrollIntoView({ block: "nearest" });
 }
 
 // ----- Size differences: each side's clue is added, changed or removed in its own small dialog -----
@@ -1011,6 +1121,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
     editingShape.value ||
     editingRuns.value !== null ||
     editingArea.value !== null ||
+    editingShapeClue.value !== null ||
     editingDifference.value !== null
   ) {
     return;
@@ -1207,6 +1318,7 @@ const boardLabel = computed(
             :attempt="attempt"
             :region-tool="regionPlay ? regionTool : undefined"
             :run-tool="runPlay ? runTool : undefined"
+            :shape-highlight="shapeHighlight"
             :label="boardLabel"
             described-by="keyboard-help"
             @cell="onCell"
@@ -1216,10 +1328,19 @@ const boardLabel = computed(
             @stroke="onStroke"
             @run-stroke="onRunStroke"
             @edit-run="onEditRun"
+            @inspect="inspectCell"
           />
         </div>
 
         <BoardLegend :mode="mode" :puzzle="puzzle" />
+
+        <ShapeKey
+          :puzzle="puzzle"
+          :mode="mode"
+          :highlight="shapeHighlight"
+          @highlight="shapeHighlight = $event"
+          @edit="editShapeClue"
+        />
 
         <details class="keyboard-help">
           <summary><AppIcon name="keyboard" /> Keyboard controls</summary>
@@ -1233,13 +1354,15 @@ const boardLabel = computed(
             <div v-if="asksColors(answerMode)"><dt>S / D</dt><dd>On a side: same or different colors</dd></div>
             <div><dt>X</dt><dd>Cut out or restore a cell</dd></div>
             <div v-if="asksBorders(answerMode)"><dt>A</dt><dd>Add, change or remove the cell's area size</dd></div>
+            <div v-if="asksBorders(answerMode)"><dt>S</dt><dd>On a cell: add, change or remove its shape</dd></div>
+            <div v-if="asksBorders(answerMode)"><dt>I</dt><dd>On a cell: read its shape and show it in the key</dd></div>
             <div v-if="asksBorders(answerMode)"><dt>G</dt><dd>On a side: add, change or remove its area difference</dd></div>
             <div v-if="asksColors(answerMode) && asksBorders(answerMode)">
               <dt>Delete</dt><dd>Clear the cell's color clue, or its area size with Area size chosen, or every clue on the side</dd>
             </div>
             <div v-else><dt>Delete</dt><dd>Clear the cell or every clue on the side</dd></div>
             <div><dt>1 – 4 / 5 – 8</dt><dd>Choose a cell tool / side tool</dd></div>
-            <div v-if="asksBorders(answerMode)"><dt>9 / 0</dt><dd>Choose Area size / Area difference</dd></div>
+            <div v-if="asksBorders(answerMode)"><dt>9 / 0 / H</dt><dd>Choose Area size / Area difference / Cell shape</dd></div>
             <div v-if="runs"><dt>Run clues</dt><dd>Select a clue beside the board to edit every clue</dd></div>
             <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo</dd></div>
           </dl>
@@ -1250,6 +1373,7 @@ const boardLabel = computed(
             <div><dt>B / Y</dt><dd>Mark the cell blue ({{ toolForColor(runs, "blue") }}) or yellow ({{ toolForColor(runs, "yellow") }})</dd></div>
             <div><dt>1 – 3</dt><dd>Choose ink, background, or erase</dd></div>
             <template v-if="answerMode === 'both'">
+              <div><dt>I</dt><dd>On a cell: read its shape and show it in the key</dd></div>
               <div><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
               <div><dt>Space / Enter</dt><dd>On a side: draw or erase a border</dd></div>
             </template>
@@ -1260,6 +1384,7 @@ const boardLabel = computed(
             <div><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
             <div><dt>Space / Enter</dt><dd>Use the chosen tool on the cell or side</dd></div>
             <div><dt>1 – 7</dt><dd>Choose border, a paint, or an eraser</dd></div>
+            <div><dt>I</dt><dd>On a cell: read its shape and show it in the key</dd></div>
             <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo a stroke</dd></div>
           </dl>
           <dl v-else id="keyboard-help">
@@ -1270,6 +1395,7 @@ const boardLabel = computed(
             <div v-if="asksBorders(answerMode)"><dt>Space / Enter</dt><dd>On a side: draw or erase a border</dd></div>
             <div v-if="asksColors(answerMode)"><dt>B / Y</dt><dd>On a cell: blue or yellow</dd></div>
             <div v-if="asksBorders(answerMode)"><dt>B / O</dt><dd>On a side: border or open</dd></div>
+            <div v-if="asksBorders(answerMode)"><dt>I</dt><dd>On a cell: read its shape and show it in the key</dd></div>
             <div><dt>Delete</dt><dd>Clear the cell or side</dd></div>
           </dl>
         </details>
@@ -1355,6 +1481,22 @@ const boardLabel = computed(
       @save="saveDifference"
       @remove="removeDifference"
       @cancel="cancelDifference"
+    />
+
+    <ShapeEditor
+      v-if="editingShapeClue"
+      :shape="editingShapeClue.shape"
+      :region-size="shapeClueTarget.size"
+      :size-source="shapeClueTarget.source"
+      :title="`Shape at ${editingShapeClue.name}`"
+      :meaning="`The region containing ${editingShapeClue.name} must match this shape, turned any way but never flipped over. ${editingShapeClue.name} can be any cell of it. Other regions are not affected.`"
+      remove-hint="To remove this cell's shape instead, choose Remove."
+      :removable="editingShapeClue.shape !== null"
+      :presets="shapePresets"
+      test-id="shape-clue-editor"
+      @save="saveShapeClue"
+      @remove="removeShapeClue"
+      @cancel="cancelShapeClue"
     />
 
     <RunCluesDialog v-if="editingRuns" :puzzle="puzzle" :start="editingRuns" @save="saveRuns" @cancel="cancelRuns" />

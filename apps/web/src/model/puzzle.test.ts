@@ -3,6 +3,7 @@ import { decodePuzzle, type Puzzle, type RegionShape } from "../engine";
 import { parsePuzzleText, puzzleFileText } from "./files";
 import {
   areaClue,
+  colorClue,
   areasOf,
   areaWarnings,
   blankPuzzle,
@@ -19,6 +20,8 @@ import {
   relationClue,
   relationConflicts,
   runsOf,
+  shapeClue,
+  shapesOf,
   withAnswerMode,
   withAreaClue,
   withColorClue,
@@ -31,6 +34,7 @@ import {
   withRunInk,
   withRunLines,
   withRunsEnabled,
+  withShapeClue,
   withSideCleared,
   withSize,
   withTitle,
@@ -102,15 +106,16 @@ describe("puzzle versions", () => {
     expect(withRegionShape(puzzle, L_SHAPE).version).toBe(3);
   });
 
-  it("uses version 6 for new puzzles across mode changes", () => {
+  it("uses version 7 for new puzzles across mode changes", () => {
     expect(blankPuzzle()).toMatchObject({
-      version: 6,
+      version: 7,
       areas: [],
       differences: [],
+      shapes: [],
       rules: { alternate: false, regionSize: null, regionShape: null, runs: null },
     });
     const colors = withAnswerMode(blankPuzzle(), "colors");
-    expect(colors).toMatchObject({ version: 6, answerMode: "colors", relations: [], areas: [], differences: [] });
+    expect(colors).toMatchObject({ version: 7, answerMode: "colors", relations: [], areas: [], differences: [], shapes: [] });
     expect(withAnswerMode(colors, "both")).toEqual(blankPuzzle());
   });
 
@@ -368,7 +373,7 @@ describe("row and column runs", () => {
     const puzzle = withRunLines(withRunsEnabled(withAnswerMode(blankPuzzle(3, 2), "colors"), true), [[], null], [null, [2], []]);
     const text = puzzleFileText(puzzle);
     expect(JSON.parse(text)).toMatchObject({
-      version: 6,
+      version: 7,
       rules: { runs: { ink: "blue", rows: [[], null], columns: [null, [2], []] } },
     });
     expect(parsePuzzleText(text)).toEqual(puzzle);
@@ -395,7 +400,7 @@ describe("row and column runs", () => {
     expect(modeChangeLosses(withRunsEnabled(withAnswerMode(blankPuzzle(), "colors"), true), "borders")).toEqual([
       "the row and column runs rule",
     ]);
-    expect(withAnswerMode(puzzle, "borders")).toMatchObject({ version: 6, rules: { runs: null } });
+    expect(withAnswerMode(puzzle, "borders")).toMatchObject({ version: 7, rules: { runs: null } });
   });
 
   it("swaps which stored color is ink without changing stored colors", () => {
@@ -479,7 +484,7 @@ describe("area clues", () => {
     const puzzle = withAreaClue(withAreaClue(ring(), 8, 3), 0, 3);
     const text = puzzleFileText(puzzle);
     expect(JSON.parse(text)).toMatchObject({
-      version: 6,
+      version: 7,
       areas: [
         [0, 3],
         [8, 3],
@@ -512,7 +517,7 @@ describe("area clues", () => {
     const marked = withAreaClue(withAreaClue(blankPuzzle(3, 1), 0, 1), 2, 2);
     expect(modeChangeLosses(marked, "colors")).toEqual(["2 area size clues"]);
     expect(modeChangeLosses(marked, "borders")).toEqual([]);
-    expect(withAnswerMode(marked, "colors")).toMatchObject({ version: 6, areas: [] });
+    expect(withAnswerMode(marked, "colors")).toMatchObject({ version: 7, areas: [] });
     expect(areasOf(withAnswerMode(marked, "borders"))).toEqual(areasOf(marked));
   });
 
@@ -579,7 +584,7 @@ describe("size difference clues", () => {
     const text = puzzleFileText(puzzle);
     expect(text.indexOf('"differences"')).toBeGreaterThan(text.indexOf('"areas"'));
     expect(JSON.parse(text)).toMatchObject({
-      version: 6,
+      version: 7,
       areas: [[4, 2]],
       differences: [
         [0, 1, 0],
@@ -614,7 +619,7 @@ describe("size difference clues", () => {
     const marked = withDifferenceClue(withDifferenceClue(blankPuzzle(3, 1), 0, 1, 0), 1, 2, 1);
     expect(modeChangeLosses(marked, "colors")).toEqual(["2 area difference clues"]);
     expect(modeChangeLosses(marked, "borders")).toEqual([]);
-    expect(withAnswerMode(marked, "colors")).toMatchObject({ version: 6, differences: [] });
+    expect(withAnswerMode(marked, "colors")).toMatchObject({ version: 7, differences: [] });
     expect(differencesOf(withAnswerMode(marked, "borders"))).toEqual(differencesOf(marked));
   });
 
@@ -646,5 +651,127 @@ describe("size difference clues", () => {
     expect(describeRules(withDifferenceClue(blankPuzzle(), 0, 1, 0))).toContain(zero);
     expect(differenceText(0)).toBe("area difference 0 (one region, or two of equal size)");
     expect(differenceText(1)).toBe("area difference 1 (two regions, one with 1 more cell)");
+  });
+});
+
+describe("shape clues", () => {
+  const borders = (width: number, height: number): Puzzle => withAnswerMode(blankPuzzle(width, height), "borders");
+  const T_SHAPE: RegionShape = {
+    cells: [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [1, 1],
+    ],
+    transformations: "rotations",
+  };
+
+  it("starts new boards at version 7 with no shape clues", () => {
+    expect(blankPuzzle()).toMatchObject({ version: 7, areas: [], differences: [], shapes: [] });
+  });
+
+  it("adds, changes and removes one cell's shape without touching its color or area clue", () => {
+    const base = withAreaClue(withColorClue(blankPuzzle(3, 2), 1, "blue"), 1, 4);
+    // Cells are stored as drawn, in reading order, whatever turn the author drew.
+    const drawn: RegionShape = { cells: [[1, 1], [0, 0], [2, 0], [1, 0]], transformations: "rotations" };
+    const marked = withShapeClue(withShapeClue(base, 1, drawn), 0, L_SHAPE);
+    expect(shapesOf(marked)).toEqual([
+      [0, L_SHAPE],
+      [1, T_SHAPE],
+    ]);
+    expect(shapeClue(marked, 1)).toEqual(T_SHAPE);
+    expect(shapeClue(marked, 2)).toBeNull();
+    expect(colorClue(marked, 1)).toBe("blue");
+    expect(areaClue(marked, 1)).toBe(4);
+    expect(shapeClue(withShapeClue(marked, 1, L_SHAPE), 1)).toEqual(L_SHAPE);
+    const removed = withShapeClue(marked, 1, null);
+    expect(shapesOf(removed)).toEqual([[0, L_SHAPE]]);
+    expect(colorClue(removed, 1)).toBe("blue");
+    expect(areaClue(removed, 1)).toBe(4);
+    // A detached copy: editing the stored shape later cannot reach the puzzle.
+    drawn.cells.push([5, 5]);
+    expect(shapeClue(marked, 1)).toEqual(T_SHAPE);
+  });
+
+  it("upgrades an older puzzle to version 7 only for a shape clue, and undo keeps the original", () => {
+    const areas = withAreaClue(withAnswerMode(exampleV2(), "borders"), 0, 3);
+    const differences = withDifferenceClue(areas, 0, 1, 0);
+    for (const older of [workedExample(), exampleV2(), withRegionShape(exampleV2(), L_SHAPE), areas, differences]) {
+      const before = puzzleKey(older);
+      expect(withSize(older, 4, 3).version).toBe(older.version);
+      expect(shapesOf(older)).toEqual([]);
+      const marked = withShapeClue(older, 2, L_SHAPE);
+      expect(marked).toMatchObject({ version: 7, shapes: [[2, L_SHAPE]] });
+      expect(areasOf(marked)).toEqual(areasOf(older));
+      expect(differencesOf(marked)).toEqual(differencesOf(older));
+      expect(regionShapeOf(marked)).toEqual(regionShapeOf(older));
+      // Removing the last shape keeps version 7; only undo goes back.
+      expect(withShapeClue(marked, 2, null)).toMatchObject({ version: 7, shapes: [] });
+      expect(puzzleKey(older)).toBe(before);
+    }
+  });
+
+  it("writes shapes after the differences and reads them back unchanged", () => {
+    const puzzle = withShapeClue(
+      withShapeClue(withDifferenceClue(withAreaClue(borders(3, 2), 1, 4), 0, 3, 1), 1, T_SHAPE),
+      0,
+      L_SHAPE,
+    );
+    const text = puzzleFileText(puzzle);
+    expect(text.indexOf('"shapes"')).toBeGreaterThan(text.indexOf('"differences"'));
+    expect(text.indexOf('"shapes"')).toBeLessThan(text.indexOf('"rules"'));
+    expect(JSON.parse(text)).toMatchObject({
+      version: 7,
+      areas: [[1, 4]],
+      differences: [[0, 3, 1]],
+      shapes: [
+        [0, L_SHAPE],
+        [1, T_SHAPE],
+      ],
+    });
+    expect(parsePuzzleText(text)).toEqual(puzzle);
+    expect(decodePuzzle(JSON.parse(text))).toEqual(puzzle);
+  });
+
+  it("reads shapes in any order and keeps them sorted by cell", () => {
+    const file = { ...borders(3, 2), shapes: [[4, T_SHAPE], [0, L_SHAPE]] };
+    expect(shapesOf(parsePuzzleText(JSON.stringify(file)))).toEqual([
+      [0, L_SHAPE],
+      [4, T_SHAPE],
+    ]);
+  });
+
+  it("removes a cut cell's shape, which only undo brings back", () => {
+    const marked = withShapeClue(withShapeClue(borders(3, 2), 4, T_SHAPE), 0, L_SHAPE);
+    const cut = withHoleToggled(marked, 4);
+    expect(cut.ok && shapesOf(cut.puzzle)).toEqual([[0, L_SHAPE]]);
+    const restored = cut.ok ? withHoleToggled(cut.puzzle, 4) : null;
+    expect(restored?.ok && shapesOf(restored.puzzle)).toEqual([[0, L_SHAPE]]);
+  });
+
+  it("keeps each shape on its cell when the board is resized and drops those that leave", () => {
+    const marked = withShapeClue(withShapeClue(borders(3, 2), 2, T_SHAPE), 4, L_SHAPE);
+    // Each clue keeps its row and column: on a wider board C1 stays 2 and B2 moves from 4 to 5.
+    expect(shapesOf(withSize(marked, 4, 2))).toEqual([
+      [2, T_SHAPE],
+      [5, L_SHAPE],
+    ]);
+    expect(shapesOf(withSize(marked, 2, 2))).toEqual([[3, L_SHAPE]]);
+    expect(shapesOf(withSize(marked, 3, 1))).toEqual([[2, T_SHAPE]]);
+  });
+
+  it("lists shapes before colors-only removes them, and keeps them for both", () => {
+    const marked = withShapeClue(withShapeClue(blankPuzzle(3, 2), 0, L_SHAPE), 1, T_SHAPE);
+    expect(modeChangeLosses(marked, "colors")).toContain("2 cell shape clues");
+    expect(modeChangeLosses(withShapeClue(marked, 1, null), "colors")).toContain("1 cell shape clue");
+    expect(modeChangeLosses(marked, "borders")).toEqual([]);
+    expect(withAnswerMode(marked, "colors")).toMatchObject({ version: 7, shapes: [] });
+    expect(shapesOf(withAnswerMode(marked, "borders"))).toEqual(shapesOf(marked));
+  });
+
+  it("explains the rule only when the puzzle uses it", () => {
+    const rule = (puzzle: Puzzle): boolean => describeRules(puzzle).some((line) => line.includes("lettered shape"));
+    expect(rule(blankPuzzle())).toBe(false);
+    expect(rule(withShapeClue(blankPuzzle(), 0, L_SHAPE))).toBe(true);
   });
 });

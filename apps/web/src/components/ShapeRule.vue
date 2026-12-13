@@ -4,10 +4,20 @@ import type { RegionShape } from "../engine";
 import { describeShape, mirrorImage, shapeTurns } from "../model/shapes";
 import ShapeFigure from "./ShapeFigure.vue";
 
-const props = withDefaults(defineProps<{ shape: RegionShape; large?: boolean }>(), { large: false });
+const props = withDefaults(
+  defineProps<{
+    shape: RegionShape;
+    large?: boolean;
+    /** What the drawing is called in its accessible description, such as `Shape A`. */
+    name?: string;
+    /** What has to match the shape. */
+    note?: string;
+  }>(),
+  { large: false, name: "Region shape", note: "Regions may turn but never flip over." },
+);
 
 const count = computed(() => props.shape.cells.length);
-const label = computed(() => `Region shape: ${describeShape(props.shape.cells)}`);
+const label = computed(() => `${props.name}: ${describeShape(props.shape.cells)}`);
 /** Every distinct way a region may lie, then the mirror image the rule excludes, if it differs. */
 const turns = computed(() => shapeTurns(props.shape.cells));
 const mirror = computed(() => mirrorImage(props.shape.cells));
@@ -25,7 +35,7 @@ const turnsLabel = computed(() => {
       <ShapeFigure class="shape-rule__template" :cells="shape.cells" :cell="large ? 22 : 16" :label="label" />
       <figcaption class="shape-rule__caption">
         <strong>{{ count }} {{ count === 1 ? "cell" : "cells" }}</strong>
-        <span>Regions may turn but never flip over.</span>
+        <span>{{ note }}</span>
       </figcaption>
     </div>
     <div class="shape-rule__ways">

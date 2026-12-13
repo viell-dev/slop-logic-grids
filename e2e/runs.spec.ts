@@ -103,7 +103,7 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
-test("an author types ten clues with the keyboard, compares column C orders and saves version 6", async ({ page }, testInfo) => {
+test("an author types ten clues with the keyboard, compares column C orders and saves version 7", async ({ page }, testInfo) => {
   await openApp(page);
   await blankBoard(page, 5, 5);
   await chooseAnswerMode(page, "Colors");
@@ -133,10 +133,11 @@ test("an author types ten clues with the keyboard, compares column C orders and 
 
   const { json } = await exportPuzzle(page, testInfo);
   expect(json).toMatchObject({
-    version: 6,
+    version: 7,
     answerMode: "colors",
     areas: [],
     differences: [],
+    shapes: [],
     rules: { runs: { ink: "blue", rows: LITTLE_KEY_ROWS, columns: LITTLE_KEY_COLUMNS } },
   });
 });
@@ -171,7 +172,7 @@ test("no clue and no ink look different in the editor and stay different in the 
 
   await expect(page.getByTestId("run-warning")).toContainText("Column B asks for more ink than fits");
   const { json } = await exportPuzzle(page, testInfo);
-  expect(json).toMatchObject({ version: 6, rules: { runs: { rows: [[], null], columns: [null, [3], null] } } });
+  expect(json).toMatchObject({ version: 7, rules: { runs: { rows: [[], null], columns: [null, [3], null] } } });
 
   // Cancelling discards typed changes.
   await line(page, "row", 1).click();

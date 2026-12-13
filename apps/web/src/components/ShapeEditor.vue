@@ -3,15 +3,45 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId 
 import type { RegionShape } from "../engine";
 import { TEMPLATE_SIDE, checkTemplate, templateCell, templateIndex, templateIndices } from "../model/shapes";
 import AppIcon from "./AppIcon.vue";
+import ShapeFigure from "./ShapeFigure.vue";
 import { cellsAlong, templateCellAt, withTemplateCells, type TemplatePoint } from "./shapeDraft";
 
-const props = defineProps<{
-  /** The puzzle's current template, which the drawing starts from. */
-  shape: RegionShape | null;
-  /** The region size rule, so a drawing of another size can be pointed out before it is used. */
-  regionSize: number | null;
-}>();
-const emit = defineEmits<{ save: [shape: RegionShape]; cancel: [] }>();
+/** A shape the author can start from, such as another clue's shape or the region shape rule. */
+export interface ShapePreset {
+  readonly label: string;
+  readonly shape: RegionShape;
+}
+
+const props = withDefaults(
+  defineProps<{
+    /** The current template, which the drawing starts from. */
+    shape: RegionShape | null;
+    /** A size the shape should have, so a drawing of another size can be pointed out before use. */
+    regionSize: number | null;
+    /** What asks for that size, at the start of a sentence. */
+    sizeSource?: string;
+    /** The dialog's heading. */
+    title?: string;
+    /** What the shape means, before the drawing instructions. */
+    meaning?: string;
+    /** How to drop the shape instead, said when the drawing is empty. */
+    removeHint?: string;
+    /** Offers a Remove button for a shape that already exists. */
+    removable?: boolean;
+    presets?: readonly ShapePreset[];
+    testId?: string;
+  }>(),
+  {
+    sizeSource: "The region size rule",
+    title: "Region shape",
+    meaning: "Every region must match this shape, turned any way but never flipped over.",
+    removeHint: "To drop the shape rule instead, cancel and choose Remove shape.",
+    removable: false,
+    presets: () => [],
+    testId: "shape-editor",
+  },
+);
+const emit = defineEmits<{ save: [shape: RegionShape]; cancel: []; remove: [] }>();
 
 const id = useId();
 const dialog = ref<HTMLDialogElement | null>(null);
@@ -43,10 +73,7 @@ const status = computed((): { tone: "neutral" | "good" | "warn" | "bad"; text: s
   if (!result.valid && result.problem === "empty") {
     return {
       tone: refused.value ? "bad" : "neutral",
-      text:
-        props.shape === null
-          ? "Draw at least one cell."
-          : "Draw at least one cell. To drop the shape rule instead, cancel and choose Remove shape.",
+      text: props.shape === null ? "Draw at least one cell." : `Draw at least one cell. ${props.removeHint}`,
     };
   }
   if (!result.valid) {
@@ -59,11 +86,11 @@ const status = computed((): { tone: "neutral" | "good" | "warn" | "bad"; text: s
   const size = props.regionSize;
   const text = `${plural(count, "cell")}, all connected.`;
   // While the drawing is still growing toward the size rule, the rule is a target, not a problem.
-  if (size !== null && count < size) return { tone: "neutral", text: `${text} The region size rule asks for ${size}.` };
+  if (size !== null && count < size) return { tone: "neutral", text: `${text} ${props.sizeSource} asks for ${size}.` };
   if (size !== null && count > size) {
     return {
       tone: "warn",
-      text: `${text} The region size rule asks for ${size}, so this shape would leave the puzzle without an answer.`,
+      text: `${text} ${props.sizeSource} asks for ${size}, so this shape would leave the puzzle without an answer.`,
     };
   }
   return { tone: "good", text };
@@ -256,6 +283,17 @@ function cancel(): void {
   finish(() => emit("cancel"));
 }
 
+function remove(): void {
+  finish(() => emit("remove"));
+}
+
+function usePreset(preset: ShapePreset): void {
+  const next = templateIndices(preset.shape);
+  draft.value = next;
+  refused.value = false;
+  if (next.size > 0) void focusCell(Math.min(...next));
+}
+
 function clear(): void {
   setCells([...draft.value], false);
   void focusCell(current.value);
@@ -269,7 +307,11 @@ function onDialogCancel(event: Event): void {
 }
 
 // A modal dialog keeps the rest of the page inert, so the puzzle cannot change while it is open.
-onMounted(() => dialog.value?.showModal());
+onMounted(() => {
+  dialog.value?.showModal();
+  // Start on the drawing rather than on a Start from button, which would replace it.
+  void focusCell(current.value);
+});
 onBeforeUnmount(() => endStroke());
 </script>
 
@@ -279,15 +321,28 @@ onBeforeUnmount(() => endStroke());
     class="confirm shape-editor"
     :aria-labelledby="`${id}-title`"
     :aria-describedby="`${id}-help`"
-    data-testid="shape-editor"
+    :data-testid="testId"
     @cancel="onDialogCancel"
     @close="cancel"
   >
-    <h2 :id="`${id}-title`" class="confirm__title shape-editor__title"><AppIcon name="shape" /> Region shape</h2>
+    <h2 :id="`${id}-title`" class="confirm__title shape-editor__title"><AppIcon name="shape" /> {{ title }}</h2>
     <p :id="`${id}-help`" class="hint shape-editor__help">
-      Every region must match this shape, turned any way but never flipped over. Tap or drag across cells to fill
-      them, and start on a filled cell to clear. With a keyboard, use the arrows and Space.
+      {{ meaning }} Tap or drag across cells to fill them, and start on a filled cell to clear. With a keyboard, use
+      the arrows and Space.
     </p>
+    <div v-if="presets.length > 0" class="shape-editor__presets" role="group" :aria-labelledby="`${id}-presets`">
+      <span :id="`${id}-presets`" class="shape-editor__presets-label">Start from</span>
+      <button
+        v-for="preset in presets"
+        :key="preset.label"
+        type="button"
+        class="button button--quiet shape-editor__preset"
+        data-testid="shape-preset"
+        @click="usePreset(preset)"
+      >
+        <ShapeFigure :cells="preset.shape.cells" :cell="7" /> {{ preset.label }}
+      </button>
+    </div>
     <div class="shape-editor__frame">
       <div
         ref="grid"
@@ -329,6 +384,15 @@ onBeforeUnmount(() => endStroke());
     <div class="confirm__actions shape-editor__actions">
       <button type="button" class="button button--quiet shape-editor__clear" :disabled="draft.size === 0" @click="clear">
         <AppIcon name="erase" /> Clear
+      </button>
+      <button
+        v-if="removable"
+        type="button"
+        class="button button--quiet"
+        data-testid="remove-shape-clue"
+        @click="remove"
+      >
+        Remove
       </button>
       <button type="button" class="button button--quiet" @click="cancel">Cancel</button>
       <button

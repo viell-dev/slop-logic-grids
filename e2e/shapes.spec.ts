@@ -137,9 +137,17 @@ test("an author draws an L by dragging, analysis follows it, and a player solves
   await analyze(page, "unique");
 
   const { file, json } = await exportPuzzle(page, testInfo);
-  // Started from a blank board, which uses version 6 with the run rule off and no area or difference clues.
+  // Started from a blank board, which uses version 7 with the run rule off and no area, difference or
+  // shape clues.
   const example = examplePuzzle("Ls, top left open");
-  expect(json).toEqual({ ...example, version: 6, areas: [], differences: [], rules: { ...(example.rules as object), runs: null } });
+  expect(json).toEqual({
+    ...example,
+    version: 7,
+    areas: [],
+    differences: [],
+    shapes: [],
+    rules: { ...(example.rules as object), runs: null },
+  });
 
   await playInFreshBrowser(browser, file, async (player) => {
     const playRule = player.getByTestId("shape-rule");

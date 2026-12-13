@@ -15,10 +15,11 @@ import {
   regionShapeOf,
   relationConflicts,
   runsOf,
+  shapesOf,
 } from "../model/puzzle";
 import { runWarnings } from "../model/runClues";
 import { backgroundOf } from "../model/runLines";
-import { regionWarnings } from "../model/shapes";
+import { regionWarnings, shapeClueWarnings, shapeKey } from "../model/shapes";
 import AppIcon from "./AppIcon.vue";
 import NumberStepper from "./NumberStepper.vue";
 import ShapeRule from "./ShapeRule.vue";
@@ -54,6 +55,9 @@ const areaProblems = computed(() => areaWarnings(props.puzzle));
 const differenceCount = computed(() => differencesOf(props.puzzle).length);
 const differenceProblems = computed(() => differenceWarnings(props.puzzle));
 const runProblems = computed(() => runWarnings(props.puzzle));
+const shapeClueCount = computed(() => shapesOf(props.puzzle).length);
+const shapeLetters = computed(() => shapeKey(props.puzzle).length);
+const shapeClueProblems = computed(() => shapeClueWarnings(props.puzzle));
 const runSummary = computed(() => {
   const value = runs.value;
   if (value === null) return "";
@@ -325,6 +329,24 @@ function setSize(value: number): void {
       </span>
     </div>
     <p v-for="problem in differenceProblems" :key="problem" class="hint hint--warn" data-testid="difference-warning">
+      <AppIcon name="alert" /> {{ problem }}
+    </p>
+    <div v-if="asksBorders(mode)" class="shape-setting area-setting" data-testid="shape-clue-setting">
+      <span class="shape-setting__icon" aria-hidden="true"><AppIcon name="shape" /></span>
+      <span class="shape-setting__text">
+        <strong>Cell shapes</strong>
+        <span data-testid="shape-clue-summary">
+          {{
+            shapeClueCount === 0
+              ? "None yet."
+              : `${plural(shapeClueCount, "cell")} with ${plural(shapeLetters, "different shape")}, lettered in the shape key.`
+          }}
+          A shape in a cell applies only to the region containing it, unlike the region shape above. Choose
+          <em>Cell shape</em> (H) and select a cell, or press S on a cell.
+        </span>
+      </span>
+    </div>
+    <p v-for="problem in shapeClueProblems" :key="problem" class="hint hint--warn" data-testid="shape-clue-warning">
       <AppIcon name="alert" /> {{ problem }}
     </p>
     <p v-for="warning in conflictWarnings" :key="warning" class="hint hint--warn" data-testid="conflict-warning">

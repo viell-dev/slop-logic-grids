@@ -28,6 +28,8 @@ import {
 } from "../model/regions";
 import "./board-regions.css";
 import "./board-areas.css";
+import "./board-shapes.css";
+import { describeShape, normalizeCells, shapeBounds, shapeKey, shapeKeyMap, type ShapeKeyEntry } from "../model/shapes";
 import {
   CellTrace,
   SideTrace,
@@ -84,6 +86,8 @@ const props = withDefaults(
     regionTool?: RegionTool;
     /** What a tap, drag, Space, or Enter does to cells while playing a puzzle with run clues. */
     runTool?: RunTool;
+    /** The letter of a shape in the key whose clue cells stand out, or `null` for none. */
+    shapeHighlight?: string | null;
   }>(),
   {
     coordinates: true,
@@ -93,6 +97,7 @@ const props = withDefaults(
     describedBy: undefined,
     regionTool: "border",
     runTool: "ink",
+    shapeHighlight: null,
   },
 );
 
@@ -113,7 +118,9 @@ const props = withDefaults(
  * designing, cells and sides keep their `cell` and `edge` events, and choosing a row or column clue
  * by pointer or keyboard sends `editRun` with its zero-based index. While designing, A on a cell
  * sends the `area` action, which opens its area size whatever the cell tool, and G on a side sends
- * the `difference` action, which opens its size difference whatever the side tool.
+ * the `difference` action, which opens its size difference whatever the side tool. S on a cell sends
+ * the `shape` action, which opens its cell shape whatever the cell tool. In Design and Play, I on a
+ * cell sends `inspect`, which only shows the cell's shape clue and never changes a mark.
  */
 const emit = defineEmits<{
   cell: [id: number, action: CellAction];
@@ -121,6 +128,7 @@ const emit = defineEmits<{
   stroke: [stroke: RegionStroke];
   runStroke: [stroke: RunStroke];
   editRun: [axis: RunAxis, index: number];
+  inspect: [id: number];
   strokeStart: [];
   strokeEnd: [];
 }>();
@@ -246,6 +254,10 @@ const sizeDifferences = computed(() =>
 );
 /** Area clues only mean something while players divide the board, as the file format requires. */
 const areaClues = computed(() => (bordersOn.value ? areaClueMap(props.puzzle) : new Map<number, number>()));
+/** Shape clues by cell, each with the letter that links it to the shape key. */
+const shapeClues = computed(() =>
+  bordersOn.value ? shapeKeyMap(shapeKey(props.puzzle)) : new Map<number, ShapeKeyEntry>(),
+);
 const solutionView = computed(() => (props.solution ? answerView(props.solution) : null));
 const differentCells = computed(() => new Set(props.difference?.cells ?? []));
 const differentEdges = computed(() => new Set(props.difference?.edges.map((edge) => edge.key) ?? []));
@@ -266,6 +278,12 @@ interface CellView {
   given: boolean;
   /** The number and its position for a cell with an area clue. */
   areaTag: AreaTag | null;
+  /** The letter and small drawing for a cell with a shape clue. */
+  shapeBadge: ShapeBadge | null;
+  /** Whether the cell's shape is the one picked out from the key. */
+  shapeLit: boolean;
+  /** Where the cell's color, run or paint mark sits, and how large it is. */
+  slot: MarkSlot;
   differs: boolean;
   label: string;
   /** The clues of the row and column that meet at the cell, which describe it while runs are on. */
@@ -289,6 +307,93 @@ interface AreaTag {
 
 const AREA_INSET = 22;
 const AREA_HEIGHT = 30;
+
+/**
+ * A shape clue: its key letter beside a small drawing of the shape, in a badge along the bottom of
+ * the cell. A shape too large to draw legibly that small shows its letter alone; the key below the
+ * board shows every shape in full.
+ */
+interface ShapeBadge {
+  letter: string;
+  x: number;
+  y: number;
+  width: number;
+  /** The drawing's filled cells and outline, or empty when the badge is compact. */
+  cells: string;
+  outline: string;
+  letterX: number;
+}
+
+// Keep the outer strip on all four sides free for differences, relations and links.
+const BADGE_TOP = 54;
+const BADGE_HEIGHT = 25;
+const BADGE_MAX_WIDTH = 52;
+const FIGURE_INSET = 6;
+const FIGURE_GAP = 4;
+/** The room for the drawing inside the badge, and the smallest cell that still reads as a shape. */
+const FIGURE_HEIGHT = 17;
+const FIGURE_MAX_UNIT = 9;
+const FIGURE_MIN_UNIT = 5;
+
+/** How far the drawing reaches above the side under the cell; a side's hit area stops short of it. */
+const BADGE_CLEARANCE = SIZE - BADGE_TOP - BADGE_HEIGHT;
+
+function shapeBadge(left: number, top: number, entry: ShapeKeyEntry): ShapeBadge {
+  const cells = normalizeCells(entry.shape.cells);
+  const bounds = shapeBounds(cells);
+  const letterWidth = 8 + entry.letter.length * 13;
+  const available = BADGE_MAX_WIDTH - letterWidth - FIGURE_INSET - FIGURE_GAP;
+  const unit = Math.min(FIGURE_MAX_UNIT, available / bounds.width, FIGURE_HEIGHT / bounds.height);
+  const y = top + BADGE_TOP;
+  if (unit < FIGURE_MIN_UNIT) {
+    const width = letterWidth + 12;
+    const x = left + (SIZE - width) / 2;
+    return { letter: entry.letter, x, y, width, cells: "", outline: "", letterX: x + width / 2 };
+  }
+  const figureWidth = bounds.width * unit;
+  const figureHeight = bounds.height * unit;
+  const width = FIGURE_INSET + figureWidth + FIGURE_GAP + letterWidth;
+  const x = left + (SIZE - width) / 2;
+  const fx = x + FIGURE_INSET;
+  const fy = y + (BADGE_HEIGHT - figureHeight) / 2;
+  const filled = new Set(cells.map(([cx, cy]) => `${cx},${cy}`));
+  const has = (cx: number, cy: number): boolean => filled.has(`${cx},${cy}`);
+  const fills: string[] = [];
+  const rims: string[] = [];
+  for (const [cx, cy] of cells) {
+    const px = fx + cx * unit;
+    const py = fy + cy * unit;
+    fills.push(`M${px} ${py}h${unit}v${unit}h${-unit}Z`);
+    if (!has(cx, cy - 1)) rims.push(`M${px} ${py}h${unit}`);
+    if (!has(cx, cy + 1)) rims.push(`M${px} ${py + unit}h${unit}`);
+    if (!has(cx - 1, cy)) rims.push(`M${px} ${py}v${unit}`);
+    if (!has(cx + 1, cy)) rims.push(`M${px + unit} ${py}v${unit}`);
+  }
+  return {
+    letter: entry.letter,
+    x,
+    y,
+    width,
+    cells: fills.join(""),
+    outline: rims.join(""),
+    letterX: fx + figureWidth + FIGURE_GAP + letterWidth / 2,
+  };
+}
+
+/** Where a cell's color glyph, run cross or paint initial goes, clear of its number and shape. */
+interface MarkSlot {
+  x: number;
+  y: number;
+  /** The size relative to a mark in an otherwise empty cell. */
+  scale: number;
+}
+
+function markSlot(left: number, top: number, area: boolean, shape: boolean): MarkSlot {
+  if (area && shape) return { x: left + 68, y: top + 35, scale: 0.46 };
+  if (shape) return { x: left + SIZE / 2, y: top + 36, scale: 0.72 };
+  if (area) return { x: left + SIZE / 2, y: top + 68, scale: 0.75 };
+  return { x: left + SIZE / 2, y: top + SIZE / 2, scale: 1 };
+}
 
 function areaTag(left: number, top: number, size: number): AreaTag {
   const text = String(size);
@@ -379,11 +484,13 @@ const cells = computed<CellView[]>(() => {
     const run = ink === null || hole || color === null ? null : color === ink ? "ink" : "background";
     const name = cellName(width, id);
     const area = hole ? null : (areaClues.value.get(id) ?? null);
+    const shape = hole ? null : (shapeClues.value.get(id) ?? null);
     let label: string;
     if (hole) label = props.mode === "design" ? `Cell ${name}: cut out` : `Cell ${name}: hole`;
     else if (props.mode === "design") {
       const role = ink === null || given === null ? "" : given === ink ? ", ink" : ", background";
-      const none = area === null ? "no clue" : colorsOn.value ? "no color clue" : "area clue";
+      const regionClue = area !== null && shape !== null ? "area and shape clues" : area !== null ? "area clue" : "shape clue";
+      const none = area === null && shape === null ? "no clue" : colorsOn.value ? "no color clue" : regionClue;
       label = `Cell ${name}: ${given === null ? none : `${given} clue${role}`}`;
     } else if (paint !== null) label = `Cell ${name}: painted ${paint}`;
     else if (!colorsOn.value) label = `Cell ${name}: no color needed`;
@@ -391,6 +498,7 @@ const cells = computed<CellView[]>(() => {
     else if (color === null) label = `Cell ${name}: uncolored`;
     else label = `Cell ${name}: ${color}${given !== null ? ", fixed" : ""}`;
     if (area !== null) label += `; its region has ${area === 1 ? "1 cell" : `${area} cells`}`;
+    if (shape !== null) label += `; its region is shape ${shape.letter}, ${describeShape(shape.shape.cells)}`;
     let fill: string;
     if (ink !== null) fill = `board__cell--${run ?? "blank"}`;
     else fill = color === null ? "board__cell--empty" : `board__cell--${color}`;
@@ -408,6 +516,9 @@ const cells = computed<CellView[]>(() => {
       fill,
       given: given !== null,
       areaTag: area === null ? null : areaTag(cellX(id), cellY(id), area),
+      shapeBadge: shape === null ? null : shapeBadge(cellX(id), cellY(id), shape),
+      shapeLit: shape !== null && shape.letter === props.shapeHighlight,
+      slot: markSlot(cellX(id), cellY(id), area !== null, shape !== null),
       differs: differentCells.value.has(id),
       label,
       describedBy: ink === null ? undefined : `${clueDomId("row", row)} ${clueDomId("column", column)}`,
@@ -445,9 +556,10 @@ const edges = computed<EdgeView[]>(() =>
       x1 = cellX(edge.a);
       x2 = x1 + SIZE;
       const mid = x1 + SIZE / 2;
-      // Stop above the number so a tap on it edits the cell. Region strokes use their own tools.
+      // Stop short of a number or shape so a tap on it edits the cell. Region strokes use their own tools.
       const below = !regionsOn.value && areaClues.value.has(edge.b) ? AREA_INSET : reach;
-      hit = `${x1},${y1} ${mid},${y1 - reach} ${x2},${y1} ${mid},${y1 + below}`;
+      const above = !regionsOn.value && shapeClues.value.has(edge.a) ? BADGE_CLEARANCE : reach;
+      hit = `${x1},${y1} ${mid},${y1 - above} ${x2},${y1} ${mid},${y1 + below}`;
     }
     const name = edgeName(props.puzzle.width, edge.a, edge.b);
     const relationText = relation === null ? null : RELATION_TEXT[relation];
@@ -722,10 +834,6 @@ function exclamationPath({ x, y }: Point): string {
   return `M${x} ${y - 8.5}v9`;
 }
 
-/** Keep the cell's mark below its number and clear of clues on the bottom side. */
-function markY(cell: CellView): number {
-  return cell.y + (cell.areaTag === null ? SIZE / 2 : 68);
-}
 
 /** On boards with numbered sides, leave room for a link above and to the left of the cell. */
 function pinPath(cell: CellView): string {
@@ -735,13 +843,12 @@ function pinPath(cell: CellView): string {
 }
 
 function glyphPath(color: CellColor, cell: CellView): string {
-  const cx = cell.x + SIZE / 2;
-  const cy = markY(cell);
+  const { x: cx, y: cy, scale } = cell.slot;
   if (color === "blue") {
-    const r = cell.areaTag ? 12 : 15;
+    const r = 15 * scale + (scale < 1 ? 1 : 0);
     return `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0Z`;
   }
-  const d = cell.areaTag ? 13 : 18;
+  const d = 18 * scale;
   return `M${cx} ${cy - d}L${cx + d} ${cy}L${cx} ${cy + d}L${cx - d} ${cy}Z`;
 }
 
@@ -913,6 +1020,12 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
   if (target.kind === "cell") {
+    if (key === "i") {
+      // Inspecting reads the clue and never changes a mark, so it works with any tool.
+      event.preventDefault();
+      emit("inspect", target.id);
+      return;
+    }
     const action: CellAction | null =
       key === " " || key === "enter"
         ? "primary"
@@ -926,7 +1039,9 @@ function onKeydown(event: KeyboardEvent): void {
                 ? "hole"
                 : key === "a" && props.mode === "design"
                   ? "area"
-                  : null;
+                  : key === "s" && props.mode === "design"
+                    ? "shape"
+                    : null;
     if (action === null) return;
     event.preventDefault();
     if (runPlay.value) activateRunKey(target.id, action);
@@ -1001,7 +1116,7 @@ function activateRunCell(id: number, tool: RunTool): void {
 
 function activateRunKey(id: number, action: CellAction): void {
   const runsNow = runs.value;
-  if (runsNow === null || action === "hole" || action === "area") return;
+  if (runsNow === null || action === "hole" || action === "area" || action === "shape") return;
   if (action === "clear") commitRunStroke({ cells: [id], tool: "erase" });
   else activateRunCell(id, action === "primary" ? props.runTool : toolForColor(runsNow, action));
 }
@@ -1417,9 +1532,9 @@ const focusRing = computed(() => {
 
 /** The background mark: a light cross that reads as "not ink" without competing with the ink. */
 function crossPath(cell: CellView): string {
-  const cx = cell.x + SIZE / 2;
-  const cy = markY(cell);
-  return `M${cx - 13} ${cy - 13}l26 26m0 -26l-26 26`;
+  const { x: cx, y: cy, scale } = cell.slot;
+  const r = 13 * Math.max(scale, 0.6);
+  return `M${cx - r} ${cy - r}l${2 * r} ${2 * r}m0 ${-2 * r}l${-2 * r} ${2 * r}`;
 }
 
 const boardStyle = computed(() => {
@@ -1645,8 +1760,9 @@ defineExpose({
         <text
           v-if="cell.paint"
           class="paint-initial"
-          :x="cell.x + SIZE / 2"
-          :y="markY(cell)"
+          :style="cell.shapeBadge ? { fontSize: cell.areaTag ? '20px' : '26px' } : undefined"
+          :x="cell.slot.x"
+          :y="cell.slot.y"
         >{{ cell.paint.charAt(0).toUpperCase() }}</text>
         <template v-if="runsOn">
           <g v-if="cell.run" class="board__run-mark" :class="[`board__run-mark--${cell.run}`, cell.given ? 'is-given' : 'is-placed']">
@@ -1662,6 +1778,9 @@ defineExpose({
         <g
           v-if="cell.areaTag"
           class="board__area"
+          :transform="cell.shapeBadge
+            ? `translate(${cell.x + 40} ${cell.y + 35}) scale(0.7) translate(${-cell.areaTag.cx} ${-cell.areaTag.cy})`
+            : undefined"
           data-testid="area-tag"
           :data-cell="cell.id"
           :data-size="cell.areaTag.text"
@@ -1669,6 +1788,39 @@ defineExpose({
           <rect class="board__area-tag" :x="cell.areaTag.x" :y="cell.areaTag.y" :width="cell.areaTag.width" :height="AREA_HEIGHT" rx="9" />
           <text class="board__area-number" :x="cell.areaTag.cx" :y="cell.areaTag.cy + 1">{{ cell.areaTag.text }}</text>
         </g>
+        <g
+          v-if="cell.shapeBadge"
+          class="board__shape"
+          :class="{ 'is-lit': cell.shapeLit }"
+          data-testid="shape-badge"
+          :data-cell="cell.id"
+          :data-letter="cell.shapeBadge.letter"
+        >
+          <rect
+            class="board__shape-tag"
+            :x="cell.shapeBadge.x"
+            :y="cell.shapeBadge.y"
+            :width="cell.shapeBadge.width"
+            :height="BADGE_HEIGHT"
+            rx="8"
+          />
+          <path v-if="cell.shapeBadge.cells" class="board__shape-cells" :d="cell.shapeBadge.cells" />
+          <path v-if="cell.shapeBadge.outline" class="board__shape-outline" :d="cell.shapeBadge.outline" />
+          <text class="board__shape-letter" :x="cell.shapeBadge.letterX" :y="cell.shapeBadge.y + BADGE_HEIGHT / 2 + 1">
+            {{ cell.shapeBadge.letter }}
+          </text>
+        </g>
+        <rect
+          v-if="cell.shapeLit"
+          class="board__shape-ring"
+          data-testid="shape-ring"
+          :data-cell="cell.id"
+          :x="cell.x + 4"
+          :y="cell.y + 4"
+          :width="SIZE - 8"
+          :height="SIZE - 8"
+          rx="12"
+        />
         <rect
           v-if="cell.differs"
           class="board__diff-cell"

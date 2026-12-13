@@ -1,4 +1,4 @@
-import { regionShapeOf, type Puzzle, type RegionShape } from "../engine";
+import { areasOf, regionShapeOf, shapesOf, type Puzzle, type RegionShape } from "../engine";
 import { activeCellIds, cellName } from "./geometry";
 
 /**
@@ -252,6 +252,153 @@ export function regionWarnings(puzzle: Puzzle): RegionWarning[] {
     const names = uncovered.map((id) => cellName(puzzle.width, id));
     const shown = names.length > 6 ? `${names.slice(0, 6).join(", ")} and ${names.length - 6} more` : join(names);
     warn(`No turn of the region shape fits over ${shown}, so the puzzle has no answer.`);
+  }
+  return warnings;
+}
+
+/** Whether two templates describe the same region shape: one is a quarter turn of the other. */
+export function sameShape(first: readonly TemplateCell[], second: readonly TemplateCell[]): boolean {
+  const target = normalizeCells(second);
+  return shapeTurns(first).some((turn) => sameCells(turn, target));
+}
+
+/** One shape in the key: every shape clue that names it, under the letter the board shows. */
+export interface ShapeKeyEntry {
+  /** `A`, `B`, … `Z`, then `AA`, in the order the shapes first appear in reading order. */
+  readonly letter: string;
+  readonly shape: RegionShape;
+  /** The cells whose clue gives this shape, in reading order. */
+  readonly cells: readonly number[];
+}
+
+/** `A` to `Z`, then `AA`, `AB` and so on, as spreadsheet columns count. */
+export function keyLetter(index: number): string {
+  let letters = "";
+  for (let rest = index + 1; rest > 0; rest = Math.floor((rest - 1) / 26)) {
+    letters = String.fromCharCode(65 + ((rest - 1) % 26)) + letters;
+  }
+  return letters;
+}
+
+/**
+ * Letters for the puzzle's shape clues. Clues that give the same shape share a letter even when
+ * drawn in different turns, since they require the same thing. A mirror image is a different shape,
+ * so it gets its own letter.
+ */
+export function shapeKey(puzzle: Puzzle): ShapeKeyEntry[] {
+  const groups = new Map<string, { shape: RegionShape; cells: number[] }>();
+  const clues = [...shapesOf(puzzle)].sort((first, second) => first[0] - second[0]);
+  for (const [cell, shape] of clues) {
+    // Each turn is normalized and sorted. Use the same representative for all four orientations
+    // so a dense board only needs to turn each clue once, regardless of how many letters it has.
+    const signature = shapeTurns(shape.cells).map((turn) => JSON.stringify(turn)).sort()[0]!;
+    const group = groups.get(signature);
+    if (group === undefined) groups.set(signature, { shape, cells: [cell] });
+    else group.cells.push(cell);
+  }
+  return [...groups.values()].map((group, index) => ({ letter: keyLetter(index), ...group }));
+}
+
+/** The letter each clued cell shows, for looking up a cell's entry in the key. */
+export function shapeKeyMap(entries: readonly ShapeKeyEntry[]): Map<number, ShapeKeyEntry> {
+  const map = new Map<number, ShapeKeyEntry>();
+  for (const entry of entries) for (const cell of entry.cells) map.set(cell, entry);
+  return map;
+}
+
+/** Whether some turn of the shape lies on active cells and covers the given cell. */
+export function fitsAt(puzzle: Puzzle, cells: readonly TemplateCell[], id: number): boolean {
+  const { width, height } = puzzle;
+  const open = new Set(activeCellIds(puzzle));
+  if (!open.has(id)) return false;
+  const row = Math.floor(id / width);
+  const column = id % width;
+  for (const turn of shapeTurns(cells)) {
+    // Each template cell in turn lies on the marked cell, which fixes where the rest must go.
+    for (const [x, y] of turn) {
+      const left = column - x;
+      const top = row - y;
+      const fits = turn.every(([dx, dy]) => {
+        const c = left + dx;
+        const r = top + dy;
+        return c >= 0 && r >= 0 && c < width && r < height && open.has(r * width + c);
+      });
+      if (fits) return true;
+    }
+  }
+  return false;
+}
+
+/** The cells that fixed open sides join, so they always share a region, as one group per cell. */
+function joinedGroups(puzzle: Puzzle): Map<number, number> {
+  const parent = new Map<number, number>();
+  const find = (id: number): number => {
+    let root = id;
+    while ((parent.get(root) ?? root) !== root) root = parent.get(root)!;
+    parent.set(id, root);
+    return root;
+  };
+  for (const [a, b, state] of puzzle.edges) {
+    if (state !== "open") continue;
+    const rootA = find(a);
+    const rootB = find(b);
+    if (rootA !== rootB) parent.set(Math.max(rootA, rootB), Math.min(rootA, rootB));
+  }
+  const groups = new Map<number, number>();
+  for (const id of activeCellIds(puzzle)) groups.set(id, find(id));
+  return groups;
+}
+
+/**
+ * Explains shape clues that no answer can satisfy, naming the cell each one marks. Such a puzzle is
+ * still valid and editable: analysis simply finds no answer, and these messages say why.
+ */
+export function shapeClueWarnings(puzzle: Puzzle): string[] {
+  const clues = [...shapesOf(puzzle)].sort((first, second) => first[0] - second[0]);
+  if (clues.length === 0) return [];
+  const warnings: string[] = [];
+  const name = (id: number): string => cellName(puzzle.width, id);
+  const letters = shapeKeyMap(shapeKey(puzzle));
+  /** How messages name a clue: by its letter in the key and the cell it marks. */
+  const clue = (id: number): string => `shape ${letters.get(id)?.letter ?? "?"} at ${name(id)}`;
+  const Clue = (id: number): string => `S${clue(id).slice(1)}`;
+  const active = activeCellIds(puzzle).length;
+  const areas = new Map(areasOf(puzzle));
+  const size = puzzle.rules.regionSize;
+  const global = regionShapeOf(puzzle);
+  for (const [id, shape] of clues) {
+    const count = shape.cells.length;
+    if (count > active) {
+      warnings.push(`${Clue(id)} has ${plural(count, "cell")}, but the board has only ${active}, so the puzzle has no answer.`);
+      continue;
+    }
+    if (!fitsAt(puzzle, shape.cells, id)) {
+      warnings.push(`No turn of ${clue(id)} fits on the board around ${name(id)}, so the puzzle has no answer.`);
+    }
+    const area = areas.get(id);
+    if (area !== undefined && area !== count) {
+      warnings.push(`${Clue(id)} has ${plural(count, "cell")}, but its area size is ${area}, so the puzzle has no answer.`);
+    }
+    if (size !== null && size !== count) {
+      warnings.push(`${Clue(id)} has ${plural(count, "cell")}, but the region size rule asks for ${size}, so the puzzle has no answer.`);
+    } else if (global !== null && !sameShape(global.cells, shape.cells)) {
+      warnings.push(`${Clue(id)} differs from the region shape every region must have, so the puzzle has no answer.`);
+    }
+  }
+  // Cells joined by fixed open sides share a region, so their clues must agree.
+  const groups = joinedGroups(puzzle);
+  const firstInGroup = new Map<number, [number, RegionShape]>();
+  for (const [id, shape] of clues) {
+    const group = groups.get(id);
+    if (group === undefined) continue;
+    const earlier = firstInGroup.get(group);
+    if (earlier === undefined) {
+      firstInGroup.set(group, [id, shape]);
+    } else if (!sameShape(earlier[1].cells, shape.cells)) {
+      warnings.push(
+        `Fixed open sides join ${name(earlier[0])} and ${name(id)} into one region, but ${clue(earlier[0])} and ${clue(id)} differ, so the puzzle has no answer.`,
+      );
+    }
   }
   return warnings;
 }
