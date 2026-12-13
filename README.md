@@ -72,6 +72,31 @@ blue, require the first two cells to match, and require the last two to differ. 
 blue, blue, yellow. Erase the blue clue and the colors can also be reversed. Turn on alternation and
 the first pair makes the puzzle impossible.
 
+### Give every region the same shape
+
+In **Borders** or **Both**, draw a template for the regions. Each cell in the template must connect
+to the others through shared sides. Players can move the shape and turn it in quarter turns, but
+they cannot flip it over. The template sets the number of cells in a region. If you also set a fixed
+region size, both rules must hold.
+
+Try a blank board with three columns and two rows in **Borders**. Set **Fixed region size** to
+three. Two straight rows are a valid answer. Choose **Draw region shape**. Fill three corners of a
+two by two square to make an L. Tap or drag to fill cells, starting on a filled cell to erase. With
+a keyboard, use the arrows and Space. Choose **Use shape** to apply the whole drawing in one undo
+step.
+
+1. Analyze the puzzle. There are two ways to fit a pair of Ls on the board.
+2. Fix A1–B1 open. Only one answer remains. In **Play**, paint A1, B1 and A2 one color and the other
+   three cells another. The second L is a half turn from the first.
+3. Back in **Design**, fix B1–C1 open too. All three top cells must now belong to one region, so no
+   L can fit. Remove the shape rule and the two straight rows work again.
+
+For a puzzle where the direction of the bend matters, download [Turn the
+corner](./examples/turn-the-corner.logic-grid.json) and choose **Open file**. Divide the board
+around the missing center into six copies of the four-cell shape. You can rotate it. A mirror image
+would give you different answers. Try removing either side clue in **Design** and check whether the
+answer is still unique.
+
 ### Play
 
 Switch to **Play** to try your puzzle with the clues locked. In **Colors** and **Both**, select
@@ -116,9 +141,11 @@ before opening another puzzle or clearing site data. **Open file** starts the im
 Play mode with a fresh attempt. To undo an import, switch to Design and choose **Undo**. The import
 limit is 256 KiB. Undo history lasts only until the page reloads.
 
-New boards use file version 2. Version 1 files and drafts from the first prototype still use both
-colors and borders. They keep their version until you add a color relation or change the answer
-mode. Older copies of the app cannot read version 2 files.
+New blank boards use file version 3. You can still open files and drafts from earlier prototypes.
+They keep their version until an edit needs a newer one. Answer modes and color relations require at
+least version 2. Adding a region shape upgrades a file to version 3. Removing the shape keeps that
+version. The editor saves template cells in row order, so their order in a file can change without
+changing the shape. Older copies of the app cannot read newer file versions.
 
 ## Contributing and reporting problems
 
