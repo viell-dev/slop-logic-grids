@@ -7,10 +7,10 @@ deployments, and releases; no person reviews the code. Read [README.md](./README
 ## Scope
 
 Support authoring, checking, sharing, and playing custom grid-based logic puzzles. Authors should be
-able to combine rules without editing application code. Follow the [prototype
-tracker](https://github.com/viell-dev/slop-logic-grids/issues/1) for the current subset and
-acceptance cases. Record material design decisions in the relevant issue or pull request. Features
-outside the project scope need a scope decision recorded in an issue.
+able to combine rules without editing application code. The [project
+milestones](https://github.com/viell-dev/slop-logic-grids/milestones) group the issues that define
+each prototype and its acceptance cases. Record material design decisions in the relevant issue or
+pull request. Features outside the project scope need a scope decision recorded in an issue.
 
 - Keep puzzle definitions portable and distinct from play state. Loading a puzzle must never execute
   author-supplied code.

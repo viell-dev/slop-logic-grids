@@ -1,7 +1,8 @@
 # Contributing
 
-Start with the [prototype tracker](https://github.com/viell-dev/slop-logic-grids/issues/1). Discuss
-features outside the milestone and major dependencies in an issue before implementing them.
+Start with the [project milestones](https://github.com/viell-dev/slop-logic-grids/milestones).
+Discuss features outside the active milestone and major dependencies in an issue before implementing
+them.
 
 ## Repository setup
 
