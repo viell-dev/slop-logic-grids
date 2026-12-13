@@ -6,6 +6,7 @@ import { answerModeOf, asksBorders } from "../model/puzzle";
 import { describeShape, shapeKey } from "../model/shapes";
 import AppIcon from "./AppIcon.vue";
 import "./board-shapes.css";
+import "./clue-nav.css";
 import ShapeRule from "./ShapeRule.vue";
 import type { BoardMode } from "./types";
 
@@ -20,6 +21,8 @@ const emit = defineEmits<{
   highlight: [letter: string | null];
   /** Opens a cell's shape clue for editing, while designing. */
   edit: [id: number];
+  /** Returns to the board, to the place last used on it. */
+  board: [];
 }>();
 const id = useId();
 
@@ -45,8 +48,13 @@ function toggle(letter: string): void {
 </script>
 
 <template>
-  <section v-if="entries.length > 0" class="shape-key-section" :aria-labelledby="`${id}-title`" data-testid="shape-key">
-    <h2 :id="`${id}-title`" class="shape-key__title">Shape key</h2>
+  <section id="shape-key" v-if="entries.length > 0" class="shape-key-section" :aria-labelledby="`${id}-title`" data-testid="shape-key">
+    <div class="clue-key__head">
+      <h2 :id="`${id}-title`" class="shape-key__title" tabindex="-1">Shape key</h2>
+      <button type="button" class="button button--quiet clue-key__board" data-testid="key-to-board" @click="emit('board')">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" /></svg> Back to board
+      </button>
+    </div>
     <p class="hint shape-key__intro">
       A lettered badge in a cell gives the shape of the region containing that cell. The cell can be any part of
       the shape. Press I on a cell to read its shape.
@@ -57,6 +65,7 @@ function toggle(letter: string): void {
         :key="entry.letter"
         class="shape-key__entry"
         :class="{ 'is-lit': highlight === entry.letter }"
+        :id="`shape-entry-${entry.letter}`"
         data-testid="shape-key-entry"
         :data-letter="entry.letter"
       >
@@ -78,6 +87,15 @@ function toggle(letter: string): void {
               @click="toggle(entry.letter)"
             >
               <AppIcon name="search" /> Show {{ entry.letter }} on the board
+            </button>
+            <button
+              v-if="highlight === entry.letter"
+              type="button"
+              class="button button--quiet"
+              data-testid="entry-to-board"
+              @click="emit('board')"
+            >
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" /></svg> Back to board
             </button>
             <template v-if="mode === 'design'">
               <button

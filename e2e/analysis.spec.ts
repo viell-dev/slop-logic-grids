@@ -1,9 +1,19 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { analysisStatus, analyze, makeUniqueFromExample, openApp } from "./helpers";
+import {
+  analysisStatus,
+  analyze,
+  cell,
+  checkStatus,
+  makeUniqueFromExample,
+  openApp,
+  playUniqueAnswer,
+  setMode,
+} from "./helpers";
 
 /**
  * Holds every WebAssembly download until released, so a search is reliably still in flight while
- * the test edits the puzzle or cancels. The engine fetches its module when a worker starts work.
+ * the test moves focus, edits the puzzle or cancels. The engine fetches its module on the first
+ * analysis or answer check.
  */
 async function gateEngine(page: Page): Promise<{ release: () => void; requested: Promise<void> }> {
   let release!: () => void;
@@ -62,18 +72,73 @@ test("an edit during analysis discards the late result", async ({ page }) => {
   await analyze(page, "unique");
 });
 
-test("a cancelled analysis reaches no conclusion and can be run again", async ({ page }) => {
+test("the keyboard can start, cancel and retry analysis without losing focus", async ({ page }) => {
   const gate = await gateEngine(page);
   await openApp(page);
 
-  await page.getByTestId("analyze").click();
-  await gate.requested;
-  await page.getByRole("button", { name: "Cancel" }).click();
-  await expect(analysisStatus(page)).toContainText("Analysis cancelled");
-  gate.release();
+  const action = page.getByTestId("analyze");
+  await cell(page, "C2").focus();
+  await page.keyboard.press("Tab");
+  await expect(action).toBeFocused();
+  try {
+    await page.keyboard.press("Enter");
+    await gate.requested;
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(analysisStatus(page)).toContainText("Analysis cancelled");
+    await expect(action).toBeFocused();
+  } finally {
+    gate.release();
+  }
   await page.waitForTimeout(1_000);
   await expect(analysisStatus(page)).toContainText("Analysis cancelled");
   await expect(page.locator("[data-verdict='multiple']")).toHaveCount(0);
 
-  await analyze(page, "multiple");
+  await page.keyboard.press("Enter");
+  await expect(analysisStatus(page).locator("[data-verdict]")).toHaveAttribute("data-verdict", "multiple");
+  await expect(action).toBeFocused();
+});
+
+test("finishing an analysis leaves the author's new focus and scroll position alone", async ({ page }) => {
+  // With the top row in view the status is deliberately below the fold.
+  await page.setViewportSize({ width: 360, height: 360 });
+  const gate = await gateEngine(page);
+  await openApp(page);
+  await page.getByTestId("analyze").click();
+  await gate.requested;
+  const target = cell(page, "A1");
+  await target.focus();
+  await target.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const scroll = await page.evaluate(() => window.scrollY);
+  gate.release();
+
+  await expect(analysisStatus(page).locator("[data-verdict]")).toHaveAttribute("data-verdict", "multiple");
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+});
+
+test("checking by keyboard keeps focus during the first worker download and after the verdict", async ({ page }) => {
+  const gate = await gateEngine(page);
+  await openApp(page);
+  await makeUniqueFromExample(page);
+  await setMode(page, "Play");
+  await playUniqueAnswer(page);
+
+  const action = page.getByTestId("check");
+  await cell(page, "C2").focus();
+  await page.keyboard.press("Tab");
+  await expect(action).toBeFocused();
+  try {
+    await page.keyboard.press("Enter");
+    await gate.requested;
+    await expect(checkStatus(page)).toContainText("Checking");
+    await expect(action).toBeFocused();
+    await expect(action).toBeDisabled();
+  } finally {
+    gate.release();
+  }
+  await expect(checkStatus(page)).toContainText("Solved!");
+  await expect(action).toBeEnabled();
+  await expect(action).toBeFocused();
 });

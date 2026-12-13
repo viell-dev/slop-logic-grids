@@ -54,6 +54,21 @@ If switching modes would remove clues, rules or play marks, the editor lists the
 **Cancel** to keep them or **Switch and remove** to continue. **Undo** restores the previous mode
 and its contents.
 
+### Move between the board, rules and clues
+
+Press Tab from the board to reach **Analyze puzzle** in **Design** or **Check answer** in **Play**.
+The button and its result sit beside the board on a wide screen and just below it on a phone in
+portrait orientation. During analysis the same button lets you cancel and try again. On a narrow
+screen, follow the link below the controls to read the rules or change the settings. **Back to
+board** returns to the cell, side or clue you last used.
+
+Try [A shared step](./examples/shared-step.logic-grid.json). Choose **Path conditions** below the
+board, then **Show** on the second entry. Follow the highlighted path on the board. Select **Path
+condition #2** below the board to go straight back to that entry, or use the × beside it to stop
+highlighting. The **Shapes** and **Counts** buttons work the same way when those clues are present.
+You can also press I on a cell to inspect its shape and cycle through the counts and conditions that
+cross it. Inspecting clues leaves your answer and undo history alone.
+
 ### Place clues
 
 The two tool rows work independently. Choose a tool and select either a cell or the line between two
@@ -134,9 +149,8 @@ condition.
 
 The **Path condition key** below the board lists every comparison, including the ones that would
 cover another clue on the board. A crowded cell can show a path number in place of its requirement.
-Choose **Show** in the key to highlight a path. Press I on a cell to cycle through its counts and
-conditions. In **Design**, **Reverse** keeps each comparison with its pair of cells, so the path
-reads the other way and the same answers still work.
+In **Design**, **Reverse** keeps each comparison with its pair of cells, so the path reads the other
+way and the same answers still work.
 
 ### Give a region its area
 
