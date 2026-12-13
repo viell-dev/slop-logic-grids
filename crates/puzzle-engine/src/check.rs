@@ -3,7 +3,10 @@
 //! The checker reads the rules directly and shares no code with the search, so
 //! it can confirm what the solver reports.
 
-use crate::puzzle::{Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, Puzzle, Relation};
+use crate::puzzle::{
+    Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, Puzzle, RegionShape, Relation,
+    Transformations,
+};
 
 /// Checks that `answer` solves `puzzle`.
 ///
@@ -17,7 +20,7 @@ use crate::puzzle::{Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, Puzzle, R
 ///
 /// Returns a sentence describing the first problem found. Problems are looked
 /// for in a fixed order: completeness, clues, relations, colors, borders,
-/// region sizes.
+/// region sizes, region shapes.
 pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     let grid = puzzle.grid();
     let mode = puzzle.answer_mode();
@@ -121,7 +124,74 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
         }
     }
 
+    match puzzle.rules().region_shape {
+        Some(shape) => region_shapes(grid, &regions, shape),
+        None => Ok(()),
+    }
+}
+
+/// Checks that every region matches `shape`.
+fn region_shapes(grid: &Grid, regions: &Regions, shape: RegionShape) -> Result<(), String> {
+    let turns = turns(shape);
+    // Each region is looked at once, when its lowest cell comes up.
+    let mut seen = 0_u64;
+    for cell in grid.cells() {
+        let name = regions.of(cell);
+        if seen & (1 << name) != 0 {
+            continue;
+        }
+        seen |= 1 << name;
+        let region = outline(
+            grid.cells()
+                .filter(|&member| regions.of(member) == name)
+                .map(|member| (member % grid.width(), member / grid.width())),
+        );
+        if region.len() != usize::from(shape.cell_count()) {
+            return Err(format!(
+                "the region containing cell {cell} has {}, but the required shape has {}",
+                cells(u8::try_from(region.len()).unwrap_or(u8::MAX)),
+                cells(shape.cell_count())
+            ));
+        }
+        if !turns.contains(&region) {
+            return Err(format!(
+                "the region containing cell {cell} does not match the required shape, which may \
+                 be turned but not flipped"
+            ));
+        }
+    }
     Ok(())
+}
+
+/// A set of cells as offsets from the top left corner of the smallest
+/// rectangle around them, row by row. Two sets have the same outline exactly
+/// when moving one of them gives the other.
+fn outline(cells: impl Iterator<Item = (u8, u8)>) -> Vec<(u8, u8)> {
+    let cells: Vec<_> = cells.collect();
+    let left = cells.iter().map(|&(x, _)| x).min().unwrap_or(0);
+    let top = cells.iter().map(|&(_, y)| y).min().unwrap_or(0);
+    let mut outline: Vec<_> = cells
+        .into_iter()
+        .map(|(x, y)| (x - left, y - top))
+        .collect();
+    outline.sort_unstable_by_key(|&(x, y)| (y, x));
+    outline
+}
+
+/// The outline of the shape after each turn its transformations allow.
+fn turns(shape: RegionShape) -> Vec<Vec<(u8, u8)>> {
+    let quarter_turns = match shape.transformations() {
+        Transformations::Rotations => 3,
+    };
+    let mut turns = vec![outline(shape.cells())];
+    for _ in 0..quarter_turns {
+        // A quarter turn clockwise sends the bottom row to the left column.
+        let last: &[(u8, u8)] = &turns[turns.len() - 1];
+        let bottom = last.iter().map(|&(_, y)| y).max().unwrap_or(0);
+        let turned = outline(last.iter().map(|&(x, y)| (bottom - y, x)));
+        turns.push(turned);
+    }
+    turns
 }
 
 /// The color the answer gives each cell, indexed by cell ID, once it is known

@@ -139,6 +139,32 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_version_3_request_about_regions_of_one_shape() {
+        // Six cells to divide into two corners of three, with the first two
+        // cells joined. The two rows have the right size and the wrong shape.
+        const SHAPED: &[u8] = br#"{"op":"solve","puzzle":{"version":3,"title":"","width":3,"height":2,"holes":[],"answerMode":"borders","colors":[],"edges":[[0,1,"open"]],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}}}"#;
+        const ANSWER: &str = r#"{"colors":[],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"border"],[1,4,"border"],[2,5,"open"],[3,4,"border"],[4,5,"open"]]}"#;
+        let mut state = Exchange::new();
+        assert_eq!(
+            exchange(&mut state, SHAPED),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+
+        let request = String::from_utf8_lossy(SHAPED);
+        let check = request
+            .replace(r#""op":"solve""#, r#""op":"check""#)
+            .replacen('{', &format!(r#"{{"answer":{ANSWER},"#), 1);
+        assert_eq!(
+            exchange(&mut state, check.as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        let rows = check.replace(ANSWER, r#"{"colors":[],"edges":[[0,1,"open"],[0,3,"border"],[1,2,"open"],[1,4,"border"],[2,5,"border"],[3,4,"open"],[4,5,"open"]]}"#);
+        let response = exchange(&mut state, rows.as_bytes());
+        assert!(response.contains(r#""status":"invalid""#), "{response}");
+        assert!(response.contains("required shape"), "{response}");
+    }
+
+    #[test]
     fn can_be_reused_and_releases_each_request() {
         let mut state = Exchange::new();
         let first = exchange(&mut state, SOLVE);

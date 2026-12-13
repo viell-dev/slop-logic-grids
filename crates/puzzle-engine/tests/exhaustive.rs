@@ -2,11 +2,13 @@
 //!
 //! The count tries each combination of the colors and edge states an answer
 //! has and asks the checker about it, so it depends on neither the search nor
-//! its shortcuts.
+//! its shortcuts. Where regions must have a shape and answers are made of
+//! borders alone, the count is made by hand instead and the checker is held
+//! to it as well.
 
 mod common;
 
-use common::puzzle;
+use common::{analyze, puzzle, settle};
 use puzzle_engine::{
     Answer, AnswerMode, Color, DEFAULT_NODE_LIMIT, EdgeState, Puzzle, Relation, Status, check,
     solve,
@@ -295,6 +297,158 @@ fn the_solver_agrees_with_a_count_of_every_answer_in_each_mode() {
     // every mode.
     assert!(
         seen.as_flattened().iter().all(|&times| times >= 20),
+        "{seen:?}"
+    );
+}
+
+/// Boards whose shared edges are few enough to count when answers are made of
+/// borders alone, though not when they have colors as well.
+const WIDER_BOARDS: [(u8, u8, &[u8]); 6] = [
+    (4, 2, &[]),
+    (3, 3, &[]),
+    (5, 2, &[]),
+    (3, 3, &[4]),
+    (2, 4, &[]),
+    (4, 3, &[0, 3, 8, 11]),
+];
+
+/// Region shapes of one to four cells: some that look the same after a turn,
+/// some that do not, and one with its mirror image.
+const SHAPES: [&[[u8; 2]]; 9] = [
+    &[[0, 0]],
+    &[[0, 0], [1, 0]],
+    &[[0, 0], [1, 0], [2, 0]],
+    &[[0, 0], [0, 1], [1, 1]],
+    &[[0, 0], [1, 0], [0, 1], [1, 1]],
+    &[[0, 0], [0, 1], [0, 2], [1, 2]],
+    &[[1, 0], [1, 1], [0, 2], [1, 2]],
+    &[[1, 0], [2, 0], [0, 1], [1, 1]],
+    &[[0, 0], [1, 0], [2, 0], [1, 1]],
+];
+
+#[test]
+fn the_solver_agrees_with_a_count_of_every_answer_when_regions_have_a_shape() {
+    let mut sequence = Sequence(2028);
+    // The outcomes for answers made of borders alone, then for answers with
+    // colors as well.
+    let mut seen = [[0_usize; 3]; 2];
+
+    for round in 0..360 {
+        // Each board of the first list meets both modes, and every sixth
+        // round takes a wider board instead.
+        let colored = round % 3 == 2;
+        let mode = if colored {
+            AnswerMode::Both
+        } else {
+            AnswerMode::Borders
+        };
+        let board = if round % 6 == 0 {
+            WIDER_BOARDS[round / 6 % WIDER_BOARDS.len()]
+        } else {
+            BOARDS[round / 3 % BOARDS.len()]
+        };
+
+        // A shape whose cells do not divide the board's leaves no answer, so
+        // most of the shapes tried are ones that might fit.
+        let cells = usize::from(board.0) * usize::from(board.1) - board.2.len();
+        let mut draw = || SHAPES[usize::try_from(sequence.below(9)).expect("below nine")];
+        let mut shape = draw();
+        for _ in 0..3 {
+            if cells.is_multiple_of(shape.len()) {
+                break;
+            }
+            shape = draw();
+        }
+        // The size is usually left to the shape, sometimes repeats it, and
+        // sometimes contradicts it.
+        let region_size = match sequence.below(8) {
+            0 => Some(shape.len()),
+            1 => Some(2),
+            _ => None,
+        };
+        let rules = json!({
+            "alternate": colored && !sequence.chance(3),
+            "regionSize": region_size,
+            "regionShape": { "cells": shape, "transformations": "rotations" },
+        });
+        let document = |colors: &[Value], edges: &[Value]| {
+            json!({
+                "version": 3,
+                "title": "",
+                "width": board.0,
+                "height": board.1,
+                "holes": board.2,
+                "answerMode": mode.name(),
+                "colors": colors,
+                "edges": edges,
+                "relations": [],
+                "rules": rules,
+            })
+        };
+        let blank = puzzle(&document(&[], &[]));
+
+        // Most puzzles take their clues from an answer to the blank board,
+        // which keeps them solvable; the rest get arbitrary ones.
+        let source = solve(&blank, DEFAULT_NODE_LIMIT).solutions.pop();
+        let source = source.filter(|_| round % 4 != 3);
+        let mut colors = Vec::new();
+        let mut edges = Vec::new();
+        if colored {
+            for cell in blank.grid().cells() {
+                if sequence.chance(2) {
+                    let color = match &source {
+                        Some(answer) => answer.colors[colors_index(&blank, cell)].1,
+                        None if sequence.chance(2) => Color::Blue,
+                        None => Color::Yellow,
+                    };
+                    colors.push(json!([cell, color.name()]));
+                }
+            }
+        }
+        // Few edge clues leave several ways to lay the shape, and many leave
+        // one or none.
+        let one_in = [6, 24, 4, 12][round / 3 % 4];
+        for (index, (low, high)) in blank.grid().adjacencies().into_iter().enumerate() {
+            if sequence.chance(one_in) {
+                let state = match &source {
+                    Some(answer) => answer.edges[index].2,
+                    None if sequence.chance(2) => EdgeState::Open,
+                    None => EdgeState::Border,
+                };
+                edges.push(json!([low, high, state.name()]));
+            }
+        }
+
+        let document = document(&colors, &edges);
+        let puzzle = puzzle(&document);
+        // Borders alone are judged by hand, which also holds the checker to
+        // the same verdict on every combination. Colors are left to the
+        // checker, as in the tests above.
+        let count = if colored {
+            count_answers(&puzzle)
+        } else {
+            settle(&document).len()
+        };
+
+        // `analyze` confirms the answers found with the checker, and that
+        // there are as many of them as the status says, all different.
+        let analysis = analyze(&puzzle, DEFAULT_NODE_LIMIT);
+        let expected = match count {
+            0 => Status::None,
+            1 => Status::Unique,
+            _ => Status::Multiple,
+        };
+        assert_eq!(
+            analysis.status, expected,
+            "{count} answers by count, in round {round}: {document}"
+        );
+        seen[usize::from(colored)][count.min(2)] += 1;
+    }
+
+    // The comparison means little unless every outcome came up often with
+    // and without colors.
+    assert!(
+        seen.as_flattened().iter().all(|&times| times >= 15),
         "{seen:?}"
     );
 }

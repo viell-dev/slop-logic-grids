@@ -15,7 +15,8 @@
 //! The puzzle's [`AnswerMode`] determines which values distinguish solutions.
 //! A coloring assigns a [`Color`] to every active cell. A partition assigns an
 //! [`EdgeState`] to every shared side. Version 1 requires both. Version 2 can
-//! also ask for a coloring or a partition alone.
+//! also ask for a coloring or a partition alone. Version 3 can also require
+//! every region to match a shape.
 //!
 //! A disabled variable contributes no choices, so a coloring alone never
 //! gains extra solutions from possible borders. The puzzle cannot include
@@ -32,9 +33,13 @@
 //! - With [`Rules::alternate`], cells sharing a side have different colors,
 //!   even across a border.
 //! - With [`Rules::region_size`], every region has exactly that many cells.
+//! - With [`Rules::region_shape`], every region is a copy of that
+//!   [`RegionShape`], moved anywhere on the board and turned by any number of
+//!   quarter turns. A mirror image is not a copy.
 //!
-//! A well-formed puzzle can have conflicting clues or rules. Such a puzzle
-//! has no solution.
+//! A well-formed puzzle can have conflicting clues or rules, such as a region
+//! size the region shape does not have, or a shape too large for the board.
+//! Such a puzzle has no solution.
 //!
 //! # Entry points
 //!
@@ -53,6 +58,6 @@ pub use check::check;
 pub use document::InputError;
 pub use puzzle::{
     Answer, AnswerMode, CellId, Color, EdgeState, Grid, MAX_CELLS, MAX_SIDE, MAX_TITLE_CHARS,
-    Puzzle, Relation, Rules,
+    Puzzle, RegionShape, Relation, Rules, SHAPE_SIDE, Transformations,
 };
 pub use solve::{Analysis, DEFAULT_NODE_LIMIT, Status, solve};
