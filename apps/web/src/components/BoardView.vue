@@ -257,10 +257,10 @@ const stepX = computed(() => (tilesOn.value ? TILE_STEP_X : CLUE_STEP_X));
 const stepY = computed(() => (tilesOn.value ? TILE_STEP_Y : CLUE_STEP_Y));
 const clueLines = computed(() => runs.value ?? tiles.value);
 /**
- * How much wider each digit after the first makes an entry of a row clue, so that the two-digit
- * runs of a large board keep apart. A column clue stacks its entries, which have room across.
+ * Size multi-digit labels in board units. System fonts vary enough that a pair of digits can
+ * crowd the next run in a row or cover the tile beside it in a column's 82-unit tray.
  */
-const DIGIT_WIDTH = 23;
+const DIGIT_WIDTH = 20;
 /** Extra space before a number of several digits, so `12 12` never reads as `1212`. */
 const NUMBER_GAP = 16;
 
@@ -1004,7 +1004,7 @@ function clueView(line: AnyLineReport, highlighted: boolean): ClueView {
     return {
       key,
       text,
-      x: row ? ends[position]! - 16 - (extra * DIGIT_WIDTH) / 2 : middle + 20 - extra,
+      x: row ? ends[position]! - 16 - (extra * DIGIT_WIDTH) / 2 : middle + 20,
       y: centerY,
       tile: shape,
       letter: { x: swatchX + half, y: centerY },
@@ -2179,7 +2179,13 @@ defineExpose({
               :style="{ fill: number.tile.mark, stroke: number.tile.markEdge }"
             >{{ number.tile.value }}</text>
           </g>
-          <text class="board__run-number" :x="number.x" :y="number.y">{{ number.text }}</text>
+          <text
+            class="board__run-number"
+            :x="number.x"
+            :y="number.y"
+            :textLength="number.text.length > 1 ? number.text.length * DIGIT_WIDTH : undefined"
+            lengthAdjust="spacingAndGlyphs"
+          >{{ number.text }}</text>
         </template>
         <template v-if="runStatusShown">
           <path v-if="clue.shown === 'satisfied'" class="board__run-tick" :d="tickPath(clue.mark)" />
