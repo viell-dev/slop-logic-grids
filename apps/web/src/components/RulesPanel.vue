@@ -23,6 +23,8 @@ import { runWarnings } from "../model/runClues";
 import { backgroundOf } from "../model/runLines";
 import { regionWarnings, shapeClueWarnings, shapeKey } from "../model/shapes";
 import AppIcon from "./AppIcon.vue";
+import BoardSizeFields from "./BoardSizeFields.vue";
+import { validSize, type BoardSize } from "./boardSize";
 import EditorTools from "./EditorTools.vue";
 import NumberStepper from "./NumberStepper.vue";
 import ShapeRule from "./ShapeRule.vue";
@@ -166,6 +168,23 @@ function setSizeEnabled(enabled: boolean): void {
 function setSize(value: number): void {
   emit("rules", { regionSize: value });
 }
+
+const resizeDialog = ref<HTMLDialogElement | null>(null);
+const sizeDraft = ref<BoardSize | null>(null);
+const canResize = computed(() => sizeDraft.value && validSize(sizeDraft.value)
+  && (sizeDraft.value.width !== props.puzzle.width || sizeDraft.value.height !== props.puzzle.height));
+
+async function openResize(): Promise<void> {
+  sizeDraft.value = { width: props.puzzle.width, height: props.puzzle.height };
+  await nextTick();
+  resizeDialog.value?.showModal();
+}
+
+function resize(): void {
+  if (!canResize.value || !sizeDraft.value) return;
+  resizeDialog.value?.close();
+  emit("resize", sizeDraft.value.width, sizeDraft.value.height);
+}
 </script>
 
 <template>
@@ -191,8 +210,9 @@ function setSize(value: number): void {
             @change="(value) => emit('resize', puzzle.width, value)"
           />
         </div>
-        <p class="hint">{{ cells }} active {{ cells === 1 ? "cell" : "cells" }}. Resizing clears play marks and drops clues outside the board. Undo restores them.</p>
+        <p class="hint">{{ cells }} active {{ cells === 1 ? "cell" : "cells" }}. Resizing keeps clues and marks inside the new board.</p>
         <div class="button-row">
+          <button type="button" class="button" data-testid="resize-board" @click="openResize">Resize board</button>
           <button type="button" class="button button--quiet" @click="emit('blank')">
             <AppIcon name="blank" /> Blank board
           </button>
@@ -237,6 +257,12 @@ function setSize(value: number): void {
             </span>
           </label>
           <div v-if="runs !== null" class="runs-setting__body">
+            <div class="button-row">
+              <button type="button" class="button button--quiet" data-testid="edit-runs" @click="emit('editRuns')">
+                <AppIcon name="runs" /> Edit run clues
+              </button>
+            </div>
+            <p class="hint" data-testid="runs-summary">{{ runSummary }}</p>
             <div class="runs-ink">
               <span :id="`${id}-ink`" class="runs-ink__label">Ink is stored as</span>
               <div class="segmented segmented--two" role="group" :aria-labelledby="`${id}-ink`" data-testid="run-ink">
@@ -254,12 +280,6 @@ function setSize(value: number): void {
             <p class="hint">
               Cells stored as {{ backgroundOf(runs) }} are background. Turn runs off to see and keep the stored colors.
             </p>
-            <p class="hint" data-testid="runs-summary">{{ runSummary }}</p>
-            <div class="button-row">
-              <button type="button" class="button button--quiet" data-testid="edit-runs" @click="emit('editRuns')">
-                <AppIcon name="runs" /> Edit run clues
-              </button>
-            </div>
           </div>
         </div>
         <p v-else-if="!asksColors(mode)" class="hint" data-testid="runs-unavailable">
@@ -283,6 +303,19 @@ function setSize(value: number): void {
       </section>
     </template>
   </EditorTools>
+  <dialog ref="resizeDialog" class="confirm" :aria-labelledby="`${id}-resize`" @close="sizeDraft = null">
+    <h2 :id="`${id}-resize`" class="confirm__title">Resize board</h2>
+    <form v-if="sizeDraft" @submit.prevent="resize">
+      <div class="confirm__body">
+        <p>Current size is {{ puzzle.width }} × {{ puzzle.height }}. The top left corner stays in place.</p>
+        <BoardSizeFields v-model="sizeDraft" />
+      </div>
+      <div class="confirm__actions">
+        <button type="button" class="button button--quiet" @click="resizeDialog?.close()">Cancel</button>
+        <button type="submit" class="button button--primary" :disabled="!canResize">Apply size</button>
+      </div>
+    </form>
+  </dialog>
 
   <section class="panel-section" :aria-labelledby="`${id}-rules`">
     <h2 :id="`${id}-rules`" class="panel-section__title">Rules</h2>

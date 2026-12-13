@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { authorHintProblem, MAX_AUTHOR_HINTS } from "./author-hints.ts";
 import { HINTS_UNAVAILABLE_WITH_SHADING } from "./hints.ts";
+import { areNeighbors } from "./topology.ts";
 import type {
   Answer,
   AnswerMode,
@@ -35,11 +36,14 @@ import type {
   TileRuns,
 } from "./types.ts";
 
-/** Every color and region puzzle file version this package reads, oldest first. */
-export const PUZZLE_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+/**
+ * Every color and region puzzle file version this package reads, oldest first. Versions 11 to 13
+ * are digit puzzles, so the family continues at version 14.
+ */
+export const PUZZLE_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14] as const satisfies readonly Puzzle["version"][];
 /** The newest color and region puzzle file version, which new color and region puzzles use. */
-export const PUZZLE_VERSION = 10;
-/** Every digit puzzle file version this package reads, a separate family from versions 1 to 10. */
+export const PUZZLE_VERSION = 14;
+/** Every digit puzzle file version this package reads, a separate family from the others. */
 export const DIGIT_PUZZLE_VERSIONS = [11, 12, 13] as const satisfies readonly DigitPuzzle["version"][];
 /**
  * The newest digit puzzle file version. A puzzle with shading needs it; custom groups need version
@@ -47,7 +51,9 @@ export const DIGIT_PUZZLE_VERSIONS = [11, 12, 13] as const satisfies readonly Di
  */
 export const DIGIT_PUZZLE_VERSION = 13;
 /** Every puzzle document version this package reads, oldest first, digit puzzles included. */
-export const DOCUMENT_VERSIONS = [...PUZZLE_VERSIONS, ...DIGIT_PUZZLE_VERSIONS] as const;
+export const DOCUMENT_VERSIONS = [
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+] as const satisfies readonly PuzzleDocument["version"][];
 /** The sides a digit puzzle's square board may have. */
 export const DIGIT_SIZES = [4, 9] as const satisfies readonly DigitPuzzle["width"][];
 /** The only boxes each digit board size allows, besides `null`. */
@@ -62,13 +68,19 @@ export const MAX_DIGIT_GROUPS = 64;
 /** The fewest cells a custom group may list; the most is the board's side. */
 export const MIN_DIGIT_GROUP_CELLS = 2;
 export const ANSWER_MODES = ["colors", "borders", "both"] as const satisfies readonly AnswerMode[];
-export const MAX_DIMENSION = 8;
+/** The longest side of a version 14 board, and so of any color and region board. */
+export const MAX_DIMENSION = 25;
+/** The longest side of a board in versions 1 to 10, which keep their original limit. */
+export const LEGACY_MAX_DIMENSION = 8;
 export const MAX_REGION_SIZE = 64;
 export const MAX_TITLE_LENGTH = 100;
-/** The most runs one row or column clue may list. */
-export const MAX_RUNS_PER_LINE = 8;
-/** The longest run a clue may name, whatever the board size. */
-export const MAX_RUN_LENGTH = 8;
+/** The most runs one row or column clue may list in version 14, whatever the board size. */
+export const MAX_RUNS_PER_LINE = 25;
+/** The longest run a version 14 clue may name, whatever the board size. */
+export const MAX_RUN_LENGTH = 25;
+/** The run limits of versions 4 to 10, which keep the limits they were written with. */
+const LEGACY_MAX_RUNS_PER_LINE = 8;
+const LEGACY_MAX_RUN_LENGTH = 8;
 /** The largest size difference a clue may name, whatever the board size. */
 export const MAX_DIFFERENCE = MAX_REGION_SIZE - 1;
 /** The most count clues one puzzle may have. */
@@ -102,12 +114,37 @@ export const CellColorSchema = Schema.Tuple([CellIdSchema, ColorSchema]);
 export const EdgeValueSchema = Schema.Tuple([CellIdSchema, CellIdSchema, EdgeStateSchema]);
 export const RelationClueSchema = Schema.Tuple([CellIdSchema, CellIdSchema, RelationSchema]);
 
-const DimensionSchema = Schema.Int.check(
-  Schema.isBetween(
-    { minimum: 1, maximum: MAX_DIMENSION },
-    { message: `Expected an integer from 1 to ${MAX_DIMENSION}` },
-  ),
-);
+/**
+ * The size limits a color and region version reads with. Everything else about a board, such as
+ * cell IDs, adjacency and lines, follows from its width and height whatever the limits.
+ */
+interface BoardLimits {
+  readonly maxDimension: number;
+  readonly maxRunLength: number;
+  readonly maxRunsPerLine: number;
+}
+
+/** Versions 1 to 10. */
+const LEGACY_LIMITS: BoardLimits = {
+  maxDimension: LEGACY_MAX_DIMENSION,
+  maxRunLength: LEGACY_MAX_RUN_LENGTH,
+  maxRunsPerLine: LEGACY_MAX_RUNS_PER_LINE,
+};
+
+/** Version 14. */
+const LARGE_LIMITS: BoardLimits = {
+  maxDimension: MAX_DIMENSION,
+  maxRunLength: MAX_RUN_LENGTH,
+  maxRunsPerLine: MAX_RUNS_PER_LINE,
+};
+
+const dimensionSchema = ({ maxDimension }: BoardLimits) =>
+  Schema.Int.check(
+    Schema.isBetween(
+      { minimum: 1, maximum: maxDimension },
+      { message: `Expected an integer from 1 to ${maxDimension}` },
+    ),
+  );
 
 const TitleSchema = Schema.String.check(
   Schema.makeFilter<string>((title) =>
@@ -346,37 +383,59 @@ export const RulesV3Schema = Schema.Struct({
   regionShape: Schema.NullOr(RegionShapeSchema),
 });
 
-const RunLengthSchema = Schema.Int.check(
-  Schema.isBetween(
-    { minimum: 1, maximum: MAX_RUN_LENGTH },
-    { message: `Expected a run length from 1 to ${MAX_RUN_LENGTH}` },
-  ),
-);
+const runLengthSchema = ({ maxRunLength }: BoardLimits) =>
+  Schema.Int.check(
+    Schema.isBetween(
+      { minimum: 1, maximum: maxRunLength },
+      { message: `Expected a run length from 1 to ${maxRunLength}` },
+    ),
+  );
+
+/** A list of at most `maxRunsPerLine` runs, or `null`. */
+const lineSchema = <S extends Schema.Top>(run: S, { maxRunsPerLine }: BoardLimits) =>
+  Schema.NullOr(
+    Schema.Array(run).check(
+      Schema.isMaxLength(maxRunsPerLine, {
+        message: `Expected at most ${maxRunsPerLine} runs in one line`,
+      }),
+    ),
+  );
+
+const runLineSchema = (limits: BoardLimits) => lineSchema(runLengthSchema(limits), limits);
+
+const runsSchema = (limits: BoardLimits) =>
+  Schema.Struct({
+    ink: ColorSchema,
+    rows: Schema.Array(runLineSchema(limits)),
+    columns: Schema.Array(runLineSchema(limits)),
+  });
+
+const rulesWithRunsSchema = (limits: BoardLimits) =>
+  Schema.Struct({
+    alternate: Schema.Boolean,
+    regionSize: RegionSizeSchema,
+    regionShape: Schema.NullOr(RegionShapeSchema),
+    runs: Schema.NullOr(runsSchema(limits)),
+  });
 
 /**
- * One row or column clue: `null` for no clue, `[]` for no ink, or up to eight run lengths. The
- * limits do not depend on the board, so a clue too long for its line stays representable.
+ * One row or column clue of versions 4 to 10: `null` for no clue, `[]` for no ink, or up to eight
+ * run lengths from 1 to 8. The limits do not depend on the board, so a clue too long for its line
+ * stays representable.
  */
-export const RunLineSchema = Schema.NullOr(
-  Schema.Array(RunLengthSchema).check(
-    Schema.isMaxLength(MAX_RUNS_PER_LINE, {
-      message: `Expected at most ${MAX_RUNS_PER_LINE} runs in one line`,
-    }),
-  ),
-);
+export const RunLineSchema = runLineSchema(LEGACY_LIMITS);
+/** One row or column clue of version 14: as {@link RunLineSchema}, with up to 25 runs from 1 to 25. */
+export const RunLineV14Schema = runLineSchema(LARGE_LIMITS);
 
-export const RunsSchema = Schema.Struct({
-  ink: ColorSchema,
-  rows: Schema.Array(RunLineSchema),
-  columns: Schema.Array(RunLineSchema),
-});
+/** The run clues of versions 4 to 10. */
+export const RunsSchema = runsSchema(LEGACY_LIMITS);
+/** The run clues of version 14. */
+export const RunsV14Schema = runsSchema(LARGE_LIMITS);
 
-export const RulesV4Schema = Schema.Struct({
-  alternate: Schema.Boolean,
-  regionSize: RegionSizeSchema,
-  regionShape: Schema.NullOr(RegionShapeSchema),
-  runs: Schema.NullOr(RunsSchema),
-});
+/** The rules of versions 4 to 10. */
+export const RulesV4Schema = rulesWithRunsSchema(LEGACY_LIMITS);
+/** The rules of version 14: those of version 4 with the version 14 run limits. */
+export const RulesV14Schema = rulesWithRunsSchema(LARGE_LIMITS);
 
 /** `#` and exactly six hexadecimal digits in either case, kept as written. */
 const HexColorSchema = Schema.String.check(
@@ -427,20 +486,21 @@ export const TileSchema = Schema.Union([
 /** A cell's tile value `[cell, value]`, where the value is a tile ID or `"."`. */
 export const CellTileSchema = Schema.Tuple([CellIdSchema, TileValueSchema]);
 
-/** One run `[length, tile]`; background cannot form a run. */
-export const TileRunSchema = Schema.Tuple([RunLengthSchema, TileIdSchema]);
+const tileRunSchema = (limits: BoardLimits) => Schema.Tuple([runLengthSchema(limits), TileIdSchema]);
+
+/** One run `[length, tile]` of version 10, 1 to 8 long; background cannot form a run. */
+export const TileRunSchema = tileRunSchema(LEGACY_LIMITS);
+/** One run `[length, tile]` of version 14, 1 to 25 long. */
+export const TileRunV14Schema = tileRunSchema(LARGE_LIMITS);
 
 /**
- * One row or column clue of a tile puzzle: `null` for no clue, `[]` for no tiles, or up to eight
- * runs. The limits do not depend on the board, so a clue too long for its line stays representable.
+ * One row or column clue of a version 10 tile puzzle: `null` for no clue, `[]` for no tiles, or up
+ * to eight runs. The limits do not depend on the board, so a clue too long for its line stays
+ * representable.
  */
-export const TileLineSchema = Schema.NullOr(
-  Schema.Array(TileRunSchema).check(
-    Schema.isMaxLength(MAX_RUNS_PER_LINE, {
-      message: `Expected at most ${MAX_RUNS_PER_LINE} runs in one line`,
-    }),
-  ),
-);
+export const TileLineSchema = lineSchema(TileRunSchema, LEGACY_LIMITS);
+/** One row or column clue of a version 14 tile puzzle, with up to 25 runs. */
+export const TileLineV14Schema = lineSchema(TileRunV14Schema, LARGE_LIMITS);
 
 /** Checks the references inside a tile layer that do not depend on the board. */
 function tilePaletteIssues(layer: {
@@ -499,24 +559,34 @@ function tilePaletteIssues(layer: {
   return issues;
 }
 
+const tileRunsSchema = <S extends Schema.Top>(line: S) =>
+  Schema.Struct({
+    background: HexColorSchema,
+    inks: Schema.Array(TileInkSchema).check(
+      Schema.isMinLength(1, { message: "Expected at least one ink" }),
+      Schema.isMaxLength(MAX_INKS, { message: `Expected at most ${MAX_INKS} inks` }),
+    ),
+    tiles: Schema.Array(TileSchema).check(
+      Schema.isMinLength(1, { message: "Expected at least one tile" }),
+      Schema.isMaxLength(MAX_TILES, { message: `Expected at most ${MAX_TILES} tiles` }),
+    ),
+    fixed: Schema.Array(CellTileSchema),
+    rows: Schema.Array(line),
+    columns: Schema.Array(line),
+  });
+
 /**
- * The tile layer `{ background, inks, tiles, fixed, rows, columns }`. Its own references are checked
- * here; fixed cells and the number of line clues depend on the board and are checked with the puzzle.
+ * The version 10 tile layer `{ background, inks, tiles, fixed, rows, columns }`. Its own references
+ * are checked here; fixed cells and the number of line clues depend on the board and are checked
+ * with the puzzle.
  */
-export const TileRunsSchema = Schema.Struct({
-  background: HexColorSchema,
-  inks: Schema.Array(TileInkSchema).check(
-    Schema.isMinLength(1, { message: "Expected at least one ink" }),
-    Schema.isMaxLength(MAX_INKS, { message: `Expected at most ${MAX_INKS} inks` }),
-  ),
-  tiles: Schema.Array(TileSchema).check(
-    Schema.isMinLength(1, { message: "Expected at least one tile" }),
-    Schema.isMaxLength(MAX_TILES, { message: `Expected at most ${MAX_TILES} tiles` }),
-  ),
-  fixed: Schema.Array(CellTileSchema),
-  rows: Schema.Array(TileLineSchema),
-  columns: Schema.Array(TileLineSchema),
-}).check(Schema.makeFilter((layer) => tilePaletteIssues(layer)));
+export const TileRunsSchema = tileRunsSchema(TileLineSchema).check(
+  Schema.makeFilter((layer) => tilePaletteIssues(layer)),
+);
+/** The version 14 tile layer: as {@link TileRunsSchema}, with the version 14 run limits. */
+export const TileRunsV14Schema = tileRunsSchema(TileLineV14Schema).check(
+  Schema.makeFilter((layer) => tilePaletteIssues(layer)),
+);
 
 type PathIssue = { path: ReadonlyArray<PropertyKey>; issue: string };
 
@@ -796,16 +866,11 @@ function runsIssues(puzzle: {
   return issues;
 }
 
-/** Whether cells `a < b` share a side on a board `width` cells wide. */
-export function areNeighbors(width: number, a: number, b: number): boolean {
-  return (b === a + 1 && a % width !== width - 1) || b === a + width;
-}
-
 const commonPuzzleFields = {
   title: TitleSchema,
   authorHints: AuthorHintsSchema,
-  width: DimensionSchema,
-  height: DimensionSchema,
+  width: dimensionSchema(LEGACY_LIMITS),
+  height: dimensionSchema(LEGACY_LIMITS),
   holes: Schema.Array(CellIdSchema),
   colors: Schema.Array(CellColorSchema),
   edges: Schema.Array(EdgeValueSchema),
@@ -997,6 +1062,21 @@ export const PuzzleV10Schema = Schema.Struct({
   tileRuns: Schema.NullOr(TileRunsSchema),
 }).check(puzzleIssues, Schema.makeFilter((puzzle) => tileIssues(puzzle)));
 
+/**
+ * Version 14 has exactly the version 10 fields and meaning on boards of 1 to 25 cells per side, with
+ * run clues of up to 25 runs, each 1 to 25 long. Every other limit is version 10's.
+ */
+export const PuzzleV14Schema = Schema.Struct({
+  version: Schema.Literal(14),
+  ...puzzleV7Fields,
+  width: dimensionSchema(LARGE_LIMITS),
+  height: dimensionSchema(LARGE_LIMITS),
+  counts: CountsSchema,
+  chains: ChainsSchema,
+  tileRuns: Schema.NullOr(TileRunsV14Schema),
+  rules: RulesV14Schema,
+}).check(puzzleIssues, Schema.makeFilter((puzzle) => tileIssues(puzzle)));
+
 export const PuzzleSchema = Schema.Union([
   PuzzleV1Schema,
   PuzzleV2Schema,
@@ -1008,6 +1088,7 @@ export const PuzzleSchema = Schema.Union([
   PuzzleV8Schema,
   PuzzleV9Schema,
   PuzzleV10Schema,
+  PuzzleV14Schema,
 ]);
 
 const DigitSchema = Schema.Int.check(
@@ -1313,7 +1394,7 @@ export const DigitPuzzleSchema = Schema.Union([
   DigitPuzzleV13Schema,
 ]);
 
-/** Any puzzle document: a color and region puzzle of versions 1 to 10, or a digit puzzle. */
+/** Any puzzle document: a color and region puzzle of versions 1 to 10 or 14, or a digit puzzle. */
 export const PuzzleDocumentSchema = Schema.Union([PuzzleSchema, DigitPuzzleSchema]);
 
 /**
@@ -1579,6 +1660,7 @@ const puzzleDecoders = {
   8: Schema.decodeUnknownSync(PuzzleV8Schema, strict),
   9: Schema.decodeUnknownSync(PuzzleV9Schema, strict),
   10: Schema.decodeUnknownSync(PuzzleV10Schema, strict),
+  14: Schema.decodeUnknownSync(PuzzleV14Schema, strict),
 } satisfies Record<Puzzle["version"], (input: unknown) => typeof PuzzleSchema.Type>;
 const digitDecoders = {
   11: Schema.decodeUnknownSync(DigitPuzzleV11Schema, strict),
@@ -1701,7 +1783,8 @@ function copyPuzzle(puzzle: typeof PuzzleSchema.Type): Puzzle {
   const chains = puzzle.chains.map(copyChain);
   if (puzzle.version === 9) return { version: 9, ...v7, counts, chains };
   const tileRuns = puzzle.tileRuns === null ? null : copyTileRuns(puzzle.tileRuns);
-  return { version: 10, ...v7, counts, chains, tileRuns };
+  if (puzzle.version === 10) return { version: 10, ...v7, counts, chains, tileRuns };
+  return { version: 14, ...v7, counts, chains, tileRuns };
 }
 
 const copyTile = (tile: typeof TileSchema.Type): Tile =>
@@ -1715,7 +1798,7 @@ const copyCellTiles = (values: ReadonlyArray<readonly [number, string]>): CellTi
 const copyTileLine = (line: ReadonlyArray<readonly [number, string]> | null): TileLine =>
   line === null ? null : line.map(([length, tile]): TileRun => [length, tile]);
 
-const copyTileRuns = (layer: typeof TileRunsSchema.Type): TileRuns => ({
+const copyTileRuns = (layer: typeof TileRunsSchema.Type | typeof TileRunsV14Schema.Type): TileRuns => ({
   background: layer.background,
   inks: layer.inks.map(({ id, color }) => ({ id, color })),
   tiles: layer.tiles.map(copyTile),

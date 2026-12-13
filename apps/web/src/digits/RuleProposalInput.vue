@@ -3,8 +3,10 @@ import { computed, nextTick, onDeactivated, ref, shallowRef, useId, watch } from
 import AppIcon from "../components/AppIcon.vue";
 import { useWorkspace } from "../composables/useWorkspace";
 import { formatDigitPuzzle, parseRuleJson, reviewRuleProposal, type DigitPuzzle, type RuleReview } from "../engine";
-import { MAX_FILE_BYTES } from "../model/files";
 import RuleProposalDialog from "./RuleProposalDialog.vue";
+
+// Proposals have their own limit, shared with the local rule command.
+const MAX_PROPOSAL_BYTES = 256 * 1024;
 
 const props = defineProps<{ puzzle: DigitPuzzle }>();
 const emit = defineEmits<{ apply: [puzzle: DigitPuzzle] }>();
@@ -32,7 +34,7 @@ async function open(): Promise<void> {
   // The header, new puzzle picker and draft switch share this counter. Only the last choice wins.
   const selection = ++fileSelection.value;
   try {
-    if (file.size > MAX_FILE_BYTES) throw new Error(`The file exceeds ${MAX_FILE_BYTES / 1024} KB.`);
+    if (file.size > MAX_PROPOSAL_BYTES) throw new Error(`The file exceeds ${MAX_PROPOSAL_BYTES / 1024} KB.`);
     const bytes = await file.arrayBuffer();
     if (selection !== fileSelection.value || !field.isConnected) return;
     if (document.querySelector("dialog[open]")) {

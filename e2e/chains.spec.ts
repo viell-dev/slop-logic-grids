@@ -267,6 +267,7 @@ test("a cutout or a smaller board drops the conditions it breaks, says so, and u
   await expect(paths(page)).toHaveCount(2);
 
   await page.getByRole("button", { name: "Decrease rows" }).click();
+  await page.getByRole("button", { name: "Resize and remove" }).click();
   await expect(notice("1 count clue and 2 path conditions removed.")).toContainText("Their paths or lines lost cells.");
   await expect(keyEntries(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Undo: Resize board to 3 × 1 (removes 1 count clue and 2 path conditions)" }).click();

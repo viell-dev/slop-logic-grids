@@ -9,28 +9,30 @@ has no browser or Node.js dependencies. The web application re-exports it from
   `PuzzleDocument` of the same version, or throws an `Error` that lists every problem with its
   location, such as `- colors[0][0]: Cell 1 is a hole`. `PuzzleDocument` is `Puzzle | DigitPuzzle`,
   and `isDigitPuzzle` tells them apart.
-- `decodePuzzle(input)` reads only the color and region family, versions 1 to 10, and returns a
-  `Puzzle`. `decodeDigitPuzzle(input)` reads only versions 11 to 13 and returns a `DigitPuzzle`.
+- `decodePuzzle(input)` reads only the color and region family, versions 1 to 10 and 14, and returns
+  a `Puzzle`. `decodeDigitPuzzle(input)` reads only versions 11 to 13 and returns a `DigitPuzzle`.
   Each names the other family when given its version.
 - `formatDocument(document)` writes the canonical file text of the document's own version, using
   `formatPuzzle` or `formatDigitPuzzle`. Decoding that text returns an equal document.
-- `Puzzle` is the union of `PuzzleV1` to `PuzzleV10`, distinguished by `version`. `answerModeOf`,
-  `relationsOf`, `regionShapeOf`, `runsOf`, `areasOf`, `differencesOf`, `shapesOf`, `countsOf`,
-  `chainsOf`, and `tileRunsOf` read the answer mode, relation clues, region shape, run clues, area
-  clues, size difference clues, shape clues, count clues, path conditions, and tile runs of any
-  version. `PUZZLE_VERSION` is the version for new color and region puzzles and
-  `DIGIT_PUZZLE_VERSION` the newest digit version, 13; `DIGIT_PUZZLE_VERSIONS` lists 11 to 13 and
-  `DOCUMENT_VERSIONS` lists every version. `DigitPuzzle` is
-  `DigitPuzzleV11 | DigitPuzzleV12 | DigitPuzzleV13`, `digitGroupsOf` reads a digit puzzle's custom
-  groups, none before version 12, and `digitShadingOf` its `DigitShading` run clues, `null` before
-  version 13. `DIGIT_SIZES`, `DIGIT_BOXES`, `MAX_DIGIT`, `MAX_DIGIT_GROUPS`, and
+- `Puzzle` is the union of `PuzzleV1` to `PuzzleV10` and `PuzzleV14`, distinguished by `version`.
+  `answerModeOf`, `relationsOf`, `regionShapeOf`, `runsOf`, `areasOf`, `differencesOf`, `shapesOf`,
+  `countsOf`, `chainsOf`, and `tileRunsOf` read the answer mode, relation clues, region shape, run
+  clues, area clues, size difference clues, shape clues, count clues, path conditions, and tile runs
+  of any version. `PUZZLE_VERSION` is the version for new color and region puzzles, 14, and
+  `DIGIT_PUZZLE_VERSION` the newest digit version, 13; `PUZZLE_VERSIONS` lists 1 to 10 and 14,
+  `DIGIT_PUZZLE_VERSIONS` lists 11 to 13 and `DOCUMENT_VERSIONS` lists every version. `DigitPuzzle`
+  is `DigitPuzzleV11 | DigitPuzzleV12 | DigitPuzzleV13`, `digitGroupsOf` reads a digit puzzle's
+  custom groups, none before version 12, and `digitShadingOf` its `DigitShading` run clues, `null`
+  before version 13. `DIGIT_SIZES`, `DIGIT_BOXES`, `MAX_DIGIT`, `MAX_DIGIT_GROUPS`, and
   `MIN_DIGIT_GROUP_CELLS` describe digit boards. `MAX_INKS`, `MAX_TILES`, `TILE_BACKGROUND`, and
-  `TILE_KINDS` describe the limits and values of a tile palette.
-- `activeCells` and `internalEdges` list a board's active cells and shared sides in answer order.
-  They describe the board's geometry whatever the answer mode; an answer lists only the kinds of
-  variables its mode enables. `countCells` lists the cells a count clue's target counts.
-  `allDigitGroups` lists a digit puzzle's rows, columns, enabled boxes and custom groups as
-  `DigitGroup` values.
+  `TILE_KINDS` describe the limits and values of a tile palette. `MAX_DIMENSION`, `MAX_RUN_LENGTH`,
+  and `MAX_RUNS_PER_LINE` are the version 14 limits, 25 each; `LEGACY_MAX_DIMENSION` is the side
+  limit of versions 1 to 10, 8, which also keep 8 runs of at most 8 per line.
+- `activeCells` and `internalEdges` list a board's active cells and shared sides in answer order,
+  and `areNeighbors` tells whether two cells share a side. They describe the board's geometry
+  whatever the answer mode; an answer lists only the kinds of variables its mode enables.
+  `countCells` lists the cells a count clue's target counts. `allDigitGroups` lists a digit puzzle's
+  rows, columns, enabled boxes and custom groups as `DigitGroup` values.
 - `decodeAnswer`, `decodeRequest`, and `decodeResponse` validate the other messages' structure.
   `HINT_TECHNIQUES` and `NO_HINT_REASONS` list the values a hint response may carry, and
   `hintIssue(request, response)` explains why a hint cannot apply to the board it was requested for.
@@ -106,18 +108,19 @@ output of `propose` for the visual review.
 
 ## Puzzle files
 
-Logic Grids reads versions 1 to 13. A file whose `version` is anything else is refused with a
-message naming the supported versions. Versions 1 to 10 form the color and region family, in which
-each version extends the one before it. Version 11 is an independent digit puzzle described in
+Logic Grids reads versions 1 to 14. A file whose `version` is anything else is refused with a
+message naming the supported versions. Versions 1 to 10 and 14 form the color and region family, in
+which each version extends the one before it. Version 11 is an independent digit puzzle described in
 [Version 11](#version-11), version 12 adds custom groups to it, described in [Version
 12](#version-12), and version 13 adds shading run clues, described in [Version 13](#version-13). The
-digit versions share only the title rules with the other versions, and new color and region puzzles
-still use version 10. In the color and region family, version 2 adds an answer mode and color
-relation clues, version 3 adds a region shape rule, version 4 adds row and column run clues, version
-5 adds area clues, version 6 adds size difference clues, version 7 adds shape clues, version 8 adds
-count clues, version 9 adds path conditions, and version 10 adds multicolor tile runs. Every version
-accepts optional [written hints](#written-hints) without changing its version. Reading an older file
-never changes its version, its meaning, or its canonical text.
+digit versions share only the title rules with the other versions. New color and region puzzles use
+[version 14](#version-14), which keeps version 10's fields on boards of up to 25 by 25. In the color
+and region family, version 2 adds an answer mode and color relation clues, version 3 adds a region
+shape rule, version 4 adds row and column run clues, version 5 adds area clues, version 6 adds size
+difference clues, version 7 adds shape clues, version 8 adds count clues, version 9 adds path
+conditions, and version 10 adds multicolor tile runs. Every version accepts optional [written
+hints](#written-hints) without changing its version. Reading an older file never changes its
+version, its meaning, or its canonical text.
 
 ### Version 1
 
@@ -146,7 +149,7 @@ cannot carry player moves, scratch marks, or solutions unnoticed.
 | ------------------ | ---------------------------------------------------------------------- |
 | `version`          | `1`.                                                                   |
 | `title`            | A string of at most 100 Unicode scalar values (characters).            |
-| `width`, `height`  | Integers from 1 to 8.                                                  |
+| `width`, `height`  | Integers from 1 to 8, or to 25 in version 14.                          |
 | `holes`            | Distinct cell IDs removed from the board. At least one cell must stay. |
 | `colors`           | Fixed color clues `[cell, "blue" \| "yellow"]`, at most one per cell.  |
 | `edges`            | Fixed edge clues `[a, b, "open" \| "border"]`, at most one per edge.   |
@@ -289,9 +292,9 @@ still placing clues. Version 1, 2, and 3 files must omit `runs`.
 | `columns` | One line clue per column, left to right: exactly `width` entries.           |
 
 A line clue is `null` when the line is unrestricted, `[]` when every active cell of the line is
-background, or a list of 1 to 8 run lengths, each an integer from 1 to 8. These limits do not depend
-on the board, so a clue that cannot fit its line, such as a run longer than the line, makes a valid
-puzzle with no solution.
+background, or a list of 1 to 8 run lengths, each an integer from 1 to 8, or up to 25 lengths from 1
+to 25 in [version 14](#version-14). These limits do not depend on the board, so a clue that cannot
+fit its line, such as a run longer than the line, makes a valid puzzle with no solution.
 
 A clue lists, in order, the lengths of all maximal stretches of ink along its line, reading rows
 left to right and columns top to bottom. Two stretches need at least one background cell or hole
@@ -639,8 +642,9 @@ A tile layer is an object with exactly these fields.
 - `"."` is background. A positive white tile, background, an undecided cell, and a hole are four
   different things. Background is not an ink and never forms a run.
 - A line clue is `null` (no clue), `[]` (no tiles: every active cell is background), or 1 to 8
-  `[length, tile]` runs with lengths from 1 to 8, whatever the board size. The dot cannot appear in
-  a run, and a run must name one of the puzzle's tiles.
+  `[length, tile]` runs with lengths from 1 to 8, or up to 25 runs from 1 to 25 in version 14,
+  whatever the board size. The dot cannot appear in a run, and a run must name one of the puzzle's
+  tiles.
 - A run is a maximal stretch of one tile. Background or a hole ends it. Two runs of the same tile
   need at least one background cell or hole between them, while runs of different tiles may touch. A
   hole takes no value.
@@ -812,6 +816,59 @@ clues leaves two answers.
 `formatDigitPuzzle` writes version 13 like version 12, then `shading` after `groups`: `null` on one
 line, or the row clues, the column clues and the digits each on one line in file order.
 
+### Version 14
+
+Version 14 continues the color and region family after the digit versions. It has exactly the
+version 10 fields, meaning and canonical text, with `"version": 14`, and raises only the limits that
+grow with the board:
+
+| Limit                                 | Versions 1 to 10 | Version 14 |
+| ------------------------------------- | ---------------- | ---------- |
+| `width`, `height`                     | 1 to 8           | 1 to 25    |
+| Highest cell ID                       | 63               | 624        |
+| Runs in one `rules.runs` or tile clue | 8                | 25         |
+| Length of one run, two-color or tile  | 1 to 8           | 1 to 25    |
+
+Every other limit stays as in version 10: shape templates on their own 8 by 8 grid, region sizes and
+area clues up to 64, size differences up to 63, counts up to 64, paths of 2 to 64 cells, up to 64
+count clues and 64 path conditions, 8 inks and 26 tiles. Cells, edges, lines and holes follow from
+`width` and `height` as in every version, so the 20 by 15 board below has cells 0 to 299. Its clues
+have one answer, a blue frame around a yellow interior:
+
+```json
+{
+  "version": 14,
+  "title": "Blue frame",
+  "width": 20,
+  "height": 15,
+  "answerMode": "colors",
+  "holes": [],
+  "colors": [],
+  "edges": [],
+  "relations": [],
+  "areas": [],
+  "differences": [],
+  "shapes": [],
+  "counts": [],
+  "chains": [],
+  "tileRuns": null,
+  "rules": {
+    "alternate": false,
+    "regionSize": null,
+    "regionShape": null,
+    "runs": {
+      "ink": "blue",
+      "rows": [[20], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [20]],
+      "columns": [[15], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [15]]
+    }
+  }
+}
+```
+
+Versions 1 to 10 keep their limits, so a version 10 file larger than 8 by 8 or with longer clues is
+malformed rather than read as version 14. A version 10 puzzle within those limits reads and writes
+unchanged; changing its `version` to 14 changes nothing else.
+
 ### Written hints
 
 Any version may carry `authorHints`. The formatter writes them after `title` in the order a player
@@ -940,7 +997,14 @@ A request is `{ "op": "solve", "puzzle": PuzzleDocument, "limit"?: n }` or
 2^53 − 1. Without it the engine uses its default budget. Searches for cell values and regions share
 this budget. Tile runs, two-color runs, counts and path conditions can all give an inconclusive
 result even in `"colors"` mode. When a tile cell has multiple possible values and the engine
-branches on it, each value tried costs one node.
+branches on it, each value tried costs one node. On boards wider or taller than eight cells, each
+inspection of a line with a run or tile clue while following a choice also costs one node. On those
+larger boards, the region search spends a node for every 64 cells it visits while looking ahead.
+Initial deductions before any choices are free.
+
+The native JSON interface and the WebAssembly worker accept up to 1 MiB per request, including the
+puzzle and any submitted answer. A 25 by 25 puzzle with a shape clue on every cell can exceed the
+previous 256 KiB limit.
 
 Digit puzzles have the same budget. Each digit tried at a branch costs one node. Filling the only
 possible digit in a cell or the only possible place for a digit in a group costs nothing.
@@ -1070,10 +1134,16 @@ two independent ways, by placing the clue's runs with their required gaps and by
 on every cell and reading the runs back, by rows and by columns wherever that is affordable, and
 requires every method to find the same answers. On boards of up to six cells it also ignores the
 clues while listing lines. `test/wasm-parity.test.ts` runs the same files through the WebAssembly
-module in Node.js. `test/author-hints.test.ts` covers written hints in every version with
-`fixtures/author-hints.json`: the limits, the whitespace and surrogate rules checked against every
-code point, indexed diagnostics, decoding requests, and canonical text that matches the same puzzle
-without hints once the hint lines are removed. `test/author-hints-wasm.test.ts` requires the
+module in Node.js. `test/large-grids.test.ts` covers version 14 and `fixtures/large-grids.json`: the
+limits of every version, located diagnostics, round trips, the geometry of a 25 by 25 board, and
+hand-built answers checked by an independent rule checker, which proves each `unique` case's answer
+and two answers for each `multiple` case without enumerating the large boards. Boards whose lines
+admit few values are also enumerated. `test/large-grids-wasm.test.ts` sends the same file to the
+WebAssembly module, requires each status, checks every witness independently, and requires each
+`unique` case's hand-built answer. `test/author-hints.test.ts` covers written hints in every version
+with `fixtures/author-hints.json`: the limits, the whitespace and surrogate rules checked against
+every code point, indexed diagnostics, decoding requests, and canonical text that matches the same
+puzzle without hints once the hint lines are removed. `test/author-hints-wasm.test.ts` requires the
 WebAssembly module to give the same solve, check and hint results with and without hints, and to
 refuse every malformed list. The Rust tests read the same files, which keeps the native and
 WebAssembly results tied to one set of expectations.

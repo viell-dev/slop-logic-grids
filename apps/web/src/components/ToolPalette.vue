@@ -31,6 +31,7 @@ const emit = defineEmits<{
   "update:tileValue": [value: string];
   undo: [];
   redo: [];
+  drawPicture: [];
 }>();
 const id = useId();
 
@@ -56,7 +57,7 @@ function chooseTile(value: string): void {
 </script>
 
 <template>
-  <div class="toolbar" :class="{ 'toolbar--tiles': tileRuns }" role="group" aria-label="Design tools">
+  <div class="toolbar" :class="{ 'toolbar--tiles': tileRuns, 'toolbar--runs': ink }" role="group" aria-label="Design tools">
     <div class="tools tools--cells" :role="answerMode === 'borders' ? 'group' : 'radiogroup'" :aria-labelledby="`${id}-cells`" data-testid="cell-tools">
       <span :id="`${id}-cells`" class="tools__label">Cells</span>
       <div class="tools__items">
@@ -152,6 +153,12 @@ function chooseTile(value: string): void {
       Select a cell to fix the chosen tile or background there, or a clue beside the board to edit the tile clues.
       <template v-if="showSides">Select the line between two cells to use the side tool.</template>
     </p>
+    <div v-else-if="ink" class="toolbar__hint button-row">
+      <button type="button" class="button button--primary" data-testid="draw-picture" @click="emit('drawPicture')">
+        <AppIcon name="ink" /> Draw picture
+      </button>
+      <span>Generate row and column clues.</span>
+    </div>
     <p v-else-if="answerMode === 'borders'" class="toolbar__hint">
       Select a line between cells to edit a side. Turn on Cut / restore to change the board shape, or Area size or
       Cell shape to give a region's size or shape from one of its cells.

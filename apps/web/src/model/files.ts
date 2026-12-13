@@ -1,8 +1,8 @@
 import { decodeDocument, formatDocument, isDigitPuzzle, type PuzzleDocument } from "../engine";
 import { normalizePuzzle } from "./puzzle";
 
-/** Puzzle files are small; anything far larger is not a puzzle and is rejected before parsing. */
-export const MAX_FILE_BYTES = 256 * 1024;
+/** A 25 × 25 board can store an entire shape template for each of its 625 cells. */
+export const MAX_FILE_BYTES = 1024 * 1024;
 
 export function puzzleFileName(puzzle: PuzzleDocument): string {
   const slug = puzzle.title
@@ -39,7 +39,7 @@ export function parsePuzzleText(text: string): PuzzleDocument {
 
 export async function readPuzzleFile(file: File): Promise<PuzzleDocument> {
   if (file.size > MAX_FILE_BYTES) {
-    throw new Error(`The file is ${Math.ceil(file.size / 1024)} KB; puzzle files are at most ${MAX_FILE_BYTES / 1024} KB.`);
+    throw new Error(`The file is ${Math.ceil(file.size / 1024)} KiB. Puzzle files can be at most 1 MiB.`);
   }
   let text: string;
   try {

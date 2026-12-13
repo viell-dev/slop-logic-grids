@@ -23,6 +23,9 @@
 //! - `chains.json`: version 9 puzzles with path conditions, listed the same
 //!   way.
 //! - `tiles.json`: version 10 puzzles with tile runs, listed the same way.
+//! - `large-grids.json`: version 14 puzzles on boards of up to 25 by 25,
+//!   listed the same way, and documents whose status is `error` because no
+//!   version reads them.
 
 use std::path::Path;
 
@@ -167,44 +170,107 @@ fn the_tile_examples_have_the_expected_statuses() {
     }
     assert!(tiled > 0, "tiles.json has no puzzle with tile runs");
 }
+/// The larger boards of version 14, and what the format refuses around
+/// them. A case with the status `error` holds a document that must not
+/// decode, and a request about it is an error that says why.
+#[test]
+fn the_large_grid_examples_have_the_expected_statuses() {
+    let cases = cases("large-grids.json");
+    let (refused, read): (Vec<&Value>, Vec<&Value>) =
+        cases.iter().partition(|case| case["status"] == "error");
+    assert!(!refused.is_empty() && !read.is_empty());
+
+    for &case in &read {
+        example_has_the_expected_status(case);
+    }
+    // The file reaches the largest board, its last cell, and the longest
+    // line, in every kind of answer.
+    let reads = |wanted: &dyn Fn(&Value) -> bool| read.iter().any(|case| wanted(&case["puzzle"]));
+    assert!(reads(&|puzzle| puzzle["version"] == 14
+        && puzzle["width"] == 25
+        && puzzle["height"] == 25));
+    assert!(reads(&|puzzle| puzzle["width"] == 20
+        && puzzle["height"] == 15
+        && puzzle["rules"]["runs"].is_object()));
+    assert!(reads(
+        &|puzzle| puzzle["width"] == 25 && puzzle["height"] == 1
+    ));
+    assert!(reads(
+        &|puzzle| puzzle["width"] == 1 && puzzle["height"] == 25
+    ));
+    assert!(reads(
+        &|puzzle| puzzle["tileRuns"].is_object() && puzzle["width"] == 25
+    ));
+    for mode in ["colors", "borders", "both"] {
+        assert!(reads(
+            &|puzzle| puzzle["answerMode"] == mode && puzzle["width"] == 25
+        ));
+    }
+    for status in ["unique", "none", "multiple"] {
+        assert!(read.iter().any(|case| case["status"] == status), "{status}");
+    }
+
+    for &case in &refused {
+        let name = &case["name"];
+        let document = &case["puzzle"];
+        let error = Puzzle::from_value(document)
+            .expect_err("the document must not decode")
+            .to_string();
+        assert!(error.starts_with("puzzle"), "{name}: {error}");
+        let expected = json!({ "status": "error", "message": error });
+        let response = request(&json!({ "op": "solve", "puzzle": document }));
+        assert_eq!(response, expected, "{name}");
+        let response = request(&json!({ "op": "check", "puzzle": document, "answer": {} }));
+        assert_eq!(response, expected, "{name}");
+    }
+    // An older version keeps the limits it was written with.
+    assert!(refused.iter().any(|case| case["puzzle"]["version"] == 10));
+}
+
 /// Solves every puzzle of a file of `{name, puzzle, status}` cases and
 /// compares what the search established with the status the file gives.
 fn examples_have_the_expected_statuses(file: &str) {
     for case in cases(file) {
-        let name = &case["name"];
-        let document = &case["puzzle"];
-        let puzzle = Puzzle::from_value(document).unwrap_or_else(|error| panic!("{name}: {error}"));
+        example_has_the_expected_status(&case);
+    }
+}
 
-        // The file says how many answers there are; the witnesses are checked
-        // here, since which of several answers a search finds is not fixed.
-        let analysis = solve(&puzzle, DEFAULT_NODE_LIMIT);
-        let (status, witnesses) = match analysis.status {
-            Status::None => ("none", 0),
-            Status::Unique => ("unique", 1),
-            Status::Multiple => ("multiple", 2),
-            Status::Inconclusive => panic!("{name}: the search did not finish"),
-        };
-        assert_eq!(case["status"], status, "{name}");
-        assert_eq!(analysis.solutions.len(), witnesses, "{name}");
-        for answer in &analysis.solutions {
-            assert_eq!(check(&puzzle, answer), Ok(()), "{name}: {answer:?}");
-        }
-        if let [first, second] = analysis.solutions.as_slice() {
-            assert_ne!(first, second, "{name}: the two answers must differ");
-        }
+/// Solves the puzzle of one `{name, puzzle, status}` case and compares what
+/// the search established with the status the case gives.
+fn example_has_the_expected_status(case: &Value) {
+    let name = &case["name"];
+    let document = &case["puzzle"];
+    let puzzle = Puzzle::from_value(document).unwrap_or_else(|error| panic!("{name}: {error}"));
 
-        // A host gets the same answers, and each passes a check request.
-        let solutions: Vec<Value> = analysis.solutions.iter().map(Answer::to_value).collect();
-        let response = request(&json!({ "op": "solve", "puzzle": document }));
-        assert_eq!(
-            response,
-            json!({ "status": status, "solutions": solutions }),
-            "{name}"
-        );
-        for answer in solutions {
-            let verdict = request(&json!({ "op": "check", "puzzle": document, "answer": answer }));
-            assert_eq!(verdict, json!({ "status": "valid" }), "{name}: {answer}");
-        }
+    // The file says how many answers there are; the witnesses are checked
+    // here, since which of several answers a search finds is not fixed.
+    let analysis = solve(&puzzle, DEFAULT_NODE_LIMIT);
+    let (status, witnesses) = match analysis.status {
+        Status::None => ("none", 0),
+        Status::Unique => ("unique", 1),
+        Status::Multiple => ("multiple", 2),
+        Status::Inconclusive => panic!("{name}: the search did not finish"),
+    };
+    assert_eq!(case["status"], status, "{name}");
+    assert_eq!(analysis.solutions.len(), witnesses, "{name}");
+    for answer in &analysis.solutions {
+        assert_eq!(check(&puzzle, answer), Ok(()), "{name}: {answer:?}");
+    }
+    if let [first, second] = analysis.solutions.as_slice() {
+        assert_ne!(first, second, "{name}: the two answers must differ");
+    }
+
+    // A host gets the same answers, and each passes a check request.
+    let solutions: Vec<Value> = analysis.solutions.iter().map(Answer::to_value).collect();
+    let response = request(&json!({ "op": "solve", "puzzle": document }));
+    assert_eq!(
+        response,
+        json!({ "status": status, "solutions": solutions }),
+        "{name}"
+    );
+    for answer in solutions {
+        let verdict = request(&json!({ "op": "check", "puzzle": document, "answer": answer }));
+        assert_eq!(verdict, json!({ "status": "valid" }), "{name}: {answer}");
     }
 }
 

@@ -368,6 +368,7 @@ test("differences stay on their sides through resizing, cutting and undo", async
   await expectSide(page, "A2", "B2", differs(2));
   await expectSide(page, "C1", "D1", "no clue");
   await page.getByRole("button", { name: "Decrease rows" }).click();
+  await page.getByRole("button", { name: "Resize and remove" }).click();
   await expect(badges(page)).toHaveCount(1);
   await page.getByRole("button", { name: /^Undo: Resize board to 4 × 1/ }).click();
   await expectSide(page, "A2", "B2", differs(2));

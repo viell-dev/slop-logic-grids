@@ -43,7 +43,7 @@ test("undoing the final border clears automatic success before a manual check", 
   await expect(checkStatus(page)).toContainText("Solved!");
 });
 
-test("resizing or replacing a board isolates play marks and undo restores them", async ({ page }) => {
+test("resizing keeps marks by coordinate, replacing clears them and undo restores them", async ({ page }) => {
   await setMode(page, "Play");
   await cell(page, "B2").click();
   await side(page, "B1", "C1").click();
@@ -51,9 +51,10 @@ test("resizing or replacing a board isolates play marks and undo restores them",
     await setMode(page, "Design");
     await page.getByRole("button", { name }).click();
     await setMode(page, "Play");
-    await expectCell(page, "B2", "uncolored");
+    const resizing = name === "Increase columns";
+    await expectCell(page, "B2", resizing ? "blue" : "uncolored");
     await expectCell(page, "A2", "uncolored");
-    await expectSide(page, "B1", "C1", "open");
+    await expectSide(page, "B1", "C1", resizing ? "border" : "open");
     await setMode(page, "Design");
     await page.getByRole("button", { name: /^Undo:/ }).click();
     await setMode(page, "Play");

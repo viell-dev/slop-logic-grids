@@ -27,8 +27,8 @@
 //! on one cell of a clause only while no step of the clause holds yet, and
 //! the cells of a met clause are left to whatever else asks about them.
 
-use super::{Coloring, Pairs, indices};
-use crate::puzzle::{CellId, ChainClue, ChainJoin, Color, MAX_CELLS, Puzzle, Relation};
+use super::{CellSet, Coloring, Pairs, indices};
+use crate::puzzle::{ChainClue, ChainJoin, Color, Puzzle, Relation};
 
 /// A set of clauses, one bit per clause. A puzzle has at most 64 path
 /// conditions, and each gives one clause at most.
@@ -46,26 +46,26 @@ struct Step {
 
 impl Step {
     /// Whether the step holds in `colors`, once both its cells have a color.
-    fn holds(self, colors: &Coloring) -> Option<bool> {
-        let decided = colors.blue | colors.yellow;
-        if decided >> self.first & decided >> self.second & 1 == 0 {
+    fn holds<S: CellSet>(self, colors: &Coloring<S>) -> Option<bool> {
+        let decided = colors.decided();
+        if !(decided.has(self.first) && decided.has(self.second)) {
             return None;
         }
-        let differ = (colors.blue >> self.first ^ colors.blue >> self.second) & 1 == 1;
+        let differ = colors.blue.has(self.first) != colors.blue.has(self.second);
         Some(differ == self.differ)
     }
 
     /// The cell and the color that make the step hold, once exactly one of
     /// its cells has a color: blue beside a blue cell that must be the same
     /// or beside a yellow cell that must differ, and yellow otherwise.
-    fn completion(self, colors: &Coloring) -> Option<(usize, Color)> {
-        let decided = colors.blue | colors.yellow;
-        let (known, open) = match (decided >> self.first & 1, decided >> self.second & 1) {
-            (1, 0) => (self.first, self.second),
-            (0, 1) => (self.second, self.first),
+    fn completion<S: CellSet>(self, colors: &Coloring<S>) -> Option<(usize, Color)> {
+        let decided = colors.decided();
+        let (known, open) = match (decided.has(self.first), decided.has(self.second)) {
+            (true, false) => (self.first, self.second),
+            (false, true) => (self.second, self.first),
             _ => return None,
         };
-        let known_is_blue = colors.blue >> known & 1 == 1;
+        let known_is_blue = colors.blue.has(known);
         let color = if known_is_blue == self.differ {
             Color::Yellow
         } else {
@@ -92,8 +92,8 @@ enum Standing {
 }
 
 impl Clause {
-    fn standing(&self, colors: &Coloring) -> Standing {
-        let decided = colors.blue | colors.yellow;
+    fn standing<S: CellSet>(&self, colors: &Coloring<S>) -> Standing {
+        let decided = colors.decided();
         let mut open = 0;
         let mut chosen: Option<Step> = None;
         for &step in &self.steps {
@@ -102,7 +102,7 @@ impl Clause {
                 Some(false) => {}
                 None => {
                     open += 1;
-                    let begun = (decided >> step.first | decided >> step.second) & 1 == 1;
+                    let begun = decided.has(step.first) || decided.has(step.second);
                     if chosen.is_none() || begun {
                         chosen = Some(step);
                     }
@@ -117,16 +117,16 @@ impl Clause {
 pub(super) struct Clauses {
     clauses: Vec<Clause>,
     /// For each cell, the clauses with a step at it.
-    touching: [ClauseSet; MAX_CELLS],
+    touching: Vec<ClauseSet>,
 }
 
 impl Clauses {
-    /// No clauses at all, which leaves a search exactly as it was without
-    /// them.
-    pub(super) const fn none() -> Self {
+    /// No clauses at all on a board of `cells` cell IDs, which leaves a
+    /// search exactly as it was without them.
+    pub(super) fn none(cells: usize) -> Self {
         Self {
             clauses: Vec::new(),
-            touching: [0; MAX_CELLS],
+            touching: vec![0; cells],
         }
     }
 
@@ -134,9 +134,10 @@ impl Clauses {
     /// to `pairs`, together with every clause the ties leave a single step,
     /// and the rest are kept as clauses. Returns nothing when the ties leave
     /// some clause no step that could hold, or contradict one another.
-    pub(super) fn new(puzzle: &Puzzle, pairs: &mut Pairs) -> Option<Self> {
+    pub(super) fn new<S: CellSet>(puzzle: &Puzzle, pairs: &mut Pairs<S>) -> Option<Self> {
+        let cells = pairs.same.len();
         if puzzle.chains().is_empty() {
-            return Some(Self::none());
+            return Some(Self::none(cells));
         }
         let mut clauses = Vec::new();
         for clue in puzzle.chains() {
@@ -175,7 +176,7 @@ impl Clauses {
             }
         }
 
-        let mut touching = [0; MAX_CELLS];
+        let mut touching = vec![0; cells];
         for (index, clause) in clauses.iter().enumerate() {
             for step in &clause.steps {
                 touching[step.first] |= 1 << index;
@@ -201,18 +202,18 @@ impl Clauses {
     /// What clause `index` settles in a partial coloring: the cells that
     /// must be blue and those that must be yellow, as two sets of cells.
     /// Returns nothing when every step of the clause has failed.
-    pub(super) fn follow(&self, index: usize, colors: &Coloring) -> Option<(u64, u64)> {
+    pub(super) fn follow<S: CellSet>(&self, index: usize, colors: &Coloring<S>) -> Option<(S, S)> {
         match self.clauses[index].standing(colors) {
             Standing::Failed => None,
             // The last step left must hold. Its second cell takes the color
             // that makes it hold once its first has one; until then the tie
             // is between two open cells, which the search decides.
             Standing::Open(1, step) => Some(match step.completion(colors) {
-                Some((cell, Color::Blue)) => (1 << cell, 0),
-                Some((cell, Color::Yellow)) => (0, 1 << cell),
-                None => (0, 0),
+                Some((cell, Color::Blue)) => (S::of(cell), S::EMPTY),
+                Some((cell, Color::Yellow)) => (S::EMPTY, S::of(cell)),
+                None => (S::EMPTY, S::EMPTY),
             }),
-            Standing::Met | Standing::Open(..) => Some((0, 0)),
+            Standing::Met | Standing::Open(..) => Some((S::EMPTY, S::EMPTY)),
         }
     }
 
@@ -222,7 +223,10 @@ impl Clauses {
     /// cell comes with the color that meets the clause at once, where one
     /// does: looking into that color first finds a coloring without walking
     /// the rest of the path.
-    pub(super) fn open_cell(&self, colors: &Coloring) -> Option<(usize, Option<Color>)> {
+    pub(super) fn open_cell<S: CellSet>(
+        &self,
+        colors: &Coloring<S>,
+    ) -> Option<(usize, Option<Color>)> {
         let open = self
             .clauses
             .iter()
@@ -256,44 +260,42 @@ fn steps_of(clue: &ChainClue) -> impl Iterator<Item = Step> + '_ {
 }
 
 /// The groups of tied cells that the clauses meet.
-struct Groups {
+struct Groups<S> {
     /// For each cell of a clause, the cell that stands for its group.
-    lead: [CellId; MAX_CELLS],
+    lead: Vec<usize>,
     /// The cells that take the other color than the lead of their group.
-    against: u64,
+    against: S,
 }
 
-impl Groups {
+impl<S: CellSet> Groups<S> {
     /// Groups the cells of `clauses` by the ties of `pairs`, or returns
     /// nothing when the ties of a group contradict one another.
-    fn new(clauses: &[Clause], pairs: &Pairs) -> Option<Self> {
+    fn new(clauses: &[Clause], pairs: &Pairs<S>) -> Option<Self> {
         let mut groups = Self {
-            lead: [0; MAX_CELLS],
-            against: 0,
+            lead: vec![0; pairs.same.len()],
+            against: S::EMPTY,
         };
         let cells = clauses
             .iter()
             .flat_map(|clause| &clause.steps)
-            .fold(0_u64, |cells, step| {
-                cells | 1 << step.first | 1 << step.second
+            .fold(S::EMPTY, |cells, step| {
+                cells | S::of(step.first) | S::of(step.second)
             });
-        let mut grouped = 0_u64;
+        let mut grouped = S::EMPTY;
         for cell in indices(cells) {
-            if grouped >> cell & 1 == 1 {
+            if grouped.has(cell) {
                 continue;
             }
             // Painting one cell of a group paints all of it, and fails when
             // its ties contradict one another.
-            let mut group = Coloring { blue: 0, yellow: 0 };
+            let mut group = Coloring::NONE;
             if !group.paint(cell, Color::Blue, pairs) {
                 return None;
             }
-            grouped |= group.blue | group.yellow;
+            grouped |= group.decided();
             groups.against |= group.yellow;
-            // A cell ID is below 64.
-            let lead = CellId::try_from(cell).unwrap_or(CellId::MAX);
-            for member in indices(group.blue | group.yellow) {
-                groups.lead[member] = lead;
+            for member in indices(group.decided()) {
+                groups.lead[member] = cell;
             }
         }
         Some(groups)
@@ -306,10 +308,10 @@ impl Groups {
     fn reduce(&self, clause: &Clause) -> Option<Vec<Step>> {
         // Each open step with the groups it ties and whether it holds when
         // the two leads differ.
-        let mut open: Vec<(Step, (CellId, CellId, bool))> = Vec::new();
+        let mut open: Vec<(Step, (usize, usize, bool))> = Vec::new();
         for &step in &clause.steps {
             let (first, second) = (self.lead[step.first], self.lead[step.second]);
-            let opposed = (self.against >> step.first ^ self.against >> step.second) & 1 == 1;
+            let opposed = self.against.has(step.first) != self.against.has(step.second);
             let holds_apart = step.differ != opposed;
             if first == second {
                 // Within a group the leads are one cell, which never differs

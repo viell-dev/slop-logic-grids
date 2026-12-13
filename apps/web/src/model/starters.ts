@@ -24,17 +24,25 @@ export interface Starter {
   readonly name: string;
   readonly detail: string;
   readonly layout: Layout;
-  readonly create: () => PuzzleDocument;
+  readonly create: (width?: number, height?: number) => PuzzleDocument;
 }
 
 export const STARTERS: readonly Starter[] = [
   {
-    id: "blank", name: "Blank grid", detail: "4 × 4 · colors and regions", layout: "board",
-    create: () => blankPuzzle(4, 4),
+    id: "blank", name: "Blank grid", detail: "Colors and borders", layout: "board",
+    create: (width = 4, height = 4) => blankPuzzle(width, height),
   },
   {
-    id: "regions", name: "Regions", detail: "6 × 6 · draw borders", layout: "board",
-    create: () => blankPuzzle(6, 6, "borders"),
+    id: "colors", name: "Colors", detail: "Fill cells with two colors", layout: "board",
+    create: (width = 4, height = 4) => blankPuzzle(width, height, "colors"),
+  },
+  {
+    id: "regions", name: "Regions", detail: "Draw borders", layout: "board",
+    create: (width = 6, height = 6) => blankPuzzle(width, height, "borders"),
+  },
+  {
+    id: "picture", name: "Picture puzzle", detail: "Draw a picture or enter runs", layout: "runs",
+    create: (width = 4, height = 4) => withRunsEnabled(blankPuzzle(width, height, "colors"), true),
   },
   {
     id: "sudoku", name: "Classic Sudoku", detail: "9 × 9 · digits and boxes", layout: "digits",
@@ -43,10 +51,6 @@ export const STARTERS: readonly Starter[] = [
   {
     id: "mini", name: "Mini Sudoku", detail: "4 × 4 · digits and boxes", layout: "digits",
     create: () => blankDigitPuzzle(4),
-  },
-  {
-    id: "picture", name: "Picture puzzle", detail: "4 × 4 · row and column runs", layout: "runs",
-    create: () => withRunsEnabled(blankPuzzle(4, 4, "colors"), true),
   },
 ];
 
@@ -72,8 +76,9 @@ export type DigitCopy = { puzzle: DigitPuzzle; reason?: never } | { reason: stri
  * Keep its ink/background roles, including explicit empty lines. Never silently omit a rule.
  */
 export function addDigits(source: Puzzle): DigitCopy {
-  if (source.width !== 4 || source.height !== 4) {
-    return { reason: "Adding digits here needs a 4 × 4 board. For 9 × 9, start with Classic Sudoku and add runs." };
+  const size = source.width;
+  if ((size !== 4 && size !== 9) || size !== source.height) {
+    return { reason: "Adding digits with boxes needs a 4 × 4 or 9 × 9 board." };
   }
   if (answerModeOf(source) !== "colors") {
     return { reason: "Adding digits needs a Colors answer. Digit grids can use run clues but cannot include region borders yet." };
@@ -83,18 +88,19 @@ export function addDigits(source: Puzzle): DigitCopy {
     return { reason: "Only a full board with two-color run clues can be copied with digits. Cutouts, tiles, fixed colors and other color rules cannot be carried across yet." };
   }
   const lines = runsOf(source);
-  const blank = (): null[] => Array.from({ length: 4 }, () => null);
+  const blank = (): null[] => Array.from({ length: size }, () => null);
   const rows = lines?.rows.map((line) => line?.slice() ?? null) ?? blank();
   const columns = lines?.columns.map((line) => line?.slice() ?? null) ?? blank();
-  if ([...rows, ...columns].some((line) => line && (line.length > 4 || line.some((n) => n > 4)))) {
-    return { reason: "A 4 × 4 digit grid accepts up to four runs per line, each at most four cells long." };
+  if ([...rows, ...columns].some((line) => line && (line.length > size || line.some((n) => n > size)))) {
+    return { reason: `With digits, this board accepts up to ${size} runs per line, each at most ${size} cells long.` };
   }
+  const base = blankDigitPuzzle(size, true, source.title);
   return {
     puzzle: {
-      ...blankDigitPuzzle(4, true, source.title),
+      ...base,
       ...hintFields(source.authorHints),
       version: 13,
-      rules: { boxes: { width: 2, height: 2 }, groups: [], shading: { digits: null, rows, columns } },
+      rules: { boxes: base.rules.boxes, groups: [], shading: { digits: null, rows, columns } },
     },
   };
 }

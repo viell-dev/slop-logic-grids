@@ -70,8 +70,9 @@ export interface RulesV3 {
 /**
  * The clue for one row or column: the lengths of its maximal stretches of ink, in reading order.
  * `null` leaves the line unrestricted, and `[]` requires background on every active cell of it.
- * Otherwise it lists 1 to 8 lengths from 1 to 8, independently of the board size, so a clue that
- * cannot fit its line remains representable.
+ * Otherwise it lists 1 to 8 lengths from 1 to 8 in versions 4 to 10, or 1 to 25 lengths from 1 to
+ * 25 in version 14, independently of the board size, so a clue that cannot fit its line remains
+ * representable.
  */
 export type RunLine = number[] | null;
 
@@ -388,20 +389,24 @@ export type TileValue = string;
 /** A cell ID with its tile value: `[cell, value]`. */
 export type CellTile = [cell: number, value: TileValue];
 
-/** One run of a tile clue: `length` consecutive cells (1 to 8) holding the tile `tile`. */
+/**
+ * One run of a tile clue: `length` consecutive cells (1 to 8 in version 10, 1 to 25 in version 14)
+ * holding the tile `tile`.
+ */
 export type TileRun = [length: number, tile: string];
 
 /**
  * The clue for one row or column of a tile puzzle: its maximal runs of one tile in reading order.
  * `null` leaves the line unrestricted and `[]` requires background on every active cell. Otherwise
- * it lists 1 to 8 runs whatever the board size. Runs of the same tile need at least one background
- * cell or hole between them; runs of different tiles may touch.
+ * it lists 1 to 8 runs in version 10, or 1 to 25 in version 14, whatever the board size. Runs of the
+ * same tile need at least one background cell or hole between them; runs of different tiles may
+ * touch.
  */
 export type TileLine = TileRun[] | null;
 
 /**
- * The multicolor run layer of a version 10 puzzle, which replaces the two-color layer. Every active
- * cell takes one value: background or one of `tiles`.
+ * The multicolor run layer of a version 10 or 14 puzzle, which replaces the two-color layer. Every
+ * active cell takes one value: background or one of `tiles`.
  */
 export interface TileRuns {
   /** The background's color, in the same notation as an ink's. */
@@ -430,7 +435,22 @@ export interface PuzzleV10 extends Omit<PuzzleV9, "version" | "tileRuns"> {
   tileRuns: TileRuns | null;
 }
 
-/** A color and region puzzle file of any supported version 1 to 10, distinguished by `version`. */
+/**
+ * Version 14 of the portable puzzle file: the fields and meaning of version 10 on larger boards.
+ * `width` and `height` are each 1 to 25, so cell IDs run up to 624, and a row or column clue of
+ * `rules.runs` or `tileRuns` lists up to 25 runs, each 1 to 25 long. Every other limit is version
+ * 10's, including the 8 by 8 shape grid, region sizes and area clues up to 64, size differences up
+ * to 63, and counts and paths up to 64. Versions 11 to 13 are digit puzzles, so the color and region
+ * family continues here.
+ */
+export interface PuzzleV14 extends Omit<PuzzleV10, "version"> {
+  version: 14;
+}
+
+/**
+ * A color and region puzzle file of any supported version, 1 to 10 or 14, distinguished by
+ * `version`.
+ */
 export type Puzzle =
   | PuzzleV1
   | PuzzleV2
@@ -441,7 +461,8 @@ export type Puzzle =
   | PuzzleV7
   | PuzzleV8
   | PuzzleV9
-  | PuzzleV10;
+  | PuzzleV10
+  | PuzzleV14;
 
 /** A cell ID with its digit: `[cell, digit]`. */
 export type CellDigit = [cell: number, digit: number];

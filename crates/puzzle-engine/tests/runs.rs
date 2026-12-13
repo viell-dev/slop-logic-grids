@@ -14,8 +14,8 @@ mod common;
 use common::{analyze, answer_of, colors_hold, confirm, count, puzzle, region_of, row_counts};
 use puzzle_engine::protocol::respond;
 use puzzle_engine::{
-    Answer, AnswerMode, Color, DEFAULT_NODE_LIMIT, EdgeState, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE,
-    Puzzle, Status, check, solve,
+    Answer, AnswerMode, CellId, Color, DEFAULT_NODE_LIMIT, EdgeState, LEGACY_MAX_RUN_LENGTH,
+    LEGACY_MAX_RUNS_PER_LINE, Puzzle, Status, check, solve,
 };
 use serde_json::{Value, json};
 
@@ -115,7 +115,7 @@ fn status(parts: &Parts) -> Status {
 /// yellow one, and a space for a hole.
 fn drawing(puzzle: &Puzzle, answer: &Answer) -> Vec<String> {
     let grid = puzzle.grid();
-    let mark = |cell: u8| {
+    let mark = |cell: CellId| {
         let colored = answer.colors.iter().find(|&&(listed, _)| listed == cell);
         match colored {
             Some((_, Blue)) => '#',
@@ -124,10 +124,7 @@ fn drawing(puzzle: &Puzzle, answer: &Answer) -> Vec<String> {
         }
     };
     (0..grid.height())
-        .map(|row| {
-            let cells = (0..grid.width()).map(|column| row * grid.width() + column);
-            cells.map(mark).collect()
-        })
+        .map(|row| grid.row_cells(row).map(mark).collect())
         .collect()
 }
 
@@ -463,7 +460,7 @@ fn clues_no_line_can_hold_leave_no_answer_whatever_the_budget() {
     let row = |clue: Value| Parts::new(4, 1).runs(json!([clue]), unclued(4));
     // Runs too long for the line, too many to keep apart, and the longest
     // clue the format allows.
-    let longest = vec![MAX_RUN_LENGTH; MAX_RUNS_PER_LINE];
+    let longest = vec![LEGACY_MAX_RUN_LENGTH; LEGACY_MAX_RUNS_PER_LINE];
     for clue in [
         json!([5]),
         json!([8]),
@@ -547,7 +544,7 @@ fn every_coloring_is_judged_as_the_count_judges_it() {
     ] {
         let document = parts.document();
         let puzzle = parts.puzzle();
-        let cells: Vec<u8> = puzzle.grid().cells().collect();
+        let cells: Vec<CellId> = puzzle.grid().cells().collect();
         let mut valid = Vec::new();
         for choice in 0..1_u64 << cells.len() {
             let chosen = cells.iter().enumerate();

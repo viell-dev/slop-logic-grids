@@ -12,6 +12,7 @@ import {
 } from "./fixtures.ts";
 import {
   authorHintProblem,
+  DIGIT_PUZZLE_VERSIONS,
   decodeDigitPuzzle,
   decodeDocument,
   decodePuzzle,
@@ -56,7 +57,7 @@ const hinted = (version: number, hints: unknown): Record<string, unknown> => ({
 
 /** The decoder for the puzzle's own family, which must agree with `decodeDocument`. */
 const familyDecoder = (input: Record<string, unknown>): ((input: unknown) => PuzzleDocument) =>
-  (input.version as number) >= 11 ? decodeDigitPuzzle : decodePuzzle;
+  (DIGIT_PUZZLE_VERSIONS as readonly unknown[]).includes(input.version) ? decodeDigitPuzzle : decodePuzzle;
 
 const problemsOf = (decode: () => unknown): string => {
   try {

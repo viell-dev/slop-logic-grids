@@ -89,9 +89,10 @@ use crate::digits::{self, check_digits, hint_digits, solve_digits};
 use crate::document::{self, InputError};
 use crate::solve::{DEFAULT_NODE_LIMIT, Status, solve};
 
-/// The longest request [`respond`] reads, in bytes. A puzzle of the largest
-/// supported size with a complete answer takes a small fraction of this.
-pub const MAX_REQUEST_BYTES: usize = 256 * 1024;
+/// The longest request [`respond`] reads, in bytes. A version 14 board can
+/// carry 625 separate shape templates. Even without spaces these alone can
+/// take more than 256 KiB. Leave room for the other clues and a full answer.
+pub const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 
 /// Answers one request. The result is always a JSON object with a `status`.
 #[must_use]

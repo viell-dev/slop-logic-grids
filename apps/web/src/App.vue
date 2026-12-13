@@ -35,6 +35,7 @@ import PlayRules from "./components/PlayRules.vue";
 import RegionToolbar from "./components/RegionToolbar.vue";
 import { paintName, regionToolForKey, regionToolInfo } from "./components/regionTools";
 import RulesPanel from "./components/RulesPanel.vue";
+import PictureEditor from "./components/PictureEditor.vue";
 import RunCluesDialog from "./components/RunCluesDialog.vue";
 import RunToolbar from "./components/RunToolbar.vue";
 import { runToolForKey } from "./components/runTools";
@@ -63,11 +64,13 @@ import {
 } from "./model/answers";
 import { workedExample } from "./model/example";
 import { downloadPuzzle } from "./model/files";
+import { resizeLosses, resizeMarks } from "./model/resize";
 import {
   MAX_TITLE_LENGTH,
   cellName,
   edgeName,
   holeSet,
+  remapCell,
   scalarLength,
   type AnswerMode,
   type CellColor,
@@ -279,6 +282,9 @@ function announce(message: string): void {
 // A cell ID depends on the board width. Never reuse play marks on a different board.
 // The history holds immutable puzzle snapshots, so undo also restores the associated marks.
 const marks = new WeakMap<Puzzle, Attempt>();
+// The author's working picture belongs to a design snapshot, never to a file or a player's marks.
+const drawings = new WeakMap<Puzzle, readonly number[]>();
+if (loaded.kind === "loaded" && loaded.draft.drawing) drawings.set(puzzle.value, loaded.draft.drawing);
 watch(puzzle, (next, previous) => {
   marks.set(previous, attempt.value);
   attempt.value = marks.get(next) ?? emptyAttempt();
@@ -324,13 +330,20 @@ watch(
   () => {
     saveState.value = loaded.kind === "protected"
       ? { ok: false, message: loaded.message }
-      : saveDraft({ puzzle: puzzle.value, attempt: attempt.value, mode: mode.value });
+      : saveDraft({
+          puzzle: puzzle.value,
+          attempt: attempt.value,
+          mode: mode.value,
+          drawing: drawings.get(puzzle.value),
+        });
   },
   { immediate: true },
 );
 
 // ----- Design edits -----
 function commit(next: Puzzle, label: string, mergeKey?: string): void {
+  const drawing = drawings.get(puzzle.value);
+  if (drawing && JSON.stringify(runsOf(next)) === JSON.stringify(runs.value)) drawings.set(next, drawing);
   marks.set(next, sanitizeAttempt(next, attempt.value));
   if (history.commit(next, label, mergeKey)) announce(label);
 }
@@ -519,9 +532,26 @@ function designEdge(edge: EdgeRef, action: EdgeAction): void {
   );
 }
 
+const pendingResize = shallowRef<{ width: number; height: number; losses: string[] } | null>(null);
+
 function resize(width: number, height: number): void {
+  const losses = resizeLosses(puzzle.value, attempt.value, width, height);
+  const outside = drawings.get(puzzle.value)?.some((id) => remapCell(puzzle.value.width, width, height, id) === null);
+  if (outside) losses.push("Ink outside the new board in your working picture");
+  if (losses.length) pendingResize.value = { width, height, losses };
+  else applyResize(width, height);
+}
+
+function applyResize(width: number, height: number): void {
+  pendingResize.value = null;
   const next = withSize(puzzle.value, width, height);
   const lost = clueLoss(next);
+  marks.set(next, resizeMarks(puzzle.value, attempt.value, width, height));
+  const drawing = drawings.get(puzzle.value);
+  if (drawing) {
+    const mapped = drawing.map((id) => remapCell(puzzle.value.width, width, height, id));
+    drawings.set(next, mapped.filter((id) => id !== null));
+  }
   replaceBoard(next, `Resize board to ${width} × ${height}${clueLossLabel(lost)}`);
   noteClueLoss(lost);
 }
@@ -1041,6 +1071,19 @@ function cancelDifference(): void {
 
 // ----- Row and column runs: every clue is edited in one dialog and saved as one step -----
 const editingRuns = shallowRef<LineRef | null>(null);
+const editingPicture = ref(false);
+
+function savePicture(rows: RunLine[], columns: RunLine[], drawing: number[]): void {
+  editingPicture.value = false;
+  const next = withRunLines(puzzle.value, rows, columns);
+  const previous = drawings.get(puzzle.value);
+  // Two drawings can give exactly the same runs. Undo still needs to restore the previous drawing.
+  if (previous?.length === drawing.length && previous.every((id, i) => id === drawing[i]) &&
+      puzzleKey(next) === key.value) return;
+  drawings.set(next, drawing);
+  marks.set(next, attempt.value);
+  replaceBoard(next, "Generate clues from picture");
+}
 
 function setRuns(enabled: boolean): void {
   const clues = runs.value === null ? 0 : cluedCount(runs.value);
@@ -1690,23 +1733,7 @@ function onStrokeKeydown(event: KeyboardEvent, modifier: boolean): void {
 
 function onGlobalKeydown(event: KeyboardEvent): void {
   // While a dialog is open, its own controls have the keyboard.
-  // Dialogs handle native cancel immediately. Waiting for the queued close event
-  // would block shortcuts even after Escape has returned focus to the board.
-  if (
-    pendingMode.value !== null ||
-    pendingTiles.value !== null ||
-    editingPalette.value ||
-    editingTiles.value !== null ||
-    editingShape.value ||
-    editingRuns.value !== null ||
-    editingArea.value !== null ||
-    editingShapeClue.value !== null ||
-    editingDifference.value !== null ||
-    editingCount.value !== null ||
-    editingChain.value !== null
-  ) {
-    return;
-  }
+  if (document.querySelector("dialog[open]")) return;
   const modifier = event.ctrlKey || event.metaKey;
   if (strokePlay.value) {
     if (!isTyping(event.target) || isChoice(event.target)) onStrokeKeydown(event, modifier);
@@ -1893,6 +1920,7 @@ const boardLabel = computed(
           :answer-mode="answerMode"
           :ink="runs?.ink ?? null"
           :tiles="tileMode ? tiles : null"
+          @draw-picture="editingPicture = true"
           :can-undo="history.canUndo.value"
           :can-redo="history.canRedo.value"
           :undo-label="history.undoLabel.value"
@@ -2182,6 +2210,17 @@ const boardLabel = computed(
     </footer>
 
     <ConfirmDialog
+      v-if="pendingResize"
+      :title="`Resize to ${pendingResize.width} × ${pendingResize.height}?`"
+      intro="Keeping the top left of the board will remove the following."
+      :items="pendingResize.losses"
+      note="Undo restores the original board and play marks."
+      confirm-label="Resize and remove"
+      @confirm="applyResize(pendingResize.width, pendingResize.height)"
+      @cancel="pendingResize = null"
+    />
+
+    <ConfirmDialog
       v-if="pendingMode"
       :title="`Switch to ${MODE_NAMES[pendingMode.mode]}?`"
       :intro="MODE_INTROS[pendingMode.mode]"
@@ -2287,6 +2326,13 @@ const boardLabel = computed(
       @cancel="cancelCount"
     />
 
+    <PictureEditor
+      v-if="editingPicture"
+      :puzzle="puzzle"
+      :drawing="drawings.get(puzzle) ?? null"
+      @save="savePicture"
+      @cancel="editingPicture = false"
+    />
     <RunCluesDialog v-if="editingRuns" :puzzle="puzzle" :start="editingRuns" @save="saveRuns" @cancel="cancelRuns" />
 
     <ShapeEditor

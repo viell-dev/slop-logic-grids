@@ -62,6 +62,19 @@ export const chains = readFixture<ModeCase[]>("chains.json");
 /** Version 10 puzzles with tile runs, or without them, with the solve status each must get. */
 export const tiles = readFixture<ModeCase[]>("tiles.json");
 
+export interface LargeGridCase {
+  name: string;
+  /** A version 14 puzzle, or for `"error"` any input that no decoder accepts. */
+  puzzle: Record<string, unknown>;
+  status: "none" | "unique" | "multiple" | "error";
+}
+
+/**
+ * Version 14 boards up to 25 by 25, and inputs that exceed a version's limits, with the solve
+ * status each must get. `"error"` means every decoder and the engine refuse the input.
+ */
+export const largeGrids = readFixture<LargeGridCase[]>("large-grids.json");
+
 export interface CheckCase {
   name: string;
   puzzle: string | Puzzle;

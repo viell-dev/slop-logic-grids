@@ -8,6 +8,8 @@ import {
   clueFits,
   clueOf,
   clueSpan,
+  isCompactLine,
+  lineLength,
   lineSegments,
   parseRunText,
   runText,
@@ -31,9 +33,12 @@ const lines = allLines(props.puzzle);
 const lineKey = (line: LineRef): string => `${line.axis}-${line.index}`;
 const runs = runsOf(props.puzzle);
 /** What the author has typed for each line, starting from the puzzle's clues. */
-const texts = ref<Record<string, string>>(
-  Object.fromEntries(lines.map((line) => [lineKey(line), runs === null ? "" : runText(clueOf(runs, line))])),
+const initial: Readonly<Record<string, string>> = Object.fromEntries(
+  lines.map((line) => [lineKey(line), runs === null ? "" : runText(clueOf(runs, line))]),
 );
+const texts = ref<Record<string, string>>({ ...initial });
+/** Whether any line is long enough that typed digits run together into one number. */
+const hasLongLines = lines.some((line) => !isCompactLine(lineLength(props.puzzle, line)));
 /** Set when the author tried to save while a field could not be read, which stresses the fields. */
 const refused = ref(false);
 
@@ -44,22 +49,27 @@ interface FieldView {
   short: string;
   name: string;
   parsed: ParsedLine;
+  /** Whether each typed digit is a run of its own on this line. */
+  compact: boolean;
   tone: "none" | "empty" | "runs" | "warn" | "bad";
   status: string;
 }
 
 function view(line: LineRef): FieldView {
   const key = lineKey(line);
-  const parsed = parseRunText(texts.value[key] ?? "");
+  const text = texts.value[key] ?? "";
+  const length = lineLength(props.puzzle, line);
+  // An untouched field keeps its clue exactly, even one that its text cannot spell on a short line.
+  const parsed: ParsedLine =
+    runs !== null && text === initial[key] ? { ok: true, line: clueOf(runs, line) } : parseRunText(text, length);
   const short = line.axis === "row" ? String(line.index + 1) : columnName(line.index);
   const name = `${line.axis === "row" ? "Row" : "Column"} ${short}`;
-  const base = { line, key, short, name, parsed };
+  const base = { line, key, short, name, parsed, compact: isCompactLine(length) };
   if (!parsed.ok) return { ...base, tone: "bad", status: parsed.message };
   if (parsed.line === null) return { ...base, tone: "none", status: "No clue" };
   if (parsed.line.length === 0) return { ...base, tone: "empty", status: "No ink" };
   const segments = lineSegments(props.puzzle, line);
   // The minimum span counts separators. A hole can be one of those spaces.
-  const length = line.axis === "row" ? props.puzzle.width : props.puzzle.height;
   const span = clueSpan(parsed.line);
   if (!clueFits(parsed.line, segments)) {
     return { ...base, tone: "warn", status: span > length ? `Needs ${span}, has ${length}` : "Does not fit the holes" };
@@ -181,8 +191,14 @@ onMounted(() => {
   >
     <h2 :id="`${id}-title`" class="confirm__title run-editor__title"><AppIcon name="runs" /> Run clues</h2>
     <p :id="`${id}-help`" class="hint run-editor__help">
-      Type the length of each stretch of ink in order, such as <kbd>2 1</kbd> or <kbd>21</kbd>. Type <kbd>0</kbd> for
-      a line with no ink. Leave a field empty for no clue. Enter moves to the next line.
+      <template v-if="hasLongLines">
+        Type the length of each stretch of ink in order, separated by a space, comma or period, such as
+        <kbd>12 3</kbd>. On a line of at most 9 cells each digit is a run, so <kbd>21</kbd> means 2 then 1.
+      </template>
+      <template v-else>
+        Type the length of each stretch of ink in order, such as <kbd>2 1</kbd> or <kbd>21</kbd>.
+      </template>
+      Type <kbd>0</kbd> for a line with no ink. Leave a field empty for no clue. Enter moves to the next line.
     </p>
     <form ref="form" class="run-editor__form" novalidate @submit.prevent="save">
       <div class="run-editor__groups">
@@ -201,7 +217,7 @@ onMounted(() => {
               :id="inputId(field.key)"
               class="run-field__input"
               type="text"
-              inputmode="numeric"
+              :inputmode="field.compact ? 'numeric' : 'decimal'"
               enterkeyhint="next"
               autocomplete="off"
               autocapitalize="off"

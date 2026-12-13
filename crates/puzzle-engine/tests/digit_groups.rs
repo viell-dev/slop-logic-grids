@@ -344,7 +344,7 @@ fn a_document_keeps_its_version_its_groups_and_their_order() {
     // custom groups follow in the order of the document, repeats included.
     assert_eq!(puzzle.groups().len(), 12 + 5);
     assert_eq!(&puzzle.groups()[12..], puzzle.custom_groups());
-    let custom: Vec<(DigitGroupKind, u8, &[u8], bool)> = puzzle
+    let custom: Vec<(DigitGroupKind, u8, &[u16], bool)> = puzzle
         .custom_groups()
         .iter()
         .map(|group| {
@@ -591,14 +591,14 @@ fn every_version_gets_an_accurate_explanation() {
         );
     }
 
-    // No version after them is read, and the explanation lists those that
-    // are.
-    for version in [0_u64, 14, 15, 99] {
+    // Version 14 is a color and region document, and no version after it is
+    // read. The explanation lists those that are.
+    for version in [0_u64, 15, 16, 99] {
         let mut unknown = twelve.clone();
         unknown["version"] = json!(version);
         let expected = format!(
             "puzzle.version: unsupported puzzle version {version}; this engine reads versions 1 \
-             to 10 for colors and regions and 11 to 13 for digits"
+             to 10 and 14 for colors and regions and 11 to 13 for digits"
         );
         assert_eq!(
             Puzzle::from_value(&unknown)
@@ -1149,7 +1149,7 @@ fn a_repeat_names_the_group_by_its_number_and_the_cells() {
     let slices: Vec<&[usize]> = groups.iter().map(Vec::as_slice).collect();
     let reference = Reference::written(9, true, MORNING).grouped(&slices);
     let puzzle = decode(&reference.document());
-    let name = |cell: usize| puzzle.coordinate(u8::try_from(cell).expect("small"));
+    let name = |cell: usize| puzzle.coordinate(u16::try_from(cell).expect("small"));
     assert_eq!(
         check_digits(&puzzle, &answer_of(&nine)),
         Err(format!(

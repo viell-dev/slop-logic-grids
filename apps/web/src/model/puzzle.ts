@@ -6,7 +6,6 @@ import {
   MAX_RUN_LENGTH,
   MAX_RUNS_PER_LINE,
   MAX_TILES,
-  PUZZLE_VERSION,
   TILE_BACKGROUND,
   answerModeOf,
   areasOf,
@@ -32,19 +31,18 @@ import {
   type TileRuns,
 } from "../engine";
 import {
+  LEGACY_MAX_SIDE,
   MAX_REGION_SIZE,
-  MAX_SIDE,
-  MIN_SIDE,
   activeCellIds,
-  cellColumn,
   cellCount,
   cellName,
-  cellRow,
   clampTitle,
   columnName,
   edgeKey,
   edgeName,
+  fitSide,
   holeSet,
+  remapCell,
   type AnswerMode,
   type CellColor,
   type EdgeState,
@@ -197,17 +195,66 @@ export function copyTileRuns(tiles: TileRuns | null): TileRuns | null {
 }
 
 /**
+ * The version a new color and region board starts at. Version 14 only widens version 10's limits,
+ * so a board that fits them stays readable by older copies of the app until an edit needs more.
+ */
+export const SMALL_BOARD_VERSION = 10;
+
+/** The version that allows boards wider or taller than {@link LEGACY_MAX_SIDE} and longer run clues. */
+export const LARGE_BOARD_VERSION = 14;
+
+/**
+ * Versions 4 to 10 allow at most eight runs on a line and runs of at most eight cells, which equals
+ * the largest side those versions allow.
+ */
+const LEGACY_RUN_LIMIT = LEGACY_MAX_SIDE;
+
+/** Whether a line of run clues, two-color or tile, needs version 14's longer limits. */
+function exceedsLegacyRuns(line: readonly (number | readonly [number, ...unknown[]])[] | null): boolean {
+  if (line === null) return false;
+  if (line.length > LEGACY_RUN_LIMIT) return true;
+  return line.some((run) => (typeof run === "number" ? run : run[0]) > LEGACY_RUN_LIMIT);
+}
+
+/**
+ * Whether the content needs version 14: a side longer than {@link LEGACY_MAX_SIDE} cells, or a row
+ * or column clue, two-color or tile, with more than eight runs or a run longer than eight cells.
+ */
+function needsLargeBoard(parts: Parts): boolean {
+  if (parts.width > LEGACY_MAX_SIDE || parts.height > LEGACY_MAX_SIDE) return true;
+  const lines = [
+    ...(parts.rules.runs?.rows ?? []),
+    ...(parts.rules.runs?.columns ?? []),
+    ...(parts.tileRuns?.rows ?? []),
+    ...(parts.tileRuns?.columns ?? []),
+  ];
+  return lines.some(exceedsLegacyRuns);
+}
+
+/** Whether a puzzle is stored as version 14 or needs it, so its sides may be longer than eight cells. */
+export function isLargeBoard(puzzle: Puzzle): boolean {
+  return puzzle.version >= LARGE_BOARD_VERSION || needsLargeBoard(partsOf(puzzle));
+}
+
+/**
  * Preserve the file version until an edit requires an upgrade: version 2 for answer modes and
  * relation clues, version 3 for a region shape, version 4 for row and column runs, version 5 for
  * area clues, version 6 for size difference clues, version 7 for shape clues, version 8 for count
- * clues, version 9 for path conditions, and version 10 for a tile palette. Removing a feature keeps
- * the current version. Undoing the upgrade restores the previous version.
+ * clues, version 9 for path conditions, version 10 for a tile palette, and version 14 for a side
+ * longer than eight cells or a run clue beyond eight runs or eight cells. Removing a feature or
+ * shrinking the board keeps the current version. Undoing the upgrade restores the previous version.
  */
 function fromParts(parts: Parts): Puzzle {
   const { title, width, height, answerMode, holes, colors, edges, relations, areas, differences, shapes, counts, chains } = parts;
   const board = { title, ...hintFields(parts.authorHints), width, height };
   const { alternate, regionSize, regionShape, runs } = parts.rules;
   const { tileRuns } = parts;
+  if (parts.version >= LARGE_BOARD_VERSION || needsLargeBoard(parts)) {
+    // Version 14 has exactly version 10's fields, in the same order, with larger limits.
+    const rules = { alternate, regionSize, regionShape, runs };
+    const clues = { colors, edges, relations, areas, differences, shapes, counts, chains };
+    return { version: LARGE_BOARD_VERSION, ...board, answerMode, holes, ...clues, tileRuns, rules };
+  }
   if (tileRuns !== null || parts.version >= 10) {
     // Version 10 puts the tile palette after the path conditions and before the rules.
     const rules = { alternate, regionSize, regionShape, runs };
@@ -311,12 +358,17 @@ export function puzzleKey(puzzle: Puzzle): string {
   return JSON.stringify(normalizePuzzle(puzzle));
 }
 
+/**
+ * A board without clues or rules. Sides are rounded and kept within 1 to 25 cells. A board of
+ * at most eight by eight cells starts at version 10, which older copies of the app can open; a
+ * larger one starts at version 14.
+ */
 export function blankPuzzle(width = 3, height = 2, answerMode: AnswerMode = "both"): Puzzle {
   return fromParts({
-    version: PUZZLE_VERSION,
+    version: SMALL_BOARD_VERSION,
     title: "Untitled puzzle",
-    width,
-    height,
+    width: fitSide(width),
+    height: fitSide(height),
     answerMode,
     holes: [],
     colors: [],
@@ -565,18 +617,19 @@ export function withHoleToggled(puzzle: Puzzle, id: number): EditResult {
 }
 
 /**
- * Resizes the board, keeping holes and clues whose cells remain on it. Row and column counts stay
- * with their line while it exists. A count's path or a path condition follows its cells by row and
- * column and is removed whole when any of its cells leaves the board.
+ * Resizes the board from its top-left corner, keeping holes and clues whose cells remain on it.
+ * Cells keep their row and column, so their IDs change with the width. Row and column counts and
+ * run clues stay with their line while it exists. A count's path or a path condition follows its
+ * cells by row and column and is removed whole when any of its cells leaves the board. Sides are
+ * rounded and kept within 1 to 25 cells.
+ *
+ * A side longer than eight cells upgrades the file to version 14. Shrinking keeps the version, and
+ * undo restores the previous one. `resizeLosses` in `resize.ts` lists what a resize would remove.
  */
 export function withSize(puzzle: Puzzle, width: number, height: number): Puzzle {
-  const nextWidth = Math.min(MAX_SIDE, Math.max(MIN_SIDE, Math.round(width)));
-  const nextHeight = Math.min(MAX_SIDE, Math.max(MIN_SIDE, Math.round(height)));
-  const remap = (id: number): number | null => {
-    const row = cellRow(puzzle.width, id);
-    const column = cellColumn(puzzle.width, id);
-    return row < nextHeight && column < nextWidth ? row * nextWidth + column : null;
-  };
+  const nextWidth = fitSide(width);
+  const nextHeight = fitSide(height);
+  const remap = (id: number): number | null => remapCell(puzzle.width, nextWidth, nextHeight, id);
   return edit(puzzle, (parts) => {
     let holes = parts.holes.map(remap).filter((id): id is number => id !== null);
     // A board made only of holes is invalid; restore every cell rather than refuse the resize.

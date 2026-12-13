@@ -700,7 +700,7 @@ mod tests {
 
         // A cell listed twice, a group of one, and a missing list are
         // malformed; version 11 has no such field, version 13 needs its
-        // shading too, and version 14 has no reader.
+        // shading too, and version 15 has no reader.
         for (from, to) in [
             ("[5,10]", "[5,5]"),
             ("[5,10]", "[5]"),
@@ -719,10 +719,10 @@ mod tests {
             exchange(&mut state, next.as_bytes()),
             r#"{"message":"puzzle.rules: missing field \"shading\"","status":"error"}"#
         );
-        let newer = request.replace(r#""version":12"#, r#""version":14"#);
+        let newer = request.replace(r#""version":12"#, r#""version":15"#);
         assert_eq!(
             exchange(&mut state, newer.as_bytes()),
-            r#"{"message":"puzzle.version: unsupported puzzle version 14; this engine reads versions 1 to 10 for colors and regions and 11 to 13 for digits","status":"error"}"#
+            r#"{"message":"puzzle.version: unsupported puzzle version 15; this engine reads versions 1 to 10 and 14 for colors and regions and 11 to 13 for digits","status":"error"}"#
         );
     }
 
@@ -1067,6 +1067,81 @@ mod tests {
         let response = String::from_utf8(state.response.clone()).expect("responses are UTF-8");
         assert!(response.contains(r#""status":"error""#), "{response}");
         assert!(response.contains("call alloc first"), "{response}");
+    }
+
+    /// A version 14 request for a board of `width` by `height` in the given
+    /// answer mode, with the given run clues or `null`.
+    fn large(op: &str, width: usize, height: usize, mode: &str, runs: &str) -> String {
+        format!(
+            r#"{{"op":"{op}","puzzle":{{"version":14,"title":"","width":{width},"height":{height},"holes":[],"answerMode":"{mode}","colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":null,"rules":{{"alternate":false,"regionSize":null,"regionShape":null,"runs":{runs}}}}}"#
+        )
+    }
+
+    #[test]
+    fn answers_a_version_14_request_about_a_large_board() {
+        // The frame of twenty by fifteen: full first and last lines, and the
+        // two ends of every line between them.
+        let lines = |full: usize, count: usize| {
+            let mut clues = vec!["[1,1]".to_owned(); count];
+            clues[0] = format!("[{full}]");
+            clues[count - 1] = format!("[{full}]");
+            clues.join(",")
+        };
+        let runs = format!(
+            r#"{{"ink":"blue","rows":[{}],"columns":[{}]}}"#,
+            lines(20, 15),
+            lines(15, 20)
+        );
+        let mut state = Exchange::new();
+        let request = large("solve", 20, 15, "colors", &runs) + "}";
+        let response = exchange(&mut state, request.as_bytes());
+        assert!(response.ends_with(r#""status":"unique"}"#), "{response}");
+        // Every cell of the first and last row is blue, and the cells
+        // between the ends of the second row are yellow.
+        for cell in [0, 19, 20, 39, 280, 299] {
+            assert!(response.contains(&format!(r#"[{cell},"blue"]"#)), "{cell}");
+        }
+        for cell in [21, 38, 150, 278] {
+            assert!(
+                response.contains(&format!(r#"[{cell},"yellow"]"#)),
+                "{cell}"
+            );
+        }
+        // The answer goes back in a check request and is accepted.
+        let answer = response
+            .strip_prefix(r#"{"solutions":["#)
+            .and_then(|rest| rest.strip_suffix(r#"],"status":"unique"}"#))
+            .expect("one answer");
+        let check = format!(
+            r#"{},"answer":{answer}}}"#,
+            large("check", 20, 15, "colors", &runs)
+        );
+        assert_eq!(
+            exchange(&mut state, check.as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+
+        // The largest board, whose two answers name cells up to 624 and
+        // sides up to the one between 623 and 624.
+        let request = large("solve", 25, 25, "both", "null") + "}";
+        let response = exchange(&mut state, request.as_bytes());
+        assert!(response.ends_with(r#""status":"multiple"}"#), "{response}");
+        assert_eq!(response.matches(r#"[624,""#).count(), 2);
+        assert_eq!(response.matches("[623,624,").count(), 2);
+        assert!(response.len() < MAX_REQUEST_BYTES / 2, "{}", response.len());
+
+        // An older version keeps its limit, and no version reads a board of
+        // twenty-six.
+        let older = request.replace(r#""version":14"#, r#""version":10"#);
+        assert_eq!(
+            exchange(&mut state, older.as_bytes()),
+            r#"{"message":"puzzle.width: expected a whole number from 1 to 8, found 25","status":"error"}"#
+        );
+        let wider = large("solve", 26, 25, "both", "null") + "}";
+        assert_eq!(
+            exchange(&mut state, wider.as_bytes()),
+            r#"{"message":"puzzle.width: expected a whole number from 1 to 25, found 26","status":"error"}"#
+        );
     }
 
     #[test]

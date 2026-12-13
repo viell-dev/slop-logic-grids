@@ -1011,7 +1011,10 @@ const SHAPES: [Cells; 11] = [
 fn drawn(sequence: &mut Sequence, width: u8, region: &[CellId]) -> Vec<[u8; 2]> {
     let mut cells: Vec<[u8; 2]> = region
         .iter()
-        .map(|&cell| [cell % width, cell / width])
+        .map(|&cell| {
+            let width = CellId::from(width);
+            [cell % width, cell / width].map(|place| u8::try_from(place).expect("a small board"))
+        })
         .collect();
     for _ in 0..sequence.below(4) {
         // Turning needs the drawing against the top of the grid.

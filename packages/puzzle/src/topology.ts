@@ -1,7 +1,19 @@
 import { digitGroupsOf } from "./modes.ts";
 import type { CountTarget, DigitPuzzle, Puzzle } from "./types.ts";
 
+/**
+ * A board's geometry: its size and holes. These helpers depend only on the board, never on a file
+ * version or its size limits, so rules of any version can share them.
+ */
 type Board = Pick<Puzzle, "width" | "height" | "holes">;
+
+/**
+ * Whether cells `a < b` share a side on a board `width` cells wide, numbering cells from 0 in
+ * row-major order. A pair that wraps from the end of one row to the start of the next does not.
+ */
+export function areNeighbors(width: number, a: number, b: number): boolean {
+  return (b === a + 1 && a % width !== width - 1) || b === a + width;
+}
 
 /** Active (non-hole) cell IDs in ascending order. */
 export function activeCells(board: Board): number[] {

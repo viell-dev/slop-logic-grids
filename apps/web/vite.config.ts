@@ -19,6 +19,7 @@ export default defineConfig({
             { name: "effect", test: /[\\/]node_modules[\\/]effect[\\/]/ },
             { name: "vue", test: /[\\/]node_modules[\\/](?:vue|@vue)[\\/]/ },
             { name: "puzzle", test: /[\\/]packages[\\/]puzzle[\\/]src[\\/]/ },
+            { name: "model", test: /[\\/]apps[\\/]web[\\/]src[\\/]model[\\/]/ },
           ],
         },
       },

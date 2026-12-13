@@ -10,8 +10,8 @@ mod common;
 
 use common::{analyze, confirm, puzzle, settle};
 use puzzle_engine::{
-    Answer, AnswerMode, Color, DEFAULT_NODE_LIMIT, EdgeState, Puzzle, Relation, Status, check,
-    solve,
+    Answer, AnswerMode, CellId, Color, DEFAULT_NODE_LIMIT, EdgeState, Puzzle, Relation, Status,
+    check, solve,
 };
 use serde_json::{Value, json};
 
@@ -454,7 +454,7 @@ fn the_solver_agrees_with_a_count_of_every_answer_when_regions_have_a_shape() {
     );
 }
 
-fn colors_index(puzzle: &Puzzle, cell: u8) -> usize {
+fn colors_index(puzzle: &Puzzle, cell: CellId) -> usize {
     puzzle
         .grid()
         .cells()

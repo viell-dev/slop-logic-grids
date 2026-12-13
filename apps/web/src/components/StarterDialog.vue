@@ -1,25 +1,47 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, shallowRef } from "vue";
 import { isDigitPuzzle, type DigitPuzzle, type PuzzleDocument } from "../engine";
 import { useWorkspace } from "../composables/useWorkspace";
-import { EXAMPLES, STARTERS, type Layout, type Starter } from "../model/starters";
+import { addDigits, EXAMPLES, STARTERS, type Layout, type Starter } from "../model/starters";
+import BoardSizeFields from "./BoardSizeFields.vue";
+import { validSize, type BoardSize } from "./boardSize";
 
 const props = defineProps<{ copy: DigitPuzzle | null }>();
 const emit = defineEmits<{ start: [puzzle: PuzzleDocument, layout: Layout]; cancel: [] }>();
 const workspace = useWorkspace();
 const dialog = ref<HTMLDialogElement | null>(null);
 const sections = [
-  { title: "Blank boards", choices: STARTERS },
+  { title: "Starting rules", choices: STARTERS },
   { title: "Worked examples", choices: EXAMPLES },
 ];
-const selected = ref<Starter>(STARTERS[0]!);
-const puzzle = computed(() => props.copy ?? selected.value.create());
-const destination = computed(() => workspace.titles[isDigitPuzzle(puzzle.value) ? "digits" : "grid"]);
+const selected = shallowRef<Starter>(STARTERS[0]!);
+const custom = ref<BoardSize | null>(null);
+const includeDigits = ref(false);
+const flexible = computed(() => STARTERS.includes(selected.value) && selected.value.layout !== "digits");
+const initial = computed(() => selected.value.create());
+const size = computed<BoardSize>({
+  get: () => custom.value ?? { width: initial.value.width, height: initial.value.height },
+  set: (value) => { custom.value = value; },
+});
+const puzzle = computed(() => {
+  if (props.copy) return props.copy;
+  if (!flexible.value) return initial.value;
+  if (!validSize(size.value)) return null;
+  return selected.value.create(size.value.width, size.value.height);
+});
+const withDigits = computed(() => {
+  const p = puzzle.value;
+  return p && !isDigitPuzzle(p) && selected.value.id === "picture" ? addDigits(p).puzzle : undefined;
+});
+const design = computed(() => includeDigits.value && withDigits.value ? withDigits.value : puzzle.value);
+const destination = computed(() => workspace.titles[design.value && isDigitPuzzle(design.value) ? "digits" : "grid"]);
 onMounted(() => dialog.value?.showModal());
 
 function finish(start: boolean): void {
+  const next = design.value;
+  if (start && !next) return;
   dialog.value?.close();
-  if (start) emit("start", puzzle.value, props.copy ? "runs" : selected.value.layout);
+  if (start && next) emit("start", next, props.copy ? "runs" : selected.value.layout);
   else emit("cancel");
 }
 </script>
@@ -36,28 +58,38 @@ function finish(start: boolean): void {
   >
     <h2 id="starter-title" class="confirm__title">{{ copy ? "Add digits to a copy" : "New puzzle" }}</h2>
     <p v-if="copy">
-      The copy keeps the run clues and adds digits 1 to 4 with 2 × 2 boxes. The two answers start
+      The copy keeps the run clues and adds digits 1 to {{ copy.width }} with
+      {{ copy.rules.boxes?.width }} × {{ copy.rules.boxes?.height }} boxes. The two answers start
       out independent. Edit the runs to link shading to digits. Your original draft and play marks stay in place.
     </p>
     <div v-else class="starter__options">
-      <p class="hint">Choose a starting point. You can change the rules and tool order in Design.</p>
+      <BoardSizeFields v-if="flexible" v-model="size" />
+      <p v-else class="hint">{{ selected.name }} uses a {{ initial.width }} × {{ initial.height }} board.</p>
       <div v-for="section in sections" :key="section.title">
         <h3>{{ section.title }}</h3>
         <div class="starter__choices">
           <label v-for="item in section.choices" :key="item.id">
-            <input v-model="selected" type="radio" name="starter" :value="item" :data-testid="`starter-${item.id}`" />
+            <input v-model="selected" type="radio" name="starter" :value="item" :data-testid="`starter-${item.id}`"
+              @change="includeDigits = false" />
             <span><strong>{{ item.name }}</strong><small>{{ item.detail }}</small></span>
           </label>
         </div>
+        <label v-if="section.choices === STARTERS && withDigits" class="starter__digits">
+          <input v-model="includeDigits" type="checkbox" data-testid="starter-add-digits" />
+          Add digits 1 to {{ withDigits.width }} and {{ withDigits.rules.boxes?.width }} × {{ withDigits.rules.boxes?.height }} boxes
+        </label>
       </div>
     </div>
     <p id="starter-draft" class="hint" role="status">
-      Replaces the draft <strong>“{{ destination }}”</strong>. Undo in Design brings it back until you reload.
-      Save a file first to keep a permanent copy.
+      <template v-if="design">
+        <strong>{{ design.width }} × {{ design.height }}</strong> · Replaces “{{ destination }}”.
+        Undo in Design restores it until you reload. Save a file to keep it.
+      </template>
+      <template v-else>Enter a valid board size to continue.</template>
     </p>
     <div class="confirm__actions">
       <button type="button" class="button button--quiet" @click="finish(false)">Cancel</button>
-      <button type="button" class="button button--primary" data-testid="start-puzzle" @click="finish(true)">
+      <button type="button" class="button button--primary" data-testid="start-puzzle" :disabled="!design" @click="finish(true)">
         {{ copy ? "Create copy" : "Start designing" }}
       </button>
     </div>
@@ -66,7 +98,7 @@ function finish(start: boolean): void {
 
 <style scoped>
 .starter {
-  inline-size: min(590px, calc(100vw - 24px));
+  inline-size: min(660px, calc(100vw - 24px));
   overflow-wrap: anywhere;
 }
 
@@ -96,7 +128,16 @@ function finish(start: boolean): void {
   background: var(--paper-sunk);
 }
 
-.starter__choices input {
+.starter__digits {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-block-size: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.starter__options input {
   margin: 0;
   accent-color: var(--blue);
 }
