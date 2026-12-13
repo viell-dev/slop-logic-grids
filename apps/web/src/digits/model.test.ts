@@ -4,20 +4,33 @@ import {
   answerDifferences,
   answerFrom,
   blankDigitPuzzle,
+  cellList,
+  checkGroupDraft,
   clashesOf,
+  cloneDigitPuzzle,
   conflictCells,
+  customGroupsAt,
+  customGroupsOf,
   describeClash,
   digitKey,
   emptyCellsOf,
   entriesOfAnswer,
   formatDigitGrid,
+  gridDropsGroups,
   groupsOf,
+  mainDiagonal,
+  nextInspectedGroup,
+  otherDiagonal,
   parseDigitGrid,
+  rulesText,
+  toggledGroupCell,
   valuesOf,
   withBoxes,
+  withCustomGroup,
   withDigitTitle,
   withGiven,
   withGrid,
+  withoutCustomGroup,
 } from "./model";
 
 const MORNING = `
@@ -191,5 +204,158 @@ describe("answers", () => {
     expect(countBoards(open)).toBe(2);
     expect(clashesOf(open, gridValues("4231241331241342"))).toEqual([]);
     expect(clashesOf(boxed, gridValues("4231241331241342")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("custom groups", () => {
+  const THREE_AND_TWO = "......12...3....";
+  const FOUR_HOOKS = ".....24.3.2.....";
+  const HOOKS = [[0, 1, 2, 4], [3, 5, 6, 7], [8, 9, 10, 12], [11, 13, 14, 15]];
+  const CROSSING = `
+...78..6.
+78..6.43.
+2..13..8.
+.9......3
+.2.....9.
+4......1.
+.4..23..8
+.78.5..24
+.3..78...
+`;
+  const CROSSING_ANSWER = "314785269785269431269134587697512843821346795453897612546923178978651324132478956";
+
+  const grouped = (puzzle: DigitPuzzle, groups: readonly number[][]): DigitPuzzle =>
+    groups.reduce((next, cells) => withCustomGroup(next, cells), puzzle);
+
+  it("keeps a new board and an untouched design at version 11 until the first group", () => {
+    const blank = blankDigitPuzzle(4);
+    expect(blank.version).toBe(11);
+    expect("groups" in blank.rules).toBe(false);
+    expect(customGroupsOf(blank)).toEqual([]);
+    const edited = withBoxes(withGiven(withDigitTitle(blank, "T"), 0, 1), false);
+    expect(edited.version).toBe(11);
+    expect(cloneDigitPuzzle(edited)).toEqual(edited);
+    const one = withCustomGroup(blank, [5, 10]);
+    expect(one).toMatchObject({ version: 12, rules: { boxes: { width: 2, height: 2 }, groups: [[5, 10]] } });
+    expect(blank.version).toBe(11);
+  });
+
+  it("adds, changes and removes groups in file order and stays version 12 when empty", () => {
+    let puzzle = grouped(blankDigitPuzzle(4), [[5, 9, 14], [5, 10]]);
+    expect(customGroupsOf(puzzle)).toEqual([[5, 9, 14], [5, 10]]);
+    puzzle = withCustomGroup(puzzle, [12, 5], 1);
+    expect(customGroupsOf(puzzle)).toEqual([[5, 9, 14], [12, 5]]);
+    expect(withCustomGroup(puzzle, [0, 1], 7)).toBe(puzzle);
+    puzzle = withoutCustomGroup(puzzle, 0);
+    expect(customGroupsOf(puzzle)).toEqual([[12, 5]]);
+    puzzle = withoutCustomGroup(puzzle, 0);
+    expect(puzzle).toMatchObject({ version: 12, rules: { groups: [] } });
+    expect(withoutCustomGroup(blankDigitPuzzle(4), 0).version).toBe(11);
+  });
+
+  it("keeps groups through other edits, clones and same-size pastes, and drops them on another size", () => {
+    const puzzle = grouped(blankDigitPuzzle(4), [[0, 5, 10, 15]]);
+    const kept = (next: DigitPuzzle): void => {
+      expect(next.version).toBe(12);
+      expect(customGroupsOf(next)).toEqual([[0, 5, 10, 15]]);
+    };
+    kept(withBoxes(puzzle, false));
+    kept(withBoxes(withBoxes(puzzle, false), true));
+    kept(withGiven(puzzle, 3, 2));
+    kept(withDigitTitle(puzzle, "Named"));
+    kept(withGrid(puzzle, 4, [[0, 1]]));
+    kept(cloneDigitPuzzle(puzzle));
+    expect(gridDropsGroups(puzzle, 4)).toBe(false);
+    expect(gridDropsGroups(puzzle, 9)).toBe(true);
+    expect(gridDropsGroups(blankDigitPuzzle(4), 9)).toBe(false);
+    expect(withGrid(puzzle, 9, [])).toMatchObject({ version: 12, width: 9, rules: { boxes: { width: 3, height: 3 }, groups: [] } });
+    expect(withGrid(blankDigitPuzzle(4), 9, []).version).toBe(11);
+    // The clone shares no arrays with the original.
+    const copy = cloneDigitPuzzle(puzzle);
+    expect(customGroupsOf(copy)[0]).not.toBe(customGroupsOf(puzzle)[0]);
+  });
+
+  it("changes the design key with groups, their order and the version", () => {
+    const blank = blankDigitPuzzle(4);
+    const one = grouped(blank, [[5, 10]]);
+    expect(digitKey(one)).not.toBe(digitKey(blank));
+    expect(digitKey(withoutCustomGroup(one, 0))).not.toBe(digitKey(blank));
+    expect(digitKey(grouped(blank, [[5, 10], [0, 1]]))).not.toBe(digitKey(grouped(blank, [[0, 1], [5, 10]])));
+    expect(digitKey(grouped(blank, [[10, 5]]))).not.toBe(digitKey(one));
+  });
+
+  it("names groups in clashes and lets short groups leave digits out", () => {
+    const puzzle = grouped(blankDigitPuzzle(4), [[5, 9, 14], [5, 10]]);
+    const values = gridValues("1234341221434321");
+    const clashes = clashesOf(puzzle, values);
+    expect(clashes.map((clash) => describeClash(puzzle, clash))).toEqual(["Group 2 has two 4s (B2, C3)."]);
+    expect(groupsOf(puzzle).filter((group) => group.kind === "group").map((group) => group.index)).toEqual([0, 1]);
+    // Group 1 holds 4, 1 and 2 with no 3, which is allowed.
+    expect([5, 9, 14].map((cell) => values.get(cell))).toEqual([4, 1, 2]);
+  });
+
+  it("explains the rules with and without groups", () => {
+    expect(rulesText(blankDigitPuzzle(9))).toBe("Fill every cell with a digit from 1 to 9. Each row, column and 3 × 3 box holds every digit once.");
+    expect(rulesText(grouped(blankDigitPuzzle(4), [[0, 5]]))).toMatch(/Digits in the custom group must all differ; a group of 4 cells holds every digit once/);
+    expect(rulesText(grouped(blankDigitPuzzle(4), [[0, 5], [1, 2]]))).toMatch(/each of the 2 custom groups/);
+  });
+
+  it("checks drawn groups and offers both diagonals", () => {
+    const puzzle = grouped(blankDigitPuzzle(4), [[5, 10]]);
+    expect(checkGroupDraft(puzzle, [3], null)).toEqual({ ok: false, problem: "few" });
+    expect(checkGroupDraft(puzzle, [0, 1, 2, 3, 4], null)).toEqual({ ok: false, problem: "many" });
+    expect(checkGroupDraft(puzzle, [10, 5], null)).toEqual({ ok: true, duplicate: 0 });
+    expect(checkGroupDraft(puzzle, [10, 5], 0)).toEqual({ ok: true, duplicate: null });
+    expect(checkGroupDraft(puzzle, [0, 1, 2, 3], null)).toEqual({ ok: true, duplicate: null });
+    expect(mainDiagonal(9)).toEqual([0, 10, 20, 30, 40, 50, 60, 70, 80]);
+    expect(otherDiagonal(9)).toEqual([8, 16, 24, 32, 40, 48, 56, 64, 72]);
+    expect(mainDiagonal(4)).toEqual([0, 5, 10, 15]);
+    expect(otherDiagonal(4)).toEqual([3, 6, 9, 12]);
+    expect(toggledGroupCell([3, 1], 2)).toEqual([3, 1, 2]);
+    expect(toggledGroupCell([3, 1, 2], 1)).toEqual([3, 2]);
+    expect(cellList(puzzle, [5, 10])).toBe("B2, C3");
+  });
+
+  it("steps the inspect key through the groups containing a cell", () => {
+    const puzzle = grouped(blankDigitPuzzle(9), [mainDiagonal(9), [1, 2], otherDiagonal(9)]);
+    expect(customGroupsAt(puzzle, 40)).toEqual([0, 2]);
+    expect(nextInspectedGroup(puzzle, 40, null)).toBe(0);
+    expect(nextInspectedGroup(puzzle, 40, 0)).toBe(2);
+    expect(nextInspectedGroup(puzzle, 40, 2)).toBeNull();
+    // A highlight of a group without the cell starts again at its first group.
+    expect(nextInspectedGroup(puzzle, 40, 1)).toBe(0);
+    expect(nextInspectedGroup(puzzle, 3, 1)).toBeNull();
+  });
+
+  it("counts Three and two independently", () => {
+    const base = puzzleFrom(THREE_AND_TWO);
+    expect(countBoards(base)).toBe(6);
+    expect(countBoards(grouped(base, [[5, 9, 14]]))).toBe(2);
+    expect(countBoards(grouped(base, [[5, 10]]))).toBe(4);
+    const both = grouped(base, [[5, 9, 14], [5, 10]]);
+    expect(countBoards(both)).toBe(1);
+    expect(clashesOf(both, gridValues("1234431221433421"))).toEqual([]);
+    expect(countBoards(withCustomGroup(both, [5, 12], 1))).toBe(0);
+  });
+
+  it("counts Four hooks independently", () => {
+    const base = puzzleFrom(FOUR_HOOKS, false);
+    expect(countBoards(base)).toBe(6);
+    const hooks = grouped(base, HOOKS);
+    expect(countBoards(hooks)).toBe(1);
+    expect(clashesOf(hooks, gridValues("2431124331244312"))).toEqual([]);
+    expect(countBoards(withBoxes(hooks, true))).toBe(0);
+    expect(countBoards(withBoxes(base, true))).toBe(2);
+    expect(countBoards(grouped(blankDigitPuzzle(4, false), HOOKS))).toBe(144);
+  });
+
+  it("counts Crossing nine independently", () => {
+    const base = puzzleFrom(CROSSING);
+    expect(countBoards(base)).toBe(217);
+    expect(countBoards(grouped(base, [mainDiagonal(9)]))).toBe(2);
+    expect(countBoards(grouped(base, [otherDiagonal(9)]))).toBe(14);
+    const both = grouped(base, [mainDiagonal(9), otherDiagonal(9)]);
+    expect(countBoards(both)).toBe(1);
+    expect(clashesOf(both, gridValues(CROSSING_ANSWER))).toEqual([]);
   });
 });

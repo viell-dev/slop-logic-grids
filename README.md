@@ -53,6 +53,26 @@ For a smaller example, open [Four corners](./examples/four-corners.logic-grid.js
 in each row, column and 2 × 2 box. In **Design**, turn off the boxes to make a Latin square. Only
 the rows and columns must now have distinct digits. The same givens allow a second answer.
 
+### Choose cells that must have different digits
+
+In **Design**, add a group and select its cells. They can be anywhere on the grid, and the same cell
+can belong to several groups. Digits cannot repeat within a group. On a 9 × 9 board a group of nine
+cells needs every digit, while a pair simply needs two different digits. You can use up to 64 groups
+on one board.
+
+- [Three and two](./examples/three-and-two.logic-grid.json) has a group of three and a pair. They
+  share B2. With the pair removed there are two answers. Undo to bring the pair back and check which
+  answer survives.
+- [Four hooks](./examples/four-hooks.logic-grid.json) uses four irregular groups in place of
+  standard boxes. Try turning on the boxes as well. Each set of rules works on its own, but the
+  givens leave no way to satisfy both.
+- [Crossing nine](./examples/crossing-nine.logic-grid.json) adds both diagonals to classic Sudoku.
+  At E5, press I to inspect the two groups in turn. Use the group key to see all the cells in a
+  group. Exploring a group leaves your notes and entries intact.
+
+Pasting new givens on a board of the same size keeps its groups. Changing the size discards them
+after a warning. **Undo** brings back the old board and its groups.
+
 ## Try a six-cell puzzle
 
 Choose **Worked example** in **Design**. The top left cell is blue. Adjacent cells must alternate
@@ -433,9 +453,10 @@ data. **Open file** switches to the right editor and starts a fresh attempt in *
 import, switch to **Design** and choose **Undo**. The import limit is 256 KiB. Undo history lasts
 only until the page reloads.
 
-New color and region puzzles use file version 10. Digit puzzles use version 11. You can still open
-files and drafts from earlier prototypes. They keep their version until an edit needs a newer one.
-Removing a rule keeps the newer version. Older copies of the app cannot read newer file versions.
+New color and region puzzles use file version 10. Digit puzzles start at version 11 and move to
+version 12 when you add a custom group. You can still open files and drafts from earlier prototypes.
+They keep their version until an edit needs a newer one. Removing a rule keeps the newer version.
+Older copies of the app cannot read newer file versions.
 
 | First version | Feature                          |
 | ------------- | -------------------------------- |
@@ -449,6 +470,7 @@ Removing a rule keeps the newer version. Older copies of the app cannot read new
 | 9             | Path conditions                  |
 | 10            | Runs of solid or split tiles     |
 | 11            | Sudoku and Latin squares         |
+| 12            | Custom digit groups              |
 
 The editor saves template cells in row order, so their order in a file can change without changing
 the shape. It saves paths in the order you drew them.

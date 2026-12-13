@@ -1,9 +1,12 @@
 <script setup lang="ts">
 // A square digit grid: classic Sudoku, its 4×4 form, or a Latin square without boxes. The shell
 // owns the puzzle, entries, notes, selection and conflicts; the board draws them and reports input.
+// Custom groups are drawn over the cells: diagonals as lines through the centers and other groups
+// as dashed outlines inside their cells. Digits and pencil marks stay on top of every drawing.
 import { computed, nextTick, ref, watch } from "vue";
 import type { DigitPuzzle } from "../engine";
 import { boardLabel, boxLines, cellLines, cellViews, isCell, keyAction, noteColumns, type DigitCellView } from "./board";
+import { groupViews } from "./board-groups";
 
 const props = defineProps<{
   puzzle: DigitPuzzle;
@@ -16,6 +19,8 @@ const props = defineProps<{
   noteMode?: boolean;
   /** Cells that differ between two answers, shown in view mode. */
   differences?: ReadonlySet<number>;
+  /** The custom group picked out from the key, zero-based, or null for none. */
+  highlightGroup?: number | null;
 }>();
 
 const emit = defineEmits<{
@@ -23,6 +28,8 @@ const emit = defineEmits<{
   digit: [digit: number];
   erase: [];
   toggleNotes: [];
+  /** I was pressed on a cell of a puzzle with custom groups; the shell picks out the next one. */
+  inspect: [cell: number];
 }>();
 
 const root = ref<HTMLElement | null>(null);
@@ -36,8 +43,20 @@ const views = computed(() =>
     conflicts: props.conflicts,
     differences: props.differences,
     mode: props.mode,
+    highlightGroup: props.highlightGroup ?? null,
   }),
 );
+const groups = computed(() => groupViews(props.puzzle));
+const highlight = computed(() => {
+  const index = props.highlightGroup ?? null;
+  return index !== null && index >= 0 && index < groups.value.length ? index : null;
+});
+/** The picked-out group comes last so it is drawn over the others. */
+const drawn = computed(() => [...groups.value].sort((a, b) => Number(a.index === highlight.value) - Number(b.index === highlight.value)));
+/** Groups holding the selected cell are drawn darker, so a player can see what a cell belongs to. */
+const active = computed(() => new Set(views.value.find((view) => view.selected)?.groups ?? []));
+/** Past this many groups the overview recedes and only the selected cell's groups stand out. */
+const DENSE_GROUPS = 12;
 const rows = computed(() => {
   const result: DigitCellView[][] = [];
   for (let row = 0; row < props.puzzle.height; row += 1) result.push(views.value.slice(row * size.value, (row + 1) * size.value));
@@ -84,6 +103,7 @@ function onKeydown(event: KeyboardEvent): void {
     if (action.cell !== props.selected) emit("select", action.cell);
   } else if (action.kind === "digit") emit("digit", action.digit);
   else if (action.kind === "erase") emit("erase");
+  else if (action.kind === "inspect") emit("inspect", action.cell);
   else emit("toggleNotes");
 }
 
@@ -94,7 +114,10 @@ defineExpose({ focus });
   <div
     ref="root"
     class="digit-board"
-    :class="[`digit-board--${mode}`, { 'is-noting': mode === 'play' && noteMode }]"
+    :class="[
+      `digit-board--${mode}`,
+      { 'is-noting': mode === 'play' && noteMode, 'has-groups': groups.length > 0, 'has-many-groups': groups.length > DENSE_GROUPS, 'is-showing-group': highlight !== null },
+    ]"
     :style="{ '--n': size, '--note-columns': noteColumns(size) }"
     :role="interactive ? 'grid' : 'table'"
     :aria-label="boardLabel(puzzle, mode)"
@@ -115,6 +138,7 @@ defineExpose({ focus });
           'is-same': cell.same,
           'is-conflict': cell.conflict,
           'is-different': cell.differs,
+          'is-shown': cell.shown,
         }"
         :role="interactive ? 'gridcell' : 'cell'"
         :aria-label="cell.label"
@@ -147,6 +171,29 @@ defineExpose({ focus });
         <line v-for="x in heavy.columns" :key="`c${x}`" :x1="x" :x2="x" y1="0" :y2="puzzle.height" vector-effect="non-scaling-stroke" />
         <line v-for="y in heavy.rows" :key="`r${y}`" :y1="y" :y2="y" x1="0" :x2="size" vector-effect="non-scaling-stroke" />
       </g>
+    </svg>
+    <svg
+      v-if="groups.length > 0"
+      class="digit-board__groups"
+      :viewBox="`0 0 ${size} ${puzzle.height}`"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      focusable="false"
+      data-testid="digit-board-groups"
+    >
+      <path
+        v-for="group in drawn"
+        :key="group.index"
+        class="digit-group"
+        :class="[
+          `digit-group--${group.drawing}`,
+          `digit-group--layer-${group.layer}`,
+          { 'is-active': active.has(group.index), 'is-shown': group.index === highlight, 'is-muted': highlight !== null && group.index !== highlight },
+        ]"
+        :d="group.path"
+        :data-group="group.index"
+        vector-effect="non-scaling-stroke"
+      />
     </svg>
   </div>
 </template>

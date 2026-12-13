@@ -1,6 +1,9 @@
 /* Digit board: ink box lines over paper cells. Givens are set in the book's serif, player entries
    in blue sans, and duplicates in red with a wavy underline. Highlights stack as selected > conflict > same digit > peer, and each also has a cue
-   that does not rely on color (ring, wavy underline, weight) for forced colors. */
+   that does not rely on color (ring, wavy underline, weight) for forced colors.
+   Custom groups are drawn between the cell backgrounds and the digits: diagonals as lines through
+   the centers, other groups as dashed outlines inside their cells. Outlines of groups that share
+   cells differ in inset and dash pattern, so overlaps read without color. */
 
 .digit-board {
   --cell: calc(100cqi / var(--n));
@@ -11,6 +14,12 @@
   --same: color-mix(in srgb, var(--yellow) 30%, var(--paper-raised));
   --selected: var(--blue-soft);
   --ring: var(--blue);
+  --group-line: color-mix(in srgb, var(--blue) 55%, var(--paper-raised));
+  --group-outline: color-mix(in srgb, var(--ink) 58%, var(--paper-raised));
+  --group-active: var(--ink);
+  --group-line-active: color-mix(in srgb, var(--blue) 85%, var(--ink));
+  --group-shown: var(--ink);
+  --shown: color-mix(in srgb, var(--paint-teal) 32%, var(--paper-raised));
 
   position: relative;
   isolation: isolate;
@@ -44,12 +53,14 @@
 }
 
 .digit-board__cell {
+  --cell-bg: var(--paper-raised);
+
   position: relative;
   display: grid;
   place-items: center;
   min-inline-size: 0;
   min-block-size: 0;
-  background: var(--paper-raised);
+  background: var(--cell-bg);
   color: var(--ink);
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -59,28 +70,33 @@
 }
 
 .digit-board--view .digit-board__cell {
-  background: transparent;
+  --cell-bg: var(--paper);
+
   cursor: default;
 }
 
 .digit-board__cell.is-peer {
-  background: var(--peer);
+  --cell-bg: var(--peer);
 }
 
 .digit-board__cell.is-same {
-  background: var(--same);
+  --cell-bg: var(--same);
+}
+
+.digit-board__cell.is-shown {
+  --cell-bg: var(--shown);
 }
 
 .digit-board__cell.is-conflict {
-  background: var(--bad-soft);
+  --cell-bg: var(--bad-soft);
 }
 
 .digit-board__cell.is-selected {
-  background: var(--selected);
+  --cell-bg: var(--selected);
 }
 
 .digit-board__cell.is-different {
-  background: color-mix(in srgb, var(--diff) 16%, transparent);
+  --cell-bg: color-mix(in srgb, var(--diff) 16%, var(--paper));
 }
 
 /* Rings sit above the grid lines so they are never cut. */
@@ -112,6 +128,25 @@
 
 .digit-board__cell.is-different::after {
   box-shadow: inset 0 0 0 2px var(--diff);
+}
+
+/* Digits and pencil marks sit above the grid and group drawings. */
+.digit-board__value,
+.digit-board__notes {
+  position: relative;
+  z-index: 3;
+}
+
+/* Leave a gap under each digit, even when the line and digit use the same ink. */
+.has-groups .digit-board__value {
+  min-inline-size: 0.8em;
+  border-radius: 45%;
+  background-color: inherit;
+  text-align: center;
+}
+
+.has-groups .digit-board__note:not(:empty) {
+  background: radial-gradient(closest-side, var(--cell-bg) 80%, transparent);
 }
 
 .digit-board__value {
@@ -178,6 +213,95 @@
   pointer-events: none;
 }
 
+.digit-board__groups {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.digit-group {
+  fill: none;
+  stroke-linejoin: round;
+  transition:
+    opacity 120ms ease,
+    stroke-width 120ms ease;
+}
+
+.digit-group--line {
+  stroke: var(--group-line);
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+}
+
+/* Diagonals that share cells and direction run side by side; the extra ones are dashed. */
+.digit-group--line.digit-group--layer-1 {
+  stroke-dasharray: 8 5;
+}
+
+.digit-group--line.digit-group--layer-2 {
+  stroke-dasharray: 2 5;
+}
+
+.digit-group--outline {
+  stroke: var(--group-outline);
+  stroke-width: 1.5px;
+  stroke-dasharray: 5 3;
+}
+
+.digit-group--outline.digit-group--layer-1 {
+  stroke-width: 2px;
+  stroke-dasharray: 0.5 4;
+  stroke-linecap: round;
+}
+
+.digit-group--outline.digit-group--layer-2 {
+  stroke-dasharray: 11 3;
+}
+
+.digit-group.is-active {
+  stroke: var(--group-active);
+}
+
+.digit-group--line.is-active {
+  stroke: var(--group-line-active);
+}
+
+.digit-group--outline.is-active {
+  stroke-width: 2px;
+}
+
+.digit-group--outline.digit-group--layer-1.is-active {
+  stroke-width: 2.5px;
+}
+
+/* Many groups recede until a cell in them is selected or one is picked out from the key. */
+.has-many-groups .digit-group:not(.is-active, .is-shown) {
+  opacity: 0.35;
+}
+
+.digit-group.is-muted {
+  opacity: 0.2;
+}
+
+.has-many-groups .digit-group.is-muted:not(.is-active) {
+  opacity: 0.12;
+}
+
+.digit-group.is-shown {
+  opacity: 1;
+  stroke: var(--group-shown);
+  stroke-width: 3px;
+  stroke-dasharray: none;
+}
+
+.digit-group--line.is-shown {
+  stroke-width: 4px;
+}
+
 .digit-board__thin line {
   stroke: var(--line-thin);
   stroke-width: 1px;
@@ -194,12 +318,13 @@
 
 @media (hover: hover) {
   .digit-board:not(.digit-board--view) .digit-board__cell:not(.is-selected):hover {
-    background: color-mix(in srgb, var(--selected) 55%, var(--paper-raised));
+    --cell-bg: color-mix(in srgb, var(--selected) 55%, var(--paper-raised));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .digit-board__cell {
+  .digit-board__cell,
+  .digit-group {
     transition: none;
   }
 }
@@ -210,8 +335,18 @@
   .digit-board {
     --line-thin: GrayText;
     --line-box: CanvasText;
+    --group-line: CanvasText;
+    --group-outline: CanvasText;
+    --group-active: CanvasText;
+    --group-line-active: CanvasText;
+    --group-shown: Highlight;
 
     border-color: CanvasText;
+  }
+
+  /* Backgrounds are gone, so a picked-out group's cells also get a dotted frame. */
+  .digit-board__cell.is-shown:not(.is-selected)::after {
+    border: 2px dotted Highlight;
   }
 
   .digit-board__cell.is-selected::after,

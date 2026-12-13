@@ -4,14 +4,17 @@
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from "vue";
 import AppHeader from "./components/AppHeader.vue";
 import AppIcon from "./components/AppIcon.vue";
+import ConfirmDialog from "./components/ConfirmDialog.vue";
 import { useEngineTask } from "./composables/useEngineTask";
-import { decodeDigitPuzzle, MAX_TITLE_LENGTH, type CellDigit, type DigitPuzzle, type PuzzleDocument } from "./engine";
+import { decodeDigitPuzzle, MAX_DIGIT_GROUPS, MAX_TITLE_LENGTH, type CellDigit, type DigitPuzzle, type PuzzleDocument } from "./engine";
 import { downloadPuzzle } from "./model/files";
 import { cellName, scalarLength } from "./model/geometry";
 import type { Mode, SaveResult } from "./model/storage";
 import DigitAnalysis from "./digits/DigitAnalysis.vue";
 import DigitBoard from "./digits/DigitBoard.vue";
 import DigitDesignPanel from "./digits/DigitDesignPanel.vue";
+import DigitGroupEditor from "./digits/DigitGroupEditor.vue";
+import DigitGroupKey from "./digits/DigitGroupKey.vue";
 import DigitPad from "./digits/DigitPad.vue";
 import DigitPlayPanel from "./digits/DigitPlayPanel.vue";
 import {
@@ -26,19 +29,26 @@ import {
 import {
   answerFrom,
   blankDigitPuzzle,
+  cellList,
   clashesOf,
   cloneDigitPuzzle,
   conflictCells,
+  customGroupsAt,
+  customGroupsOf,
   describeClash,
   digitKey,
   emptyCellsOf,
   givenMap,
+  gridDropsGroups,
+  nextInspectedGroup,
   rulesText,
   valuesOf,
   withBoxes,
+  withCustomGroup,
   withDigitTitle,
   withGiven,
   withGrid,
+  withoutCustomGroup,
   type DigitFeedback,
   type DigitSize,
 } from "./digits/model";
@@ -98,6 +108,9 @@ const size = computed(() => puzzle.value.width * puzzle.value.height);
 
 const selected = ref(0);
 const noteMode = ref(false);
+/** The custom group shown on the board, zero-based, or null. Showing one is not an edit. */
+const highlightGroup = ref<number | null>(null);
+const customGroups = computed(() => customGroupsOf(puzzle.value));
 const board = ref<InstanceType<typeof DigitBoard> | null>(null);
 
 const analysis = useEngineTask();
@@ -131,6 +144,16 @@ watch(
     savedMarks.set(previous, marks.value);
     play.reset(savedMarks.get(next) ?? EMPTY_MARKS);
     if (selected.value >= next.width * next.height) selected.value = 0;
+    // A highlight stays only while the same cells still form that group, so it never points at a
+    // group an edit, undo or new puzzle has changed.
+    const shown = highlightGroup.value;
+    if (shown !== null) {
+      const before = customGroupsOf(previous)[shown];
+      const after = customGroupsOf(next)[shown];
+      if (after === undefined || next.width !== previous.width || JSON.stringify(before) !== JSON.stringify(after)) {
+        highlightGroup.value = null;
+      }
+    }
     solvedMarks.value = null;
     analysis.invalidate();
     checking.clear();
@@ -178,6 +201,7 @@ function commitDesign(next: DigitPuzzle, label: string, mergeKey?: string): void
 }
 
 function replaceDesign(next: DigitPuzzle, label: string): void {
+  highlightGroup.value = null;
   design.replace(next, label);
   announce(label);
 }
@@ -216,14 +240,123 @@ function setBoxes(enabled: boolean): void {
   commitDesign(withBoxes(puzzle.value, enabled), enabled ? "Use boxes" : "Remove boxes");
 }
 
+/** A pasted grid of another size waiting for the author to accept losing the custom groups. */
+const pendingGrid = shallowRef<{ size: DigitSize; givens: CellDigit[] } | null>(null);
+
 function useGrid(boardSize: DigitSize, givens: CellDigit[]): void {
+  if (gridDropsGroups(puzzle.value, boardSize)) {
+    pendingGrid.value = { size: boardSize, givens };
+    return;
+  }
+  applyGrid(boardSize, givens);
+}
+
+function applyGrid(boardSize: DigitSize, givens: CellDigit[]): void {
+  pendingGrid.value = null;
+  const dropped = gridDropsGroups(puzzle.value, boardSize) ? customGroups.value.length : 0;
   const next = withGrid(puzzle.value, boardSize, givens);
   if (digitKey(next) === key.value) {
     announce("The pasted grid matches the current givens");
     return;
   }
   // A pasted grid is a different puzzle. In particular a change of width reuses cell IDs.
-  replaceDesign(next, "Use a pasted grid");
+  replaceDesign(next, dropped > 0 ? `Use a pasted grid and remove ${plural(dropped, "custom group")}` : "Use a pasted grid");
+}
+
+function cancelGrid(): void {
+  pendingGrid.value = null;
+  announce("The pasted grid was not used. The design is unchanged.");
+}
+
+const pendingGridLosses = computed(() =>
+  customGroups.value.map((cells, index) => `Group ${index + 1}: ${cellList(puzzle.value, cells)}`),
+);
+
+// ----- Custom groups -----
+const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
+const canAddGroup = computed(() => customGroups.value.length < MAX_DIGIT_GROUPS);
+/** The group open in the editor: its index, or null for a new one, and the cells it starts from. */
+const editingGroup = shallowRef<{ index: number | null; cells: readonly number[] } | null>(null);
+
+function addGroup(): void {
+  if (!canAddGroup.value) {
+    announce(`A puzzle holds at most ${MAX_DIGIT_GROUPS} custom groups`);
+    return;
+  }
+  editingGroup.value = { index: null, cells: [] };
+}
+
+function editGroup(index: number): void {
+  if (mode.value !== "design") return;
+  const cells = customGroups.value[index];
+  if (cells !== undefined) editingGroup.value = { index, cells };
+}
+
+function saveGroup(cells: number[]): void {
+  const editing = editingGroup.value;
+  editingGroup.value = null;
+  if (editing === null) return;
+  const index = editing.index ?? customGroups.value.length;
+  const next = withCustomGroup(puzzle.value, cells, editing.index);
+  if (digitKey(next) === key.value) {
+    announce(`Group ${index + 1} is unchanged`);
+    return;
+  }
+  const verb = editing.index === null ? "Add" : "Change";
+  commitDesign(next, `${verb} Group ${index + 1} (${cellList(next, cells)})`);
+}
+
+function cancelGroup(): void {
+  const editing = editingGroup.value;
+  editingGroup.value = null;
+  announce(editing?.index == null ? "No group was added" : `Group ${editing.index + 1} is unchanged`);
+}
+
+function removeGroup(index: number): void {
+  if (mode.value !== "design" || customGroups.value[index] === undefined) return;
+  // The key moves focus to the entry now in its place, or to the board once none is left.
+  commitDesign(withoutCustomGroup(puzzle.value, index), `Remove Group ${index + 1}`);
+}
+
+function describeGroup(index: number): string {
+  const cells = customGroups.value[index] ?? [];
+  return `Group ${index + 1}: ${cellList(puzzle.value, cells)}`;
+}
+
+function frameInView(): void {
+  const frame = document.getElementById("digit-board-frame");
+  if (frame === null) return;
+  const box = frame.getBoundingClientRect();
+  if (box.top < 0 || box.bottom > window.innerHeight) frame.scrollIntoView({ block: "nearest" });
+}
+
+/** A shortcut to a key entry handles its own scroll. Only Show jumps to the board. */
+function showGroup(index: number | null, destination: "board" | "key"): void {
+  highlightGroup.value = index !== null && customGroups.value[index] !== undefined ? index : null;
+  if (highlightGroup.value === null) {
+    announce("No group is shown");
+    return;
+  }
+  if (destination === "board") frameInView();
+  announce(`Showing ${describeGroup(highlightGroup.value)}`);
+}
+
+/** The I key on a cell steps through the groups that contain it, then shows none. */
+function inspectGroup(cell: number): void {
+  const holding = customGroupsAt(puzzle.value, cell);
+  const containing = holding.length;
+  if (containing === 0) {
+    highlightGroup.value = null;
+    announce(`${name(cell)} is in no custom group`);
+    return;
+  }
+  const next = nextInspectedGroup(puzzle.value, cell, highlightGroup.value);
+  highlightGroup.value = next;
+  if (next === null) {
+    announce(`No group is shown. ${name(cell)} is in ${plural(containing, "custom group")}.`);
+    return;
+  }
+  announce(`Showing ${describeGroup(next)}. Group ${holding.indexOf(next) + 1} of ${containing} containing ${name(cell)}.`);
 }
 
 function analyze(): void {
@@ -392,6 +525,8 @@ function isTyping(target: EventTarget | null): boolean {
 
 function onGlobalKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.altKey || isTyping(event.target)) return;
+  // A modal dialog owns the keyboard; undo must not change the puzzle behind it.
+  if (editingGroup.value !== null || pendingGrid.value !== null) return;
   if (!(event.ctrlKey || event.metaKey)) return;
   const letter = event.key.toLowerCase();
   if (letter === "z" && !event.shiftKey) {
@@ -532,7 +667,9 @@ function focusBoard(): void {
             :conflicts="conflicts"
             :mode="mode"
             :note-mode="noteMode"
+            :highlight-group="highlightGroup"
             @select="selected = $event"
+            @inspect="inspectGroup"
             @digit="onDigit"
             @erase="onErase"
             @toggle-notes="toggleNotes"
@@ -562,6 +699,31 @@ function focusBoard(): void {
             @boxes="setBoxes"
             @grid="useGrid"
           />
+          <!-- The key explains groups even before the first one, and the button that adds one follows it. -->
+          <div class="panel-section digit-groups" data-testid="digit-groups">
+            <DigitGroupKey
+              :puzzle="puzzle"
+              mode="design"
+              :selected="selected"
+              :highlight-group="highlightGroup"
+              @highlight="showGroup"
+              @edit="editGroup"
+              @remove="removeGroup"
+              @board="focusBoard"
+            />
+            <div class="button-row">
+              <button
+                type="button"
+                class="button"
+                :aria-disabled="!canAddGroup"
+                data-testid="add-digit-group"
+                @click="addGroup"
+              >
+                <AppIcon name="different" /> Add group
+              </button>
+            </div>
+            <p v-if="!canAddGroup" class="hint">A puzzle holds at most {{ MAX_DIGIT_GROUPS }} custom groups.</p>
+          </div>
         </template>
         <template v-else>
           <DigitPlayPanel
@@ -579,6 +741,16 @@ function focusBoard(): void {
             <h2 id="digit-rules-title" class="panel-section__title">Rules</h2>
             <p class="hint" data-testid="digit-rules">{{ rulesText(puzzle) }}</p>
           </section>
+          <div v-if="customGroups.length > 0" class="panel-section digit-groups">
+            <DigitGroupKey
+              :puzzle="puzzle"
+              mode="play"
+              :selected="selected"
+              :highlight-group="highlightGroup"
+              @highlight="showGroup"
+              @board="focusBoard"
+            />
+          </div>
         </template>
 
         <details class="keyboard-help panel-section">
@@ -588,6 +760,7 @@ function focusBoard(): void {
             <div><dt>1 – {{ puzzle.width }}</dt><dd>{{ mode === "design" ? "Fix a given" : "Enter a digit, or toggle a note in notes mode" }}</dd></div>
             <div><dt>Delete / Backspace / 0</dt><dd>{{ mode === "design" ? "Remove the given" : "Erase the entry or clear the notes" }}</dd></div>
             <div v-if="mode === 'play'"><dt>N</dt><dd>Turn notes on or off</dd></div>
+            <div v-if="customGroups.length > 0"><dt>I</dt><dd>Show each custom group containing the cell in turn, then none</dd></div>
             <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo</dd></div>
           </dl>
         </details>
@@ -599,6 +772,27 @@ function focusBoard(): void {
     </footer>
 
     <p class="visually-hidden" role="status" aria-live="polite" data-testid="announcer">{{ announcement }}</p>
+
+    <DigitGroupEditor
+      v-if="editingGroup"
+      :puzzle="puzzle"
+      :index="editingGroup.index"
+      :cells="editingGroup.cells"
+      :number="(editingGroup.index ?? customGroups.length) + 1"
+      @save="saveGroup"
+      @cancel="cancelGroup"
+    />
+
+    <ConfirmDialog
+      v-if="pendingGrid"
+      :title="`Use a ${pendingGrid.size} × ${pendingGrid.size} grid?`"
+      :intro="`Custom groups name cells of the ${puzzle.width} × ${puzzle.width} board, so a board of another size loses:`"
+      :items="pendingGridLosses"
+      note="Undo brings the previous board and its groups back."
+      confirm-label="Use grid and remove groups"
+      @confirm="applyGrid(pendingGrid.size, pendingGrid.givens)"
+      @cancel="cancelGrid"
+    />
   </div>
 </template>
 
@@ -639,6 +833,11 @@ function focusBoard(): void {
 
 .digit-panel {
   align-content: start;
+}
+
+.digit-groups {
+  display: grid;
+  gap: 10px;
 }
 
 /* The pad follows the grid in keyboard order in every layout. */
