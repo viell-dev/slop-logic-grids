@@ -2,6 +2,7 @@ import {
   activeCells,
   answerModeOf,
   areasOf,
+  differencesOf,
   internalEdges,
   regionShapeOf,
   relationsOf,
@@ -155,6 +156,12 @@ function satisfies(puzzle: Puzzle, answer: Answer): boolean {
   for (const [cell, size] of areasOf(puzzle)) {
     if (regions.get(find(cell))!.length !== size) return false;
   }
+  // Each difference clue compares the sizes of the regions containing its two cells, which may be
+  // one region: then the sizes are equal and only a zero holds.
+  for (const [a, b, difference] of differencesOf(puzzle)) {
+    const sizeOf = (cell: number): number => regions.get(find(cell))!.length;
+    if (Math.abs(sizeOf(a) - sizeOf(b)) !== difference) return false;
+  }
   const shape = regionShapeOf(puzzle);
   if (shape !== null) {
     const allowed = orientationsOf(shape);
@@ -280,9 +287,11 @@ export function enumerateTilings(puzzle: Puzzle): Answer[] {
   };
   tile(active, []);
 
+  const sizeIn = (regions: number[][], cell: number): number => regions.find((region) => region.includes(cell))!.length;
   return tilings
+    .filter((regions) => areasOf(puzzle).every(([cell, size]) => sizeIn(regions, cell) === size))
     .filter((regions) =>
-      areasOf(puzzle).every(([cell, size]) => regions.find((region) => region.includes(cell))!.length === size),
+      differencesOf(puzzle).every(([a, b, difference]) => Math.abs(sizeIn(regions, a) - sizeIn(regions, b)) === difference),
     )
     .map((regions): Answer => {
       const regionOf = new Map(regions.flatMap((region, index) => region.map((cell) => [cell, index])));

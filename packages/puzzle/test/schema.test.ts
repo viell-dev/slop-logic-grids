@@ -24,6 +24,7 @@ import type {
   PuzzleV3,
   PuzzleV4,
   PuzzleV5,
+  PuzzleV6,
   RegionShape,
   RelationClue,
   RunLine,
@@ -316,9 +317,9 @@ describe("puzzle files", () => {
     });
   });
 
-  it("makes version 5 the version for new puzzles", () => {
-    expect(PUZZLE_VERSIONS).toEqual([1, 2, 3, 4, 5]);
-    expect(PUZZLE_VERSION).toBe(5);
+  it("makes version 6 the version for new puzzles", () => {
+    expect(PUZZLE_VERSIONS).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(PUZZLE_VERSION).toBe(6);
   });
 
   it("reads a version 1 puzzle as asking for both kinds of answer, without relations", () => {
@@ -387,7 +388,7 @@ describe("malformed puzzles", () => {
 
   it("names the unsupported version and the supported ones", () => {
     expect(messageFor("unsupported version")).toBe(
-      "Unsupported puzzle version 99: this version of Logic Grids reads puzzle versions 1, 2, 3, 4 and 5",
+      "Unsupported puzzle version 99: this version of Logic Grids reads puzzle versions 1, 2, 3, 4, 5 and 6",
     );
     expect(messageFor("version 4 written as a string")).toMatch(/^Unsupported puzzle version "4"/);
     expect(messageFor("version 2 written as a string")).toMatch(/^Unsupported puzzle version "2"/);
@@ -1005,7 +1006,8 @@ describe("answer mode examples", () => {
   /** Every answer of each distinct puzzle, enumerated once. */
   const answersByPuzzle = new Map<string, Set<string>>();
 
-  it("include version 3, 4 and 5 check answers", () => {
+  it("include version 3, 4, 5 and 6 check answers", () => {
+    expect(verdictCases.some((entry) => (entry.puzzle as Puzzle).version === 6)).toBe(true);
     expect(verdictCases.some((entry) => (entry.puzzle as Puzzle).version === 3)).toBe(true);
     expect(verdictCases.some((entry) => (entry.puzzle as Puzzle).version === 4)).toBe(true);
     expect(verdictCases.some((entry) => (entry.puzzle as Puzzle).version === 5)).toBe(true);
@@ -1051,7 +1053,7 @@ describe("answer mode examples", () => {
 
 describe("types", () => {
   it("distinguish the versions by their version field", () => {
-    expectTypeOf<Puzzle>().toEqualTypeOf<PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5>();
+    expectTypeOf<Puzzle>().toEqualTypeOf<PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5 | PuzzleV6>();
     expectTypeOf<AreaClue>().toEqualTypeOf<[cell: number, size: number]>();
     expectTypeOf<PuzzleV5["areas"]>().toEqualTypeOf<AreaClue[]>();
     expectTypeOf<PuzzleV5["rules"]>().toEqualTypeOf<PuzzleV4["rules"]>();

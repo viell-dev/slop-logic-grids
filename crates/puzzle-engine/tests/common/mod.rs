@@ -205,6 +205,19 @@ fn divides(document: &Value, board: &Board, borders: u32) -> bool {
             return false;
         }
     }
+    // Only version 6 has difference clues. Each names a shared side and how
+    // far apart the sizes of the regions on its two sides are. One region on
+    // both sides is no distance from itself.
+    for clue in document["differences"].as_array().into_iter().flatten() {
+        let around = |cell: &Value| {
+            let cell = whole(cell);
+            let found = regions.iter().find(|region| region.contains(&cell));
+            found.expect("the cell is on the board").len()
+        };
+        if around(&clue[0]).abs_diff(around(&clue[1])) != whole(&clue[2]) {
+            return false;
+        }
+    }
     let Some(template) = template(document) else {
         return true;
     };
@@ -219,9 +232,10 @@ fn divides(document: &Value, board: &Board, borders: u32) -> bool {
 
 /// Every answer to a borders-only puzzle, found by trying each combination of
 /// borders and judging it from the document alone: the regions, the borders
-/// between them, the edge clues, the area clues, the region size, and the
-/// region shape are all worked out here, without the engine. The count therefore says how many
-/// answers there are whichever of them a search happens to find first.
+/// between them, the edge clues, the area clues, the difference clues, the
+/// region size, and the region shape are all worked out here, without the
+/// engine. The count therefore says how many answers there are whichever of
+/// them a search happens to find first.
 ///
 /// On the way this confirms that the engine's checker judges every
 /// combination the same way, and that the solver reports as many answers as
@@ -509,8 +523,9 @@ pub fn colorings(document: &Value) -> Vec<u64> {
 }
 
 /// Every way of drawing borders that satisfies the edge clues, area clues,
-/// region size, and region shape of the puzzle in `document`, each as a set of borders with
-/// one bit for each side of the board in order. Each combination of borders is
+/// difference clues, region size, and region shape of the puzzle in
+/// `document`, each as a set of borders with one bit for each side of the
+/// board in order. Each combination of borders is
 /// judged from the document alone, as [`settle`] describes.
 pub fn divisions(document: &Value) -> Vec<u32> {
     let board = Board::new(document);

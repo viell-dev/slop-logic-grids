@@ -122,5 +122,41 @@
   {
     "name": "version 5 largest board with a 64 in its last cell",
     "input": {"version":5,"title":"","width":8,"height":8,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[63,64]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 6 pair with a zero difference",
+    "input": {"version":6,"title":"","width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[0,1,0]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 6 pair with a difference of 63, larger than the board",
+    "input": {"version":6,"title":"","width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[0,1,63]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 6 colors only with no differences",
+    "input": {"version":6,"title":"Colors","width":2,"height":1,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[0,1,"different"]],"areas":[],"differences":[],"rules":{"alternate":true,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 6 borders only with no areas or differences",
+    "input": {"version":6,"title":"","width":2,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 6 with unsorted differences around a hole and an area on a marked side",
+    "input": {"version":6,"title":"Unsorted","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[0,3]],"differences":[[7,8,1],[0,1,0],[3,6,2],[2,5,1]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 6 with an edge, a relation and a difference on one side",
+    "input": {"version":6,"title":"Overlap","width":2,"height":1,"answerMode":"both","holes":[],"colors":[[0,"yellow"]],"edges":[[0,1,"border"]],"relations":[[0,1,"same"]],"areas":[],"differences":[[0,1,0]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 6 with a fixed open side and a positive difference on it",
+    "input": {"version":6,"title":"Contradiction","width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"areas":[],"differences":[[0,1,1]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 6 with both answer kinds, every older rule, runs, areas and differences",
+    "input": {"version":6,"title":"Everything","width":3,"height":2,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[[0,1,"open"]],"relations":[[0,3,"different"]],"areas":[[5,3],[0,3]],"differences":[[2,5,0],[0,3,0]],"rules":{"alternate":false,"regionSize":3,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":{"ink":"blue","rows":[[3],[]],"columns":[[1],[1],[1]]}}}
+  },
+  {
+    "name": "version 6 largest board with a 63 on its last side",
+    "input": {"version":6,"title":"","width":8,"height":8,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[62,63,63],[55,63,0]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
   }
 ]

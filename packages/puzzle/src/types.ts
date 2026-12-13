@@ -125,6 +125,7 @@ export interface PuzzleV1 extends PuzzleFields {
   answerMode?: never;
   relations?: never;
   areas?: never;
+  differences?: never;
   rules: Rules;
 }
 
@@ -135,6 +136,7 @@ export interface PuzzleV2 extends PuzzleFields {
   /** Fixed color relation clues, at most one per shared side. */
   relations: RelationClue[];
   areas?: never;
+  differences?: never;
   rules: Rules;
 }
 
@@ -145,6 +147,7 @@ export interface PuzzleV3 extends PuzzleFields {
   /** Fixed color relation clues, at most one per shared side. */
   relations: RelationClue[];
   areas?: never;
+  differences?: never;
   rules: RulesV3;
 }
 
@@ -155,6 +158,7 @@ export interface PuzzleV4 extends PuzzleFields {
   /** Fixed color relation clues, at most one per shared side. */
   relations: RelationClue[];
   areas?: never;
+  differences?: never;
   rules: RulesV4;
 }
 
@@ -176,11 +180,37 @@ export interface PuzzleV5 extends PuzzleFields {
    * list must be empty.
    */
   areas: AreaClue[];
+  differences?: never;
+  rules: RulesV4;
+}
+
+/**
+ * A size difference clue on a shared side, lower cell ID first: `[a, b, difference]`. The regions
+ * containing the two cells must differ in size by exactly `difference` active cells. A positive
+ * difference therefore requires two different regions. Zero allows one region containing both
+ * cells or two regions of equal size. The clue is independent of the side's edge clue and color
+ * relation clue. Differences run from 0 to 63 whatever the board size.
+ */
+export type DifferenceClue = [a: number, b: number, difference: number];
+
+/** Version 6 of the portable puzzle file, which adds size difference clues to version 5. */
+export interface PuzzleV6 extends PuzzleFields {
+  version: 6;
+  answerMode: AnswerMode;
+  /** Fixed color relation clues, at most one per shared side. */
+  relations: RelationClue[];
+  /** Area clues, at most one per cell, in any order. Empty in a colors-only puzzle. */
+  areas: AreaClue[];
+  /**
+   * Size difference clues, at most one per shared side, in any order. A colors-only puzzle has no
+   * regions, so its list must be empty.
+   */
+  differences: DifferenceClue[];
   rules: RulesV4;
 }
 
 /** A puzzle file of any supported version, distinguished by `version`. */
-export type Puzzle = PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5;
+export type Puzzle = PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5 | PuzzleV6;
 
 /**
  * A complete assignment of the puzzle's answer variables, givens included: every active cell's

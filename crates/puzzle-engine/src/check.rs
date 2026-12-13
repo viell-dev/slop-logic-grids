@@ -20,8 +20,9 @@ use crate::puzzle::{
 ///
 /// Returns a sentence describing the first problem found. Problems are looked
 /// for in a fixed order: completeness, clues, relations, colors, runs,
-/// borders, region sizes, region shapes, area clues. Run and area errors use
-/// the row numbers and column letters shown on the board.
+/// borders, region sizes, region shapes, area clues, difference clues. Run,
+/// area, and difference errors use the row numbers and column letters shown
+/// on the board.
 pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     let grid = puzzle.grid();
     let mode = puzzle.answer_mode();
@@ -120,25 +121,73 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
         region_shapes(grid, &regions, shape)?;
     }
 
-    region_areas(grid, &regions, puzzle.area_clues())
+    region_areas(grid, &regions, puzzle.area_clues())?;
+    region_differences(grid, &regions, puzzle.difference_clues())
+}
+
+/// The name of a cell as the board shows it: its column letter and its row
+/// number.
+fn coordinate(grid: &Grid, cell: CellId) -> String {
+    let column = char::from(b'A' + cell % grid.width());
+    let row = cell / grid.width() + 1;
+    format!("{column}{row}")
+}
+
+/// The number of cells in the region that `name` names.
+fn region_count(grid: &Grid, regions: &Regions, name: CellId) -> u8 {
+    let count = grid
+        .cells()
+        .filter(|&cell| regions.of(cell) == name)
+        .count();
+    // A board has at most 64 cells.
+    u8::try_from(count).unwrap_or(u8::MAX)
+}
+
+/// Checks that the regions beside each side with a difference clue differ in
+/// size as the clue says, in the order of the sides. Two cells in one region
+/// are in regions that differ by nothing.
+fn region_differences(
+    grid: &Grid,
+    regions: &Regions,
+    differences: &[(CellId, CellId, u8)],
+) -> Result<(), String> {
+    for &(low, high, difference) in differences {
+        let (first, second) = (regions.of(low), regions.of(high));
+        let (low_name, high_name) = (coordinate(grid, low), coordinate(grid, high));
+        let low_count = region_count(grid, regions, first);
+        if first == second {
+            if difference != 0 {
+                return Err(format!(
+                    "{low_name} and {high_name} are in the same region of {}. The clue between \
+                     them calls for a difference of {difference}.",
+                    cells(low_count)
+                ));
+            }
+            continue;
+        }
+        let high_count = region_count(grid, regions, second);
+        let found = low_count.abs_diff(high_count);
+        if found != difference {
+            return Err(format!(
+                "{low_name} is in a region of {} and {high_name} is in a region of {}, a \
+                 difference of {found}. The clue between them calls for {difference}.",
+                cells(low_count),
+                cells(high_count)
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Checks that the region containing each marked cell has as many cells as
 /// the cell's number says, in the order of the marked cells.
 fn region_areas(grid: &Grid, regions: &Regions, areas: &[(CellId, u8)]) -> Result<(), String> {
     for &(marked, size) in areas {
-        let name = regions.of(marked);
-        let count = grid
-            .cells()
-            .filter(|&cell| regions.of(cell) == name)
-            .count();
-        if count != usize::from(size) {
-            let column = char::from(b'A' + marked % grid.width());
-            let row = marked / grid.width() + 1;
-            // A board has at most 64 cells.
-            let count = u8::try_from(count).unwrap_or(u8::MAX);
+        let count = region_count(grid, regions, regions.of(marked));
+        if count != size {
             return Err(format!(
-                "{column}{row} is in a region of {}. Its number calls for {size}.",
+                "{} is in a region of {}. Its number calls for {size}.",
+                coordinate(grid, marked),
                 cells(count)
             ));
         }

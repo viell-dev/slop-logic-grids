@@ -9,7 +9,7 @@ use std::fmt;
 use serde_json::{Map, Value, json};
 
 use crate::puzzle::{
-    Answer, AnswerMode, CellId, Color, EdgeState, Grid, LineClue, MAX_RUN_LENGTH,
+    Answer, AnswerMode, CellId, Color, EdgeState, Grid, LineClue, MAX_DIFFERENCE, MAX_RUN_LENGTH,
     MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS, Puzzle, RegionShape, Relation, Rules, Runs,
     SHAPE_SIDE, Transformations,
 };
@@ -35,7 +35,7 @@ const FIELDS_V2: &[&str] = &[
     "relations",
 ];
 
-/// The fields of a puzzle document from version 5 on, all required: those of
+/// The fields of a version 5 puzzle document, all required: those of
 /// version 2 with the area clues.
 const FIELDS_V5: &[&str] = &[
     "version",
@@ -51,6 +51,23 @@ const FIELDS_V5: &[&str] = &[
     "areas",
 ];
 
+/// The fields of a puzzle document from version 6 on, all required: those of
+/// version 5 with the difference clues.
+const FIELDS_V6: &[&str] = &[
+    "version",
+    "title",
+    "width",
+    "height",
+    "holes",
+    "colors",
+    "edges",
+    "rules",
+    "answerMode",
+    "relations",
+    "areas",
+    "differences",
+];
+
 /// The rules of a version 1 or 2 puzzle document, all required.
 const RULES_V1: &[&str] = &["alternate", "regionSize"];
 
@@ -59,7 +76,7 @@ const RULES_V1: &[&str] = &["alternate", "regionSize"];
 const RULES_V3: &[&str] = &["alternate", "regionSize", "regionShape"];
 
 /// The rules of a puzzle document from version 4 on, all required: those of
-/// version 3 with the run clues. Version 5 adds no rule.
+/// version 3 with the run clues. Versions 5 and 6 add no rule.
 const RULES_V4: &[&str] = &["alternate", "regionSize", "regionShape", "runs"];
 
 /// The largest region size a rule or an area clue can ask for: every cell of
@@ -288,6 +305,14 @@ fn shared_edge<T>(
     choices: &str,
 ) -> Decoded<(CellId, CellId, T)> {
     let [low, high, name] = tuple(value, path)?;
+    let (low, high) = shared_side(low, high, path, grid)?;
+    let name = named(name, &format!("{path}[2]"), read, choices)?;
+    Ok((low, high, name))
+}
+
+/// Reads the two cells of an entry about a shared side, found at `path`:
+/// active cells that share a side, lower ID first.
+fn shared_side(low: &Value, high: &Value, path: &str, grid: &Grid) -> Decoded<(CellId, CellId)> {
     let low = active_cell(low, &format!("{path}[0]"), grid)?;
     let high = active_cell(high, &format!("{path}[1]"), grid)?;
     if low == high {
@@ -305,8 +330,7 @@ fn shared_edge<T>(
     if !grid.are_adjacent(low, high) {
         return fail(path, format!("cells {low} and {high} do not share a side"));
     }
-    let name = named(name, &format!("{path}[2]"), read, choices)?;
-    Ok((low, high, name))
+    Ok((low, high))
 }
 
 /// Reads one `[low, high, state]` entry.
@@ -318,6 +342,16 @@ fn edge(value: &Value, path: &str, grid: &Grid) -> Decoded<(CellId, CellId, Edge
         EdgeState::from_name,
         "\"open\" or \"border\"",
     )
+}
+
+/// Reads one `[low, high, difference]` entry. The bounds of a difference are
+/// the same for every board, so one no two regions of the board could have is
+/// still read.
+fn difference(value: &Value, path: &str, grid: &Grid) -> Decoded<(CellId, CellId, u8)> {
+    let [low, high, difference] = tuple(value, path)?;
+    let (low, high) = shared_side(low, high, path, grid)?;
+    let difference = bounded(difference, &format!("{path}[2]"), 0, MAX_DIFFERENCE)?;
+    Ok((low, high, difference))
 }
 
 /// Reads one `[low, high, relation]` entry.
@@ -351,13 +385,13 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     // The version comes first: it decides which other fields there are.
     let (version, version_path) = field(fields, path, "version")?;
     let version = match integer(version, &version_path)? {
-        version @ 1..=5 => version,
+        version @ 1..=6 => version,
         other => {
             return fail(
                 &version_path,
                 format!(
-                    "unsupported puzzle version {other}; this engine reads versions 1, 2, 3, 4, and \
-                     5"
+                    "unsupported puzzle version {other}; this engine reads versions 1, 2, 3, 4, 5, \
+                     and 6"
                 ),
             );
         }
@@ -367,7 +401,8 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     let allowed = match version {
         1 => FIELDS_V1,
         2..=4 => FIELDS_V2,
-        _ => FIELDS_V5,
+        5 => FIELDS_V5,
+        _ => FIELDS_V6,
     };
     only_fields(fields, path, allowed)?;
 
@@ -404,6 +439,18 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     } else {
         Vec::new()
     };
+    // Difference clues exist from version 6 on, in the same way.
+    let difference_clues = if version >= 6 {
+        once_per_edge(
+            fields,
+            path,
+            "differences",
+            "difference clue",
+            |entry, entry_path| difference(entry, entry_path, &grid),
+        )?
+    } else {
+        Vec::new()
+    };
     let (rules, rules_path) = field(fields, path, "rules")?;
     let rules = rules_at(rules, &rules_path, version, &grid)?;
 
@@ -415,6 +462,7 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
         edge_clues,
         relations,
         area_clues,
+        difference_clues,
         rules,
     };
     validate_answer_mode(&puzzle, path)?;
@@ -546,6 +594,11 @@ fn validate_answer_mode(puzzle: &Puzzle, path: &str) -> Decoded<()> {
     if !puzzle.answer_mode.uses_borders() {
         none("edges", "edge clues", puzzle.edge_clues.len())?;
         none("areas", "area clues", puzzle.area_clues.len())?;
+        none(
+            "differences",
+            "difference clues",
+            puzzle.difference_clues.len(),
+        )?;
         if let Some(size) = puzzle.rules.region_size {
             return fail(
                 &format!("{path}.rules.regionSize"),
@@ -580,8 +633,8 @@ fn validate_answer_mode(puzzle: &Puzzle, path: &str) -> Decoded<()> {
 
 /// Reads the rules of a document of the given version. A region shape exists
 /// from version 3 on and run clues from version 4 on, and a document that has
-/// such a rule must say so even when it asks for none. Version 5 has the rules
-/// of version 4. The run clues are matched to the rows and columns of `grid`.
+/// such a rule must say so even when it asks for none. Versions 5 and 6 have
+/// the rules of version 4. The run clues are matched to the rows and columns of `grid`.
 fn rules_at(value: &Value, path: &str, version: u64, grid: &Grid) -> Decoded<Rules> {
     let fields = object(value, path)?;
     let allowed = match version {

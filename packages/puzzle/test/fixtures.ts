@@ -38,6 +38,9 @@ export const runs = readFixture<ModeCase[]>("runs.json");
 /** Version 5 puzzles with area clues, with the solve status each must get. */
 export const areas = readFixture<ModeCase[]>("areas.json");
 
+/** Version 6 puzzles with size difference clues, with the solve status each must get. */
+export const differences = readFixture<ModeCase[]>("differences.json");
+
 export interface CheckCase {
   name: string;
   puzzle: string | Puzzle;

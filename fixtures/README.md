@@ -28,13 +28,22 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
   to fit, forced sides, region size and shape agreements and conflicts, fixed colors, relations,
   alternation and runs beside area clues in `"both"` mode, and a colors-only puzzle with an empty
   list.
+- `differences.json` lists version 6 puzzles with size difference clues in the same layout. It
+  covers the [size difference](https://github.com/viell-dev/slop-logic-grids/issues/25) acceptance
+  examples: two cells with a zero have two answers, one with either fixed side, and none for a one;
+  the three by three ring has one answer for A1–B1 = 0, C1–C2 = 1 and A2–A3 = 2, then 2, 19 or 23
+  without each clue, 2 or 0 with A2–A3 at 3 or 4, and none with A1–B1 fixed to a border; and three
+  by two with B1 = 1 has 12, 2, 1, 1 and 0 answers for A1–A2 = 0 to 4. The rest cover clues listed
+  out of order, a region completed before the other starts, anchors reached late, cycles of sides, a
+  number too large to fit, areas, region size and shape, and colors, relations, alternation, runs
+  and three clues on one side in `"both"` mode, and a colors-only puzzle with an empty list.
 - `checks.json` lists answers to check, with the expected `valid`, `invalid`, or `error` status.
   `puzzle` names an example file or contains a puzzle of any version.
 - `accepted.json` lists valid puzzles of every version at the edges of the format, and
   `malformed.json` lists inputs every decoder must refuse, including mixed versions, clues for
   answer variables a mode disables, invalid region shapes, malformed run clues, and malformed or
-  misplaced area clues.
+  misplaced area and size difference clues.
 
 Expected statuses never depend on which answers a search finds first. The TypeScript tests confirm
-every `modes.json`, `shapes.json`, `runs.json`, and `areas.json` status and every check verdict of
-version 2 and later by enumerating all answers independently of the engine.
+every `modes.json`, `shapes.json`, `runs.json`, `areas.json`, and `differences.json` status and
+every check verdict of version 2 and later by enumerating all answers independently of the engine.
