@@ -130,6 +130,34 @@
   box-shadow: inset 0 0 0 2px var(--diff);
 }
 
+/* The cell the last hint filled carries a corner tab, which needs no color to read, until the
+   next edit. Its digit settles in with a short pop where motion is welcome. */
+.digit-board__cell.is-hinted::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: calc(var(--cell) * 0.26);
+  block-size: calc(var(--cell) * 0.26);
+  background: var(--ring);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .is-hinted .digit-board__value {
+    animation: digit-hint-pop 360ms ease-out;
+  }
+}
+
+@keyframes digit-hint-pop {
+  from {
+    opacity: 0.2;
+    transform: translateY(0.02em) scale(0.6);
+  }
+}
+
 /* Digits and pencil marks sit above the grid and group drawings. */
 .digit-board__value,
 .digit-board__notes {
@@ -366,6 +394,11 @@
 
   .digit-board__cell.is-different::after {
     border: 2px dashed CanvasText;
+  }
+
+  .digit-board__cell.is-hinted::before {
+    background: Highlight;
+    forced-color-adjust: none;
   }
 
   .is-same .digit-board__value {

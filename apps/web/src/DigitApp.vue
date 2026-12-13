@@ -6,7 +6,15 @@ import AppHeader from "./components/AppHeader.vue";
 import AppIcon from "./components/AppIcon.vue";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
 import { useEngineTask } from "./composables/useEngineTask";
-import { decodeDigitPuzzle, MAX_DIGIT_GROUPS, MAX_TITLE_LENGTH, type CellDigit, type DigitPuzzle, type PuzzleDocument } from "./engine";
+import {
+  decodeDigitPuzzle,
+  MAX_DIGIT_GROUPS,
+  MAX_TITLE_LENGTH,
+  type CellDigit,
+  type DigitPuzzle,
+  type HintStepResponse,
+  type PuzzleDocument,
+} from "./engine";
 import { downloadPuzzle } from "./model/files";
 import { cellName, scalarLength } from "./model/geometry";
 import type { Mode, SaveResult } from "./model/storage";
@@ -17,6 +25,7 @@ import DigitGroupEditor from "./digits/DigitGroupEditor.vue";
 import DigitGroupKey from "./digits/DigitGroupKey.vue";
 import DigitPad from "./digits/DigitPad.vue";
 import DigitPlayPanel from "./digits/DigitPlayPanel.vue";
+import { useDigitHint } from "./digits/hint";
 import {
   EMPTY_MARKS,
   isMarksEmpty,
@@ -116,6 +125,11 @@ const board = ref<InstanceType<typeof DigitBoard> | null>(null);
 const analysis = useEngineTask();
 const checking = useEngineTask();
 const autoChecking = useEngineTask();
+/** One explained step at a time. Every edit, undo, mode change or departure clears it. */
+const hint = useDigitHint({
+  current: () => (mode.value === "play" ? { puzzle: puzzle.value, marks: marks.value } : null),
+  place: placeHint,
+});
 const feedback = shallowRef<DigitFeedback | null>(null);
 /** The marks a check last found correct. Marks are immutable, so identity means unchanged. */
 const solvedMarks = shallowRef<DigitMarks | null>(null);
@@ -158,6 +172,7 @@ watch(
     analysis.invalidate();
     checking.clear();
     autoChecking.clear();
+    hint.clear();
     feedback.value = null;
   },
   { flush: "sync" },
@@ -167,6 +182,7 @@ watch(
   () => {
     checking.invalidate();
     autoChecking.clear();
+    hint.clear();
     feedback.value = null;
   },
   { flush: "sync" },
@@ -451,6 +467,31 @@ function checkAnswer(): void {
   if (answer !== null) void checking.run({ op: "check", puzzle: cloneDigitPuzzle(puzzle.value), answer }, key.value);
 }
 
+/**
+ * Fills the hinted cell like a manual entry: one history step that also takes any notes there, so
+ * one Undo brings them back. Notes mode does not matter. The live hint region explains the step,
+ * so the announcer stays quiet to avoid saying it twice.
+ */
+function placeHint(step: HintStepResponse): boolean {
+  const cell = step.cell;
+  if (mode.value !== "play" || givenMap(puzzle.value).has(cell) || marks.value.entries.has(cell)) return false;
+  const next = withEntry(puzzle.value, marks.value, cell, step.digit);
+  if (next === marks.value) return false;
+  selected.value = cell;
+  if (!play.commit(next, `Hint: enter ${step.digit} at ${name(cell)}`)) return false;
+  autoCheck();
+  return true;
+}
+
+function askHint(): void {
+  void hint.request();
+}
+
+function showHint(cell: number): void {
+  selected.value = cell;
+  focusBoard();
+}
+
 function resetMarks(): void {
   if (isMarksEmpty(marks.value)) {
     announce("There are no marks to clear");
@@ -478,6 +519,7 @@ function setMode(next: Mode): void {
   if (mode.value === next) return;
   mode.value = next;
   noteMode.value = false;
+  hint.clear();
   checking.clear();
   autoChecking.clear();
   feedback.value = null;
@@ -542,6 +584,7 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 function pauseWork(): void {
   window.removeEventListener("keydown", onGlobalKeydown);
   analysis.cancel();
+  hint.clear();
   if (checking.state.value.phase === "running") checking.clear();
   if (autoChecking.state.value.phase === "running") autoChecking.clear();
 }
@@ -650,7 +693,7 @@ function focusBoard(): void {
           >
             <AppIcon name="redo" /> <span>Redo</span>
           </button>
-          <p class="digit-toolbar__hint" data-testid="digit-hint">
+          <p class="digit-toolbar__hint" data-testid="digit-instructions">
             <template v-if="mode === 'design'">Select a cell, then type or tap a digit to fix it as a given.</template>
             <template v-else-if="noteMode">Notes: digits add or remove pencil marks in {{ selectedName }}.</template>
             <template v-else>Select a cell, then type or tap a digit. Givens are locked.</template>
@@ -668,6 +711,7 @@ function focusBoard(): void {
             :mode="mode"
             :note-mode="noteMode"
             :highlight-group="highlightGroup"
+            :hinted="mode === 'play' && hint.state.value.phase === 'placed' ? hint.state.value.cell : null"
             @select="selected = $event"
             @inspect="inspectGroup"
             @digit="onDigit"
@@ -734,7 +778,11 @@ function focusBoard(): void {
             :total="size"
             :clashes="clashText"
             :can-reset="!isMarksEmpty(marks)"
+            :hint="hint.state.value"
+            :cell-name="name"
             @check="checkAnswer"
+            @hint="askHint"
+            @show-hint="showHint"
             @reset="resetMarks"
           />
           <section class="panel-section" aria-labelledby="digit-rules-title">
