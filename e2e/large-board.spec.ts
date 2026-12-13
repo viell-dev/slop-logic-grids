@@ -413,6 +413,16 @@ test("long run, tile and count clues keep their margins clear of the grid and re
 
   await open(page, tileBoard, "Play", size);
   await zoomInFully(page);
+  // Simulate wider digit metrics even on hosts with a narrow system font. Column A has two 12s,
+  // each sharing a fixed-width tray with its tile.
+  const wide = await page.addStyleTag({ content: ".board__run-clue--column .board__run-number { letter-spacing: 0.2em; }" });
+  const column = page.locator("#board .board__run-clue--column").first();
+  for (const index of [0, 1]) {
+    const tile = await box(column.locator(".board__tile-clue-rim").nth(index));
+    const number = await box(column.locator(".board__run-number").nth(index));
+    expect(number.x).toBeGreaterThan(tile.x + tile.width);
+  }
+  await wide.evaluate((style) => style.parentNode!.removeChild(style));
   const farRun = page.getByTestId("pick-row-0-0");
   await farRun.scrollIntoViewIfNeeded();
   expect(inside(await box(farRun), (await measure(page)).port, 2)).toBe(true);
