@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { answerModeButton, cell, expectSide, openApp, side } from "./helpers";
 
-for (const editor of ["difference", "shape", "runs", "mode change"] as const) {
+for (const editor of ["difference", "shape", "runs", "count", "mode change"] as const) {
   test(`Undo works immediately after canceling a ${editor} dialog`, async ({ page }) => {
     await openApp(page);
     if (editor === "runs") await page.getByTestId("runs-switch").check();
@@ -18,6 +18,9 @@ for (const editor of ["difference", "shape", "runs", "mode change"] as const) {
         break;
       case "runs":
         await page.getByTestId("edit-runs").click();
+        break;
+      case "count":
+        await page.getByTestId("add-count").click();
         break;
       case "mode change":
         await answerModeButton(page, "Colors").click();

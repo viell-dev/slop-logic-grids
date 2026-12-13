@@ -1,0 +1,304 @@
+/*
+ * Count clues: a badge with a symbol and a number in the margins for a row or column, and a line
+ * through the cells of a path with its badge in the first cell. Paths take the page's ink inside a
+ * casing of paper, so they read over either color, ink and background in both themes. The clue
+ * picked out from the key turns violet and rings its cells; the others fade back.
+ */
+
+:root {
+  --count-line: var(--ink);
+  --count-casing: var(--paper-raised);
+  --count-lit: #6f34b0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --count-lit: #c49cff;
+  }
+}
+
+:root[data-theme="dark"] {
+  --count-lit: #c49cff;
+}
+
+/* ---------- Badges ---------- */
+
+.count-badge__tag {
+  fill: var(--paper-raised);
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.count-badge__symbol {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+
+.count-badge--blue .count-badge__symbol {
+  fill: var(--blue);
+}
+
+.count-badge--yellow .count-badge__symbol {
+  fill: var(--yellow);
+}
+
+.count-badge--ink .count-badge__symbol {
+  fill: var(--run-ink, #15171c);
+  stroke: var(--run-ink, #15171c);
+}
+
+.count-badge__cross rect {
+  fill: var(--run-paper, #ffffff);
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+
+.count-badge__cross path {
+  fill: none;
+  stroke: var(--run-cross, #8d919b);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.count-badge__number {
+  fill: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 19px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  dominant-baseline: central;
+  text-anchor: middle;
+}
+
+/* ---------- On the board ---------- */
+
+.board__counts {
+  pointer-events: none;
+}
+
+.board__count-casing,
+.board__count-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.board__count-casing {
+  stroke: var(--count-casing);
+  stroke-width: 13;
+  opacity: 0.92;
+}
+
+.board__count-line {
+  stroke: var(--count-line);
+  stroke-width: 5.5;
+}
+
+.board__count-path.is-dashed .board__count-line {
+  stroke-dasharray: 13 10;
+  stroke-linecap: butt;
+}
+
+.board__count-end {
+  fill: var(--count-line);
+  stroke: var(--count-casing);
+  stroke-width: 3;
+}
+
+.board__count-path.is-lit .board__count-casing {
+  stroke-width: 17;
+}
+
+.board__count-path.is-lit .board__count-line {
+  stroke: var(--count-lit);
+  stroke-width: 8;
+}
+
+.board__count-path.is-lit .board__count-end {
+  fill: var(--count-lit);
+}
+
+:is(.board__count-path, .board__count-badge, .board__count-label).is-dim {
+  opacity: 0.3;
+}
+
+.board__count-badge.is-lit .count-badge__tag,
+.board__count-label.is-lit .count-badge__tag {
+  stroke: var(--count-lit);
+  stroke-width: 4.5;
+}
+
+/* The cells of the picked-out clue, under the marks so colors stay readable. */
+.board__count-ring {
+  fill: color-mix(in srgb, var(--count-lit) 14%, transparent);
+  stroke: var(--count-lit);
+  stroke-width: 4;
+}
+
+.board__count-label.is-interactive {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .board__count-label.is-interactive:hover .count-badge__tag {
+    stroke: var(--count-lit);
+  }
+}
+
+/* ---------- Key ---------- */
+
+.count-key-section {
+  margin-block-start: 4px;
+}
+
+.count-key__title {
+  margin: 14px 0 0;
+  font-size: 0.95rem;
+}
+
+.count-key__intro {
+  margin: 2px 0 0;
+}
+
+.count-key {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.count-key__entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: start;
+  padding: 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-small);
+  background: var(--paper-raised);
+}
+
+.count-key__entry.is-lit {
+  border-color: var(--count-lit);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--count-lit) 35%, transparent);
+}
+
+.count-key__badge {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-inline-size: 58px;
+}
+
+.count-key__badge svg {
+  inline-size: 58px;
+  block-size: 34px;
+}
+
+.count-key__number {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.count-key__body {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.count-key__text {
+  margin: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.count-key__detail {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.count-key__tally {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.count-key__tally.is-off {
+  color: var(--bad);
+  font-weight: 650;
+}
+
+.count-key__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: 6px;
+}
+
+.count-key__actions .button {
+  min-block-size: 36px;
+  padding-block: 4px;
+}
+
+/* A small line sample in the board key and the count key, solid or dashed like the path. */
+.count-sample__casing {
+  fill: none;
+  stroke: var(--count-casing);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.count-sample__line {
+  fill: none;
+  stroke: var(--count-line);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.count-sample--dashed .count-sample__line {
+  stroke-dasharray: 7 5;
+  stroke-linecap: butt;
+}
+
+@media (forced-colors: active) {
+  .count-badge__tag,
+  .count-badge__cross rect {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .count-badge__symbol,
+  .count-badge--ink .count-badge__symbol {
+    fill: CanvasText;
+    stroke: CanvasText;
+  }
+
+  .count-badge--yellow .count-badge__symbol {
+    fill: Canvas;
+  }
+
+  .count-badge__number,
+  .board__count-end {
+    fill: CanvasText;
+  }
+
+  .board__count-line,
+  .count-sample__line,
+  .count-badge__cross path {
+    stroke: CanvasText;
+  }
+
+  .board__count-casing,
+  .count-sample__casing {
+    stroke: Canvas;
+  }
+
+  .board__count-path.is-lit .board__count-line,
+  .board__count-ring {
+    stroke: Highlight;
+  }
+}

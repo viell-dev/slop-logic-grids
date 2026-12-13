@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from "vue";
-import type { Puzzle } from "../engine";
+import { MAX_COUNTS, type Puzzle } from "../engine";
 import { MAX_REGION_SIZE, MAX_SIDE, MIN_SIDE, type AnswerMode, type CellColor, type Rules } from "../model/geometry";
 import {
   activeCount,
   answerModeOf,
   areasOf,
   areaWarnings,
+  countsOf,
+  countWarnings,
   asksBorders,
   asksColors,
   cluedCount,
@@ -41,6 +43,8 @@ const emit = defineEmits<{
   runInk: [ink: CellColor];
   /** Opens the clue editor for every row and column. */
   editRuns: [];
+  /** Opens the count editor for a new count clue. */
+  addCount: [];
 }>();
 
 const id = useId();
@@ -58,6 +62,8 @@ const runProblems = computed(() => runWarnings(props.puzzle));
 const shapeClueCount = computed(() => shapesOf(props.puzzle).length);
 const shapeLetters = computed(() => shapeKey(props.puzzle).length);
 const shapeClueProblems = computed(() => shapeClueWarnings(props.puzzle));
+const countTotal = computed(() => countsOf(props.puzzle).length);
+const countProblems = computed(() => countWarnings(props.puzzle));
 const runSummary = computed(() => {
   const value = runs.value;
   if (value === null) return "";
@@ -250,6 +256,34 @@ function setSize(value: number): void {
       Row and column runs need players to color cells. Choose Colors or Both to use them.
     </p>
     <p v-for="problem in runProblems" :key="problem" class="hint hint--warn" data-testid="run-warning">
+      <AppIcon name="alert" /> {{ problem }}
+    </p>
+    <div v-if="asksColors(mode)" class="shape-setting area-setting count-setting" data-testid="count-setting">
+      <span class="shape-setting__icon" aria-hidden="true"><AppIcon name="count" /></span>
+      <span class="shape-setting__text">
+        <strong>Color counts</strong>
+        <span data-testid="count-summary">
+          {{ countTotal === 0 ? "None yet." : `${plural(countTotal, "count clue")}, listed in the count key below the board.` }}
+          A count gives exactly how many cells of one color are in a row, a column, or a path you draw. Choose Add
+          count, or press C on a cell to start a path there.
+        </span>
+      </span>
+      <div class="button-row shape-setting__actions">
+        <button
+          type="button"
+          class="button button--quiet"
+          data-testid="add-count"
+          :disabled="countTotal >= MAX_COUNTS"
+          @click="emit('addCount')"
+        >
+          <AppIcon name="count" /> Add count
+        </button>
+      </div>
+    </div>
+    <p v-if="asksColors(mode) && countTotal >= MAX_COUNTS" class="hint" data-testid="count-full">
+      A puzzle can have at most {{ MAX_COUNTS }} count clues. Remove one to add another.
+    </p>
+    <p v-for="problem in countProblems" :key="problem" class="hint hint--warn" data-testid="count-warning">
       <AppIcon name="alert" /> {{ problem }}
     </p>
     <label v-if="asksBorders(mode)" class="switch">

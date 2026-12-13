@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { runsOf, type Puzzle } from "../engine";
-import { answerModeOf, areasOf, asksBorders, asksColors, differencesOf, relationsOf, shapesOf } from "../model/puzzle";
+import { answerModeOf, areasOf, asksBorders, asksColors, countsOf, differencesOf, relationsOf, shapesOf } from "../model/puzzle";
+import CountBadge from "./CountBadge.vue";
+import { countSymbol } from "./countClues";
 import { backgroundOf } from "../model/runLines";
 import "./board-areas.css";
+import "./board-counts.css";
 import "./board-regions.css";
 import "./board-runs.css";
 import "./board-shapes.css";
@@ -30,6 +33,17 @@ const differenceShown = computed(
 const shapeShown = computed(
   () => borders.value && (shapesOf(props.puzzle).length > 0 || props.mode === "design"),
 );
+/** Authors see both kinds of count whenever they can place them; players only those the puzzle uses. */
+const countShown = computed(() => {
+  const counts = colors.value ? countsOf(props.puzzle) : [];
+  const all = props.mode === "design" && colors.value;
+  return {
+    line: all || counts.some((clue) => clue.target.kind !== "path"),
+    path: all || counts.some((clue) => clue.target.kind === "path"),
+  };
+});
+const countExample = computed(() => countSymbol("blue", runs.value?.ink ?? null));
+
 /** Authors see every relation they can place; players only those the puzzle uses. */
 const relationShown = computed(() => {
   const used = new Set(relationsOf(props.puzzle).map(([, , relation]) => relation));
@@ -130,6 +144,23 @@ const relationShown = computed(() => {
         </g>
       </svg>
       Different colors (≠)
+    </li>
+    <li v-if="countShown.line" data-testid="legend-count-line">
+      <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
+        <rect width="40" height="40" class="board__cell board__cell--empty" />
+        <CountBadge :symbol="countExample" :count="2" :x="20" :y="20" :scale="0.72" />
+      </svg>
+      Count beside a row or column: exactly that many cells of the color shown
+    </li>
+    <li v-if="countShown.path" data-testid="legend-count-path">
+      <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
+        <rect width="40" height="40" class="board__cell board__cell--empty" />
+        <path class="count-sample__casing" d="M6 31H22V9H34" />
+        <path class="count-sample__line" d="M6 31H22V9H34" />
+        <circle class="board__count-end" cx="6" cy="31" r="3" />
+        <circle class="board__count-end" cx="34" cy="9" r="3" />
+      </svg>
+      Count path, solid or dashed: exactly that many of the cells it passes through
     </li>
     <template v-if="regions">
       <li data-testid="legend-paint">
