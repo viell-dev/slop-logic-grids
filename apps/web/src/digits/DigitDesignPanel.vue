@@ -4,7 +4,7 @@
 import { ref, useId } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import type { CellDigit, DigitPuzzle } from "../engine";
-import { formatDigitGrid, parseDigitGrid, type DigitSize } from "./model";
+import { customGroupsOf, formatDigitGrid, gridDropsGroups, parseDigitGrid, type DigitSize } from "./model";
 
 const props = defineProps<{ puzzle: DigitPuzzle; clashes: readonly string[] }>();
 const emit = defineEmits<{
@@ -25,7 +25,8 @@ function usePasted(): void {
     return;
   }
   error.value = null;
-  text.value = "";
+  // A grid of another size asks before dropping groups, so keep the text in case the author cancels.
+  if (!gridDropsGroups(props.puzzle, parsed.size)) text.value = "";
   emit("grid", parsed.size, parsed.givens);
 }
 
@@ -83,6 +84,9 @@ function copyCurrent(): void {
     <label :for="`${id}-text`" class="hint digit-design__label">
       Paste or type one whole grid, row by row: digits for givens and <kbd>.</kbd> or <kbd>0</kbd> for blanks. Spaces and
       line breaks are ignored. 81 cells make a 9 × 9 board and 16 a 4 × 4 board.
+      <template v-if="customGroupsOf(puzzle).length > 0">
+        A grid of the same size keeps the custom groups; another size removes them after asking.
+      </template>
     </label>
     <textarea
       :id="`${id}-text`"

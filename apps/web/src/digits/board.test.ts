@@ -138,3 +138,50 @@ describe("labels", () => {
     expect(noteColumns(4)).toBe(2);
   });
 });
+
+describe("custom groups", () => {
+  const crossing: DigitBoardShape = {
+    ...classic,
+    rules: { boxes: { width: 3, height: 3 }, groups: [[0, 10, 20, 30, 40, 50, 60, 70, 80], [8, 16, 24, 32, 40, 48, 56, 64, 72]] },
+  };
+  const threeAndTwo: DigitBoardShape = { ...small, givens: [], rules: { boxes: { width: 2, height: 2 }, groups: [[5, 9, 14], [5, 10]] } };
+
+  it("adds fellow group members to the peers", () => {
+    const near = peers(crossing, 40);
+    // 16 diagonal cells, minus the four already in the center box.
+    expect(near.size).toBe(20 + 12);
+    for (const id of [0, 80, 8, 72, 10, 70]) expect(near.has(id)).toBe(true);
+    expect(peers(crossing, 1).size).toBe(20);
+    expect([...peers(threeAndTwo, 5)].sort((a, b) => a - b)).toEqual([0, 1, 4, 6, 7, 9, 10, 13, 14]);
+  });
+
+  it("names each cell's groups and the picked-out one", () => {
+    const views = cellViews(crossing, state({ highlightGroup: 1 }));
+    expect(views[40]).toMatchObject({ groups: [0, 1], shown: true, label: "Cell E5: empty, in groups 1 and 2, shown" });
+    expect(views[0]).toMatchObject({ groups: [0], shown: false, label: "Cell A1: empty, in group 1" });
+    expect(views[1]).toMatchObject({ groups: [], shown: false, label: "Cell B1: 6, given" });
+    expect(views.filter((view) => view.shown)).toHaveLength(9);
+    expect(cellViews(crossing, state()).some((view) => view.shown)).toBe(false);
+  });
+
+  it("highlights group peers while playing", () => {
+    const views = cellViews(threeAndTwo, state({ selected: 5 }));
+    expect(views[14]).toMatchObject({ peer: true });
+    expect(views[10]).toMatchObject({ peer: true });
+    expect(views[15]).toMatchObject({ peer: false });
+  });
+
+  it("asks to inspect the selected cell with I only when there are groups", () => {
+    expect(keyAction(crossing, "play", 40, { key: "i" })).toEqual({ kind: "inspect", cell: 40 });
+    expect(keyAction(crossing, "design", 40, { key: "I" })).toEqual({ kind: "inspect", cell: 40 });
+    expect(keyAction(crossing, "view", 40, { key: "i" })).toBeNull();
+    expect(keyAction(classic, "play", 40, { key: "i" })).toBeNull();
+    expect(keyAction(crossing, "play", 40, { key: "i", ctrlKey: true })).toBeNull();
+  });
+
+  it("counts groups in the board name", () => {
+    expect(boardLabel(crossing, "play")).toBe("Sudoku grid, 9 columns by 9 rows, 2 custom groups");
+    expect(boardLabel({ ...threeAndTwo, rules: { boxes: null, groups: [[0, 5]] } }, "design")).toBe("Latin square grid, 4 columns by 4 rows, 1 custom group");
+    expect(boardLabel(classic, "play")).toBe("Sudoku grid, 9 columns by 9 rows");
+  });
+});

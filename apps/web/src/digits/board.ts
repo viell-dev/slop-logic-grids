@@ -2,6 +2,7 @@
 // solving lives here: the shell supplies conflicts and answers, and this module only describes how
 // to show them.
 import { cellName } from "../model/geometry";
+import { groupList, groupsByCell, rawGroups } from "./board-groups";
 
 /** The parts of a digit puzzle the board needs to draw it. */
 export interface DigitBoardShape {
@@ -9,7 +10,11 @@ export interface DigitBoardShape {
   readonly width: number;
   readonly height: number;
   readonly givens: readonly (readonly [number, number])[];
-  readonly rules: { readonly boxes: { readonly width: number; readonly height: number } | null };
+  readonly rules: {
+    readonly boxes: { readonly width: number; readonly height: number } | null;
+    /** Custom groups whose digits must differ, zero-based in file order. Absent before version 12. */
+    readonly groups?: readonly (readonly number[])[];
+  };
 }
 
 export type DigitBoardMode = "design" | "play" | "view";
@@ -21,6 +26,8 @@ export interface DigitBoardState {
   readonly conflicts: ReadonlySet<number>;
   readonly differences?: ReadonlySet<number>;
   readonly mode: DigitBoardMode;
+  /** The custom group picked out from the key, zero-based, or null. */
+  readonly highlightGroup?: number | null;
 }
 
 /** How one cell looks. The board turns these flags into classes and an accessible name. */
@@ -39,6 +46,10 @@ export interface DigitCellView {
   readonly same: boolean;
   readonly conflict: boolean;
   readonly differs: boolean;
+  /** Zero-based indices of the custom groups holding this cell, in file order. */
+  readonly groups: readonly number[];
+  /** Belongs to the custom group picked out from the key. */
+  readonly shown: boolean;
   /** A heavier line follows this cell on the right / below it, at a box boundary. */
   readonly boxEnd: { readonly column: boolean; readonly row: boolean };
   readonly label: string;
@@ -81,7 +92,7 @@ function boxOf(puzzle: DigitBoardShape, id: number): number | null {
   return Math.floor(row / boxes.height) * Math.ceil(puzzle.width / boxes.width) + Math.floor(column / boxes.width);
 }
 
-/** Cells sharing a row, column, or box with `id`, excluding `id` itself. */
+/** Cells sharing a row, column, box, or custom group with `id`, excluding `id` itself. */
 export function peers(puzzle: DigitBoardShape, id: number): Set<number> {
   const result = new Set<number>();
   if (!isCell(puzzle, id)) return result;
@@ -93,6 +104,10 @@ export function peers(puzzle: DigitBoardShape, id: number): Set<number> {
     const sameLine = Math.floor(other / puzzle.width) === row || other % puzzle.width === column;
     if (sameLine || (box !== null && boxOf(puzzle, other) === box)) result.add(other);
   }
+  for (const group of rawGroups(puzzle)) {
+    if (!group.includes(id)) continue;
+    for (const other of group) if (other !== id && isCell(puzzle, other)) result.add(other);
+  }
   return result;
 }
 
@@ -100,7 +115,9 @@ export type DigitKeyAction =
   | { readonly kind: "move"; readonly cell: number }
   | { readonly kind: "digit"; readonly digit: number }
   | { readonly kind: "erase" }
-  | { readonly kind: "notes" };
+  | { readonly kind: "notes" }
+  /** Asks the shell to pick out the next custom group holding this cell. */
+  | { readonly kind: "inspect"; readonly cell: number };
 
 export interface DigitKey {
   readonly key: string;
@@ -149,6 +166,9 @@ export function keyAction(puzzle: DigitBoardShape, mode: DigitBoardMode, selecte
     case "n":
     case "N":
       return mode === "play" ? { kind: "notes" } : null;
+    case "i":
+    case "I":
+      return rawGroups(puzzle).length > 0 ? { kind: "inspect", cell: from } : null;
   }
   const digit = /^[1-9]$/.test(event.key)
     ? Number(event.key)
@@ -163,7 +183,9 @@ export function keyAction(puzzle: DigitBoardShape, mode: DigitBoardMode, selecte
 export function boardLabel(puzzle: DigitBoardShape, mode: DigitBoardMode): string {
   const kind = puzzle.rules.boxes === null ? "Latin square" : "Sudoku";
   const what = mode === "view" ? `${kind} answer` : `${kind} grid`;
-  return `${what}, ${puzzle.width} columns by ${puzzle.height} rows`;
+  const count = rawGroups(puzzle).length;
+  const groups = count === 0 ? "" : count === 1 ? ", 1 custom group" : `, ${count} custom groups`;
+  return `${what}, ${puzzle.width} columns by ${puzzle.height} rows${groups}`;
 }
 
 function cellLabel(cell: Omit<DigitCellView, "label">, mode: DigitBoardMode): string {
@@ -173,6 +195,7 @@ function cellLabel(cell: Omit<DigitCellView, "label">, mode: DigitBoardMode): st
   else parts.push("empty");
   if (cell.conflict) parts.push("conflict");
   if (cell.differs) parts.push("differs");
+  if (cell.groups.length > 0) parts.push(`in ${groupList(cell.groups)}${cell.shown ? ", shown" : ""}`);
   return `Cell ${cell.name}: ${parts.join(", ")}`;
 }
 
@@ -188,6 +211,8 @@ export function cellViews(puzzle: DigitBoardShape, state: DigitBoardState): Digi
   const near = selected >= 0 ? peers(puzzle, selected) : new Set<number>();
   const selectedValue = selected >= 0 ? valueOf(selected) : null;
   const heavy = boxLines(puzzle);
+  const membership = groupsByCell(puzzle);
+  const highlight = state.highlightGroup ?? null;
   const views: DigitCellView[] = [];
   for (let id = 0; id < count; id += 1) {
     const row = Math.floor(id / size);
@@ -195,6 +220,7 @@ export function cellViews(puzzle: DigitBoardShape, state: DigitBoardState): Digi
     const value = valueOf(id);
     const raw = state.mode === "play" && value === null ? (state.notes.get(id) ?? []) : [];
     const notes = [...new Set(raw)].filter((digit) => Number.isInteger(digit) && digit >= 1 && digit <= size).sort((a, b) => a - b);
+    const groups = membership.get(id) ?? [];
     const base = {
       id,
       row,
@@ -208,6 +234,8 @@ export function cellViews(puzzle: DigitBoardShape, state: DigitBoardState): Digi
       same: selectedValue !== null && id !== selected && value === selectedValue,
       conflict: state.conflicts.has(id),
       differs: state.differences?.has(id) ?? false,
+      groups,
+      shown: highlight !== null && groups.includes(highlight),
       boxEnd: { column: heavy.columns.includes(column + 1), row: heavy.rows.includes(row + 1) },
     };
     views.push({ ...base, label: cellLabel(base, state.mode) });

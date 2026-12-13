@@ -1,0 +1,212 @@
+/* The custom group key: one card per group with a small map of its cells. A picked-out entry gets a
+   heavier frame and entries holding the selected cell a bar at the start, so neither relies on
+   color alone. */
+
+.group-key {
+  display: grid;
+  gap: 8px;
+}
+
+.group-key__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.group-key__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.group-key__board.button {
+  min-block-size: 36px;
+  padding-block: 4px;
+  font-size: 0.86rem;
+}
+
+.group-key__intro {
+  display: block;
+}
+
+.group-key__selected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.group-key__jumps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.group-key__jump {
+  min-inline-size: 32px;
+  min-block-size: 32px;
+  padding: 2px 8px;
+  border: 1px solid var(--grid);
+  border-radius: 999px;
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.group-key__jump:hover {
+  background: var(--paper);
+}
+
+.group-key__jump[aria-pressed="true"] {
+  border: 2px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper-raised);
+}
+
+.group-key__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group-key__entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: start;
+  padding: 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-small);
+  background: var(--paper-raised);
+}
+
+.group-key__entry.holds-selected {
+  border-inline-start: 5px solid var(--grid);
+  padding-inline-start: 6px;
+}
+
+.group-key__entry.is-lit {
+  border: 2px solid var(--ink);
+  padding: 9px;
+  background: color-mix(in srgb, var(--paint-teal) 18%, var(--paper-raised));
+}
+
+.group-key__entry.is-lit.holds-selected {
+  border-inline-start-width: 5px;
+  padding-inline-start: 6px;
+}
+
+.group-key__map {
+  inline-size: 52px;
+  block-size: 52px;
+}
+
+.is-long .group-key__map {
+  inline-size: 40px;
+  block-size: 40px;
+}
+
+.group-key__map rect {
+  fill: var(--paper-sunk);
+}
+
+.group-key__map rect.is-member {
+  fill: var(--ink);
+}
+
+.group-key__map rect.is-selected {
+  stroke: var(--blue);
+  stroke-width: 0.16;
+}
+
+.group-key__body {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.group-key__text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.group-key__number {
+  flex: none;
+  min-inline-size: 1.7em;
+  padding: 0 5px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.group-key__detail {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
+.group-key__detail strong {
+  color: var(--ink);
+}
+
+/* Actions span the card so they stay on one line beside a narrow panel. */
+.group-key__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-start: 6px;
+}
+
+.group-key__actions .button {
+  min-block-size: 36px;
+  padding-block: 4px;
+}
+
+@media (forced-colors: active) {
+  .group-key__map rect {
+    fill: Canvas;
+    stroke: GrayText;
+    stroke-width: 0.06;
+  }
+
+  .group-key__map rect.is-member {
+    fill: CanvasText;
+  }
+
+  .group-key__map rect.is-selected {
+    stroke: Highlight;
+    stroke-width: 0.2;
+  }
+
+  .group-key__entry.is-lit {
+    border-color: Highlight;
+  }
+
+  .group-key__entry.holds-selected {
+    border-inline-start-color: CanvasText;
+  }
+
+  .group-key__jump[aria-pressed="true"] {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
