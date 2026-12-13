@@ -18,6 +18,7 @@ import {
   cellShapes,
   chains,
   checks,
+  colorPuzzle,
   counts,
   differences,
   malformed,
@@ -375,7 +376,7 @@ describe("path condition messages and types", () => {
     const puzzle = chainsExample("Crossing conditions");
     const decoded = decodeRequest({ op: "solve", puzzle });
     expect(decoded).toEqual({ op: "solve", puzzle });
-    expect(chainsOf(decoded.puzzle)[0]).not.toBe(puzzle.chains[0]);
+    expect(chainsOf(colorPuzzle(decoded.puzzle))[0]).not.toBe(puzzle.chains[0]);
     expect(() => decodeRequest({ op: "solve", puzzle: { ...puzzle, version: 8 } })).toThrow(/chains/);
     const { chains: _omitted, ...withoutChains } = puzzle;
     expect(() => decodeRequest({ op: "solve", puzzle: withoutChains })).toThrow(/chains/);

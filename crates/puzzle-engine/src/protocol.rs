@@ -21,6 +21,12 @@
 //! ...]`, a tile ID or `"."` for every cell in ascending order, and its
 //! `colors` list is empty. No other answer has a `tiles` field.
 //!
+//! A puzzle of version 11 is a [`DigitPuzzle`](crate::DigitPuzzle) and takes
+//! the same two requests with the same statuses. Its answers are
+//! `{"colors":[],"edges":[],"digits":[[cell, digit], ...]}`, with a digit for
+//! every cell in ascending order, givens included, and no `tiles` field. No
+//! answer to a puzzle of an earlier version has a `digits` field.
+//!
 //! `error` means the request itself is unusable: it is not JSON, has unknown or
 //! missing fields, carries an invalid puzzle, or carries an answer that does
 //! not follow the answer format, for example by leaving a cell or an edge out
@@ -30,6 +36,7 @@
 use serde_json::{Value, json};
 
 use crate::check::check;
+use crate::digits::{self, check_digits, solve_digits};
 use crate::document::{self, InputError};
 use crate::solve::{DEFAULT_NODE_LIMIT, Status, solve};
 
@@ -75,7 +82,7 @@ fn handle(request: &[u8]) -> Result<Value, InputError> {
     match document::string(op, "op")? {
         "solve" => {
             document::only_fields(fields, ROOT, &["op", "puzzle", "limit"])?;
-            let puzzle = document::puzzle(field("puzzle")?, "puzzle")?;
+            let puzzle = field("puzzle")?;
             let limit = match fields.get("limit") {
                 None => DEFAULT_NODE_LIMIT,
                 Some(limit) => match document::integer(limit, "limit")? {
@@ -88,25 +95,39 @@ fn handle(request: &[u8]) -> Result<Value, InputError> {
                     limit => limit,
                 },
             };
-            let analysis = solve(&puzzle, limit);
-            let status = match analysis.status {
+            // A digit puzzle is a document of its own with its own search.
+            let (status, solutions): (Status, Vec<Value>) = if digits::is_digit_document(puzzle) {
+                let puzzle = digits::puzzle(puzzle, "puzzle")?;
+                let analysis = solve_digits(&puzzle, limit);
+                let solutions = analysis.solutions.iter().map(crate::DigitAnswer::to_value);
+                (analysis.status, solutions.collect())
+            } else {
+                let puzzle = document::puzzle(puzzle, "puzzle")?;
+                let analysis = solve(&puzzle, limit);
+                let solutions = analysis.solutions.iter().map(crate::Answer::to_value);
+                (analysis.status, solutions.collect())
+            };
+            let status = match status {
                 Status::None => "none",
                 Status::Unique => "unique",
                 Status::Multiple => "multiple",
                 Status::Inconclusive => "inconclusive",
             };
-            let solutions: Vec<Value> = analysis
-                .solutions
-                .iter()
-                .map(crate::Answer::to_value)
-                .collect();
             Ok(json!({ "status": status, "solutions": solutions }))
         }
         "check" => {
             document::only_fields(fields, ROOT, &["op", "puzzle", "answer"])?;
-            let puzzle = document::puzzle(field("puzzle")?, "puzzle")?;
-            let answer = document::answer(field("answer")?, "answer", &puzzle)?;
-            Ok(match check(&puzzle, &answer) {
+            let puzzle = field("puzzle")?;
+            let verdict = if digits::is_digit_document(puzzle) {
+                let puzzle = digits::puzzle(puzzle, "puzzle")?;
+                let answer = digits::answer(field("answer")?, "answer", &puzzle)?;
+                check_digits(&puzzle, &answer)
+            } else {
+                let puzzle = document::puzzle(puzzle, "puzzle")?;
+                let answer = document::answer(field("answer")?, "answer", &puzzle)?;
+                check(&puzzle, &answer)
+            };
+            Ok(match verdict {
                 Ok(()) => json!({ "status": "valid" }),
                 Err(message) => json!({ "status": "invalid", "message": message }),
             })

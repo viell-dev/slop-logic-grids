@@ -42,6 +42,7 @@ import {
   cellShapes,
   chains,
   checks,
+  colorPuzzle,
   counts,
   differences,
   malformed,
@@ -566,7 +567,7 @@ describe("tile answers, messages and types", () => {
     const puzzle = example();
     const solve = decodeRequest({ op: "solve", puzzle, limit: 5 });
     expect(solve).toEqual({ op: "solve", puzzle, limit: 5 });
-    expect(tileRunsOf(solve.puzzle)).not.toBe(puzzle.tileRuns);
+    expect(tileRunsOf(colorPuzzle(solve.puzzle))).not.toBe(puzzle.tileRuns);
     expect(decodeRequest({ op: "check", puzzle, answer })).toEqual({ op: "check", puzzle, answer });
     expect(() => decodeRequest({ op: "solve", puzzle: { ...puzzle, version: 9 } })).toThrow(/tileRuns/);
     const { tileRuns: _omitted, ...withoutTiles } = puzzle;

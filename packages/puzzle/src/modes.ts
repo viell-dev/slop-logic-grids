@@ -4,7 +4,9 @@ import type {
   ChainClue,
   CountClue,
   DifferenceClue,
+  DigitPuzzle,
   Puzzle,
+  PuzzleDocument,
   RegionShape,
   RelationClue,
   Runs,
@@ -62,4 +64,9 @@ export function chainsOf(puzzle: Puzzle): ChainClue[] {
 /** The puzzle's tile runs, or `null`. Puzzles before version 10 have none. */
 export function tileRunsOf(puzzle: Puzzle): TileRuns | null {
   return puzzle.version === 10 ? puzzle.tileRuns : null;
+}
+
+/** Whether a document is a version 11 digit puzzle rather than a color and region puzzle. */
+export function isDigitPuzzle(document: PuzzleDocument): document is DigitPuzzle {
+  return document.version === 11;
 }

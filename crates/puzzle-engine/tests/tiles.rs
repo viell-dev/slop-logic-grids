@@ -1768,11 +1768,25 @@ fn tile_runs_replace_the_two_color_layer_and_need_cells_to_fill() {
 fn the_version_decides_whether_a_puzzle_has_tile_runs() {
     refused("/version", json!(9), "puzzle: unknown field \"tileRuns\"");
     refused("/version", json!(1), "puzzle: unknown field \"answerMode\"");
+    // Version 11 is a digit puzzle, a document of its own that a request
+    // reads with its own decoder, so the next unknown version stands in.
     refused(
         "/version",
-        json!(11),
-        "puzzle.version: unsupported puzzle version 11; this engine reads versions 1, 2, 3, 4, \
-         5, 6, 7, 8, 9, and 10",
+        json!(12),
+        "puzzle.version: unsupported puzzle version 12; this engine reads versions 1 to 10 for \
+         colors and regions and 11 for digits",
+    );
+    let mut eleven = tiled(3, 2, &[4], &["1W 1W", "1A 1B"], &["1W 1A", "-", ""]);
+    eleven["version"] = json!(11);
+    assert_eq!(
+        Puzzle::from_value(&eleven)
+            .expect_err("a later version")
+            .to_string(),
+        "puzzle.version: expected a color or region puzzle, found a digit puzzle"
+    );
+    assert_eq!(
+        request(&json!({"op": "solve", "puzzle": eleven}))["status"],
+        "error"
     );
 
     // Version 10 requires the field, as null when the puzzle keeps the two

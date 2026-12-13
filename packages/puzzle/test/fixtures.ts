@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { Answer, Puzzle, SolveResponse } from "../src/index.ts";
+import {
+  isDigitPuzzle,
+  type Answer,
+  type DigitPuzzle,
+  type Puzzle,
+  type PuzzleDocument,
+  type SolveResponse,
+} from "../src/index.ts";
 
 export const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const fixturesDir = new URL("../../../fixtures/", import.meta.url);
@@ -68,3 +75,40 @@ export const checkPuzzle = (entry: CheckCase): unknown =>
 /** Solutions in a canonical order, so that results can be compared regardless of search order. */
 export const sortSolutions = (solutions: Answer[]): Answer[] =>
   [...solutions].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+
+/** Narrows a decoded request's document to a color and region puzzle, failing on a digit puzzle. */
+export function colorPuzzle(document: PuzzleDocument): Puzzle {
+  if (isDigitPuzzle(document)) throw new Error(`Expected a color and region puzzle, not ${document.title}`);
+  return document;
+}
+
+export interface DigitCase {
+  name: string;
+  puzzle: DigitPuzzle;
+  status: "none" | "unique" | "multiple";
+}
+
+/** Version 11 digit puzzles, with the solve status each must get. */
+export const digits = readFixture<DigitCase[]>("digits.json");
+
+export interface DigitCheckCase {
+  name: string;
+  /** A digit puzzle, or a color and region puzzle for answers that wrongly carry digits. */
+  puzzle: PuzzleDocument;
+  answer: unknown;
+  status: "valid" | "invalid" | "error";
+}
+
+/** Answers to check against digit puzzles, and digit answers sent to other puzzles. */
+export const digitChecks = readFixture<DigitCheckCase[]>("digit-checks.json");
+
+/** Inputs that are not valid puzzle documents, most of them close to version 11. */
+export const digitMalformed = readFixture<Array<{ name: string; puzzle: unknown }>>(
+  "digit-malformed.json",
+);
+
+export const digitCase = (name: string): DigitCase => {
+  const entry = digits.find((candidate) => candidate.name === name);
+  if (!entry) throw new Error(`No digit puzzle named ${name}`);
+  return entry;
+};

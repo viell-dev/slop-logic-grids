@@ -97,6 +97,18 @@
 //! whose shape differs from the region shape, a count above the cells of
 //! its target, or a path condition that fails wherever a relation holds. Such a puzzle has no solution.
 //!
+//! # Digit puzzles
+//!
+//! A [`DigitPuzzle`] is a separate document, version 11, on a square board
+//! of 4 by 4 or 9 by 9 cells. Every cell takes a digit from 1 to the side of
+//! the board, and each [`DigitGroup`] holds every digit once: each row, each
+//! column, and each box when the puzzle has boxes. Givens fix digits, and
+//! givens that repeat a digit in a group leave no answer. Only the digits
+//! distinguish answers. The limits and semantics above belong to the color
+//! and region puzzles of versions 1 to 10 and are unchanged by it; see the
+//! [`DigitPuzzle`] type for its own entry points, [`check_digits`] and
+//! [`solve_digits`].
+//!
 //! # Entry points
 //!
 //! [`Puzzle::from_json`] and [`Answer::from_json`] decode documents and report
@@ -105,12 +117,17 @@
 //! request and response format used by the browser build.
 
 mod check;
+mod digits;
 mod document;
 pub mod protocol;
 mod puzzle;
 mod solve;
 
 pub use check::check;
+pub use digits::{
+    DIGIT_VERSION, DigitAnalysis, DigitAnswer, DigitGroup, DigitGroupKind, DigitPuzzle,
+    MAX_DIGIT_CELLS, MAX_DIGIT_SIDE, check_digits, solve_digits,
+};
 pub use document::InputError;
 pub use puzzle::{
     Answer, AnswerMode, CellId, ChainClue, ChainDisplay, ChainJoin, Color, CountClue, CountDisplay,

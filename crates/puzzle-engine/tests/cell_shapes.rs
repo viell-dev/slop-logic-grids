@@ -1344,8 +1344,7 @@ fn the_version_decides_whether_a_puzzle_has_shape_clues() {
     );
     assert_eq!(
         changed_error(&row, "/version", json!(11)),
-        "puzzle.version: unsupported puzzle version 11; this engine reads versions 1, 2, 3, 4, \
-         5, 6, 7, 8, 9, and 10"
+        "puzzle.version: expected a color or region puzzle, found a digit puzzle"
     );
 }
 

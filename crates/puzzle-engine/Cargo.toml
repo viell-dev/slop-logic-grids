@@ -9,5 +9,10 @@ rust-version.workspace = true
 [dependencies]
 serde_json.workspace = true
 
+[dev-dependencies]
+# The tests read a shared file one case at a time, so that a case no JSON
+# reader of this crate accepts can still be passed on as text.
+serde_json = { workspace = true, features = ["raw_value"] }
+
 [lints]
 workspace = true

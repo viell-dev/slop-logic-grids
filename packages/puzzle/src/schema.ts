@@ -8,9 +8,12 @@ import type {
   CheckRequest,
   CountClue,
   CountTarget,
+  CellDigit,
   DifferenceClue,
+  DigitPuzzle,
   EdgeValue,
   Puzzle,
+  PuzzleDocument,
   RegionShape,
   RelationClue,
   Request,
@@ -26,10 +29,23 @@ import type {
   TileRuns,
 } from "./types.ts";
 
-/** Every puzzle file version this package reads, oldest first. */
+/** Every color and region puzzle file version this package reads, oldest first. */
 export const PUZZLE_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
-/** The newest puzzle file version, which new puzzles should use. */
+/** The newest color and region puzzle file version, which new color and region puzzles use. */
 export const PUZZLE_VERSION = 10;
+/** The version of a digit puzzle file, a separate family from the color and region versions. */
+export const DIGIT_PUZZLE_VERSION = 11;
+/** Every puzzle document version this package reads, oldest first, digit puzzles included. */
+export const DOCUMENT_VERSIONS = [...PUZZLE_VERSIONS, DIGIT_PUZZLE_VERSION] as const;
+/** The sides a digit puzzle's square board may have. */
+export const DIGIT_SIZES = [4, 9] as const satisfies readonly DigitPuzzle["width"][];
+/** The only boxes each digit board size allows, besides `null`. */
+export const DIGIT_BOXES = {
+  4: { width: 2, height: 2 },
+  9: { width: 3, height: 3 },
+} as const satisfies Record<DigitPuzzle["width"], { width: number; height: number }>;
+/** The largest digit any digit puzzle may hold. */
+export const MAX_DIGIT = 9;
 export const ANSWER_MODES = ["colors", "borders", "both"] as const satisfies readonly AnswerMode[];
 export const MAX_DIMENSION = 8;
 export const MAX_REGION_SIZE = 64;
@@ -957,24 +973,136 @@ export const PuzzleSchema = Schema.Union([
   PuzzleV10Schema,
 ]);
 
+const DigitSchema = Schema.Int.check(
+  Schema.isBetween(
+    { minimum: 1, maximum: MAX_DIGIT },
+    { message: `Expected a digit (an integer from 1 to ${MAX_DIGIT})` },
+  ),
+);
+
+/** A cell's digit `[cell, digit]`; whether both fit the board is checked with the puzzle. */
+export const CellDigitSchema = Schema.Tuple([CellIdSchema, DigitSchema]);
+
+const DigitSizeSchema = Schema.Int.check(
+  Schema.makeFilter<number>((size) =>
+    (DIGIT_SIZES as readonly number[]).includes(size)
+      ? undefined
+      : `Expected ${DIGIT_SIZES.join(" or ")}, not ${size}`,
+  ),
+);
+
+const BoxSideSchema = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(1, { message: "Expected a box side (an integer of at least 1)" }),
+);
+
+export const DigitBoxesSchema = Schema.Struct({ width: BoxSideSchema, height: BoxSideSchema });
+
+export const DigitRulesSchema = Schema.Struct({ boxes: Schema.NullOr(DigitBoxesSchema) });
+
+/** A digit puzzle as decoded, before its fields are copied into a `DigitPuzzle`. */
+interface ShapedDigitPuzzle {
+  readonly width: number;
+  readonly height: number;
+  readonly givens: ReadonlyArray<readonly [number, number]>;
+  readonly rules: { readonly boxes: { readonly width: number; readonly height: number } | null };
+}
+
+/** Checks a square board, its boxes, and givens on distinct cells with digits that fit it. */
+function digitIssues(puzzle: ShapedDigitPuzzle): PathIssue[] {
+  const issues: PathIssue[] = [];
+  const { width, height, givens } = puzzle;
+  const square = width === height;
+  if (!square) {
+    issues.push({
+      path: ["height"],
+      issue: `A digit puzzle is square, so its height must equal its width (${width}), not ${height}`,
+    });
+  }
+  const { boxes } = puzzle.rules;
+  const box = DIGIT_BOXES[width as DigitPuzzle["width"]];
+  if (boxes !== null && square && (boxes.width !== box.width || boxes.height !== box.height)) {
+    issues.push({
+      path: ["rules", "boxes"],
+      issue: `A ${width} by ${width} board needs ${box.width} by ${box.height} boxes or null, not ${boxes.width} by ${boxes.height}`,
+    });
+  }
+  const cellCount = width * height;
+  const given = new Set<number>();
+  givens.forEach(([cell, digit], index) => {
+    if (cell >= cellCount) {
+      issues.push({
+        path: ["givens", index, 0],
+        issue: `Cell ${cell} is outside the board (0 to ${cellCount - 1})`,
+      });
+    } else if (given.has(cell)) {
+      issues.push({ path: ["givens", index, 0], issue: `Cell ${cell} has more than one given` });
+    } else {
+      given.add(cell);
+    }
+    if (square && digit > width) {
+      issues.push({
+        path: ["givens", index, 1],
+        issue: `Digit ${digit} does not fit a ${width} by ${width} board (1 to ${width})`,
+      });
+    }
+  });
+  return issues;
+}
+
 /**
- * An answer `{ colors, edges, tiles? }`. Tiles replace colors, so an answer with tiles must have no
- * colors. Whether the answer fits a particular puzzle is the engine's check.
+ * Version 11, the digit puzzle `{ version, title, width, height, givens, rules: { boxes } }`. Its
+ * fields are independent of versions 1 to 10.
+ */
+export const DigitPuzzleSchema = Schema.Struct({
+  version: Schema.Literal(DIGIT_PUZZLE_VERSION),
+  title: TitleSchema,
+  width: DigitSizeSchema,
+  height: DigitSizeSchema,
+  givens: Schema.Array(CellDigitSchema),
+  rules: DigitRulesSchema,
+}).check(Schema.makeFilter((puzzle) => digitIssues(puzzle)));
+
+/** Any puzzle document: a color and region puzzle of versions 1 to 10, or a digit puzzle. */
+export const PuzzleDocumentSchema = Schema.Union([PuzzleSchema, DigitPuzzleSchema]);
+
+/**
+ * Tile answers replace colors but can still have edges. Digit answers use only digits, with
+ * empty colors and edges. The engine checks whether the values fit the particular board.
  */
 export const AnswerSchema = Schema.Struct({
   colors: Schema.Array(CellColorSchema),
   edges: Schema.Array(EdgeValueSchema),
   tiles: Schema.optionalKey(Schema.Array(CellTileSchema)),
-}).check(
-  Schema.makeFilter((answer) =>
-    answer.tiles !== undefined && answer.colors.length > 0
-      ? {
-          path: ["colors"],
-          issue: "An answer with tiles has no two-color answers, so its colors must be empty",
-        }
-      : undefined,
-  ),
-);
+  digits: Schema.optionalKey(Schema.Array(CellDigitSchema)),
+}).check(Schema.makeFilter((answer) => answerIssues(answer)));
+
+/** Checks that an answer uses one family of cell values: colors, tiles or digits. */
+function answerIssues(answer: {
+  readonly colors: ReadonlyArray<unknown>;
+  readonly edges: ReadonlyArray<unknown>;
+  readonly tiles?: ReadonlyArray<unknown>;
+  readonly digits?: ReadonlyArray<unknown>;
+}): PathIssue[] {
+  const issues: PathIssue[] = [];
+  if (answer.digits !== undefined) {
+    const others = "An answer with digits belongs to a digit puzzle, so";
+    if (answer.colors.length > 0) {
+      issues.push({ path: ["colors"], issue: `${others} its colors must be empty` });
+    }
+    if (answer.edges.length > 0) {
+      issues.push({ path: ["edges"], issue: `${others} its edges must be empty` });
+    }
+    if (answer.tiles !== undefined) {
+      issues.push({ path: ["tiles"], issue: `${others} it cannot have tiles` });
+    }
+  } else if (answer.tiles !== undefined && answer.colors.length > 0) {
+    issues.push({
+      path: ["colors"],
+      issue: "An answer with tiles has no two-color answers, so its colors must be empty",
+    });
+  }
+  return issues;
+}
 
 const LimitSchema = Schema.Int.check(
   Schema.isBetween(
@@ -983,13 +1111,40 @@ const LimitSchema = Schema.Int.check(
   ),
 );
 
+/**
+ * Checks that a check request's answer uses the cell values of its puzzle's family: digits for a
+ * digit puzzle and none for any other. Whether the answer fits the puzzle is the engine's check.
+ */
+function familyIssues(request: {
+  readonly puzzle: { readonly version: number };
+  readonly answer: { readonly digits?: unknown };
+}): PathIssue[] {
+  const digitPuzzle = request.puzzle.version === DIGIT_PUZZLE_VERSION;
+  if (digitPuzzle && request.answer.digits === undefined) {
+    return [{ path: ["answer", "digits"], issue: "An answer to a digit puzzle must list its digits" }];
+  }
+  if (!digitPuzzle && request.answer.digits !== undefined) {
+    return [
+      {
+        path: ["answer", "digits"],
+        issue: `A version ${request.puzzle.version} puzzle has no digits, so its answer cannot list them`,
+      },
+    ];
+  }
+  return [];
+}
+
 export const RequestSchema = Schema.Union([
   Schema.Struct({
     op: Schema.Literal("solve"),
-    puzzle: PuzzleSchema,
+    puzzle: PuzzleDocumentSchema,
     limit: Schema.optionalKey(LimitSchema),
   }),
-  Schema.Struct({ op: Schema.Literal("check"), puzzle: PuzzleSchema, answer: AnswerSchema }),
+  Schema.Struct({
+    op: Schema.Literal("check"),
+    puzzle: PuzzleDocumentSchema,
+    answer: AnswerSchema,
+  }).check(Schema.makeFilter((request) => familyIssues(request))),
 ]);
 
 const expectedSolutions = {
@@ -1030,6 +1185,7 @@ const puzzleDecoders = {
   9: Schema.decodeUnknownSync(PuzzleV9Schema, strict),
   10: Schema.decodeUnknownSync(PuzzleV10Schema, strict),
 } satisfies Record<Puzzle["version"], (input: unknown) => typeof PuzzleSchema.Type>;
+const decodeDigitPuzzleSchema = Schema.decodeUnknownSync(DigitPuzzleSchema, strict);
 const decodeAnswerSchema = Schema.decodeUnknownSync(AnswerSchema, strict);
 const decodeRequestSchema = Schema.decodeUnknownSync(RequestSchema, strict);
 const decodeResponseSchema = Schema.decodeUnknownSync(ResponseSchema, strict);
@@ -1191,17 +1347,49 @@ const copyCount = (clue: {
   display: clue.display,
 });
 
+const copyDigits = (digits: ReadonlyArray<readonly [number, number]>): CellDigit[] =>
+  digits.map(([cell, digit]) => [cell, digit]);
+
 function copyAnswer(answer: typeof AnswerSchema.Type): Answer {
   const copy: Answer = { colors: copyColors(answer.colors), edges: copyEdges(answer.edges) };
   if (answer.tiles !== undefined) copy.tiles = copyCellTiles(answer.tiles);
+  if (answer.digits !== undefined) copy.digits = copyDigits(answer.digits);
   return copy;
 }
 
-/** "1, 2, 3, 4, 5, 6, 7, 8, 9 and 10" */
-const supportedVersions = `${PUZZLE_VERSIONS.slice(0, -1).join(", ")} and ${PUZZLE_VERSIONS.at(-1)}`;
+function copyDigitPuzzle(puzzle: typeof DigitPuzzleSchema.Type): DigitPuzzle {
+  const { boxes } = puzzle.rules;
+  return {
+    version: DIGIT_PUZZLE_VERSION,
+    title: puzzle.title,
+    // The schema has checked that both sides are 4 or 9.
+    width: puzzle.width as DigitPuzzle["width"],
+    height: puzzle.height as DigitPuzzle["height"],
+    givens: copyDigits(puzzle.givens),
+    rules: { boxes: boxes === null ? null : { width: boxes.width, height: boxes.height } },
+  };
+}
+
+const copyDocument = (
+  puzzle: typeof PuzzleSchema.Type | typeof DigitPuzzleSchema.Type,
+): PuzzleDocument =>
+  puzzle.version === DIGIT_PUZZLE_VERSION ? copyDigitPuzzle(puzzle) : copyPuzzle(puzzle);
+
+/** "1, 2, 3 and 4" */
+const listVersions = (versions: readonly number[]): string =>
+  `${versions.slice(0, -1).join(", ")} and ${versions.at(-1)}`;
 
 const isSupportedVersion = (version: unknown): version is (typeof PUZZLE_VERSIONS)[number] =>
   (PUZZLE_VERSIONS as readonly unknown[]).includes(version);
+
+const unsupported = (version: unknown, versions: readonly number[]): Error =>
+  new Error(
+    `Unsupported puzzle version ${JSON.stringify(version)}: this version of Logic Grids reads puzzle versions ${listVersions(versions)}`,
+  );
+
+/** The version an input declares, or `undefined` when it has none to read. */
+const declaredVersion = (input: unknown): unknown =>
+  isRecord(input) && "version" in input ? input.version : undefined;
 
 /**
  * Validates untrusted data, such as a parsed puzzle file of any supported version, and returns a
@@ -1210,13 +1398,41 @@ const isSupportedVersion = (version: unknown): version is (typeof PUZZLE_VERSION
  */
 export function decodePuzzle(input: unknown): Puzzle {
   // For a missing version, use the first schema to report the missing field.
-  const version = isRecord(input) && "version" in input ? input.version : 1;
-  if (!isSupportedVersion(version)) {
+  const version = declaredVersion(input) ?? 1;
+  if (version === DIGIT_PUZZLE_VERSION) {
     throw new Error(
-      `Unsupported puzzle version ${JSON.stringify(version)}: this version of Logic Grids reads puzzle versions ${supportedVersions}`,
+      `Puzzle version ${DIGIT_PUZZLE_VERSION} is a digit puzzle, not a color and region puzzle (versions ${listVersions(PUZZLE_VERSIONS)}); read it with decodeDocument or decodeDigitPuzzle`,
     );
   }
+  if (!isSupportedVersion(version)) throw unsupported(version, PUZZLE_VERSIONS);
   return copyPuzzle(readable("puzzle", () => puzzleDecoders[version](input)));
+}
+
+/**
+ * Validates untrusted data as a version 11 digit puzzle and returns a fresh `DigitPuzzle`. Throws an
+ * `Error` that lists every problem found, or that names a color and region version.
+ */
+export function decodeDigitPuzzle(input: unknown): DigitPuzzle {
+  const version = declaredVersion(input);
+  if (isSupportedVersion(version)) {
+    throw new Error(
+      `Puzzle version ${version} is a color and region puzzle, not a digit puzzle (version ${DIGIT_PUZZLE_VERSION}); read it with decodeDocument or decodePuzzle`,
+    );
+  }
+  return copyDigitPuzzle(readable("puzzle", () => decodeDigitPuzzleSchema(input)));
+}
+
+/**
+ * Validates untrusted data, such as a parsed puzzle file of any supported version, and returns a
+ * fresh document of the same version: a `DigitPuzzle` for version 11 and a `Puzzle` otherwise.
+ * Throws an `Error` that lists every problem found or names an unsupported version. A missing
+ * version fails validation as a version 1 puzzle.
+ */
+export function decodeDocument(input: unknown): PuzzleDocument {
+  const version = declaredVersion(input) ?? 1;
+  if (version === DIGIT_PUZZLE_VERSION) return decodeDigitPuzzle(input);
+  if (!isSupportedVersion(version)) throw unsupported(version, DOCUMENT_VERSIONS);
+  return decodePuzzle(input);
 }
 
 /** Validates an answer's structure. Whether it fits a particular puzzle is the engine's check. */
@@ -1229,11 +1445,11 @@ export function decodeRequest(input: unknown): Request {
   if (request.op === "check") {
     return {
       op: "check",
-      puzzle: copyPuzzle(request.puzzle),
+      puzzle: copyDocument(request.puzzle),
       answer: copyAnswer(request.answer),
     } satisfies CheckRequest;
   }
-  const solve: SolveRequest = { op: "solve", puzzle: copyPuzzle(request.puzzle) };
+  const solve: SolveRequest = { op: "solve", puzzle: copyDocument(request.puzzle) };
   if (request.limit !== undefined) solve.limit = request.limit;
   return solve;
 }

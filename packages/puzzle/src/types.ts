@@ -423,7 +423,7 @@ export interface PuzzleV10 extends Omit<PuzzleV9, "version" | "tileRuns"> {
   tileRuns: TileRuns | null;
 }
 
-/** A puzzle file of any supported version, distinguished by `version`. */
+/** A color and region puzzle file of any supported version 1 to 10, distinguished by `version`. */
 export type Puzzle =
   | PuzzleV1
   | PuzzleV2
@@ -436,6 +436,48 @@ export type Puzzle =
   | PuzzleV9
   | PuzzleV10;
 
+/** A cell ID with its digit: `[cell, digit]`. */
+export type CellDigit = [cell: number, digit: number];
+
+/** The size of each box of a digit puzzle, in cells. */
+export interface DigitBoxes {
+  width: number;
+  height: number;
+}
+
+/** The rules of a digit puzzle. Every row and column always holds each digit once. */
+export interface DigitRules {
+  /**
+   * The boxes that must also hold each digit once: 2 by 2 on a 4 by 4 board and 3 by 3 on a 9 by 9
+   * board, or `null` for rows and columns only.
+   */
+  boxes: DigitBoxes | null;
+}
+
+/**
+ * Version 11 of the portable puzzle file: a square grid of digits that is independent of the color
+ * and region family. Every row and column, and every box when `rules.boxes` is set, must hold each
+ * digit from 1 to `width` exactly once.
+ */
+export interface DigitPuzzle {
+  version: 11;
+  /** Up to 100 characters, as for every other version. */
+  title: string;
+  /** 4 or 9, equal to `height`. */
+  width: 4 | 9;
+  /** 4 or 9, equal to `width`. */
+  height: 4 | 9;
+  /**
+   * Fixed digits on distinct cells, numbered from 0 in row-major order, in file order. Givens may
+   * repeat a digit within a row, column or box; such a puzzle is valid and has no answer.
+   */
+  givens: CellDigit[];
+  rules: DigitRules;
+}
+
+/** Any puzzle document this package reads: a color and region puzzle or a digit puzzle. */
+export type PuzzleDocument = Puzzle | DigitPuzzle;
+
 /**
  * A complete assignment of the puzzle's answer variables, givens included: every active cell's
  * color and every internal edge's state, each list sorted by ascending IDs. Both lists are always
@@ -444,23 +486,27 @@ export type Puzzle =
  * A puzzle with tile runs replaces colors with `tiles`: `colors` is empty and `tiles` gives every
  * active cell's value, fixed cells included, in ascending cell order. Every other answer omits
  * `tiles`.
+ *
+ * An answer to a digit puzzle has empty `colors` and `edges` and lists every cell's digit, givens
+ * included, in `digits` in ascending cell order. Every other answer omits `digits`.
  */
 export interface Answer {
   colors: CellColor[];
   edges: EdgeValue[];
   tiles?: CellTile[];
+  digits?: CellDigit[];
 }
 
 export interface SolveRequest {
   op: "solve";
-  puzzle: Puzzle;
+  puzzle: PuzzleDocument;
   /** Search node budget. When it runs out before the search finishes, the result is inconclusive. */
   limit?: number;
 }
 
 export interface CheckRequest {
   op: "check";
-  puzzle: Puzzle;
+  puzzle: PuzzleDocument;
   answer: Answer;
 }
 

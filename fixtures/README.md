@@ -77,6 +77,23 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
   answer and `2A` none. The rest cover fixed values, reversed, repainted, reordered and look-alike
   inks, every split orientation, holes, the largest palette with maximal lines on the largest board,
   border rules beside tiles in `"both"` mode, and version 10 puzzles without a tile layer.
+- `digits.json` lists version 11 digit puzzles in the same layout. It covers the [digit
+  group](https://github.com/viell-dev/slop-logic-grids/issues/38) acceptance examples. _Morning
+  squares_ has 40 givens and one answer, two without C1, and none with F1 as 7 (no direct clash) or
+  A1 as 6 (a duplicate in row 1). _Four corners_ has one answer and two without boxes; A1 as 4
+  selects the second, and with boxes that 4 clashes in a box. Blank 4 by 4 boards have 288 answers
+  with boxes and 576 without. The rest cover givens listed in reverse, a contradiction without a
+  direct clash, clashes in a column, a row and only a box, boards filled except I9 or D4 or
+  completely, a minimal 9 by 9 that single candidates cannot finish, blank 9 by 9 boards for small
+  budgets, a single given at cell 80, and a 100-character title.
+- `digit-checks.json` lists answers to version 11 puzzles, and digit answers sent to earlier
+  versions, with `name`, `puzzle`, `answer`, and the expected `valid`, `invalid`, or `error` status.
+  `puzzle` is always an object. It covers both answers of each acceptance example, changed givens,
+  repeated digits including the last cell of row 9, answers valid only without boxes, and malformed
+  answers.
+- `digit-malformed.json` lists `{ name, puzzle }` inputs every document decoder and the engine must
+  refuse: wrong versions, sizes and boxes, malformed or out of range givens, repeated cells, and
+  fields of the other family.
 - `checks.json` lists answers to check, with the expected `valid`, `invalid`, or `error` status.
   `puzzle` names an example file or contains a puzzle of any version.
 - `accepted.json` lists valid puzzles of every version at the edges of the format, and
@@ -87,4 +104,6 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
 Expected statuses never depend on which answers a search finds first. The TypeScript tests confirm
 every `modes.json`, `shapes.json`, `runs.json`, `areas.json`, `differences.json`,
 `cell-shapes.json`, `counts.json`, `chains.json`, and `tiles.json` status and every check verdict of
-version 2 and later by enumerating all answers independently of the engine.
+version 2 and later by enumerating all answers independently of the engine. Every `digits.json`
+status and `digit-checks.json` verdict is confirmed the same way, with two or three independent
+counting methods.

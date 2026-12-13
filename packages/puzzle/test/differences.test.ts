@@ -17,6 +17,7 @@ import { enumerateAnswers, enumerateTilings, statusOf } from "./enumerate.ts";
 import {
   accepted,
   areas,
+  colorPuzzle,
   differences,
   malformed,
   modes,
@@ -376,7 +377,7 @@ describe("size difference messages and types", () => {
     const puzzle = differencesExample(RING_REVERSED);
     const decoded = decodeRequest({ op: "solve", puzzle });
     expect(decoded).toEqual({ op: "solve", puzzle });
-    expect(differencesOf(decoded.puzzle)[0]).not.toBe(puzzle.differences[0]);
+    expect(differencesOf(colorPuzzle(decoded.puzzle))[0]).not.toBe(puzzle.differences[0]);
     expect(() => decodeRequest({ op: "solve", puzzle: { ...puzzle, version: 5 } })).toThrow(/differences/);
   });
 

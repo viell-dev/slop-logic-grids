@@ -80,9 +80,9 @@ impl fmt::Display for InputError {
 
 impl std::error::Error for InputError {}
 
-type Decoded<T> = Result<T, InputError>;
+pub(crate) type Decoded<T> = Result<T, InputError>;
 
-fn fail<T>(path: &str, problem: impl Into<String>) -> Decoded<T> {
+pub(crate) fn fail<T>(path: &str, problem: impl Into<String>) -> Decoded<T> {
     Err(InputError::new(path, problem))
 }
 
@@ -153,14 +153,14 @@ fn boolean(value: &Value, path: &str) -> Decoded<bool> {
     }
 }
 
-fn array<'a>(value: &'a Value, path: &str) -> Decoded<&'a [Value]> {
+pub(crate) fn array<'a>(value: &'a Value, path: &str) -> Decoded<&'a [Value]> {
     match value {
         Value::Array(items) => Ok(items),
         other => fail(path, format!("expected an array, found {}", kind(other))),
     }
 }
 
-fn tuple<'a, const N: usize>(value: &'a Value, path: &str) -> Decoded<&'a [Value; N]> {
+pub(crate) fn tuple<'a, const N: usize>(value: &'a Value, path: &str) -> Decoded<&'a [Value; N]> {
     let items = array(value, path)?;
     items.try_into().or_else(|_| {
         fail(
@@ -177,7 +177,7 @@ pub(crate) fn integer(value: &Value, path: &str) -> Decoded<u64> {
 }
 
 /// Report the field's own bounds even for negative or fractional coordinates.
-fn bounded<T>(value: &Value, path: &str, low: T, high: T) -> Decoded<T>
+pub(crate) fn bounded<T>(value: &Value, path: &str, low: T, high: T) -> Decoded<T>
 where
     T: TryFrom<u64> + PartialOrd + Copy + fmt::Display,
 {
@@ -326,7 +326,7 @@ fn relation(value: &Value, path: &str, grid: &Grid) -> Decoded<(CellId, CellId, 
     )
 }
 
-fn items<'a>(
+pub(crate) fn items<'a>(
     fields: &'a Map<String, Value>,
     path: &str,
     name: &str,
@@ -339,24 +339,30 @@ fn items<'a>(
         .map(move |(index, entry)| (entry, format!("{path}[{index}]"))))
 }
 
+/// The color and region versions decide which fields this decoder accepts.
+fn grid_version(fields: &Map<String, Value>, path: &str) -> Decoded<u64> {
+    let (version, version_path) = field(fields, path, "version")?;
+    match integer(version, &version_path)? {
+        version @ 1..=10 => Ok(version),
+        crate::DIGIT_VERSION => fail(
+            &version_path,
+            "expected a color or region puzzle, found a digit puzzle",
+        ),
+        other => fail(
+            &version_path,
+            format!(
+                "unsupported puzzle version {other}; this engine reads versions 1 to 10 for \
+                 colors and regions and {} for digits",
+                crate::DIGIT_VERSION
+            ),
+        ),
+    }
+}
+
 /// Decodes a puzzle document found at `path` in the input.
 pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     let fields = object(value, path)?;
-
-    // The version comes first: it decides which other fields there are.
-    let (version, version_path) = field(fields, path, "version")?;
-    let version = match integer(version, &version_path)? {
-        version @ 1..=10 => version,
-        other => {
-            return fail(
-                &version_path,
-                format!(
-                    "unsupported puzzle version {other}; this engine reads versions 1, 2, 3, 4, 5, \
-                     6, 7, 8, 9, and 10"
-                ),
-            );
-        }
-    };
+    let version = grid_version(fields, path)?;
     let extended = version >= 2;
     only_fields_matching(fields, path, |name| puzzle_field(name, version))?;
 
@@ -453,7 +459,7 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     Ok(puzzle)
 }
 
-fn title_in<'a>(fields: &'a Map<String, Value>, path: &str) -> Decoded<&'a str> {
+pub(crate) fn title_in<'a>(fields: &'a Map<String, Value>, path: &str) -> Decoded<&'a str> {
     let (title, title_path) = field(fields, path, "title")?;
     let title = string(title, &title_path)?;
     let length = title.chars().count();
@@ -1550,7 +1556,7 @@ fn nothing<T>(
     }
 }
 
-fn parse(text: &str, path: &str) -> Decoded<Value> {
+pub(crate) fn parse(text: &str, path: &str) -> Decoded<Value> {
     serde_json::from_str(text)
         .map_err(|error| InputError::new(path, format!("not valid JSON: {error}")))
 }
