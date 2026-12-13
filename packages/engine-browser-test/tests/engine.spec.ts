@@ -394,6 +394,63 @@ test("Around the bend counts the shared segment in each path and skips the hole"
   expect(result.conflict).toEqual({ status: "none", solutions: [] });
 });
 
+test("one repeat anywhere on the path is enough, including two repeats", async ({ page }) => {
+  const valid = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["one-repeat.logic-grid.json"];
+    const accepted = [];
+    for (const row of ["BBB", "BBY", "BYB", "BYY", "YBB", "YBY", "YYB", "YYY"]) {
+      const answer = engine.decodeAnswer({
+        colors: Array.from(row, (color, i) => [i, color === "B" ? "blue" : "yellow"]),
+        edges: [],
+      });
+      const result = await engine.runEngine({ op: "check", puzzle, answer });
+      if (result.status === "error") throw new Error(result.message);
+      if (result.status === "valid") accepted.push(row);
+    }
+    return accepted;
+  });
+  expect(valid).toEqual(["BBB", "BBY", "BYY", "YBB", "YYB", "YYY"]);
+});
+
+test("the two paths in A shared step each rule out a different bottom row", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["shared-step.logic-grid.json"];
+    if (puzzle.version !== 9) throw new Error("Missing path conditions");
+    const [first, second] = puzzle.chains;
+    if (!first || !second) throw new Error("Expected two paths");
+    const solve = (file: Puzzle) => engine.runEngine({ op: "solve", puzzle: file });
+    const answer = (row: string) => engine.decodeAnswer({
+      colors: Array.from("BYY" + row, (color, i) => [i, color === "B" ? "blue" : "yellow"]),
+      edges: [],
+    });
+    const rows = [answer("BBY"), answer("BYB"), answer("YBB")];
+    const checks = [];
+    for (const candidate of rows) {
+      const result = await engine.runEngine({ op: "check", puzzle, answer: candidate });
+      checks.push(result.status);
+    }
+    const reversed = { ...first, cells: first.cells.toReversed() };
+    return {
+      rows,
+      checks,
+      original: await solve(puzzle),
+      firstFlipped: await solve({ ...puzzle, chains: [{ ...first, negate: false }, second] }),
+      secondFlipped: await solve({ ...puzzle, chains: [first, { ...second, negate: true }] }),
+      changed: await solve({ ...puzzle, chains: [reversed, second] }),
+      restored: await solve({ ...puzzle, chains: [{ ...reversed, steps: first.steps.toReversed() }, second] }),
+    };
+  });
+  const [both, failsSecond, failsFirst] = result.rows;
+  expect(result.checks).toEqual(["valid", "invalid", "invalid"]);
+  expect(result.original).toEqual({ status: "unique", solutions: [both] });
+  expect(result.firstFlipped).toEqual({ status: "unique", solutions: [failsFirst] });
+  expect(result.secondFlipped).toEqual({ status: "unique", solutions: [failsSecond] });
+  expect(result.changed.status).toBe("multiple");
+  expect(result.restored).toEqual(result.original);
+});
+
 test("a path across a region difference can reverse every color without moving a border", async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { engine, fixtures } = window.harness;

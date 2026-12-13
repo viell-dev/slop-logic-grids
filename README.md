@@ -105,6 +105,39 @@ counts blue cells and the other counts yellow cells. Look at the = between A1 an
 cells be blue if the top row only allows one blue cell? The count on column B applies to B1 and B3
 even though the center is missing.
 
+### Compare steps along a path
+
+Open [At least one repeat](./examples/one-repeat.logic-grid.json). Try blue, yellow, blue. The color
+changes at both steps, which is the one pattern this clue rules out. Change just the last cell to
+yellow. The second step now repeats a color and the answer works. All blue works too.
+
+In **Design**, choose **Add condition** under **Path conditions**, or press P on the first cell.
+Draw a path as you would for a count. Set the comparison for each step to **Same** or **Different**.
+To make the example above, draw through all three cells and choose **Different** for all steps.
+Choose **Every step**, then **False**. This rules out a color change at both steps together.
+Requiring a repeat at each step would leave only two answers.
+
+| Comparisons  | To make the statement true | To make the statement false |
+| ------------ | -------------------------- | --------------------------- |
+| Every step   | Every step must match.     | At least one must miss.     |
+| At least one | At least one must match.   | Every step must miss.       |
+
+In **Play**, try blue, blue and leave the last cell blank. The first pair already guarantees a
+repeat, so the path is satisfied. With blue, yellow instead, the last cell still matters. The
+feedback on a path uses just the colors you can see. **Check answer** checks the whole puzzle.
+
+Try [A shared step](./examples/shared-step.logic-grid.json). A1 accounts for the only blue cell in
+row 1. In row 2 you need two blue cells. Which of the three possible positions for yellow would make
+all three comparisons on the solid path match? Which would make every comparison on the dashed path
+miss? The two paths cross B1–B2 in opposite directions. Each uses that step as part of its own
+condition.
+
+The **Path condition key** below the board lists every comparison, including the ones that would
+cover another clue on the board. A crowded cell can show a path number in place of its requirement.
+Choose **Show** in the key to highlight a path. Press I on a cell to cycle through its counts and
+conditions. In **Design**, **Reverse** keeps each comparison with its pair of cells, so the path
+reads the other way and the same answers still work.
+
 ### Give a region its area
 
 In **Borders** or **Both**, a number in a cell tells you how many cells belong to its region,
@@ -303,14 +336,23 @@ before opening another puzzle or clearing site data. **Open file** starts the im
 Play mode with a fresh attempt. To undo an import, switch to Design and choose **Undo**. The import
 limit is 256 KiB. Undo history lasts only until the page reloads.
 
-New blank boards use file version 8. You can still open files and drafts from earlier prototypes.
-They keep their version until an edit needs a newer one. Answer modes and color relations require at
-least version 2. The rule that gives every region the same shape requires version 3 or later, run
-clues require version 4 or later, and area numbers require version 5 or later. Area differences
-require version 6 or later. A shape clue in a cell requires version 7 or later. Color counts require
-version 8. Removing a rule keeps the newer version. The editor saves template cells in row order, so
-their order in a file can change without changing the shape. It saves paths in the order you drew
-them. Older copies of the app cannot read newer file versions.
+New blank boards use file version 9. You can still open files and drafts from earlier prototypes.
+They keep their version until an edit needs a newer one. Removing a rule keeps the newer version.
+Older copies of the app cannot read newer file versions.
+
+| First version | Feature                          |
+| ------------- | -------------------------------- |
+| 2             | Answer modes and color relations |
+| 3             | One shape for every region       |
+| 4             | Row and column runs              |
+| 5             | Area numbers                     |
+| 6             | Area differences                 |
+| 7             | Shape clues in individual cells  |
+| 8             | Color counts                     |
+| 9             | Path conditions                  |
+
+The editor saves template cells in row order, so their order in a file can change without changing
+the shape. It saves paths in the order you drew them.
 
 ## Contributing and reporting problems
 
