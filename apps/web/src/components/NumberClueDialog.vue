@@ -132,6 +132,7 @@ onMounted(async () => {
     :aria-labelledby="`${id}-title`"
     :aria-describedby="`${id}-help`"
     :data-testid="`${testId}-editor`"
+    @cancel.prevent="cancel"
     @close="cancel"
   >
     <h2 :id="`${id}-title`" class="confirm__title"><AppIcon :name="icon" /> {{ title }}</h2>
