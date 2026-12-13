@@ -283,6 +283,7 @@ pub fn settle(document: &Value) -> Vec<Answer> {
         let answer = Answer {
             colors: vec![],
             edges: edges.collect(),
+            tiles: Vec::new(),
         };
         let valid = divides(document, &board, borders);
         assert_eq!(
@@ -676,6 +677,7 @@ pub fn answer_of(puzzle: &Puzzle, yellow: u64, borders: u32) -> Answer {
                 (low, high, state)
             })
             .collect(),
+        tiles: Vec::new(),
     }
 }
 

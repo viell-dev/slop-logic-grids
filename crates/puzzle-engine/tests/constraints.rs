@@ -177,6 +177,7 @@ fn a_cutout_removes_the_connections_through_it() {
         Answer {
             colors: vec![(0, Color::Blue), (2, Color::Blue)],
             edges: vec![],
+            tiles: Vec::new(),
         }
     );
 }
@@ -228,6 +229,7 @@ fn the_checker_rejects_a_border_inside_a_connected_region() {
             (1, 3, last),
             (2, 3, EdgeState::Open),
         ],
+        tiles: Vec::new(),
     };
 
     assert_eq!(check(&puzzle, &answer(EdgeState::Open)), Ok(()));

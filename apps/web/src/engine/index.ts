@@ -30,10 +30,12 @@ export {
   MAX_COUNTS,
   MAX_DIFFERENCE,
   MAX_DIMENSION,
+  MAX_INKS,
   MAX_PATH_CELLS,
   MAX_REGION_SIZE,
   MAX_RUN_LENGTH,
   MAX_RUNS_PER_LINE,
+  MAX_TILES,
   MAX_TITLE_LENGTH,
   MIN_PATH_CELLS,
   PUZZLE_VERSION,
@@ -42,6 +44,9 @@ export {
   relationsOf,
   runsOf,
   shapesOf,
+  TILE_BACKGROUND,
+  TILE_KINDS,
+  tileRunsOf,
 } from "@logic-grids/puzzle";
 
 const createWorker = (): Worker =>

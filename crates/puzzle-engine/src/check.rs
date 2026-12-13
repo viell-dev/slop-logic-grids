@@ -5,7 +5,7 @@
 
 use crate::puzzle::{
     Answer, CellId, ChainClue, ChainJoin, Color, CountClue, CountTarget, EdgeState, Grid,
-    MAX_CELLS, Puzzle, RegionShape, Relation, Runs, Transformations,
+    MAX_CELLS, Puzzle, RegionShape, Relation, Runs, TileRun, TileRuns, TileValue, Transformations,
 };
 
 /// Checks that `answer` solves `puzzle`.
@@ -14,22 +14,30 @@ use crate::puzzle::{
 /// agree with the clues and relations, and satisfy the enabled rules. A border
 /// must always have different regions on its two sides. For a kind of variable
 /// the puzzle's [`AnswerMode`](crate::AnswerMode) leaves out, the answer must
-/// instead assign nothing.
+/// instead assign nothing. For a puzzle with [`TileRuns`], the answer gives
+/// every active cell a tile of the palette or background in place of a color,
+/// agreeing with the fixed values and the tile clues, and any other answer
+/// must list no tiles.
 ///
 /// # Errors
 ///
 /// Returns a sentence describing the first problem found. Problems are looked
 /// for in a fixed order: completeness, clues, relations, colors, runs,
-/// counts, path conditions, borders, region sizes, region shapes, area clues,
-/// difference clues, shape clues. Run, count, path condition, area,
-/// difference, and shape clue errors use the row numbers and column letters
-/// shown on the board.
+/// counts, path conditions, fixed tiles, tile runs, borders, region sizes,
+/// region shapes, area clues, difference clues, shape clues. Run, count, path
+/// condition, tile, area, difference, and shape clue errors use the row
+/// numbers and column letters shown on the board. A tile clue error names
+/// its line, the runs the line holds, and the runs its clue calls for.
 pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     let grid = puzzle.grid();
     let mode = puzzle.answer_mode();
     // A puzzle has no clue or rule about a kind of variable its answers leave
     // out, so the placeholders below are never read.
-    let colors = if mode.uses_colors() {
+    let tiles = answered_tiles(puzzle, answer)?;
+    let colors = if tiles.is_some() {
+        // A tile puzzle has no clue or rule that reads a color.
+        [None; MAX_CELLS]
+    } else if mode.uses_colors() {
         cell_colors(grid, answer)?
     } else if let Some(&(cell, _)) = answer.colors.first() {
         return Err(format!(
@@ -102,6 +110,11 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
 
     counted_cells(grid, &colors, puzzle.counts())?;
     path_conditions(grid, &colors, puzzle.chains())?;
+
+    if let Some((tile_runs, tiles)) = puzzle.tile_runs().zip(tiles.as_ref()) {
+        fixed_tiles(grid, tiles, tile_runs)?;
+        tile_lines(grid, tiles, tile_runs)?;
+    }
 
     let mut regions = Regions::new();
     for &(low, high, state) in &edges {
@@ -344,6 +357,170 @@ fn line_runs(grid: &Grid, colors: &[Option<Color>; MAX_CELLS], runs: Runs) -> Re
         }
     }
     Ok(())
+}
+
+/// The value the answer gives each cell of a puzzle with tile runs, once the
+/// answer is known to hold tiles and no colors. Any other puzzle has nothing
+/// here, and its answer must list no tiles.
+fn answered_tiles(
+    puzzle: &Puzzle,
+    answer: &Answer,
+) -> Result<Option<[Option<TileValue>; MAX_CELLS]>, String> {
+    let Some(tile_runs) = puzzle.tile_runs() else {
+        return match answer.tiles.first() {
+            Some(&(cell, _)) => Err(format!(
+                "cell {cell} has a tile value, but this puzzle's answers have no tiles"
+            )),
+            None => Ok(None),
+        };
+    };
+    if let Some(&(cell, _)) = answer.colors.first() {
+        return Err(format!(
+            "cell {cell} is colored, but this puzzle's cells take tiles"
+        ));
+    }
+    cell_tiles(puzzle.grid(), tile_runs, answer).map(Some)
+}
+
+/// The value the answer gives each cell, indexed by cell ID, once it is known
+/// to give every active cell exactly one value the palette has, and nothing
+/// else.
+fn cell_tiles(
+    grid: &Grid,
+    tile_runs: &TileRuns,
+    answer: &Answer,
+) -> Result<[Option<TileValue>; MAX_CELLS], String> {
+    let mut tiles = [None; MAX_CELLS];
+    for &(cell, value) in &answer.tiles {
+        if !grid.is_active(cell) {
+            return Err(format!("cell {cell} is not a cell of this puzzle"));
+        }
+        if let TileValue::Tile(id) = value
+            && !tile_runs.has_tile(id)
+        {
+            return Err(format!(
+                "cell {cell} has tile {id:?}, which is not in this puzzle's palette"
+            ));
+        }
+        if tiles[usize::from(cell)].replace(value).is_some() {
+            return Err(format!("cell {cell} has more than one value"));
+        }
+    }
+    match grid
+        .cells()
+        .find(|&cell| tiles[usize::from(cell)].is_none())
+    {
+        Some(cell) => Err(format!("cell {cell} has neither a tile nor background")),
+        None => Ok(tiles),
+    }
+}
+
+/// Checks that every cell with a fixed value holds it, in the order of the
+/// cells.
+fn fixed_tiles(
+    grid: &Grid,
+    tiles: &[Option<TileValue>; MAX_CELLS],
+    tile_runs: &TileRuns,
+) -> Result<(), String> {
+    for &(cell, fixed) in tile_runs.fixed() {
+        if tiles[usize::from(cell)] != Some(fixed) {
+            let demand = match fixed {
+                TileValue::Background => "background".to_owned(),
+                TileValue::Tile(id) => format!("tile {id}"),
+            };
+            return Err(format!(
+                "{} must be {demand}, as the puzzle gives it.",
+                coordinate(grid, cell)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Checks that every row and column with a tile clue holds the runs its clue
+/// lists, rows first. The runs are read off the line itself: each stretch of
+/// one tile, ended by background, a hole, another tile, or the end of the
+/// line.
+fn tile_lines(
+    grid: &Grid,
+    tiles: &[Option<TileValue>; MAX_CELLS],
+    tile_runs: &TileRuns,
+) -> Result<(), String> {
+    // A hole has no value, so it ends a run just as background does.
+    let tile = |cell: CellId| match tiles[usize::from(cell)] {
+        Some(TileValue::Tile(id)) => Some(id),
+        Some(TileValue::Background) | None => None,
+    };
+    for row in 0..grid.height() {
+        if let Some(clue) = tile_runs.row(row) {
+            let cells = (0..grid.width()).map(|column| row * grid.width() + column);
+            compare_tile_runs(
+                format_args!("Row {}", row + 1),
+                &tile_stretches(cells.map(tile)),
+                clue,
+            )?;
+        }
+    }
+    for column in 0..grid.width() {
+        if let Some(clue) = tile_runs.column(column) {
+            let cells = (0..grid.height()).map(|row| row * grid.width() + column);
+            let letter = char::from(b'A' + column);
+            compare_tile_runs(
+                format_args!("Column {letter}"),
+                &tile_stretches(cells.map(tile)),
+                clue,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// The unbroken stretches of one tile along a line, in order, each with its
+/// length and its tile. A place without a tile ends a stretch, and so does a
+/// place with another tile, which begins the next one at once.
+fn tile_stretches(places: impl Iterator<Item = Option<char>>) -> Vec<TileRun> {
+    let mut stretches: Vec<TileRun> = Vec::new();
+    let mut previous = None;
+    for place in places {
+        if let Some(id) = place {
+            match stretches.last_mut() {
+                Some((length, tile)) if previous == Some(id) && *tile == id => *length += 1,
+                _ => stretches.push((1, id)),
+            }
+        }
+        previous = place;
+    }
+    stretches
+}
+
+/// Show the player the runs their line holds beside the runs its clue lists.
+fn compare_tile_runs(
+    line: std::fmt::Arguments<'_>,
+    found: &[TileRun],
+    clue: &[TileRun],
+) -> Result<(), String> {
+    if found == clue {
+        return Ok(());
+    }
+    let list = |runs: &[TileRun]| {
+        let runs: Vec<_> = runs
+            .iter()
+            .map(|(length, tile)| format!("{length}{tile}"))
+            .collect();
+        runs.join(", ")
+    };
+    Err(match (found, clue) {
+        (_, []) => format!(
+            "{line} has runs of {}. The clue calls for no tiles.",
+            list(found)
+        ),
+        ([], _) => format!("{line} has no tiles. The clue calls for {}.", list(clue)),
+        _ => format!(
+            "{line} has runs of {}. The clue calls for {}.",
+            list(found),
+            list(clue)
+        ),
+    })
 }
 
 /// The lengths of the unbroken stretches of marked places along a line, in

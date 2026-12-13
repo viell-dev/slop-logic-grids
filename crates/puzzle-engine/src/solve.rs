@@ -38,6 +38,13 @@
 //! as soon as the room is gone. A shape also settles the size of its region,
 //! so it joins the numbers in marked cells in everything they do.
 //!
+//! A puzzle with tile runs gives its cells tiles in place of the two colors.
+//! Its fillings are found by the search [`tiles`] describes, which stands
+//! where the search for colorings does: no border rule reads a tile, so the
+//! answers are again every valid filling paired with every valid way of
+//! drawing the borders, and the borders are found by the same search as for
+//! any other puzzle.
+//!
 //! Both searches draw on one budget, and each stops as soon as the analysis
 //! has what it needs from it: two answers are enough to call a puzzle
 //! ambiguous, so a second coloring is looked for only when the borders can be
@@ -45,9 +52,11 @@
 
 mod chains;
 mod counts;
+mod tiles;
 
 use chains::{ClauseSet, Clauses};
 use counts::{Tallies, TallySet};
+use tiles::{Tiling, Tilings};
 
 use crate::puzzle::{
     Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, MAX_SIDE, Puzzle, RegionShape, Relation,
@@ -86,10 +95,12 @@ pub struct Analysis {
 
 /// Looks for an answer to `puzzle` and for a second, different one.
 ///
-/// Answers are compared by the cell colors and edge states that the puzzle's
-/// [`AnswerMode`](crate::AnswerMode) includes, and by nothing else. The search
+/// Answers are compared by the cell colors or tile values and the edge states
+/// that the puzzle's [`AnswerMode`](crate::AnswerMode) includes, and by
+/// nothing else. The search
 /// visits at most `node_limit` nodes, counting the choices it tries for run
-/// clues, for count clues, for path conditions, and for regions together;
+/// clues, for count clues, for path conditions, for tile clues, and for
+/// regions together;
 /// when that is not enough to settle the
 /// question the result is [`Status::Inconclusive`], never a guess. A puzzle
 /// whose clues contradict each other outright is recognized as unsolvable
@@ -108,17 +119,20 @@ pub fn solve(puzzle: &Puzzle, node_limit: u64) -> Analysis {
         solutions: Vec::new(),
     };
 
-    let mut colorings = Colorings::new(puzzle, &board);
-    let (first, mut second) = match colorings.next(&mut budget) {
+    let mut fillings = match puzzle.tile_runs() {
+        Some(tile_runs) => Fillings::Tiles(Box::new(Tilings::new(puzzle, tile_runs, board.cells))),
+        None => Fillings::Colors(Box::new(Colorings::new(puzzle, &board))),
+    };
+    let (first, mut second) = match fillings.next(&mut budget) {
         Some((first, second)) => (Some(first), second),
-        // Every coloring is ruled out, however the borders are drawn.
-        None if colorings.finished() => return none(),
+        // Every filling is ruled out, however the borders are drawn.
+        None if fillings.finished() => return none(),
         // The budget ran out first. The borders can still show that there is
         // no answer, when that takes no search.
         None => (None, None),
     };
 
-    // A second coloring already makes a second answer, so one way of drawing
+    // A second filling already makes a second answer, so one way of drawing
     // the borders is then enough.
     let wanted = if second.is_some() { 1 } else { 2 };
     let (partitions, cut_short) = if mode.uses_borders() {
@@ -130,34 +144,38 @@ pub fn solve(puzzle: &Puzzle, node_limit: u64) -> Analysis {
         return none();
     }
 
-    // With the borders drawn in one way alone, only another coloring can
-    // make a second answer. It is looked for last, so that a puzzle whose
-    // borders are ambiguous does not wait for its colors to be proved unique.
+    // If two partitions already work, there is no need to prove that the
+    // first filling is unique.
     if first.is_some() && second.is_none() && partitions.len() == 1 {
-        second = colorings.next(&mut budget).map(|(coloring, _)| coloring);
+        second = fillings.next(&mut budget).map(|(filling, _)| filling);
     }
 
-    let answer = |coloring: &Coloring, partition: &[u64]| answer(puzzle, coloring, partition);
     let (status, solutions) = match (first, second, partitions.as_slice()) {
         (Some(first), Some(second), [partition, ..]) => (
             Status::Multiple,
-            vec![answer(&first, partition), answer(&second, partition)],
+            vec![
+                answer(puzzle, first, partition),
+                answer(puzzle, second, partition),
+            ],
         ),
-        (Some(coloring), None, [first, second, ..]) => (
+        (Some(filling), None, [first, second, ..]) => (
             Status::Multiple,
-            vec![answer(&coloring, first), answer(&coloring, second)],
+            vec![
+                answer(puzzle, filling.clone(), first),
+                answer(puzzle, filling, second),
+            ],
         ),
-        (Some(coloring), None, [partition]) => {
+        (Some(filling), None, [partition]) => {
             // The one answer found is the only one when both searches ran to
             // their end.
-            let status = if cut_short || !colorings.finished() {
+            let status = if cut_short || !fillings.finished() {
                 Status::Inconclusive
             } else {
                 Status::Unique
             };
-            (status, vec![answer(&coloring, partition)])
+            (status, vec![answer(puzzle, filling, partition)])
         }
-        // The budget ran out before a coloring and a way of drawing the
+        // The budget ran out before a filling and a way of drawing the
         // borders were both found, and neither was ruled out.
         _ => (Status::Inconclusive, Vec::new()),
     };
@@ -174,11 +192,55 @@ struct Budget {
 impl Budget {
     /// Takes one node from the budget, or says that none is left.
     fn spend(&mut self) -> bool {
-        if self.nodes_left == 0 {
+        self.spend_all(1)
+    }
+
+    /// Takes `count` nodes from the budget, or takes none and says that
+    /// fewer are left.
+    fn spend_all(&mut self, count: u64) -> bool {
+        if self.nodes_left < count {
             return false;
         }
-        self.nodes_left -= 1;
+        self.nodes_left -= count;
         true
+    }
+}
+
+/// What an answer gives the cells: one of the two colors each, or a tile or
+/// background each in a puzzle with tile runs.
+#[derive(Clone)]
+enum Filling {
+    Colors(Coloring),
+    Tiles(Tiling),
+}
+
+/// The search for the ways to fill the cells, of the kind the puzzle calls
+/// for. Both kinds hand out fillings the same way.
+enum Fillings {
+    Colors(Box<Colorings>),
+    Tiles(Box<Tilings>),
+}
+
+impl Fillings {
+    /// Whether every filling has been handed out or ruled out.
+    fn finished(&self) -> bool {
+        match self {
+            Self::Colors(colorings) => colorings.finished(),
+            Self::Tiles(tilings) => tilings.finished(),
+        }
+    }
+
+    /// Looks for fillings not handed out before: one, and a second when it
+    /// takes no further search.
+    fn next(&mut self, budget: &mut Budget) -> Option<(Filling, Option<Filling>)> {
+        match self {
+            Self::Colors(colorings) => colorings
+                .next(budget)
+                .map(|(first, second)| (Filling::Colors(first), second.map(Filling::Colors))),
+            Self::Tiles(tilings) => tilings
+                .next(budget)
+                .map(|(first, second)| (Filling::Tiles(first), second.map(Filling::Tiles))),
+        }
     }
 }
 
@@ -811,23 +873,28 @@ fn cornered(shape: u64) -> u64 {
     raised >> (columns & SHAPE_FIRST_ROW).trailing_zeros()
 }
 
-/// Combines a coloring and a division into regions into an answer, keeping
-/// only the kinds of variable the puzzle's answers have.
-fn answer(puzzle: &Puzzle, coloring: &Coloring, partition: &[u64]) -> Answer {
+/// Combines one filling with one division into regions.
+fn answer(puzzle: &Puzzle, filling: Filling, partition: &[u64]) -> Answer {
     let grid = puzzle.grid();
     let mode = puzzle.answer_mode();
-    let colors = grid
-        .cells()
-        .filter(|_| mode.uses_colors())
-        .map(|cell| {
-            let color = if coloring.yellow & bit(cell) == 0 {
-                Color::Blue
-            } else {
-                Color::Yellow
-            };
-            (cell, color)
-        })
-        .collect();
+    let (colors, tiles) = match filling {
+        Filling::Tiles(tiles) => (Vec::new(), tiles),
+        Filling::Colors(coloring) => {
+            let colors = grid
+                .cells()
+                .filter(|_| mode.uses_colors())
+                .map(|cell| {
+                    let color = if coloring.yellow & bit(cell) == 0 {
+                        Color::Blue
+                    } else {
+                        Color::Yellow
+                    };
+                    (cell, color)
+                })
+                .collect();
+            (colors, Vec::new())
+        }
+    };
     let edges = grid
         .adjacencies()
         .into_iter()
@@ -843,7 +910,11 @@ fn answer(puzzle: &Puzzle, coloring: &Coloring, partition: &[u64]) -> Answer {
             (low, high, state)
         })
         .collect();
-    Answer { colors, edges }
+    Answer {
+        colors,
+        edges,
+        tiles,
+    }
 }
 
 /// What the puzzle demands of the colors of each pair of cells, as sets of

@@ -471,6 +471,76 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_version_10_request_about_runs_of_tiles() {
+        // Three columns and two rows over a solid tile and two split tiles
+        // that differ only in their diagonal. The two Ws need a gap, and A
+        // may touch B.
+        const TILED: &[u8] = br##"{"op":"solve","puzzle":{"version":10,"title":"","width":3,"height":2,"holes":[],"answerMode":"colors","colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}}"##;
+        const ANSWER: &str =
+            r#"{"colors":[],"edges":[],"tiles":[[0,"W"],[1,"."],[2,"W"],[3,"A"],[4,"B"],[5,"."]]}"#;
+        const APART: &str =
+            r#"{"colors":[],"edges":[],"tiles":[[0,"W"],[1,"."],[2,"W"],[3,"A"],[4,"."],[5,"B"]]}"#;
+        let mut state = Exchange::new();
+        assert_eq!(
+            exchange(&mut state, TILED),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+
+        let request = String::from_utf8_lossy(TILED);
+        let check = request
+            .replace(r#""op":"solve""#, r#""op":"check""#)
+            .replacen('{', &format!(r#"{{"answer":{ANSWER},"#), 1);
+        assert_eq!(
+            exchange(&mut state, check.as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        // The second row can hold its runs in another way, which the
+        // columns refuse.
+        let apart = check.replace(ANSWER, APART);
+        assert_eq!(
+            exchange(&mut state, apart.as_bytes()),
+            r#"{"message":"Column B has no tiles. The clue calls for 1B.","status":"invalid"}"#
+        );
+        // An answer without its tiles is no answer to this puzzle.
+        let bare = check.replace(ANSWER, r#"{"colors":[],"edges":[]}"#);
+        assert_eq!(
+            exchange(&mut state, bare.as_bytes()),
+            r#"{"message":"answer: missing field \"tiles\"","status":"error"}"#
+        );
+
+        // Swapping A and B in the columns alone leaves no answer, repainting
+        // an ink changes nothing, a puzzle without tile runs keeps the two
+        // colors, and an older version has no such field.
+        let columns = r#""columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]"#;
+        let swapped = request.replace(
+            columns,
+            r#""columns":[[[1,"W"],[1,"B"]],[[1,"A"]],[[1,"W"]]]"#,
+        );
+        assert_eq!(
+            exchange(&mut state, swapped.as_bytes()),
+            r#"{"solutions":[],"status":"none"}"#
+        );
+        let repainted = request.replace("#187ea8", "#FFB54D");
+        assert_eq!(
+            exchange(&mut state, repainted.as_bytes()),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+        let start = request
+            .find(r#"{"background""#)
+            .expect("the request has tile runs");
+        let end = request.find(r#","rules""#).expect("the request has rules");
+        let plain = format!("{}null{}", &request[..start], &request[end..]);
+        let response = exchange(&mut state, plain.as_bytes());
+        assert!(response.contains(r#""status":"multiple""#), "{response}");
+        assert!(!response.contains("tiles"), "{response}");
+        let older = plain.replace(r#""version":10"#, r#""version":9"#);
+        assert_eq!(
+            exchange(&mut state, older.as_bytes()),
+            r#"{"message":"puzzle: unknown field \"tileRuns\"","status":"error"}"#
+        );
+    }
+
+    #[test]
     fn can_be_reused_and_releases_each_request() {
         let mut state = Exchange::new();
         let first = exchange(&mut state, SOLVE);

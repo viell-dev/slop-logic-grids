@@ -1,4 +1,4 @@
-import { areasOf, chainsOf, countsOf, differencesOf, shapesOf } from "./modes.ts";
+import { areasOf, chainsOf, countsOf, differencesOf, shapesOf, tileRunsOf } from "./modes.ts";
 import type {
   Answer,
   ChainClue,
@@ -8,6 +8,9 @@ import type {
   RunLine,
   Runs,
   ShapeClue,
+  Tile,
+  TileLine,
+  TileRuns,
 } from "./types.ts";
 
 const tupleList = (items: ReadonlyArray<ReadonlyArray<unknown>>, indent: string): string =>
@@ -102,6 +105,38 @@ function formatRules(puzzle: Puzzle): string {
   }`;
 }
 
+/** Tile line clues on one line, such as `[[[1, "W"], [1, "W"]], null, []]`. */
+const formatTileLines = (lines: readonly TileLine[]): string =>
+  `[${lines.map((line) => (line === null ? "null" : `[${line.map(([length, tile]) => `[${JSON.stringify(length)}, ${JSON.stringify(tile)}]`).join(", ")}]`)).join(", ")}]`;
+
+/** Objects one per line inside a list indented by `indent`, keeping their order. */
+const objectList = (items: readonly string[], indent: string): string =>
+  items.length === 0 ? "[]" : `[\n${items.map((item) => `${indent}  ${item}`).join(",\n")}\n${indent}]`;
+
+const formatTile = (tile: Tile): string =>
+  tile.kind === "solid"
+    ? `{ "id": ${JSON.stringify(tile.id)}, "kind": "solid", "ink": ${JSON.stringify(tile.ink)} }`
+    : `{ "id": ${JSON.stringify(tile.id)}, "kind": ${JSON.stringify(tile.kind)}, "top": ${JSON.stringify(tile.top)}, "bottom": ${JSON.stringify(tile.bottom)} }`;
+
+/**
+ * The tile layer: the background, then one ink and one tile per line in file order, the fixed
+ * values one per line, and the row and column clues each on one line.
+ */
+function formatTileRuns(layer: TileRuns | null): string {
+  if (layer === null) return "null";
+  const inks = layer.inks.map(
+    ({ id, color }) => `{ "id": ${JSON.stringify(id)}, "color": ${JSON.stringify(color)} }`,
+  );
+  return `{
+    "background": ${JSON.stringify(layer.background)},
+    "inks": ${objectList(inks, "    ")},
+    "tiles": ${objectList(layer.tiles.map(formatTile), "    ")},
+    "fixed": ${tupleList(layer.fixed, "    ")},
+    "rows": ${formatTileLines(layer.rows)},
+    "columns": ${formatTileLines(layer.columns)}
+  }`;
+}
+
 /**
  * Serializes a puzzle as the canonical file text of its own version: fields in a fixed order, one
  * clue per line, and a trailing newline. The output is plain JSON, so any JSON parser reads it.
@@ -123,6 +158,9 @@ export function formatPuzzle(puzzle: Puzzle): string {
   const counts = puzzle.version >= 8 ? `\n  "counts": ${formatCounts(countsOf(puzzle))},` : "";
   // Version 9 adds path conditions, in their original order, after the counts.
   const chains = puzzle.version >= 9 ? `\n  "chains": ${formatChains(chainsOf(puzzle))},` : "";
+  // Version 10 adds the tile layer, or null, after the path conditions.
+  const tileRuns =
+    puzzle.version >= 10 ? `\n  "tileRuns": ${formatTileRuns(tileRunsOf(puzzle))},` : "";
   return `{
   "version": ${JSON.stringify(puzzle.version)},
   "title": ${JSON.stringify(puzzle.title)},
@@ -130,16 +168,21 @@ export function formatPuzzle(puzzle: Puzzle): string {
   "height": ${JSON.stringify(puzzle.height)},${answerMode}
   "holes": [${puzzle.holes.map((cell) => JSON.stringify(cell)).join(", ")}],
   "colors": ${tupleList(puzzle.colors, "  ")},
-  "edges": ${tupleList(puzzle.edges, "  ")},${relations}${areas}${differences}${shapes}${counts}${chains}
+  "edges": ${tupleList(puzzle.edges, "  ")},${relations}${areas}${differences}${shapes}${counts}${chains}${tileRuns}
   "rules": ${formatRules(puzzle)}
 }
 `;
 }
 
-/** Serializes an answer in the same layout as {@link formatPuzzle}. */
+/**
+ * Serializes an answer in the same layout as {@link formatPuzzle}. An answer to a tile puzzle lists
+ * its tiles after the edges.
+ */
 export function formatAnswer(answer: Answer, indent = ""): string {
+  const tiles =
+    answer.tiles === undefined ? "" : `,\n${indent}  "tiles": ${tupleList(answer.tiles, `${indent}  `)}`;
   return `{
 ${indent}  "colors": ${tupleList(answer.colors, `${indent}  `)},
-${indent}  "edges": ${tupleList(answer.edges, `${indent}  `)}
+${indent}  "edges": ${tupleList(answer.edges, `${indent}  `)}${tiles}
 ${indent}}`;
 }

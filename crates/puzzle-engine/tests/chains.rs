@@ -722,9 +722,9 @@ fn the_version_decides_whether_a_puzzle_has_conditions() {
     newer["version"] = json!(9);
     assert_eq!(decode_error(&newer), "puzzle: missing field \"chains\"");
     assert_eq!(
-        changed_error("/version", json!(10)),
-        "puzzle.version: unsupported puzzle version 10; this engine reads versions 1, 2, 3, 4, \
-         5, 6, 7, 8, and 9"
+        changed_error("/version", json!(11)),
+        "puzzle.version: unsupported puzzle version 11; this engine reads versions 1, 2, 3, 4, \
+         5, 6, 7, 8, 9, and 10"
     );
 
     // Answers with borders alone have no colors for a step to compare.

@@ -17,6 +17,9 @@
 //! An answer always has both lists, `{"colors":[...],"edges":[...]}`. The list
 //! for a kind of variable that the puzzle's `answerMode` leaves out is empty,
 //! in the solutions of a response and in the answer of a check request alike.
+//! An answer to a puzzle with `tileRuns` also has `"tiles":[[cell, value],
+//! ...]`, a tile ID or `"."` for every cell in ascending order, and its
+//! `colors` list is empty. No other answer has a `tiles` field.
 //!
 //! `error` means the request itself is unusable: it is not JSON, has unknown or
 //! missing fields, carries an invalid puzzle, or carries an answer that does

@@ -10,10 +10,15 @@ import {
   relationsOf,
   runsOf,
   shapesOf,
+  tileRunsOf,
 } from "../src/index.ts";
 import type {
   Answer,
   CellColor,
+  CellTile,
+  TileRun,
+  TileRuns,
+  TileValue,
   ChainClue,
   Color,
   CountClue,
@@ -41,6 +46,8 @@ export type Enumeration = "rows" | "columns" | "all";
  * in the package README.
  */
 export function enumerateAnswers(puzzle: Puzzle, by: Enumeration = "rows"): Answer[] {
+  // Placing runs keeps even the largest palette tractable; tiles.test.ts compares it with reading.
+  if (tileRunsOf(puzzle) !== null) return enumerateTileAnswers(puzzle, by === "all" ? "rows" : by, by === "all" ? "all" : "place");
   const mode = answerModeOf(puzzle);
   const sides = mode === "colors" ? [] : internalEdges(puzzle);
   const choices = mode === "borders" ? [] : lineColorings(puzzle, by);
@@ -120,9 +127,166 @@ export function runLengths(line: readonly number[], color: ReadonlyMap<number, C
 const sameRuns = (found: readonly number[], clue: readonly number[]): boolean =>
   found.length === clue.length && found.every((length, index) => length === clue[index]);
 
+/**
+ * How {@link enumerateTileAnswers} lists each line's candidate values. `"read"` tries every value on
+ * every active cell and keeps those whose runs, read off left to right, match the line's clue.
+ * `"place"` builds the matching lines directly by placing the clue's runs with the gaps they need,
+ * so it never reads runs at all; an unclued line falls back to every value. `"all"` ignores the
+ * clues and tries every value, to confirm that neither shortcut loses an answer.
+ */
+export type LineMethod = "read" | "place" | "all";
+
+/** The most candidate values {@link enumerateTileAnswers} will list for one line. */
+const MAX_LINE_CANDIDATES = 2 ** 16;
+
+/** Every cell value of a tile puzzle: background first, then the tiles in file order. */
+const tileValuesOf = (layer: TileRuns): TileValue[] => [".", ...layer.tiles.map((tile) => tile.id)];
+
+/**
+ * Whether {@link enumerateTileAnswers} can list each line by trying every value, given which lines
+ * it reads and how. Placing runs on a clued line is always cheap enough.
+ */
+export function tileLinesFeasible(puzzle: Puzzle, by: "rows" | "columns", method: LineMethod): boolean {
+  const layer = tileRunsOf(puzzle)!;
+  const active = new Set(activeCells(puzzle));
+  const values = tileValuesOf(layer).length;
+  return linesOf(puzzle)[by].every((line, index) => {
+    const clued = method !== "all" && layer[by][index] !== null;
+    return (method === "place" && clued) || values ** line.filter((cell) => active.has(cell)).length <= MAX_LINE_CANDIDATES;
+  });
+}
+
+/**
+ * Lists every answer to a small tile puzzle. It chooses each row's (or column's) values by `method`,
+ * combines the lines with every assignment of the edges in `"both"` mode, and checks each candidate
+ * against every rule. It shares no code with the engine.
+ */
+export function enumerateTileAnswers(puzzle: Puzzle, by: "rows" | "columns" = "rows", method: LineMethod = "read"): Answer[] {
+  const layer = tileRunsOf(puzzle);
+  if (layer === null) throw new Error("Tile enumeration only describes puzzles with tile runs");
+  const sides = answerModeOf(puzzle) === "colors" ? [] : internalEdges(puzzle);
+  const active = new Set(activeCells(puzzle));
+  const values = tileValuesOf(layer);
+  const choices = linesOf(puzzle)[by].map((line, index): CellTile[][] => {
+    const cells = line.filter((cell) => active.has(cell));
+    const clue = method === "all" ? null : layer[by][index]!;
+    if (method === "place" && clue !== null) return placeRuns(line, active, clue);
+    if (values.length ** cells.length > MAX_LINE_CANDIDATES) throw new Error(`Too many values to try on ${by} ${index}`);
+    const found: CellTile[][] = [];
+    for (let code = 0; code < values.length ** cells.length; code += 1) {
+      let rest = code;
+      const assigned = cells.map((cell): CellTile => {
+        const value = values[rest % values.length]!;
+        rest = Math.floor(rest / values.length);
+        return [cell, value];
+      });
+      if (clue === null || sameTileRuns(tileRunsAlong(line, new Map(assigned)), clue)) found.push(assigned);
+    }
+    return found;
+  });
+  const candidates = choices.reduce((total, line) => total * line.length, 2 ** sides.length);
+  if (candidates > MAX_CANDIDATES) throw new Error(`Too many candidate answers to enumerate: ${candidates}`);
+
+  const answers: Answer[] = [];
+  if (candidates === 0) return answers;
+  // The crossing lines' clues reject most candidates, so read them before the full check.
+  const across = by === "rows" ? "columns" : "rows";
+  const crossing = linesOf(puzzle)[across].flatMap((line, index) => {
+    const clue = layer[across][index]!;
+    return clue === null ? [] : [[line, clue] as const];
+  });
+  const picked = choices.map(() => 0);
+  for (let bits = 0; bits < 2 ** sides.length; bits += 1) {
+    const edges = sides.map(([a, b], index): EdgeValue => [a, b, (bits >> index) & 1 ? "border" : "open"]);
+    picked.fill(0);
+    for (;;) {
+      const tiles = picked.flatMap((choice, line) => choices[line]![choice]!);
+      const value = new Map(tiles);
+      if (crossing.every(([line, clue]) => sameTileRuns(tileRunsAlong(line, value), clue))) {
+        const answer: Answer = { colors: [], edges, tiles: tiles.sort(([a], [b]) => a - b) };
+        if (satisfies(puzzle, answer)) answers.push(answer);
+      }
+      let line = 0;
+      while (line < picked.length && picked[line] === choices[line]!.length - 1) picked[line++] = 0;
+      if (line === picked.length) break;
+      picked[line]! += 1;
+    }
+  }
+  // Each edge assignment repeats the tile candidates, so order the answers by tiles, then edges.
+  const key = (answer: Answer): string => `${JSON.stringify(answer.tiles)} ${JSON.stringify(answer.edges)}`;
+  return answers
+    .map((answer) => [key(answer), answer] as const)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, answer]) => answer);
+}
+
+/**
+ * The runs along a line of cell IDs: each maximal stretch of one tile as `[length, tile]`, in order.
+ * Background, a hole or a different tile ends a stretch.
+ */
+export function tileRunsAlong(line: readonly number[], value: ReadonlyMap<number, TileValue>): TileRun[] {
+  const found: TileRun[] = [];
+  let current: TileValue | undefined;
+  let length = 0;
+  for (const cell of line) {
+    const here = value.get(cell);
+    if (here !== undefined && here !== "." && here === current) {
+      length += 1;
+      continue;
+    }
+    if (current !== undefined && current !== ".") found.push([length, current]);
+    current = here;
+    length = 1;
+  }
+  if (current !== undefined && current !== ".") found.push([length, current]);
+  return found;
+}
+
+const sameTileRuns = (found: readonly TileRun[], clue: readonly TileRun[]): boolean =>
+  found.length === clue.length && found.every(([length, tile], index) => length === clue[index]![0] && tile === clue[index]![1]);
+
+/**
+ * Every assignment of a line's active cells that a clue allows, built by placing its runs from left
+ * to right on unbroken stretches of active cells. The next run starts right after a run of another
+ * tile, or at least one cell later after a run of the same tile; every unplaced cell is background.
+ */
+function placeRuns(line: readonly number[], active: ReadonlySet<number>, clue: readonly TileRun[]): CellTile[][] {
+  const placements: CellTile[][] = [];
+  const filled = new Map<number, TileValue>();
+  const place = (run: number, from: number): void => {
+    if (run === clue.length) {
+      placements.push(line.filter((cell) => active.has(cell)).map((cell): CellTile => [cell, filled.get(cell) ?? "."]));
+      return;
+    }
+    const [length, tile] = clue[run]!;
+    for (let start = from; start + length <= line.length; start += 1) {
+      const cells = line.slice(start, start + length);
+      if (!cells.every((cell) => active.has(cell))) continue;
+      for (const cell of cells) filled.set(cell, tile);
+      const next = clue[run + 1];
+      place(run + 1, start + length + (next !== undefined && next[1] === tile ? 1 : 0));
+      for (const cell of cells) filled.delete(cell);
+    }
+  };
+  place(0, 0);
+  return placements;
+}
+
 function satisfies(puzzle: Puzzle, answer: Answer): boolean {
   const color = new Map<number, Color>(answer.colors);
   const edge = new Map<string, EdgeState>(answer.edges.map(([a, b, state]) => [`${a}-${b}`, state]));
+
+  // A tile layer: each fixed value holds, and every clued line's runs read as its clue.
+  const layer = tileRunsOf(puzzle);
+  if (layer !== null) {
+    const value = new Map<number, TileValue>(answer.tiles ?? []);
+    if (layer.fixed.some(([cell, given]) => value.get(cell) !== given)) return false;
+    const { rows, columns } = linesOf(puzzle);
+    const clued = [...rows.map((line, row) => [layer.rows[row]!, line] as const), ...columns.map((line, column) => [layer.columns[column]!, line] as const)];
+    for (const [clue, line] of clued) {
+      if (clue !== null && !sameTileRuns(tileRunsAlong(line, value), clue)) return false;
+    }
+  }
 
   if (puzzle.colors.some(([cell, given]) => color.get(cell) !== given)) return false;
   if (puzzle.edges.some(([a, b, given]) => edge.get(`${a}-${b}`) !== given)) return false;

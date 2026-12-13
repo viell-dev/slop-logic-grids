@@ -568,6 +568,7 @@ fn the_region_size_stands_beside_the_region_shape() {
             (3, 4, Border),
             (4, 5, Border),
         ],
+        tiles: Vec::new(),
     };
     assert_eq!(
         check(&sized(2).puzzle(), &pairs),
@@ -594,6 +595,7 @@ fn the_checker_names_a_region_of_the_wrong_shape() {
             .zip(states)
             .map(|((low, high), state)| (low, high, state))
             .collect(),
+        tiles: Vec::new(),
     };
     let mismatch = |cell: u8| {
         Err(format!(
@@ -660,6 +662,7 @@ fn the_checker_names_a_region_of_the_wrong_shape() {
                 (low, high, state)
             })
             .collect(),
+        tiles: Vec::new(),
     };
     assert_eq!(
         check(&puzzle, &answer),
@@ -767,6 +770,7 @@ fn colors_are_settled_beside_the_shapes() {
             (3, 4, Open),
             (4, 5, Open),
         ],
+        tiles: Vec::new(),
     };
     assert_eq!(
         check(&rows.puzzle(), &colored_rows),

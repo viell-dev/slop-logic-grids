@@ -9,6 +9,7 @@ import type {
   RelationClue,
   Runs,
   ShapeClue,
+  TileRuns,
 } from "./types.ts";
 
 /** The puzzle's answer mode. A version 1 puzzle asks for colors and borders. */
@@ -56,4 +57,9 @@ export function countsOf(puzzle: Puzzle): CountClue[] {
 /** The puzzle's path conditions, in file order. Puzzles before version 9 have none. */
 export function chainsOf(puzzle: Puzzle): ChainClue[] {
   return puzzle.chains ?? [];
+}
+
+/** The puzzle's tile runs, or `null`. Puzzles before version 10 have none. */
+export function tileRunsOf(puzzle: Puzzle): TileRuns | null {
+  return puzzle.version === 10 ? puzzle.tileRuns : null;
 }

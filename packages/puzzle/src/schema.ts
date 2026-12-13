@@ -18,12 +18,18 @@ import type {
   Runs,
   ShapeClue,
   SolveRequest,
+  CellTile,
+  Tile,
+  TileKind,
+  TileLine,
+  TileRun,
+  TileRuns,
 } from "./types.ts";
 
 /** Every puzzle file version this package reads, oldest first. */
-export const PUZZLE_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+export const PUZZLE_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 /** The newest puzzle file version, which new puzzles should use. */
-export const PUZZLE_VERSION = 9;
+export const PUZZLE_VERSION = 10;
 export const ANSWER_MODES = ["colors", "borders", "both"] as const satisfies readonly AnswerMode[];
 export const MAX_DIMENSION = 8;
 export const MAX_REGION_SIZE = 64;
@@ -43,6 +49,14 @@ export const MIN_PATH_CELLS = 2;
 export const MAX_PATH_CELLS = 64;
 /** The most path conditions one puzzle may have, in addition to its count clues. */
 export const MAX_CHAINS = 64;
+/** The most inks a tile palette may have; ink IDs run from 1 to this number. */
+export const MAX_INKS = 8;
+/** The most tiles a puzzle may have, one per tile ID from `A` to `Z`. */
+export const MAX_TILES = 26;
+/** The tile value of a background cell, which never forms a run. */
+export const TILE_BACKGROUND = ".";
+/** The kinds of tile, in the order an editor offers them. */
+export const TILE_KINDS = ["solid", "rising", "falling"] as const satisfies readonly TileKind[];
 
 const CellIdSchema = Schema.Int.check(
   Schema.isGreaterThanOrEqualTo(0, { message: "Expected a cell ID (an integer of at least 0)" }),
@@ -311,6 +325,146 @@ export const RulesV4Schema = Schema.Struct({
   regionShape: Schema.NullOr(RegionShapeSchema),
   runs: Schema.NullOr(RunsSchema),
 });
+
+/** `#` and exactly six hexadecimal digits in either case, kept as written. */
+const HexColorSchema = Schema.String.check(
+  Schema.makeFilter<string>((color) =>
+    /^#[0-9A-Fa-f]{6}$/.test(color)
+      ? undefined
+      : `Expected a color written as # and six hexadecimal digits, not ${JSON.stringify(color)}`,
+  ),
+);
+
+const InkIdSchema = Schema.Int.check(
+  Schema.isBetween(
+    { minimum: 1, maximum: MAX_INKS },
+    { message: `Expected an ink ID (an integer from 1 to ${MAX_INKS})` },
+  ),
+);
+
+const TileIdSchema = Schema.String.check(
+  Schema.makeFilter<string>((id) =>
+    /^[A-Z]$/.test(id)
+      ? undefined
+      : `Expected a tile ID (one uppercase letter from A to Z), not ${JSON.stringify(id)}`,
+  ),
+);
+
+/** A tile ID or `"."` for background. */
+const TileValueSchema = Schema.String.check(
+  Schema.makeFilter<string>((value) =>
+    /^[A-Z.]$/.test(value)
+      ? undefined
+      : `Expected a tile ID (one uppercase letter from A to Z) or "." for background, not ${JSON.stringify(value)}`,
+  ),
+);
+
+/** A palette ink `{ id, color }`. */
+export const TileInkSchema = Schema.Struct({ id: InkIdSchema, color: HexColorSchema });
+
+/**
+ * A tile: `{ id, kind: "solid", ink }` or `{ id, kind: "rising" | "falling", top, bottom }`. Whether
+ * the inks exist and differ is checked with the palette.
+ */
+export const TileSchema = Schema.Union([
+  Schema.Struct({ id: TileIdSchema, kind: Schema.Literal("solid"), ink: InkIdSchema }),
+  Schema.Struct({ id: TileIdSchema, kind: Schema.Literal("rising"), top: InkIdSchema, bottom: InkIdSchema }),
+  Schema.Struct({ id: TileIdSchema, kind: Schema.Literal("falling"), top: InkIdSchema, bottom: InkIdSchema }),
+]).annotate({ message: 'Expected a tile object whose kind is "solid", "rising" or "falling"' });
+
+/** A cell's tile value `[cell, value]`, where the value is a tile ID or `"."`. */
+export const CellTileSchema = Schema.Tuple([CellIdSchema, TileValueSchema]);
+
+/** One run `[length, tile]`; background cannot form a run. */
+export const TileRunSchema = Schema.Tuple([RunLengthSchema, TileIdSchema]);
+
+/**
+ * One row or column clue of a tile puzzle: `null` for no clue, `[]` for no tiles, or up to eight
+ * runs. The limits do not depend on the board, so a clue too long for its line stays representable.
+ */
+export const TileLineSchema = Schema.NullOr(
+  Schema.Array(TileRunSchema).check(
+    Schema.isMaxLength(MAX_RUNS_PER_LINE, {
+      message: `Expected at most ${MAX_RUNS_PER_LINE} runs in one line`,
+    }),
+  ),
+);
+
+/** Checks the references inside a tile layer that do not depend on the board. */
+function tilePaletteIssues(layer: {
+  readonly inks: ReadonlyArray<{ readonly id: number }>;
+  readonly tiles: ReadonlyArray<
+    | { readonly id: string; readonly kind: "solid"; readonly ink: number }
+    | { readonly id: string; readonly kind: "rising" | "falling"; readonly top: number; readonly bottom: number }
+  >;
+  readonly fixed: ReadonlyArray<readonly [number, string]>;
+  readonly rows: ReadonlyArray<ReadonlyArray<readonly [number, string]> | null>;
+  readonly columns: ReadonlyArray<ReadonlyArray<readonly [number, string]> | null>;
+}): PathIssue[] {
+  const issues: PathIssue[] = [];
+  const inks = new Set<number>();
+  layer.inks.forEach(({ id }, index) => {
+    if (inks.has(id)) {
+      issues.push({ path: ["inks", index, "id"], issue: `Ink ${id} is listed more than once` });
+    } else {
+      inks.add(id);
+    }
+  });
+  const tiles = new Set<string>();
+  const checkInk = (at: PropertyKey[], ink: number): void => {
+    if (!inks.has(ink)) issues.push({ path: at, issue: `Ink ${ink} is not in the palette` });
+  };
+  layer.tiles.forEach((tile, index) => {
+    if (tiles.has(tile.id)) {
+      issues.push({ path: ["tiles", index, "id"], issue: `Tile ${tile.id} is listed more than once` });
+    } else {
+      tiles.add(tile.id);
+    }
+    if (tile.kind === "solid") {
+      checkInk(["tiles", index, "ink"], tile.ink);
+      return;
+    }
+    checkInk(["tiles", index, "top"], tile.top);
+    checkInk(["tiles", index, "bottom"], tile.bottom);
+    if (tile.top === tile.bottom) {
+      issues.push({
+        path: ["tiles", index, "bottom"],
+        issue: `A split tile needs two different inks, but its top and bottom are both ink ${tile.top}`,
+      });
+    }
+  });
+  const checkTile = (at: PropertyKey[], id: string): void => {
+    if (id !== TILE_BACKGROUND && !tiles.has(id)) {
+      issues.push({ path: at, issue: `Tile ${id} is not one of the puzzle's tiles` });
+    }
+  };
+  layer.fixed.forEach(([, value], index) => checkTile(["fixed", index, 1], value));
+  for (const field of ["rows", "columns"] as const) {
+    layer[field].forEach((line, index) =>
+      line?.forEach(([, tile], run) => checkTile([field, index, run, 1], tile)),
+    );
+  }
+  return issues;
+}
+
+/**
+ * The tile layer `{ background, inks, tiles, fixed, rows, columns }`. Its own references are checked
+ * here; fixed cells and the number of line clues depend on the board and are checked with the puzzle.
+ */
+export const TileRunsSchema = Schema.Struct({
+  background: HexColorSchema,
+  inks: Schema.Array(TileInkSchema).check(
+    Schema.isMinLength(1, { message: "Expected at least one ink" }),
+    Schema.isMaxLength(MAX_INKS, { message: `Expected at most ${MAX_INKS} inks` }),
+  ),
+  tiles: Schema.Array(TileSchema).check(
+    Schema.isMinLength(1, { message: "Expected at least one tile" }),
+    Schema.isMaxLength(MAX_TILES, { message: `Expected at most ${MAX_TILES} tiles` }),
+  ),
+  fixed: Schema.Array(CellTileSchema),
+  rows: Schema.Array(TileLineSchema),
+  columns: Schema.Array(TileLineSchema),
+}).check(Schema.makeFilter((layer) => tilePaletteIssues(layer)));
 
 type PathIssue = { path: ReadonlyArray<PropertyKey>; issue: string };
 
@@ -708,6 +862,88 @@ export const PuzzleV9Schema = Schema.Struct({
   chains: ChainsSchema,
 }).check(puzzleIssues);
 
+interface ShapedTilePuzzle extends ShapedPuzzleV2 {
+  readonly counts: NonNullable<ShapedPuzzle["counts"]>;
+  readonly chains: NonNullable<ShapedPuzzle["chains"]>;
+  readonly tileRuns: {
+    readonly fixed: ReadonlyArray<readonly [number, string]>;
+    readonly rows: ReadonlyArray<unknown>;
+    readonly columns: ReadonlyArray<unknown>;
+  } | null;
+}
+
+/**
+ * Checks a tile layer against the board and the rest of the puzzle: fixed values on distinct active
+ * cells, one clue per row and column, a mode with color answers, and an inactive two-color layer.
+ */
+function tileIssues(puzzle: ShapedTilePuzzle): PathIssue[] {
+  const layer = puzzle.tileRuns;
+  if (layer === null) return [];
+  const issues: PathIssue[] = [];
+  if (puzzle.answerMode === "borders") {
+    issues.push({
+      path: ["tileRuns"],
+      issue: "A borders-only puzzle has no color answers, so its tile runs must be null",
+    });
+  }
+  const inactive = "A puzzle with tile runs replaces the two-color rules, so";
+  const lists = [
+    ["colors", puzzle.colors, "it cannot have color clues"],
+    ["relations", puzzle.relations, "it cannot have relation clues"],
+    ["counts", puzzle.counts, "it cannot have count clues"],
+    ["chains", puzzle.chains, "it cannot have path conditions"],
+  ] as const;
+  for (const [field, list, rest] of lists) {
+    if (list.length > 0) issues.push({ path: [field], issue: `${inactive} ${rest}` });
+  }
+  if (puzzle.rules.alternate) {
+    issues.push({ path: ["rules", "alternate"], issue: `${inactive} alternate must be false` });
+  }
+  if ((puzzle.rules.runs ?? null) !== null) {
+    issues.push({ path: ["rules", "runs"], issue: `${inactive} its two-color runs must be null` });
+  }
+
+  const cellCount = puzzle.width * puzzle.height;
+  const holes = new Set(puzzle.holes);
+  const fixed = new Set<number>();
+  layer.fixed.forEach(([cell], index) => {
+    const at = ["tileRuns", "fixed", index, 0];
+    if (cell >= cellCount) {
+      issues.push({ path: at, issue: `Cell ${cell} is outside the board (0 to ${cellCount - 1})` });
+    } else if (holes.has(cell)) {
+      issues.push({ path: at, issue: `Cell ${cell} is a hole` });
+    } else if (fixed.has(cell)) {
+      issues.push({ path: at, issue: `Cell ${cell} has more than one fixed value` });
+    } else {
+      fixed.add(cell);
+    }
+  });
+  const count = (field: "rows" | "columns", noun: string, expected: number): void => {
+    const found = layer[field].length;
+    if (found !== expected) {
+      issues.push({
+        path: ["tileRuns", field],
+        issue: `Expected ${expected} ${noun} ${expected === 1 ? "clue" : "clues"}, one per ${noun}, but found ${found}`,
+      });
+    }
+  };
+  count("rows", "row", puzzle.height);
+  count("columns", "column", puzzle.width);
+  return issues;
+}
+
+/**
+ * Version 10 adds `tileRuns` after `chains`. `null` keeps the version 9 meaning of every field; a
+ * tile layer replaces the two-color rules.
+ */
+export const PuzzleV10Schema = Schema.Struct({
+  version: Schema.Literal(10),
+  ...puzzleV7Fields,
+  counts: CountsSchema,
+  chains: ChainsSchema,
+  tileRuns: Schema.NullOr(TileRunsSchema),
+}).check(puzzleIssues, Schema.makeFilter((puzzle) => tileIssues(puzzle)));
+
 export const PuzzleSchema = Schema.Union([
   PuzzleV1Schema,
   PuzzleV2Schema,
@@ -718,12 +954,27 @@ export const PuzzleSchema = Schema.Union([
   PuzzleV7Schema,
   PuzzleV8Schema,
   PuzzleV9Schema,
+  PuzzleV10Schema,
 ]);
 
+/**
+ * An answer `{ colors, edges, tiles? }`. Tiles replace colors, so an answer with tiles must have no
+ * colors. Whether the answer fits a particular puzzle is the engine's check.
+ */
 export const AnswerSchema = Schema.Struct({
   colors: Schema.Array(CellColorSchema),
   edges: Schema.Array(EdgeValueSchema),
-});
+  tiles: Schema.optionalKey(Schema.Array(CellTileSchema)),
+}).check(
+  Schema.makeFilter((answer) =>
+    answer.tiles !== undefined && answer.colors.length > 0
+      ? {
+          path: ["colors"],
+          issue: "An answer with tiles has no two-color answers, so its colors must be empty",
+        }
+      : undefined,
+  ),
+);
 
 const LimitSchema = Schema.Int.check(
   Schema.isBetween(
@@ -777,6 +1028,7 @@ const puzzleDecoders = {
   7: Schema.decodeUnknownSync(PuzzleV7Schema, strict),
   8: Schema.decodeUnknownSync(PuzzleV8Schema, strict),
   9: Schema.decodeUnknownSync(PuzzleV9Schema, strict),
+  10: Schema.decodeUnknownSync(PuzzleV10Schema, strict),
 } satisfies Record<Puzzle["version"], (input: unknown) => typeof PuzzleSchema.Type>;
 const decodeAnswerSchema = Schema.decodeUnknownSync(AnswerSchema, strict);
 const decodeRequestSchema = Schema.decodeUnknownSync(RequestSchema, strict);
@@ -884,8 +1136,31 @@ function copyPuzzle(puzzle: typeof PuzzleSchema.Type): Puzzle {
   if (puzzle.version === 7) return { version: 7, ...v7 };
   const counts = puzzle.counts.map(copyCount);
   if (puzzle.version === 8) return { version: 8, ...v7, counts };
-  return { version: 9, ...v7, counts, chains: puzzle.chains.map(copyChain) };
+  const chains = puzzle.chains.map(copyChain);
+  if (puzzle.version === 9) return { version: 9, ...v7, counts, chains };
+  const tileRuns = puzzle.tileRuns === null ? null : copyTileRuns(puzzle.tileRuns);
+  return { version: 10, ...v7, counts, chains, tileRuns };
 }
+
+const copyTile = (tile: typeof TileSchema.Type): Tile =>
+  tile.kind === "solid"
+    ? { id: tile.id, kind: "solid", ink: tile.ink }
+    : { id: tile.id, kind: tile.kind, top: tile.top, bottom: tile.bottom };
+
+const copyCellTiles = (values: ReadonlyArray<readonly [number, string]>): CellTile[] =>
+  values.map(([cell, value]) => [cell, value]);
+
+const copyTileLine = (line: ReadonlyArray<readonly [number, string]> | null): TileLine =>
+  line === null ? null : line.map(([length, tile]): TileRun => [length, tile]);
+
+const copyTileRuns = (layer: typeof TileRunsSchema.Type): TileRuns => ({
+  background: layer.background,
+  inks: layer.inks.map(({ id, color }) => ({ id, color })),
+  tiles: layer.tiles.map(copyTile),
+  fixed: copyCellTiles(layer.fixed),
+  rows: layer.rows.map(copyTileLine),
+  columns: layer.columns.map(copyTileLine),
+});
 
 const copyChain = (clue: {
   readonly cells: ReadonlyArray<number>;
@@ -917,10 +1192,12 @@ const copyCount = (clue: {
 });
 
 function copyAnswer(answer: typeof AnswerSchema.Type): Answer {
-  return { colors: copyColors(answer.colors), edges: copyEdges(answer.edges) };
+  const copy: Answer = { colors: copyColors(answer.colors), edges: copyEdges(answer.edges) };
+  if (answer.tiles !== undefined) copy.tiles = copyCellTiles(answer.tiles);
+  return copy;
 }
 
-/** "1, 2, 3, 4, 5, 6, 7, 8 and 9" */
+/** "1, 2, 3, 4, 5, 6, 7, 8, 9 and 10" */
 const supportedVersions = `${PUZZLE_VERSIONS.slice(0, -1).join(", ")} and ${PUZZLE_VERSIONS.at(-1)}`;
 
 const isSupportedVersion = (version: unknown): version is (typeof PUZZLE_VERSIONS)[number] =>
