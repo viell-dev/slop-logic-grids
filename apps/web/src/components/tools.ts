@@ -17,6 +17,13 @@ export const CELL_TOOLS: readonly ToolInfo<CellTool>[] = [
   { value: "yellow", label: "Yellow clue", hint: "Fix a cell yellow", icon: "yellow", key: "2" },
   { value: "hole", label: "Cut / restore", hint: "Remove a cell from the board or put it back", icon: "cut", key: "3" },
   { value: "erase", label: "Erase", hint: "Remove a cell's color clue", icon: "erase", key: "4" },
+  {
+    value: "area",
+    label: "Area size",
+    hint: "Give the number of cells in the region containing a cell, or change or remove it",
+    icon: "area",
+    key: "9",
+  },
 ];
 
 export const SIDE_TOOLS: readonly ToolInfo<SideTool>[] = [
@@ -38,8 +45,12 @@ export const SIDE_TOOLS: readonly ToolInfo<SideTool>[] = [
   { value: "clear", label: "Clear side", hint: "Remove every clue from a side", icon: "clear-side", key: "8" },
 ];
 
-/** Without colors to answer, color clues have no meaning; cells can still be cut out. */
+/**
+ * Without colors to answer, color clues have no meaning; cells can still be cut out. Area sizes
+ * describe regions, so they need players to answer with borders.
+ */
 export function cellToolAvailable(tool: CellTool, mode: AnswerMode): boolean {
+  if (tool === "area") return asksBorders(mode);
   return tool === "hole" || asksColors(mode);
 }
 

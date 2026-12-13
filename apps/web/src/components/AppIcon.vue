@@ -95,5 +95,9 @@ defineProps<{ name: IconName }>();
       <path d="M12 8h5M12 12h2M12 16h5" class="icon__heavy" />
       <path d="M3.5 8h2M3.5 12h2M3.5 16h2" />
     </g>
+    <g v-else-if="name === 'area'">
+      <path d="M4.5 4.5h9v6h6v9h-15Z" />
+      <path d="M8.5 9.5h4l-2 2.6a2.2 2.2 0 1 1-2.3 3.1" class="icon__heavy" />
+    </g>
   </svg>
 </template>

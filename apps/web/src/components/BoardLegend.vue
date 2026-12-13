@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { runsOf, type Puzzle } from "../engine";
-import { answerModeOf, asksBorders, asksColors, relationsOf } from "../model/puzzle";
+import { answerModeOf, areasOf, asksBorders, asksColors, relationsOf } from "../model/puzzle";
 import { backgroundOf } from "../model/runLines";
+import "./board-areas.css";
 import "./board-regions.css";
 import "./board-runs.css";
 import type { BoardMode } from "./types";
@@ -16,6 +17,10 @@ const background = computed(() => (runs.value === null ? null : backgroundOf(run
 const borders = computed(() => asksBorders(answerModeOf(props.puzzle)));
 /** Players of a borders-only puzzle can paint regions as well as draw borders. */
 const regions = computed(() => props.mode === "play" && answerModeOf(props.puzzle) === "borders");
+/** Authors see area sizes whenever they can place them; players only when the puzzle has some. */
+const areaShown = computed(
+  () => borders.value && (areasOf(props.puzzle).length > 0 || props.mode === "design"),
+);
 /** Authors see every relation they can place; players only those the puzzle uses. */
 const relationShown = computed(() => {
   const used = new Set(relationsOf(props.puzzle).map(([, , relation]) => relation));
@@ -180,6 +185,16 @@ const relationShown = computed(() => {
         </g>
       </svg>
       Fixed open (link)
+    </li>
+    <li v-if="areaShown" data-testid="legend-area">
+      <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
+        <rect width="40" height="40" class="board__cell board__cell--empty" />
+        <g class="board__area" transform="translate(9 9) scale(0.55)">
+          <rect class="board__area-tag" width="39" height="40" rx="11" />
+          <text class="board__area-number" x="19.5" y="21">3</text>
+        </g>
+      </svg>
+      Region size (counts its own cell)
     </li>
     <li>
       <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">

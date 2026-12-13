@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, useId, watch } from "vue";
 import type { Puzzle } from "../engine";
 import { MAX_REGION_SIZE, MAX_SIDE, MIN_SIDE, type AnswerMode, type CellColor, type Rules } from "../model/geometry";
-import { activeCount, answerModeOf, asksBorders, asksColors, cluedCount, regionShapeOf, relationConflicts, runsOf } from "../model/puzzle";
+import { activeCount, answerModeOf, areasOf, areaWarnings, asksBorders, asksColors, cluedCount, regionShapeOf, relationConflicts, runsOf } from "../model/puzzle";
 import { runWarnings } from "../model/runClues";
 import { backgroundOf } from "../model/runLines";
 import { regionWarnings } from "../model/shapes";
@@ -36,6 +36,8 @@ const shape = computed(() => regionShapeOf(props.puzzle));
 const mode = computed(() => answerModeOf(props.puzzle));
 const regionProblems = computed(() => regionWarnings(props.puzzle));
 const runs = computed(() => runsOf(props.puzzle));
+const areaCount = computed(() => areasOf(props.puzzle).length);
+const areaProblems = computed(() => areaWarnings(props.puzzle));
 const runProblems = computed(() => runWarnings(props.puzzle));
 const runSummary = computed(() => {
   const value = runs.value;
@@ -282,6 +284,19 @@ function setSize(value: number): void {
           <button type="button" class="link-button" @click="emit('removeShape')">Remove shape</button>
         </span>
       </span>
+    </p>
+    <div v-if="asksBorders(mode)" class="shape-setting area-setting" data-testid="area-setting">
+      <span class="shape-setting__icon" aria-hidden="true"><AppIcon name="area" /></span>
+      <span class="shape-setting__text">
+        <strong>Area sizes</strong>
+        <span data-testid="area-summary">
+          {{ areaCount === 0 ? "None yet." : `${plural(areaCount, "numbered cell")}.` }}
+          Each number gives the size of its region. Choose <em>Area size</em> (9) and select a cell, or press A on a cell.
+        </span>
+      </span>
+    </div>
+    <p v-for="problem in areaProblems" :key="problem" class="hint hint--warn" data-testid="area-warning">
+      <AppIcon name="alert" /> {{ problem }}
     </p>
     <p v-for="warning in conflictWarnings" :key="warning" class="hint hint--warn" data-testid="conflict-warning">
       <AppIcon name="alert" /> {{ warning }}
