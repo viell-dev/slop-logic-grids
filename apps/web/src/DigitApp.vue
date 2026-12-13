@@ -29,6 +29,7 @@ import DigitPad from "./digits/DigitPad.vue";
 import DigitPlayPanel from "./digits/DigitPlayPanel.vue";
 import DigitRunEditor from "./digits/DigitRunEditor.vue";
 import DigitRunSettings from "./digits/DigitRunSettings.vue";
+import RuleProposalInput from "./digits/RuleProposalInput.vue";
 import { hintLimit, useDigitHint } from "./digits/hint";
 import {
   EMPTY_MARKS,
@@ -904,6 +905,7 @@ function focusBoard(): void {
             mode="design"
             @save="commitDesign(withAuthorHints(puzzle, $event), 'Edit author hints')"
           />
+          <RuleProposalInput :puzzle="puzzle" @apply="commitDesign($event, 'Apply proposed rule changes')" />
           <DigitDesignPanel
             :puzzle="puzzle"
             :clashes="givenClashText"

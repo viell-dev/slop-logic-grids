@@ -40,6 +40,70 @@ has no browser or Node.js dependencies. The web application re-exports it from
   message for a hint, or `null`, so an editor can show the same rule before saving.
 - `@logic-grids/puzzle/wasm` loads the engine module and exchanges JSON text with it.
 
+## Rule proposals
+
+A proposal describes edits to one saved digit grid (versions 11–13). A tool can prepare it from a
+local copy of the puzzle without access to the browser or its drafts. Ask the author to resolve
+ambiguous requests, list any assumptions separately, and report a rule you cannot express.
+
+Run these commands from the repository root with the project's Node.js version and dependencies. The
+catalog lists the operations, supported grids, limits, and examples as JSON. The other commands read
+two files each and write JSON to standard output. Errors go to standard error and return a nonzero
+exit status.
+
+```sh
+node scripts/rules.mjs catalog
+cd examples/rule-proposals
+node ../../scripts/rules.mjs propose shading.logic-grid.json shading.plan.json > changes.json
+node ../../scripts/rules.mjs review shading.logic-grid.json changes.json
+```
+
+Use the [starting grid](../../examples/rule-proposals/shading.logic-grid.json) with **Open file**,
+then select `changes.json` under **Design** → **Review rule changes**. The
+[plan](../../examples/rule-proposals/shading.plan.json) shades even digits and adds three clues.
+After applying it, try changing column D to a run of three in the run editor. Every column has only
+two even digits, so the puzzle has no solution. Undo once to restore the clue and again to undo the
+whole proposal.
+
+Each plan has a `changes` list and an `assumptions` list of plain text notes, which can be empty.
+For example, the following plan links A1 with C3, shades even digits on a four-by-four grid, and
+adds a single run to column D.
+
+```json
+{
+  "changes": [
+    { "op": "addGroup", "cells": ["A1", "C3"] },
+    { "op": "shadeByDigit", "digits": [2, 4] },
+    { "op": "setRun", "axis": "column", "line": "D", "runs": [2] }
+  ],
+  "assumptions": []
+}
+```
+
+Use row numbers starting at 1 and uppercase column letters. A run list of `[]` requires all cells on
+that line to stay clear. Use `null` to remove its clue. On a grid without shading, include
+`shadeByDigit` in the same plan. A grid with independent shading can accept new line clues but keeps
+its separate shading answer.
+
+The [Same seat plan](../../examples/rule-proposals/offsets.plan.json) uses `samePositionInBoxes`.
+The resulting groups are ordinary lists of cells. Editing or removing boxes later leaves those
+groups in place. There is no ongoing relationship to the recipe.
+
+### Library calls
+
+- `parseRuleJson(text)` parses JSON text and rejects repeated object keys. Check file size (at most
+  256 KiB) and decode as UTF-8 before calling it.
+- `createRuleProposal(base, plan)` validates both inputs together. The returned object includes
+  `kind: "logic-grids-rule-proposal"`, `version: 1`, the full `base`, `changes` and `assumptions`.
+- `reviewRuleProposal(current, proposal)` checks the saved base against the current design,
+  including the title, written hints and list order. It returns the checked `proposal`, a new
+  `puzzle` and computed `summaries`. Recheck against the latest design before applying. Use
+  `formatDigitPuzzle(puzzle)` to write the resulting puzzle alone.
+
+These calls throw on invalid input. They never run a solver, execute supplied code, or publish a
+file. The CLI's `review` result includes the summaries, assumptions and puzzle. Give the author the
+output of `propose` for the visual review.
+
 ## Puzzle files
 
 Logic Grids reads versions 1 to 13. A file whose `version` is anything else is refused with a

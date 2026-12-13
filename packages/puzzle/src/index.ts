@@ -83,8 +83,22 @@ export {
   TileSchema,
 } from "./schema.ts";
 export { authorHintProblem, MAX_AUTHOR_HINT_LENGTH, MAX_AUTHOR_HINTS } from "./author-hints.ts";
+export { parseRuleJson } from "./rule-json.ts";
 export { HINTS_UNAVAILABLE_WITH_SHADING, hintIssue } from "./hints.ts";
 export { formatAnswer, formatDigitPuzzle, formatDocument, formatPuzzle } from "./format.ts";
+export {
+  createRuleProposal,
+  MAX_RULE_ASSUMPTION_LENGTH,
+  MAX_RULE_ASSUMPTIONS,
+  MAX_RULE_CHANGES,
+  reviewRuleProposal,
+  RULE_PROPOSAL_KIND,
+  RULE_PROPOSAL_VERSION,
+  type RuleChange,
+  type RulePlan,
+  type RuleProposal,
+  type RuleReview,
+} from "./proposals.ts";
 export {
   answerModeOf,
   areasOf,

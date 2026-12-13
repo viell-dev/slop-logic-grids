@@ -145,6 +145,11 @@ export function marginDepth(shading: DigitShading): number {
   return depth;
 }
 
+/** Each clue number takes half a cell, plus a quarter cell of spacing beside the board. */
+export function clueMarginSpan(shading: DigitShading | null): number {
+  return shading === null ? 0 : marginDepth(shading) * 0.5 + 0.25;
+}
+
 /** The margin item to focus after a navigation key, or null to leave the key alone. */
 export function marginKey(key: string, axis: ShadeAxis, index: number, size: number): number | null {
   const back = axis === "row" ? "ArrowUp" : "ArrowLeft";

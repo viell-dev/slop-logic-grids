@@ -35,6 +35,38 @@ is a local preference and stays out of the puzzle file.
 On a large display the board can grow to fit a dense puzzle and its clue margins. Small grids stay
 compact. Dismiss the message after opening a file to give a tall board more room.
 
+## Review rule changes
+
+You can ask someone with a local copy of Logic Grids, including a coding agent, to prepare a set of
+rule changes for a digit grid. Save the puzzle first. Give them that file and describe the rule. For
+example, “Take the top left cell in each box. All those digits must differ. Do the same for every
+other position in the box.”
+
+1. Keep the saved puzzle open. In **Design**, choose **Review rule changes** and select the proposal
+   file. If you have edited the design since saving it, ask for a new proposal using the latest
+   file.
+2. Compare **Current** and **Proposed**. On a phone, switch between the two views. Pick a new group
+   to see its cells. Check any notes from the person or tool that prepared the proposal. **Analyze
+   proposal** checks how many solutions the new rules allow without revealing an answer.
+3. **Cancel** leaves the puzzle alone. **Apply changes** makes one edit you can undo. Use the
+   ordinary group and run editors to make corrections, then **Save file** to share the puzzle.
+
+The proposal includes the original puzzle and any written hints. Share it as carefully as the puzzle
+itself. Your play marks stay in the browser. The saved puzzle contains only the design, and the
+player needs no authoring tools.
+
+To try this yourself, open [Same seat](./examples/rule-proposals/offsets.logic-grid.json) with
+**Open file**. From the repository root, run these commands and choose the resulting `changes.json`
+in **Review rule changes**. Use a fresh output name if you already have that file.
+
+```sh
+cd examples/rule-proposals
+node ../../scripts/rules.mjs propose offsets.logic-grid.json offsets.plan.json > changes.json
+```
+
+The original has five solutions. Adding the four groups leaves one. See the [local tool
+guide](./packages/puzzle/README.md#rule-proposals) for the available changes and a shading example.
+
 ## Write and read hints
 
 In **Design**, choose **Write author hints**. Add one suggestion per page, starting with a small
