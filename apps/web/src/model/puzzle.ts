@@ -1,14 +1,19 @@
 import {
+  MAX_COUNT,
+  MAX_COUNTS,
   MAX_DIFFERENCE,
   PUZZLE_VERSION,
   answerModeOf,
   areasOf,
+  countCells,
+  countsOf,
   differencesOf,
   regionShapeOf,
   relationsOf,
   runsOf,
   shapesOf,
   type AreaClue,
+  type CountClue,
   type DifferenceClue,
   type Puzzle,
   type RegionShape,
@@ -36,9 +41,24 @@ import {
   type RunLine,
   type Runs,
 } from "./geometry";
+import { countTargetProblem } from "./counts";
 import { copyShape, sortShapeCells } from "./shapes";
 
-export { MAX_DIFFERENCE, answerModeOf, areasOf, differencesOf, regionShapeOf, relationsOf, runsOf, shapesOf };
+export {
+  MAX_COUNT,
+  MAX_COUNTS,
+  MAX_DIFFERENCE,
+  answerModeOf,
+  areasOf,
+  countCells,
+  countsOf,
+  differencesOf,
+  regionShapeOf,
+  relationsOf,
+  runsOf,
+  shapesOf,
+};
+export { countTargetName, countTargetProblem, countText, countWarnings, MAX_PATH_CELLS, MIN_PATH_CELLS } from "./counts";
 
 /** The smallest and largest size an area clue may give, whether or not the board can hold it. */
 export const MIN_AREA_SIZE = 1;
@@ -77,6 +97,8 @@ interface Parts {
   differences: DifferenceClue[];
   /** Shape clues: `[cell, shape]`, one per marked cell. */
   shapes: ShapeClue[];
+  /** Count clues in the author's order, which the file keeps. */
+  counts: CountClue[];
   rules: Rules;
 }
 
@@ -94,12 +116,24 @@ function partsOf(puzzle: Puzzle): Parts {
     areas: areasOf(puzzle).map(([cell, size]): AreaClue => [cell, size]),
     differences: differencesOf(puzzle).map(([a, b, difference]): DifferenceClue => [a, b, difference]),
     shapes: shapesOf(puzzle).map(([cell, shape]): ShapeClue => [cell, copyShape(shape)!]),
+    counts: countsOf(puzzle).map(copyCount),
     rules: {
       alternate: puzzle.rules.alternate,
       regionSize: puzzle.rules.regionSize,
       regionShape: copyShape(regionShapeOf(puzzle)),
       runs: copyRuns(runsOf(puzzle)),
     },
+  };
+}
+
+/** A deep copy of a count clue, keeping a path's cells in their drawn order. */
+export function copyCount(clue: CountClue): CountClue {
+  const { color, count, target, display } = clue;
+  return {
+    color,
+    count,
+    target: target.kind === "path" ? { kind: "path", cells: [...target.cells] } : { kind: target.kind, index: target.index },
+    display,
   };
 }
 
@@ -113,30 +147,19 @@ export function copyRuns(runs: Runs | null): Runs | null {
 /**
  * Preserve the file version until an edit requires an upgrade: version 2 for answer modes and
  * relation clues, version 3 for a region shape, version 4 for row and column runs, version 5 for
- * area clues, version 6 for size difference clues, and version 7 for shape clues. A puzzle never
- * moves to an older version, even when it no longer uses what made it newer. Only undoing the
- * upgrade restores the previous version.
+ * area clues, version 6 for size difference clues, version 7 for shape clues, and version 8 for count
+ * clues. Removing a feature keeps the current version. Only undoing the upgrade restores the
+ * previous version.
  */
 function fromParts(parts: Parts): Puzzle {
-  const { title, width, height, answerMode, holes, colors, edges, relations, areas, differences, shapes } = parts;
+  const { title, width, height, answerMode, holes, colors, edges, relations, areas, differences, shapes, counts } = parts;
   const { alternate, regionSize, regionShape, runs } = parts.rules;
-  if (shapes.length > 0 || parts.version >= 7) {
+  const counted = counts.length > 0 || parts.version >= 8;
+  if (counted || shapes.length > 0 || parts.version >= 7) {
+    // Version 8 is version 7 with count clues, so both share one list of fields.
     const rules = { alternate, regionSize, regionShape, runs };
-    return {
-      version: 7,
-      title,
-      width,
-      height,
-      answerMode,
-      holes,
-      colors,
-      edges,
-      relations,
-      areas,
-      differences,
-      shapes,
-      rules,
-    };
+    const v7 = { title, width, height, answerMode, holes, colors, edges, relations, areas, differences, shapes, rules };
+    return counted ? { version: 8, ...v7, counts } : { version: 7, ...v7 };
   }
   if (differences.length > 0 || parts.version >= 6) {
     const rules = { alternate, regionSize, regionShape, runs };
@@ -225,6 +248,7 @@ export function blankPuzzle(width = 3, height = 2, answerMode: AnswerMode = "bot
     areas: [],
     differences: [],
     shapes: [],
+    counts: [],
     rules: { alternate: false, regionSize: null, regionShape: null, runs: null },
   });
 }
@@ -314,6 +338,40 @@ export function withShapeClue(puzzle: Puzzle, id: number, shape: RegionShape | n
   });
 }
 
+/**
+ * Puts a count clue at a zero-based position in the list, which keeps the author's order: an index
+ * equal to the length appends, an existing index replaces that clue, and `null` removes it. The
+ * count is kept within 0 to {@link MAX_COUNT} even when the target cannot hold it, and a display
+ * that does not suit the target becomes its default, `"start"` or `"solid"`. Adding the first count
+ * upgrades the file to version 8.
+ *
+ * A borders-only puzzle has no colors to count and a full list has no room, so adding then returns
+ * the puzzle unchanged. Throws a `RangeError` for an index outside the list or a target the board
+ * cannot hold, as {@link countTargetProblem} explains.
+ */
+export function withCountClue(puzzle: Puzzle, index: number, clue: CountClue | null): Puzzle {
+  const length = countsOf(puzzle).length;
+  const last = clue === null ? length - 1 : length;
+  if (!Number.isInteger(index) || index < 0 || index > last) {
+    throw new RangeError(`There is no count clue at position ${index}; the puzzle has ${length}.`);
+  }
+  if (clue === null) {
+    return edit(puzzle, (parts) => {
+      parts.counts.splice(index, 1);
+    });
+  }
+  if (!asksColors(answerModeOf(puzzle)) || (index === length && length >= MAX_COUNTS)) return puzzle;
+  const problem = countTargetProblem(puzzle, clue.target);
+  if (problem !== null) throw new RangeError(problem);
+  const display = clue.target.kind === "path"
+    ? (clue.display === "dashed" ? "dashed" : "solid")
+    : (clue.display === "end" ? "end" : "start");
+  const stored = copyCount({ ...clue, count: Math.min(MAX_COUNT, Math.max(0, Math.round(clue.count))), display });
+  return edit(puzzle, (parts) => {
+    parts.counts.splice(index, index === length ? 0 : 1, stored);
+  });
+}
+
 export function withEdgeClue(puzzle: Puzzle, a: number, b: number, state: EdgeState | null): Puzzle {
   const low = Math.min(a, b);
   const high = Math.max(a, b);
@@ -356,7 +414,10 @@ export function withRelationClue(puzzle: Puzzle, a: number, b: number, relation:
 
 export type EditResult = { ok: true; puzzle: Puzzle } | { ok: false; message: string };
 
-/** Cuts an active cell out of the board, or restores a hole. Clues on a cut cell are removed. */
+/**
+ * Cuts an active cell out of the board, or restores a hole. Clues on a cut cell are removed, including
+ * every count clue whose path visits it. Row and column counts stay and count the remaining cells.
+ */
 export function withHoleToggled(puzzle: Puzzle, id: number): EditResult {
   if (holeSet(puzzle).has(id)) {
     const puzzleWithCell = edit(puzzle, (parts) => {
@@ -378,11 +439,17 @@ export function withHoleToggled(puzzle: Puzzle, id: number): EditResult {
       parts.edges = parts.edges.filter((item) => !touches(item));
       parts.relations = parts.relations.filter((item) => !touches(item));
       parts.differences = parts.differences.filter((item) => !touches(item));
+      // A line reads whatever active cells remain, but a path through the cut cell is lost whole.
+      parts.counts = parts.counts.filter(({ target }) => target.kind !== "path" || !target.cells.includes(id));
     }),
   };
 }
 
-/** Resizes the board, keeping holes and clues whose cells remain on it. */
+/**
+ * Resizes the board, keeping holes and clues whose cells remain on it. Row and column counts stay
+ * with their line while it exists. A path follows its cells by row and column and is removed whole
+ * when any of its cells leaves the board.
+ */
 export function withSize(puzzle: Puzzle, width: number, height: number): Puzzle {
   const nextWidth = Math.min(MAX_SIDE, Math.max(MIN_SIDE, Math.round(width)));
   const nextHeight = Math.min(MAX_SIDE, Math.max(MIN_SIDE, Math.round(height)));
@@ -421,6 +488,12 @@ export function withSize(puzzle: Puzzle, width: number, height: number): Puzzle 
     parts.edges = parts.edges.map(remapSide).filter((item) => item !== null);
     parts.relations = parts.relations.map(remapSide).filter((item) => item !== null);
     parts.differences = parts.differences.map(remapSide).filter((item) => item !== null);
+    parts.counts = parts.counts.flatMap((clue): CountClue[] => {
+      const { target } = clue;
+      if (target.kind !== "path") return target.index < (target.kind === "row" ? nextHeight : nextWidth) ? [clue] : [];
+      const cells = target.cells.map(remap);
+      return cells.every(keep) ? [{ ...clue, target: { kind: "path", cells } }] : [];
+    });
     // Each clue stays with its row or column; lines added at the bottom or right start without one.
     const runs = parts.rules.runs;
     if (runs !== null) {
@@ -504,6 +577,7 @@ export function withAnswerMode(puzzle: Puzzle, mode: AnswerMode): Puzzle {
       parts.relations = [];
       parts.rules.alternate = false;
       parts.rules.runs = null;
+      parts.counts = [];
     }
     if (!asksBorders(mode)) {
       parts.edges = [];
@@ -549,6 +623,8 @@ export function modeChangeLosses(
         clues === 0 ? "the row and column runs rule" : `the row and column runs rule and its ${plural(clues, "clue")}`,
       );
     }
+    const counts = countsOf(puzzle).length;
+    if (counts > 0) losses.push(plural(counts, "color count clue"));
     if (marks.colors > 0) losses.push(`${plural(marks.colors, "cell color")} marked in Play`);
   }
   if (asksBorders(current) && !asksBorders(mode)) {
@@ -734,6 +810,15 @@ export function describeRules(puzzle: Puzzle): string[] {
     lines.push(
       "A lettered shape in a cell gives the shape of the region containing it, turned by quarter turns but never flipped over. The cell can be any part of the shape. The shape key lists every lettered shape in full.",
     );
+  }
+  if (countsOf(puzzle).length > 0) {
+    lines.push(
+      "A count beside a row or column, or on a line drawn through cells, gives exactly how many of those cells have the color it names. Holes are not counted, and a line crossing a side or another clue adds no rule of its own.",
+    );
+    if (runs !== null) {
+      const background = runs.ink === "blue" ? "yellow" : "blue";
+      lines.push(`Counts name colors: here ${runs.ink} is ink and ${background} is background.`);
+    }
   }
   if (regionShapeOf(puzzle) !== null) {
     lines.push("Every region has the shape shown below. It may be turned by quarter turns but never flipped over.");

@@ -99,6 +99,10 @@ defineProps<{ name: IconName }>();
       <path d="M12 3v18" stroke-dasharray="2.5 3" />
       <path d="M5 12h14M5 12l3-3M5 12l3 3M19 12l-3-3M19 12l-3 3" class="icon__heavy" />
     </g>
+    <g v-else-if="name === 'count'">
+      <path d="M4 19.5 9 9.5l5 6 6-11" />
+      <path d="M7.5 3.5v5M5 6h5" class="icon__heavy" />
+    </g>
     <g v-else-if="name === 'area'">
       <path d="M4.5 4.5h9v6h6v9h-15Z" />
       <path d="M8.5 9.5h4l-2 2.6a2.2 2.2 0 1 1-2.3 3.1" class="icon__heavy" />

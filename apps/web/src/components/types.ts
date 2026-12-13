@@ -4,7 +4,7 @@ export type CellTool = "blue" | "yellow" | "hole" | "erase" | "area" | "shape";
 export type SideTool = "edge" | "same" | "different" | "clear" | "difference";
 
 export type BoardMode = "design" | "play" | "view";
-export type CellAction = "primary" | "blue" | "yellow" | "clear" | "hole" | "area" | "shape";
+export type CellAction = "primary" | "blue" | "yellow" | "clear" | "hole" | "area" | "shape" | "count";
 export type EdgeAction = "primary" | "border" | "open" | "same" | "different" | "clear" | "difference";
 
 export type IconName =
@@ -38,4 +38,5 @@ export type IconName =
   | "background"
   | "runs"
   | "area"
-  | "difference";
+  | "difference"
+  | "count";

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import type { Puzzle, RegionShape } from "./engine";
+import { MAX_COUNTS, type CountClue, type Puzzle, type RegionShape } from "./engine";
 import AnalysisPanel from "./components/AnalysisPanel.vue";
 import AppIcon from "./components/AppIcon.vue";
 import AreaClueDialog from "./components/AreaClueDialog.vue";
 import BoardLegend from "./components/BoardLegend.vue";
 import BoardView from "./components/BoardView.vue";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
+import CountClueDialog from "./components/CountClueDialog.vue";
+import CountKey from "./components/CountKey.vue";
+import { countShort, countsThrough } from "./components/countClues";
 import DifferenceClueDialog from "./components/DifferenceClueDialog.vue";
 import PlayPanel from "./components/PlayPanel.vue";
 import RegionToolbar from "./components/RegionToolbar.vue";
@@ -62,6 +65,7 @@ import {
   clonePuzzle,
   cluedCount,
   colorClue,
+  countsOf,
   differenceClue,
   edgeClue,
   modeChangeLosses,
@@ -74,6 +78,7 @@ import {
   withAnswerMode,
   withAreaClue,
   withColorClue,
+  withCountClue,
   withDifferenceClue,
   withEdgeClue,
   withHoleToggled,
@@ -291,6 +296,10 @@ function designCell(id: number, action: CellAction): void {
     editShapeClue(id);
     return;
   }
+  if (effective === "count") {
+    addCount(id);
+    return;
+  }
   if ((effective === "blue" || effective === "yellow") && !asksColors(answerMode.value)) {
     announce("This puzzle asks for regions, so cells take no color clues.");
     return;
@@ -298,7 +307,7 @@ function designCell(id: number, action: CellAction): void {
 
   if (effective === "hole") {
     const result = withHoleToggled(p, id);
-    if (result.ok) commit(result.puzzle, hole ? `Restore ${name}` : `Cut out ${name}`);
+    if (result.ok) commitWithCountLoss(result.puzzle, hole ? `Restore ${name}` : `Cut out ${name}`);
     else announce(result.message);
     return;
   }
@@ -405,7 +414,31 @@ function designEdge(edge: EdgeRef, action: EdgeAction): void {
 }
 
 function resize(width: number, height: number): void {
-  replaceBoard(withSize(puzzle.value, width, height), `Resize board to ${width} × ${height}`);
+  const next = withSize(puzzle.value, width, height);
+  const lost = countsOf(puzzle.value).length - countsOf(next).length;
+  replaceBoard(next, `Resize board to ${width} × ${height}${countLossLabel(lost)}`);
+  if (lost > 0) noteCountLoss(lost);
+}
+
+/** Names count clues an edit removed, for its undo label. */
+function countLossLabel(lost: number): string {
+  return lost > 0 ? ` (removes ${plural(lost, "count clue")})` : "";
+}
+
+/** Tells the author that a cut or resize removed count clues and that undo brings them back. */
+function noteCountLoss(lost: number): void {
+  notify(
+    "info",
+    `${plural(lost, "count clue")} removed.`,
+    `${lost === 1 ? "Its path or line" : "Their paths or lines"} lost cells. Undo brings ${lost === 1 ? "it" : "them"} back.`,
+  );
+}
+
+/** Commits an edit that may drop count clues, saying so in its label and a notice. */
+function commitWithCountLoss(next: Puzzle, label: string): void {
+  const lost = countsOf(puzzle.value).length - countsOf(next).length;
+  commit(next, `${label}${countLossLabel(lost)}`);
+  if (lost > 0) noteCountLoss(lost);
 }
 function setRules(rules: Partial<Rules>): void {
   const label =
@@ -562,20 +595,122 @@ watch(puzzle, () => {
   shapeHighlight.value = null;
 });
 
-/** I on a cell: reads its shape clue aloud, picks it out on the board and brings its key entry into view. */
+/**
+ * I on a cell: reads its shape clue and the count clues through it aloud, picks them out on the board
+ * and brings their key entries into view. Pressing I again on the same cell moves on to the next
+ * count through it. Nothing here changes a mark.
+ */
 function inspectCell(id: number): void {
   const p = puzzle.value;
   const name = cellName(p.width, id);
   const entry = asksBorders(answerMode.value) ? shapeKeyMap(shapeKey(p)).get(id) : undefined;
-  if (entry === undefined) {
-    announce(`${name} has no shape clue`);
+  const through = asksColors(answerMode.value) ? countsThrough(p, counts.value, id) : [];
+  if (entry === undefined && through.length === 0) {
+    const none = asksColors(answerMode.value) && asksBorders(answerMode.value)
+      ? "no shape or count clue"
+      : asksColors(answerMode.value) ? "no count clue" : "no shape clue";
+    announce(`${name} has ${none}`);
     return;
   }
-  shapeHighlight.value = entry.letter;
-  announce(`${name}: its region is shape ${entry.letter}, ${describeShape(entry.shape.cells)}. Turns are allowed, flips are not.`);
-  document
-    .querySelector(`.shape-key__entry[data-letter="${entry.letter}"]`)
-    ?.scrollIntoView({ block: "nearest" });
+  const parts: string[] = [];
+  if (entry !== undefined) {
+    shapeHighlight.value = entry.letter;
+    parts.push(`its region is shape ${entry.letter}, ${describeShape(entry.shape.cells)}. Turns are allowed, flips are not.`);
+    document.querySelector(`.shape-key__entry[data-letter="${entry.letter}"]`)?.scrollIntoView({ block: "nearest" });
+  }
+  if (through.length > 0) {
+    const at = countHighlight.value === null ? -1 : through.indexOf(countHighlight.value);
+    const shown = through[(at + 1) % through.length]!;
+    countHighlight.value = shown;
+    const list = through.map((index) => `#${index + 1}, ${countShort(p, counts.value[index]!, runInk.value)}`).join("; ");
+    parts.push(
+      `${plural(through.length, "count")} through it: ${list}. Showing #${shown + 1}${through.length > 1 ? "; press I again for the next" : ""}.`,
+    );
+    document.querySelector(`.count-key__entry[data-index="${shown}"]`)?.scrollIntoView({ block: "nearest" });
+  }
+  announce(`${name}: ${parts.join(" ")}`);
+}
+
+// ----- Count clues: each is added, changed or removed in its own dialog, with its own board -----
+const counts = computed(() => countsOf(puzzle.value));
+const runInk = computed(() => runs.value?.ink ?? null);
+/** The clue being edited, by position, or a new one with an optional starting cell. */
+const editingCount = shallowRef<{ index: number | null; start: number | null } | null>(null);
+
+function addCount(start: number | null = null): void {
+  if (mode.value !== "design") return;
+  if (!asksColors(answerMode.value)) {
+    announce("Color counts need a puzzle where players color cells. Choose Colors or Both to use them.");
+    return;
+  }
+  if (counts.value.length >= MAX_COUNTS) {
+    announce(`A puzzle can have at most ${MAX_COUNTS} count clues. Remove one to add another.`);
+    return;
+  }
+  if (start !== null && holeSet(puzzle.value).has(start)) {
+    announce(`${cellName(puzzle.value.width, start)} is cut out, so a count path cannot start there.`);
+    return;
+  }
+  editingCount.value = { index: null, start };
+}
+
+function editCount(index: number): void {
+  if (mode.value !== "design" || counts.value[index] === undefined) return;
+  editingCount.value = { index, start: null };
+}
+
+function saveCount(clue: CountClue): void {
+  const editing = editingCount.value;
+  editingCount.value = null;
+  if (editing === null) return;
+  const index = editing.index ?? counts.value.length;
+  const next = withCountClue(puzzle.value, index, clue);
+  const what = countShort(puzzle.value, clue, runInk.value);
+  if (puzzleKey(next) === key.value) {
+    announce(editing.index === null ? "Count not added" : `Count #${index + 1} unchanged`);
+    return;
+  }
+  commit(next, editing.index === null ? `Add count ${what}` : `Change count #${index + 1} to ${what}`);
+  countHighlight.value = index;
+}
+
+function removeCount(index: number): void {
+  const clue = counts.value[index];
+  if (mode.value !== "design" || clue === undefined) return;
+  if (editingCount.value !== null) editingCount.value = null;
+  commit(withCountClue(puzzle.value, index, null), `Remove count #${index + 1}, ${countShort(puzzle.value, clue, runInk.value)}`);
+}
+
+function removeEditedCount(): void {
+  const editing = editingCount.value;
+  editingCount.value = null;
+  if (editing?.index !== null && editing?.index !== undefined) removeCount(editing.index);
+}
+
+function cancelCount(): void {
+  const editing = editingCount.value;
+  editingCount.value = null;
+  if (editing !== null) announce(editing.index === null ? "Count not added" : `Count #${editing.index + 1} unchanged`);
+}
+
+/** The count clue picked out on the board and in the key. Showing a count never changes a mark. */
+const countHighlight = ref<number | null>(null);
+watch(puzzle, () => {
+  // An edit can renumber the clues, so the highlight would point at another one.
+  countHighlight.value = null;
+}, { flush: "sync" });
+
+/** A count label beside the board was chosen: authors edit the clue, players pick it out. */
+function onCountLabel(index: number): void {
+  if (mode.value === "design") editCount(index);
+  else showCount(countHighlight.value === index ? null : index);
+}
+
+function showCount(index: number | null): void {
+  countHighlight.value = index;
+  if (index === null) return;
+  const clue = counts.value[index];
+  if (clue !== undefined) announce(`Showing count #${index + 1}: ${countShort(puzzle.value, clue, runInk.value)}`);
 }
 
 // ----- Size differences: each side's clue is added, changed or removed in its own small dialog -----
@@ -1124,7 +1259,8 @@ function onGlobalKeydown(event: KeyboardEvent): void {
     editingRuns.value !== null ||
     editingArea.value !== null ||
     editingShapeClue.value !== null ||
-    editingDifference.value !== null
+    editingDifference.value !== null ||
+    editingCount.value !== null
   ) {
     return;
   }
@@ -1166,6 +1302,14 @@ onMounted(() => window.addEventListener("keydown", onGlobalKeydown));
 onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKeydown));
 
 const titleLength = computed(() => scalarLength(puzzle.value.title));
+/** What I does on a cell, which depends on the clues the puzzle can have. */
+const inspectHelp = computed(() => {
+  const shapes = asksBorders(answerMode.value);
+  const countsToo = asksColors(answerMode.value) && (counts.value.length > 0 || mode.value === "design");
+  if (shapes && countsToo) return "On a cell: read its shape and counts and show them in the keys";
+  if (countsToo) return "On a cell: read the counts through it and show them on the board, again for the next";
+  return "On a cell: read its shape and show it in the key";
+});
 const boardLabel = computed(
   () =>
     `${mode.value === "design" ? "Design board" : "Play board"}, ${plural(puzzle.value.width, "column")} by ${plural(puzzle.value.height, "row")}`,
@@ -1321,6 +1465,7 @@ const boardLabel = computed(
             :region-tool="regionPlay ? regionTool : undefined"
             :run-tool="runPlay ? runTool : undefined"
             :shape-highlight="shapeHighlight"
+            :count-highlight="countHighlight"
             :label="boardLabel"
             described-by="keyboard-help"
             @cell="onCell"
@@ -1331,6 +1476,7 @@ const boardLabel = computed(
             @run-stroke="onRunStroke"
             @edit-run="onEditRun"
             @inspect="inspectCell"
+            @count-label="onCountLabel"
           />
         </div>
 
@@ -1342,6 +1488,16 @@ const boardLabel = computed(
           :highlight="shapeHighlight"
           @highlight="shapeHighlight = $event"
           @edit="editShapeClue"
+        />
+
+        <CountKey
+          :puzzle="puzzle"
+          :mode="mode"
+          :attempt="attempt"
+          :highlight="countHighlight"
+          @highlight="showCount"
+          @edit="editCount"
+          @remove="removeCount"
         />
 
         <details class="keyboard-help">
@@ -1357,7 +1513,8 @@ const boardLabel = computed(
             <div><dt>X</dt><dd>Cut out or restore a cell</dd></div>
             <div v-if="asksBorders(answerMode)"><dt>A</dt><dd>Add, change or remove the cell's area size</dd></div>
             <div v-if="asksBorders(answerMode)"><dt>S</dt><dd>On a cell: add, change or remove its shape</dd></div>
-            <div v-if="asksBorders(answerMode)"><dt>I</dt><dd>On a cell: read its shape and show it in the key</dd></div>
+            <div v-if="asksColors(answerMode)"><dt>C</dt><dd>On a cell: add a count clue with a path starting there</dd></div>
+            <div v-if="asksBorders(answerMode) || counts.length > 0"><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
             <div v-if="asksBorders(answerMode)"><dt>G</dt><dd>On a side: add, change or remove its area difference</dd></div>
             <div v-if="asksColors(answerMode) && asksBorders(answerMode)">
               <dt>Delete</dt><dd>Clear the cell's color clue, or its area size with Area size chosen, or every clue on the side</dd>
@@ -1374,8 +1531,9 @@ const boardLabel = computed(
             <div><dt>Delete</dt><dd>Erase the cell</dd></div>
             <div><dt>B / Y</dt><dd>Mark the cell blue ({{ toolForColor(runs, "blue") }}) or yellow ({{ toolForColor(runs, "yellow") }})</dd></div>
             <div><dt>1 – 3</dt><dd>Choose ink, background, or erase</dd></div>
+            <div v-if="answerMode !== 'both' && counts.length > 0"><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
             <template v-if="answerMode === 'both'">
-              <div><dt>I</dt><dd>On a cell: read its shape and show it in the key</dd></div>
+              <div><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
               <div><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
               <div><dt>Space / Enter</dt><dd>On a side: draw or erase a border</dd></div>
             </template>
@@ -1397,7 +1555,7 @@ const boardLabel = computed(
             <div v-if="asksBorders(answerMode)"><dt>Space / Enter</dt><dd>On a side: draw or erase a border</dd></div>
             <div v-if="asksColors(answerMode)"><dt>B / Y</dt><dd>On a cell: blue or yellow</dd></div>
             <div v-if="asksBorders(answerMode)"><dt>B / O</dt><dd>On a side: border or open</dd></div>
-            <div v-if="asksBorders(answerMode)"><dt>I</dt><dd>On a cell: read its shape and show it in the key</dd></div>
+            <div v-if="asksBorders(answerMode) || counts.length > 0"><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
             <div><dt>Delete</dt><dd>Clear the cell or side</dd></div>
           </dl>
         </details>
@@ -1417,6 +1575,7 @@ const boardLabel = computed(
             @runs="setRuns"
             @run-ink="setRunInk"
             @edit-runs="editRuns()"
+            @add-count="addCount()"
           />
           <AnalysisPanel
             :puzzle="puzzle"
@@ -1499,6 +1658,16 @@ const boardLabel = computed(
       @save="saveShapeClue"
       @remove="removeShapeClue"
       @cancel="cancelShapeClue"
+    />
+
+    <CountClueDialog
+      v-if="editingCount"
+      :puzzle="puzzle"
+      :index="editingCount.index"
+      :start="editingCount.start"
+      @save="saveCount"
+      @remove="removeEditedCount"
+      @cancel="cancelCount"
     />
 
     <RunCluesDialog v-if="editingRuns" :puzzle="puzzle" :start="editingRuns" @save="saveRuns" @cancel="cancelRuns" />

@@ -35,18 +35,19 @@ function examplePuzzle(title: string): ModeExample["puzzle"] {
 }
 
 /**
- * A version 2 example as a puzzle started from a blank board saves it: new boards use version 7,
- * which adds the region shape and run rules and the area, difference and shape clues that these
- * examples leave off.
+ * A version 2 example as a puzzle started from a blank board saves it: new boards use version 8,
+ * which adds the region shape and run rules and the area, difference, shape and count clues that
+ * these examples leave off.
  */
 function asNewBoard(title: string): Record<string, unknown> {
   const puzzle = examplePuzzle(title);
   return {
     ...puzzle,
-    version: 7,
+    version: 8,
     areas: [],
     differences: [],
     shapes: [],
+    counts: [],
     rules: { ...(puzzle.rules as object), regionShape: null, runs: null },
   };
 }
