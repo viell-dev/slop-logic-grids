@@ -1,0 +1,18 @@
+{
+  "version": 7,
+  "title": "Double bend",
+  "width": 3,
+  "height": 3,
+  "answerMode": "borders",
+  "holes": [4],
+  "colors": [],
+  "edges": [],
+  "relations": [],
+  "areas": [],
+  "differences": [],
+  "shapes": [
+    [0, { "cells": [[0, 0], [0, 1], [1, 1]], "transformations": "rotations" }],
+    [5, { "cells": [[0, 0], [0, 1], [1, 1]], "transformations": "rotations" }]
+  ],
+  "rules": { "alternate": false, "regionSize": null, "regionShape": null, "runs": null }
+}

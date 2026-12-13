@@ -60,8 +60,8 @@ The two tool rows work independently. Choose a tool and select either a cell or 
 cells. The editor shows only the tools that apply to the current answer mode.
 
 - Use **Cells** to set or erase fixed colors, cut out and restore cells (keys 1–4), or give a region
-  its area (9). Cutting removes clues on the cell and its sides. Use **Undo** to recover them. In
-  **Borders** mode, turn on **Cut / restore** before changing the board shape.
+  its area (9) or shape (H). Cutting removes clues on the cell and its sides. Use **Undo** to
+  recover them. In **Borders** mode, turn on **Cut / restore** before changing the board shape.
 - Use **Sides** (keys 5–8 and 0) to place clues. **Border / open** cycles through a fixed border, a
   fixed open side, and neither. **Same color** (=) and **Different colors** (≠) constrain the two
   cells even across a border. Select the same relation again to remove it. **Area difference**
@@ -135,6 +135,31 @@ corner](./examples/turn-the-corner.logic-grid.json) and choose **Open file**. Di
 around the missing center into six copies of the four-cell shape. You can rotate it. A mirror image
 would give you different answers. Try removing either side clue in **Design** and check whether the
 answer is still unique.
+
+### Give one region a shape
+
+In **Borders** or **Both**, choose **Cell shape** and select a cell to draw the shape of the region
+containing it. The cell can be anywhere inside the shape. You can turn the shape in quarter turns,
+but you cannot flip it over. Two cells with matching shapes can belong to the same region. Regions
+without a shape clue still follow the other rules.
+
+The **Shape key** below the board shows each letter's shape at full size, its allowed turns and the
+cells that carry it. Choose **Show A on the board** to highlight all the A clues, or focus a cell
+and press I to read its shape without changing your marks. In **Design**, use the key to edit a clue
+at a particular cell or focus the cell and press S.
+
+Open [Double bend](./examples/double-bend.logic-grid.json). A1 and C2 each belong to a three-cell L.
+At A1 the missing center leaves just one way to make the L. Which way can the L at C2 turn without
+using a cell from the first one? Try painting both Ls and then drawing the borders around the
+remaining cells.
+
+In **Design**, change the L at C2 to a straight line of three cells and analyze again. The two
+answers differ only on the side between A3 and B3. To decide between them, give A2–A3 an area
+difference of 1, then try 2. Which value puts A3 and B3 in the same region?
+
+[Two elbows](./examples/two-elbows.logic-grid.json) combines a three-cell L, a four-cell L, an area
+number and a size difference. Try moving the short arm of the four-cell L to its other side. The
+mirror image makes the puzzle impossible even though the number of cells stays the same.
 
 ### Read row and column clues
 
@@ -240,10 +265,11 @@ before opening another puzzle or clearing site data. **Open file** starts the im
 Play mode with a fresh attempt. To undo an import, switch to Design and choose **Undo**. The import
 limit is 256 KiB. Undo history lasts only until the page reloads.
 
-New blank boards use file version 6. You can still open files and drafts from earlier prototypes.
+New blank boards use file version 7. You can still open files and drafts from earlier prototypes.
 They keep their version until an edit needs a newer one. Answer modes and color relations require at
-least version 2, region shapes require version 3 or later, run clues require version 4 or later, and
-area clues require version 5 or later. Area differences require version 6. Removing a rule keeps the
+least version 2. The rule that gives every region the same shape requires version 3 or later, run
+clues require version 4 or later, and area numbers require version 5 or later. Area differences
+require version 6 or later. A shape clue in a cell requires version 7. Removing a rule keeps the
 newer version. The editor saves template cells in row order, so their order in a file can change
 without changing the shape. Older copies of the app cannot read newer file versions.
 
