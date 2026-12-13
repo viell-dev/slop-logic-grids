@@ -44,11 +44,11 @@ Start with **Blank board** to make your own puzzle, up to eight rows and eight c
 **Design**, use **Answer** to choose what players must solve. The same choice determines which
 differences count when checking uniqueness.
 
-| Answer mode | What makes an answer complete                                        |
-| ----------- | -------------------------------------------------------------------- |
-| Colors      | Every active cell has a color.                                       |
-| Borders     | Every shared side is open or a border. Unmarked sides count as open. |
-| Both        | Players color the cells and divide the board into regions.           |
+| Answer mode | What makes an answer complete                                     |
+| ----------- | ----------------------------------------------------------------- |
+| Colors      | Every active cell has a color.                                    |
+| Borders     | Paint, drawn lines and fixed clues divide the board into regions. |
+| Both        | Players color the cells and divide the board into regions.        |
 
 If switching modes would remove clues, rules or play marks, the editor lists them first. Choose
 **Cancel** to keep them or **Switch and remove** to continue. **Undo** restores the previous mode
@@ -72,22 +72,49 @@ blue, require the first two cells to match, and require the last two to differ. 
 blue, blue, yellow. Erase the blue clue and the colors can also be reversed. Turn on alternation and
 the first pair makes the puzzle impossible.
 
-### Play and share
+### Play
 
-Switch to **Play** to try your puzzle with the clues locked. When solving colors, select cells to
-cycle through blue, yellow, and blank. When solving borders, select shared sides to draw or remove
-borders. A border must separate regions even when their size is unrestricted. Choose **Check
-answer** to test your work.
+Switch to **Play** to try your puzzle with the clues locked. In **Colors** and **Both**, select
+cells to cycle through blue, yellow, and blank. In **Both**, select shared sides to draw or remove
+borders. Cell colors and borders count separately in this mode. Choose **Check answer** to test your
+work.
 
 With the board focused, move with the arrow keys. Use Shift with an arrow to focus a side. Press
 Space or Enter to act on the selection. In **Design**, use B or O on a side to fix a border or
 opening, S or D for a color relation, and Delete to clear the side. See **Keyboard controls** below
 the board for more shortcuts.
 
+### Paint or draw regions
+
+In **Borders**, try a two by two board with a region size of two. Paint the top row blue and the
+bottom row yellow. Where the colors meet, they imply a border. You can enter the same answer by
+leaving the board blank and drawing a line between the rows, or by painting all four cells blue and
+drawing that line. Only the division into regions counts toward uniqueness.
+
+Choose **Border** (1), a paint (2–5), **Erase paint** (6), or **Erase borders** (7). Tap to make a
+single mark or drag to paint several cells or trace a divider around corners. **Undo** reverses a
+whole stroke. A drawn border appears as a heavy line. Erase the paint and the line stays. Erase the
+line and any change of paint still separates the regions.
+
+With the border tool, start on a drawn line to erase as you drag. Press Escape to cancel a stroke.
+On a touch screen, swipe outside the board to scroll the page. If your browser forces a system color
+palette, the tools and painted cells show B, Y, T or C for blue, yellow, teal or coral.
+
+Unmarked sides count as open. If a row reads blue, blank, yellow, the middle cell could belong to
+either side. Paint it or draw a line to show which. A line with an open path around it cannot
+separate two regions.
+
+Once you draw or imply a border or paint every cell, the app checks your work automatically after
+each stroke it can interpret. You can also use **Check answer**, including when your answer leaves
+every side open.
+
+### Save and share
+
 The browser saves one local draft, including play marks. **Save file** downloads the [puzzle
 definition](./packages/puzzle/README.md) without those marks or the solver's answers. Save a copy
 before opening another puzzle or clearing site data. **Open file** starts the imported puzzle in
-Play mode. The import limit is 256 KiB. Undo history lasts only until the page reloads.
+Play mode with a fresh attempt. To undo an import, switch to Design and choose **Undo**. The import
+limit is 256 KiB. Undo history lasts only until the page reloads.
 
 New boards use file version 2. Version 1 files and drafts from the first prototype still use both
 colors and borders. They keep their version until you add a color relation or change the answer

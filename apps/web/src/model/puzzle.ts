@@ -264,14 +264,22 @@ export function withAnswerMode(puzzle: Puzzle, mode: AnswerMode): Puzzle {
 
 const plural = (count: number, noun: string, nouns = `${noun}s`): string => `${count} ${count === 1 ? noun : nouns}`;
 
+/** How many play marks of each kind an attempt holds. Region paint only exists in borders-only play. */
+export interface MarkCounts {
+  colors: number;
+  borders: number;
+  paint?: number;
+}
+
 /**
  * Describes what switching to another answer mode would remove: clues, rules, and, when counts are
- * given, the play marks of a kind the new mode no longer asks for.
+ * given, the play marks of a kind the new mode no longer asks for. Region paint only helps players
+ * of a borders-only puzzle, so leaving that mode removes it even when borders remain.
  */
 export function modeChangeLosses(
   puzzle: Puzzle,
   mode: AnswerMode,
-  marks: { colors: number; borders: number } = { colors: 0, borders: 0 },
+  marks: MarkCounts = { colors: 0, borders: 0 },
 ): string[] {
   const losses: string[] = [];
   const current = answerModeOf(puzzle);
@@ -288,6 +296,8 @@ export function modeChangeLosses(
     if (size !== null) losses.push(`the region size rule (${plural(size, "cell")})`);
     if (marks.borders > 0) losses.push(`${plural(marks.borders, "border")} drawn in Play`);
   }
+  const paint = marks.paint ?? 0;
+  if (current === "borders" && mode !== "borders" && paint > 0) losses.push(`${plural(paint, "cell")} painted in Play`);
   return losses;
 }
 
@@ -315,7 +325,11 @@ export function describeRules(puzzle: Puzzle): string[] {
   const mode = answerModeOf(puzzle);
   const lines: string[] = [];
   if (mode === "colors") lines.push("Color every cell blue or yellow.");
-  else if (mode === "borders") lines.push("Draw borders to divide the board into regions of cells joined through open sides.");
+  else if (mode === "borders") {
+    lines.push(
+      "Divide the board into regions of cells joined through open sides. Draw borders, paint the cells, or combine the two.",
+    );
+  }
   else lines.push("Color every cell blue or yellow, and draw borders to divide the board into regions.");
   if (puzzle.rules.alternate) {
     lines.push(`Cells that share a side have opposite colors${mode === "both" ? ", even across a border" : ""}.`);

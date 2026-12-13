@@ -168,13 +168,17 @@ test("a borders-only puzzle needs no colors, and a player solves the shared file
   expect(json).toEqual(examplePuzzle("Horizontal pairs"));
 
   await playInFreshBrowser(browser, file, async (player) => {
-    await expect(player.getByTestId("play-hint")).toHaveText("Tap the line between two cells to draw or erase a border.");
+    // Players start with the border tool; a tap inside a cell explains where borders go.
+    await expect(player.getByTestId("region-tool-border")).toBeChecked();
+    await expect(player.getByTestId("play-hint")).toHaveText(/^Border: tap or drag along the lines between cells/);
     await expectCell(player, "A1", "no color needed");
     await cell(player, "A1").click();
-    await expect(player.getByTestId("announcer")).toHaveText(/asks only for borders/);
+    await expect(player.getByTestId("announcer")).toHaveText(/Border works on the lines between cells/);
     await side(player, "A1", "A2").click();
     await side(player, "B1", "B2").click();
     await expect(player.getByTestId("play-progress")).toHaveText("2 borders drawn");
+    // The finished answer is recognized without asking, and Check answer still confirms it.
+    await expect(checkStatus(player)).toContainText("Solved!");
     await player.getByTestId("check").click();
     await expect(checkStatus(player)).toContainText("Solved!");
   });

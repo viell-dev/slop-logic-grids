@@ -7,12 +7,15 @@ import BoardLegend from "./components/BoardLegend.vue";
 import BoardView from "./components/BoardView.vue";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
 import PlayPanel from "./components/PlayPanel.vue";
+import RegionToolbar from "./components/RegionToolbar.vue";
+import { paintName, regionToolForKey, regionToolInfo } from "./components/regionTools";
 import RulesPanel from "./components/RulesPanel.vue";
 import ToolPalette from "./components/ToolPalette.vue";
 import { cellToolAvailable, sideToolAvailable, sideToolsFor, toolForKey } from "./components/tools";
 import type { CellAction, CellTool, EdgeAction, SideTool } from "./components/types";
 import { useEngineTask } from "./composables/useEngineTask";
 import { useHistory } from "./composables/useHistory";
+import { usePlayHistory, type PlayStep } from "./composables/usePlayHistory";
 import {
   attemptToAnswer,
   emptyAttempt,
@@ -57,6 +60,7 @@ import {
   withSize,
   withTitle,
 } from "./model/puzzle";
+import { applyRegionStroke, readRegions, type RegionStroke, type RegionTool } from "./model/regions";
 import { loadDraft, saveDraft, type Mode, type SaveResult } from "./model/storage";
 
 interface Notice {
@@ -116,6 +120,20 @@ const sideTool = computed<SideTool>({
 const analysis = useEngineTask();
 const checking = useEngineTask();
 const uncolored = ref<number[] | null>(null);
+
+// Borders-only play: paint or draw regions, one undoable stroke at a time, recognized as solved
+// by an unasked check once the marks describe one partition.
+const regionPlay = computed(() => mode.value === "play" && answerMode.value === "borders");
+const regionTool = ref<RegionTool>("border");
+const playHistory = usePlayHistory();
+const autoChecking = useEngineTask();
+/** Why the last explicit check could not read the regions. */
+const regionProblem = ref<string | null>(null);
+/** The marks a check last found correct. Marks are immutable, so identity means unchanged. */
+const solvedAttempt = shallowRef<Attempt | null>(null);
+/** A gesture on the board has begun and not yet been committed; earlier feedback is hidden. */
+const stroking = ref(false);
+const solved = computed(() => regionPlay.value && !stroking.value && solvedAttempt.value === attempt.value);
 const announcement = ref("");
 const board = ref<InstanceType<typeof BoardView> | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -136,15 +154,38 @@ watch(puzzle, (next, previous) => {
   marks.set(previous, attempt.value);
   attempt.value = marks.get(next) ?? emptyAttempt();
   clearedAttempt.value = null;
+  playHistory.clear();
+  solvedAttempt.value = null;
   analysis.invalidate();
-  checking.invalidate();
-  uncolored.value = null;
+  discardChecks();
 }, { flush: "sync" });
+// Synchronous, so a check started right after an edit is never discarded as stale.
 watch(attempt, () => {
-  checking.invalidate();
-  uncolored.value = null;
+  stroking.value = false;
+  discardChecks();
   if (!isAttemptEmpty(attempt.value)) clearedAttempt.value = null;
-});
+}, { flush: "sync" });
+
+/**
+ * Stops checks of earlier marks and hides their feedback. In region play an edit clears the verdict
+ * outright, because a finished answer is recognized again without asking; elsewhere it reads as
+ * outdated until the player checks again.
+ */
+function discardChecks(): void {
+  if (regionPlay.value) checking.clear();
+  else checking.invalidate();
+  autoChecking.clear();
+  uncolored.value = null;
+  regionProblem.value = null;
+}
+
+// Observe each result separately. When Undo changes the marks and clears both checks, the second
+// one can still hold the previous answer's verdict while the first one is being cleared.
+for (const task of [checking, autoChecking]) {
+  watch(task.state, (state) => {
+    if (state.phase === "done" && state.response.status === "valid") solvedAttempt.value = attempt.value;
+  }, { flush: "sync" });
+}
 
 // ----- Local draft persistence -----
 const saveState = ref<SaveResult>({ ok: true });
@@ -165,10 +206,7 @@ function commit(next: Puzzle, label: string, mergeKey?: string): void {
 }
 
 function replaceBoard(next: Puzzle, label: string): void {
-  if (!history.commit(next, label)) {
-    attempt.value = emptyAttempt();
-    clearedAttempt.value = null;
-  }
+  history.replace(next, label);
   announce(label);
 }
 
@@ -183,7 +221,7 @@ function designCell(id: number, action: CellAction): void {
     return;
   }
   if ((effective === "blue" || effective === "yellow") && !asksColors(answerMode.value)) {
-    announce("Players only draw borders in this puzzle, so cells take no color clues.");
+    announce("This puzzle asks for regions, so cells take no color clues.");
     return;
   }
 
@@ -290,6 +328,11 @@ function startExample(): void {
 
 // ----- Answer mode: switching away from a kind of answer removes its clues, after a warning -----
 const MODE_NAMES: Record<AnswerMode, string> = { colors: "colors only", borders: "borders only", both: "colors and borders" };
+const MODE_INTROS: Record<AnswerMode, string> = {
+  colors: "Players will only color cells, so this puzzle loses:",
+  borders: "Players will divide the board into regions, so this puzzle loses:",
+  both: "Players will color cells instead of painting regions, so this puzzle loses:",
+};
 const pendingMode = shallowRef<{ mode: AnswerMode; losses: string[] } | null>(null);
 
 function requestAnswerMode(next: AnswerMode): void {
@@ -297,6 +340,7 @@ function requestAnswerMode(next: AnswerMode): void {
   const losses = modeChangeLosses(puzzle.value, next, {
     colors: attempt.value.colors.size,
     borders: attempt.value.borders.size,
+    paint: attempt.value.paint.size,
   });
   if (losses.length === 0) applyAnswerMode(next);
   else pendingMode.value = { mode: next, losses };
@@ -331,7 +375,13 @@ function playCell(id: number, action: CellAction): void {
   const name = cellName(p.width, id);
   if (holeSet(p).has(id)) return;
   if (!asksColors(answerMode.value)) {
-    announce("This puzzle asks only for borders. Select the line between two cells to draw one.");
+    // Region strokes arrive separately; a cell action here is one the chosen tool cannot do.
+    const tool = regionToolInfo(regionTool.value);
+    announce(
+      tool.kind === "paint" || tool.value === "erase-paint"
+        ? `${tool.label} works on cells. Press Space or Enter on a cell to use it.`
+        : `${tool.label} works on the lines between cells. Choose a paint to fill cells.`,
+    );
     return;
   }
   const given = colorClue(p, id);
@@ -366,6 +416,16 @@ function playEdge(edge: EdgeRef, action: EdgeAction): void {
     announce(`Side ${name} is fixed ${given}`);
     return;
   }
+  if (answerMode.value === "borders") {
+    // Region strokes arrive separately; a side action here is one the chosen tool cannot do.
+    const tool = regionToolInfo(regionTool.value);
+    announce(
+      tool.kind === "draw" || tool.value === "erase-border"
+        ? `${tool.label} works on the lines between cells. Press Space or Enter on a side to use it.`
+        : `${tool.label} works on cells. Choose Border to draw on the lines.`,
+    );
+    return;
+  }
   if (action === "same" || action === "different") return;
   const current = attempt.value.borders.has(edge.key);
   const next = action === "primary" ? !current : action === "border";
@@ -373,9 +433,111 @@ function playEdge(edge: EdgeRef, action: EdgeAction): void {
   announce(`Side ${name} ${next ? "border" : "open"}`);
 }
 
+const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/** Names what a committed stroke changed, for the announcement and the undo button. */
+function strokeLabel(stroke: RegionStroke, before: Attempt, after: Attempt): string {
+  const width = puzzle.value.width;
+  if (stroke.kind === "paint") {
+    const cells = stroke.cells.filter((id) => before.paint.get(id) !== after.paint.get(id));
+    const what = cells.length === 1 ? cellName(width, cells[0]!) : plural(cells.length, "cell");
+    return stroke.value === null ? `Erase paint from ${what}` : `Paint ${what} ${paintName(stroke.value)}`;
+  }
+  const edges = stroke.edges.filter((edge) => before.borders.has(edge) !== after.borders.has(edge));
+  const verb = stroke.value ? "Draw" : "Erase";
+  if (edges.length !== 1) return `${verb} ${plural(edges.length, "border")}`;
+  const [a, b] = edges[0]!.split("-").map(Number);
+  return `${verb} border ${edgeName(width, a ?? 0, b ?? 0)}`;
+}
+
+/** Why a single-mark stroke left the marks as they were, or `null` for a longer gesture. */
+function unchangedReason(stroke: RegionStroke): string | null {
+  const p = puzzle.value;
+  if (stroke.kind === "paint") {
+    const [id] = stroke.cells;
+    if (stroke.cells.length !== 1 || id === undefined) return null;
+    const paint = attempt.value.paint.get(id);
+    return `${cellName(p.width, id)} is ${paint === undefined ? "not painted" : `already ${paintName(paint)}`}`;
+  }
+  const [key] = stroke.edges;
+  if (stroke.edges.length !== 1 || key === undefined) return null;
+  const [a, b] = key.split("-").map(Number);
+  const name = edgeName(p.width, a ?? 0, b ?? 0);
+  const given = edgeClue(p, a ?? 0, b ?? 0);
+  if (given !== null) return `Side ${name} is fixed ${given}`;
+  return `Side ${name} is already ${attempt.value.borders.has(key) ? "a border" : "open"}`;
+}
+
+function onStrokeStart(): void {
+  stroking.value = true;
+  discardChecks();
+}
+
+/** Commits one gesture as one undoable step and checks the result when it can be read. */
+function onStroke(stroke: RegionStroke): void {
+  stroking.value = false;
+  if (!regionPlay.value) return;
+  const before = attempt.value;
+  const after = applyRegionStroke(puzzle.value, before, stroke);
+  if (after === before) {
+    const reason = unchangedReason(stroke);
+    if (reason !== null) announce(reason);
+    return;
+  }
+  const label = strokeLabel(stroke, before, after);
+  attempt.value = after;
+  playHistory.record({ before, after, label, kind: "stroke" });
+  announce(label);
+  autoCheck();
+}
+
+/**
+ * Checks the marks unasked once they describe one partition and the player has shown a boundary.
+ * Only success is reported: an unfinished answer is not called wrong after every stroke.
+ */
+function autoCheck(): void {
+  if (!regionPlay.value || isAttemptEmpty(attempt.value) || solvedAttempt.value === attempt.value) return;
+  const reading = readRegions(puzzle.value, attempt.value);
+  if (reading.problem !== null || !reading.autoCheck) return;
+  void autoChecking.run({ op: "check", puzzle: clonePuzzle(puzzle.value), answer: reading.answer }, key.value);
+}
+
+/** Moves to the marks before or after a step. Only reverting or repeating a stroke counts as an edit. */
+function travel(step: PlayStep, marks: Attempt, verb: "Undid" | "Redid"): void {
+  attempt.value = marks;
+  // Clearing again offers the marks back, just as Reset does; so does undoing their return.
+  if (step.kind === "reset" && verb === "Redid") clearedAttempt.value = step.before;
+  if (step.kind === "restore" && verb === "Undid") clearedAttempt.value = step.after;
+  announce(`${verb}: ${step.label}`);
+  if (step.kind === "stroke") autoCheck();
+}
+
+function undoStroke(): void {
+  const step = playHistory.undo();
+  if (step === null) announce("Nothing to undo");
+  else travel(step, step.before, "Undid");
+}
+
+function redoStroke(): void {
+  const step = playHistory.redo();
+  if (step === null) announce("Nothing to redo");
+  else travel(step, step.after, "Redid");
+}
+
 function checkAnswer(): void {
-  const built = attemptToAnswer(puzzle.value, attempt.value);
   checking.clear();
+  autoChecking.clear();
+  regionProblem.value = null;
+  if (answerMode.value === "borders") {
+    const reading = readRegions(puzzle.value, attempt.value);
+    if (reading.problem !== null) {
+      regionProblem.value = reading.problem;
+      return;
+    }
+    void checking.run({ op: "check", puzzle: clonePuzzle(puzzle.value), answer: reading.answer }, key.value);
+    return;
+  }
+  const built = attemptToAnswer(puzzle.value, attempt.value);
   if (!built.complete) {
     uncolored.value = built.uncolored;
     return;
@@ -390,14 +552,28 @@ function resetAttempt(): void {
     return;
   }
   const previous = attempt.value;
-  attempt.value = emptyAttempt();
+  const cleared = emptyAttempt();
+  attempt.value = cleared;
   clearedAttempt.value = previous;
+  // Marks brought back are not announced as solved again; the player can check them.
+  solvedAttempt.value = null;
+  if (regionPlay.value) playHistory.record({ before: previous, after: cleared, label: "Clear all marks", kind: "reset" });
   announce("Marks cleared");
 }
 
 function restoreAttempt(): void {
   if (clearedAttempt.value === null) return;
-  attempt.value = sanitizeAttempt(puzzle.value, clearedAttempt.value);
+  const last = playHistory.last.value;
+  if (regionPlay.value && last?.kind === "reset" && last.after === attempt.value && last.before === clearedAttempt.value) {
+    // Bringing marks back right after clearing them is the same as undoing the reset.
+    playHistory.undo();
+    attempt.value = last.before;
+  } else {
+    const before = attempt.value;
+    const restored = sanitizeAttempt(puzzle.value, clearedAttempt.value);
+    attempt.value = restored;
+    if (regionPlay.value) playHistory.record({ before, after: restored, label: "Bring back cleared marks", kind: "restore" });
+  }
   clearedAttempt.value = null;
   announce("Marks restored");
 }
@@ -405,8 +581,12 @@ function restoreAttempt(): void {
 function setMode(next: Mode): void {
   if (mode.value === next) return;
   mode.value = next;
+  stroking.value = false;
   checking.clear();
+  autoChecking.clear();
+  solvedAttempt.value = null;
   uncolored.value = null;
+  regionProblem.value = null;
   announce(next === "play" ? "Play mode. Givens are locked." : "Design mode");
 }
 
@@ -445,7 +625,7 @@ async function onFileChosen(event: Event): Promise<void> {
     replaceBoard(opened, `Open “${opened.title}”`);
     setMode("play");
     notices.value = notices.value.filter((notice) => notice.tone !== "error" || !notice.title.startsWith("Could not open"));
-    notify("info", `Opened “${opened.title}”.`, "You are in play mode. Switch to Design to edit it; Undo returns to your previous puzzle.");
+    notify("info", `Opened “${opened.title}”.`, "You are in play mode. Switch to Design to edit or undo the import.");
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     notify("error", `Could not open “${file.name}”.`, `${detail} Your current puzzle is unchanged.`);
@@ -456,10 +636,40 @@ async function onFileChosen(event: Event): Promise<void> {
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 }
+/** A play tool is a radio button, which takes no typing, so shortcuts still apply while it has focus. */
+function isChoice(target: EventTarget | null): boolean {
+  return target instanceof HTMLInputElement && target.type === "radio";
+}
+
+function onRegionKeydown(event: KeyboardEvent, modifier: boolean): void {
+  if (event.altKey || event.defaultPrevented) return;
+  if (modifier) {
+    const letter = event.key.toLowerCase();
+    if (letter === "z" && !event.shiftKey) {
+      event.preventDefault();
+      undoStroke();
+    } else if ((letter === "z" && event.shiftKey) || letter === "y") {
+      event.preventDefault();
+      redoStroke();
+    }
+    return;
+  }
+  const chosen = regionToolForKey(event.key);
+  if (chosen === null) return;
+  event.preventDefault();
+  regionTool.value = chosen.value;
+  announce(`Tool: ${chosen.label}`);
+}
+
 function onGlobalKeydown(event: KeyboardEvent): void {
   // While the confirmation is open, its own buttons have the keyboard.
-  if (isTyping(event.target) || pendingMode.value !== null) return;
+  if (pendingMode.value !== null) return;
   const modifier = event.ctrlKey || event.metaKey;
+  if (regionPlay.value) {
+    if (!isTyping(event.target) || isChoice(event.target)) onRegionKeydown(event, modifier);
+    return;
+  }
+  if (isTyping(event.target)) return;
   if (mode.value === "design" && modifier && !event.altKey) {
     const letter = event.key.toLowerCase();
     if (letter === "z" && !event.shiftKey) {
@@ -491,7 +701,6 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 onMounted(() => window.addEventListener("keydown", onGlobalKeydown));
 onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKeydown));
 
-const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
 const titleLength = computed(() => scalarLength(puzzle.value.title));
 const boardLabel = computed(
   () =>
@@ -577,7 +786,10 @@ const boardLabel = computed(
         :aria-label="mode === 'design' ? 'Puzzle editor' : undefined"
       >
         <div class="stage__head">
-          <p class="eyebrow">{{ mode === "design" ? "Designing" : "Playing" }} · {{ puzzle.width }} × {{ puzzle.height }}</p>
+          <p class="eyebrow">
+            {{ mode === "design" ? "Designing" : "Playing" }} · {{ puzzle.width }} × {{ puzzle.height }}
+            <span v-if="solved" class="eyebrow__solved" data-testid="solved-badge">· <AppIcon name="check" /> Solved</span>
+          </p>
           <h1 v-if="mode === 'play'" id="puzzle-title" class="puzzle-title">{{ puzzle.title || "Untitled puzzle" }}</h1>
           <div v-else class="title-field">
             <label for="title-input" class="visually-hidden">Puzzle title</label>
@@ -608,22 +820,36 @@ const boardLabel = computed(
           @undo="undo"
           @redo="redo"
         />
+        <RegionToolbar
+          v-else-if="regionPlay"
+          v-model:tool="regionTool"
+          :can-undo="playHistory.canUndo.value"
+          :can-redo="playHistory.canRedo.value"
+          :undo-label="playHistory.undoLabel.value"
+          :redo-label="playHistory.redoLabel.value"
+          @undo="undoStroke"
+          @redo="redoStroke"
+        />
         <p v-else class="play-hint" data-testid="play-hint">
           <template v-if="asksColors(answerMode)">Tap a cell to cycle <strong>blue → yellow → blank</strong>.</template>
           <template v-if="answerMode === 'both'">{{ " " }}</template>
           <template v-if="asksBorders(answerMode)">Tap the line between two cells to draw or erase a border.</template>
         </p>
 
-        <div id="board" class="board-frame">
+        <div id="board" class="board-frame" :class="{ 'is-solved': solved }">
           <BoardView
             ref="board"
             :puzzle="puzzle"
             :mode="mode"
             :attempt="attempt"
+            :region-tool="regionPlay ? regionTool : undefined"
             :label="boardLabel"
             described-by="keyboard-help"
             @cell="onCell"
             @edge="onEdge"
+            @stroke-start="onStrokeStart"
+            @stroke-end="stroking = false"
+            @stroke="onStroke"
           />
         </div>
 
@@ -642,6 +868,13 @@ const boardLabel = computed(
             <div><dt>Delete</dt><dd>Clear the cell or every clue on the side</dd></div>
             <div><dt>1 – 4 / 5 – 8</dt><dd>Choose a cell tool / side tool</dd></div>
             <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo</dd></div>
+          </dl>
+          <dl v-else-if="regionPlay" id="keyboard-help">
+            <div><dt>Arrows</dt><dd>Move between cells</dd></div>
+            <div><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
+            <div><dt>Space / Enter</dt><dd>Use the chosen tool on the cell or side</dd></div>
+            <div><dt>1 – 7</dt><dd>Choose border, a paint, or an eraser</dd></div>
+            <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo a stroke</dd></div>
           </dl>
           <dl v-else id="keyboard-help">
             <div><dt>Arrows</dt><dd>Move between cells</dd></div>
@@ -680,6 +913,8 @@ const boardLabel = computed(
           :attempt="attempt"
           :state="checking.state.value"
           :uncolored="uncolored"
+          :problem="regionProblem"
+          :solved="solved"
           :can-restore="clearedAttempt !== null"
           @check="checkAnswer"
           @reset="resetAttempt"
@@ -695,7 +930,7 @@ const boardLabel = computed(
     <ConfirmDialog
       v-if="pendingMode"
       :title="`Switch to ${MODE_NAMES[pendingMode.mode]}?`"
-      :intro="`${pendingMode.mode === 'colors' ? 'Players will only color cells' : 'Players will only draw borders'}, so this puzzle loses:`"
+      :intro="MODE_INTROS[pendingMode.mode]"
       :items="pendingMode.losses"
       note="Undo brings them back."
       confirm-label="Switch and remove"

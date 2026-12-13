@@ -3,6 +3,7 @@ import { decodePuzzle, type Puzzle } from "../engine";
 import { parsePuzzleText, puzzleFileText } from "./files";
 import {
   blankPuzzle,
+  describeRules,
   modeChangeLosses,
   normalizePuzzle,
   relationClue,
@@ -96,6 +97,31 @@ describe("answer modes", () => {
       edges: [[0, 3, "open"]],
       rules: { alternate: false, regionSize: 3 },
     });
+  });
+
+  it("lists region paint whenever a borders-only puzzle switches away, even to both", () => {
+    const borders = withAnswerMode(workedExample(), "borders");
+    expect(modeChangeLosses(borders, "both", { colors: 0, borders: 2, paint: 3 })).toEqual(["3 cells painted in Play"]);
+    expect(modeChangeLosses(borders, "both", { colors: 0, borders: 2, paint: 0 })).toEqual([]);
+    expect(modeChangeLosses(borders, "colors", { colors: 0, borders: 1, paint: 1 })).toEqual([
+      "1 fixed side clue (border or open)",
+      "the region size rule (3 cells)",
+      "1 border drawn in Play",
+      "1 cell painted in Play",
+    ]);
+    // Paint never exists outside borders-only play, so other modes ignore a count.
+    expect(modeChangeLosses(workedExample(), "borders", { colors: 0, borders: 0, paint: 4 })).toEqual([
+      "1 fixed color clue",
+      "the alternating colors rule",
+    ]);
+  });
+
+  it("describes painting as an alternative to drawing borders only in borders-only puzzles", () => {
+    const [borders] = describeRules(withAnswerMode(blankPuzzle(), "borders"));
+    expect(borders).toMatch(/^Divide the board into regions.*paint the cells/);
+    for (const mode of ["colors", "both"] as const) {
+      expect(describeRules(withAnswerMode(blankPuzzle(), mode)).join(" ")).not.toMatch(/paint/i);
+    }
   });
 
   it("never sets a rule the answer mode cannot use", () => {

@@ -12,9 +12,35 @@ import {
   playUniqueAnswer,
   readFixture,
   setMode,
+  side,
 } from "./helpers";
 
 const DRAFT_KEY = "logic-grids.draft.v1";
+
+test("reopening the same file starts a fresh attempt and Design undo recovers the first", async ({ page }) => {
+  const pairs = readFixture<{ puzzle: { title: string } }[]>("modes.json").find(({ puzzle }) => puzzle.title === "Pairs");
+  if (!pairs) throw new Error("Missing Pairs fixture");
+  const file = { name: "pairs.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pairs.puzzle)) };
+  await openApp(page);
+  const input = page.getByTestId("file-input");
+  await input.setInputFiles(file);
+  await side(page, "A1", "A2").click();
+  await side(page, "B1", "B2").click();
+  await expect(page.getByTestId("solved-badge")).toBeVisible();
+
+  await input.setInputFiles(file);
+  await expect(page.getByTestId("solved-badge")).toBeHidden();
+  await expect(page.getByTestId("region-undo")).toBeDisabled();
+  await expect(page.getByTestId("region-redo")).toBeDisabled();
+  await page.getByTestId("check").click();
+  await expect(checkStatus(page)).toContainText("Not a solution yet");
+
+  await setMode(page, "Design");
+  await page.getByRole("button", { name: /^Undo: Open/ }).click();
+  await setMode(page, "Play");
+  await page.getByTestId("check").click();
+  await expect(checkStatus(page)).toContainText("Solved!");
+});
 
 test("the draft survives a reload, including play marks and mode", async ({ page }) => {
   await openApp(page);

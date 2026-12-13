@@ -21,15 +21,24 @@ export function useHistory(initial: Puzzle) {
   const future = shallowRef<Entry[]>([]);
   let lastMerge: { key: string; at: number } | null = null;
 
-  function commit(next: Puzzle, label: string, mergeKey?: string): boolean {
-    if (puzzleKey(next) === puzzleKey(present.value)) return false;
+  function record(next: Puzzle, label: string, mergeKey?: string): void {
     const now = Date.now();
     const merging = mergeKey !== undefined && lastMerge?.key === mergeKey && now - lastMerge.at < MERGE_WINDOW_MS;
     if (!merging) past.value = [...past.value, { puzzle: present.value, label }].slice(-LIMIT);
     future.value = [];
     present.value = next;
     lastMerge = mergeKey === undefined ? null : { key: mergeKey, at: now };
+  }
+
+  function commit(next: Puzzle, label: string, mergeKey?: string): boolean {
+    if (puzzleKey(next) === puzzleKey(present.value)) return false;
+    record(next, label, mergeKey);
     return true;
+  }
+
+  /** Reopening the same puzzle starts a fresh attempt. Undo must recover the previous one. */
+  function replace(next: Puzzle, label: string): void {
+    record(next, label);
   }
 
   function undo(): string | null {
@@ -59,6 +68,7 @@ export function useHistory(initial: Puzzle) {
     undoLabel: computed(() => past.value.at(-1)?.label ?? null),
     redoLabel: computed(() => future.value.at(-1)?.label ?? null),
     commit,
+    replace,
     undo,
     redo,
   };

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   analyze,
+  answerModeButton,
   board,
   cell,
   checkStatus,
@@ -17,6 +18,29 @@ test.beforeEach(async ({ page }) => {
   await openApp(page);
   await makeUniqueFromExample(page);
   await analyze(page, "unique");
+});
+
+test("undoing the final border clears automatic success before a manual check", async ({ page }) => {
+  await answerModeButton(page, "Borders").click();
+  await page.getByRole("button", { name: "Switch and remove" }).click();
+  await setMode(page, "Play");
+  await side(page, "B1", "C1").click();
+  await side(page, "B1", "B2").click();
+  await side(page, "A2", "B2").click();
+  const badge = page.getByTestId("solved-badge");
+  await expect(badge).toBeVisible();
+  await expect(checkStatus(page)).toContainText("Solved!");
+
+  await page.getByTestId("region-undo").click();
+  await expect(badge).toBeHidden();
+  await expect(checkStatus(page)).not.toContainText("Solved!");
+  await page.getByTestId("check").click();
+  await expect(checkStatus(page)).toContainText("Not a solution yet");
+  await expect(badge).toBeHidden();
+
+  await page.getByTestId("region-redo").click();
+  await expect(badge).toBeVisible();
+  await expect(checkStatus(page)).toContainText("Solved!");
 });
 
 test("resizing or replacing a board isolates play marks and undo restores them", async ({ page }) => {

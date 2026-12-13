@@ -31,6 +31,12 @@
   --focus: #1a2030;
   --focus-halo: #fffcf5;
 
+  /* Region paint in borders-only play: mid tones that ink lines and grid lines stay clear on. */
+  --paint-blue: #93b5e6;
+  --paint-yellow: #efd06a;
+  --paint-teal: #7fc7b6;
+  --paint-coral: #ee9f88;
+
   --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", P052, Georgia, serif;
   --font-ui: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
@@ -68,6 +74,10 @@
     --bad-soft: #33181a;
     --focus: #ece5d6;
     --focus-halo: #12151c;
+    --paint-blue: #2f5288;
+    --paint-yellow: #776220;
+    --paint-teal: #1f6a5e;
+    --paint-coral: #874636;
     --shadow: 0 1px 0 rgb(0 0 0 / 30%), 0 14px 34px -14px rgb(0 0 0 / 70%);
   }
 }
@@ -98,6 +108,10 @@
   --bad-soft: #33181a;
   --focus: #ece5d6;
   --focus-halo: #12151c;
+  --paint-blue: #2f5288;
+  --paint-yellow: #776220;
+  --paint-teal: #1f6a5e;
+  --paint-coral: #874636;
 }
 
 *,
@@ -668,6 +682,144 @@ input {
   gap: 6px;
 }
 
+/* Play tools for regions: one row of radio buttons, with undo and redo at the end. */
+.region-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "tools history"
+    "hint hint";
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.region-tools {
+  grid-area: tools;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+/* A little space sets the paints apart from drawing and from the erasers. */
+.region-tool--draw + .region-tool--paint,
+.region-tool--paint + .region-tool--erase {
+  margin-inline-start: 8px;
+}
+
+.region-tool {
+  position: relative;
+  display: grid;
+  cursor: pointer;
+}
+
+/* The radio covers its face, so a tap or a test click lands on the control itself. */
+.region-tool input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.region-tool__face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-block-size: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-small);
+  background: var(--paper-raised);
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.region-tool:hover .region-tool__face {
+  border-color: var(--grid);
+}
+
+.region-tool input:checked + .region-tool__face {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.region-tool input:focus-visible + .region-tool__face {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.region-tool__icon {
+  inline-size: 1.35em;
+  block-size: 1.35em;
+}
+
+/* A swatch speaks for itself; its name is in the accessible name, the tooltip, and the hint. */
+.region-tool--paint .region-tool__face {
+  min-inline-size: 44px;
+  padding-inline: 8px;
+}
+
+.region-tool--paint .region-tool__label {
+  display: none;
+}
+
+.region-swatch {
+  stroke: color-mix(in srgb, var(--ink) 40%, transparent);
+  stroke-width: 1.2;
+}
+
+.region-tool input:checked + .region-tool__face .region-swatch {
+  stroke: var(--paper);
+  stroke-width: 1.6;
+}
+
+.region-swatch--blue {
+  fill: var(--paint-blue);
+}
+
+.region-swatch--yellow {
+  fill: var(--paint-yellow);
+}
+
+.region-swatch--teal {
+  fill: var(--paint-teal);
+}
+
+.region-swatch--coral {
+  fill: var(--paint-coral);
+}
+
+.region-toolbar__history {
+  grid-area: history;
+  display: flex;
+  gap: 6px;
+  align-self: start;
+}
+
+.region-toolbar__hint {
+  grid-area: hint;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.eyebrow__solved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--good);
+  font-weight: 700;
+}
+
 /* ---------- Board ---------- */
 
 .board-frame {
@@ -678,6 +830,17 @@ input {
   border-radius: var(--radius);
   background: var(--paper-raised);
   box-shadow: var(--shadow);
+  transition:
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+/* A quiet sign of a recognized solution that never moves the board. */
+.board-frame.is-solved {
+  border-color: color-mix(in srgb, var(--good) 60%, transparent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--good) 28%, transparent),
+    var(--shadow);
 }
 
 .board {
@@ -1529,6 +1692,35 @@ input {
     flex-direction: column;
   }
 
+  /* Seven equal icon buttons across the board; the hint names the chosen one. */
+  .region-toolbar {
+    grid-template-areas:
+      "tools tools"
+      "hint history";
+  }
+
+  .region-tools {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .region-tool--draw + .region-tool--paint,
+  .region-tool--paint + .region-tool--erase {
+    margin-inline-start: 0;
+  }
+
+  .region-tool__face,
+  .region-tool--paint .region-tool__face {
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding: 6px 2px;
+  }
+
+  .region-tool__label {
+    display: none;
+  }
+
   .panel-section {
     padding: 16px;
   }
@@ -1603,5 +1795,10 @@ input {
 
   .segmented button[aria-pressed="true"] {
     outline: 2px solid CanvasText;
+  }
+
+  .region-tool input:checked + .region-tool__face {
+    outline: 3px solid Highlight;
+    outline-offset: 1px;
   }
 }
