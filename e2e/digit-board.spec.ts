@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { fixturePath } from "./helpers";
 
 // The digit board and number pad: selection, keyboard and pad entry, notes, highlighting and
 // layout, on the Morning squares example that the Sudoku entry opens in Play.
@@ -14,6 +15,61 @@ async function openSudoku(page: Page): Promise<void> {
 
 test.beforeEach(async ({ page }) => {
   await openSudoku(page);
+});
+
+test("the pad counts givens and entries even in conflicts, but never notes", async ({ page }) => {
+  const key = page.getByTestId("digit-key-3");
+  const glyph = key.locator("span");
+  const original = await glyph.evaluate((el) => getComputedStyle(el).color);
+  await expect(key).toHaveAccessibleDescription("8 of 9 placed");
+  await cell(page, 9).click(); // D2 already holds a given 3.
+  await page.keyboard.press("n");
+  await key.click();
+  await expect(cell(page, 9)).toHaveAccessibleName(/notes 3/);
+  await expect(key).toHaveAccessibleDescription("8 of 9 placed");
+  await page.keyboard.press("n");
+  await expect(glyph).toHaveCSS("color", original);
+  await key.click();
+  await expect(cell(page, 9)).toHaveAccessibleName(/conflict/);
+  await expect(key).toHaveAccessibleDescription("9 of 9 placed");
+  await expect(glyph).not.toHaveCSS("color", original);
+  await expect(page.getByTestId("digit-key-4").locator("span")).toHaveCSS("color", original);
+  await cell(page, 10).click();
+  await key.click();
+  await expect(key).toHaveAccessibleDescription("10 placed, 9 expected");
+  await expect(glyph).not.toHaveCSS("color", original);
+  await page.getByTestId("digit-undo").click();
+  await expect(key).toHaveAccessibleDescription("9 of 9 placed");
+  await page.reload();
+  await expect(key).toHaveAccessibleDescription("9 of 9 placed");
+  await cell(page, 9).click();
+  await page.keyboard.press("Delete");
+  await expect(key).toHaveAccessibleDescription("8 of 9 placed");
+  await expect(glyph).toHaveCSS("color", original);
+});
+
+test("four placements dim a key on a 4×4 board and reset restores it", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.getByTestId("file-input").setInputFiles(fixturePath("../examples/four-corners.logic-grid.json"));
+  const key = page.getByTestId("digit-key-1");
+  const glyph = key.locator("span");
+  await expect(key).toHaveAccessibleDescription("2 of 4 placed");
+  const original = await glyph.evaluate((el) => getComputedStyle(el).color);
+  for (const id of [0, 15]) {
+    await cell(page, id).click();
+    await page.keyboard.press("1");
+  }
+  await expect(key).toHaveAccessibleDescription("4 of 4 placed");
+  await expect(glyph).not.toHaveCSS("color", original);
+  await page.getByTestId("digit-reset").click();
+  await expect(glyph).toHaveCSS("color", original);
+  await page.getByTestId("digit-undo").click();
+  await expect(key).toHaveAccessibleDescription("4 of 4 placed");
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(glyph).toHaveCSS("text-decoration-line", "underline");
+  await page.getByRole("group", { name: "Mode" }).getByRole("button", { name: "Design" }).click();
+  await expect(key).not.toHaveAttribute("aria-description");
+  await expect(glyph).toHaveCSS("text-decoration-line", "none");
 });
 
 test("the example opens as a 9×9 grid with locked givens and empty cells", async ({ page }) => {
