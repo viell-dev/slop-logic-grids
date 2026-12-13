@@ -1,6 +1,8 @@
+import stitchApart from "../../../examples/a-stitch-apart.logic-grid.json";
 import aroundBend from "../../../examples/around-the-bend.logic-grid.json";
 import around from "../../../examples/around-the-gap.logic-grid.json";
 import bend from "../../../examples/bend-and-count.logic-grid.json";
+import stitch from "../../../examples/cross-stitch.logic-grid.json";
 import doubleBend from "../../../examples/double-bend.logic-grid.json";
 import four from "../../../examples/four-from-the-top.logic-grid.json";
 import littleKey from "../../../examples/little-key.logic-grid.json";
@@ -9,6 +11,7 @@ import repeat from "../../../examples/one-repeat.logic-grid.json";
 import sharedStep from "../../../examples/shared-step.logic-grid.json";
 import three from "../../../examples/three-in-one.logic-grid.json";
 import corner from "../../../examples/turn-the-corner.logic-grid.json";
+import sails from "../../../examples/twin-sails.logic-grid.json";
 import elbows from "../../../examples/two-elbows.logic-grid.json";
 import zero from "../../../examples/zero-one-two.logic-grid.json";
 import expected from "../../../fixtures/expected.json";
@@ -56,9 +59,11 @@ const harness = {
   engine,
   workers,
   fixtures: {
+    "a-stitch-apart.logic-grid.json": engine.decodePuzzle(stitchApart),
     "around-the-bend.logic-grid.json": engine.decodePuzzle(aroundBend),
     "around-the-gap.logic-grid.json": engine.decodePuzzle(around),
     "bend-and-count.logic-grid.json": engine.decodePuzzle(bend),
+    "cross-stitch.logic-grid.json": engine.decodePuzzle(stitch),
     "double-bend.logic-grid.json": engine.decodePuzzle(doubleBend),
     "four-from-the-top.logic-grid.json": engine.decodePuzzle(four),
     "little-key.logic-grid.json": engine.decodePuzzle(littleKey),
@@ -67,6 +72,7 @@ const harness = {
     "shared-step.logic-grid.json": engine.decodePuzzle(sharedStep),
     "three-in-one.logic-grid.json": engine.decodePuzzle(three),
     "turn-the-corner.logic-grid.json": engine.decodePuzzle(corner),
+    "twin-sails.logic-grid.json": engine.decodePuzzle(sails),
     "two-elbows.logic-grid.json": engine.decodePuzzle(elbows),
     "zero-one-two.logic-grid.json": engine.decodePuzzle(zero),
     "multiple.json": engine.decodePuzzle(multiple),
