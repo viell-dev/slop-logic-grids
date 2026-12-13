@@ -1,4 +1,4 @@
-import type { DigitPuzzle } from "../engine";
+import { allDigitGroups, type DigitPuzzle } from "../engine";
 import { givenMap } from "./model";
 import { hasIndependentShading } from "./shading";
 
@@ -35,8 +35,7 @@ export function shadeState(marks: DigitMarks, cell: number): ShadeState {
  * marks are returned unchanged.
  */
 export function withShadeCycled(puzzle: DigitPuzzle, marks: DigitMarks, cell: number): DigitMarks {
-  const size = puzzle.width;
-  if (!hasIndependentShading(puzzle) || !Number.isInteger(cell) || cell < 0 || cell >= size * size) return marks;
+  if (!hasIndependentShading(puzzle) || !onBoard(puzzle, cell)) return marks;
   const shades = new Map(marks.shades);
   const current = shades.get(cell);
   if (current === undefined) shades.set(cell, true);
@@ -45,19 +44,59 @@ export function withShadeCycled(puzzle: DigitPuzzle, marks: DigitMarks, cell: nu
   return { ...marks, shades };
 }
 
+function onBoard(puzzle: DigitPuzzle, cell: number): boolean {
+  return Number.isInteger(cell) && cell >= 0 && cell < puzzle.width * puzzle.width;
+}
+
+function isDigitOf(puzzle: DigitPuzzle, digit: number): boolean {
+  return Number.isInteger(digit) && digit >= 1 && digit <= puzzle.width;
+}
+
 function editable(puzzle: DigitPuzzle, cell: number, digit: number | null): boolean {
-  const size = puzzle.width;
-  if (!Number.isInteger(cell) || cell < 0 || cell >= size * size) return false;
-  if (digit !== null && (!Number.isInteger(digit) || digit < 1 || digit > size)) return false;
+  if (!onBoard(puzzle, cell)) return false;
+  if (digit !== null && !isDigitOf(puzzle, digit)) return false;
   return !puzzle.givens.some(([at]) => at === cell);
 }
 
-/** Enters a digit, replacing the cell's notes. Entering the digit already there changes nothing. */
-export function withEntry(puzzle: DigitPuzzle, marks: DigitMarks, cell: number, digit: number): DigitMarks {
+/**
+ * The cells that may not repeat `cell`'s digit: every other cell of each row, column, box and custom
+ * group holding it. Only direct membership counts, so a peer's own peers are not included, and
+ * shading adds none.
+ */
+function noRepeatPeers(puzzle: DigitPuzzle, cell: number): Set<number> {
+  const peers = new Set<number>();
+  for (const group of allDigitGroups(puzzle)) {
+    if (!group.cells.includes(cell)) continue;
+    for (const other of group.cells) if (other !== cell) peers.add(other);
+  }
+  return peers;
+}
+
+/** The notes without `digit`, or null when none are left. */
+function notesWithout(values: readonly number[], digit: number): readonly number[] | null {
+  const kept = values.filter((value) => value !== digit);
+  return kept.length === 0 ? null : kept;
+}
+
+/**
+ * Enters a digit, replacing the cell's notes. Entering the digit already there changes nothing.
+ * With `clearPeerNotes`, a new or changed entry also removes that digit from the notes of the cells
+ * that may not repeat it. Nothing else is inferred, and erasing the entry later restores no note.
+ */
+export function withEntry(puzzle: DigitPuzzle, marks: DigitMarks, cell: number, digit: number, clearPeerNotes = false): DigitMarks {
   if (!editable(puzzle, cell, digit) || marks.entries.get(cell) === digit) return marks;
   const entries = new Map(marks.entries).set(cell, digit);
   const notes = new Map(marks.notes);
   notes.delete(cell);
+  if (clearPeerNotes) {
+    for (const peer of noRepeatPeers(puzzle, cell)) {
+      const current = notes.get(peer);
+      if (current === undefined || !current.includes(digit)) continue;
+      const kept = notesWithout(current, digit);
+      if (kept === null) notes.delete(peer);
+      else notes.set(peer, kept);
+    }
+  }
   return { ...marks, entries, notes };
 }
 
@@ -75,15 +114,55 @@ export function withErased(puzzle: DigitPuzzle, marks: DigitMarks, cell: number)
   return { ...marks, notes };
 }
 
+/**
+ * The cells of a batch that can take notes: on the board, not a given and without an entry. Each
+ * cell is listed once, in the order it first appears.
+ */
+export function noteCells(puzzle: DigitPuzzle, marks: DigitMarks, cells: readonly number[]): number[] {
+  const givens = new Set(puzzle.givens.map(([cell]) => cell));
+  const kept = new Set<number>();
+  for (const cell of cells) {
+    if (onBoard(puzzle, cell) && !givens.has(cell) && !marks.entries.has(cell)) kept.add(cell);
+  }
+  return [...kept];
+}
+
+/**
+ * Adds or removes one pencil note across a batch of cells. Only the cells that can take notes
+ * count: when each of them already has the note it is removed from all of them, and otherwise it is
+ * added to those missing it. Entries and shades stay as they are.
+ */
+export function withNotesToggled(puzzle: DigitPuzzle, marks: DigitMarks, cells: readonly number[], digit: number): DigitMarks {
+  if (!isDigitOf(puzzle, digit)) return marks;
+  const eligible = noteCells(puzzle, marks, cells);
+  if (eligible.length === 0) return marks;
+  const remove = eligible.every((cell) => marks.notes.get(cell)?.includes(digit) ?? false);
+  const notes = new Map(marks.notes);
+  for (const cell of eligible) {
+    const current = marks.notes.get(cell) ?? [];
+    if (remove) {
+      const kept = notesWithout(current, digit);
+      if (kept === null) notes.delete(cell);
+      else notes.set(cell, kept);
+    } else if (!current.includes(digit)) {
+      notes.set(cell, [...current, digit].sort((a, b) => a - b));
+    }
+  }
+  return { ...marks, notes };
+}
+
+/** Removes every pencil note from the cells of a batch that can take notes. */
+export function withNotesCleared(puzzle: DigitPuzzle, marks: DigitMarks, cells: readonly number[]): DigitMarks {
+  const noted = noteCells(puzzle, marks, cells).filter((cell) => marks.notes.has(cell));
+  if (noted.length === 0) return marks;
+  const notes = new Map(marks.notes);
+  for (const cell of noted) notes.delete(cell);
+  return { ...marks, notes };
+}
+
 /** Adds or removes one pencil note on an empty cell. A cell with an entry takes no notes. */
 export function withNoteToggled(puzzle: DigitPuzzle, marks: DigitMarks, cell: number, digit: number): DigitMarks {
-  if (!editable(puzzle, cell, digit) || marks.entries.has(cell)) return marks;
-  const current = marks.notes.get(cell) ?? [];
-  const next = current.includes(digit) ? current.filter((value) => value !== digit) : [...current, digit].sort((a, b) => a - b);
-  const notes = new Map(marks.notes);
-  if (next.length === 0) notes.delete(cell);
-  else notes.set(cell, next);
-  return { ...marks, notes };
+  return withNotesToggled(puzzle, marks, [cell], digit);
 }
 
 /**
@@ -92,9 +171,8 @@ export function withNoteToggled(puzzle: DigitPuzzle, marks: DigitMarks, cell: nu
  */
 export function sanitizeMarks(puzzle: DigitPuzzle, marks: DigitMarks): DigitMarks {
   const givens = givenMap(puzzle);
-  const size = puzzle.width;
-  const fits = (cell: number): boolean => Number.isInteger(cell) && cell >= 0 && cell < size * size && !givens.has(cell);
-  const digit = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= size;
+  const fits = (cell: number): boolean => onBoard(puzzle, cell) && !givens.has(cell);
+  const digit = (value: number): boolean => isDigitOf(puzzle, value);
   const entries = new Map([...marks.entries].filter(([cell, value]) => fits(cell) && digit(value)));
   const notes = new Map<number, readonly number[]>();
   for (const [cell, values] of marks.notes) {
@@ -103,8 +181,7 @@ export function sanitizeMarks(puzzle: DigitPuzzle, marks: DigitMarks): DigitMark
     if (kept.length > 0) notes.set(cell, kept);
   }
   const independent = hasIndependentShading(puzzle);
-  const onBoard = (cell: number): boolean => Number.isInteger(cell) && cell >= 0 && cell < size * size;
-  const shades = new Map(independent ? [...marks.shades].filter(([cell, shade]) => onBoard(cell) && typeof shade === "boolean") : []);
+  const shades = new Map(independent ? [...marks.shades].filter(([cell, shade]) => onBoard(puzzle, cell) && typeof shade === "boolean") : []);
   const unchanged =
     shades.size === marks.shades.size &&
     entries.size === marks.entries.size &&
