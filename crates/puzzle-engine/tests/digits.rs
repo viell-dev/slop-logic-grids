@@ -69,7 +69,10 @@ fn board(answer: &DigitAnswer) -> Vec<u8> {
 
 fn answer_of(board: &[u8]) -> DigitAnswer {
     let digits = (0..).zip(board.iter().copied()).collect();
-    DigitAnswer { digits }
+    DigitAnswer {
+        digits,
+        shaded: None,
+    }
 }
 
 fn status_name(status: Status) -> &'static str {

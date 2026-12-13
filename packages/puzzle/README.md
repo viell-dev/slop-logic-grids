@@ -10,7 +10,7 @@ has no browser or Node.js dependencies. The web application re-exports it from
   location, such as `- colors[0][0]: Cell 1 is a hole`. `PuzzleDocument` is `Puzzle | DigitPuzzle`,
   and `isDigitPuzzle` tells them apart.
 - `decodePuzzle(input)` reads only the color and region family, versions 1 to 10, and returns a
-  `Puzzle`. `decodeDigitPuzzle(input)` reads only versions 11 and 12 and returns a `DigitPuzzle`.
+  `Puzzle`. `decodeDigitPuzzle(input)` reads only versions 11 to 13 and returns a `DigitPuzzle`.
   Each names the other family when given its version.
 - `formatDocument(document)` writes the canonical file text of the document's own version, using
   `formatPuzzle` or `formatDigitPuzzle`. Decoding that text returns an equal document.
@@ -19,12 +19,13 @@ has no browser or Node.js dependencies. The web application re-exports it from
   `chainsOf`, and `tileRunsOf` read the answer mode, relation clues, region shape, run clues, area
   clues, size difference clues, shape clues, count clues, path conditions, and tile runs of any
   version. `PUZZLE_VERSION` is the version for new color and region puzzles and
-  `DIGIT_PUZZLE_VERSION` the newest digit version, 12; `DIGIT_PUZZLE_VERSIONS` lists 11 and 12 and
-  `DOCUMENT_VERSIONS` lists every version. `DigitPuzzle` is `DigitPuzzleV11 | DigitPuzzleV12`, and
-  `digitGroupsOf` reads a digit puzzle's custom groups, none before version 12. `DIGIT_SIZES`,
-  `DIGIT_BOXES`, `MAX_DIGIT`, `MAX_DIGIT_GROUPS`, and `MIN_DIGIT_GROUP_CELLS` describe digit boards.
-  `MAX_INKS`, `MAX_TILES`, `TILE_BACKGROUND`, and `TILE_KINDS` describe the limits and values of a
-  tile palette.
+  `DIGIT_PUZZLE_VERSION` the newest digit version, 13; `DIGIT_PUZZLE_VERSIONS` lists 11 to 13 and
+  `DOCUMENT_VERSIONS` lists every version. `DigitPuzzle` is
+  `DigitPuzzleV11 | DigitPuzzleV12 | DigitPuzzleV13`, `digitGroupsOf` reads a digit puzzle's custom
+  groups, none before version 12, and `digitShadingOf` its `DigitShading` run clues, `null` before
+  version 13. `DIGIT_SIZES`, `DIGIT_BOXES`, `MAX_DIGIT`, `MAX_DIGIT_GROUPS`, and
+  `MIN_DIGIT_GROUP_CELLS` describe digit boards. `MAX_INKS`, `MAX_TILES`, `TILE_BACKGROUND`, and
+  `TILE_KINDS` describe the limits and values of a tile palette.
 - `activeCells` and `internalEdges` list a board's active cells and shared sides in answer order.
   They describe the board's geometry whatever the answer mode; an answer lists only the kinds of
   variables its mode enables. `countCells` lists the cells a count clue's target counts.
@@ -33,21 +34,22 @@ has no browser or Node.js dependencies. The web application re-exports it from
 - `decodeAnswer`, `decodeRequest`, and `decodeResponse` validate the other messages' structure.
   `HINT_TECHNIQUES` and `NO_HINT_REASONS` list the values a hint response may carry, and
   `hintIssue(request, response)` explains why a hint cannot apply to the board it was requested for.
+  `HINTS_UNAVAILABLE_WITH_SHADING` is the message refusing a hint on a puzzle with shading.
 - `@logic-grids/puzzle/wasm` loads the engine module and exchanges JSON text with it.
 
 ## Puzzle files
 
-Logic Grids reads versions 1 to 12. A file whose `version` is anything else is refused with a
+Logic Grids reads versions 1 to 13. A file whose `version` is anything else is refused with a
 message naming the supported versions. Versions 1 to 10 form the color and region family, in which
 each version extends the one before it. Version 11 is an independent digit puzzle described in
-[Version 11](#version-11), and version 12 adds custom groups to it, described in [Version
-12](#version-12). The digit versions share only the title rules with the other versions, and new
-color and region puzzles still use version 10. In the color and region family, version 2 adds an
-answer mode and color relation clues, version 3 adds a region shape rule, version 4 adds row and
-column run clues, version 5 adds area clues, version 6 adds size difference clues, version 7 adds
-shape clues, version 8 adds count clues, version 9 adds path conditions, and version 10 adds
-multicolor tile runs. Reading an older file never changes its version, its meaning, or its canonical
-text.
+[Version 11](#version-11), version 12 adds custom groups to it, described in [Version
+12](#version-12), and version 13 adds shading run clues, described in [Version 13](#version-13). The
+digit versions share only the title rules with the other versions, and new color and region puzzles
+still use version 10. In the color and region family, version 2 adds an answer mode and color
+relation clues, version 3 adds a region shape rule, version 4 adds row and column run clues, version
+5 adds area clues, version 6 adds size difference clues, version 7 adds shape clues, version 8 adds
+count clues, version 9 adds path conditions, and version 10 adds multicolor tile runs. Reading an
+older file never changes its version, its meaning, or its canonical text.
 
 ### Version 1
 
@@ -687,6 +689,61 @@ six, Group 1 alone leaves two and Group 2 alone four.
 line, or one group per line in file order with its cells in file order. A version 11 file keeps its
 version 11 text.
 
+### Version 13
+
+Version 13 has exactly the fields of version 12 with one addition: `rules.shading`, required and
+either `null` or run clues for shaded cells. With `null` the puzzle is an ordinary digit puzzle and
+behaves exactly like version 12. This 4 by 4 example shades a cell exactly when it holds 2 or 4. The
+givens and Sudoku rules alone allow 12 grids and the run clues alone 512 boards of shaded cells, yet
+together they leave one answer, `1243 4312 2134 3421` in row order. Removing any one of the three
+clues leaves two answers.
+
+```json
+{
+  "version": 13,
+  "title": "Even picture",
+  "width": 4,
+  "height": 4,
+  "givens": [
+    [0, 1],
+    [2, 4],
+    [6, 1]
+  ],
+  "rules": {
+    "boxes": { "width": 2, "height": 2 },
+    "groups": [],
+    "shading": {
+      "rows": [null, null, [1, 1], [2]],
+      "columns": [null, null, null, [2]],
+      "digits": [2, 4]
+    }
+  }
+}
+```
+
+| Field     | Value                                                                      |
+| --------- | -------------------------------------------------------------------------- |
+| `rules`   | `{ "boxes": boxes, "groups": groups, "shading": shading }`, in that order. |
+| `shading` | `null`, or `{ "rows": lines, "columns": lines, "digits": digits }`.        |
+
+- `rows` has one clue per row, top to bottom, and `columns` one per column, left to right: exactly N
+  each. A clue is `null` for an unclued line, `[]` for a line with no shaded cell, or 1 to N run
+  lengths from 1 to N, read left to right or top to bottom. Consecutive runs are separated by at
+  least one unshaded cell. A clue that cannot fit its line, such as `[2, 2]` on four cells, is valid
+  and leaves the puzzle without an answer.
+- `digits` lists 1 to N distinct digits from 1 to N in file order, all N allowed. A cell is shaded
+  exactly when its digit is one of them, so shading adds no answer variable. Any set works; even
+  digits are only one example.
+- `digits: null` makes shading independent of the digits: every cell has one more answer variable,
+  shaded or clear, and the clues constrain only those. The Even picture clues with `digits: null`
+  have 12 × 512 = 6,144 answers.
+- Fewer or more than N line clues, more than N runs in a line, a run longer than N, an empty
+  `digits` list, or a digit that repeats or exceeds N are malformed. Versions 11 and 12 refuse
+  `shading`, and version 13 requires it and `groups`.
+
+`formatDigitPuzzle` writes version 13 like version 12, then `shading` after `groups`: `null` on one
+line, or the row clues, the column clues and the digits each on one line in file order.
+
 ### Cells and edges
 
 Cells are numbered from 0 in row-major order: the cell in row `r` and column `c` has ID
@@ -754,6 +811,12 @@ An answer to a digit puzzle is `{ "colors": [], "edges": [], "digits": [[0, d], 
 Its digits are its only answer variables, so two answers are distinct exactly when some cell's digit
 differs. Every other answer omits `digits`. `formatAnswer` writes `digits` after `edges`.
 
+An answer to a version 13 puzzle whose `shading.digits` is `null` also has `"shaded": [cell, …]`,
+the shaded cell IDs in strictly increasing order; every other cell is clear, and `[]` shades none.
+Two such answers are distinct when a digit or a cell's shading differs. Every other answer omits
+`shaded`, including one whose shading follows from its digits. `formatAnswer` writes `shaded` on one
+line after `digits`.
+
 ## Engine messages
 
 A request is `{ "op": "solve", "puzzle": PuzzleDocument, "limit"?: n }` or
@@ -796,14 +859,23 @@ number. `decodeAnswer` refuses digits beside colors, edges or tiles and digits o
 `decodeRequest` also refuses a check whose answer belongs to the other family: a digit puzzle needs
 `digits` and other versions must omit them.
 
+With shading, a complete answer whose shaded cells break a clued row or column is `invalid`. A
+missing `shaded` list where shading is independent, `shaded` on any other answer, and a shaded cell
+outside the board, repeated or out of order are an `error`. `decodeAnswer` refuses `shaded` without
+`digits` and a list that is not strictly increasing, and `decodeRequest` refuses `shaded` where the
+puzzle does not take it and its absence where it does.
+
 ### Hint requests
 
 `{ "op": "hint", "puzzle": DigitPuzzle, "entries": [[cell, digit], ...], "limit"?: n }` asks for one
-explained step from a version 11 or 12 digit puzzle's current play state. `entries` is required and
-lists only the player's digits, in any order. The givens come from the puzzle. Omit pencil marks. An
-entry off the board, on a given, on a cell that already has an entry, or with a digit outside 1 to N
-makes the request an `error`, as does any other puzzle version. `limit` is validated and defaulted
-as for a solve request.
+explained step from a digit puzzle's current play state. Hints are unavailable for a version 13
+puzzle with shading: the engine answers with an `error` whose message is
+`Hints are unavailable on grids with run clues.`, and `decodeRequest` refuses the request. Version
+13 with `shading: null` gets hints as version 12. `entries` is required and lists only the player's
+digits, in any order. The givens come from the puzzle. Omit pencil marks. An entry off the board, on
+a given, on a cell that already has an entry, or with a digit outside 1 to N makes the request an
+`error`, as does any other puzzle version. `limit` is validated and defaulted as for a solve
+request.
 
 The engine checks the board before suggesting anything. A hint must hold for every possible
 completion. When the engine cannot place a digit, it returns `no-hint` with a `reason` and a
@@ -890,8 +962,14 @@ results tied to one set of expectations.
 `fixtures/digit-malformed.json`: decoding, diagnostics, canonical text, the request and response
 contract, and every expected status and check verdict. `test/digit-groups.test.ts` covers version 12
 and `fixtures/digit-groups.json` in the same way, including the exact counts of the custom group
-acceptance examples. `test/enumerate-digits.ts` counts completions in two independent ways, a search
-over cells and an exact cover search with Knuth's Algorithm X, and on 4 by 4 boards a third way that
+acceptance examples. `test/digit-runs.test.ts` covers version 13, `fixtures/digit-runs.json` and the
+version 13 checks. `test/enumerate-shading.ts` lists shading boards row by row and column by column,
+pruning lines that can no longer match, and on 4 by 4 boards tries all 65,536 boards. It tests each
+digit grid's own shading against the clues rather than pairing results of separate searches.
+`test/digit-runs-wasm.test.ts` sends the same files to the WebAssembly module, checks every returned
+answer against every rule on the same candidate, and confirms that budgets only make results
+inconclusive. `test/enumerate-digits.ts` counts completions in two independent ways, a search over
+cells and an exact cover search with Knuth's Algorithm X, and on 4 by 4 boards a third way that
 tries every combination of row permutations. The exact cover search requires every digit in a row,
 column, box or full-length group and at most one of each digit in a shorter group. All methods find
 288 boxed and 576 unboxed blank 4 by 4 boards and the issues' answers. `test/digits-wasm.test.ts`

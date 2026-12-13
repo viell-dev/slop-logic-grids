@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { HINTS_UNAVAILABLE_WITH_SHADING } from "./hints.ts";
 import type {
   Answer,
   AnswerMode,
@@ -11,6 +12,7 @@ import type {
   CellDigit,
   DifferenceClue,
   DigitPuzzle,
+  DigitShading,
   EdgeValue,
   HintRequest,
   HintTechnique,
@@ -37,9 +39,12 @@ export const PUZZLE_VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 /** The newest color and region puzzle file version, which new color and region puzzles use. */
 export const PUZZLE_VERSION = 10;
 /** Every digit puzzle file version this package reads, a separate family from versions 1 to 10. */
-export const DIGIT_PUZZLE_VERSIONS = [11, 12] as const satisfies readonly DigitPuzzle["version"][];
-/** The newest digit puzzle file version. A puzzle with custom groups needs it. */
-export const DIGIT_PUZZLE_VERSION = 12;
+export const DIGIT_PUZZLE_VERSIONS = [11, 12, 13] as const satisfies readonly DigitPuzzle["version"][];
+/**
+ * The newest digit puzzle file version. A puzzle with shading needs it; custom groups need version
+ * 12 or later.
+ */
+export const DIGIT_PUZZLE_VERSION = 13;
 /** Every puzzle document version this package reads, oldest first, digit puzzles included. */
 export const DOCUMENT_VERSIONS = [...PUZZLE_VERSIONS, ...DIGIT_PUZZLE_VERSIONS] as const;
 /** The sides a digit puzzle's square board may have. */
@@ -1028,8 +1033,54 @@ export const DigitRulesV12Schema = Schema.Struct({
   groups: DigitGroupsSchema,
 });
 
-/** The rules of either digit puzzle version. */
-export const DigitRulesSchema = Schema.Union([DigitRulesV11Schema, DigitRulesV12Schema]);
+/**
+ * One row or column clue for shaded cells: `null` for no clue, `[]` for no shaded cell, or run
+ * lengths in reading order. How many runs and how long each may be depends on the board's side and
+ * is checked with the puzzle; a clue that fits the board but not its line stays valid.
+ */
+export const DigitShadingLineSchema = Schema.NullOr(
+  Schema.Array(
+    Schema.Int.check(
+      Schema.isBetween(
+        { minimum: 1, maximum: MAX_DIGIT },
+        { message: `Expected a run length (an integer from 1 to ${MAX_DIGIT})` },
+      ),
+    ),
+  ).check(
+    Schema.isMaxLength(MAX_DIGIT, { message: `Expected at most ${MAX_DIGIT} runs in one line` }),
+  ),
+);
+
+/**
+ * Shading run clues beside a digit board: a clue per row and per column, and the digits that are
+ * shaded, or `null` when shading is an independent answer. Counts, lengths, and digits that depend
+ * on the board are checked with the puzzle.
+ */
+export const DigitShadingSchema = Schema.Struct({
+  rows: Schema.Array(DigitShadingLineSchema),
+  columns: Schema.Array(DigitShadingLineSchema),
+  digits: Schema.NullOr(Schema.Array(DigitSchema)),
+});
+
+/** The version 13 rules: the version 12 boxes and groups, and required shading clues or `null`. */
+export const DigitRulesV13Schema = Schema.Struct({
+  boxes: Schema.NullOr(DigitBoxesSchema),
+  groups: DigitGroupsSchema,
+  shading: Schema.NullOr(DigitShadingSchema),
+});
+
+/** The rules of any digit puzzle version. */
+export const DigitRulesSchema = Schema.Union([
+  DigitRulesV11Schema,
+  DigitRulesV12Schema,
+  DigitRulesV13Schema,
+]);
+
+type ShapedShading = {
+  readonly rows: ReadonlyArray<ReadonlyArray<number> | null>;
+  readonly columns: ReadonlyArray<ReadonlyArray<number> | null>;
+  readonly digits: ReadonlyArray<number> | null;
+};
 
 /** A digit puzzle as decoded, before its fields are copied into a `DigitPuzzle`. */
 interface ShapedDigitPuzzle {
@@ -1039,7 +1090,81 @@ interface ShapedDigitPuzzle {
   readonly rules: {
     readonly boxes: { readonly width: number; readonly height: number } | null;
     readonly groups?: ReadonlyArray<ReadonlyArray<number>>;
+    readonly shading?: ShapedShading | null;
   };
+}
+
+/** "A" for the first column, as the board labels it. */
+const columnLabel = (index: number): string => String.fromCharCode(65 + index);
+
+/**
+ * Checks shading clues against a board of side N: one clue per row and per column, at most N runs
+ * in each, every run from 1 to N long, and 1 to N distinct shaded digits from 1 to N. A clue too
+ * long for its line is allowed. A board that is not square already has an issue and only has its
+ * clue counts checked.
+ */
+function shadingIssues(puzzle: ShapedDigitPuzzle): PathIssue[] {
+  const shading = puzzle.rules.shading;
+  if (shading === undefined || shading === null) return [];
+  const issues: PathIssue[] = [];
+  const { width, height } = puzzle;
+  const square = width === height;
+  const lines = (field: "rows" | "columns", noun: string, expected: number): void => {
+    const found = shading[field].length;
+    if (found !== expected) {
+      issues.push({
+        path: ["rules", "shading", field],
+        issue: `Expected ${expected} ${noun} clues, one per ${noun}, but found ${found}`,
+      });
+    }
+    if (!square) return;
+    shading[field].forEach((line, index) => {
+      if (line === null) return;
+      const label = field === "rows" ? `row ${index + 1}` : `column ${columnLabel(index)}`;
+      const name = label[0]!.toUpperCase() + label.slice(1);
+      if (line.length > width) {
+        issues.push({
+          path: ["rules", "shading", field, index],
+          issue: `${name} lists ${line.length} runs; a line of a ${width} by ${width} board lists at most ${width}`,
+        });
+      }
+      line.forEach((run, position) => {
+        if (run > width) {
+          issues.push({
+            path: ["rules", "shading", field, index, position],
+            issue: `Run length ${run} in ${label} does not fit a ${width} by ${width} board (1 to ${width})`,
+          });
+        }
+      });
+    });
+  };
+  lines("rows", "row", height);
+  lines("columns", "column", width);
+  const { digits } = shading;
+  if (digits !== null) {
+    if (digits.length === 0) {
+      issues.push({
+        path: ["rules", "shading", "digits"],
+        issue: "Expected at least one shaded digit, or null for shading chosen independently of digits",
+      });
+    }
+    const seen = new Set<number>();
+    digits.forEach((digit, index) => {
+      if (square && digit > width) {
+        issues.push({
+          path: ["rules", "shading", "digits", index],
+          issue: `Digit ${digit} does not fit a ${width} by ${width} board (1 to ${width})`,
+        });
+      } else if (seen.has(digit)) {
+        issues.push({
+          path: ["rules", "shading", "digits", index],
+          issue: `Digit ${digit} is listed more than once among the shaded digits`,
+        });
+      }
+      seen.add(digit);
+    });
+  }
+  return issues;
 }
 
 /**
@@ -1119,7 +1244,7 @@ function digitIssues(puzzle: ShapedDigitPuzzle): PathIssue[] {
       });
     }
   });
-  return [...issues, ...groupIssues(puzzle)];
+  return [...issues, ...groupIssues(puzzle), ...shadingIssues(puzzle)];
 }
 
 /**
@@ -1145,31 +1270,68 @@ export const DigitPuzzleV12Schema = Schema.Struct({
   rules: DigitRulesV12Schema,
 }).check(Schema.makeFilter((puzzle) => digitIssues(puzzle)));
 
-/** A digit puzzle of either version. */
-export const DigitPuzzleSchema = Schema.Union([DigitPuzzleV11Schema, DigitPuzzleV12Schema]);
+/** Version 13, version 12 with a required `rules.shading`, shading run clues or `null`. */
+export const DigitPuzzleV13Schema = Schema.Struct({
+  version: Schema.Literal(13),
+  title: TitleSchema,
+  width: DigitSizeSchema,
+  height: DigitSizeSchema,
+  givens: Schema.Array(CellDigitSchema),
+  rules: DigitRulesV13Schema,
+}).check(Schema.makeFilter((puzzle) => digitIssues(puzzle)));
+
+/** A digit puzzle of any version. */
+export const DigitPuzzleSchema = Schema.Union([
+  DigitPuzzleV11Schema,
+  DigitPuzzleV12Schema,
+  DigitPuzzleV13Schema,
+]);
 
 /** Any puzzle document: a color and region puzzle of versions 1 to 10, or a digit puzzle. */
 export const PuzzleDocumentSchema = Schema.Union([PuzzleSchema, DigitPuzzleSchema]);
 
 /**
  * Tile answers replace colors but can still have edges. Digit answers use only digits, with
- * empty colors and edges. The engine checks whether the values fit the particular board.
+ * empty colors and edges, and list shaded cells when their puzzle's shading is independent of the
+ * digits. The engine checks whether the values fit the particular board.
  */
 export const AnswerSchema = Schema.Struct({
   colors: Schema.Array(CellColorSchema),
   edges: Schema.Array(EdgeValueSchema),
   tiles: Schema.optionalKey(Schema.Array(CellTileSchema)),
   digits: Schema.optionalKey(Schema.Array(CellDigitSchema)),
+  shaded: Schema.optionalKey(Schema.Array(CellIdSchema)),
 }).check(Schema.makeFilter((answer) => answerIssues(answer)));
 
-/** Checks that an answer uses one family of cell values: colors, tiles or digits. */
+/**
+ * Checks that an answer uses one family of cell values: colors, tiles or digits, and that shaded
+ * cells come only with digits, in strictly increasing order.
+ */
 function answerIssues(answer: {
   readonly colors: ReadonlyArray<unknown>;
   readonly edges: ReadonlyArray<unknown>;
   readonly tiles?: ReadonlyArray<unknown>;
   readonly digits?: ReadonlyArray<unknown>;
+  readonly shaded?: ReadonlyArray<number>;
 }): PathIssue[] {
   const issues: PathIssue[] = [];
+  if (answer.shaded !== undefined) {
+    if (answer.digits === undefined) {
+      issues.push({
+        path: ["shaded"],
+        issue: "Only an answer with digits can list shaded cells",
+      });
+    }
+    answer.shaded.forEach((cell, index) => {
+      const previous = answer.shaded![index - 1];
+      if (previous !== undefined && cell <= previous) {
+        issues.push({
+          path: ["shaded", index],
+          issue: `Shaded cells are listed in strictly increasing order, so cell ${cell} cannot follow cell ${previous}`,
+        });
+      }
+    });
+  }
   if (answer.digits !== undefined) {
     const others = "An answer with digits belongs to a digit puzzle, so";
     if (answer.colors.length > 0) {
@@ -1197,13 +1359,24 @@ const LimitSchema = Schema.Int.check(
   ),
 );
 
+/** Whether a decoded puzzle is version 13 with shading chosen independently of its digits. */
+const hasIndependentShading = (puzzle: {
+  readonly version: number;
+  readonly rules: object;
+}): boolean => {
+  if (puzzle.version !== 13 || !("shading" in puzzle.rules)) return false;
+  const shading = puzzle.rules.shading as ShapedShading | null;
+  return shading !== null && shading.digits === null;
+};
+
 /**
  * Checks that a check request's answer uses the cell values of its puzzle's family: digits for a
- * digit puzzle and none for any other. Whether the answer fits the puzzle is the engine's check.
+ * digit puzzle and none for any other, and shaded cells exactly when the puzzle's shading is
+ * independent of its digits. Whether the answer fits the puzzle is the engine's check.
  */
 function familyIssues(request: {
-  readonly puzzle: { readonly version: number };
-  readonly answer: { readonly digits?: unknown };
+  readonly puzzle: { readonly version: number; readonly rules: object };
+  readonly answer: { readonly digits?: unknown; readonly shaded?: unknown };
 }): PathIssue[] {
   const digitPuzzle = isDigitVersion(request.puzzle.version);
   if (digitPuzzle && request.answer.digits === undefined) {
@@ -1217,7 +1390,37 @@ function familyIssues(request: {
       },
     ];
   }
+  if (!digitPuzzle) return [];
+  const independent = hasIndependentShading(request.puzzle);
+  if (independent && request.answer.shaded === undefined) {
+    return [
+      {
+        path: ["answer", "shaded"],
+        issue: "This puzzle's shading is chosen independently of its digits, so its answer must list its shaded cells",
+      },
+    ];
+  }
+  if (!independent && request.answer.shaded !== undefined) {
+    return [
+      {
+        path: ["answer", "shaded"],
+        issue: "Only an answer to a version 13 puzzle whose shaded digits are null can list shaded cells",
+      },
+    ];
+  }
   return [];
+}
+
+/** Refuses a hint for a version 13 puzzle with shading, which the hint search cannot reason about. */
+function hintShadingIssues(request: {
+  readonly puzzle: { readonly version: number; readonly rules: object };
+}): PathIssue[] {
+  const { puzzle } = request;
+  const shaded =
+    puzzle.version === 13 &&
+    "shading" in puzzle.rules &&
+    (puzzle.rules.shading as ShapedShading | null) !== null;
+  return shaded ? [{ path: ["puzzle", "rules", "shading"], issue: HINTS_UNAVAILABLE_WITH_SHADING }] : [];
 }
 
 /**
@@ -1292,7 +1495,9 @@ export const RequestSchema = Schema.Union([
     puzzle: DigitPuzzleSchema,
     entries: Schema.Array(CellDigitSchema),
     limit: Schema.optionalKey(LimitSchema),
-  }).check(Schema.makeFilter((request) => entryIssues(request))),
+  }).check(
+    Schema.makeFilter((request) => [...entryIssues(request), ...hintShadingIssues(request)]),
+  ),
 ]);
 
 const expectedSolutions = {
@@ -1352,6 +1557,7 @@ const puzzleDecoders = {
 const digitDecoders = {
   11: Schema.decodeUnknownSync(DigitPuzzleV11Schema, strict),
   12: Schema.decodeUnknownSync(DigitPuzzleV12Schema, strict),
+  13: Schema.decodeUnknownSync(DigitPuzzleV13Schema, strict),
 } satisfies Record<DigitPuzzle["version"], (input: unknown) => typeof DigitPuzzleSchema.Type>;
 const decodeAnswerSchema = Schema.decodeUnknownSync(AnswerSchema, strict);
 const decodeRequestSchema = Schema.decodeUnknownSync(RequestSchema, strict);
@@ -1521,6 +1727,7 @@ function copyAnswer(answer: typeof AnswerSchema.Type): Answer {
   const copy: Answer = { colors: copyColors(answer.colors), edges: copyEdges(answer.edges) };
   if (answer.tiles !== undefined) copy.tiles = copyCellTiles(answer.tiles);
   if (answer.digits !== undefined) copy.digits = copyDigits(answer.digits);
+  if (answer.shaded !== undefined) copy.shaded = [...answer.shaded];
   return copy;
 }
 
@@ -1536,13 +1743,30 @@ function copyDigitPuzzle(puzzle: typeof DigitPuzzleSchema.Type): DigitPuzzle {
   const box = boxes === null ? null : { width: boxes.width, height: boxes.height };
   if (puzzle.version === 11) return { version: 11, ...fields, rules: { boxes: box } };
   const groups = puzzle.rules.groups.map((group) => [...group]);
-  return { version: 12, ...fields, rules: { boxes: box, groups } };
+  if (puzzle.version === 12) return { version: 12, ...fields, rules: { boxes: box, groups } };
+  const { shading } = puzzle.rules;
+  return {
+    version: 13,
+    ...fields,
+    rules: { boxes: box, groups, shading: shading === null ? null : copyShading(shading) },
+  };
 }
+
+const copyShadingLine = (line: ReadonlyArray<number> | null): number[] | null =>
+  line === null ? null : [...line];
+
+const copyShading = (shading: ShapedShading): DigitShading => ({
+  rows: shading.rows.map(copyShadingLine),
+  columns: shading.columns.map(copyShadingLine),
+  digits: shading.digits === null ? null : [...shading.digits],
+});
 
 const copyDocument = (
   puzzle: typeof PuzzleSchema.Type | typeof DigitPuzzleSchema.Type,
 ): PuzzleDocument =>
-  puzzle.version === 11 || puzzle.version === 12 ? copyDigitPuzzle(puzzle) : copyPuzzle(puzzle);
+  puzzle.version === 11 || puzzle.version === 12 || puzzle.version === 13
+    ? copyDigitPuzzle(puzzle)
+    : copyPuzzle(puzzle);
 
 /** "1, 2, 3 and 4" */
 const listVersions = (versions: readonly number[]): string =>
@@ -1581,9 +1805,9 @@ export function decodePuzzle(input: unknown): Puzzle {
 }
 
 /**
- * Validates untrusted data as a version 11 or 12 digit puzzle and returns a fresh `DigitPuzzle` of
+ * Validates untrusted data as a digit puzzle, version 11 to 13, and returns a fresh `DigitPuzzle` of
  * the same version. Throws an `Error` that lists every problem found, or that names a color and
- * region version or an unsupported one. A missing version fails validation as version 12.
+ * region version or an unsupported one. A missing version fails validation as version 13.
  */
 export function decodeDigitPuzzle(input: unknown): DigitPuzzle {
   const version = declaredVersion(input) ?? DIGIT_PUZZLE_VERSION;
@@ -1598,7 +1822,7 @@ export function decodeDigitPuzzle(input: unknown): DigitPuzzle {
 
 /**
  * Validates untrusted data, such as a parsed puzzle file of any supported version, and returns a
- * fresh document of the same version: a `DigitPuzzle` for versions 11 and 12 and a `Puzzle`
+ * fresh document of the same version: a `DigitPuzzle` for versions 11 to 13 and a `Puzzle`
  * otherwise.
  * Throws an `Error` that lists every problem found or names an unsupported version. A missing
  * version fails validation as a version 1 puzzle.

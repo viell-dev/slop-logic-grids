@@ -25,13 +25,16 @@
 //! None of them relies on the puzzle having one answer, and none compares
 //! answers: a puzzle with several answers gets a hint wherever one of the
 //! proofs applies, and none where they do not.
+//!
+//! None of them reads a run clue either, so a puzzle with shading gets no
+//! hint at all rather than one that ignores part of its rules.
 
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
 use super::solve::{Completion, find_completion, only_digit};
-use super::{DigitPuzzle, MAX_DIGIT_CELLS, group_name};
+use super::{DigitPuzzle, MAX_DIGIT_CELLS, NO_HINTS_WITH_RUN_CLUES, group_name};
 use crate::document::{Decoded, InputError, fail};
 use crate::puzzle::CellId;
 
@@ -178,13 +181,18 @@ impl DigitHint {
 ///
 /// # Errors
 ///
-/// Returns the first entry that names a cell or a digit the board does not
-/// have, a cell listed before, or the cell of a given.
+/// Returns that hints are unavailable for a puzzle with shading, whose run
+/// clues none of the proofs reads. Otherwise returns the first entry that
+/// names a cell or a digit the board does not have, a cell listed before, or
+/// the cell of a given.
 pub fn hint_digits(
     puzzle: &DigitPuzzle,
     entries: &[(CellId, u8)],
     node_limit: u64,
 ) -> Result<DigitHint, InputError> {
+    if puzzle.shading().is_some() {
+        return fail("puzzle.rules.shading", NO_HINTS_WITH_RUN_CLUES);
+    }
     let digits = board_digits(puzzle, entries)?;
     let layout = Layout::new(puzzle);
     let no_hint = |reason, message| Ok(DigitHint::NoHint { reason, message });

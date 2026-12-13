@@ -99,6 +99,12 @@ export const digits = readFixture<DigitCase[]>("digits.json");
  */
 export const digitGroupCases = readFixture<DigitCase[]>("digit-groups.json");
 
+/**
+ * Version 13 digit puzzles with shading run clues, and a few without, with the solve status each
+ * must get. The first is the acceptance example Even picture.
+ */
+export const digitRunCases = readFixture<DigitCase[]>("digit-runs.json");
+
 export interface DigitCheckCase {
   name: string;
   /** A digit puzzle, or a color and region puzzle for answers that wrongly carry digits. */
@@ -116,7 +122,7 @@ export const digitMalformed = readFixture<Array<{ name: string; puzzle: unknown 
 );
 
 export const digitCase = (name: string): DigitCase => {
-  const entry = [...digits, ...digitGroupCases].find((candidate) => candidate.name === name);
+  const entry = [...digits, ...digitGroupCases, ...digitRunCases].find((candidate) => candidate.name === name);
   if (!entry) throw new Error(`No digit puzzle named ${name}`);
   return entry;
 };

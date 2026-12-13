@@ -13,6 +13,87 @@ pub struct Reference {
     /// The custom groups of a version 12 puzzle in the order of its
     /// document, or nothing for a version 11 puzzle, which has no such list.
     pub groups: Option<Vec<Vec<usize>>>,
+    /// The `rules.shading` of a version 13 puzzle, which may say there is
+    /// none, or nothing for an earlier version, which has no such field.
+    #[expect(
+        clippy::option_option,
+        reason = "the field is absent, null, or shading, as it is in the document"
+    )]
+    pub shading: Option<Option<Shading>>,
+}
+
+/// The run clues of a version 13 puzzle and the digits that shade.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shading {
+    /// The clue of each row from the top, nothing for a row without one.
+    pub rows: Vec<Option<Vec<usize>>>,
+    /// The clue of each column from the left.
+    pub columns: Vec<Option<Vec<usize>>>,
+    /// The digits whose cells are shaded, or nothing when the shading is an
+    /// answer value of its own.
+    pub digits: Option<Vec<u8>>,
+}
+
+impl Shading {
+    /// Shading written out: each clue is the runs separated by spaces, `-`
+    /// for a line without a clue, and an empty string for a line that must
+    /// stay unshaded.
+    pub fn written(rows: &[&str], columns: &[&str], digits: Option<&[u8]>) -> Self {
+        let clues = |lines: &[&str]| {
+            lines
+                .iter()
+                .map(|line| {
+                    (*line != "-").then(|| {
+                        line.split_whitespace()
+                            .map(|run| run.parse().expect("a run length"))
+                            .collect()
+                    })
+                })
+                .collect()
+        };
+        Self {
+            rows: clues(rows),
+            columns: clues(columns),
+            digits: digits.map(<[u8]>::to_vec),
+        }
+    }
+
+    fn read(shading: &Value) -> Self {
+        let clues = |name: &str| {
+            let lines = shading[name].as_array().expect("clues");
+            lines
+                .iter()
+                .map(|line| {
+                    line.as_array().map(|runs| {
+                        runs.iter()
+                            .map(|run| {
+                                usize::try_from(run.as_u64().expect("a run")).expect("small")
+                            })
+                            .collect()
+                    })
+                })
+                .collect()
+        };
+        let digits = shading["digits"].as_array().map(|digits| {
+            digits
+                .iter()
+                .map(|digit| u8::try_from(digit.as_u64().expect("a digit")).expect("small"))
+                .collect()
+        });
+        Self {
+            rows: clues("rows"),
+            columns: clues("columns"),
+            digits,
+        }
+    }
+}
+
+/// The lengths of the stretches of shaded cells along a line, in order.
+pub fn runs_along(line: &[bool]) -> Vec<usize> {
+    line.split(|&shaded| !shaded)
+        .map(<[bool]>::len)
+        .filter(|&length| length > 0)
+        .collect()
 }
 
 impl Reference {
@@ -22,7 +103,118 @@ impl Reference {
             boxed,
             givens: givens.to_vec(),
             groups: None,
+            shading: None,
         }
+    }
+
+    /// The same puzzle as a version 13 document with this shading or with
+    /// none, keeping its custom groups.
+    pub fn shaded(&self, shading: Option<Shading>) -> Self {
+        let mut changed = self.clone();
+        changed.groups.get_or_insert_default();
+        changed.shading = Some(shading);
+        changed
+    }
+
+    /// The shading of the puzzle, if it has any.
+    pub fn shading(&self) -> Option<&Shading> {
+        self.shading.as_ref()?.as_ref()
+    }
+
+    /// The digits that shade, where digits decide the shading.
+    pub fn shading_digits(&self) -> Option<&[u8]> {
+        self.shading()?.digits.as_deref()
+    }
+
+    /// Whether an answer lists shaded cells of its own.
+    pub fn independent(&self) -> bool {
+        self.shading()
+            .is_some_and(|shading| shading.digits.is_none())
+    }
+
+    /// The clued lines of the puzzle as the cells of each and its runs, rows
+    /// first.
+    pub fn clued_lines(&self) -> Vec<(Vec<usize>, &[usize])> {
+        let Some(shading) = self.shading() else {
+            return Vec::new();
+        };
+        let side = self.side;
+        let rows = shading.rows.iter().enumerate().map(|(row, clue)| {
+            let cells: Vec<usize> = (0..side).map(|column| row * side + column).collect();
+            (cells, clue)
+        });
+        let columns = shading.columns.iter().enumerate().map(|(column, clue)| {
+            let cells: Vec<usize> = (0..side).map(|row| row * side + column).collect();
+            (cells, clue)
+        });
+        rows.chain(columns)
+            .filter_map(|(cells, clue)| Some((cells, clue.as_deref()?)))
+            .collect()
+    }
+
+    /// Whether every clued line holds exactly the runs of its clue, given
+    /// which cells of the board are shaded.
+    pub fn holds_runs(&self, shaded: &[bool]) -> bool {
+        self.clued_lines().iter().all(|(cells, clue)| {
+            let line: Vec<bool> = cells.iter().map(|&cell| shaded[cell]).collect();
+            runs_along(&line) == *clue
+        })
+    }
+
+    /// Whether every clued line could still hold its runs, given the cells
+    /// already known to be shaded or not: each line is tried with its
+    /// unknown cells shaded in every way.
+    pub fn runs_possible(&self, known: &[Option<bool>]) -> bool {
+        self.clued_lines().iter().all(|(cells, clue)| {
+            let unknown: Vec<usize> = (0..cells.len())
+                .filter(|&position| known[cells[position]].is_none())
+                .collect();
+            (0..1_u32 << unknown.len()).any(|choice| {
+                let mut line: Vec<bool> = cells
+                    .iter()
+                    .map(|&cell| known[cell].unwrap_or(false))
+                    .collect();
+                for (bit, &position) in unknown.iter().enumerate() {
+                    line[position] = choice >> bit & 1 == 1;
+                }
+                runs_along(&line) == *clue
+            })
+        })
+    }
+
+    /// Up to `cap` ways of shading the board that hold every run clue, each
+    /// as its shaded cells in ascending order, found by trying both values
+    /// of each cell in the order of the board. Digits play no part.
+    pub fn shadings(&self, cap: usize) -> Vec<Vec<usize>> {
+        let mut found = Vec::new();
+        let mut known = vec![None; self.side * self.side];
+        self.shade(&mut known, 0, cap, &mut found);
+        found
+    }
+
+    fn shade(
+        &self,
+        known: &mut Vec<Option<bool>>,
+        cell: usize,
+        cap: usize,
+        found: &mut Vec<Vec<usize>>,
+    ) {
+        if found.len() >= cap || !self.runs_possible(known) {
+            return;
+        }
+        if cell == known.len() {
+            found.push(
+                (0..cell)
+                    .filter(|&cell| known[cell] == Some(true))
+                    .collect(),
+            );
+            return;
+        }
+        for value in [false, true] {
+            known[cell] = Some(value);
+            self.shade(known, cell + 1, cap, found);
+        }
+        known[cell] = None;
     }
 
     /// The same puzzle as a version 12 document with these custom groups,
@@ -52,7 +244,8 @@ impl Reference {
         Self::new(side, boxed, &givens)
     }
 
-    /// Reads the parts of a version 11 or 12 document the rules depend on.
+    /// Reads the parts of a version 11, 12 or 13 document the rules depend
+    /// on.
     pub fn read(document: &Value) -> Self {
         let side = usize::try_from(document["width"].as_u64().expect("a width")).expect("small");
         let givens = document["givens"].as_array().expect("givens");
@@ -80,11 +273,15 @@ impl Reference {
                 })
                 .collect()
         });
+        read.shading = document["rules"]
+            .get("shading")
+            .map(|shading| (!shading.is_null()).then(|| Shading::read(shading)));
         read
     }
 
-    /// The puzzle as a document: version 11, or version 12 when it has a
-    /// list of custom groups, even an empty one.
+    /// The puzzle as a document: version 11, version 12 when it has a list
+    /// of custom groups, even an empty one, or version 13 when it says
+    /// whether it has shading.
     pub fn document(&self) -> Value {
         let givens: Vec<Value> = self
             .givens
@@ -106,6 +303,16 @@ impl Reference {
         if let Some(groups) = &self.groups {
             document["version"] = json!(12);
             document["rules"]["groups"] = json!(groups);
+        }
+        if let Some(shading) = &self.shading {
+            document["version"] = json!(13);
+            document["rules"]["shading"] = shading.as_ref().map_or(Value::Null, |shading| {
+                json!({
+                    "rows": shading.rows,
+                    "columns": shading.columns,
+                    "digits": shading.digits,
+                })
+            });
         }
         document
     }
@@ -184,9 +391,49 @@ impl Reference {
             .all(|&(cell, digit)| board.get(cell) == Some(&digit))
     }
 
-    /// Whether a full board is an answer to the puzzle.
+    /// Whether a full board is an answer to the puzzle, as far as its digits
+    /// go: it obeys the groups, keeps the givens, and, where digits decide
+    /// the shading, holds every run clue. Shading that is an answer value
+    /// of its own plays no part; see [`Reference::accepts_answer`].
     pub fn accepts(&self, board: &[u8]) -> bool {
-        self.obeys_groups(board) && self.keeps_givens(board)
+        self.obeys_groups(board)
+            && self.keeps_givens(board)
+            && self.shading_digits().is_none_or(|digits| {
+                let shaded: Vec<bool> = board.iter().map(|digit| digits.contains(digit)).collect();
+                self.holds_runs(&shaded)
+            })
+    }
+
+    /// Whether a full board and, where the shading is an answer value of
+    /// its own, a set of shaded cells make an answer to the puzzle.
+    pub fn accepts_with(&self, board: &[u8], shaded: Option<&[usize]>) -> bool {
+        if !self.accepts(board) || self.independent() != shaded.is_some() {
+            return false;
+        }
+        shaded.is_none_or(|shaded| {
+            let cells: Vec<bool> = (0..board.len())
+                .map(|cell| shaded.contains(&cell))
+                .collect();
+            self.holds_runs(&cells)
+        })
+    }
+
+    /// Whether an answer document that follows the answer format is an
+    /// answer to the puzzle.
+    pub fn accepts_answer(&self, answer: &Value) -> bool {
+        self.accepts_with(&board_of(answer), shaded_of(answer).as_deref())
+    }
+
+    /// Which cells of a partly filled board are known to be shaded, where
+    /// digits decide the shading: those holding a digit.
+    fn known_shading(&self, board: &[u8]) -> Option<Vec<Option<bool>>> {
+        let digits = self.shading_digits()?;
+        Some(
+            board
+                .iter()
+                .map(|digit| (*digit != 0).then(|| digits.contains(digit)))
+                .collect(),
+        )
     }
 
     /// For every cell, the cells that may not hold the same digit as it.
@@ -223,10 +470,13 @@ impl Reference {
         (!self.givens_clash()).then_some(board)
     }
 
-    /// Up to `cap` answers, found by filling the emptiest cell with each
-    /// digit the cells it shares a row, column, box, or custom group with
-    /// leave free, and nothing cleverer. A custom group asks for nothing
-    /// but different digits, whatever its length.
+    /// Up to `cap` boards of digits that answer the puzzle, found by filling
+    /// the emptiest cell with each digit the cells it shares a row, column,
+    /// box, or custom group with leave free, and nothing cleverer. A custom
+    /// group asks for nothing but different digits, whatever its length.
+    /// Where digits decide the shading, a board is given up as soon as a
+    /// clued line can no longer hold its runs however its empty cells are
+    /// shaded.
     pub fn answers(&self, cap: usize) -> Vec<Vec<u8>> {
         let mut found = Vec::new();
         if let Some(mut board) = self.start() {
@@ -237,6 +487,12 @@ impl Reference {
 
     fn fill(&self, board: &mut Vec<u8>, seen: &[Vec<usize>], cap: usize, found: &mut Vec<Vec<u8>>) {
         if found.len() >= cap {
+            return;
+        }
+        if self
+            .known_shading(board)
+            .is_some_and(|known| !self.runs_possible(&known))
+        {
             return;
         }
         let choice = (0..board.len())
@@ -275,9 +531,16 @@ impl Reference {
         }
     }
 
-    /// The status a solve request must give the puzzle.
+    /// The status a solve request must give the puzzle. Shading that is an
+    /// answer value of its own multiplies the boards of digits by the ways
+    /// of shading them.
     pub fn status(&self) -> &'static str {
-        match self.answers(2).len() {
+        let shadings = if self.independent() {
+            self.shadings(2).len()
+        } else {
+            1
+        };
+        match self.answers(2).len() * shadings {
             0 => "none",
             1 => "unique",
             _ => "multiple",
@@ -315,6 +578,18 @@ pub fn board_of(answer: &Value) -> Vec<u8> {
         .iter()
         .map(|pair| u8::try_from(pair[1].as_u64().expect("a digit")).expect("small"))
         .collect()
+}
+
+/// The shaded cells an answer document lists, read without the engine, or
+/// nothing for an answer without the field.
+pub fn shaded_of(answer: &Value) -> Option<Vec<usize>> {
+    let shaded = answer.get("shaded")?.as_array().expect("shaded cells");
+    Some(
+        shaded
+            .iter()
+            .map(|cell| usize::try_from(cell.as_u64().expect("a cell")).expect("small"))
+            .collect(),
+    )
 }
 
 /// Every way of writing 1 to 4 once in each of four rows: 24 rows to the

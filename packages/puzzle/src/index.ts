@@ -28,9 +28,13 @@ export {
   DigitPuzzleSchema,
   DigitPuzzleV11Schema,
   DigitPuzzleV12Schema,
+  DigitPuzzleV13Schema,
   DigitRulesSchema,
   DigitRulesV11Schema,
   DigitRulesV12Schema,
+  DigitRulesV13Schema,
+  DigitShadingLineSchema,
+  DigitShadingSchema,
   DOCUMENT_VERSIONS,
   HINT_TECHNIQUES,
   MAX_COUNT,
@@ -78,7 +82,7 @@ export {
   TileRunsSchema,
   TileSchema,
 } from "./schema.ts";
-export { hintIssue } from "./hints.ts";
+export { HINTS_UNAVAILABLE_WITH_SHADING, hintIssue } from "./hints.ts";
 export { formatAnswer, formatDigitPuzzle, formatDocument, formatPuzzle } from "./format.ts";
 export {
   answerModeOf,
@@ -87,6 +91,7 @@ export {
   countsOf,
   differencesOf,
   digitGroupsOf,
+  digitShadingOf,
   isDigitPuzzle,
   regionShapeOf,
   relationsOf,

@@ -96,15 +96,27 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
   repeated groups and built-in groups written as groups, givens repeated only within a group, a
   short group that leaves a digit out, distant pairs, blank 9 by 9 boards for small budgets, and 64
   groups.
-- `digit-checks.json` lists answers to version 11 and 12 puzzles, and digit answers sent to earlier
+- `digit-runs.json` lists version 13 digit puzzles with [shading run
+  clues](https://github.com/viell-dev/slop-logic-grids/issues/45) in the same layout. _Even picture_
+  comes first and has one answer. Its givens allow 12 grids, its clues 512 boards, and 6,144 pairs
+  when shading is independent. Removing any one clue leaves two answers, column D as 3 none, and
+  column D as 1 1 another single answer. The rest cover other digit sets including single digits and
+  all N, reordered digits, unclued, empty and impossible lines, custom groups, boards without boxes,
+  independent shading with one, several or no answers, and 9 by 9 boards that pick one of _Crossing
+  nine_'s 217 grids without groups, or add an independent frame to it.
+- `digit-checks.json` lists answers to version 11 to 13 puzzles, and digit answers sent to earlier
   versions, with `name`, `puzzle`, `answer`, and the expected `valid`, `invalid`, or `error` status.
   `puzzle` is always an object. It covers both answers of each acceptance example, changed givens,
   repeated digits including the last cell of row 9, answers valid only without boxes or groups, an
-  answer that breaks only Group 2 of _Three and two_, and malformed answers.
+  answer that breaks only Group 2 of _Three and two_, shaded cells that break or match run clues,
+  and malformed answers, including `shaded` lists that are missing, out of order, off the board or
+  on puzzles that do not take them.
 - `digit-malformed.json` lists `{ name, puzzle }` inputs every document decoder and the engine must
   refuse: wrong versions, sizes and boxes, malformed or out of range givens, repeated cells, fields
   of the other family, `groups` outside version 12 or missing from it, malformed, short, long or out
-  of range groups, a cell repeated within a group, and more than 64 groups.
+  of range groups, a cell repeated within a group, more than 64 groups, `shading` outside version 13
+  or missing from it, and malformed shading: wrong clue counts, runs too many or too long for the
+  board, and empty, repeated or out of range shaded digits.
 - `digit-hints.json` lists [Sudoku hint
   requests](https://github.com/viell-dev/slop-logic-grids/issues/41) as
   `{ name, request, expected }`. `request` is sent exactly as written. `expected` is
@@ -112,8 +124,9 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
   on that board, `{ status: "no-hint", reason }`, or `{ status: "error" }`. It covers the issue's
   examples, including the group and diagonal variants, entries in either order, _Morning squares_
   with a clash, a wrong entry without one, F1 given as 7, and every open cell filled, blank boards,
-  a board whose impossibility takes more than one search node to prove, and malformed entries,
-  puzzles and budgets.
+  a board whose impossibility takes more than one search node to prove, malformed entries, puzzles
+  and budgets, and version 13 puzzles: hints as in version 12 without shading and an `error` with
+  shading.
 - `checks.json` lists answers to check, with the expected `valid`, `invalid`, or `error` status.
   `puzzle` names an example file or contains a puzzle of any version.
 - `accepted.json` lists valid puzzles of every version at the edges of the format, and
@@ -124,6 +137,6 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
 Expected statuses never depend on which answers a search finds first. The TypeScript tests confirm
 every `modes.json`, `shapes.json`, `runs.json`, `areas.json`, `differences.json`,
 `cell-shapes.json`, `counts.json`, `chains.json`, and `tiles.json` status and every check verdict of
-version 2 and later by enumerating all answers independently of the engine. Every `digits.json` and
-`digit-groups.json` status and `digit-checks.json` verdict is confirmed the same way, with two or
-three independent counting methods.
+version 2 and later by enumerating all answers independently of the engine. Every `digits.json`,
+`digit-groups.json` and `digit-runs.json` status and `digit-checks.json` verdict is confirmed the
+same way, with two or three independent counting methods.

@@ -99,7 +99,7 @@
 //!
 //! # Digit puzzles
 //!
-//! A [`DigitPuzzle`] is a separate document, version 11 or 12, on a square
+//! A [`DigitPuzzle`] is a separate document, version 11, 12 or 13, on a square
 //! board of 4 by 4 or 9 by 9 cells. Every cell takes a digit from 1 to the
 //! side of the board, and the cells of each [`DigitGroup`] hold different
 //! digits: each row, each column, and each box when the puzzle has boxes,
@@ -109,14 +109,23 @@
 //! once too; a shorter one only keeps its digits apart and may leave any
 //! digit out. Givens fix digits, and givens that repeat a digit in a group
 //! leave no answer. Only the digits distinguish answers, so listing a group
-//! again or its cells in another order changes none. [`DigitPuzzle`]
-//! describes both versions of the document. The limits and semantics above
+//! again or its cells in another order changes none. Version 13 adds a
+//! [`DigitShading`]: run clues for rows and columns, read against cells that
+//! are shaded or not. A row or column with a clue holds exactly the runs of
+//! shaded cells the clue lists, in order, with at least one unshaded cell
+//! between two runs. Either a set of digits decides the shading, a cell
+//! being shaded exactly when it holds one of them, so that the clues narrow
+//! the digits and the digits remain the whole answer; or the shading is a
+//! second answer value of every cell, and answers that differ in it are
+//! different answers. [`DigitPuzzle`] describes all three versions of the
+//! document. The limits and semantics above
 //! belong to the color and region puzzles of versions 1 to 10 and are
 //! unchanged by it; see the [`DigitPuzzle`] type for its own entry points,
 //! [`check_digits`] and
 //! [`solve_digits`]. [`hint_digits`] gives a player one digit that follows
 //! from the givens and the digits entered so far, with the reasoning in
-//! sentences, and never reads an answer to do so.
+//! sentences, and never reads an answer to do so. It reads no run clue, so
+//! a puzzle with shading gets no hints.
 //!
 //! # Entry points
 //!
@@ -135,10 +144,10 @@ mod solve;
 
 pub use check::check;
 pub use digits::{
-    DIGIT_GROUPS_VERSION, DIGIT_VERSION, DigitAnalysis, DigitAnswer, DigitGroup, DigitGroupKind,
-    DigitHint, DigitPuzzle, DigitTechnique, MAX_DIGIT_CELLS, MAX_DIGIT_GROUPS, MAX_DIGIT_SIDE,
-    MAX_HINT_FORCED_STEPS, MIN_DIGIT_GROUP_CELLS, NoHintReason, check_digits, hint_digits,
-    solve_digits,
+    DIGIT_GROUPS_VERSION, DIGIT_SHADING_VERSION, DIGIT_VERSION, DigitAnalysis, DigitAnswer,
+    DigitGroup, DigitGroupKind, DigitHint, DigitPuzzle, DigitShading, DigitTechnique,
+    MAX_DIGIT_CELLS, MAX_DIGIT_GROUPS, MAX_DIGIT_SIDE, MAX_HINT_FORCED_STEPS,
+    MIN_DIGIT_GROUP_CELLS, NoHintReason, RunLine, check_digits, hint_digits, solve_digits,
 };
 pub use document::InputError;
 pub use puzzle::{

@@ -456,6 +456,8 @@ export interface DigitRulesV11 {
   boxes: DigitBoxes | null;
   /** Version 11 has no custom groups. */
   groups?: never;
+  /** Version 11 has no shading. */
+  shading?: never;
 }
 
 /**
@@ -473,10 +475,43 @@ export interface DigitRulesV12 {
    * listing its cells in another order, does not change the answers.
    */
   groups: number[][];
+  /** Version 12 has no shading. */
+  shading?: never;
 }
 
-/** The rules of a digit puzzle of either version, distinguished by the presence of `groups`. */
-export type DigitRules = DigitRulesV11 | DigitRulesV12;
+/**
+ * Run clues for shaded cells beside a digit board of side N, and how shading relates to digits.
+ *
+ * Each line clue is `null` for no clue, `[]` for a line with no shaded cell, or 1 to N run lengths
+ * from 1 to N in reading order: rows left to right and columns top to bottom. Adjacent runs are
+ * separated by at least one unshaded cell. A clue that cannot fit its line stays valid and leaves
+ * the puzzle without an answer.
+ */
+export interface DigitShading {
+  /** One clue per row, top to bottom: N entries. */
+  rows: RunLine[];
+  /** One clue per column, left to right: N entries. */
+  columns: RunLine[];
+  /**
+   * The digits that are shaded, as 1 to N distinct digits from 1 to N in file order: a cell is
+   * shaded exactly when its digit is one of them, and the answer has nothing else to give. `null`
+   * makes shading an independent answer, one extra shaded-or-clear choice per cell.
+   */
+  digits: number[] | null;
+}
+
+/** The rules of a version 13 digit puzzle: those of version 12 plus optional shading run clues. */
+export interface DigitRulesV13 {
+  /** As in version 11. */
+  boxes: DigitBoxes | null;
+  /** As in version 12. */
+  groups: number[][];
+  /** Run clues for shaded cells, or `null` for an ordinary digit puzzle. */
+  shading: DigitShading | null;
+}
+
+/** The rules of a digit puzzle of any version, distinguished by `groups` and `shading`. */
+export type DigitRules = DigitRulesV11 | DigitRulesV12 | DigitRulesV13;
 
 /** The fields every digit puzzle version shares. */
 interface DigitPuzzleFields {
@@ -512,8 +547,17 @@ export interface DigitPuzzleV12 extends DigitPuzzleFields {
   rules: DigitRulesV12;
 }
 
-/** A digit puzzle of any supported version, 11 or 12, distinguished by `version`. */
-export type DigitPuzzle = DigitPuzzleV11 | DigitPuzzleV12;
+/**
+ * Version 13 of the digit puzzle file: version 12 with a required `rules.shading`, run clues for
+ * shaded cells or `null`.
+ */
+export interface DigitPuzzleV13 extends DigitPuzzleFields {
+  version: 13;
+  rules: DigitRulesV13;
+}
+
+/** A digit puzzle of any supported version, 11 to 13, distinguished by `version`. */
+export type DigitPuzzle = DigitPuzzleV11 | DigitPuzzleV12 | DigitPuzzleV13;
 
 /** Any puzzle document this package reads: a color and region puzzle or a digit puzzle. */
 export type PuzzleDocument = Puzzle | DigitPuzzle;
@@ -529,12 +573,17 @@ export type PuzzleDocument = Puzzle | DigitPuzzle;
  *
  * An answer to a digit puzzle has empty `colors` and `edges` and lists every cell's digit, givens
  * included, in `digits` in ascending cell order. Every other answer omits `digits`.
+ *
+ * An answer to a version 13 puzzle whose shading has `digits: null` also lists its shaded cells in
+ * `shaded`, in strictly increasing order; every other cell is clear, and `[]` shades none. Every
+ * other answer omits `shaded`, including one whose shading follows from its digits.
  */
 export interface Answer {
   colors: CellColor[];
   edges: EdgeValue[];
   tiles?: CellTile[];
   digits?: CellDigit[];
+  shaded?: number[];
 }
 
 export interface SolveRequest {
@@ -556,7 +605,10 @@ export interface CheckRequest {
  */
 export interface HintRequest {
   op: "hint";
-  /** A version 11 or 12 digit puzzle. */
+  /**
+   * A digit puzzle of any version. Hints are unavailable for a version 13 puzzle with shading; one
+   * whose `shading` is `null` gets hints as in version 12.
+   */
   puzzle: DigitPuzzle;
   /**
    * The player's entries only, in any order: each on the board, on a distinct cell without a

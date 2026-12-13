@@ -1,0 +1,20 @@
+{
+  "version": 13,
+  "title": "Even picture",
+  "width": 4,
+  "height": 4,
+  "givens": [
+    [0, 1],
+    [2, 4],
+    [6, 1]
+  ],
+  "rules": {
+    "boxes": { "width": 2, "height": 2 },
+    "groups": [],
+    "shading": {
+      "rows": [null, null, [1, 1], [2]],
+      "columns": [null, null, null, [2]],
+      "digits": [2, 4]
+    }
+  }
+}

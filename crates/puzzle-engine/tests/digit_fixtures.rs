@@ -8,6 +8,8 @@
 //! - `digit-groups.json`: version 12 puzzles with custom groups in the same
 //!   layout, beside version 11 ones to compare them with. The first three
 //!   are the acceptance puzzles of the issue that defines the groups.
+//! - `digit-runs.json`: version 13 puzzles with run clues in the same
+//!   layout, beside ones without to compare them with.
 //! - `digit-checks.json`: answers as `{name, puzzle, answer, status}`, with
 //!   the status a check request must give them.
 //! - `digit-malformed.json`: documents as `{name, puzzle}` that no decoder
@@ -22,7 +24,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use common::digits::{Reference, board_of, cells_of, full_four_by_four};
+use common::digits::{Reference, Shading, board_of, cells_of, full_four_by_four};
 use puzzle_engine::protocol::respond;
 use puzzle_engine::{
     DEFAULT_NODE_LIMIT, DigitAnswer, DigitPuzzle, Puzzle, Status, check_digits, solve_digits,
@@ -54,16 +56,23 @@ fn request(request: &Value) -> Value {
 }
 
 /// How many answers a puzzle has, up to two, by the reference. A 4 by 4
-/// puzzle is counted among every full board written out.
+/// puzzle is counted among every full board written out, and shading that
+/// is an answer value of its own multiplies the boards by its ways.
 fn reference_status(reference: &Reference, four_by_four: &[Vec<[u8; 16]>; 2]) -> &'static str {
     if reference.side != 4 {
         return reference.status();
     }
     let boards = &four_by_four[usize::from(reference.boxed)];
+    let shadings = if reference.independent() {
+        reference.shadings(2).len()
+    } else {
+        1
+    };
     match boards
         .iter()
         .filter(|board| reference.accepts(*board))
         .count()
+        * shadings
     {
         0 => "none",
         1 => "unique",
@@ -111,7 +120,12 @@ fn examples(file: &str, versions: &[u64]) -> Vec<(Reference, Option<Vec<u8>>)> {
         for answer in &analysis.solutions {
             assert_eq!(check_digits(&puzzle, answer), Ok(()), "{name}: {answer:?}");
             assert!(
-                reference.accepts(&board_of(&answer.to_value())),
+                reference.accepts_answer(&answer.to_value()),
+                "{name}: {answer:?}"
+            );
+            assert_eq!(
+                answer.shaded.is_some(),
+                reference.independent(),
                 "{name}: {answer:?}"
             );
         }
@@ -210,9 +224,54 @@ fn the_group_examples_have_the_expected_statuses() {
     assert!(counts(64), "a puzzle with 64 groups");
 }
 
+#[test]
+fn the_run_examples_have_the_expected_statuses() {
+    let seen = examples("digit-runs.json", &[11, 12, 13]);
+    // The acceptance puzzle of the issue that defines the run clues: three
+    // clues read against the even digits leave one answer.
+    let even_picture =
+        Reference::new(4, true, &[(0, 1), (2, 4), (6, 1)]).shaded(Some(Shading::written(
+            &["-", "-", "1 1", "2"],
+            &["-", "-", "-", "2"],
+            Some(&[2, 4]),
+        )));
+    let answer = cells_of("1243431221343421");
+    let found = seen.iter().find(|(reference, _)| {
+        reference.side == 4
+            && reference.boxed
+            && reference.givens == even_picture.givens
+            && reference.custom_groups().is_empty()
+            && reference.shading() == even_picture.shading()
+    });
+    let (_, board) = found.expect("digit-runs.json has the Even picture puzzle");
+    assert_eq!(board.as_deref(), Some(answer.as_slice()));
+    assert_eq!(even_picture.answers(2), [answer]);
+
+    // The file covers both sizes with digits that shade, shading that is
+    // an answer value of its own, and a version 13 puzzle without shading.
+    for side in [4, 9] {
+        assert!(
+            seen.iter().any(|(reference, _)| {
+                reference.side == side && reference.shading_digits().is_some()
+            }),
+            "digit-runs.json has no {side}x{side} puzzle whose digits shade"
+        );
+    }
+    assert!(
+        seen.iter().any(|(reference, _)| reference.independent()),
+        "digit-runs.json has no puzzle with independent shading"
+    );
+    assert!(
+        seen.iter()
+            .any(|(reference, _)| reference.shading == Some(None)),
+        "digit-runs.json has no version 13 puzzle without shading"
+    );
+}
+
 /// Whether an answer document follows the answer format for a board of the
-/// given side, read without the engine.
-fn well_formed(answer: &Value, side: usize) -> bool {
+/// given side, read without the engine. Only an answer to a puzzle with
+/// independent shading lists shaded cells, and it must.
+fn well_formed(answer: &Value, side: usize, independent: bool) -> bool {
     let Some(fields) = answer.as_object() else {
         return false;
     };
@@ -226,7 +285,21 @@ fn well_formed(answer: &Value, side: usize) -> bool {
         return false;
     };
     let is = |value: &Value, whole: usize| value.as_u64() == u64::try_from(whole).ok();
-    fields.len() == 3
+    let shaded = match (fields.get("shaded"), independent) {
+        (None, false) => true,
+        (Some(Value::Array(cells)), true) => {
+            let cells: Option<Vec<u64>> = cells.iter().map(Value::as_u64).collect();
+            cells.is_some_and(|cells| {
+                cells.windows(2).all(|pair| pair[0] < pair[1])
+                    && cells
+                        .iter()
+                        .all(|&cell| (0..side * side).any(|at| is(&json!(cell), at)))
+            })
+        }
+        _ => false,
+    };
+    shaded
+        && fields.len() == 3 + usize::from(independent)
         && empty("colors")
         && empty("edges")
         && digits.len() == side * side
@@ -263,9 +336,9 @@ fn shared_digit_answers_get_the_expected_verdicts() {
             continue;
         };
         let reference = Reference::read(&document);
-        let expected = if !well_formed(answer, reference.side) {
+        let expected = if !well_formed(answer, reference.side, reference.independent()) {
             "error"
-        } else if reference.accepts(&board_of(answer)) {
+        } else if reference.accepts_answer(answer) {
             "valid"
         } else {
             "invalid"
@@ -274,6 +347,7 @@ fn shared_digit_answers_get_the_expected_verdicts() {
         match DigitAnswer::from_value(answer, &puzzle) {
             Ok(decoded) => {
                 assert_eq!(decoded.digits.len(), puzzle.cell_count(), "{name}");
+                assert_eq!(&decoded.to_value(), answer, "{name}");
                 assert_eq!(
                     check_digits(&puzzle, &decoded).is_ok(),
                     expected == "valid",
@@ -321,10 +395,10 @@ fn malformed_digit_documents_are_rejected_with_an_explanation() {
         assert_eq!(response["status"], "error", "{name}: {response}");
         assert!(response["message"].is_string(), "{name}: {response}");
         match serde_json::from_str::<Value>(document) {
-            // A document that says it is version 11 or 12 gets the digit
-            // decoder's explanation.
+            // A document that says it is version 11, 12 or 13 gets the
+            // digit decoder's explanation.
             Ok(value)
-                if [json!(11), json!(12)]
+                if [json!(11), json!(12), json!(13)]
                     .iter()
                     .any(|version| value.get("version") == Some(version)) =>
             {

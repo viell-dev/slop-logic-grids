@@ -316,5 +316,203 @@
     "puzzle": {"version":12,"title":"Three and two","width":4,"height":4,"givens":[[6,1],[7,2],[11,3]],"rules":{"boxes":{"width":2,"height":2},"groups":[[5,9,14],[5,10]]}},
     "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,4],[5,3],[6,1],[7,2],[8,2],[9,1],[10,4],[11,3],[12,3],[13,4],[14,2],[15,5]]},
     "status": "error"
+  },
+  {
+    "name": "Even picture answer",
+    "puzzle": {"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,4],[3,3],[4,4],[5,3],[6,1],[7,2],[8,2],[9,1],[10,3],[11,4],[12,3],[13,4],[14,2],[15,1]]},
+    "status": "valid"
+  },
+  {
+    "name": "Even picture, the column D as 1 1 answer",
+    "puzzle": {"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,3],[2,4],[3,2],[4,4],[5,2],[6,1],[7,3],[8,2],[9,1],[10,3],[11,4],[12,3],[13,4],[14,2],[15,1]]},
+    "status": "invalid"
+  },
+  {
+    "name": "Even picture with column D as 1 1, its answer",
+    "puzzle": {"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[1,1]],"digits":[2,4]}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,3],[2,4],[3,2],[4,4],[5,2],[6,1],[7,3],[8,2],[9,1],[10,3],[11,4],[12,3],[13,4],[14,2],[15,1]]},
+    "status": "valid"
+  },
+  {
+    "name": "Even picture, the other answer without the row 3 clue",
+    "puzzle": {"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,4],[3,3],[4,4],[5,3],[6,1],[7,2],[8,3],[9,1],[10,2],[11,4],[12,2],[13,4],[14,3],[15,1]]},
+    "status": "invalid"
+  },
+  {
+    "name": "Even picture without the row 3 clue, its other answer",
+    "puzzle": {"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,null,[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,4],[3,3],[4,4],[5,3],[6,1],[7,2],[8,3],[9,1],[10,2],[11,4],[12,2],[13,4],[14,3],[15,1]]},
+    "status": "valid"
+  },
+  {
+    "name": "Even picture without shading, the column D as 1 1 answer",
+    "puzzle": {"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":null}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,3],[2,4],[3,2],[4,4],[5,2],[6,1],[7,3],[8,2],[9,1],[10,3],[11,4],[12,3],[13,4],[14,2],[15,1]]},
+    "status": "valid"
+  },
+  {
+    "name": "Even picture, an answer repeating 4 in row 1",
+    "puzzle": {"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,4],[3,4],[4,4],[5,3],[6,1],[7,2],[8,2],[9,1],[10,3],[11,4],[12,3],[13,4],[14,2],[15,1]]},
+    "status": "invalid"
+  },
+  {
+    "name": "Even picture answer listing its shaded cells",
+    "puzzle": {"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,4],[3,3],[4,4],[5,3],[6,1],[7,2],[8,2],[9,1],[10,3],[11,4],[12,3],[13,4],[14,2],[15,1]],"shaded":[2,3,4,7,8,10,14,15]},
+    "status": "error"
+  },
+  {
+    "name": "Even picture answer with an empty shaded list",
+    "puzzle": {"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,4],[3,3],[4,4],[5,3],[6,1],[7,2],[8,2],[9,1],[10,3],[11,4],[12,3],[13,4],[14,2],[15,1]],"shaded":[]},
+    "status": "error"
+  },
+  {
+    "name": "Even picture without shading, an answer with an empty shaded list",
+    "puzzle": {"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":null}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,4],[3,3],[4,4],[5,3],[6,1],[7,2],[8,2],[9,1],[10,3],[11,4],[12,3],[13,4],[14,2],[15,1]],"shaded":[]},
+    "status": "error"
+  },
+  {
+    "name": "Even picture as version 12, an answer with shaded cells",
+    "puzzle": {"version":12,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[]}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,4],[3,3],[4,4],[5,3],[6,1],[7,2],[8,2],[9,1],[10,3],[11,4],[12,3],[13,4],[14,2],[15,1]],"shaded":[2]},
+    "status": "error"
+  },
+  {
+    "name": "Four corners as version 11, an answer with shaded cells",
+    "puzzle": {"version":11,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,4],[9,1],[10,2],[11,3],[12,2],[13,3],[14,4],[15,1]],"shaded":[]},
+    "status": "error"
+  },
+  {
+    "name": "Version 1 example, an answer with shaded cells",
+    "puzzle": {"version":1,"title":"One answer: A-D and A-B open","width":3,"height":2,"holes":[],"colors":[[0,"blue"]],"edges":[[0,1,"open"],[0,3,"open"]],"rules":{"alternate":true,"regionSize":3}},
+    "answer": {"colors":[[0,"blue"],[1,"blue"],[2,"blue"],[3,"blue"],[4,"blue"],[5,"blue"]],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"open"],[1,4,"open"],[2,5,"open"],[3,4,"open"],[4,5,"open"]],"shaded":[]},
+    "status": "error"
+  },
+  {
+    "name": "Four corners with an independent ring, its answer",
+    "puzzle": {"version":13,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[[4],[1,1],[1,1],[4]],"columns":[[4],[1,1],[1,1],[4]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,4],[9,1],[10,2],[11,3],[12,2],[13,3],[14,4],[15,1]],"shaded":[0,1,2,3,4,7,8,11,12,13,14,15]},
+    "status": "valid"
+  },
+  {
+    "name": "Four corners with an independent ring, without shaded cells",
+    "puzzle": {"version":13,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[[4],[1,1],[1,1],[4]],"columns":[[4],[1,1],[1,1],[4]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,4],[9,1],[10,2],[11,3],[12,2],[13,3],[14,4],[15,1]]},
+    "status": "error"
+  },
+  {
+    "name": "Four corners with an independent ring, shaded cells out of order",
+    "puzzle": {"version":13,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[[4],[1,1],[1,1],[4]],"columns":[[4],[1,1],[1,1],[4]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,4],[9,1],[10,2],[11,3],[12,2],[13,3],[14,4],[15,1]],"shaded":[0,1,2,3,4,7,8,11,13,12,14,15]},
+    "status": "error"
+  },
+  {
+    "name": "Four corners with an independent ring, a shaded cell listed twice",
+    "puzzle": {"version":13,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[[4],[1,1],[1,1],[4]],"columns":[[4],[1,1],[1,1],[4]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,4],[9,1],[10,2],[11,3],[12,2],[13,3],[14,4],[15,1]],"shaded":[0,1,2,3,4,4,7,8,11,12,13,14,15]},
+    "status": "error"
+  },
+  {
+    "name": "Four corners with an independent ring, shaded cell 16",
+    "puzzle": {"version":13,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[[4],[1,1],[1,1],[4]],"columns":[[4],[1,1],[1,1],[4]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,4],[9,1],[10,2],[11,3],[12,2],[13,3],[14,4],[15,1]],"shaded":[0,1,2,3,4,7,8,11,12,13,14,15,16]},
+    "status": "error"
+  },
+  {
+    "name": "Four corners with an independent ring, shaded cells as pairs",
+    "puzzle": {"version":13,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[[4],[1,1],[1,1],[4]],"columns":[[4],[1,1],[1,1],[4]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,4],[9,1],[10,2],[11,3],[12,2],[13,3],[14,4],[15,1]],"shaded":[[0,1],[1,1],[2,1],[3,1],[4,1],[7,1],[8,1],[11,1],[12,1],[13,1],[14,1],[15,1]]},
+    "status": "error"
+  },
+  {
+    "name": "Four corners with an independent ring, B2 shaded too",
+    "puzzle": {"version":13,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[[4],[1,1],[1,1],[4]],"columns":[[4],[1,1],[1,1],[4]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,4],[9,1],[10,2],[11,3],[12,2],[13,3],[14,4],[15,1]],"shaded":[0,1,2,3,4,5,7,8,11,12,13,14,15]},
+    "status": "invalid"
+  },
+  {
+    "name": "Four corners with an independent ring, nothing shaded",
+    "puzzle": {"version":13,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[[4],[1,1],[1,1],[4]],"columns":[[4],[1,1],[1,1],[4]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,4],[9,1],[10,2],[11,3],[12,2],[13,3],[14,4],[15,1]],"shaded":[]},
+    "status": "invalid"
+  },
+  {
+    "name": "Four corners with an independent ring, the ring beside other digits",
+    "puzzle": {"version":13,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[[4],[1,1],[1,1],[4]],"columns":[[4],[1,1],[1,1],[4]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,4],[1,2],[2,3],[3,1],[4,2],[5,4],[6,1],[7,3],[8,3],[9,1],[10,2],[11,4],[12,1],[13,3],[14,4],[15,2]],"shaded":[0,1,2,3,4,7,8,11,12,13,14,15]},
+    "status": "invalid"
+  },
+  {
+    "name": "Four corners without boxes, independent ring, the other digits",
+    "puzzle": {"version":13,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":null,"groups":[],"shading":{"rows":[[4],[1,1],[1,1],[4]],"columns":[[4],[1,1],[1,1],[4]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,4],[1,2],[2,3],[3,1],[4,2],[5,4],[6,1],[7,3],[8,3],[9,1],[10,2],[11,4],[12,1],[13,3],[14,4],[15,2]],"shaded":[0,1,2,3,4,7,8,11,12,13,14,15]},
+    "status": "valid"
+  },
+  {
+    "name": "Four corners, every line explicitly unshaded, an empty shaded list",
+    "puzzle": {"version":13,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[[],[],[],[]],"columns":[[],[],[],[]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,4],[9,1],[10,2],[11,3],[12,2],[13,3],[14,4],[15,1]],"shaded":[]},
+    "status": "valid"
+  },
+  {
+    "name": "Four corners, every line explicitly unshaded, A1 shaded",
+    "puzzle": {"version":13,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[[],[],[],[]],"columns":[[],[],[],[]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,4],[9,1],[10,2],[11,3],[12,2],[13,3],[14,4],[15,1]],"shaded":[0]},
+    "status": "invalid"
+  },
+  {
+    "name": "Four corners, independent shading with every line unclued, B3 shaded",
+    "puzzle": {"version":13,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,null,null],"columns":[null,null,null,null],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,3],[3,4],[4,3],[5,4],[6,1],[7,2],[8,4],[9,1],[10,2],[11,3],[12,2],[13,3],[14,4],[15,1]],"shaded":[9]},
+    "status": "valid"
+  },
+  {
+    "name": "Even picture with shading chosen independently, the column D as 1 1 digits",
+    "puzzle": {"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,3],[2,4],[3,2],[4,4],[5,2],[6,1],[7,3],[8,2],[9,1],[10,3],[11,4],[12,3],[13,4],[14,2],[15,1]],"shaded":[9,11,14,15]},
+    "status": "valid"
+  },
+  {
+    "name": "Even picture with shading chosen independently, row 4 unshaded",
+    "puzzle": {"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,1],[1,2],[2,4],[3,3],[4,4],[5,3],[6,1],[7,2],[8,2],[9,1],[10,3],[11,4],[12,3],[13,4],[14,2],[15,1]],"shaded":[8,10]},
+    "status": "invalid"
+  },
+  {
+    "name": "Crossing nine with an independent frame, its answer",
+    "puzzle": {"version":13,"title":"Crossing nine","width":9,"height":9,"givens":[[3,7],[4,8],[7,6],[9,7],[10,8],[13,6],[15,4],[16,3],[18,2],[21,1],[22,3],[25,8],[28,9],[35,3],[37,2],[43,9],[45,4],[52,1],[55,4],[58,2],[59,3],[62,8],[64,7],[65,8],[67,5],[70,2],[71,4],[73,3],[76,7],[77,8]],"rules":{"boxes":{"width":3,"height":3},"groups":[[0,10,20,30,40,50,60,70,80],[8,16,24,32,40,48,56,64,72]],"shading":{"rows":[[9],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[9]],"columns":[[9],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[9]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,3],[1,1],[2,4],[3,7],[4,8],[5,5],[6,2],[7,6],[8,9],[9,7],[10,8],[11,5],[12,2],[13,6],[14,9],[15,4],[16,3],[17,1],[18,2],[19,6],[20,9],[21,1],[22,3],[23,4],[24,5],[25,8],[26,7],[27,6],[28,9],[29,7],[30,5],[31,1],[32,2],[33,8],[34,4],[35,3],[36,8],[37,2],[38,1],[39,3],[40,4],[41,6],[42,7],[43,9],[44,5],[45,4],[46,5],[47,3],[48,8],[49,9],[50,7],[51,6],[52,1],[53,2],[54,5],[55,4],[56,6],[57,9],[58,2],[59,3],[60,1],[61,7],[62,8],[63,9],[64,7],[65,8],[66,6],[67,5],[68,1],[69,3],[70,2],[71,4],[72,1],[73,3],[74,2],[75,4],[76,7],[77,8],[78,9],[79,5],[80,6]],"shaded":[0,1,2,3,4,5,6,7,8,9,17,18,26,27,35,36,44,45,53,54,62,63,71,72,73,74,75,76,77,78,79,80]},
+    "status": "valid"
+  },
+  {
+    "name": "Crossing nine with an independent frame, E5 shaded too",
+    "puzzle": {"version":13,"title":"Crossing nine","width":9,"height":9,"givens":[[3,7],[4,8],[7,6],[9,7],[10,8],[13,6],[15,4],[16,3],[18,2],[21,1],[22,3],[25,8],[28,9],[35,3],[37,2],[43,9],[45,4],[52,1],[55,4],[58,2],[59,3],[62,8],[64,7],[65,8],[67,5],[70,2],[71,4],[73,3],[76,7],[77,8]],"rules":{"boxes":{"width":3,"height":3},"groups":[[0,10,20,30,40,50,60,70,80],[8,16,24,32,40,48,56,64,72]],"shading":{"rows":[[9],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[9]],"columns":[[9],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[9]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,3],[1,1],[2,4],[3,7],[4,8],[5,5],[6,2],[7,6],[8,9],[9,7],[10,8],[11,5],[12,2],[13,6],[14,9],[15,4],[16,3],[17,1],[18,2],[19,6],[20,9],[21,1],[22,3],[23,4],[24,5],[25,8],[26,7],[27,6],[28,9],[29,7],[30,5],[31,1],[32,2],[33,8],[34,4],[35,3],[36,8],[37,2],[38,1],[39,3],[40,4],[41,6],[42,7],[43,9],[44,5],[45,4],[46,5],[47,3],[48,8],[49,9],[50,7],[51,6],[52,1],[53,2],[54,5],[55,4],[56,6],[57,9],[58,2],[59,3],[60,1],[61,7],[62,8],[63,9],[64,7],[65,8],[66,6],[67,5],[68,1],[69,3],[70,2],[71,4],[72,1],[73,3],[74,2],[75,4],[76,7],[77,8],[78,9],[79,5],[80,6]],"shaded":[0,1,2,3,4,5,6,7,8,9,17,18,26,27,35,36,40,44,45,53,54,62,63,71,72,73,74,75,76,77,78,79,80]},
+    "status": "invalid"
+  },
+  {
+    "name": "Crossing nine with an independent frame, shaded cell 81",
+    "puzzle": {"version":13,"title":"Crossing nine","width":9,"height":9,"givens":[[3,7],[4,8],[7,6],[9,7],[10,8],[13,6],[15,4],[16,3],[18,2],[21,1],[22,3],[25,8],[28,9],[35,3],[37,2],[43,9],[45,4],[52,1],[55,4],[58,2],[59,3],[62,8],[64,7],[65,8],[67,5],[70,2],[71,4],[73,3],[76,7],[77,8]],"rules":{"boxes":{"width":3,"height":3},"groups":[[0,10,20,30,40,50,60,70,80],[8,16,24,32,40,48,56,64,72]],"shading":{"rows":[[9],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[9]],"columns":[[9],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[9]],"digits":null}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,3],[1,1],[2,4],[3,7],[4,8],[5,5],[6,2],[7,6],[8,9],[9,7],[10,8],[11,5],[12,2],[13,6],[14,9],[15,4],[16,3],[17,1],[18,2],[19,6],[20,9],[21,1],[22,3],[23,4],[24,5],[25,8],[26,7],[27,6],[28,9],[29,7],[30,5],[31,1],[32,2],[33,8],[34,4],[35,3],[36,8],[37,2],[38,1],[39,3],[40,4],[41,6],[42,7],[43,9],[44,5],[45,4],[46,5],[47,3],[48,8],[49,9],[50,7],[51,6],[52,1],[53,2],[54,5],[55,4],[56,6],[57,9],[58,2],[59,3],[60,1],[61,7],[62,8],[63,9],[64,7],[65,8],[66,6],[67,5],[68,1],[69,3],[70,2],[71,4],[72,1],[73,3],[74,2],[75,4],[76,7],[77,8],[78,9],[79,5],[80,6]],"shaded":[0,1,2,3,4,5,6,7,8,9,17,18,26,27,35,36,44,45,53,54,62,63,71,72,73,74,75,76,77,78,79,80,81]},
+    "status": "error"
+  },
+  {
+    "name": "Crossing nine without groups, columns C and G for odd digits, the Crossing nine answer",
+    "puzzle": {"version":13,"title":"Crossing nine","width":9,"height":9,"givens":[[3,7],[4,8],[7,6],[9,7],[10,8],[13,6],[15,4],[16,3],[18,2],[21,1],[22,3],[25,8],[28,9],[35,3],[37,2],[43,9],[45,4],[52,1],[55,4],[58,2],[59,3],[62,8],[64,7],[65,8],[67,5],[70,2],[71,4],[73,3],[76,7],[77,8]],"rules":{"boxes":{"width":3,"height":3},"groups":[],"shading":{"rows":[null,null,null,null,null,null,null,null,null],"columns":[null,null,[3,2],null,null,null,[1,4],null,null],"digits":[1,3,5,7,9]}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,3],[1,1],[2,4],[3,7],[4,8],[5,5],[6,2],[7,6],[8,9],[9,7],[10,8],[11,5],[12,2],[13,6],[14,9],[15,4],[16,3],[17,1],[18,2],[19,6],[20,9],[21,1],[22,3],[23,4],[24,5],[25,8],[26,7],[27,6],[28,9],[29,7],[30,5],[31,1],[32,2],[33,8],[34,4],[35,3],[36,8],[37,2],[38,1],[39,3],[40,4],[41,6],[42,7],[43,9],[44,5],[45,4],[46,5],[47,3],[48,8],[49,9],[50,7],[51,6],[52,1],[53,2],[54,5],[55,4],[56,6],[57,9],[58,2],[59,3],[60,1],[61,7],[62,8],[63,9],[64,7],[65,8],[66,6],[67,5],[68,1],[69,3],[70,2],[71,4],[72,1],[73,3],[74,2],[75,4],[76,7],[77,8],[78,9],[79,5],[80,6]]},
+    "status": "invalid"
+  },
+  {
+    "name": "Crossing nine, every digit shaded and every row a run of 9, its answer",
+    "puzzle": {"version":13,"title":"Crossing nine","width":9,"height":9,"givens":[[3,7],[4,8],[7,6],[9,7],[10,8],[13,6],[15,4],[16,3],[18,2],[21,1],[22,3],[25,8],[28,9],[35,3],[37,2],[43,9],[45,4],[52,1],[55,4],[58,2],[59,3],[62,8],[64,7],[65,8],[67,5],[70,2],[71,4],[73,3],[76,7],[77,8]],"rules":{"boxes":{"width":3,"height":3},"groups":[[0,10,20,30,40,50,60,70,80],[8,16,24,32,40,48,56,64,72]],"shading":{"rows":[[9],[9],[9],[9],[9],[9],[9],[9],[9]],"columns":[[9],[9],[9],[9],[9],[9],[9],[9],[9]],"digits":[1,2,3,4,5,6,7,8,9]}}},
+    "answer": {"colors":[],"edges":[],"digits":[[0,3],[1,1],[2,4],[3,7],[4,8],[5,5],[6,2],[7,6],[8,9],[9,7],[10,8],[11,5],[12,2],[13,6],[14,9],[15,4],[16,3],[17,1],[18,2],[19,6],[20,9],[21,1],[22,3],[23,4],[24,5],[25,8],[26,7],[27,6],[28,9],[29,7],[30,5],[31,1],[32,2],[33,8],[34,4],[35,3],[36,8],[37,2],[38,1],[39,3],[40,4],[41,6],[42,7],[43,9],[44,5],[45,4],[46,5],[47,3],[48,8],[49,9],[50,7],[51,6],[52,1],[53,2],[54,5],[55,4],[56,6],[57,9],[58,2],[59,3],[60,1],[61,7],[62,8],[63,9],[64,7],[65,8],[66,6],[67,5],[68,1],[69,3],[70,2],[71,4],[72,1],[73,3],[74,2],[75,4],[76,7],[77,8],[78,9],[79,5],[80,6]]},
+    "status": "valid"
   }
 ]

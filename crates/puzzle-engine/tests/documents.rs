@@ -274,7 +274,7 @@ fn puzzle_errors_name_the_place_and_the_problem() {
     assert_eq!(
         puzzle_error("/version", json!(99)),
         "puzzle.version: unsupported puzzle version 99; this engine reads versions 1 to 10 for \
-         colors and regions and 11 and 12 for digits"
+         colors and regions and 11 to 13 for digits"
     );
     assert_eq!(
         puzzle_error("/width", json!(9)),
