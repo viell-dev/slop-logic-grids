@@ -99,8 +99,8 @@ impl EdgeState {
 /// choices to count, and an answer that assigns it anyway is malformed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AnswerMode {
-    /// Cell colors alone. The puzzle has no edge clues, no region size, and
-    /// no region shape.
+    /// Cell colors alone. The puzzle has no edge clues, no area clues, no
+    /// region size, and no region shape.
     Colors,
     /// Edge states alone. The puzzle has no color clues, no relations, no
     /// alternating rule, and no run clues.
@@ -483,7 +483,8 @@ impl Grid {
 /// with [`AnswerMode::Both`] and no relations, a version 2 document to the
 /// same puzzle as the version 3 document without a region shape, and a
 /// version 3 document to the same puzzle as the version 4 document without
-/// run clues.
+/// run clues, and a version 4 document to the same puzzle as the version 5
+/// document without area clues.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Puzzle {
     pub(crate) title: String,
@@ -495,6 +496,8 @@ pub struct Puzzle {
     pub(crate) edge_clues: Vec<(CellId, CellId, EdgeState)>,
     /// Sorted by edge, one entry per edge at most.
     pub(crate) relations: Vec<(CellId, CellId, Relation)>,
+    /// Sorted by cell, one entry per cell at most.
+    pub(crate) area_clues: Vec<(CellId, u8)>,
     pub(crate) rules: Rules,
 }
 
@@ -534,6 +537,16 @@ impl Puzzle {
     #[must_use]
     pub fn relations(&self) -> &[(CellId, CellId, Relation)] {
         &self.relations
+    }
+
+    /// The cells that carry a number, each with its number, in ascending
+    /// order. The region containing such a cell must have exactly that many
+    /// cells, from 1 to 64, the marked cell included. A region may hold
+    /// several marked cells or none, and a number no region of the board can
+    /// reach leaves the puzzle without answers.
+    #[must_use]
+    pub fn area_clues(&self) -> &[(CellId, u8)] {
+        &self.area_clues
     }
 
     /// The enabled rules.

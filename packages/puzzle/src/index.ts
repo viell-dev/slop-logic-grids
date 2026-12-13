@@ -2,6 +2,7 @@ export type * from "./types.ts";
 export {
   ANSWER_MODES,
   AnswerSchema,
+  AreaClueSchema,
   areNeighbors,
   decodeAnswer,
   decodePuzzle,
@@ -19,6 +20,7 @@ export {
   PuzzleV2Schema,
   PuzzleV3Schema,
   PuzzleV4Schema,
+  PuzzleV5Schema,
   RegionShapeSchema,
   RequestSchema,
   ResponseSchema,
@@ -26,5 +28,5 @@ export {
   RunsSchema,
 } from "./schema.ts";
 export { formatAnswer, formatPuzzle } from "./format.ts";
-export { answerModeOf, regionShapeOf, relationsOf, runsOf } from "./modes.ts";
+export { answerModeOf, areasOf, regionShapeOf, relationsOf, runsOf } from "./modes.ts";
 export { activeCells, internalEdges } from "./topology.ts";

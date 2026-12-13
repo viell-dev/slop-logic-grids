@@ -17,7 +17,8 @@
 //! [`EdgeState`] to every shared side. Version 1 requires both. Version 2 can
 //! also ask for a coloring or a partition alone. Version 3 can also require
 //! every region to match a shape. Version 4 can also give rows and columns
-//! clues that list their runs of one color.
+//! clues that list their runs of one color. Version 5 can also mark cells
+//! with the size of the region that contains them.
 //!
 //! A disabled variable contributes no choices, so a coloring alone never
 //! gains extra solutions from possible borders. The puzzle cannot include
@@ -37,6 +38,10 @@
 //! - With [`Rules::region_shape`], every region is a copy of that
 //!   [`RegionShape`], moved anywhere on the board and turned by any number of
 //!   quarter turns. A mirror image is not a copy.
+//! - A cell marked with a number lies in a region of exactly that many cells,
+//!   itself included. A region may hold several marked cells or none, and
+//!   regions beside each other may have the same size. See
+//!   [`Puzzle::area_clues`].
 //! - With [`Rules::runs`], each row and column that has a clue holds exactly
 //!   the runs its clue lists, in order. A run is a stretch of cells of the
 //!   clues' color with none of that color beside it along the line, so a cell
@@ -44,8 +49,9 @@
 //!   are never colored. See [`Runs`].
 //!
 //! A well-formed puzzle can have conflicting clues or rules, such as a region
-//! size the region shape does not have, a shape too large for the board, or a
-//! run longer than its line. Such a puzzle has no solution.
+//! size the region shape does not have, a shape too large for the board, a
+//! run longer than its line, or a marked cell whose number differs from the
+//! region size. Such a puzzle has no solution.
 //!
 //! # Entry points
 //!

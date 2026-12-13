@@ -124,6 +124,7 @@ export interface PuzzleV1 extends PuzzleFields {
   version: 1;
   answerMode?: never;
   relations?: never;
+  areas?: never;
   rules: Rules;
 }
 
@@ -133,6 +134,7 @@ export interface PuzzleV2 extends PuzzleFields {
   answerMode: AnswerMode;
   /** Fixed color relation clues, at most one per shared side. */
   relations: RelationClue[];
+  areas?: never;
   rules: Rules;
 }
 
@@ -142,6 +144,7 @@ export interface PuzzleV3 extends PuzzleFields {
   answerMode: AnswerMode;
   /** Fixed color relation clues, at most one per shared side. */
   relations: RelationClue[];
+  areas?: never;
   rules: RulesV3;
 }
 
@@ -151,11 +154,33 @@ export interface PuzzleV4 extends PuzzleFields {
   answerMode: AnswerMode;
   /** Fixed color relation clues, at most one per shared side. */
   relations: RelationClue[];
+  areas?: never;
+  rules: RulesV4;
+}
+
+/**
+ * An area clue: `[cell, size]`. The connected region containing the active cell `cell` must have
+ * exactly `size` active cells, counting `cell` itself. Sizes run from 1 to 64 whatever the board
+ * size, so a clue that cannot fit remains representable.
+ */
+export type AreaClue = [cell: number, size: number];
+
+/** Version 5 of the portable puzzle file, which adds area clues to version 4. */
+export interface PuzzleV5 extends PuzzleFields {
+  version: 5;
+  answerMode: AnswerMode;
+  /** Fixed color relation clues, at most one per shared side. */
+  relations: RelationClue[];
+  /**
+   * Area clues, at most one per cell, in any order. A colors-only puzzle has no regions, so its
+   * list must be empty.
+   */
+  areas: AreaClue[];
   rules: RulesV4;
 }
 
 /** A puzzle file of any supported version, distinguished by `version`. */
-export type Puzzle = PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4;
+export type Puzzle = PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5;
 
 /**
  * A complete assignment of the puzzle's answer variables, givens included: every active cell's

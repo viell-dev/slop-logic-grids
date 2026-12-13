@@ -15,6 +15,7 @@ export {
   activeCells,
   ANSWER_MODES,
   answerModeOf,
+  areasOf,
   decodeAnswer,
   decodePuzzle,
   formatAnswer,

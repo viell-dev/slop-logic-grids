@@ -204,6 +204,52 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_version_5_request_about_region_areas() {
+        // A ring of eight cells around a hole. The cell at the top left lies
+        // in a region of three, the next in one of two, and the last in one
+        // of three, which leaves one way to draw the borders.
+        const MARKED: &[u8] = br#"{"op":"solve","puzzle":{"version":5,"title":"","width":3,"height":3,"holes":[4],"answerMode":"borders","colors":[],"edges":[],"relations":[],"areas":[[0,3],[1,2],[8,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}}"#;
+        const ANSWER: &str = r#"{"colors":[],"edges":[[0,1,"border"],[0,3,"open"],[1,2,"open"],[2,5,"border"],[3,6,"open"],[5,8,"open"],[6,7,"border"],[7,8,"open"]]}"#;
+        let mut state = Exchange::new();
+        assert_eq!(
+            exchange(&mut state, MARKED),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+
+        let request = String::from_utf8_lossy(MARKED);
+        let check = request
+            .replace(r#""op":"solve""#, r#""op":"check""#)
+            .replacen('{', &format!(r#"{{"answer":{ANSWER},"#), 1);
+        assert_eq!(
+            exchange(&mut state, check.as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        // Cutting the last cell off from its neighbor leaves it in a region
+        // of two.
+        let cut = check.replace(r#"[5,8,"open"]"#, r#"[5,8,"border"]"#);
+        assert_eq!(
+            exchange(&mut state, cut.as_bytes()),
+            r#"{"message":"C3 is in a region of 2 cells. Its number calls for 3.","status":"invalid"}"#
+        );
+
+        // Other numbers in the last cell leave two answers or none, and an
+        // older version has no such field.
+        let two = request.replace("[8,3]", "[8,2]");
+        let response = exchange(&mut state, two.as_bytes());
+        assert!(response.contains(r#""status":"multiple""#), "{response}");
+        let four = request.replace("[8,3]", "[8,4]");
+        assert_eq!(
+            exchange(&mut state, four.as_bytes()),
+            r#"{"solutions":[],"status":"none"}"#
+        );
+        let older = request.replace(r#""version":5"#, r#""version":4"#);
+        assert_eq!(
+            exchange(&mut state, older.as_bytes()),
+            r#"{"message":"puzzle: unknown field \"areas\"","status":"error"}"#
+        );
+    }
+
+    #[test]
     fn can_be_reused_and_releases_each_request() {
         let mut state = Exchange::new();
         let first = exchange(&mut state, SOLVE);

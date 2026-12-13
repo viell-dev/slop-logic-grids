@@ -17,7 +17,10 @@
 //! its line. Borders are found by a bounded search over partitions of the
 //! board into regions. A required shape restricts the search to legal
 //! placements of that shape. Filtering a few size-only answers could miss a
-//! later partition that satisfies the shape rule.
+//! later partition that satisfies the shape rule. The numbers in marked cells
+//! are applied while each region grows, for the same reason: a region that
+//! takes in a marked cell is held to its number from then on, wherever in the
+//! region the cell lies.
 //!
 //! Both searches draw on one budget, and each stops as soon as the analysis
 //! has what it needs from it: two answers are enough to call a puzzle
@@ -267,8 +270,8 @@ impl Board {
     }
 
     /// Finds up to `wanted` different ways of dividing the board into regions
-    /// that respect the edge clues, the region size, and the region shape of
-    /// `puzzle`, visiting no more search nodes than `budget` has left. Returns
+    /// that respect the edge clues, the area clues, the region size, and the
+    /// region shape of `puzzle`, visiting no more search nodes than `budget` has left. Returns
     /// them with whether the budget ran out before the search could finish.
     fn partitions(
         &self,
@@ -286,17 +289,29 @@ impl Board {
         // are settled here. The search would otherwise meet them again in
         // every branch and could run out of budget on a question with a plain
         // answer. A shape that fits nowhere, or nowhere that some cell needs
-        // it, is settled the same way by the first call of `can_divide`.
+        // it, is settled the same way by the first call of `can_divide`, and
+        // so is a number too large for the cells its region could take.
+        let areas = Areas::new(self, puzzle);
         let contradiction = indices(self.cells).any(|cell| {
             let class = self.class[cell];
             class & self.foes[cell] != 0 || size.is_some_and(|size| class.count_ones() > size)
         }) || shape
             .as_ref()
             .is_some_and(|shape| size.is_some_and(|size| size != shape.size));
+        // Every region of the required shape has its number of cells.
+        let size = shape.as_ref().map_or(size, |shape| Some(shape.size));
+        // Where every region has one size, a number either repeats that size
+        // and asks for nothing more, or contradicts it wherever the regions
+        // fall. Only without such a size do the numbers steer the search.
+        let areas = match (areas, size) {
+            (Some(areas), None) => areas,
+            (Some(areas), Some(size)) if areas.all_ask_for(size) => Areas::none(),
+            _ => return (Vec::new(), false),
+        };
         let mut search = Search {
             board: self,
-            // Every region of the required shape has its number of cells.
-            size: shape.as_ref().map_or(size, |shape| Some(shape.size)),
+            size,
+            areas: &areas,
             shape: shape.as_ref(),
             wanted,
             budget,
@@ -308,6 +323,88 @@ impl Board {
             search.divide(self.cells);
         }
         (search.found, search.exhausted)
+    }
+}
+
+/// What the numbers in marked cells ask of the regions.
+///
+/// Open clues tie cells into classes that always share a region, so a number
+/// speaks for the whole class of its cell.
+struct Areas {
+    /// For each cell, the number of cells its region must have, or 0 when no
+    /// cell of its class is marked.
+    demand: [u32; MAX_CELLS],
+    /// The cells whose class has a marked cell.
+    marked: u64,
+    /// For each cell, the cells that can never share its region because their
+    /// classes are marked with a different number. A cell whose class is not
+    /// marked has none.
+    rivals: [u64; MAX_CELLS],
+}
+
+impl Areas {
+    /// No numbers at all, which leaves a search exactly as it was without
+    /// them.
+    const fn none() -> Self {
+        Self {
+            demand: [0; MAX_CELLS],
+            marked: 0,
+            rivals: [0; MAX_CELLS],
+        }
+    }
+
+    /// Reads the area clues of `puzzle`, or returns nothing when they
+    /// contradict the edge clues wherever the regions fall: two different
+    /// numbers tied together by open clues, or a number smaller than the
+    /// cells tied to it.
+    fn new(board: &Board, puzzle: &Puzzle) -> Option<Self> {
+        let mut areas = Self::none();
+        for &(cell, size) in puzzle.area_clues() {
+            let class = board.class[usize::from(cell)];
+            let size = u32::from(size);
+            if class.count_ones() > size {
+                return None;
+            }
+            for member in indices(class) {
+                if areas.demand[member] != 0 && areas.demand[member] != size {
+                    return None;
+                }
+                areas.demand[member] = size;
+            }
+            areas.marked |= class;
+        }
+        for cell in indices(areas.marked) {
+            areas.rivals[cell] = indices(areas.marked)
+                .filter(|&other| areas.demand[other] != areas.demand[cell])
+                .fold(0, |rivals, other| rivals | 1 << other);
+        }
+        Some(areas)
+    }
+
+    /// Whether every number is `size`.
+    fn all_ask_for(&self, size: u32) -> bool {
+        indices(self.marked).all(|cell| self.demand[cell] == size)
+    }
+
+    /// A lower bound on the space the remaining marked cells need. Four cells
+    /// asking for threes need at least two regions of three. A region can
+    /// never count toward two different sizes.
+    fn minimum_cells(&self, mut marked: u64) -> u32 {
+        let mut minimum = 0;
+        while marked != 0 {
+            let cell = marked.trailing_zeros() as usize;
+            let size = self.demand[cell];
+            let same = marked & !self.rivals[cell];
+            minimum += same.count_ones().div_ceil(size) * size;
+            marked &= !same;
+        }
+        minimum
+    }
+
+    /// The number of cells the region of `cell` must have, when its class is
+    /// marked.
+    fn demand(&self, cell: usize) -> Option<u32> {
+        Some(self.demand[cell]).filter(|&demand| demand != 0)
     }
 }
 
@@ -974,7 +1071,11 @@ impl Colorings {
 /// results are the same.
 struct Search<'a> {
     board: &'a Board,
+    /// The number of cells every region must have, when the puzzle sets one.
     size: Option<u32>,
+    /// What the numbers in marked cells ask. These are empty when `size` is
+    /// set, since every number then agrees with it.
+    areas: &'a Areas,
     /// The regions to choose from when the puzzle requires a shape.
     shape: Option<&'a Placements>,
     wanted: usize,
@@ -1001,11 +1102,30 @@ impl Search<'_> {
 
     /// Whether `free` could still be divided into regions of the required
     /// size and shape: every cell must have a region of the shape to lie in,
-    /// and each group of cells that can reach one another must hold a whole
-    /// number of regions.
+    /// each group of cells that can reach one another must hold a whole
+    /// number of regions, and every marked cell must still reach as many
+    /// cells as its number asks for.
     fn can_divide(&self, free: u64) -> bool {
         if self.shape.is_some_and(|shape| !shape.cover(free)) {
             return false;
+        }
+        // A marked cell far from the cells the search fills first is reached
+        // late. Looking ahead here keeps the search from dividing everything
+        // before it in every way, only to find each time that it has been
+        // left too little room.
+        let mut marked = free & self.areas.marked;
+        if marked != 0 && self.areas.minimum_cells(marked) > free.count_ones() {
+            return false;
+        }
+        while marked != 0 {
+            let cell = marked.trailing_zeros() as usize;
+            let within = free & !self.board.foes[cell] & !self.areas.rivals[cell];
+            let class = self.board.class[cell];
+            if flood(class, within, &self.board.link).count_ones() < self.areas.demand[cell] {
+                return false;
+            }
+            // The cells tied to this one have the same room.
+            marked &= !class;
         }
         let Some(size) = self.size else {
             return true;
@@ -1035,9 +1155,10 @@ impl Search<'_> {
             self.grow(
                 free,
                 self.board.class[seed],
-                self.board.foes[seed],
+                self.board.foes[seed] | self.areas.rivals[seed],
                 self.board.reach[seed],
                 0,
+                self.areas.demand(seed),
             );
             return;
         };
@@ -1056,17 +1177,33 @@ impl Search<'_> {
 
     /// Tries every region that contains `region` and none of `barred`.
     ///
-    /// `foes` holds the cells a border clue separates from the region and
-    /// `reach` the cells its members link to. Each step decides one cell on the
-    /// region's rim: first every region with it, then every region without it.
-    fn grow(&mut self, free: u64, region: u64, foes: u64, reach: u64, mut barred: u64) {
-        match self.size {
+    /// `foes` holds the cells that cannot join the region, because a border
+    /// clue separates them from it or because they are marked with a number
+    /// other than the region's, and `reach` the cells its members link to.
+    /// `marked` is the number of the region's marked cells, when it has any.
+    /// Each step decides one cell on the region's rim: first every region
+    /// with it, then every region without it.
+    fn grow(
+        &mut self,
+        free: u64,
+        region: u64,
+        foes: u64,
+        reach: u64,
+        mut barred: u64,
+        marked: Option<u32>,
+    ) {
+        // A region holding a marked cell must reach the cell's number, just
+        // as every region must reach the size the puzzle sets.
+        let size = self.size.or(marked);
+        match size {
             Some(size) if region.count_ones() == size => {
                 self.place(free, region);
                 return;
             }
             Some(_) => {}
-            // Without a size rule the region may stop here or keep growing.
+            // Without a size to reach, the region may stop here or keep
+            // growing. It can still take in a marked cell and be held to its
+            // number from then on.
             None => {
                 self.place(free, region);
                 if self.finished() {
@@ -1076,9 +1213,12 @@ impl Search<'_> {
         }
         loop {
             let open = free & !barred & !foes;
-            if let Some(size) = self.size
+            if let Some(size) = size
                 && flood(region, open, &self.board.link).count_ones() < size
             {
+                return;
+            }
+            if !self.leaves_room(free, region, open, size.is_some()) {
                 return;
             }
             let rim = reach & open & !region;
@@ -1088,14 +1228,21 @@ impl Search<'_> {
             let next = rim.trailing_zeros() as usize;
             let class = self.board.class[next];
             let grown = region | class;
-            let fits = self.size.is_none_or(|size| grown.count_ones() <= size);
+            // The cells joining may be the first marked ones. Marked cells
+            // with a different number are among the foes.
+            let marked = marked.or(self.areas.demand(next));
+            let fits = self
+                .size
+                .or(marked)
+                .is_none_or(|size| grown.count_ones() <= size);
             if fits && class & foes == 0 {
                 self.grow(
                     free,
                     grown,
-                    foes | self.board.foes[next],
+                    foes | self.board.foes[next] | self.areas.rivals[next],
                     reach | self.board.reach[next],
                     barred,
+                    marked,
                 );
                 if self.finished() {
                     return;
@@ -1103,6 +1250,45 @@ impl Search<'_> {
             }
             barred |= class;
         }
+    }
+
+    /// Whether every marked cell outside the growing `region` could still get
+    /// its number, however the region goes on to grow through `open`, the
+    /// cells it may yet take.
+    ///
+    /// Such a cell ends up in this region or in another. This region will
+    /// hold no more than the cells it can reach through `open`, and another
+    /// lies among the cells this one has not taken. When neither leaves the
+    /// marked cell as many cells as its number, nothing the region does from
+    /// here on helps, since it only grows and `open` only shrinks. Without
+    /// this the search would try every way of growing a region around a
+    /// marked cell it has already cut off. `sized` says that the region's own
+    /// size is settled, by a rule or by a marked cell of its own.
+    fn leaves_room(&self, free: u64, region: u64, open: u64, sized: bool) -> bool {
+        let mut marked = free & self.areas.marked & !region;
+        if marked == 0 {
+            return true;
+        }
+        let within_reach = flood(region, open, &self.board.link);
+        while marked != 0 {
+            let cell = marked.trailing_zeros() as usize;
+            let class = self.board.class[cell];
+            marked &= !class;
+            let demand = self.areas.demand[cell];
+            // Cells tied together join whole or not at all, and a region
+            // whose size is settled takes only marked cells that agree with
+            // it, since the others are kept out of `open`.
+            let can_join =
+                class & !within_reach == 0 && (sized || within_reach.count_ones() >= demand);
+            if can_join {
+                continue;
+            }
+            let apart = free & !region & !self.board.foes[cell] & !self.areas.rivals[cell];
+            if flood(class, apart, &self.board.link).count_ones() < demand {
+                return false;
+            }
+        }
+        true
     }
 
     /// Fixes `region` and divides what is left.
