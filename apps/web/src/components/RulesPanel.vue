@@ -23,6 +23,7 @@ import { runWarnings } from "../model/runClues";
 import { backgroundOf } from "../model/runLines";
 import { regionWarnings, shapeClueWarnings, shapeKey } from "../model/shapes";
 import AppIcon from "./AppIcon.vue";
+import EditorTools from "./EditorTools.vue";
 import NumberStepper from "./NumberStepper.vue";
 import ShapeRule from "./ShapeRule.vue";
 import TileSetting from "./TileSetting.vue";
@@ -168,52 +169,120 @@ function setSize(value: number): void {
 </script>
 
 <template>
-  <section class="panel-section" :aria-labelledby="`${id}-board`">
-    <h2 :id="`${id}-board`" class="panel-section__title">Board</h2>
-    <div class="steppers">
-      <NumberStepper
-        label="Columns"
-        :value="puzzle.width"
-        :min="MIN_SIDE"
-        :max="MAX_SIDE"
-        test-id="columns"
-        @change="(value) => emit('resize', value, puzzle.height)"
-      />
-      <NumberStepper
-        label="Rows"
-        :value="puzzle.height"
-        :min="MIN_SIDE"
-        :max="MAX_SIDE"
-        test-id="rows"
-        @change="(value) => emit('resize', puzzle.width, value)"
-      />
-    </div>
-    <p class="hint">{{ cells }} active {{ cells === 1 ? "cell" : "cells" }}. Resizing clears play marks and drops clues outside the board. Undo restores them.</p>
-    <div class="button-row">
-      <button type="button" class="button button--quiet" @click="emit('blank')">
-        <AppIcon name="blank" /> Blank board
-      </button>
-      <button type="button" class="button button--quiet" @click="emit('example')">
-        <AppIcon name="spark" /> Worked example
-      </button>
-    </div>
-  </section>
+  <EditorTools :puzzle="puzzle">
+    <template #board>
+      <section class="panel-section" :aria-labelledby="`${id}-board`">
+        <h2 :id="`${id}-board`" class="panel-section__title">Board</h2>
+        <div class="steppers">
+          <NumberStepper
+            label="Columns"
+            :value="puzzle.width"
+            :min="MIN_SIDE"
+            :max="MAX_SIDE"
+            test-id="columns"
+            @change="(value) => emit('resize', value, puzzle.height)"
+          />
+          <NumberStepper
+            label="Rows"
+            :value="puzzle.height"
+            :min="MIN_SIDE"
+            :max="MAX_SIDE"
+            test-id="rows"
+            @change="(value) => emit('resize', puzzle.width, value)"
+          />
+        </div>
+        <p class="hint">{{ cells }} active {{ cells === 1 ? "cell" : "cells" }}. Resizing clears play marks and drops clues outside the board. Undo restores them.</p>
+        <div class="button-row">
+          <button type="button" class="button button--quiet" @click="emit('blank')">
+            <AppIcon name="blank" /> Blank board
+          </button>
+          <button type="button" class="button button--quiet" @click="emit('example')">
+            <AppIcon name="spark" /> Worked example
+          </button>
+        </div>
+      </section>
 
-  <section class="panel-section" :aria-labelledby="`${id}-answer`">
-    <h2 :id="`${id}-answer`" class="panel-section__title">Answer</h2>
-    <div class="segmented" role="group" aria-label="Players answer with" data-testid="answer-mode">
-      <button
-        v-for="option in modes"
-        :key="option.value"
-        type="button"
-        :aria-pressed="mode === option.value"
-        @click="emit('answerMode', option.value)"
-      >
-        <AppIcon :name="option.icon" /> {{ option.label }}
-      </button>
-    </div>
-    <p class="hint" data-testid="answer-mode-description">{{ modeDescription }}</p>
-  </section>
+      <section class="panel-section" :aria-labelledby="`${id}-answer`">
+        <h2 :id="`${id}-answer`" class="panel-section__title">Answer</h2>
+        <div class="segmented" role="group" aria-label="Players answer with" data-testid="answer-mode">
+          <button
+            v-for="option in modes"
+            :key="option.value"
+            type="button"
+            :aria-pressed="mode === option.value"
+            @click="emit('answerMode', option.value)"
+          >
+            <AppIcon :name="option.icon" /> {{ option.label }}
+          </button>
+        </div>
+        <p class="hint" data-testid="answer-mode-description">{{ modeDescription }}</p>
+      </section>
+    </template>
+    <template #runs>
+      <section class="panel-section" :aria-labelledby="`${id}-picture`">
+        <h2 :id="`${id}-picture`" class="panel-section__title">Picture clues</h2>
+        <div v-if="twoColors" class="runs-setting" data-testid="runs-setting">
+          <label class="switch">
+            <input
+              type="checkbox"
+              role="switch"
+              data-testid="runs-switch"
+              :checked="runs !== null"
+              @change="emit('runs', ($event.target as HTMLInputElement).checked)"
+            />
+            <span class="switch__track" aria-hidden="true"><span class="switch__thumb" /></span>
+            <span class="switch__text">
+              <strong>Row and column runs</strong>
+              <span>Numbers beside the board give the stretches of ink along each row and column, in order.</span>
+            </span>
+          </label>
+          <div v-if="runs !== null" class="runs-setting__body">
+            <div class="runs-ink">
+              <span :id="`${id}-ink`" class="runs-ink__label">Ink is stored as</span>
+              <div class="segmented segmented--two" role="group" :aria-labelledby="`${id}-ink`" data-testid="run-ink">
+                <button
+                  v-for="choice in INK_CHOICES"
+                  :key="choice.value"
+                  type="button"
+                  :aria-pressed="runs.ink === choice.value"
+                  @click="emit('runInk', choice.value)"
+                >
+                  <AppIcon :name="choice.value" /> {{ choice.label }}
+                </button>
+              </div>
+            </div>
+            <p class="hint">
+              Cells stored as {{ backgroundOf(runs) }} are background. Turn runs off to see and keep the stored colors.
+            </p>
+            <p class="hint" data-testid="runs-summary">{{ runSummary }}</p>
+            <div class="button-row">
+              <button type="button" class="button button--quiet" data-testid="edit-runs" @click="emit('editRuns')">
+                <AppIcon name="runs" /> Edit run clues
+              </button>
+            </div>
+          </div>
+        </div>
+        <p v-else-if="!asksColors(mode)" class="hint" data-testid="runs-unavailable">
+          Row and column runs need players to color cells. Choose Colors or Both to use them.
+        </p>
+        <TileSetting
+          v-if="asksColors(mode)"
+          :puzzle="puzzle"
+          :runs="tiles"
+          :mode="mode"
+          @tiles="emit('tiles', $event)"
+          @edit-palette="emit('editPalette')"
+          @edit-clues="emit('editTiles')"
+        />
+        <p v-else class="hint" data-testid="tiles-unavailable">
+          Multicolor tiles need players to color cells. Choose Colors or Both to use them.
+        </p>
+        <p v-for="problem in runProblems" :key="problem" class="hint hint--warn" data-testid="run-warning">
+          <AppIcon name="alert" /> {{ problem }}
+        </p>
+      </section>
+    </template>
+  </EditorTools>
 
   <section class="panel-section" :aria-labelledby="`${id}-rules`">
     <h2 :id="`${id}-rules`" class="panel-section__title">Rules</h2>
@@ -230,65 +299,6 @@ function setSize(value: number): void {
         <span>Cells sharing a side are opposite colors{{ mode === "both" ? ", even across a border" : "" }}.</span>
       </span>
     </label>
-    <div v-if="twoColors" class="runs-setting" data-testid="runs-setting">
-      <label class="switch">
-        <input
-          type="checkbox"
-          role="switch"
-          data-testid="runs-switch"
-          :checked="runs !== null"
-          @change="emit('runs', ($event.target as HTMLInputElement).checked)"
-        />
-        <span class="switch__track" aria-hidden="true"><span class="switch__thumb" /></span>
-        <span class="switch__text">
-          <strong>Row and column runs</strong>
-          <span>Numbers beside the board give the stretches of ink along each row and column, in order.</span>
-        </span>
-      </label>
-      <div v-if="runs !== null" class="runs-setting__body">
-        <div class="runs-ink">
-          <span :id="`${id}-ink`" class="runs-ink__label">Ink is stored as</span>
-          <div class="segmented segmented--two" role="group" :aria-labelledby="`${id}-ink`" data-testid="run-ink">
-            <button
-              v-for="choice in INK_CHOICES"
-              :key="choice.value"
-              type="button"
-              :aria-pressed="runs.ink === choice.value"
-              @click="emit('runInk', choice.value)"
-            >
-              <AppIcon :name="choice.value" /> {{ choice.label }}
-            </button>
-          </div>
-        </div>
-        <p class="hint">
-          Cells stored as {{ backgroundOf(runs) }} are background. Turn runs off to see and keep the stored colors.
-        </p>
-        <p class="hint" data-testid="runs-summary">{{ runSummary }}</p>
-        <div class="button-row">
-          <button type="button" class="button button--quiet" data-testid="edit-runs" @click="emit('editRuns')">
-            <AppIcon name="runs" /> Edit run clues
-          </button>
-        </div>
-      </div>
-    </div>
-    <p v-else-if="!asksColors(mode)" class="hint" data-testid="runs-unavailable">
-      Row and column runs need players to color cells. Choose Colors or Both to use them.
-    </p>
-    <TileSetting
-      v-if="asksColors(mode)"
-      :puzzle="puzzle"
-      :runs="tiles"
-      :mode="mode"
-      @tiles="emit('tiles', $event)"
-      @edit-palette="emit('editPalette')"
-      @edit-clues="emit('editTiles')"
-    />
-    <p v-else class="hint" data-testid="tiles-unavailable">
-      Multicolor tiles need players to color cells. Choose Colors or Both to use them.
-    </p>
-    <p v-for="problem in runProblems" :key="problem" class="hint hint--warn" data-testid="run-warning">
-      <AppIcon name="alert" /> {{ problem }}
-    </p>
     <div v-if="twoColors" class="shape-setting area-setting count-setting" data-testid="count-setting">
       <span class="shape-setting__icon" aria-hidden="true"><AppIcon name="count" /></span>
       <span class="shape-setting__text">

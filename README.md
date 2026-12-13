@@ -21,12 +21,58 @@ For static hosting, run `npm run build` and serve the contents of `apps/web/dist
 the asset paths intact and serve WebAssembly files as `application/wasm`. The browser runs the
 solver locally in a worker. No API server or database is required.
 
+## Start a puzzle
+
+Choose **New**, pick a blank board or a worked example, and choose **Start designing**. The dialog
+names the draft it will replace. Use **Undo** in **Design** to bring it back before you reload.
+**Other draft** switches between the two drafts the browser keeps for you.
+
+A template gives you a board and some initial rules. In **Design**, use **Show first** to move
+**Board**, **Digits** or **Runs** to the top of the settings. You can change that order while
+working on a puzzle. Your clues, current cell, play marks and analysis stay in place. The tool order
+is a local preference and stays out of the puzzle file.
+
+## Combine digit and picture clues
+
+Try **New** → [**Even picture**](./examples/even-picture.logic-grid.json) → **Start designing**,
+then choose **Play**. Enter digits as in a small Sudoku. Each 2 or 4 shades its cell. Numbers beside
+a row describe consecutive shaded cells from left to right. Read columns from top to bottom. Row 3
+needs two separate shaded cells (`1 1`), while row 4 needs two together (`2`).
+
+Build the same puzzle in **Design** in three steps.
+
+1. Start with **Mini Sudoku**. Give A1 a 1, C1 a 4 and C2 a 1. You can also paste `1.4...1.........`
+   into **Grid as text** and choose **Use this grid**.
+2. Choose **Runs** under **Show first**, then **Add run clues**. Enter `1 1` for row 3, `2` for row
+   4 and `2` for column D. Leave the other lines blank. A blank gives no clue. A `0` requires the
+   whole line to stay clear.
+3. Choose **Even digits**. The preview shades C1 because it already holds a 4. **Save**, then
+   **Analyze puzzle**. There is one solution. Remove any one of the three clues and analyze again to
+   see two answers. Try `3` in column D instead. Every column contains 2 and 4 exactly once, so it
+   cannot have three shaded cells.
+
+With **Shade by digit**, you can choose any nonempty set of digits. In [Prime
+time](./examples/prime-time.logic-grid.json), 2, 3, 5 and 7 supply the shading on a 9 × 9 grid. The
+starting digits allow 284 Sudoku solutions. Just one also fits the picture clues.
+
+Choose **Shading is its own answer** to let players shade independently of the digits. In **Play**,
+press S or choose the shade tool, then click a cell or press Space to cycle through shaded, clear
+and undecided. Mark every cell, including the givens. Changing a shade leaves digits and notes
+alone. Either kind of shading turns off **Hint** because the current deductions use only digit
+rules.
+
+You can also start with **Picture puzzle**, enter run clues, then choose **Digits** and **Add digits
+to a copy**. The copy starts with independent shading and 2 × 2 boxes. The original draft keeps its
+marks. This works on a full 4 × 4 board with a **Colors** answer and no other clues or rules besides
+two-color runs. For a 9 × 9 board, start with **Classic Sudoku** and add runs. Digit grids can also
+have custom groups. Region borders, cutouts and multicolor tiles are separate tools for other grids.
+
 ## Play Sudoku
 
-Choose **Sudoku** at the top of the page. The first time, it opens [Morning
-squares](./examples/morning-squares.logic-grid.json) in **Play**. Each row, column and 3 × 3 box
-needs every digit from 1 to 9 once. Select a cell, then type a digit or tap the number pad. The
-starting digits, called givens, are locked.
+Choose **New** → [**Morning squares**](./examples/morning-squares.logic-grid.json) → **Start
+designing**, then **Play**. Each row, column and 3 × 3 box needs every digit from 1 to 9 once.
+Select a cell, then type a digit or tap the number pad. The starting digits, called givens, are
+locked.
 
 - Use the arrow keys to move. Choose **Notes** or press N to pencil in possibilities. Select a digit
   again to remove that note. Turn notes off to enter an answer. **Undo** brings back the notes that
@@ -36,8 +82,6 @@ starting digits, called givens, are locked.
   key.
 - Watch for repeated digits as you play. **Check answer** reports conflicts and empty cells. The
   browser checks a completed grid automatically. Notes never count toward the answer.
-- Choose **Other grids** to return to your color or region puzzle. You can switch back to Sudoku
-  without losing your progress.
 
 ### Ask for one move
 
@@ -93,14 +137,14 @@ on one board.
   At E5, press I to inspect the two groups in turn. Use the group key to see all the cells in a
   group. Exploring a group leaves your notes and entries intact.
 
-Pasting new givens on a board of the same size keeps its groups. Changing the size discards them
-after a warning. **Undo** brings back the old board and its groups.
+Pasting new givens on a board of the same size keeps its groups and run clues. A paste that changes
+the size discards them after a warning. **Undo** brings back the old board and its rules.
 
 ## Try a six-cell puzzle
 
-Choose **Worked example** in **Design**. The top left cell is blue. Adjacent cells must alternate
-between blue and yellow, even across borders. Each region needs three cells. The link between the
-two cells in the left column fixes that side open.
+On a color or region board, choose **Worked example** in **Design**. The top left cell is blue.
+Adjacent cells must alternate between blue and yellow, even across borders. Each region needs three
+cells. The link between the two cells in the left column fixes that side open.
 
 1. Choose **Analyze puzzle**. The colors are forced, but either middle cell can complete the left
    region. Compare the two answers to see which borders differ.
@@ -472,14 +516,14 @@ every side open.
 The browser saves two local drafts, one for digits and one for colors and regions. Each keeps its
 own play marks. **Save file** downloads the [puzzle definition](./packages/puzzle/README.md) without
 those marks or the solver's answers. Save a copy before opening another puzzle or clearing site
-data. **Open file** switches to the right editor and starts a fresh attempt in **Play**. To undo an
+data. **Open file** chooses the matching draft and starts a fresh attempt in **Play**. To undo an
 import, switch to **Design** and choose **Undo**. The import limit is 256 KiB. Undo history lasts
 only until the page reloads.
 
 New color and region puzzles use file version 10. Digit puzzles start at version 11 and move to
-version 12 when you add a custom group. You can still open files and drafts from earlier prototypes.
-They keep their version until an edit needs a newer one. Removing a rule keeps the newer version.
-Older copies of the app cannot read newer file versions.
+version 12 when you add a custom group or version 13 when you add shading. You can still open files
+and drafts from earlier prototypes. They keep their version until an edit needs a newer one.
+Removing a rule keeps the newer version. Older copies of the app cannot read newer file versions.
 
 | First version | Feature                          |
 | ------------- | -------------------------------- |
@@ -494,6 +538,7 @@ Older copies of the app cannot read newer file versions.
 | 10            | Runs of solid or split tiles     |
 | 11            | Sudoku and Latin squares         |
 | 12            | Custom digit groups              |
+| 13            | Digit grids with run clues       |
 
 The editor saves template cells in row order, so their order in a file can change without changing
 the shape. It saves paths in the order you drew them.

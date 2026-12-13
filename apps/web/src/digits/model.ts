@@ -8,8 +8,10 @@ import {
   type DigitBoxes,
   type DigitGroup,
   type DigitPuzzle,
+  type DigitShading,
 } from "../engine";
 import { cellName, clampTitle, columnName } from "../model/geometry";
+import { cloneShading, shadingOf, shadingRulesText } from "./shading";
 
 /** The board sizes a digit puzzle supports: 4 by 4 or 9 by 9. */
 export type DigitSize = DigitPuzzle["width"];
@@ -36,21 +38,48 @@ export function customGroupsOf(puzzle: DigitPuzzle): readonly (readonly number[]
 /**
  * A key that changes exactly when the design changes. Given order is kept in files but ignored
  * here. Group order and cell order inside a group are kept: they set group numbers and the file.
- * The version counts too, so undo can tell a version 12 file without groups from version 11.
+ * The version counts too, so undo can tell a version 12 file without groups from version 11, and
+ * a version 13 file without shading from version 12. Run clues and shaded digits keep their order.
  */
 export function digitKey(puzzle: DigitPuzzle): string {
   const givens = [...puzzle.givens].sort((a, b) => a[0] - b[0]);
   const key: unknown[] = [puzzle.title, puzzle.width, givens, puzzle.rules.boxes];
-  if (puzzle.version === 12) key.push(puzzle.rules.groups);
+  if (puzzle.version !== 11) key.push(puzzle.rules.groups);
+  if (puzzle.version === 13) key.push(puzzle.rules.shading);
   return JSON.stringify(key);
 }
 
-/** The same document with other rules, keeping its version and, for version 12, its groups. */
-function withRules(puzzle: DigitPuzzle, boxes: DigitBoxes | null, groups = customGroupsOf(puzzle)): DigitPuzzle {
-  if (puzzle.version === 12) {
-    return { ...puzzle, rules: { boxes, groups: groups.map((group) => [...group]) } };
+/**
+ * The same document with other rules, keeping its version, and for later versions its groups and
+ * shading unless replaced.
+ */
+function withRules(
+  puzzle: DigitPuzzle,
+  boxes: DigitBoxes | null,
+  groups = customGroupsOf(puzzle),
+  shading: DigitShading | null = shadingOf(puzzle),
+): DigitPuzzle {
+  const copied = groups.map((group) => [...group]);
+  if (puzzle.version === 13) {
+    return { ...puzzle, rules: { boxes, groups: copied, shading: shading === null ? null : cloneShading(shading) } };
   }
+  if (puzzle.version === 12) return { ...puzzle, rules: { boxes, groups: copied } };
   return { ...puzzle, rules: { boxes } };
+}
+
+/**
+ * Sets the run clues and shading rule, or removes them with `null`. Adding shading makes the
+ * document version 13, keeping boxes and groups; removing it keeps version 13 without shading, so
+ * Undo is the way back to an older file. An older document without shading is left unchanged.
+ */
+export function withShading(puzzle: DigitPuzzle, shading: DigitShading | null): DigitPuzzle {
+  if (puzzle.version !== 13 && shading === null) return puzzle;
+  const groups = customGroupsOf(puzzle).map((group) => [...group]);
+  return {
+    ...puzzle,
+    version: 13,
+    rules: { boxes: puzzle.rules.boxes, groups, shading: shading === null ? null : cloneShading(shading) },
+  };
 }
 
 export function givenMap(puzzle: DigitPuzzle): Map<number, number> {
@@ -83,20 +112,22 @@ export function withBoxes(puzzle: DigitPuzzle, enabled: boolean): DigitPuzzle {
 
 /**
  * Adds a group at the end, or replaces the group at `index`, keeping every other group and the file
- * order. A version 11 document becomes version 12. Cells keep the order given.
+ * order. A version 11 document becomes version 12; version 13 keeps its version and shading. Cells
+ * keep the order given.
  */
 export function withCustomGroup(puzzle: DigitPuzzle, cells: readonly number[], index: number | null = null): DigitPuzzle {
   const groups = customGroupsOf(puzzle).map((group) => [...group]);
   if (index === null) groups.push([...cells]);
   else if (index >= 0 && index < groups.length) groups[index] = [...cells];
   else return puzzle;
+  if (puzzle.version === 13) return withRules(puzzle, puzzle.rules.boxes, groups);
   return { ...puzzle, version: 12, rules: { boxes: puzzle.rules.boxes, groups } };
 }
 
-/** Removes one group. The document stays version 12 even with no groups left. */
+/** Removes one group. The document keeps its version even with no groups left. */
 export function withoutCustomGroup(puzzle: DigitPuzzle, index: number): DigitPuzzle {
   const groups = customGroupsOf(puzzle);
-  if (puzzle.version !== 12 || index < 0 || index >= groups.length) return puzzle;
+  if (puzzle.version === 11 || index < 0 || index >= groups.length) return puzzle;
   return withRules(puzzle, puzzle.rules.boxes, groups.filter((_, at) => at !== index));
 }
 
@@ -210,15 +241,29 @@ export function emptyCellsOf(puzzle: DigitPuzzle, values: ReadonlyMap<number, nu
   return cells;
 }
 
-/** The complete answer for a full board: every cell in ascending order, givens included. */
-export function answerFrom(puzzle: DigitPuzzle, values: ReadonlyMap<number, number>): Answer | null {
+/**
+ * The complete answer for a full board: every cell in ascending order, givens included. A puzzle
+ * with independent shading also needs every cell marked shaded or clear in `shades`, and lists the
+ * shaded cells in ascending order; every other answer has no `shaded` field.
+ */
+export function answerFrom(
+  puzzle: DigitPuzzle,
+  values: ReadonlyMap<number, number>,
+  shades: ReadonlyMap<number, boolean> = new Map(),
+): Answer | null {
   const digits: CellDigit[] = [];
+  const shaded: number[] = [];
+  const independent = shadingOf(puzzle)?.digits === null;
   for (let cell = 0; cell < puzzle.width * puzzle.height; cell += 1) {
     const digit = values.get(cell);
     if (digit === undefined) return null;
     digits.push([cell, digit]);
+    if (!independent) continue;
+    const shade = shades.get(cell);
+    if (shade === undefined) return null;
+    if (shade) shaded.push(cell);
   }
-  return { colors: [], edges: [], digits };
+  return independent ? { colors: [], edges: [], digits, shaded } : { colors: [], edges: [], digits };
 }
 
 /** An answer's non-given digits, as entries to show on a board. */
@@ -227,9 +272,27 @@ export function entriesOfAnswer(puzzle: DigitPuzzle, answer: Answer): Map<number
   return new Map((answer.digits ?? []).filter(([cell]) => !givens.has(cell)));
 }
 
+/**
+ * Every cell's shading in an answer with independent shading, for a board that shows it; null for
+ * any other answer.
+ */
+export function shadesOfAnswer(puzzle: DigitPuzzle, answer: Answer): Map<number, boolean> | null {
+  if (answer.shaded === undefined) return null;
+  const shaded = new Set(answer.shaded);
+  return new Map(Array.from({ length: puzzle.width * puzzle.height }, (_, cell) => [cell, shaded.has(cell)]));
+}
+
+/** Cells whose digit, or independent shading, differs between two answers, in ascending order. */
 export function answerDifferences(first: Answer, second: Answer): number[] {
   const other = new Map(second.digits ?? []);
-  return (first.digits ?? []).filter(([cell, digit]) => other.get(cell) !== digit).map(([cell]) => cell);
+  const cells = new Set((first.digits ?? []).filter(([cell, digit]) => other.get(cell) !== digit).map(([cell]) => cell));
+  if (first.shaded !== undefined || second.shaded !== undefined) {
+    const one = new Set(first.shaded ?? []);
+    const two = new Set(second.shaded ?? []);
+    for (const cell of one) if (!two.has(cell)) cells.add(cell);
+    for (const cell of two) if (!one.has(cell)) cells.add(cell);
+  }
+  return [...cells].sort((a, b) => a - b);
 }
 
 export type GridParse =
@@ -280,21 +343,24 @@ export function formatDigitGrid(puzzle: DigitPuzzle): string {
 }
 
 /**
- * Whether pasting a grid of `size` would drop custom groups: cell IDs mean other cells on a board
- * of another size, so groups only survive a paste of the same size.
+ * Whether pasting a grid of `size` would drop custom groups or run clues: cell IDs mean other cells
+ * on a board of another size, and run clues name its rows and columns, so both only survive a paste
+ * of the same size.
  */
 export function gridDropsGroups(puzzle: DigitPuzzle, size: DigitSize): boolean {
-  return size !== puzzle.width && customGroupsOf(puzzle).length > 0;
+  return size !== puzzle.width && (customGroupsOf(puzzle).length > 0 || shadingOf(puzzle) !== null);
 }
 
 /**
  * Replaces the givens, and the size when it differs, keeping the title, the version and whether
- * boxes apply. Custom groups stay on a board of the same size and are dropped on another size.
+ * boxes apply. Custom groups and shading stay on a board of the same size and are dropped on
+ * another size.
  */
 export function withGrid(puzzle: DigitPuzzle, size: DigitSize, givens: CellDigit[]): DigitPuzzle {
   const boxes = puzzle.rules.boxes === null ? null : { ...DIGIT_BOXES[size] };
+  const same = size === puzzle.width;
   return {
-    ...withRules(puzzle, boxes, size === puzzle.width ? customGroupsOf(puzzle) : []),
+    ...withRules(puzzle, boxes, same ? customGroupsOf(puzzle) : [], same ? shadingOf(puzzle) : null),
     width: size,
     height: size,
     givens,
@@ -310,6 +376,11 @@ export function cloneDigitPuzzle(puzzle: DigitPuzzle): DigitPuzzle {
     givens: puzzle.givens.map(([cell, digit]): CellDigit => [cell, digit]),
   };
   const boxes = puzzle.rules.boxes === null ? null : { ...puzzle.rules.boxes };
+  if (puzzle.version === 13) {
+    const groups = puzzle.rules.groups.map((group) => [...group]);
+    const shading = puzzle.rules.shading === null ? null : cloneShading(puzzle.rules.shading);
+    return { ...fields, version: 13, rules: { boxes, groups, shading } };
+  }
   if (puzzle.version === 12) {
     return { ...fields, version: 12, rules: { boxes, groups: puzzle.rules.groups.map((group) => [...group]) } };
   }
@@ -322,13 +393,21 @@ export function rulesText(puzzle: DigitPuzzle): string {
   const groups = boxes === null ? "row and column" : `row, column and ${boxes.width} × ${boxes.height} box`;
   const base = `Fill every cell with a digit from 1 to ${size}. Each ${groups} holds every digit once.`;
   const custom = customGroupsOf(puzzle);
-  if (custom.length === 0) return base;
   const count = custom.length === 1 ? "the custom group" : `each of the ${custom.length} custom groups`;
-  return `${base} Digits in ${count} must all differ; a group of ${size} cells holds every digit once, and a shorter group may leave some digits out.`;
+  const groupText =
+    custom.length === 0
+      ? ""
+      : ` Digits in ${count} must all differ; a group of ${size} cells holds every digit once, and a shorter group may leave some digits out.`;
+  const shading = shadingOf(puzzle);
+  return `${base}${groupText}${shading === null ? "" : ` ${shadingRulesText(shading, size)}`}`;
 }
 
-/** What an explicit check found without the engine: empty cells or repeated digits, by name. */
+/**
+ * What an explicit check found without the engine: empty cells, cells whose independent shading is
+ * still undecided, or repeated digits, by name.
+ */
 export interface DigitFeedback {
   readonly empty: readonly string[];
   readonly clashes: readonly string[];
+  readonly unshaded?: readonly string[];
 }

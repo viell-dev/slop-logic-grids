@@ -9,12 +9,18 @@ const props = defineProps<{
   mode: "design" | "play";
   noteMode: boolean;
   disabled?: boolean;
+  /**
+   * Whether the shade tool is on, for a puzzle whose shading is an answer of its own; leave it out
+   * for other puzzles, which have no shade tool.
+   */
+  shadeTool?: boolean;
 }>();
 
 const emit = defineEmits<{
   digit: [digit: number];
   erase: [];
   toggleNotes: [];
+  toggleShade: [];
 }>();
 
 const digits = computed(() => {
@@ -76,6 +82,24 @@ const noting = computed(() => props.mode === "play" && props.noteMode);
         </svg>
         Notes
         <span class="digit-pad__state" aria-hidden="true">{{ noteMode ? "on" : "off" }}</span>
+      </button>
+      <button
+        v-if="mode === 'play' && shadeTool !== undefined"
+        type="button"
+        class="digit-pad__action"
+        :aria-pressed="shadeTool"
+        aria-keyshortcuts="S"
+        :title="shadeTool ? 'Shade tool on: a tap or Space marks a cell shaded, then clear, then undecided' : 'Turn on to mark cells shaded or clear'"
+        :disabled="disabled"
+        data-testid="digit-shade-tool"
+        @click="emit('toggleShade')"
+      >
+        <svg class="digit-pad__icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <rect x="3" y="3" width="14" height="14" rx="1.5" />
+          <path d="M3 10 10 3M3 17 17 3M10 17l7-7" />
+        </svg>
+        Shade
+        <span class="digit-pad__state" aria-hidden="true">{{ shadeTool ? "on" : "off" }}</span>
       </button>
       <button
         type="button"

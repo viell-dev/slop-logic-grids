@@ -1,6 +1,5 @@
 <script setup lang="ts">
-// The digit puzzle family: classic Sudoku, its 4 × 4 form and Latin squares without boxes. It keeps
-// its own draft, history and engine tasks, apart from the color and region app.
+// The draft for grids with digits, including those with groups and run clues.
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from "vue";
 import AppHeader from "./components/AppHeader.vue";
 import AppIcon from "./components/AppIcon.vue";
@@ -12,6 +11,7 @@ import {
   MAX_TITLE_LENGTH,
   type CellDigit,
   type DigitPuzzle,
+  type DigitShading,
   type HintStepResponse,
   type PuzzleDocument,
 } from "./engine";
@@ -25,16 +25,28 @@ import DigitGroupEditor from "./digits/DigitGroupEditor.vue";
 import DigitGroupKey from "./digits/DigitGroupKey.vue";
 import DigitPad from "./digits/DigitPad.vue";
 import DigitPlayPanel from "./digits/DigitPlayPanel.vue";
-import { useDigitHint } from "./digits/hint";
+import DigitRunEditor from "./digits/DigitRunEditor.vue";
+import DigitRunSettings from "./digits/DigitRunSettings.vue";
+import { hintLimit, useDigitHint } from "./digits/hint";
 import {
   EMPTY_MARKS,
   isMarksEmpty,
   sanitizeMarks,
+  shadeState,
   withEntry,
   withErased,
   withNoteToggled,
+  withShadeCycled,
   type DigitMarks,
 } from "./digits/marks";
+import {
+  clueSummary,
+  hasIndependentShading,
+  normalizeDigits,
+  sameRuns,
+  shadingOf,
+  type ShadeAxis,
+} from "./digits/shading";
 import {
   answerFrom,
   blankDigitPuzzle,
@@ -58,6 +70,7 @@ import {
   withGiven,
   withGrid,
   withoutCustomGroup,
+  withShading,
   type DigitFeedback,
   type DigitSize,
 } from "./digits/model";
@@ -99,7 +112,7 @@ const loaded = loadDigitDraft();
 if (loaded.kind === "unreadable") {
   notify(
     "error",
-    "The saved Sudoku draft could not be read.",
+    "The saved digit grid could not be read.",
     `A copy was kept in this browser's storage and Morning squares was opened instead. (${loaded.message})`,
   );
 }
@@ -149,6 +162,23 @@ const boardEntries = computed(() => (mode.value === "play" ? marks.value.entries
 const boardNotes = computed(() => (mode.value === "play" ? marks.value.notes : NO_NOTES));
 const filled = computed(() => values.value.size);
 
+// ----- Run clues and shading -----
+const shading = computed(() => shadingOf(puzzle.value));
+/** Whether the player marks shading as an answer of its own, apart from the digits. */
+const independent = computed(() => hasIndependentShading(puzzle.value));
+/** In play, cell taps and Space cycle the shade mark instead of only selecting. */
+const shadeTool = ref(false);
+const boardShades = computed(() => (mode.value === "play" && independent.value ? marks.value.shades : undefined));
+const unshadedCells = computed(() => {
+  if (!independent.value) return [];
+  const cells: number[] = [];
+  for (let cell = 0; cell < size.value; cell += 1) if (!marks.value.shades.has(cell)) cells.push(cell);
+  return cells;
+});
+const shadeProgress = computed(() =>
+  mode.value === "play" && independent.value ? { decided: size.value - unshadedCells.value.length, total: size.value } : null,
+);
+
 // ----- Stale-result protection -----
 // Each design snapshot keeps the marks played on it, so undoing a design edit restores them too.
 const savedMarks = new WeakMap<DigitPuzzle, DigitMarks>();
@@ -168,6 +198,7 @@ watch(
         highlightGroup.value = null;
       }
     }
+    if (!hasIndependentShading(next)) shadeTool.value = false;
     solvedMarks.value = null;
     analysis.invalidate();
     checking.clear();
@@ -256,7 +287,7 @@ function setBoxes(enabled: boolean): void {
   commitDesign(withBoxes(puzzle.value, enabled), enabled ? "Use boxes" : "Remove boxes");
 }
 
-/** A pasted grid of another size waiting for the author to accept losing the custom groups. */
+/** A pasted grid of another size waiting for the author to accept losing custom groups or run clues. */
 const pendingGrid = shallowRef<{ size: DigitSize; givens: CellDigit[] } | null>(null);
 
 function useGrid(boardSize: DigitSize, givens: CellDigit[]): void {
@@ -269,14 +300,17 @@ function useGrid(boardSize: DigitSize, givens: CellDigit[]): void {
 
 function applyGrid(boardSize: DigitSize, givens: CellDigit[]): void {
   pendingGrid.value = null;
-  const dropped = gridDropsGroups(puzzle.value, boardSize) ? customGroups.value.length : 0;
+  const resized = boardSize !== puzzle.value.width;
+  const dropped = resized ? customGroups.value.length : 0;
+  const droppedRuns = resized && shading.value !== null;
   const next = withGrid(puzzle.value, boardSize, givens);
   if (digitKey(next) === key.value) {
     announce("The pasted grid matches the current givens");
     return;
   }
+  const losses = [...(dropped > 0 ? [plural(dropped, "custom group")] : []), ...(droppedRuns ? ["the run clues"] : [])];
   // A pasted grid is a different puzzle. In particular a change of width reuses cell IDs.
-  replaceDesign(next, dropped > 0 ? `Use a pasted grid and remove ${plural(dropped, "custom group")}` : "Use a pasted grid");
+  replaceDesign(next, losses.length > 0 ? `Use a pasted grid and remove ${losses.join(" and ")}` : "Use a pasted grid");
 }
 
 function cancelGrid(): void {
@@ -284,9 +318,50 @@ function cancelGrid(): void {
   announce("The pasted grid was not used. The design is unchanged.");
 }
 
-const pendingGridLosses = computed(() =>
-  customGroups.value.map((cells, index) => `Group ${index + 1}: ${cellList(puzzle.value, cells)}`),
-);
+const pendingGridLosses = computed(() => [
+  ...customGroups.value.map((cells, index) => `Group ${index + 1}: ${cellList(puzzle.value, cells)}`),
+  ...(shading.value === null ? [] : [`Run clues (${clueSummary(shading.value).join(" · ") || "none"}) and the shading rule`]),
+]);
+const pendingGridConfirm = computed(() => {
+  const groups = customGroups.value.length > 0;
+  const runs = shading.value !== null;
+  return `Use grid and remove ${groups && runs ? "groups and run clues" : runs ? "run clues" : "groups"}`;
+});
+
+// ----- Run clues -----
+/** The run editor while open, and the line whose field it focuses first. */
+const editingRuns = shallowRef<{ focusLine: { axis: ShadeAxis; index: number } | null } | null>(null);
+
+function editRuns(focusLine: { axis: ShadeAxis; index: number } | null = null): void {
+  if (mode.value !== "design") return;
+  editingRuns.value = { focusLine };
+}
+
+function saveRuns(next: DigitShading): void {
+  editingRuns.value = null;
+  const current = shading.value;
+  // An unchanged set of shaded digits keeps its file order, so reopening and saving changes nothing.
+  let saved = next;
+  if (saved.digits && current?.digits && sameRuns(normalizeDigits(saved.digits), normalizeDigits(current.digits))) {
+    saved = { ...saved, digits: [...current.digits] };
+  }
+  const updated = withShading(puzzle.value, saved);
+  if (digitKey(updated) === key.value) {
+    announce("The run clues are unchanged");
+    return;
+  }
+  commitDesign(updated, current === null ? "Add run clues" : "Change run clues");
+}
+
+function cancelRuns(): void {
+  editingRuns.value = null;
+  announce("The run clues are unchanged");
+}
+
+function removeRuns(): void {
+  if (mode.value !== "design" || shading.value === null) return;
+  commitDesign(withShading(puzzle.value, null), "Remove run clues");
+}
 
 // ----- Custom groups -----
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -386,11 +461,14 @@ function commitMarks(next: DigitMarks, label: string): void {
   autoCheck();
 }
 
-/** A full grid without repeats is checked by the engine at once, so success shows without asking. */
+/**
+ * A full grid without repeats, and with every cell's shade decided when shading is an answer of its
+ * own, is checked by the engine at once, so success shows without asking.
+ */
 function autoCheck(): void {
   const current = values.value;
   if (clashes.value.length > 0) return;
-  const answer = answerFrom(puzzle.value, current);
+  const answer = answerFrom(puzzle.value, current, marks.value.shades);
   if (answer === null) return;
   void autoChecking.run({ op: "check", puzzle: cloneDigitPuzzle(puzzle.value), answer }, key.value);
 }
@@ -442,6 +520,26 @@ function onErase(): void {
   else playErase();
 }
 
+/** Steps a cell's shade mark: undecided, shaded, clear, then undecided again. */
+function playShade(cell: number): void {
+  if (mode.value !== "play" || !independent.value) return;
+  const next = withShadeCycled(puzzle.value, marks.value, cell);
+  if (next === marks.value) return;
+  const state = shadeState(next, cell);
+  const label = state === "shaded" ? `Shade ${name(cell)}` : state === "clear" ? `Mark ${name(cell)} clear` : `Unmark ${name(cell)}`;
+  commitMarks(next, label);
+}
+
+function toggleShadeTool(): void {
+  if (mode.value !== "play" || !independent.value) return;
+  shadeTool.value = !shadeTool.value;
+  announce(
+    shadeTool.value
+      ? "Shade tool on: a tap or Space marks the cell shaded, then clear, then undecided"
+      : "Shade tool off: a tap selects the cell",
+  );
+}
+
 function toggleNotes(): void {
   if (mode.value !== "play") return;
   noteMode.value = !noteMode.value;
@@ -457,13 +555,14 @@ function fromPad(action: () => void): void {
 function checkAnswer(): void {
   const current = values.value;
   const empty = emptyCellsOf(puzzle.value, current);
-  if (empty.length > 0 || clashes.value.length > 0) {
+  const unshaded = unshadedCells.value;
+  if (empty.length > 0 || clashes.value.length > 0 || unshaded.length > 0) {
     checking.clear();
-    feedback.value = { empty: empty.map(name), clashes: clashText.value };
+    feedback.value = { empty: empty.map(name), clashes: clashText.value, unshaded: unshaded.map(name) };
     return;
   }
   feedback.value = null;
-  const answer = answerFrom(puzzle.value, current);
+  const answer = answerFrom(puzzle.value, current, marks.value.shades);
   if (answer !== null) void checking.run({ op: "check", puzzle: cloneDigitPuzzle(puzzle.value), answer }, key.value);
 }
 
@@ -497,7 +596,7 @@ function resetMarks(): void {
     announce("There are no marks to clear");
     return;
   }
-  commitMarks(EMPTY_MARKS, "Clear every entry and note");
+  commitMarks(EMPTY_MARKS, independent.value ? "Clear every entry, note and shade" : "Clear every entry and note");
 }
 
 // ----- Undo, redo and modes -----
@@ -519,6 +618,7 @@ function setMode(next: Mode): void {
   if (mode.value === next) return;
   mode.value = next;
   noteMode.value = false;
+  shadeTool.value = false;
   hint.clear();
   checking.clear();
   autoChecking.clear();
@@ -558,7 +658,15 @@ function openPuzzle(opened: DigitPuzzle): void {
   notify("info", `Opened “${opened.title || "Untitled puzzle"}”.`, "You are in play mode. Switch to Design to edit or undo the import.");
 }
 
-defineExpose({ openPuzzle });
+function startPuzzle(next: DigitPuzzle): void {
+  setMode("design");
+  replaceDesign(cloneDigitPuzzle(next), `Start “${next.title || "Untitled puzzle"}”`);
+  selected.value = 0;
+  notices.value = notices.value.filter((notice) => notice.tone === "error");
+  void nextTick(() => board.value?.focus());
+}
+
+defineExpose({ openPuzzle, startPuzzle });
 
 // ----- Global shortcuts, active only while this app is shown -----
 function isTyping(target: EventTarget | null): boolean {
@@ -568,7 +676,12 @@ function isTyping(target: EventTarget | null): boolean {
 function onGlobalKeydown(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.altKey || isTyping(event.target)) return;
   // A modal dialog owns the keyboard; undo must not change the puzzle behind it.
-  if (editingGroup.value !== null || pendingGrid.value !== null) return;
+  if (editingGroup.value !== null || pendingGrid.value !== null || editingRuns.value !== null) return;
+  if (!event.ctrlKey && !event.metaKey && !event.shiftKey && event.key.toLowerCase() === "s" && mode.value === "play" && independent.value) {
+    event.preventDefault();
+    toggleShadeTool();
+    return;
+  }
   if (!(event.ctrlKey || event.metaKey)) return;
   const letter = event.key.toLowerCase();
   if (letter === "z" && !event.shiftKey) {
@@ -594,7 +707,10 @@ onBeforeUnmount(pauseWork);
 
 // ----- Layout and labels -----
 const titleLength = computed(() => scalarLength(puzzle.value.title));
-const kindName = computed(() => (puzzle.value.rules.boxes === null ? "Latin square" : "Sudoku"));
+const kindName = computed(() => {
+  if (shading.value) return "Digits + runs";
+  return puzzle.value.rules.boxes === null ? "Latin square" : "Sudoku";
+});
 const selectedName = computed(() => name(selected.value));
 
 function focusBoard(): void {
@@ -607,6 +723,7 @@ function focusBoard(): void {
   <div class="app digit-app" :data-mode="mode">
     <AppHeader
       family="digits"
+      :title="puzzle.title"
       :mode="mode"
       :save-state="saveState"
       @mode="setMode"
@@ -644,7 +761,7 @@ function focusBoard(): void {
       <section
         class="stage digit-stage"
         :aria-labelledby="mode === 'play' ? 'digit-puzzle-title' : undefined"
-        :aria-label="mode === 'design' ? 'Sudoku editor' : undefined"
+        :aria-label="mode === 'design' ? 'Puzzle editor' : undefined"
       >
         <div class="stage__head">
           <p class="eyebrow">
@@ -695,6 +812,9 @@ function focusBoard(): void {
           </button>
           <p class="digit-toolbar__hint" data-testid="digit-instructions">
             <template v-if="mode === 'design'">Select a cell, then type or tap a digit to fix it as a given.</template>
+            <template v-else-if="shadeTool && independent">
+              Shade: tap a cell or press Space to mark it shaded, then clear, then undecided. Digits still go in {{ selectedName }}.
+            </template>
             <template v-else-if="noteMode">Notes: digits add or remove pencil marks in {{ selectedName }}.</template>
             <template v-else>Select a cell, then type or tap a digit. Givens are locked.</template>
           </p>
@@ -712,8 +832,12 @@ function focusBoard(): void {
             :note-mode="noteMode"
             :highlight-group="highlightGroup"
             :hinted="mode === 'play' && hint.state.value.phase === 'placed' ? hint.state.value.cell : null"
+            :shades="boardShades"
+            :shade-tool="mode === 'play' && independent && shadeTool"
             @select="selected = $event"
             @inspect="inspectGroup"
+            @edit-run="(axis, index) => editRuns({ axis, index })"
+            @shade="playShade"
             @digit="onDigit"
             @erase="onErase"
             @toggle-notes="toggleNotes"
@@ -727,9 +851,11 @@ function focusBoard(): void {
         :values="values"
         :mode="mode"
         :note-mode="noteMode"
+        :shade-tool="independent ? shadeTool : undefined"
         @digit="fromPad(() => onDigit($event))"
         @erase="fromPad(onErase)"
         @toggle-notes="fromPad(toggleNotes)"
+        @toggle-shade="fromPad(toggleShadeTool)"
       />
 
       <aside class="panel digit-panel" :aria-label="mode === 'design' ? 'Puzzle settings and analysis' : 'Play controls'">
@@ -742,32 +868,38 @@ function focusBoard(): void {
             @example="startExample"
             @boxes="setBoxes"
             @grid="useGrid"
-          />
-          <!-- The key explains groups even before the first one, and the button that adds one follows it. -->
-          <div class="panel-section digit-groups" data-testid="digit-groups">
-            <DigitGroupKey
-              :puzzle="puzzle"
-              mode="design"
-              :selected="selected"
-              :highlight-group="highlightGroup"
-              @highlight="showGroup"
-              @edit="editGroup"
-              @remove="removeGroup"
-              @board="focusBoard"
-            />
-            <div class="button-row">
-              <button
-                type="button"
-                class="button"
-                :aria-disabled="!canAddGroup"
-                data-testid="add-digit-group"
-                @click="addGroup"
-              >
-                <AppIcon name="different" /> Add group
-              </button>
-            </div>
-            <p v-if="!canAddGroup" class="hint">A puzzle holds at most {{ MAX_DIGIT_GROUPS }} custom groups.</p>
-          </div>
+          >
+            <template #runs>
+              <DigitRunSettings :puzzle="puzzle" @edit="editRuns()" @remove="removeRuns" />
+            </template>
+            <template #groups>
+              <!-- The key explains groups even before the first one, and the button that adds one follows it. -->
+              <div class="panel-section digit-groups" data-testid="digit-groups">
+                <DigitGroupKey
+                  :puzzle="puzzle"
+                  mode="design"
+                  :selected="selected"
+                  :highlight-group="highlightGroup"
+                  @highlight="showGroup"
+                  @edit="editGroup"
+                  @remove="removeGroup"
+                  @board="focusBoard"
+                />
+                <div class="button-row">
+                  <button
+                    type="button"
+                    class="button"
+                    :aria-disabled="!canAddGroup"
+                    data-testid="add-digit-group"
+                    @click="addGroup"
+                  >
+                    <AppIcon name="different" /> Add group
+                  </button>
+                </div>
+                <p v-if="!canAddGroup" class="hint">A puzzle holds at most {{ MAX_DIGIT_GROUPS }} custom groups.</p>
+              </div>
+            </template>
+          </DigitDesignPanel>
         </template>
         <template v-else>
           <DigitPlayPanel
@@ -780,6 +912,8 @@ function focusBoard(): void {
             :can-reset="!isMarksEmpty(marks)"
             :hint="hint.state.value"
             :cell-name="name"
+            :hint-limit="hintLimit(puzzle)"
+            :shade-progress="shadeProgress"
             @check="checkAnswer"
             @hint="askHint"
             @show-hint="showHint"
@@ -808,6 +942,9 @@ function focusBoard(): void {
             <div><dt>1 – {{ puzzle.width }}</dt><dd>{{ mode === "design" ? "Fix a given" : "Enter a digit, or toggle a note in notes mode" }}</dd></div>
             <div><dt>Delete / Backspace / 0</dt><dd>{{ mode === "design" ? "Remove the given" : "Erase the entry or clear the notes" }}</dd></div>
             <div v-if="mode === 'play'"><dt>N</dt><dd>Turn notes on or off</dd></div>
+            <div v-if="mode === 'play' && independent"><dt>S</dt><dd>Turn the shade tool on or off</dd></div>
+            <div v-if="mode === 'play' && independent"><dt>Space</dt><dd>With the shade tool on, mark the cell shaded, then clear, then undecided</dd></div>
+            <div v-if="mode === 'design' && shading"><dt>Clue beside the board</dt><dd>Click it, or press Enter on it, to edit that line's runs</dd></div>
             <div v-if="customGroups.length > 0"><dt>I</dt><dd>Show each custom group containing the cell in turn, then none</dd></div>
             <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo</dd></div>
           </dl>
@@ -831,13 +968,21 @@ function focusBoard(): void {
       @cancel="cancelGroup"
     />
 
+    <DigitRunEditor
+      v-if="editingRuns"
+      :puzzle="puzzle"
+      :focus-line="editingRuns.focusLine"
+      @save="saveRuns"
+      @cancel="cancelRuns"
+    />
+
     <ConfirmDialog
       v-if="pendingGrid"
       :title="`Use a ${pendingGrid.size} × ${pendingGrid.size} grid?`"
-      :intro="`Custom groups name cells of the ${puzzle.width} × ${puzzle.width} board, so a board of another size loses:`"
+      :intro="`Custom groups and run clues belong to the cells and lines of the ${puzzle.width} × ${puzzle.width} board, so a board of another size loses:`"
       :items="pendingGridLosses"
-      note="Undo brings the previous board and its groups back."
-      confirm-label="Use grid and remove groups"
+      note="Undo brings the previous board, its groups and its run clues back."
+      :confirm-label="pendingGridConfirm"
       @confirm="applyGrid(pendingGrid.size, pendingGrid.givens)"
       @cancel="cancelGrid"
     />

@@ -1630,7 +1630,14 @@ function openError(message: string, name: string): void {
   notify("error", `Could not open “${name}”.`, message);
 }
 
-defineExpose({ openPuzzle });
+function startPuzzle(next: Puzzle): void {
+  setMode("design");
+  replaceBoard(next, `Start “${next.title || "Untitled puzzle"}”`);
+  notices.value = notices.value.filter((notice) => notice.tone === "error");
+  void nextTick(() => board.value?.focus());
+}
+
+defineExpose({ openPuzzle, startPuzzle });
 
 // ----- Global shortcuts -----
 function isTyping(target: EventTarget | null): boolean {
@@ -1812,6 +1819,7 @@ const boardLabel = computed(
   <div class="app" :data-mode="mode">
     <AppHeader
       family="grid"
+      :title="puzzle.title"
       :mode="mode"
       :save-state="saveState"
       @mode="setMode"

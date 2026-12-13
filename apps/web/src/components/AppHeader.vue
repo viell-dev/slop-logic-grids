@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { onDeactivated, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import type { PuzzleDocument } from "../engine";
 import { readPuzzleFile } from "../model/files";
 import type { Mode, SaveResult } from "../model/storage";
 import AppIcon from "./AppIcon.vue";
+import { useWorkspace } from "../composables/useWorkspace";
 
-defineProps<{ family: "grid" | "digits"; mode: Mode; saveState: SaveResult }>();
+const props = defineProps<{ family: "grid" | "digits"; title: string; mode: Mode; saveState: SaveResult }>();
+const { chooseStarter, fileSelection, titles } = useWorkspace();
+watch(() => props.title, (name) => { titles[props.family] = name.trim() || "Untitled puzzle"; }, { immediate: true });
+const other = computed(() => titles[props.family === "grid" ? "digits" : "grid"]);
 const emit = defineEmits<{
   mode: [value: Mode];
   switch: [];
@@ -15,23 +19,18 @@ const emit = defineEmits<{
 }>();
 
 const fileInput = ref<HTMLInputElement | null>(null);
-// A later selection or a switch to the other draft supersedes a slow file read.
-let selection = 0;
-onDeactivated(() => {
-  selection += 1;
-});
 
 async function onFileChosen(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
   if (file === undefined) return;
-  const current = ++selection;
+  const current = ++fileSelection.value;
   try {
     const opened = await readPuzzleFile(file);
-    if (current === selection) emit("open", opened);
+    if (current === fileSelection.value) emit("open", opened);
   } catch (error) {
-    if (current !== selection) return;
+    if (current !== fileSelection.value) return;
     const detail = error instanceof Error ? error.message : String(error);
     emit("openError", `${detail} Your current puzzle is unchanged.`, file.name);
   }
@@ -59,20 +58,17 @@ async function onFileChosen(event: Event): Promise<void> {
     </div>
 
     <div class="file-actions">
+      <button type="button" class="button" data-testid="new-puzzle" @click="chooseStarter()">
+        <AppIcon name="blank" /> <span>New</span>
+      </button>
       <button
         type="button"
-        class="button"
+        class="button button--quiet"
         :data-testid="family === 'grid' ? 'switch-to-digits' : 'switch-to-grid'"
-        :title="family === 'grid' ? 'Open the Sudoku draft' : 'Return to the color and region draft'"
+        :title="`Open the other draft · ${other}`"
+        :aria-label="`Other draft, ${other}`"
         @click="emit('switch')"
-      >
-        <svg v-if="family === 'grid'" class="icon" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="2" />
-          <path d="M9 3v18M15 3v18M3 9h18M3 15h18" />
-        </svg>
-        <AppIcon v-else name="mode-both" />
-        <span>{{ family === "grid" ? "Sudoku" : "Other grids" }}</span>
-      </button>
+      >Other draft</button>
       <button type="button" class="button button--quiet" @click="fileInput?.click()">
         <AppIcon name="open-file" /> <span>Open file</span>
       </button>
@@ -97,3 +93,22 @@ async function onFileChosen(event: Event): Promise<void> {
     </p>
   </header>
 </template>
+
+<style scoped>
+@media (max-width: 520px) {
+  .file-actions {
+    inline-size: 100%;
+    gap: 4px;
+    justify-content: space-between;
+  }
+
+  .file-actions .button {
+    padding-inline: 5px;
+    font-size: 0.875rem;
+  }
+
+  .file-actions .icon {
+    display: none;
+  }
+}
+</style>

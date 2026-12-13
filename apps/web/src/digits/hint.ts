@@ -2,6 +2,16 @@ import { shallowRef } from "vue";
 import { runEngine, type CellDigit, type DigitPuzzle, type HintStepResponse, type HintTechnique, type NoHintReason } from "../engine";
 import type { DigitMarks } from "./marks";
 import { cloneDigitPuzzle } from "./model";
+import { shadingOf } from "./shading";
+
+/**
+ * Why hints cannot help with this puzzle, or null when they can. The hint engine only reasons about
+ * digits, so it refuses puzzles with run clues rather than suggest a step that ignores them.
+ */
+export function hintLimit(puzzle: DigitPuzzle): string | null {
+  if (shadingOf(puzzle) === null) return null;
+  return "Hints are not available on this grid yet. The hint solver only considers digit rules. Check answer still tests every rule, including the run clues.";
+}
 
 /** What the hint area shows. A placed step stays until the next edit, so a solving step keeps its reason. */
 export type HintState =
@@ -63,7 +73,7 @@ export function useDigitHint(options: {
   async function request(): Promise<void> {
     if (state.value.phase === "running") return;
     const board = options.current();
-    if (board === null) return;
+    if (board === null || hintLimit(board.puzzle) !== null) return;
     clear();
     const mine = generation;
     const own = new AbortController();

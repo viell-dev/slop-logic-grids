@@ -130,6 +130,10 @@ describe("cells", () => {
 describe("labels", () => {
   it("names the board by kind and size", () => {
     expect(boardLabel(classic, "play")).toBe("Sudoku grid, 9 columns by 9 rows");
+    const rules = { ...classic.rules, shading: { digits: null } };
+    expect(boardLabel({ ...classic, rules }, "design")).toContain("independent shading");
+    expect(boardLabel({ ...classic, rules: { ...rules, shading: { digits: [2, 4] } } }, "play"))
+      .toContain("run clues linked to digits");
     expect(boardLabel(latin, "view")).toBe("Latin square answer, 4 columns by 4 rows");
   });
 

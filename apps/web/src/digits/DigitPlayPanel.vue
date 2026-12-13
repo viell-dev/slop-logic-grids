@@ -21,6 +21,10 @@ const props = defineProps<{
   canReset: boolean;
   hint: HintState;
   cellName: (cell: number) => string;
+  /** Why hints do not apply to this puzzle, which hides the Hint button; null when they do. */
+  hintLimit?: string | null;
+  /** Cells marked shaded or clear, for a puzzle whose shading is a separate answer. */
+  shadeProgress?: { decided: number; total: number } | null;
 }>();
 const emit = defineEmits<{ check: []; reset: []; hint: []; showHint: [cell: number] }>();
 const id = useId();
@@ -34,10 +38,19 @@ const verdict = computed(() => {
     const shown = feedback.empty.slice(0, 8).join(", ");
     const more = feedback.empty.length > 8 ? ` and ${feedback.empty.length - 8} more` : "";
     const empty = feedback.empty.length > 0 ? `${plural(feedback.empty.length, "cell")} still empty: ${shown}${more}.` : "";
+    const unshaded = feedback.unshaded ?? [];
+    const shownShade = unshaded.slice(0, 8).join(", ");
+    const moreShade = unshaded.length > 8 ? ` and ${unshaded.length - 8} more` : "";
+    const undecided =
+      unshaded.length > 0 ? `${plural(unshaded.length, "cell")} not yet marked shaded or clear: ${shownShade}${moreShade}.` : "";
     if (feedback.clashes.length > 0) {
-      return { tone: "bad", title: "Some digits repeat.", text: [feedback.clashes.join(" "), empty].filter(Boolean).join(" ") } as const;
+      return {
+        tone: "bad",
+        title: "Some digits repeat.",
+        text: [feedback.clashes.join(" "), empty, undecided].filter(Boolean).join(" "),
+      } as const;
     }
-    return { tone: "warn", title: "Not finished yet.", text: `${empty} No digit repeats so far.` } as const;
+    return { tone: "warn", title: "Not finished yet.", text: [empty, undecided, "No digit repeats so far."].filter(Boolean).join(" ") } as const;
   }
   const state = props.state;
   switch (state.phase) {
@@ -87,11 +100,15 @@ function askHint(): void {
       <span class="progress__bar" :style="{ inlineSize: `${Math.round((filled / total) * 100)}%` }" />
     </div>
     <p class="hint tabular" data-testid="digit-progress">{{ filled }} of {{ total }} cells filled</p>
+    <p v-if="shadeProgress" class="hint tabular" data-testid="digit-shade-progress">
+      {{ shadeProgress.decided }} of {{ shadeProgress.total }} cells marked shaded or clear
+    </p>
     <div class="button-row">
       <button type="button" class="button button--primary" data-testid="check" :aria-disabled="state.phase === 'running'" @click="check">
         <AppIcon name="check" /> Check answer
       </button>
       <button
+        v-if="!hintLimit"
         type="button"
         class="button digit-hint-button"
         data-testid="digit-hint"
@@ -115,14 +132,18 @@ function askHint(): void {
         <span><strong>{{ verdict.title }}</strong> {{ verdict.text }}</span>
       </p>
     </div>
-    <div ref="hintRegion" class="analysis__status" role="status" aria-live="polite" data-testid="digit-hint-status">
+    <div v-if="!hintLimit" ref="hintRegion" class="analysis__status" role="status" aria-live="polite" data-testid="digit-hint-status">
       <DigitHintStatus :state="hint" :cell-name="cellName" @show="emit('showHint', $event)" />
     </div>
     <ul v-if="clashes.length > 0 && !feedback" class="digit-clashes" data-testid="digit-conflicts">
       <li v-for="clash in clashes" :key="clash"><AppIcon name="alert" /> {{ clash }}</li>
     </ul>
-    <p class="hint">A correct grid is recognized as soon as you fill it. Check answer explains what is missing or wrong.</p>
-    <p :id="`${id}-hint-about`" class="hint">Hint fills one cell and explains why. Undo takes it back.</p>
+    <p class="hint">
+      A correct grid is recognized as soon as you
+      {{ shadeProgress ? "fill it and mark every cell shaded or clear" : "fill it" }}. Check answer explains what is missing or wrong.
+    </p>
+    <p v-if="hintLimit" class="hint" data-testid="digit-hint-unavailable">{{ hintLimit }}</p>
+    <p v-else :id="`${id}-hint-about`" class="hint">Hint fills one cell and explains why. Undo takes it back.</p>
   </section>
 </template>
 

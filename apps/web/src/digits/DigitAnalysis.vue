@@ -8,7 +8,8 @@ import type { TaskState } from "../composables/useEngineTask";
 import type { DigitPuzzle } from "../engine";
 import { cellName } from "../model/geometry";
 import DigitBoard from "./DigitBoard.vue";
-import { answerDifferences, entriesOfAnswer } from "./model";
+import { answerDifferences, entriesOfAnswer, shadesOfAnswer } from "./model";
+import { shadingOf } from "./shading";
 
 const props = defineProps<{ puzzle: DigitPuzzle; state: TaskState; puzzleKey: string }>();
 const emit = defineEmits<{ analyze: []; cancel: [] }>();
@@ -31,18 +32,33 @@ const witnesses = computed(() => {
   const cells = answerDifferences(first, second);
   const one = new Map(first.digits ?? []);
   const two = new Map(second.digits ?? []);
+  const firstShades = shadesOfAnswer(props.puzzle, first);
+  const secondShades = shadesOfAnswer(props.puzzle, second);
+  // Answers to a puzzle with independent shading can differ only in shading, so say which.
+  const shadeWord = (shades: ReadonlyMap<number, boolean> | null, cell: number): string =>
+    shades === null ? "" : shades.get(cell) ? ", shaded" : ", clear";
   return {
     first: entriesOfAnswer(props.puzzle, first),
     second: entriesOfAnswer(props.puzzle, second),
+    firstShades: firstShades ?? undefined,
+    secondShades: secondShades ?? undefined,
     differences: new Set(cells) as ReadonlySet<number>,
-    rows: cells.map((cell) => ({ cell, name: cellName(props.puzzle.width, cell), first: one.get(cell), second: two.get(cell) })),
+    rows: cells.map((cell) => ({
+      cell,
+      name: cellName(props.puzzle.width, cell),
+      first: `${one.get(cell) ?? ""}${shadeWord(firstShades, cell)}`,
+      second: `${two.get(cell) ?? ""}${shadeWord(secondShades, cell)}`,
+    })),
   };
 });
 
 const unique = computed(() => {
   const answer = result.value?.status === "unique" ? result.value.solutions[0] : undefined;
-  return answer === undefined ? null : entriesOfAnswer(props.puzzle, answer);
+  if (answer === undefined) return null;
+  return { entries: entriesOfAnswer(props.puzzle, answer), shades: shadesOfAnswer(props.puzzle, answer) ?? undefined };
 });
+
+const shaded = computed(() => shadingOf(props.puzzle) !== null);
 
 const showUnique = ref(false);
 watch(
@@ -95,7 +111,10 @@ function analyze(): void {
     <div ref="status" class="analysis__status" role="status" aria-live="polite" data-testid="analysis-status">
       <p v-if="phase === 'idle'" class="verdict verdict--neutral">
         <AppIcon name="info" />
-        <span>Find out whether the givens allow exactly one completed grid. Analysis runs in this browser.</span>
+        <span>
+          Find out whether the {{ shaded ? "givens and run clues" : "givens" }} allow exactly one completed grid. Analysis
+          runs in this browser.
+        </span>
       </p>
       <p v-else-if="phase === 'running'" class="verdict verdict--busy">
         <span class="spinner" aria-hidden="true" />
@@ -142,6 +161,7 @@ function analyze(): void {
           <DigitBoard
             :puzzle="puzzle"
             :entries="witnesses.first"
+            :shades="witnesses.firstShades"
             :notes="NO_NOTES"
             :selected="-1"
             :conflicts="NO_CELLS"
@@ -154,6 +174,7 @@ function analyze(): void {
           <DigitBoard
             :puzzle="puzzle"
             :entries="witnesses.second"
+            :shades="witnesses.secondShades"
             :notes="NO_NOTES"
             :selected="-1"
             :conflicts="NO_CELLS"
@@ -180,19 +201,36 @@ function analyze(): void {
             </tr>
           </tbody>
         </table>
-        <p class="hint">Add a given at one of these cells to rule out an answer, then analyze again.</p>
+        <p class="hint">
+          {{
+            shaded
+              ? "Add a given or a run clue that tells these cells apart to rule out an answer, then analyze again."
+              : "Add a given at one of these cells to rule out an answer, then analyze again."
+          }}
+        </p>
       </div>
 
       <details v-if="unique" class="reveal" :open="showUnique" @toggle="showUnique = ($event.target as HTMLDetailsElement).open">
         <summary>Show the answer</summary>
         <figure class="digit-witness digit-witness--single">
-          <DigitBoard :puzzle="puzzle" :entries="unique" :notes="NO_NOTES" :selected="-1" :conflicts="NO_CELLS" mode="view" />
+          <DigitBoard
+            :puzzle="puzzle"
+            :entries="unique.entries"
+            :shades="unique.shades"
+            :notes="NO_NOTES"
+            :selected="-1"
+            :conflicts="NO_CELLS"
+            mode="view"
+          />
         </figure>
       </details>
 
       <p v-if="result.status === 'none'" class="hint">
-        Givens can rule out every answer even when no two of them repeat a digit. Remove or change a given; Undo steps
-        back through recent edits.
+        {{
+          shaded
+            ? "Givens and run clues can rule out every answer even when no two givens repeat a digit. Remove or change a given or a clue; Undo steps back through recent edits."
+            : "Givens can rule out every answer even when no two of them repeat a digit. Remove or change a given; Undo steps back through recent edits."
+        }}
       </p>
     </template>
   </section>
