@@ -72,6 +72,39 @@ blue, require the first two cells to match, and require the last two to differ. 
 blue, blue, yellow. Erase the blue clue and the colors can also be reversed. Turn on alternation and
 the first pair makes the puzzle impossible.
 
+### Count colors along a line or path
+
+In **Colors** or **Both**, a count asks for exactly that many cells of one color. A number in the
+margin counts the active cells in the entire row or column, skipping any holes. A path counts the
+cells it visits. A cell shared by two paths counts once for each. A path can cross a side without
+giving it a border or a color relation.
+
+In **Design**, choose **Add count** under **Color counts**. Select a row or column, or choose
+**Path** and drag through cells that share a side. You can also tap the cells in order. With the
+keyboard, press C on the first cell, use Shift+Arrow to extend the path and Backspace to shorten it.
+Pick the color and number. A path can turn and share stretches with another path. It can visit each
+cell only once. Cutting out a cell or shrinking the board removes any path that loses a cell.
+**Undo** restores the whole path.
+
+The **Count key** below the board lists every clue in order. In **Design**, use it to edit or remove
+one clue at a time. In **Play**, it tracks how many cells match and how many are blank. Use **Show**
+or press I on a cell to inspect the clues through it without changing your marks. Where several
+numbers share a margin or a starting cell, **Show** brings the selected number into view. On a board
+with runs, the symbols show which counts refer to ink and which refer to background.
+
+Open [One crossing](./examples/one-crossing.logic-grid.json). Row 1 needs exactly one blue cell. A1
+is already blue, so B1 and C1 must be yellow. Follow the ≠ clue from B1 to B2. What color does that
+force at B2? The path needs exactly one blue cell too. Use that to finish the bottom row.
+
+In **Design**, move the row count to the other end and change the path to a dashed line. Analyze
+again. The answer stays the same. Now shorten the path by one cell so it ends at C1. The puzzle has
+two answers because C2 can be either color.
+
+In [Around the bend](./examples/around-the-bend.logic-grid.json), two paths share C1 and C2. One
+counts blue cells and the other counts yellow cells. Look at the = between A1 and B1. Can those two
+cells be blue if the top row only allows one blue cell? The count on column B applies to B1 and B3
+even though the center is missing.
+
 ### Give a region its area
 
 In **Borders** or **Both**, a number in a cell tells you how many cells belong to its region,
@@ -188,6 +221,11 @@ leaves no answer. The order and grouping of the runs matter even when the ink to
 
 ### Combine rules on one board
 
+Open [Two elbows](./examples/two-elbows.logic-grid.json) in **Design**. Switch to **Both**, enable
+**Alternating colors** and ask for three blue cells along A1 → B1 → C1 → C2 → D2. The path crosses
+the size difference at C1–C2. Change the count to two and analyze again. Every cell changes color
+and every border stays put.
+
 In [Bend and count](./examples/bend-and-count.logic-grid.json), divide six cells into two Ls and put
 ink in one cell of each row. Look at the side between A1 and B1. The link keeps those cells in the
 same region. The ≠ mark requires different colors. Both clues can hold because the runs describe the
@@ -265,13 +303,14 @@ before opening another puzzle or clearing site data. **Open file** starts the im
 Play mode with a fresh attempt. To undo an import, switch to Design and choose **Undo**. The import
 limit is 256 KiB. Undo history lasts only until the page reloads.
 
-New blank boards use file version 7. You can still open files and drafts from earlier prototypes.
+New blank boards use file version 8. You can still open files and drafts from earlier prototypes.
 They keep their version until an edit needs a newer one. Answer modes and color relations require at
 least version 2. The rule that gives every region the same shape requires version 3 or later, run
 clues require version 4 or later, and area numbers require version 5 or later. Area differences
-require version 6 or later. A shape clue in a cell requires version 7. Removing a rule keeps the
-newer version. The editor saves template cells in row order, so their order in a file can change
-without changing the shape. Older copies of the app cannot read newer file versions.
+require version 6 or later. A shape clue in a cell requires version 7 or later. Color counts require
+version 8. Removing a rule keeps the newer version. The editor saves template cells in row order, so
+their order in a file can change without changing the shape. It saves paths in the order you drew
+them. Older copies of the app cannot read newer file versions.
 
 ## Contributing and reporting problems
 

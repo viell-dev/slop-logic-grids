@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { Puzzle } from "../../../apps/web/src/engine/index.ts";
 
 test.beforeEach(async ({ page, baseURL }) => {
   const origin = new URL(baseURL!).origin;
@@ -319,6 +320,110 @@ test("forced shapes settle a conflict at either end of a large board within budg
     return results;
   });
   expect(statuses).toEqual(["none", "multiple", "multiple", "none", "multiple", "multiple"]);
+});
+
+test("moving a label and restyling a path preserve One crossing, shortening it changes the answer", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["one-crossing.logic-grid.json"];
+    if (puzzle.version !== 8) throw new Error("Missing counts");
+    const [row, path] = puzzle.counts;
+    if (!row || path?.target.kind !== "path") throw new Error("Expected a row and a path");
+    const { cells } = path.target;
+    const redrawn = engine.decodePuzzle({
+      ...puzzle,
+      counts: [
+        { ...row, display: "end" },
+        { ...path, target: { kind: "path", cells: cells.toReversed() }, display: "dashed" },
+      ],
+    });
+    const shorter = engine.decodePuzzle({
+      ...puzzle,
+      counts: [row, { ...path, target: { kind: "path", cells: cells.slice(0, -1) } }],
+    });
+    const answer = (last: string) => engine.decodeAnswer({
+      colors: ["blue", "yellow", "yellow", "yellow", "blue", last].map((color, i) => [i, color]),
+      edges: [],
+    });
+    const only = answer("yellow");
+    const extra = answer("blue");
+    const solve = (file: Puzzle) => engine.runEngine({ op: "solve", puzzle: file });
+    return {
+      only,
+      extra,
+      original: await solve(puzzle),
+      moved: await solve(redrawn),
+      shortened: await solve(shorter),
+      rejected: await engine.runEngine({ op: "check", puzzle, answer: extra }),
+      accepted: await engine.runEngine({ op: "check", puzzle: shorter, answer: extra }),
+    };
+  });
+  expect(result.original).toEqual({ status: "unique", solutions: [result.only] });
+  expect(result.moved).toEqual(result.original);
+  expect(result.shortened.status).toBe("multiple");
+  expect("solutions" in result.shortened && sorted(result.shortened.solutions)).toEqual(sorted([result.only, result.extra]));
+  expect(result.rejected).toMatchObject({ status: "invalid", message: expect.stringContaining("Count #2") });
+  expect(result.accepted.status).toBe("valid");
+});
+
+test("Around the bend counts the shared segment in each path and skips the hole", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["around-the-bend.logic-grid.json"];
+    if (puzzle.version !== 8) throw new Error("Missing counts");
+    const answer = engine.decodeAnswer({
+      colors: [0, 1, 2, 3, 5, 6, 7, 8].map((id) => [id, [2, 5, 7].includes(id) ? "blue" : "yellow"]),
+      edges: [],
+    });
+    const solve = (changes: object) =>
+      engine.runEngine({ op: "solve", puzzle: engine.decodePuzzle({ ...puzzle, ...changes }) });
+    const missing = [];
+    for (const index of puzzle.counts.keys()) {
+      missing.push((await solve({ counts: puzzle.counts.toSpliced(index, 1) })).status);
+    }
+    missing.push((await solve({ relations: [] })).status);
+    const conflict = await solve({ relations: [...puzzle.relations, [2, 5, "different"]] });
+    const repeated = await solve({ counts: [...puzzle.counts, ...puzzle.counts] });
+    const check = await engine.runEngine({ op: "check", puzzle, answer });
+    return { answer, original: await solve({}), repeated, missing, conflict, check };
+  });
+  expect(result.original).toEqual({ status: "unique", solutions: [result.answer] });
+  expect(result.repeated).toEqual(result.original);
+  expect(result.check.status).toBe("valid");
+  expect(result.missing).toEqual(Array(5).fill("multiple"));
+  expect(result.conflict).toEqual({ status: "none", solutions: [] });
+});
+
+test("a path across a region difference can reverse every color without moving a border", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const elbows = fixtures["two-elbows.logic-grid.json"];
+    const variants = [];
+    for (const count of [3, 2]) {
+      const puzzle = engine.decodePuzzle({
+        ...elbows,
+        version: 8,
+        answerMode: "both",
+        rules: { ...elbows.rules, alternate: true },
+        counts: [{ color: "blue", count, target: { kind: "path", cells: [0, 1, 2, 6, 7] }, display: "solid" }],
+      });
+      const solved = await engine.runEngine({ op: "solve", puzzle });
+      if (solved.status !== "unique") throw new Error(`Expected unique, got ${solved.status}`);
+      const answer = solved.solutions[0]!;
+      const check = await engine.runEngine({ op: "check", puzzle, answer });
+      variants.push({ answer, status: check.status });
+    }
+    return variants;
+  });
+  const [first, second] = result;
+  expect(result.map(({ status }) => status)).toEqual(["valid", "valid"]);
+  if (!first || !second) throw new Error("Missing a count variant");
+  expect(first.answer.edges).toEqual(second.answer.edges);
+  expect(first.answer.edges).toContainEqual([2, 6, "border"]);
+  expect(first.answer.colors.filter(([, color]) => color === "blue").map(([id]) => id)).toEqual([0, 2, 7, 8, 10]);
+  expect(second.answer.colors).toEqual(
+    first.answer.colors.map(([id, color]) => [id, color === "blue" ? "yellow" : "blue"]),
+  );
 });
 
 test("checks answers separately from analysis", async ({ page }) => {

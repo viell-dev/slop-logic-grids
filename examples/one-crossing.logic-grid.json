@@ -1,0 +1,23 @@
+{
+  "version": 8,
+  "title": "One crossing",
+  "width": 3,
+  "height": 2,
+  "answerMode": "colors",
+  "holes": [],
+  "colors": [
+    [0, "blue"]
+  ],
+  "edges": [],
+  "relations": [
+    [1, 4, "different"]
+  ],
+  "areas": [],
+  "differences": [],
+  "shapes": [],
+  "counts": [
+    { "color": "blue", "count": 1, "target": { "kind": "row", "index": 0 }, "display": "start" },
+    { "color": "blue", "count": 1, "target": { "kind": "path", "cells": [3, 4, 1, 2, 5] }, "display": "solid" }
+  ],
+  "rules": { "alternate": false, "regionSize": null, "regionShape": null, "runs": null }
+}
