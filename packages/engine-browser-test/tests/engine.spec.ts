@@ -483,6 +483,88 @@ test("a path across a region difference can reverse every color without moving a
   );
 });
 
+test("Twin sails distinguishes tile identities even when every ink looks identical", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["twin-sails.logic-grid.json"];
+    if (!puzzle.tileRuns) throw new Error("Missing tile runs");
+    const runs = puzzle.tileRuns;
+    const solve = (tileRuns: typeof runs) => engine.runEngine({ op: "solve", puzzle: { ...puzzle, tileRuns } });
+    const checks = [];
+    for (const row of ["AB.", "A.B", ".AB"]) {
+      const answer = engine.decodeAnswer({
+        colors: [], edges: [], tiles: Array.from("W.W" + row, (tile, id) => [id, tile]),
+      });
+      checks.push((await engine.runEngine({ op: "check", puzzle, answer })).status);
+    }
+    return {
+      checks,
+      full: await solve(runs),
+      repainted: await solve({
+        ...runs,
+        inks: runs.inks.toReversed().map((ink) => ({ ...ink, color: "#FFFFFF" })),
+        tiles: runs.tiles.toReversed(),
+      }),
+      swapped: await solve({ ...runs, columns: [[[1, "W"], [1, "B"]], [[1, "A"]], [[1, "W"]]] }),
+    };
+  });
+  expect(result.checks).toEqual(["valid", "invalid", "invalid"]);
+  expect(result.full).toEqual({
+    status: "unique",
+    solutions: [{ colors: [], edges: [], tiles: Array.from("W.WAB.", (tile, id) => [id, tile]) }],
+  });
+  expect(result.repainted).toEqual(result.full);
+  expect(result.swapped).toEqual({ status: "none", solutions: [] });
+});
+
+test("Cross stitch has one, two or no solutions with the same totals for every tile", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["cross-stitch.logic-grid.json"];
+    if (!puzzle.tileRuns) throw new Error("Missing tile runs");
+    const runs = puzzle.tileRuns;
+    const swap = (index: number) => {
+      const columns = [...runs.columns];
+      [columns[0], columns[index]] = [columns[index]!, columns[0]!];
+      return engine.runEngine({ op: "solve", puzzle: { ...puzzle, tileRuns: { ...runs, columns } } });
+    };
+    return { full: await swap(0), pair: await swap(1), none: await swap(3) };
+  });
+  const values = ["A...B", ".B.A.", "..W..", ".A.A.", "B...B"].join("");
+  expect(result.full).toEqual({
+    status: "unique",
+    solutions: [{ colors: [], edges: [], tiles: Array.from(values, (tile, id) => [id, tile]) }],
+  });
+  expect(result.pair.status).toBe("multiple");
+  expect(result.none).toEqual({ status: "none", solutions: [] });
+});
+
+test("A stitch apart can lose uniqueness in the tiles or the borders independently", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["a-stitch-apart.logic-grid.json"];
+    if (!puzzle.tileRuns) throw new Error("Missing tile runs");
+    const solve = (file: Puzzle) => engine.runEngine({ op: "solve", puzzle: file });
+    const full = await solve(puzzle);
+    if (full.status !== "unique") throw new Error("Expected one answer");
+    const answer = full.solutions[0]!;
+    const check = await engine.runEngine({ op: "check", puzzle, answer });
+    const noFixed = await solve({ ...puzzle, tileRuns: { ...puzzle.tileRuns, fixed: [] } });
+    const noArea = await solve({ ...puzzle, areas: puzzle.areas.slice(0, 2) });
+    if (noFixed.status !== "multiple" || noArea.status !== "multiple") throw new Error("Expected two witnesses");
+    return { answer, check, tiles: noFixed.solutions, borders: noArea.solutions };
+  });
+  const { answer, check, tiles, borders } = result;
+  expect(check.status).toBe("valid");
+  expect(answer.tiles).toEqual([[0, "."], [1, "."], [2, "A"], [3, "W"], [5, "A"], [6, "B"], [7, "A"], [8, "."]]);
+  // The two consecutive A tiles in column C span a region boundary.
+  expect(answer.edges).toContainEqual([2, 5, "border"]);
+  expect(tiles.map((item) => item.edges)).toEqual([answer.edges, answer.edges]);
+  expect(tiles[0]!.tiles).not.toEqual(tiles[1]!.tiles);
+  expect(borders.map((item) => item.tiles)).toEqual([answer.tiles, answer.tiles]);
+  expect(borders[0]!.edges).not.toEqual(borders[1]!.edges);
+});
+
 test("checks answers separately from analysis", async ({ page }) => {
   const results = await page.evaluate(async () => {
     const { engine, fixtures, expected } = window.harness;

@@ -46,9 +46,9 @@ differences count when checking uniqueness.
 
 | Answer mode | What makes an answer complete                                     |
 | ----------- | ----------------------------------------------------------------- |
-| Colors      | Every active cell has a color.                                    |
+| Colors      | Every active cell has a color or tile value.                      |
 | Borders     | Paint, drawn lines and fixed clues divide the board into regions. |
-| Both        | Players color the cells and divide the board into regions.        |
+| Both        | Players fill the cells and divide the board into regions.         |
 
 If switching modes would remove clues, rules or play marks, the editor lists them first. Choose
 **Cancel** to keep them or **Switch and remove** to continue. **Undo** restores the previous mode
@@ -266,7 +266,47 @@ In **Design**, change just column C and analyze after each edit. The original 1 
 answer. Reversing the order to 3 then 1 gives two. Splitting the same four cells into 2 then 2
 leaves no answer. The order and grouping of the runs matter even when the ink total stays the same.
 
+### Use solid and split tiles
+
+Open [Twin sails](./examples/twin-sails.logic-grid.json). Each letter identifies a whole square. W
+is solid white. A and B use the same two inks, with the diagonal running in opposite directions.
+Changing an ink changes the look of every tile that uses it. The letters in the clues and the
+solution stay the same.
+
+The top row calls for two separate runs of one W each. Side by side they would make a run of two, so
+the middle cell must be background. The bottom row needs one A followed by one B. Different tiles
+can touch. Look at column B to decide whether there is a gap between them.
+
+A hole interrupts a run and takes no tile. A background mark also breaks a run, but it answers a
+cell. White can be a tile in its own right. Erasing a mark leaves the value undecided.
+
+To make your own puzzle, choose **Colors** or **Both** and turn on **Multicolor tiles**. This
+replaces the two-color clues and rules. In **Both**, region clues and borders stay in place.
+
+1. Choose **Edit palette**. Set a background and up to eight inks. Give each tile a solid fill or
+   split it diagonally and choose an ink for each half. Up to 26 tiles can share these inks. Two
+   tiles with different letters still count separately when they look alike.
+2. Choose **Edit tile clues** or select a clue beside the board. Type `1W 1W` for two separate
+   whites, `2W` for a continuous pair, or `AB` for an A followed by a B. Type `0` for a line with no
+   tiles. Leave the field empty to give no clue. Press Enter to advance. You can copy rows to
+   columns or the other way around, then edit individual lines.
+3. Use **Fixed tile** to place a given, including a fixed background. To remove a tile from the
+   palette, first replace it in every clue and clear any cells fixed to it.
+
+Try [Cross stitch](./examples/cross-stitch.logic-grid.json). Its five rows and five columns use the
+same sequence of clues. In **Design**, swap just the first two column clues and analyze again. Now
+there are two answers. Start from the original and swap the first and fourth column clues instead.
+The totals for each tile still match, yet there is no answer.
+
 ### Combine rules on one board
+
+In [A stitch apart](./examples/a-stitch-apart.logic-grid.json), the A fixed at C1 starts a run of
+two. C1 and C2 must both be A. Do they belong to the same region? B1 needs a region of two. It
+cannot join A1, which needs three, and B2 is a hole. Joining C1 completes B1's region. That forces a
+border between C1 and C2. The run continues across it.
+
+Remove the fixed A and compare the two answers. Only the tiles change. Undo, then remove the area
+number at C3 and compare again. This time only the borders change.
 
 Open [Two elbows](./examples/two-elbows.logic-grid.json) in **Design**. Switch to **Both**, enable
 **Alternating colors** and ask for three blue cells along A1 → B1 → C1 → C2 → D2. The path crosses
@@ -299,19 +339,29 @@ clues, select cells to cycle through blue, yellow, and blank. In **Both**, selec
 draw or remove borders. Cell colors and borders count separately in this mode. Choose **Check
 answer** to test your work.
 
-With run clues, choose **Ink** (1), **Background** (2) or **Erase** (3). Tap one cell or drag across
-several. Right-click or drag with the right mouse button to mark background. Starting on your
-current mark erases just that kind of mark. Escape cancels a stroke and **Undo** reverses the whole
-stroke. Erasing leaves a cell undecided. A background mark rules out ink there.
+With two-color run clues, choose **Ink** (1), **Background** (2) or **Erase** (3). Tap one cell or
+drag across several. Right-click or drag with the right mouse button to mark background. Starting on
+your current mark erases just that kind of mark. Escape cancels a stroke and **Undo** reverses the
+whole stroke. Erasing leaves a cell undecided. A background mark rules out ink there.
 
 Each line's feedback considers only its own clue and the marks on that line. A check mark means the
 ink fits if all blanks are background. An exclamation mark means the clue is impossible with the
 current marks. Otherwise, a clued line still needs more ink.
 
-In **Colors** with every row and column clued, you can leave the background unmarked. When your ink
-matches all the runs, the app checks that picture against every rule. Use **Check answer** for a
-puzzle that needs no ink. If a line has no clue, or the puzzle uses **Both**, mark each active cell
-explicitly.
+For two-color runs in **Colors** with every row and column clued, you can leave the background
+unmarked. When your ink matches all the runs, the app checks that picture against every rule. Use
+**Check answer** for a puzzle that needs no ink. If a line has no clue, or the puzzle uses **Both**,
+mark each active cell explicitly.
+
+With multicolor tiles, select a letter in the palette or pick a tile directly from a run clue. Tap
+or drag across cells to place it. Keys 1–9 select the first nine tiles in palette order, 0 selects
+background and E selects the eraser. Undo reverses a whole stroke.
+
+When every line has a tile clue, you can leave the background unmarked in both **Colors** and
+**Both**. After a move completes all the runs, the app checks the tiles and any borders together. It
+reads the remaining blanks as background for that check and leaves your marks alone. Use **Check
+answer** to check an untouched puzzle. If any line has no clue, mark every active cell, including
+the background, before checking.
 
 With the board focused, move with the arrow keys. Use Shift with an arrow to focus a side. Press
 Space or Enter to act on the selection. In **Design**, use B or O on a side to fix a border or
@@ -350,7 +400,7 @@ before opening another puzzle or clearing site data. **Open file** starts the im
 Play mode with a fresh attempt. To undo an import, switch to Design and choose **Undo**. The import
 limit is 256 KiB. Undo history lasts only until the page reloads.
 
-New blank boards use file version 9. You can still open files and drafts from earlier prototypes.
+New blank boards use file version 10. You can still open files and drafts from earlier prototypes.
 They keep their version until an edit needs a newer one. Removing a rule keeps the newer version.
 Older copies of the app cannot read newer file versions.
 
@@ -364,6 +414,7 @@ Older copies of the app cannot read newer file versions.
 | 7             | Shape clues in individual cells  |
 | 8             | Color counts                     |
 | 9             | Path conditions                  |
+| 10            | Runs of solid or split tiles     |
 
 The editor saves template cells in row order, so their order in a file can change without changing
 the shape. It saves paths in the order you drew them.
