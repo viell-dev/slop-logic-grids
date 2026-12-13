@@ -1,0 +1,37 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { Answer, Puzzle, SolveResponse } from "../src/index.ts";
+
+export const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+const fixturesDir = new URL("../../../fixtures/", import.meta.url);
+
+export const readFixtureText = (name: string): string =>
+  readFileSync(new URL(name, fixturesDir), "utf8");
+
+export const readFixture = <T = unknown>(name: string): T => JSON.parse(readFixtureText(name)) as T;
+
+export const puzzleFiles = ["multiple.json", "unique.json", "none.json"] as const;
+
+export const expected = readFixture<Record<(typeof puzzleFiles)[number], SolveResponse>>(
+  "expected.json",
+);
+
+export const malformed = readFixture<Array<{ name: string; input: unknown }>>("malformed.json");
+
+export const accepted = readFixture<Array<{ name: string; input: unknown }>>("accepted.json");
+
+export interface CheckCase {
+  name: string;
+  puzzle: string | Puzzle;
+  answer: Answer;
+  status: "valid" | "invalid" | "error";
+}
+
+export const checks = readFixture<CheckCase[]>("checks.json");
+
+export const checkPuzzle = (entry: CheckCase): unknown =>
+  typeof entry.puzzle === "string" ? readFixture(entry.puzzle) : entry.puzzle;
+
+/** Solutions in a canonical order, so that results can be compared regardless of search order. */
+export const sortSolutions = (solutions: Answer[]): Answer[] =>
+  [...solutions].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));

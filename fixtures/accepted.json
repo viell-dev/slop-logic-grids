@@ -1,0 +1,22 @@
+[
+  {
+    "name": "single cell",
+    "input": {"version":1,"title":"","width":1,"height":1,"holes":[],"colors":[],"edges":[],"rules":{"alternate":false,"regionSize":null}}
+  },
+  {
+    "name": "largest board and region",
+    "input": {"version":1,"title":"Largest","width":8,"height":8,"holes":[],"colors":[[63,"yellow"]],"edges":[[55,63,"border"],[62,63,"open"]],"rules":{"alternate":false,"regionSize":64}}
+  },
+  {
+    "name": "title of 100 characters outside the Basic Multilingual Plane",
+    "input": {"version":1,"title":"🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦","width":1,"height":1,"holes":[],"colors":[],"edges":[],"rules":{"alternate":true,"regionSize":1}}
+  },
+  {
+    "name": "unsorted clues",
+    "input": {"version":1,"title":"Unsorted","width":3,"height":3,"holes":[8,4],"colors":[[7,"blue"],[0,"yellow"]],"edges":[[3,6,"border"],[0,1,"open"]],"rules":{"alternate":true,"regionSize":2}}
+  },
+  {
+    "name": "one column",
+    "input": {"version":1,"title":"Column","width":1,"height":8,"holes":[3],"colors":[],"edges":[[0,1,"open"],[6,7,"border"]],"rules":{"alternate":false,"regionSize":2}}
+  }
+]

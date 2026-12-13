@@ -1,0 +1,13 @@
+[package]
+name = "puzzle-engine"
+description = "Rule semantics, answer checking, and uniqueness analysis for Logic Grids puzzles."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

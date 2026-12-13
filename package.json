@@ -2,15 +2,35 @@
   "name": "logic-grids",
   "private": true,
   "license": "MIT",
+  "type": "module",
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
   "scripts": {
-    "format:md": "mdrefine format --write \"*.md\"",
-    "check:md": "mdrefine format --check \"*.md\""
+    "build:wasm": "cargo build --release --target wasm32-unknown-unknown -p puzzle-wasm",
+    "dev": "npm run build:wasm && npm run dev -w @logic-grids/web",
+    "build": "npm run build:wasm && npm run build -w @logic-grids/web && node scripts/notices.mjs",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p e2e",
+    "test": "npm run build:wasm && npm run test --workspaces --if-present",
+    "test:e2e": "playwright test && npm run test:browser -w @logic-grids/engine-browser-test",
+    "format:md": "mdrefine format --write \"*.md\" \"packages/*/*.md\" \"fixtures/*.md\"",
+    "check:md": "mdrefine format --check \"*.md\" \"packages/*/*.md\" \"fixtures/*.md\""
+  },
+  "overrides": {
+    "mdrefine": {
+      "minimatch": "11.0.10"
+    }
   },
   "devDependencies": {
-    "mdrefine": "0.9.0"
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4",
+    "@vitejs/plugin-vue": "6.0.11",
+    "mdrefine": "0.9.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.0",
+    "vitest": "5.1.2",
+    "vue": "3.5.46",
+    "vue-tsc": "3.3.14"
   }
 }

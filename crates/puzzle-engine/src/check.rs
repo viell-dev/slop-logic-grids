@@ -1,0 +1,179 @@
+//! Validation of one answer against a puzzle's clues and rules.
+//!
+//! The checker reads the rules directly and shares no code with the search, so
+//! it can confirm what the solver reports.
+
+use crate::puzzle::{Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, Puzzle};
+
+/// Checks that `answer` solves `puzzle`.
+///
+/// The answer must color every active cell, give every shared edge a state,
+/// agree with the clues, and satisfy the enabled rules. A border must always
+/// have different regions on its two sides.
+///
+/// # Errors
+///
+/// Returns a sentence describing the first problem found. Problems are looked
+/// for in a fixed order: completeness, clues, colors, borders, region sizes.
+pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
+    let grid = puzzle.grid();
+    let colors = cell_colors(grid, answer)?;
+    let adjacencies = grid.adjacencies();
+    let states = edge_states(&adjacencies, answer)?;
+    // Each shared edge with the state the answer gives it.
+    let edges = || adjacencies.iter().copied().zip(states.iter().copied());
+
+    for &(cell, color) in puzzle.color_clues() {
+        if colors[usize::from(cell)] != Some(color) {
+            return Err(format!(
+                "cell {cell} must be {}, as the puzzle gives it",
+                color.name()
+            ));
+        }
+    }
+    for &(low, high, state) in puzzle.edge_clues() {
+        if !edges().any(|edge| edge == ((low, high), state)) {
+            let demand = match state {
+                EdgeState::Open => "stay open",
+                EdgeState::Border => "be a border",
+            };
+            return Err(format!(
+                "the edge between cells {low} and {high} must {demand}, as the puzzle gives it"
+            ));
+        }
+    }
+
+    if puzzle.rules().alternate {
+        for &(low, high) in &adjacencies {
+            if let Some(color) = colors[usize::from(low)]
+                && colors[usize::from(high)] == Some(color)
+            {
+                return Err(format!(
+                    "cells {low} and {high} share a side and are both {}",
+                    color.name()
+                ));
+            }
+        }
+    }
+
+    let mut regions = Regions::new();
+    for ((low, high), state) in edges() {
+        if state == EdgeState::Open {
+            regions.join(low, high);
+        }
+    }
+    for ((low, high), state) in edges() {
+        if state == EdgeState::Border && regions.of(low) == regions.of(high) {
+            return Err(format!(
+                "the border between cells {low} and {high} has the same region on both sides"
+            ));
+        }
+    }
+
+    if let Some(size) = puzzle.rules().region_size {
+        let mut counts = [0_u8; MAX_CELLS];
+        for cell in grid.cells() {
+            counts[usize::from(regions.of(cell))] += 1;
+        }
+        for cell in grid.cells() {
+            let count = counts[usize::from(regions.of(cell))];
+            if count != size {
+                return Err(format!(
+                    "the region containing cell {cell} has {}, but every region needs {}",
+                    cells(count),
+                    cells(size)
+                ));
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// The color the answer gives each cell, indexed by cell ID, once it is known
+/// to color every active cell exactly once and nothing else.
+fn cell_colors(grid: &Grid, answer: &Answer) -> Result<[Option<Color>; MAX_CELLS], String> {
+    let mut colors = [None; MAX_CELLS];
+    for &(cell, color) in &answer.colors {
+        if !grid.is_active(cell) {
+            return Err(format!("cell {cell} is not a cell of this puzzle"));
+        }
+        if colors[usize::from(cell)].replace(color).is_some() {
+            return Err(format!("cell {cell} is colored more than once"));
+        }
+    }
+    match grid
+        .cells()
+        .find(|&cell| colors[usize::from(cell)].is_none())
+    {
+        Some(cell) => Err(format!("cell {cell} has no color")),
+        None => Ok(colors),
+    }
+}
+
+/// The state the answer gives each of `adjacencies`, in their order, once it
+/// is known to settle every one of them exactly once and nothing else.
+fn edge_states(
+    adjacencies: &[(CellId, CellId)],
+    answer: &Answer,
+) -> Result<Vec<EdgeState>, String> {
+    let mut states = vec![None; adjacencies.len()];
+    for &(low, high, state) in &answer.edges {
+        let Ok(index) = adjacencies.binary_search(&(low, high)) else {
+            return Err(format!(
+                "cells {low} and {high} do not share an edge of this puzzle"
+            ));
+        };
+        if states[index].replace(state).is_some() {
+            return Err(format!(
+                "the edge between cells {low} and {high} is listed more than once"
+            ));
+        }
+    }
+    adjacencies
+        .iter()
+        .zip(states)
+        .map(|(&(low, high), state)| {
+            state.ok_or_else(|| {
+                format!("the edge between cells {low} and {high} is neither open nor a border")
+            })
+        })
+        .collect()
+}
+
+fn cells(count: u8) -> String {
+    if count == 1 {
+        "1 cell".to_owned()
+    } else {
+        format!("{count} cells")
+    }
+}
+
+/// The regions formed by joining cells across open edges, as a union-find
+/// forest in which every region is named by one of its cells.
+struct Regions {
+    parent: [CellId; MAX_CELLS],
+}
+
+impl Regions {
+    fn new() -> Self {
+        let mut parent = [0; MAX_CELLS];
+        for (cell, slot) in (0..).zip(&mut parent) {
+            *slot = cell;
+        }
+        Self { parent }
+    }
+
+    /// The cell that names the region containing `cell`.
+    fn of(&self, mut cell: CellId) -> CellId {
+        while self.parent[usize::from(cell)] != cell {
+            cell = self.parent[usize::from(cell)];
+        }
+        cell
+    }
+
+    fn join(&mut self, first: CellId, second: CellId) {
+        let (first, second) = (self.of(first), self.of(second));
+        self.parent[usize::from(first)] = second;
+    }
+}
