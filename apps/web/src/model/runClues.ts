@@ -133,7 +133,7 @@ export function withBlanksAsBackground(puzzle: Puzzle, attempt: Attempt): { atte
     filled += 1;
   }
   if (filled === 0) return { attempt, filled };
-  return { attempt: { colors, borders: attempt.borders, paint: attempt.paint }, filled };
+  return { attempt: { ...attempt, colors }, filled };
 }
 
 const nameList = (names: readonly string[]): string =>

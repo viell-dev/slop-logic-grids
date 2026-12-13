@@ -44,7 +44,7 @@ export function applyRegionStroke(puzzle: Puzzle, attempt: Attempt, stroke: Regi
       else paint.set(id, value);
       changed = true;
     }
-    return changed ? { colors: attempt.colors, borders: attempt.borders, paint } : attempt;
+    return changed ? { ...attempt, paint } : attempt;
   }
   if (!asksBorders(mode)) return attempt;
   const fixed = edgeClueMap(puzzle);
@@ -56,7 +56,7 @@ export function applyRegionStroke(puzzle: Puzzle, attempt: Attempt, stroke: Regi
     else borders.delete(key);
     changed = true;
   }
-  return changed ? { colors: attempt.colors, borders, paint: attempt.paint } : attempt;
+  return changed ? { ...attempt, borders } : attempt;
 }
 
 /** What the marks of a borders-only attempt say about the regions. */

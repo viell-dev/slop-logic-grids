@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useId, watch } from "vue";
 import { useActionStatus } from "../composables/useActionStatus";
-import type { Answer, Puzzle } from "../engine";
+import { tileRunsOf, type Answer, type Puzzle } from "../engine";
 import type { TaskState } from "../composables/useEngineTask";
 import { answerDifference, answerView } from "../model/answers";
 import { cellName, edgeName } from "../model/geometry";
@@ -9,6 +9,9 @@ import { answerModeOf, runsOf } from "../model/puzzle";
 import { colorWord } from "../model/runClues";
 import AppIcon from "./AppIcon.vue";
 import BoardView from "./BoardView.vue";
+import { describeTile, valueLabel } from "./tileClues";
+import TileSwatch from "./TileSwatch.vue";
+import "./tile-editor.css";
 
 const props = defineProps<{ puzzle: Puzzle; state: TaskState; puzzleKey: string }>();
 const emit = defineEmits<{ analyze: []; cancel: [] }>();
@@ -39,23 +42,50 @@ const witnesses = computed(() => {
   return { first, second, difference: answerDifference(props.puzzle, first, second) };
 });
 
-const differenceItems = computed(() => {
+const tiles = computed(() => tileRunsOf(props.puzzle));
+
+interface DifferenceItem {
+  key: string;
+  place: string;
+  first: string;
+  second: string;
+  /** The tile values on either side, drawn beside their names, in a tile puzzle. */
+  firstTile?: string;
+  secondTile?: string;
+}
+
+const differenceItems = computed((): DifferenceItem[] => {
   const value = witnesses.value;
   if (value === null) return [];
   const one = answerView(value.first);
   const two = answerView(value.second);
   const width = props.puzzle.width;
-  return [
-    ...value.difference.cells.map((cell) => {
-      const first = one.colors.get(cell);
-      const second = two.colors.get(cell);
+  const cellItem = (cell: number): DifferenceItem => {
+    const place = `Cell ${cellName(width, cell)}`;
+    if (tiles.value !== null) {
+      // Tiles are named by letter, so two tiles with identical colors still read as different.
+      const first = one.tiles.get(cell);
+      const second = two.tiles.get(cell);
       return {
         key: `c${cell}`,
-        place: `Cell ${cellName(width, cell)}`,
-        first: first === undefined ? "?" : colorWord(props.puzzle, first),
-        second: second === undefined ? "?" : colorWord(props.puzzle, second),
+        place,
+        first: first === undefined ? "?" : valueLabel(first),
+        second: second === undefined ? "?" : valueLabel(second),
+        firstTile: first,
+        secondTile: second,
       };
-    }),
+    }
+    const first = one.colors.get(cell);
+    const second = two.colors.get(cell);
+    return {
+      key: `c${cell}`,
+      place,
+      first: first === undefined ? "?" : colorWord(props.puzzle, first),
+      second: second === undefined ? "?" : colorWord(props.puzzle, second),
+    };
+  };
+  return [
+    ...value.difference.cells.map(cellItem),
     ...value.difference.edges.map((edge) => ({
       key: `e${edge.key}`,
       place: `Side ${edgeName(width, edge.a, edge.b)}`,
@@ -68,6 +98,11 @@ const differenceItems = computed(() => {
 const mode = computed(() => answerModeOf(props.puzzle));
 const hasRuns = computed(() => runsOf(props.puzzle) !== null);
 const differenceHint = computed(() => {
+  if (tiles.value !== null) {
+    return mode.value === "both"
+      ? "Add or change a tile clue, or fix a tile or side where the answers differ, then analyze again."
+      : "Add or change a tile clue, or fix a tile where the answers differ, then analyze again.";
+  }
   if (hasRuns.value) {
     return mode.value === "both"
       ? "Add or change a run clue, or fix a cell or side where the answers differ, then analyze again."
@@ -80,6 +115,7 @@ const differenceHint = computed(() => {
   }[mode.value];
 });
 const noneHint = computed(() => {
+  if (tiles.value !== null) return "Try changing a tile clue, removing a fixed tile, or restoring a cut cell.";
   if (hasRuns.value) return "Try changing a run clue, removing a fixed clue, or restoring a cut cell.";
   return {
     colors: "Try removing a clue, turning off alternating colors, or restoring a cut cell.",
@@ -219,13 +255,35 @@ function analyze(): void {
           <tbody>
             <tr v-for="item in differenceItems" :key="item.key">
               <th scope="row">{{ item.place }}</th>
-              <td>{{ item.first }}</td>
-              <td>{{ item.second }}</td>
+              <td>
+                <span v-if="tiles && item.firstTile !== undefined" class="tile-value">
+                  <TileSwatch class="tile-value__swatch" :runs="tiles" :value="item.firstTile" />{{ item.first }}
+                </span>
+                <template v-else>{{ item.first }}</template>
+              </td>
+              <td>
+                <span v-if="tiles && item.secondTile !== undefined" class="tile-value">
+                  <TileSwatch class="tile-value__swatch" :runs="tiles" :value="item.secondTile" />{{ item.second }}
+                </span>
+                <template v-else>{{ item.second }}</template>
+              </td>
             </tr>
           </tbody>
         </table>
         <p class="hint">{{ differenceHint }}</p>
       </div>
+      <ul v-if="tiles && (witnesses || result.status === 'unique')" class="tile-key tile-key--analysis" aria-label="Tiles in the answers" data-testid="analysis-tile-key">
+        <li v-for="tile in tiles.tiles" :key="tile.id" :title="describeTile(tile)">
+          <TileSwatch class="tile-key__swatch" :runs="tiles" :value="tile.id" />
+          <span class="visually-hidden">Tile {{ tile.id }}, {{ describeTile(tile) }}</span>
+          <strong aria-hidden="true">{{ tile.id }}</strong>
+        </li>
+        <li title="Background">
+          <TileSwatch class="tile-key__swatch" :runs="tiles" value="." />
+          <span class="visually-hidden">Background</span>
+          <span aria-hidden="true">bg</span>
+        </li>
+      </ul>
 
       <details v-if="result.status === 'unique' && result.solutions[0]" class="reveal" :open="showUnique" @toggle="showUnique = ($event.target as HTMLDetailsElement).open">
         <summary>Show the answer</summary>

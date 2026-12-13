@@ -1,0 +1,451 @@
+/* Tiles outside the board: design picker, play tools, palette and clue dialogs, keys and analysis. */
+
+/* ---------- Design tools: the fixed tile picker sits between the cell and side tools ---------- */
+
+/* The global stylesheet loads after this one, so these rules name both classes to win over it. */
+.toolbar.toolbar--tiles {
+  grid-template-areas:
+    "cells history"
+    "tiles tiles"
+    "sides sides"
+    "hint hint";
+}
+
+.tools.tools--tiles {
+  grid-area: tiles;
+}
+
+/* On phones the history buttons stack beside the tool rows, as they do for two-color tools. */
+@media (max-width: 640px) {
+  .toolbar.toolbar--tiles {
+    grid-template-areas:
+      "cells history"
+      "tiles history"
+      "sides history"
+      "hint hint";
+  }
+
+  .tools__items.tile-picker__items {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  }
+
+  .tile-choice__face {
+    justify-content: center;
+    min-inline-size: 0;
+  }
+}
+
+.tool__swatch {
+  inline-size: 1.35em;
+  block-size: 1.35em;
+}
+
+.tile-picker__items {
+  gap: 4px;
+}
+
+.tile-choice {
+  position: relative;
+  display: grid;
+  cursor: pointer;
+}
+
+/* The radio covers its face, so a tap or a test click lands on the control itself. */
+.tile-choice input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tile-choice__face {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 44px;
+  min-block-size: 40px;
+  padding: 5px 7px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-small);
+  background: var(--paper-raised);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.tile-choice:hover .tile-choice__face {
+  border-color: var(--grid);
+}
+
+/* The chosen tile keeps its own colors legible: a heavy outline rather than an inverted face. */
+.tile-choice input:checked + .tile-choice__face {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.tile-choice input:checked + .tile-choice__face:not(.is-tool) {
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.tile-choice input:focus-visible + .tile-choice__face {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.tile-choice__swatch {
+  inline-size: 1.5em;
+  block-size: 1.5em;
+}
+
+.tile-choice__label {
+  font-size: 0.8rem;
+}
+
+/* ---------- Play tools ---------- */
+
+.tile-tool__face {
+  gap: 5px;
+  padding-inline: 9px;
+}
+
+.tile-tool__swatch {
+  inline-size: 1.45em;
+  block-size: 1.45em;
+}
+
+.tile-tool__label {
+  font-size: 0.875rem;
+}
+
+.tile-tool:not(.tile-tool--erase, .tile-tool--background) .tile-tool__label {
+  font-family: var(--font-mono);
+}
+
+.tile-tool--background {
+  margin-inline-start: 6px;
+}
+
+/* A chosen tile keeps its colors; an inverted face would hide them. */
+.tile-tool input:checked + .region-tool__face {
+  border-color: var(--ink);
+  background: var(--paper-raised);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.tile-tool--erase input:checked + .region-tool__face {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: none;
+}
+
+@container region-tools (inline-size < max(34em, 34rem)) {
+  .tile-tool--background .tile-tool__label,
+  .tile-tool--erase .tile-tool__label {
+    display: none;
+  }
+
+  .tile-tool .tool__key {
+    display: none;
+  }
+}
+
+/* ---------- Keys of tiles in the settings, the clue editor and the analysis ---------- */
+
+.tile-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.tile-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+}
+
+.tile-key__swatch {
+  inline-size: 1.5em;
+  block-size: 1.5em;
+}
+
+.tile-key--analysis {
+  margin-block: 10px 0;
+}
+
+.tile-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tile-value__swatch {
+  inline-size: 1.2em;
+  block-size: 1.2em;
+}
+
+/* ---------- Dialogs ---------- */
+
+.tile-dialog__title .icon {
+  color: var(--ink-2);
+}
+
+.tile-dialog__help {
+  margin-block-end: 12px;
+}
+
+.verdict.tile-dialog__status {
+  margin-block-start: 12px;
+}
+
+.tile-palette {
+  inline-size: min(680px, calc(100vw - 32px));
+  margin-block: min(5vh, 40px) auto;
+  max-block-size: calc(100dvh - min(5vh, 40px) - 16px);
+}
+
+.tile-palette__form {
+  display: grid;
+  gap: 14px;
+}
+
+.tile-palette__group {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tile-palette__group > .button {
+  justify-self: start;
+}
+
+.tile-palette__legend {
+  margin-block-end: 4px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.tile-palette__legend span {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.tile-palette__list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile-palette__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.tile-palette__swatch {
+  inline-size: 2em;
+  block-size: 2em;
+}
+
+.tile-palette__note {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.tile-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.tile-color__name {
+  min-inline-size: 3.2rem;
+}
+
+.tile-color__input {
+  inline-size: 48px;
+  block-size: 36px;
+  padding: 2px;
+  border: 1px solid var(--grid);
+  border-radius: var(--radius-small);
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.tile-color__input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.tile-def {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "id kinds remove"
+    "id inks inks"
+    "id use use";
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-small);
+  background: var(--paper);
+}
+
+.tile-def__id {
+  grid-area: id;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  align-self: start;
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+}
+
+.tile-def__swatch {
+  inline-size: 2.2em;
+  block-size: 2.2em;
+}
+
+.tile-def__kinds {
+  grid-area: kinds;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-inline-size: 0;
+}
+
+.tile-def__kinds button {
+  padding-inline: 6px;
+  font-size: 0.82rem;
+}
+
+.tile-def__inks {
+  grid-area: inks;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px 8px;
+}
+
+.tile-def__swap {
+  align-self: end;
+}
+
+.tile-def__use {
+  grid-area: use;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.tile-def__remove {
+  grid-area: remove;
+}
+
+.tile-select {
+  display: inline-grid;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.tile-select select {
+  min-block-size: 36px;
+  padding: 4px 8px;
+  border: 1px solid var(--grid);
+  border-radius: var(--radius-small);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.tile-select select:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* A refused remove reads as unavailable but stays focusable, so its tooltip explains why. */
+.icon-button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.tile-clues__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px 8px;
+}
+
+.tile-clues__replace {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 6px;
+}
+
+.tile-clues__note {
+  min-block-size: 1.3em;
+  margin: 6px 0 8px;
+}
+
+.tile-field__status {
+  flex-wrap: wrap;
+}
+
+.tile-runs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.tile-runs__run {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.tile-runs__swatch {
+  inline-size: 1.1em;
+  block-size: 1.1em;
+}
+
+@media (max-width: 420px) {
+  .tile-def {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 8px;
+  }
+
+  .tile-def__kinds button {
+    font-size: 0.75rem;
+  }
+}

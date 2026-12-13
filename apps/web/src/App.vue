@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import { MAX_CHAINS, MAX_COUNTS, type ChainClue, type CountClue, type Puzzle, type RegionShape } from "./engine";
+import {
+  MAX_CHAINS,
+  MAX_COUNTS,
+  tileRunsOf,
+  type ChainClue,
+  type CountClue,
+  type Puzzle,
+  type RegionShape,
+  type TileLine,
+  type TileRuns,
+} from "./engine";
 import AnalysisPanel from "./components/AnalysisPanel.vue";
 import AppIcon from "./components/AppIcon.vue";
 import AreaClueDialog from "./components/AreaClueDialog.vue";
@@ -26,6 +36,11 @@ import RunToolbar from "./components/RunToolbar.vue";
 import { runToolForKey } from "./components/runTools";
 import ShapeEditor, { type ShapePreset } from "./components/ShapeEditor.vue";
 import ShapeKey from "./components/ShapeKey.vue";
+import TileCluesDialog from "./components/TileCluesDialog.vue";
+import TilePaletteDialog from "./components/TilePaletteDialog.vue";
+import TileToolbar from "./components/TileToolbar.vue";
+import { BACKGROUND, sameTileLine, valueLabel, valueName } from "./components/tileClues";
+import { cycleTileValue, tileToolForKey, tileToolName, validTileValue, type TileTool } from "./components/tileTools";
 import ToolPalette from "./components/ToolPalette.vue";
 import { cellToolAvailable, sideToolAvailable, sideToolsFor, toolForKey } from "./components/tools";
 import type { CellAction, CellTool, EdgeAction, SideTool } from "./components/types";
@@ -36,6 +51,7 @@ import {
   attemptToAnswer,
   emptyAttempt,
   isAttemptEmpty,
+  markCounts,
   sanitizeAttempt,
   withAttemptBorder,
   withAttemptColor,
@@ -73,6 +89,7 @@ import {
   cluedCount,
   colorClue,
   countsOf,
+  defaultTileRuns,
   differenceClue,
   edgeClue,
   modeChangeLosses,
@@ -82,6 +99,8 @@ import {
   relationClue,
   runsOf,
   shapeClue,
+  tileClue,
+  tileModeLosses,
   withAnswerMode,
   withAreaClue,
   withChainClue,
@@ -99,6 +118,9 @@ import {
   withShapeClue,
   withSideCleared,
   withSize,
+  withTileClue,
+  withTileLines,
+  withTileRuns,
   withTitle,
 } from "./model/puzzle";
 import { describeShape, shapeKey, shapeKeyMap } from "./model/shapes";
@@ -121,6 +143,7 @@ import {
   type RunTool,
 } from "./model/runLines";
 import { loadDraft, saveDraft, type Mode, type SaveResult } from "./model/storage";
+import { allTileRunsSatisfied, applyTileStroke, tileClueText, tileLineClue, type TileStroke } from "./model/tileLines";
 
 interface Notice {
   id: number;
@@ -163,8 +186,11 @@ const regionCellChoice = ref<CellTool | null>(null);
 watch([mode, answerMode], () => {
   regionCellChoice.value = null;
 });
-watch(answerMode, (next) => {
-  if (!cellToolAvailable(cellChoice.value, next)) cellChoice.value = "blue";
+// Tile runs replace the two color clues with fixed tiles, and drop same and different sides.
+const tiles = computed(() => tileRunsOf(puzzle.value));
+const tileMode = computed(() => tiles.value !== null && asksColors(answerMode.value));
+watch([answerMode, tileMode], ([next, tilesOn]) => {
+  if (!cellToolAvailable(cellChoice.value, next, tilesOn)) cellChoice.value = tilesOn ? "tile" : "blue";
 });
 const cellTool = computed<CellTool | null>({
   get: () => (asksColors(answerMode.value) ? cellChoice.value : regionCellChoice.value),
@@ -175,7 +201,9 @@ const cellTool = computed<CellTool | null>({
 });
 const sideTool = computed<SideTool>({
   get: () =>
-    sideToolAvailable(sideChoice.value, answerMode.value) ? sideChoice.value : sideToolsFor(answerMode.value)[0]!.value,
+    sideToolAvailable(sideChoice.value, answerMode.value, tileMode.value)
+      ? sideChoice.value
+      : sideToolsFor(answerMode.value, tileMode.value)[0]!.value,
   set: (value) => {
     sideChoice.value = value;
   },
@@ -194,10 +222,28 @@ const runs = computed(() => runsOf(puzzle.value));
 const runPlay = computed(() => mode.value === "play" && runs.value !== null && asksColors(answerMode.value));
 const runTool = ref<RunTool>("ink");
 const runAuto = computed(() => runPlay.value && blanksAreBackground(puzzle.value));
+// Tile play: place tiles or background one undoable stroke at a time. With a clue on every line,
+// blanks are background, so finished tiles (and borders, in Both) are recognized unasked.
+const tilePlay = computed(() => mode.value === "play" && tileMode.value);
+const tileAuto = computed(() => tilePlay.value && blanksAreBackground(puzzle.value));
+/** The play tool: a tile letter, background, or `null` for the eraser. It starts at the first tile. */
+const tileTool = ref<TileTool>("");
+/** The tile or background that the design tool fixes. */
+const tileChoice = ref<string>("");
+// A palette edit or undo can remove the chosen tile; fall back to the first one.
+watch(
+  tiles,
+  (next) => {
+    if (next === null) return;
+    tileChoice.value = validTileValue(next, tileChoice.value);
+    if (tileTool.value !== null) tileTool.value = validTileValue(next, tileTool.value);
+  },
+  { immediate: true },
+);
 /** Play where marks change one undoable stroke at a time. */
-const strokePlay = computed(() => regionPlay.value || runPlay.value);
+const strokePlay = computed(() => regionPlay.value || runPlay.value || tilePlay.value);
 /** Play where a finished answer is recognized without asking. */
-const autoPlay = computed(() => regionPlay.value || runAuto.value);
+const autoPlay = computed(() => regionPlay.value || runAuto.value || tileAuto.value);
 const playHistory = usePlayHistory();
 const autoChecking = useEngineTask();
 /** Why the last explicit check could not read the regions. */
@@ -316,6 +362,14 @@ function designCell(id: number, action: CellAction): void {
     announce("This puzzle asks for regions, so cells take no color clues.");
     return;
   }
+  if ((effective === "blue" || effective === "yellow") && tileMode.value) {
+    announce("This puzzle uses tiles. Choose Fixed tile and a tile, then select the cell.");
+    return;
+  }
+  if (effective === "tile") {
+    designTile(id);
+    return;
+  }
 
   if (effective === "hole") {
     const result = withHoleToggled(p, id);
@@ -345,6 +399,10 @@ function designCell(id: number, action: CellAction): void {
             : `Remove area size ${area} and shape from ${name}`;
         commit(withShapeClue(withAreaClue(p, id, null), id, null), label);
       }
+    } else if (tileMode.value) {
+      const given = tileClue(p, id);
+      if (given === null) announce(`${name} has no ${area === null && shape === null ? "clue" : "fixed tile"}`);
+      else commit(withTileClue(p, id, null), `Clear ${name}`);
     } else if (colorClue(p, id) === null) {
       announce(`${name} has no ${area === null && shape === null ? "clue" : "color clue"}`);
     } else commit(withColorClue(p, id, null), `Clear ${name}`);
@@ -365,6 +423,30 @@ function designCell(id: number, action: CellAction): void {
       hole ? `Restore ${name} as ${word}` : same ? `Clear ${name}` : `Set ${name} ${word}`,
     );
   }
+}
+
+/** Fixes the chosen tile or background on a cell, restoring a cut cell; the same value again clears it. */
+function designTile(id: number): void {
+  const p = puzzle.value;
+  const runs = tiles.value;
+  if (runs === null) return;
+  const name = cellName(p.width, id);
+  const value = tileChoice.value;
+  const hole = holeSet(p).has(id);
+  let base = p;
+  if (hole) {
+    const restored = withHoleToggled(p, id);
+    if (!restored.ok) {
+      announce(restored.message);
+      return;
+    }
+    base = restored.puzzle;
+  }
+  const same = !hole && tileClue(p, id) === value;
+  commit(
+    withTileClue(base, id, same ? null : value),
+    hole ? `Restore ${name} as ${valueName(value)}` : same ? `Clear ${name}` : `Fix ${name} as ${valueName(value)}`,
+  );
 }
 
 /** What a click or Space does with each side tool; the border tool cycles border, open, and none. */
@@ -395,6 +477,10 @@ function designEdge(edge: EdgeRef, action: EdgeAction): void {
     return;
   }
   if (resolved === "same" || resolved === "different") {
+    if (tileMode.value) {
+      announce("Same and different color clues are not used with tiles.");
+      return;
+    }
     if (!asksColors(answerMode.value)) {
       announce("Same and different color clues need a puzzle where players color cells.");
       return;
@@ -725,6 +811,10 @@ function addCount(start: number | null = null): void {
     announce("Color counts need a puzzle where players color cells. Choose Colors or Both to use them.");
     return;
   }
+  if (tiles.value !== null) {
+    announce("Color counts are not used with tiles.");
+    return;
+  }
   if (counts.value.length >= MAX_COUNTS) {
     announce(`A puzzle can have at most ${MAX_COUNTS} count clues. Remove one to add another.`);
     return;
@@ -809,6 +899,10 @@ function addChain(start: number | null = null): void {
   if (mode.value !== "design") return;
   if (!asksColors(answerMode.value)) {
     announce("Path conditions compare colors, so they need a puzzle where players color cells. Choose Colors or Both to use them.");
+    return;
+  }
+  if (tiles.value !== null) {
+    announce("Path conditions are not used with tiles.");
     return;
   }
   if (chains.value.length >= MAX_CHAINS) {
@@ -967,7 +1061,8 @@ function editRuns(line: LineRef = { axis: "row", index: 0 }): void {
 
 /** A clue beside the board was chosen while designing. */
 function onEditRun(axis: RunAxis, index: number): void {
-  editRuns({ axis, index });
+  if (tileMode.value) editTileClues({ axis, index });
+  else editRuns({ axis, index });
 }
 
 function runClueLabel(line: LineRef, clue: RunLine): string {
@@ -996,6 +1091,110 @@ function cancelRuns(): void {
   announce("Run clues unchanged");
 }
 
+// ----- Tiles: the palette and the clues are each edited in a dialog and saved as one step -----
+const pendingTiles = shallowRef<{ enabled: boolean; losses: string[] } | null>(null);
+const editingPalette = ref(false);
+const editingTiles = shallowRef<LineRef | null>(null);
+
+/** Turning tiles on or off replaces a whole layer of clues, so anything it removes is confirmed first. */
+function requestTiles(enabled: boolean): void {
+  if (enabled === (tiles.value !== null)) return;
+  const losses = tileModeLosses(puzzle.value, enabled, markCounts(attempt.value));
+  if (losses.length === 0) applyTiles(enabled);
+  else pendingTiles.value = { enabled, losses };
+}
+
+function applyTiles(enabled: boolean): void {
+  pendingTiles.value = null;
+  const p = puzzle.value;
+  commit(
+    withTileRuns(p, enabled ? defaultTileRuns(p.width, p.height) : null),
+    `Turn multicolor tiles ${enabled ? "on" : "off"}`,
+  );
+}
+
+function cancelTiles(): void {
+  pendingTiles.value = null;
+  announce("Tiles unchanged");
+}
+
+function editPalette(): void {
+  if (tiles.value === null || mode.value !== "design") return;
+  editingPalette.value = true;
+}
+
+/** Names what a palette edit changed, for its undo label. */
+function paletteLabel(before: TileRuns, after: TileRuns): string {
+  const parts: string[] = [];
+  if (before.background !== after.background) parts.push("change the background");
+  const inksBefore = new Map(before.inks.map((ink) => [ink.id, ink]));
+  const inksAfter = new Map(after.inks.map((ink) => [ink.id, ink]));
+  for (const [id, ink] of inksAfter) {
+    const old = inksBefore.get(id);
+    if (old === undefined) parts.push(`add ink ${id}`);
+    else if (old.color !== ink.color) parts.push(`recolor ink ${id}`);
+  }
+  for (const id of inksBefore.keys()) if (!inksAfter.has(id)) parts.push(`remove ink ${id}`);
+  const tilesBefore = new Map(before.tiles.map((tile) => [tile.id, tile]));
+  const tilesAfter = new Map(after.tiles.map((tile) => [tile.id, tile]));
+  for (const [id, tile] of tilesAfter) {
+    const old = tilesBefore.get(id);
+    if (old === undefined) parts.push(`add tile ${id}`);
+    else if (JSON.stringify(old) !== JSON.stringify(tile)) parts.push(`change tile ${id}`);
+  }
+  for (const id of tilesBefore.keys()) if (!tilesAfter.has(id)) parts.push(`remove tile ${id}`);
+  const [first] = parts;
+  if (parts.length === 1 && first !== undefined) return first.charAt(0).toUpperCase() + first.slice(1);
+  return `Change the tile palette (${plural(parts.length, "change")})`;
+}
+
+function savePalette(next: TileRuns): void {
+  editingPalette.value = false;
+  const before = tiles.value;
+  if (before === null) return;
+  const updated = withTileRuns(puzzle.value, { ...before, background: next.background, inks: next.inks, tiles: next.tiles });
+  if (puzzleKey(updated) === key.value) announce("Tile palette unchanged");
+  else commit(updated, paletteLabel(before, next));
+}
+
+function cancelPalette(): void {
+  editingPalette.value = false;
+  announce("Tile palette unchanged");
+}
+
+function editTileClues(line: LineRef = { axis: "row", index: 0 }): void {
+  if (tiles.value === null || mode.value !== "design") return;
+  editingTiles.value = line;
+}
+
+function tileClueLabel(line: LineRef, clue: TileLine): string {
+  const name = lineName(line);
+  if (clue === null) return `Remove the clue from ${name}`;
+  return clue.length === 0 ? `Mark ${name} with only background` : `Set ${name} tiles to ${tileClueText(clue)}`;
+}
+
+function saveTileClues(rows: TileLine[], columns: TileLine[]): void {
+  editingTiles.value = null;
+  const before = tiles.value;
+  if (before === null) return;
+  const after = (line: LineRef): TileLine => (line.axis === "row" ? rows : columns)[line.index] ?? null;
+  const changed = allLines(puzzle.value).filter(
+    (line) => !sameTileLine(tileLineClue(before, line.axis, line.index), after(line)),
+  );
+  const [first] = changed;
+  if (first === undefined) {
+    announce("Tile clues unchanged");
+    return;
+  }
+  const label = changed.length === 1 ? tileClueLabel(first, after(first)) : `Change ${plural(changed.length, "tile clue")}`;
+  commit(withTileLines(puzzle.value, rows, columns), label);
+}
+
+function cancelTileClues(): void {
+  editingTiles.value = null;
+  announce("Tile clues unchanged");
+}
+
 function setTitle(event: Event): void {
   const input = event.target as HTMLInputElement;
   const next = withTitle(puzzle.value, input.value);
@@ -1021,11 +1220,7 @@ const pendingMode = shallowRef<{ mode: AnswerMode; losses: string[] } | null>(nu
 
 function requestAnswerMode(next: AnswerMode): void {
   if (next === answerMode.value) return;
-  const losses = modeChangeLosses(puzzle.value, next, {
-    colors: attempt.value.colors.size,
-    borders: attempt.value.borders.size,
-    paint: attempt.value.paint.size,
-  });
+  const losses = modeChangeLosses(puzzle.value, next, markCounts(attempt.value));
   if (losses.length === 0) applyAnswerMode(next);
   else pendingMode.value = { mode: next, losses };
 }
@@ -1066,6 +1261,13 @@ function playCell(id: number, action: CellAction): void {
         ? `${tool.label} works on cells. Press Space or Enter on a cell to use it.`
         : `${tool.label} works on the lines between cells. Choose a paint to fill cells.`,
     );
+    return;
+  }
+  if (tilePlay.value) {
+    // Tile strokes arrive separately; these are the cell actions that map onto one.
+    if (action === "primary") onTileStroke({ cells: [id], value: tileTool.value });
+    else if (action === "clear") onTileStroke({ cells: [id], value: null });
+    else announce(`${name}: choose a tile in the toolbar or in a clue beside the board, then select the cell.`);
     return;
   }
   const given = colorClue(p, id);
@@ -1116,7 +1318,7 @@ function playEdge(edge: EdgeRef, action: EdgeAction): void {
   const next = action === "primary" ? !current : action === "border";
   const after = withAttemptBorder(before, edge.key, next);
   // In run play every change of the marks is one step that undo can take back.
-  if (runPlay.value && current !== next) recordMarks(before, after, `${next ? "Draw" : "Erase"} border ${name}`);
+  if ((runPlay.value || tilePlay.value) && current !== next) recordMarks(before, after, `${next ? "Draw" : "Erase"} border ${name}`);
   else {
     attempt.value = after;
     announce(`Side ${name} ${next ? "border" : "open"}`);
@@ -1156,6 +1358,48 @@ function onRunStroke(stroke: RunStroke): void {
     return;
   }
   recordMarks(before, after, runStrokeLabel(stroke, before, after));
+}
+
+/** Names what a committed tile stroke changed, for the announcement and the undo button. */
+function tileStrokeLabel(stroke: TileStroke, before: Attempt, after: Attempt): string {
+  const cells = stroke.cells.filter((id) => before.tiles.get(id) !== after.tiles.get(id));
+  const what = cells.length === 1 ? cellName(puzzle.value.width, cells[0]!) : plural(cells.length, "cell");
+  if (stroke.value === null) return `Erase ${what}`;
+  return stroke.value === BACKGROUND ? `Mark ${what} background` : `Place tile ${stroke.value} on ${what}`;
+}
+
+/** Why a tile stroke on one cell left the marks as they were, or `null` for a longer gesture. */
+function tileUnchangedReason(stroke: TileStroke): string | null {
+  const p = puzzle.value;
+  const [id] = stroke.cells;
+  const runs = tiles.value;
+  if (stroke.cells.length !== 1 || id === undefined || runs === null || holeSet(p).has(id)) return null;
+  const name = cellName(p.width, id);
+  const given = tileClue(p, id);
+  if (given !== null) return `${name} is fixed ${valueName(given)}`;
+  const mark = attempt.value.tiles.get(id);
+  return `${name} is already ${mark === undefined ? "undecided" : valueName(mark)}`;
+}
+
+/** Commits one tile gesture as one undoable step and checks the result when blanks are background. */
+function onTileStroke(stroke: TileStroke): void {
+  stroking.value = false;
+  if (!tilePlay.value) return;
+  const before = attempt.value;
+  const after = applyTileStroke(puzzle.value, before, stroke);
+  if (after === before) {
+    const reason = tileUnchangedReason(stroke);
+    if (reason !== null) announce(reason);
+    return;
+  }
+  recordMarks(before, after, tileStrokeLabel(stroke, before, after));
+}
+
+/** A tile in a clue beside the board was chosen while playing: it becomes the tool, no cell changes. */
+function onPickTile(value: string): void {
+  if (!tilePlay.value) return;
+  tileTool.value = value;
+  announce(`Tool: ${tileToolName(value)}`);
 }
 
 /** Makes a play edit one undoable step, announces it, and checks it if it may finish the puzzle. */
@@ -1237,6 +1481,12 @@ function autoCheck(): void {
     const built = attemptToAnswer(puzzle.value, withBlanksAsBackground(puzzle.value, attempt.value).attempt);
     if (!built.complete) return;
     void autoChecking.run({ op: "check", puzzle: clonePuzzle(puzzle.value), answer: built.answer }, key.value);
+  } else if (tileAuto.value) {
+    // In Both the drawn borders are part of the answer; the engine decides whether they pass too.
+    if (!allTileRunsSatisfied(puzzle.value, attempt.value)) return;
+    const built = attemptToAnswer(puzzle.value, attempt.value, true);
+    if (!built.complete) return;
+    void autoChecking.run({ op: "check", puzzle: clonePuzzle(puzzle.value), answer: built.answer }, key.value);
   }
 }
 
@@ -1277,7 +1527,12 @@ function checkAnswer(): void {
     return;
   }
   let built = attemptToAnswer(puzzle.value, attempt.value);
-  if (!built.complete && runAuto.value) {
+  if (!built.complete && tileAuto.value) {
+    // Test the tiles as placed, with every blank read as background, never filled by search.
+    const missing = built.uncolored.length;
+    built = attemptToAnswer(puzzle.value, attempt.value, true);
+    checkFilled.value = missing;
+  } else if (!built.complete && runAuto.value) {
     // Test the picture as drawn. A missing run will fail the check, never be filled by search.
     const completed = withBlanksAsBackground(puzzle.value, attempt.value);
     built = attemptToAnswer(puzzle.value, completed.attempt);
@@ -1403,6 +1658,15 @@ function onStrokeKeydown(event: KeyboardEvent, modifier: boolean): void {
     }
     return;
   }
+  if (tilePlay.value) {
+    const runs = tiles.value;
+    const chosen = runs === null || event.shiftKey ? undefined : tileToolForKey(runs, event.key);
+    if (chosen === undefined) return;
+    event.preventDefault();
+    tileTool.value = chosen.value;
+    announce(`Tool: ${chosen.label}`);
+    return;
+  }
   if (runPlay.value) {
     const chosen = runToolForKey(event.key);
     if (chosen === null) return;
@@ -1424,6 +1688,9 @@ function onGlobalKeydown(event: KeyboardEvent): void {
   // would block shortcuts even after Escape has returned focus to the board.
   if (
     pendingMode.value !== null ||
+    pendingTiles.value !== null ||
+    editingPalette.value ||
+    editingTiles.value !== null ||
     editingShape.value ||
     editingRuns.value !== null ||
     editingArea.value !== null ||
@@ -1452,15 +1719,27 @@ function onGlobalKeydown(event: KeyboardEvent): void {
     return;
   }
   if (mode.value === "design" && !modifier && !event.altKey) {
-    const chosen = toolForKey(event.key, runs.value?.ink ?? null);
+    const palette = tiles.value;
+    if (tileMode.value && palette !== null && (event.key === "[" || event.key === "]")) {
+      event.preventDefault();
+      tileChoice.value = cycleTileValue(palette, tileChoice.value, event.key === "]" ? 1 : -1);
+      cellTool.value = "tile";
+      announce(`Fixed tile: ${valueLabel(tileChoice.value)}`);
+      return;
+    }
+    const chosen = toolForKey(event.key, runs.value?.ink ?? null, tileMode.value);
     if (chosen === null) return;
     event.preventDefault();
-    const available =
+    const availableWith = (withTiles: boolean): boolean =>
       chosen.group === "cell"
-        ? cellToolAvailable(chosen.tool.value, answerMode.value)
-        : sideToolAvailable(chosen.tool.value, answerMode.value);
-    if (!available) {
-      announce(`${chosen.tool.label} is not used when players answer with ${MODE_NAMES[answerMode.value]}`);
+        ? cellToolAvailable(chosen.tool.value, answerMode.value, withTiles)
+        : sideToolAvailable(chosen.tool.value, answerMode.value, withTiles);
+    if (!availableWith(tileMode.value)) {
+      announce(
+        tileMode.value && availableWith(false)
+          ? `${chosen.tool.label} is not used with tiles`
+          : `${chosen.tool.label} is not used when players answer with ${MODE_NAMES[answerMode.value]}`,
+      );
       return;
     }
     if (chosen.group === "cell") cellTool.value = chosen.tool.value;
@@ -1624,8 +1903,10 @@ const boardLabel = computed(
           v-if="mode === 'design'"
           v-model:cell-tool="cellTool"
           v-model:side-tool="sideTool"
+          v-model:tile-value="tileChoice"
           :answer-mode="answerMode"
           :ink="runs?.ink ?? null"
+          :tiles="tileMode ? tiles : null"
           :can-undo="history.canUndo.value"
           :can-redo="history.canRedo.value"
           :undo-label="history.undoLabel.value"
@@ -1636,6 +1917,18 @@ const boardLabel = computed(
         <RegionToolbar
           v-else-if="regionPlay"
           v-model:tool="regionTool"
+          :can-undo="playHistory.canUndo.value"
+          :can-redo="playHistory.canRedo.value"
+          :undo-label="playHistory.undoLabel.value"
+          :redo-label="playHistory.redoLabel.value"
+          @undo="undoStroke"
+          @redo="redoStroke"
+        />
+        <TileToolbar
+          v-else-if="tilePlay && tiles"
+          v-model:tool="tileTool"
+          :runs="tiles"
+          :borders="answerMode === 'both'"
           :can-undo="playHistory.canUndo.value"
           :can-redo="playHistory.canRedo.value"
           :undo-label="playHistory.undoLabel.value"
@@ -1668,6 +1961,7 @@ const boardLabel = computed(
             :attempt="attempt"
             :region-tool="regionPlay ? regionTool : undefined"
             :run-tool="runPlay ? runTool : undefined"
+            :tile-tool="tilePlay ? tileTool : undefined"
             :shape-highlight="shapeHighlight"
             :count-highlight="countHighlight"
             :chain-highlight="chainHighlight"
@@ -1679,6 +1973,8 @@ const boardLabel = computed(
             @stroke-end="stroking = false"
             @stroke="onStroke"
             @run-stroke="onRunStroke"
+            @tile-stroke="onTileStroke"
+            @pick-tile="onPickTile"
             @edit-run="onEditRun"
             @inspect="inspectCell"
             @count-label="onCountLabel"
@@ -1744,6 +2040,9 @@ const boardLabel = computed(
           @edit-runs="editRuns()"
           @add-count="addCount()"
           @add-chain="addChain()"
+          @tiles="requestTiles"
+          @edit-palette="editPalette"
+          @edit-tiles="editTileClues()"
         />
         <PlayRules v-else :puzzle="puzzle" />
       </aside>
@@ -1794,7 +2093,24 @@ const boardLabel = computed(
 
           <details class="keyboard-help">
             <summary><AppIcon name="keyboard" /> Keyboard controls</summary>
-            <dl v-if="mode === 'design'" id="keyboard-help">
+            <dl v-if="mode === 'design' && tileMode" id="keyboard-help">
+              <div><dt>Arrows</dt><dd>Move between cells</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
+              <div><dt>Space / Enter</dt><dd>Apply the cell or side tool</dd></div>
+              <div><dt>[ / ]</dt><dd>Choose the previous or next fixed tile</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>B / O</dt><dd>On a side: fix a border or keep it open</dd></div>
+              <div><dt>X</dt><dd>Cut out or restore a cell</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>A</dt><dd>Add, change or remove the cell's area size</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>S</dt><dd>On a cell: add, change or remove its shape</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>G</dt><dd>On a side: add, change or remove its area difference</dd></div>
+              <div><dt>Delete</dt><dd>Clear the cell's fixed tile{{ asksBorders(answerMode) ? ", or every clue on the side" : "" }}</dd></div>
+              <div><dt>1 / 3 / 4</dt><dd>Choose Fixed tile, Cut / restore or Erase</dd></div>
+              <div v-if="asksBorders(answerMode)"><dt>5 / 8 / 9 / 0 / H</dt><dd>Choose a side tool, Area size, Area difference or Cell shape</dd></div>
+              <div><dt>Tile clues</dt><dd>Select a clue beside the board to edit every clue</dd></div>
+              <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo</dd></div>
+            </dl>
+            <dl v-else-if="mode === 'design'" id="keyboard-help">
               <div><dt>Arrows</dt><dd>Move between cells</dd></div>
               <div><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
               <div><dt>Space / Enter</dt><dd>Apply the cell or side tool</dd></div>
@@ -1817,6 +2133,20 @@ const boardLabel = computed(
               <div v-if="asksBorders(answerMode)"><dt>9 / 0 / H</dt><dd>Choose Area size / Area difference / Cell shape</dd></div>
               <div v-if="runs"><dt>Run clues</dt><dd>Select a clue beside the board to edit every clue</dd></div>
               <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo</dd></div>
+            </dl>
+            <dl v-else-if="tilePlay && tiles" id="keyboard-help">
+              <div><dt>Arrows</dt><dd>Move between cells</dd></div>
+              <div><dt>Space / Enter</dt><dd>Use the chosen tool on the cell</dd></div>
+              <div><dt>Delete</dt><dd>Erase the cell</dd></div>
+              <div><dt>1 – {{ Math.min(9, tiles.tiles.length) }}</dt><dd>Choose a tile, in palette order</dd></div>
+              <div><dt>0 / E</dt><dd>Choose background / erase</dd></div>
+              <div><dt>Clues</dt><dd>Select a tile in a clue beside the board to choose it</dd></div>
+              <template v-if="answerMode === 'both'">
+                <div><dt>I</dt><dd>{{ inspectHelp }}</dd></div>
+                <div><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
+                <div><dt>Space / Enter</dt><dd>On a side: draw or erase a border</dd></div>
+              </template>
+              <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo a stroke</dd></div>
             </dl>
             <dl v-else-if="runPlay && runs" id="keyboard-help">
               <div><dt>Arrows</dt><dd>Move between cells</dd></div>
@@ -1869,6 +2199,38 @@ const boardLabel = computed(
       confirm-label="Switch and remove"
       @confirm="applyAnswerMode(pendingMode.mode)"
       @cancel="cancelAnswerMode"
+    />
+
+    <ConfirmDialog
+      v-if="pendingTiles"
+      :title="pendingTiles.enabled ? 'Turn multicolor tiles on?' : 'Turn multicolor tiles off?'"
+      :intro="
+        pendingTiles.enabled
+          ? 'Tiles replace the two colors and their clues, so this puzzle loses:'
+          : 'Cells go back to two colors, so this puzzle loses:'
+      "
+      :items="pendingTiles.losses"
+      note="Undo brings them back."
+      :confirm-label="pendingTiles.enabled ? 'Use tiles and remove' : 'Turn off and remove'"
+      @confirm="applyTiles(pendingTiles.enabled)"
+      @cancel="cancelTiles"
+    />
+
+    <TilePaletteDialog
+      v-if="editingPalette && tiles"
+      :runs="tiles"
+      :marks="attempt.tiles"
+      @save="savePalette"
+      @cancel="cancelPalette"
+    />
+
+    <TileCluesDialog
+      v-if="editingTiles && tiles"
+      :puzzle="puzzle"
+      :runs="tiles"
+      :start="editingTiles"
+      @save="saveTileClues"
+      @cancel="cancelTileClues"
     />
 
     <AreaClueDialog

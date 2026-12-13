@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from "vue";
-import { chainsOf, MAX_CHAINS, MAX_COUNTS, type Puzzle } from "../engine";
+import { chainsOf, MAX_CHAINS, MAX_COUNTS, tileRunsOf, type Puzzle } from "../engine";
 import { MAX_REGION_SIZE, MAX_SIDE, MIN_SIDE, type AnswerMode, type CellColor, type Rules } from "../model/geometry";
 import {
   activeCount,
@@ -25,6 +25,7 @@ import { regionWarnings, shapeClueWarnings, shapeKey } from "../model/shapes";
 import AppIcon from "./AppIcon.vue";
 import NumberStepper from "./NumberStepper.vue";
 import ShapeRule from "./ShapeRule.vue";
+import TileSetting from "./TileSetting.vue";
 import type { IconName } from "./types";
 
 const props = defineProps<{ puzzle: Puzzle }>();
@@ -47,6 +48,12 @@ const emit = defineEmits<{
   addCount: [];
   /** Opens the path condition editor for a new condition. */
   addChain: [];
+  /** Turns multicolor tiles on or off; the parent confirms anything this removes. */
+  tiles: [enabled: boolean];
+  /** Opens the tile palette editor. */
+  editPalette: [];
+  /** Opens the clue editor for every row and column of tiles. */
+  editTiles: [];
 }>();
 
 const id = useId();
@@ -56,6 +63,9 @@ const shape = computed(() => regionShapeOf(props.puzzle));
 const mode = computed(() => answerModeOf(props.puzzle));
 const regionProblems = computed(() => regionWarnings(props.puzzle));
 const runs = computed(() => runsOf(props.puzzle));
+const tiles = computed(() => tileRunsOf(props.puzzle));
+/** Two-color rules and clues: colors are asked for and tiles do not replace them. */
+const twoColors = computed(() => asksColors(mode.value) && tiles.value === null);
 const areaCount = computed(() => areasOf(props.puzzle).length);
 const areaProblems = computed(() => areaWarnings(props.puzzle));
 const differenceCount = computed(() => differencesOf(props.puzzle).length);
@@ -134,7 +144,13 @@ const modes: { value: AnswerMode; label: string; icon: IconName; description: st
     description: "Players color every cell and draw borders between regions.",
   },
 ];
-const modeDescription = computed(() => modes.find((option) => option.value === mode.value)?.description ?? "");
+const modeDescription = computed(() => {
+  if (tiles.value !== null && mode.value === "colors") return "Players give every cell a tile or background.";
+  if (tiles.value !== null && mode.value === "both") {
+    return "Players give every cell a tile or background and draw borders between regions.";
+  }
+  return modes.find((option) => option.value === mode.value)?.description ?? "";
+});
 
 function setAlternate(alternate: boolean): void {
   emit("rules", { alternate });
@@ -201,7 +217,7 @@ function setSize(value: number): void {
 
   <section class="panel-section" :aria-labelledby="`${id}-rules`">
     <h2 :id="`${id}-rules`" class="panel-section__title">Rules</h2>
-    <label v-if="asksColors(mode)" class="switch">
+    <label v-if="twoColors" class="switch">
       <input
         type="checkbox"
         role="switch"
@@ -214,7 +230,7 @@ function setSize(value: number): void {
         <span>Cells sharing a side are opposite colors{{ mode === "both" ? ", even across a border" : "" }}.</span>
       </span>
     </label>
-    <div v-if="asksColors(mode)" class="runs-setting" data-testid="runs-setting">
+    <div v-if="twoColors" class="runs-setting" data-testid="runs-setting">
       <label class="switch">
         <input
           type="checkbox"
@@ -255,13 +271,25 @@ function setSize(value: number): void {
         </div>
       </div>
     </div>
-    <p v-else class="hint" data-testid="runs-unavailable">
+    <p v-else-if="!asksColors(mode)" class="hint" data-testid="runs-unavailable">
       Row and column runs need players to color cells. Choose Colors or Both to use them.
+    </p>
+    <TileSetting
+      v-if="asksColors(mode)"
+      :puzzle="puzzle"
+      :runs="tiles"
+      :mode="mode"
+      @tiles="emit('tiles', $event)"
+      @edit-palette="emit('editPalette')"
+      @edit-clues="emit('editTiles')"
+    />
+    <p v-else class="hint" data-testid="tiles-unavailable">
+      Multicolor tiles need players to color cells. Choose Colors or Both to use them.
     </p>
     <p v-for="problem in runProblems" :key="problem" class="hint hint--warn" data-testid="run-warning">
       <AppIcon name="alert" /> {{ problem }}
     </p>
-    <div v-if="asksColors(mode)" class="shape-setting area-setting count-setting" data-testid="count-setting">
+    <div v-if="twoColors" class="shape-setting area-setting count-setting" data-testid="count-setting">
       <span class="shape-setting__icon" aria-hidden="true"><AppIcon name="count" /></span>
       <span class="shape-setting__text">
         <strong>Color counts</strong>
@@ -283,13 +311,13 @@ function setSize(value: number): void {
         </button>
       </div>
     </div>
-    <p v-if="asksColors(mode) && countTotal >= MAX_COUNTS" class="hint" data-testid="count-full">
+    <p v-if="twoColors && countTotal >= MAX_COUNTS" class="hint" data-testid="count-full">
       A puzzle can have at most {{ MAX_COUNTS }} count clues. Remove one to add another.
     </p>
     <p v-for="problem in countProblems" :key="problem" class="hint hint--warn" data-testid="count-warning">
       <AppIcon name="alert" /> {{ problem }}
     </p>
-    <div v-if="asksColors(mode)" class="shape-setting area-setting count-setting chain-setting" data-testid="chain-setting">
+    <div v-if="twoColors" class="shape-setting area-setting count-setting chain-setting" data-testid="chain-setting">
       <span class="shape-setting__icon" aria-hidden="true"><AppIcon name="chain" /></span>
       <span class="shape-setting__text">
         <strong>Path conditions</strong>
@@ -311,7 +339,7 @@ function setSize(value: number): void {
         </button>
       </div>
     </div>
-    <p v-if="asksColors(mode) && chainTotal >= MAX_CHAINS" class="hint" data-testid="chain-full">
+    <p v-if="twoColors && chainTotal >= MAX_CHAINS" class="hint" data-testid="chain-full">
       A puzzle can have at most {{ MAX_CHAINS }} path conditions. Remove one to add another.
     </p>
     <label v-if="asksBorders(mode)" class="switch">

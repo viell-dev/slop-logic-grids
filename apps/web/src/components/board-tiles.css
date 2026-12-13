@@ -1,0 +1,177 @@
+/*
+ * Boards whose cells take tiles, their clue trays and the tile swatch shared with toolbars and
+ * dialogs. Tiles and the puzzle background draw in the author's colors in every theme, including
+ * forced colors, because the colors are the puzzle's data. Marks over them take black or white,
+ * whichever reads against the tile, and a letter chip names each positive tile so tiles with
+ * identical colors stay distinct. An undecided cell keeps a neutral tone unlike any confirmed value.
+ * Board layout, trays, line states and highlights come from board-runs.css.
+ */
+
+.board--tiles,
+.legend--tiles {
+  --tile-undecided: #dad2c1;
+  --tile-chip: #fffcf5;
+  --tile-chip-ink: #1a2030;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.board--tiles, .legend--tiles) {
+    --tile-undecided: #4b5264;
+    --tile-chip: #1a1e28;
+    --tile-chip-ink: #ece5d6;
+  }
+}
+
+:root[data-theme="dark"] :is(.board--tiles, .legend--tiles) {
+  --tile-undecided: #4b5264;
+  --tile-chip: #1a1e28;
+  --tile-chip-ink: #ece5d6;
+}
+
+/* ---------- Swatch ---------- */
+
+.tile-swatch {
+  display: inline-block;
+  flex: none;
+  inline-size: 1.5em;
+  block-size: 1.5em;
+  vertical-align: middle;
+  overflow: visible;
+  forced-color-adjust: none;
+}
+
+.tile-swatch__divider {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-opacity: 0.6;
+}
+
+.tile-swatch__cross {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.tile-swatch__rim {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink, #1a2030) 55%, transparent);
+  stroke-width: 1.5;
+}
+
+/* ---------- Cells ---------- */
+
+:is(.board--tiles, .legend--tiles) .board__cell--tile-undecided {
+  fill: var(--tile-undecided);
+}
+
+.board__tile-piece,
+.board__tile-mark {
+  forced-color-adjust: none;
+}
+
+.board__tile-divider {
+  fill: none;
+  stroke-width: 3;
+  stroke-opacity: 0.55;
+}
+
+.board__tile-cross {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.board__tile-pin {
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.board__tile-chip {
+  fill: var(--tile-chip);
+  stroke: var(--tile-chip-ink);
+  stroke-width: 1.5;
+}
+
+.board__tile-letter {
+  fill: var(--tile-chip-ink);
+  font-family: var(--font-ui);
+  font-size: 19px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* ---------- Clue trays ---------- */
+
+.board__tile-clue-piece {
+  forced-color-adjust: none;
+}
+
+.board__tile-clue-rim {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink) 55%, transparent);
+  stroke-width: 1.5;
+}
+
+.board__tile-clue-letter {
+  font-family: var(--font-ui);
+  font-size: 21px;
+  paint-order: stroke;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* A run entry players can pick a tile from. The tray's own hit area stays passive. */
+.board__hit--tile-run {
+  fill: transparent;
+}
+
+@media (hover: hover) {
+  .board__hit--tile-run:hover {
+    fill: color-mix(in srgb, var(--run-highlight) 16%, transparent);
+  }
+}
+
+.board__hit--tile-run.is-picked {
+  fill: color-mix(in srgb, var(--run-highlight) 22%, transparent);
+  stroke: var(--run-highlight);
+  stroke-width: 3;
+}
+
+/* ---------- Board key ---------- */
+
+.legend--tiles .legend__swatch {
+  outline: none;
+}
+
+.legend__tile-id {
+  font-weight: 700;
+}
+
+@media (forced-colors: active) {
+  :is(.board--tiles, .legend--tiles) .board__cell--tile-undecided {
+    fill: Canvas;
+  }
+
+  .board__tile-chip {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .board__tile-letter {
+    fill: CanvasText;
+  }
+
+  .tile-swatch__rim,
+  .board__tile-clue-rim {
+    stroke: CanvasText;
+  }
+
+  .board__hit--tile-run.is-picked {
+    fill: none;
+    stroke: Highlight;
+  }
+}

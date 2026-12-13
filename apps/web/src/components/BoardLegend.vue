@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { runsOf, type Puzzle } from "../engine";
+import { runsOf, tileRunsOf, type Puzzle } from "../engine";
 import { answerModeOf, areasOf, asksBorders, asksColors, chainsOf, countsOf, differencesOf, relationsOf, shapesOf } from "../model/puzzle";
 import ChainStepMark from "./ChainStepMark.vue";
 import CountBadge from "./CountBadge.vue";
+import TileSwatch from "./TileSwatch.vue";
+import { BACKGROUND, describeTile } from "./boardTiles";
 import { countSymbol } from "./countClues";
 import { backgroundOf } from "../model/runLines";
 import "./board-areas.css";
@@ -12,6 +14,7 @@ import "./board-counts.css";
 import "./board-regions.css";
 import "./board-runs.css";
 import "./board-shapes.css";
+import "./board-tiles.css";
 import type { BoardMode } from "./types";
 
 const props = defineProps<{ mode: BoardMode; puzzle: Puzzle }>();
@@ -20,6 +23,13 @@ const colors = computed(() => asksColors(answerModeOf(props.puzzle)));
 /** With run clues, the colors read as ink and background, named by the stored color they use. */
 const runs = computed(() => (colors.value ? runsOf(props.puzzle) : null));
 const background = computed(() => (runs.value === null ? null : backgroundOf(runs.value)));
+/** With tiles, each tile in palette order with its letter and appearance, then background. */
+const tiles = computed(() => (colors.value ? tileRunsOf(props.puzzle) : null));
+const tileEntries = computed(() =>
+  (tiles.value?.tiles ?? []).map((tile) => ({ id: tile.id, text: describeTile(tiles.value!, tile.id) })),
+);
+/** The two-color clues and relations do not exist alongside tiles. */
+const twoColor = computed(() => colors.value && tiles.value === null);
 const borders = computed(() => asksBorders(answerModeOf(props.puzzle)));
 /** Players of a borders-only puzzle can paint regions as well as draw borders. */
 const regions = computed(() => props.mode === "play" && answerModeOf(props.puzzle) === "borders");
@@ -38,27 +48,72 @@ const shapeShown = computed(
 /** Authors see both kinds of count whenever they can place them; players only those the puzzle uses. */
 const countShown = computed(() => {
   const counts = colors.value ? countsOf(props.puzzle) : [];
-  const all = props.mode === "design" && colors.value;
+  const all = props.mode === "design" && twoColor.value;
   return {
     line: all || counts.some((clue) => clue.target.kind !== "path"),
     path: all || counts.some((clue) => clue.target.kind === "path"),
   };
 });
 /** Authors see path conditions whenever they can place them; players only when the puzzle has some. */
-const chainShown = computed(() => colors.value && (props.mode === "design" || chainsOf(props.puzzle).length > 0));
+const chainShown = computed(() => colors.value && ((props.mode === "design" && twoColor.value) || chainsOf(props.puzzle).length > 0));
 const countExample = computed(() => countSymbol("blue", runs.value?.ink ?? null));
 
 /** Authors see every relation they can place; players only those the puzzle uses. */
 const relationShown = computed(() => {
   const used = new Set(relationsOf(props.puzzle).map(([, , relation]) => relation));
-  const all = props.mode === "design" && colors.value;
+  const all = props.mode === "design" && twoColor.value;
   return { same: all || used.has("same"), different: all || used.has("different") };
 });
 </script>
 
 <template>
-  <ul class="legend" :class="{ 'legend--regions': regions, 'legend--runs': runs !== null }" aria-label="Board key">
-    <template v-if="runs">
+  <ul
+    class="legend"
+    :class="{ 'legend--regions': regions, 'legend--runs': runs !== null || tiles !== null, 'legend--tiles': tiles !== null }"
+    aria-label="Board key"
+  >
+    <template v-if="tiles">
+      <li v-for="entry in tileEntries" :key="entry.id" :data-testid="`legend-tile-${entry.id}`">
+        <TileSwatch class="legend__swatch" :runs="tiles" :value="entry.id" />
+        <span><span class="legend__tile-id">{{ entry.id }}</span> <span class="legend__run-key">{{ entry.text }}</span></span>
+      </li>
+      <li data-testid="legend-tile-background">
+        <TileSwatch class="legend__swatch" :runs="tiles" :value="BACKGROUND" />
+        Background <span class="legend__run-key">({{ tiles.background.toUpperCase() }}, cross)</span>
+      </li>
+      <li data-testid="legend-tile-undecided">
+        <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
+          <rect width="40" height="40" class="board__cell board__cell--tile-undecided" />
+        </svg>
+        Undecided
+      </li>
+      <li>
+        <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
+          <rect width="40" height="40" class="board__cell board__cell--tile-undecided" />
+          <path d="M4 4h14L4 18Z" class="board__pin board__pin--legend" />
+        </svg>
+        Fixed (pin)
+      </li>
+      <li v-if="mode === 'play'" data-testid="legend-satisfied">
+        <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch board__run-clue--satisfied">
+          <rect width="40" height="40" class="board__run-tray" />
+          <path d="M11 21l6 6l12 -14" class="board__run-tick" />
+        </svg>
+        Line satisfied, undecided cells as background
+      </li>
+      <li v-if="mode !== 'view'" data-testid="legend-impossible">
+        <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch board__run-clue--impossible">
+          <rect width="40" height="40" class="board__run-tray" />
+          <g class="board__run-alert">
+            <circle cx="20" cy="20" r="12" />
+            <path d="M20 13v8" />
+            <circle class="board__run-alert-dot" cx="20" cy="26.5" r="2.2" />
+          </g>
+        </svg>
+        {{ mode === "play" ? "Line impossible so far" : "Impossible clue" }}
+      </li>
+    </template>
+    <template v-else-if="runs">
       <li data-testid="legend-ink">
         <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
           <rect width="40" height="40" class="board__cell board__cell--ink" />

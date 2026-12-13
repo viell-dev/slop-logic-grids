@@ -19,6 +19,7 @@ const marks = (paint: [number, Paint][] = [], borders: string[] = []): Attempt =
   colors: new Map(),
   borders: new Set(borders),
   paint: new Map(paint),
+  tiles: new Map(),
 });
 
 const paint = (cells: number[], value: Paint | null): RegionStroke => ({ kind: "paint", cells, value });

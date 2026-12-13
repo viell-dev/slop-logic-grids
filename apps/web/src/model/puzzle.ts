@@ -2,7 +2,12 @@ import {
   MAX_COUNT,
   MAX_COUNTS,
   MAX_DIFFERENCE,
+  MAX_INKS as MAX_TILE_INKS,
+  MAX_RUN_LENGTH,
+  MAX_RUNS_PER_LINE,
+  MAX_TILES,
   PUZZLE_VERSION,
+  TILE_BACKGROUND,
   answerModeOf,
   areasOf,
   chainsOf,
@@ -13,6 +18,7 @@ import {
   relationsOf,
   runsOf,
   shapesOf,
+  tileRunsOf,
   type AreaClue,
   type ChainClue,
   type CountClue,
@@ -20,6 +26,10 @@ import {
   type Puzzle,
   type RegionShape,
   type ShapeClue,
+  type CellTile,
+  type Tile,
+  type TileLine,
+  type TileRuns,
 } from "../engine";
 import {
   MAX_REGION_SIZE,
@@ -31,6 +41,7 @@ import {
   cellName,
   cellRow,
   clampTitle,
+  columnName,
   edgeKey,
   edgeName,
   holeSet,
@@ -51,6 +62,9 @@ export {
   MAX_COUNT,
   MAX_COUNTS,
   MAX_DIFFERENCE,
+  MAX_TILE_INKS,
+  MAX_TILES,
+  TILE_BACKGROUND,
   answerModeOf,
   areasOf,
   chainsOf,
@@ -61,6 +75,7 @@ export {
   relationsOf,
   runsOf,
   shapesOf,
+  tileRunsOf,
 };
 export { chainProblem, chainText, copyChain, MAX_CHAINS } from "./chains";
 export { countTargetName, countTargetProblem, countText, countWarnings, MAX_PATH_CELLS, MIN_PATH_CELLS } from "./counts";
@@ -106,6 +121,8 @@ interface Parts {
   counts: CountClue[];
   /** Path conditions in the author's order, which the file keeps. */
   chains: ChainClue[];
+  /** The tile palette and its run clues, which replace the two-color layer, or `null`. */
+  tileRuns: TileRuns | null;
   rules: Rules;
 }
 
@@ -125,6 +142,7 @@ function partsOf(puzzle: Puzzle): Parts {
     shapes: shapesOf(puzzle).map(([cell, shape]): ShapeClue => [cell, copyShape(shape)!]),
     counts: countsOf(puzzle).map(copyCount),
     chains: chainsOf(puzzle).map(copyChain),
+    tileRuns: copyTileRuns(tileRunsOf(puzzle)),
     rules: {
       alternate: puzzle.rules.alternate,
       regionSize: puzzle.rules.regionSize,
@@ -153,15 +171,45 @@ export function copyRuns(runs: Runs | null): Runs | null {
 }
 
 /**
+ * A deep copy that keeps the author's order of inks, tiles, fixed values and clues, and the
+ * spelling of every color.
+ */
+export function copyTileRuns(tiles: TileRuns): TileRuns;
+export function copyTileRuns(tiles: TileRuns | null): TileRuns | null;
+export function copyTileRuns(tiles: TileRuns | null): TileRuns | null {
+  if (tiles === null) return null;
+  const copyLine = (line: TileLine): TileLine => (line === null ? null : line.map(([length, tile]) => [length, tile]));
+  return {
+    background: tiles.background,
+    inks: tiles.inks.map(({ id, color }) => ({ id, color })),
+    tiles: tiles.tiles.map((tile): Tile =>
+      tile.kind === "solid"
+        ? { id: tile.id, kind: "solid", ink: tile.ink }
+        : { id: tile.id, kind: tile.kind, top: tile.top, bottom: tile.bottom },
+    ),
+    fixed: tiles.fixed.map(([cell, value]): CellTile => [cell, value]),
+    rows: tiles.rows.map(copyLine),
+    columns: tiles.columns.map(copyLine),
+  };
+}
+
+/**
  * Preserve the file version until an edit requires an upgrade: version 2 for answer modes and
  * relation clues, version 3 for a region shape, version 4 for row and column runs, version 5 for
  * area clues, version 6 for size difference clues, version 7 for shape clues, version 8 for count
- * clues, and version 9 for path conditions. Removing a feature keeps the current version. Undoing
- * the upgrade restores the previous version.
+ * clues, version 9 for path conditions, and version 10 for a tile palette. Removing a feature keeps
+ * the current version. Undoing the upgrade restores the previous version.
  */
 function fromParts(parts: Parts): Puzzle {
   const { title, width, height, answerMode, holes, colors, edges, relations, areas, differences, shapes, counts, chains } = parts;
   const { alternate, regionSize, regionShape, runs } = parts.rules;
+  const { tileRuns } = parts;
+  if (tileRuns !== null || parts.version >= 10) {
+    // Version 10 puts the tile palette after the path conditions and before the rules.
+    const rules = { alternate, regionSize, regionShape, runs };
+    const clues = { colors, edges, relations, areas, differences, shapes, counts, chains };
+    return { version: 10, title, width, height, answerMode, holes, ...clues, tileRuns, rules };
+  }
   const chained = chains.length > 0 || parts.version >= 9;
   const counted = chained || counts.length > 0 || parts.version >= 8;
   if (counted || shapes.length > 0 || parts.version >= 7) {
@@ -222,6 +270,22 @@ function sortParts(parts: Parts): Parts {
 }
 
 /**
+ * Keeps an edited puzzle within the format: a borders-only puzzle has no tile palette, and a tile
+ * palette replaces the two-color layer, so every two-color clue and rule stays inactive beside it.
+ * Border clues and rules are independent and stay.
+ */
+function settleTiles(parts: Parts): void {
+  if (!asksColors(parts.answerMode)) parts.tileRuns = null;
+  if (parts.tileRuns === null) return;
+  parts.colors = [];
+  parts.relations = [];
+  parts.counts = [];
+  parts.chains = [];
+  parts.rules.alternate = false;
+  parts.rules.runs = null;
+}
+
+/**
  * Puzzles are plain data. Every edit returns a fresh, normalized object, so a puzzle can be stored,
  * exported, or posted to the worker without carrying reactive proxies.
  */
@@ -236,6 +300,7 @@ export function normalizePuzzle(puzzle: Puzzle): Puzzle {
 function edit(puzzle: Puzzle, change: (parts: Parts) => void): Puzzle {
   const parts = partsOf(puzzle);
   change(parts);
+  settleTiles(parts);
   return fromParts(sortParts(parts));
 }
 
@@ -260,6 +325,7 @@ export function blankPuzzle(width = 3, height = 2, answerMode: AnswerMode = "bot
     shapes: [],
     counts: [],
     chains: [],
+    tileRuns: null,
     rules: { alternate: false, regionSize: null, regionShape: null, runs: null },
   });
 }
@@ -463,8 +529,8 @@ export type EditResult = { ok: true; puzzle: Puzzle } | { ok: false; message: st
 
 /**
  * Cuts an active cell out of the board, or restores a hole. Clues on a cut cell are removed, including
- * every count clue and path condition whose path visits it. Row and column counts stay and count the
- * remaining cells.
+ * its fixed tile and every count clue and path condition whose path visits it. Row and column counts
+ * and tile clues stay and read the remaining cells.
  */
 export function withHoleToggled(puzzle: Puzzle, id: number): EditResult {
   if (holeSet(puzzle).has(id)) {
@@ -490,6 +556,8 @@ export function withHoleToggled(puzzle: Puzzle, id: number): EditResult {
       // A line reads whatever active cells remain, but a path through the cut cell is lost whole.
       parts.counts = parts.counts.filter(({ target }) => target.kind !== "path" || !target.cells.includes(id));
       parts.chains = parts.chains.filter(({ cells }) => !cells.includes(id));
+      // A hole takes no tile. Tile clues stay with their line, which the hole now breaks.
+      if (parts.tileRuns !== null) parts.tileRuns.fixed = parts.tileRuns.fixed.filter(([cell]) => cell !== id);
     }),
   };
 }
@@ -552,10 +620,19 @@ export function withSize(puzzle: Puzzle, width: number, height: number): Puzzle 
     if (runs !== null) {
       parts.rules.runs = { ink: runs.ink, rows: fitLines(runs.rows, nextHeight), columns: fitLines(runs.columns, nextWidth) };
     }
+    const tiles = parts.tileRuns;
+    if (tiles !== null) {
+      tiles.fixed = tiles.fixed.flatMap(([id, value]): CellTile[] => {
+        const next = remap(id);
+        return keep(next) ? [[next, value]] : [];
+      });
+      tiles.rows = fitLines(tiles.rows, nextHeight);
+      tiles.columns = fitLines(tiles.columns, nextWidth);
+    }
   });
 }
 
-function fitLines(lines: readonly RunLine[], count: number): RunLine[] {
+function fitLines<Line>(lines: readonly (Line | null)[], count: number): (Line | null)[] {
   return Array.from({ length: count }, (_, index) => lines[index] ?? null);
 }
 
@@ -620,7 +697,8 @@ export function withRegionShape(puzzle: Puzzle, shape: RegionShape | null): Puzz
 
 /**
  * Changes what players answer. Clues and rules about a kind of answer the new mode does not ask for
- * are removed, as the file format requires; {@link modeChangeLosses} lists them beforehand.
+ * are removed, as the file format requires; {@link modeChangeLosses} lists them beforehand. A tile
+ * palette is a color answer, so a borders-only puzzle loses it and keeps its file version.
  */
 export function withAnswerMode(puzzle: Puzzle, mode: AnswerMode): Puzzle {
   return edit(puzzle, (parts) => {
@@ -632,6 +710,7 @@ export function withAnswerMode(puzzle: Puzzle, mode: AnswerMode): Puzzle {
       parts.rules.runs = null;
       parts.counts = [];
       parts.chains = [];
+      parts.tileRuns = null;
     }
     if (!asksBorders(mode)) {
       parts.edges = [];
@@ -651,6 +730,8 @@ export interface MarkCounts {
   colors: number;
   borders: number;
   paint?: number;
+  /** Tiles and background marks placed on a tile puzzle. */
+  tiles?: number;
 }
 
 /**
@@ -682,6 +763,7 @@ export function modeChangeLosses(
     const chains = chainsOf(puzzle).length;
     if (chains > 0) losses.push(plural(chains, "path condition"));
     if (marks.colors > 0) losses.push(`${plural(marks.colors, "cell color")} marked in Play`);
+    losses.push(...tileLosses(puzzle, marks));
   }
   if (asksBorders(current) && !asksBorders(mode)) {
     if (puzzle.edges.length > 0) losses.push(`${plural(puzzle.edges.length, "fixed side clue")} (border or open)`);
@@ -700,6 +782,220 @@ export function modeChangeLosses(
   const paint = marks.paint ?? 0;
   if (current === "borders" && mode !== "borders" && paint > 0) losses.push(`${plural(paint, "cell")} painted in Play`);
   return losses;
+}
+
+/** What removing the tile palette takes with it: the palette, its clues, fixed tiles and play marks. */
+function tileLosses(puzzle: Puzzle, marks: MarkCounts): string[] {
+  const tiles = tileRunsOf(puzzle);
+  if (tiles === null) return [];
+  const losses: string[] = [];
+  const clues = tileCluedCount(tiles);
+  const palette = `the tile palette (${plural(tiles.tiles.length, "tile")}, ${plural(tiles.inks.length, "ink")})`;
+  losses.push(clues === 0 ? palette : `${palette} and its ${plural(clues, "row and column clue")}`);
+  if (tiles.fixed.length > 0) losses.push(plural(tiles.fixed.length, "fixed tile"));
+  const placed = marks.tiles ?? 0;
+  if (placed > 0) losses.push(`${plural(placed, "tile")} placed in Play`);
+  return losses;
+}
+
+/**
+ * Describes what turning the tile palette on or off would remove, for a confirmation. Turning it on
+ * replaces the two-color layer: fixed colors, relation clues, the alternating and run rules, counts,
+ * path conditions, and the cell colors marked in Play. Turning it off removes the palette, its
+ * clues and fixed tiles, and the tiles placed in Play. Border clues, rules and marks always stay.
+ * The list is empty when nothing would change, including on a borders-only puzzle, which cannot
+ * have tiles.
+ */
+export function tileModeLosses(
+  puzzle: Puzzle,
+  enabling: boolean,
+  marks: MarkCounts = { colors: 0, borders: 0 },
+): string[] {
+  const current = tileRunsOf(puzzle) !== null;
+  if (enabling === current || !asksColors(answerModeOf(puzzle))) return [];
+  if (!enabling) return tileLosses(puzzle, marks);
+  const losses: string[] = [];
+  if (puzzle.colors.length > 0) losses.push(plural(puzzle.colors.length, "fixed color clue"));
+  const relations = relationsOf(puzzle).length;
+  if (relations > 0) losses.push(plural(relations, "same or different color clue"));
+  if (puzzle.rules.alternate) losses.push("the alternating colors rule");
+  const runs = runsOf(puzzle);
+  if (runs !== null) {
+    const clues = cluedCount(runs);
+    losses.push(
+      clues === 0 ? "the row and column runs rule" : `the row and column runs rule and its ${plural(clues, "clue")}`,
+    );
+  }
+  const counts = countsOf(puzzle).length;
+  if (counts > 0) losses.push(plural(counts, "color count clue"));
+  const chains = chainsOf(puzzle).length;
+  if (chains > 0) losses.push(plural(chains, "path condition"));
+  if (marks.colors > 0) losses.push(`${plural(marks.colors, "cell color")} marked in Play`);
+  return losses;
+}
+
+/** The palette a new tile puzzle starts with: white W and the two diagonal splits A and B. */
+export function defaultTileRuns(width: number, height: number): TileRuns {
+  return {
+    background: "#161820",
+    inks: [
+      { id: 1, color: "#ffffff" },
+      { id: 2, color: "#187ea8" },
+      { id: 3, color: "#ffb54d" },
+    ],
+    tiles: [
+      { id: "W", kind: "solid", ink: 1 },
+      { id: "A", kind: "rising", top: 2, bottom: 3 },
+      { id: "B", kind: "falling", top: 2, bottom: 3 },
+    ],
+    fixed: [],
+    rows: Array.from({ length: height }, () => null),
+    columns: Array.from({ length: width }, () => null),
+  };
+}
+
+/**
+ * Replaces the whole tile palette with its clues, or removes it with `null`. The value is copied as
+ * given: inks, tiles and clues keep their order and spelling, including references the format
+ * would reject, which {@link tileRunsProblems} explains. Only what the board decides is adjusted:
+ * every row and column gets exactly one line, and a fixed value stays only on an active cell, the
+ * last one given for a cell winning.
+ *
+ * Turning tiles on upgrades the file to version 10 and removes the two-color layer they replace:
+ * fixed colors, relation clues, the alternating and run rules, counts and path conditions.
+ * {@link tileModeLosses} lists them beforehand. Border clues and rules stay. Turning tiles off keeps
+ * the file version. A borders-only puzzle has no colors to replace and is returned unchanged.
+ */
+export function withTileRuns(puzzle: Puzzle, value: TileRuns | null): Puzzle {
+  if (value === null) return tileRunsOf(puzzle) === null ? puzzle : edit(puzzle, (parts) => void (parts.tileRuns = null));
+  if (!asksColors(answerModeOf(puzzle))) return puzzle;
+  return edit(puzzle, (parts) => {
+    const tiles = copyTileRuns(value);
+    const holes = new Set(parts.holes);
+    const cells = parts.width * parts.height;
+    const fixed = new Map<number, string>();
+    for (const [cell, tile] of tiles.fixed) {
+      if (Number.isInteger(cell) && cell >= 0 && cell < cells && !holes.has(cell)) fixed.set(cell, tile);
+    }
+    tiles.fixed = [...fixed];
+    tiles.rows = fitLines(tiles.rows, parts.height);
+    tiles.columns = fitLines(tiles.columns, parts.width);
+    parts.tileRuns = tiles;
+  });
+}
+
+/** The fixed tile or background of a cell, or `null` when it has none or the puzzle has no tiles. */
+export function tileClue(puzzle: Puzzle, id: number): string | null {
+  return tileRunsOf(puzzle)?.fixed.find(([cell]) => cell === id)?.[1] ?? null;
+}
+
+export function tileClueMap(puzzle: Puzzle): Map<number, string> {
+  return new Map(tileRunsOf(puzzle)?.fixed.map(([id, value]) => [id, value]) ?? []);
+}
+
+/** A palette's tile with this ID, or `undefined`. */
+export function tileOf(tiles: Pick<TileRuns, "tiles">, id: string): Tile | undefined {
+  return tiles.tiles.find((tile) => tile.id === id);
+}
+
+/** Whether a value can be placed on a cell: the background or one of the palette's tiles. */
+export function isTileValue(tiles: Pick<TileRuns, "tiles">, value: unknown): value is string {
+  return value === TILE_BACKGROUND || (typeof value === "string" && tileOf(tiles, value) !== undefined);
+}
+
+/**
+ * Fixes a cell to a tile or to the background (`"."`), or frees it with `null`. Returns the puzzle
+ * unchanged without a tile palette, on a hole or a cell off the board, and for a value the palette
+ * does not hold.
+ */
+export function withTileClue(puzzle: Puzzle, id: number, value: string | null): Puzzle {
+  const tiles = tileRunsOf(puzzle);
+  if (tiles === null || !Number.isInteger(id) || id < 0 || id >= cellCount(puzzle) || holeSet(puzzle).has(id)) return puzzle;
+  if (value !== null && !isTileValue(tiles, value)) return puzzle;
+  if (tileClue(puzzle, id) === value) return puzzle;
+  return edit(puzzle, (parts) => {
+    const fixed = parts.tileRuns!.fixed;
+    const index = fixed.findIndex(([cell]) => cell === id);
+    if (value === null) fixed.splice(index, 1);
+    else if (index < 0) fixed.push([id, value]);
+    else fixed[index] = [id, value];
+  });
+}
+
+/** Replaces every row and column tile clue at once, as the clue editor saves them. */
+export function withTileLines(puzzle: Puzzle, rows: readonly TileLine[], columns: readonly TileLine[]): Puzzle {
+  const tiles = tileRunsOf(puzzle);
+  if (tiles === null) return puzzle;
+  return withTileRuns(puzzle, { ...tiles, rows: [...rows], columns: [...columns] });
+}
+
+const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+
+/**
+ * Explains everything in a tile palette that the file format rejects, so an author can repair it
+ * before sharing: malformed colors and IDs, repeated IDs, tiles naming a missing ink or the same ink
+ * twice, and fixed values or clues naming a missing tile. A well-formed clue that no answer can
+ * satisfy is not a problem here. The list is empty for a valid palette.
+ */
+export function tileRunsProblems(tiles: TileRuns): string[] {
+  const problems: string[] = [];
+  const list = (names: readonly string[]): string => [...new Set(names)].join(", ");
+  if (!COLOR_PATTERN.test(tiles.background)) problems.push("The background color must be # and six hex digits.");
+  if (tiles.inks.length === 0) problems.push("The palette needs at least one ink.");
+  if (tiles.tiles.length === 0) problems.push("The palette needs at least one tile.");
+  const inkIds = tiles.inks.map(({ id }) => id);
+  const badInkIds = inkIds.filter((id) => !Number.isInteger(id) || id < 1 || id > MAX_TILE_INKS);
+  if (badInkIds.length > 0) problems.push(`Ink IDs must be whole numbers from 1 to ${MAX_TILE_INKS}: ${list(badInkIds.map(String))}.`);
+  const repeatedInks = inkIds.filter((id, index) => inkIds.indexOf(id) !== index);
+  if (repeatedInks.length > 0) problems.push(`Each ink needs its own ID. Repeated: ${list(repeatedInks.map(String))}.`);
+  const badColors = tiles.inks.filter(({ color }) => !COLOR_PATTERN.test(color)).map(({ id }) => String(id));
+  if (badColors.length > 0) problems.push(`Ink ${list(badColors)}: the color must be # and six hex digits.`);
+  const tileIds = tiles.tiles.map(({ id }) => id);
+  const badTileIds = tileIds.filter((id) => !/^[A-Z]$/.test(id));
+  if (badTileIds.length > 0) problems.push(`Tile IDs must be one letter from A to Z: ${list(badTileIds)}.`);
+  const repeatedTiles = tileIds.filter((id, index) => tileIds.indexOf(id) !== index);
+  if (repeatedTiles.length > 0) problems.push(`Each tile needs its own ID. Repeated: ${list(repeatedTiles)}.`);
+  const inks = new Set(inkIds);
+  for (const tile of tiles.tiles) {
+    const used = tile.kind === "solid" ? [tile.ink] : [tile.top, tile.bottom];
+    const missing = used.filter((ink) => !inks.has(ink));
+    if (missing.length > 0) problems.push(`Tile ${tile.id} uses ink ${list(missing.map(String))}, which the palette does not have.`);
+    else if (tile.kind !== "solid" && tile.top === tile.bottom) {
+      problems.push(`Tile ${tile.id} is split, so its two halves need different inks.`);
+    }
+  }
+  const known = new Set(tileIds);
+  const lostFixed = tiles.fixed.filter(([, value]) => value !== TILE_BACKGROUND && !known.has(value));
+  if (lostFixed.length > 0) {
+    problems.push(
+      `${plural(lostFixed.length, "fixed cell")} ${lostFixed.length === 1 ? "names" : "name"} a tile the palette does not have: ${list(lostFixed.map(([, value]) => value))}.`,
+    );
+  }
+  const lines: [string, TileLine][] = [
+    ...tiles.rows.map((line, index): [string, TileLine] => [`Row ${index + 1}`, line]),
+    ...tiles.columns.map((line, index): [string, TileLine] => [`Column ${columnName(index)}`, line]),
+  ];
+  for (const [name, line] of lines) {
+    if (line === null) continue;
+    const missing = line.map(([, tile]) => tile).filter((tile) => !known.has(tile));
+    if (missing.length > 0) {
+      const background = missing.includes(TILE_BACKGROUND) ? " The background cannot form a run." : "";
+      problems.push(`${name} names ${list(missing)}, which the palette does not have.${background}`);
+    }
+    if (line.length > MAX_RUNS_PER_LINE) problems.push(`${name} lists ${line.length} runs; a line holds at most ${MAX_RUNS_PER_LINE}.`);
+    if (line.some(([length]) => !Number.isInteger(length) || length < 1 || length > MAX_RUN_LENGTH)) {
+      problems.push(`${name} needs every run length to be a whole number from 1 to ${MAX_RUN_LENGTH}.`);
+    }
+  }
+  return problems;
+}
+
+/** Which tiles of a palette the fixed cells and clues use, so removing one can be confirmed first. */
+export function tilesInUse(tiles: TileRuns): Set<string> {
+  const used = new Set<string>();
+  for (const [, value] of tiles.fixed) if (value !== TILE_BACKGROUND) used.add(value);
+  for (const line of [...tiles.rows, ...tiles.columns]) for (const [, tile] of line ?? []) used.add(tile);
+  return used;
 }
 
 export function withTitle(puzzle: Puzzle, title: string): Puzzle {
@@ -798,17 +1094,51 @@ export function cluedCount(runs: Runs): number {
   return [...runs.rows, ...runs.columns].filter((line) => line !== null).length;
 }
 
-/** Fully clued Colors puzzles let players submit just the ink, with every blank read as background. */
+/** How many rows and columns of a tile puzzle have a clue, an explicitly empty one included. */
+export function tileCluedCount(tiles: Pick<TileRuns, "rows" | "columns">): number {
+  return [...tiles.rows, ...tiles.columns].filter((line) => line !== null).length;
+}
+
+/**
+ * Whether players may leave cells blank and have them read as background when checking. A
+ * two-color puzzle allows it in Colors mode with every line clued. A tile puzzle allows it with
+ * every line clued whether or not it also asks for borders, which are answered separately.
+ */
 export function blanksAreBackground(puzzle: Puzzle): boolean {
+  const lines = puzzle.width + puzzle.height;
+  const tiles = tileRunsOf(puzzle);
+  if (tiles !== null) {
+    const complete = tiles.rows.length === puzzle.height && tiles.columns.length === puzzle.width;
+    return asksColors(answerModeOf(puzzle)) && complete && tileCluedCount(tiles) === lines;
+  }
   const runs = runsOf(puzzle);
-  return answerModeOf(puzzle) === "colors" && runs !== null && cluedCount(runs) === puzzle.width + puzzle.height;
+  return answerModeOf(puzzle) === "colors" && runs !== null && cluedCount(runs) === lines;
 }
 
 export function describeRules(puzzle: Puzzle): string[] {
   const mode = answerModeOf(puzzle);
   const runs = runsOf(puzzle);
   const lines: string[] = [];
-  if (runs !== null) {
+  const tiles = tileRunsOf(puzzle);
+  if (tiles !== null && asksColors(mode)) {
+    const borders = mode === "both" ? ", and draw borders to divide the board into regions" : "";
+    lines.push(
+      blanksAreBackground(puzzle)
+        ? `Place the tiles${borders}. Blank cells count as background when checking your answer.`
+        : `Give every cell a tile or mark it as background${borders}.`,
+    );
+    lines.push(
+      "Each clue beside a row or column lists its stretches of tiles in order, left to right, then top to bottom: a length and the tile that fills it. Two stretches of the same tile have at least one background cell or a hole between them. Stretches of different tiles may touch.",
+    );
+    if (tiles.tiles.some((tile) => tile.kind !== "solid")) {
+      lines.push(
+        "A tile split along a diagonal is one value that fills its whole cell. The two diagonal directions are different tiles, even in the same colors.",
+      );
+    }
+    const clues = [...tiles.rows, ...tiles.columns];
+    if (clues.some((line) => line !== null && line.length === 0)) lines.push("A line marked 0 has no tiles.");
+    if (clues.some((line) => line === null)) lines.push("A line without a clue can hold any tiles.");
+  } else if (runs !== null) {
     if (blanksAreBackground(puzzle)) {
       lines.push("Mark the ink cells. Blank cells count as background when checking your answer.");
     } else if (mode === "both") {
