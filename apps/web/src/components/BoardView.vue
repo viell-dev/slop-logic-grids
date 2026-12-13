@@ -1,7 +1,22 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, useId, watch } from "vue";
-import type { Answer, Puzzle } from "../engine";
+import { computed, h, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch, type FunctionalComponent } from "vue";
+import { runsOf, type Answer, type Color, type Puzzle } from "../engine";
 import { answerView, type AnswerDifference, type Attempt } from "../model/answers";
+import {
+  applyRunStroke,
+  describeLine,
+  effectiveRunStroke,
+  runColors,
+  runReport,
+  toolColor,
+  toolForColor,
+  type LineReport,
+  type LineState,
+  type RunAxis,
+  type RunStroke,
+  type RunTool,
+} from "../model/runLines";
+import "./board-runs.css";
 import {
   PAINTS,
   applyRegionStroke,
@@ -63,6 +78,8 @@ const props = withDefaults(
     describedBy?: string;
     /** What a tap, drag, or Space does while playing a borders-only puzzle. */
     regionTool?: RegionTool;
+    /** What a tap, drag, Space, or Enter does to cells while playing a puzzle with run clues. */
+    runTool?: RunTool;
   }>(),
   {
     coordinates: true,
@@ -71,6 +88,7 @@ const props = withDefaults(
     difference: undefined,
     describedBy: undefined,
     regionTool: "border",
+    runTool: "ink",
   },
 );
 
@@ -83,11 +101,20 @@ const props = withDefaults(
  * `stroke`. `cell` and `edge` still report actions that no stroke can express, such as a tap on a
  * fixed side or inside a cell with a border tool, so the parent can explain them. The other modes
  * keep using `cell` and `edge` for every action.
+ *
+ * While playing a puzzle with run clues, every change to cell colors arrives as one `runStroke` in
+ * the same way, with `strokeStart` and `strokeEnd` around a pointer gesture. A tap, Space, Enter, B
+ * or Y on a cell that already holds what the tool writes erases it, and a drag that starts there
+ * erases that value along its path. Sides keep using `edge` when players also draw borders. While
+ * designing, cells and sides keep their `cell` and `edge` events, and choosing a row or column clue
+ * by pointer or keyboard sends `editRun` with its zero-based index.
  */
 const emit = defineEmits<{
   cell: [id: number, action: CellAction];
   edge: [edge: EdgeRef, action: EdgeAction];
   stroke: [stroke: RegionStroke];
+  runStroke: [stroke: RunStroke];
+  editRun: [axis: RunAxis, index: number];
   strokeStart: [];
   strokeEnd: [];
 }>();
@@ -115,12 +142,55 @@ const hatchId = `hatch-${uid}`;
 const cellsClipId = `cells-${uid}`;
 
 const margin = computed(() => (props.coordinates ? 46 : 12));
-const viewWidth = computed(() => props.puzzle.width * SIZE + margin.value * 2);
-const viewHeight = computed(() => props.puzzle.height * SIZE + margin.value * 2);
 const interactive = computed(() => props.mode !== "view");
 const answerMode = computed(() => answerModeOf(props.puzzle));
 const colorsOn = computed(() => asksColors(answerMode.value));
 const bordersOn = computed(() => asksBorders(answerMode.value));
+
+// ----- Run clues: the margins that hold them and the grid's place beside them -----
+
+/** The space left of the row clues and above the column clues. */
+const CLUE_OUTER = 6;
+/** The space between a clue and the grid. */
+const CLUE_GAP = 12;
+/** How far a clue's tray stays inside its row or column, so neighboring trays read as separate. */
+const TRAY_INSET = 9;
+/** The tray's padding before its status mark, and after its last number. */
+const TRAY_START = 6;
+const TRAY_END = 14;
+/** Room for the satisfied or impossible mark at the outer end of a tray. */
+const STATUS_SLOT = 34;
+/** The distance between numbers of a row clue, and between numbers of a column clue. */
+const CLUE_STEP_X = 30;
+const CLUE_STEP_Y = 40;
+/**
+ * The smallest scale, in CSS pixels per board unit, at which clues stay readable and cells easy to
+ * tap. A narrower screen scrolls the board sideways instead of shrinking it further.
+ */
+const MIN_RUN_SCALE = 0.27;
+
+/** The run clues while the puzzle has them; colors then read as ink and background. */
+const runs = computed(() => (colorsOn.value ? runsOf(props.puzzle) : null));
+const runsOn = computed(() => runs.value !== null);
+const runPlay = computed(() => runsOn.value && props.mode === "play");
+/** Authors and players see each line's state; a finished answer only shows its clues. */
+const runStatusShown = computed(() => props.mode !== "view");
+
+const mostRuns = (lines: readonly (readonly number[] | null)[] | undefined): number =>
+  Math.max(1, ...(lines ?? []).map((line) => line?.length ?? 0));
+const rowTrayWidth = computed(
+  () => TRAY_START + (runStatusShown.value ? STATUS_SLOT : 0) + mostRuns(runs.value?.rows) * CLUE_STEP_X + TRAY_END,
+);
+const columnTrayHeight = computed(
+  () => TRAY_START + (runStatusShown.value ? STATUS_SLOT : 0) + mostRuns(runs.value?.columns) * CLUE_STEP_Y + TRAY_END,
+);
+/** The grid's top-left corner. Run clues take the left and top margins and move coordinates opposite. */
+const originX = computed(() => (runsOn.value ? CLUE_OUTER + rowTrayWidth.value + CLUE_GAP : margin.value));
+const originY = computed(() => (runsOn.value ? CLUE_OUTER + columnTrayHeight.value + CLUE_GAP : margin.value));
+const viewWidth = computed(() => originX.value + props.puzzle.width * SIZE + margin.value);
+const viewHeight = computed(() => originY.value + props.puzzle.height * SIZE + margin.value);
+/** A board with long clues keeps a readable size and scrolls on narrow screens; witnesses only shrink. */
+const runScroll = computed(() => runsOn.value && interactive.value);
 /** In play, sides only take input when players draw borders; otherwise they just carry clues. */
 const sidesTakeInput = computed(() => props.mode === "design" || (props.mode === "play" && bordersOn.value));
 const edgeReach = computed(() =>
@@ -136,9 +206,12 @@ const paintTool = computed(() => isPaintTool(props.regionTool));
 
 /** The stroke a pointer is making, shown on the board until it is released or cancelled. */
 const preview = shallowRef<RegionStroke | null>(null);
+const runPreview = shallowRef<RunStroke | null>(null);
 const shownAttempt = computed<Attempt | undefined>(() => {
   const attempt = props.attempt;
-  if (attempt === undefined || preview.value === null || !regionsOn.value) return attempt;
+  if (attempt === undefined) return attempt;
+  if (runPreview.value !== null && runPlay.value) return applyRunStroke(props.puzzle, attempt, runPreview.value);
+  if (preview.value === null || !regionsOn.value) return attempt;
   return applyRegionStroke(props.puzzle, attempt, preview.value);
 });
 const implied = computed<ReadonlySet<string>>(() =>
@@ -146,10 +219,10 @@ const implied = computed<ReadonlySet<string>>(() =>
 );
 
 function cellX(id: number): number {
-  return margin.value + cellColumn(props.puzzle.width, id) * SIZE;
+  return originX.value + cellColumn(props.puzzle.width, id) * SIZE;
 }
 function cellY(id: number): number {
-  return margin.value + cellRow(props.puzzle.width, id) * SIZE;
+  return originY.value + cellRow(props.puzzle.width, id) * SIZE;
 }
 
 const holes = computed(() => holeSet(props.puzzle));
@@ -169,9 +242,15 @@ interface CellView {
   color: CellColor | null;
   /** The player's paint in a borders-only puzzle, which only groups cells. */
   paint: Paint | null;
+  /** What the color means while the puzzle has run clues: ink, background, or `null` when blank. */
+  run: "ink" | "background" | null;
+  /** The cell's fill class. */
+  fill: string;
   given: boolean;
   differs: boolean;
   label: string;
+  /** The clues of the row and column that meet at the cell, which describe it while runs are on. */
+  describedBy: string | undefined;
 }
 
 interface Point {
@@ -219,18 +298,29 @@ const cells = computed<CellView[]>(() => {
     const given = givenColors.value.get(id) ?? null;
     let color: CellColor | null = given;
     if (!hole && color === null) {
-      if (props.mode === "play") color = props.attempt?.colors.get(id) ?? null;
+      // A run stroke in progress shows on the board; other modes have no color preview.
+      if (props.mode === "play") color = (runPlay.value ? shownAttempt.value : props.attempt)?.colors.get(id) ?? null;
       if (props.mode === "view") color = solutionView.value?.colors.get(id) ?? null;
     }
     const paint = !hole && regionsOn.value ? (shownAttempt.value?.paint.get(id) ?? null) : null;
+    const ink = runs.value?.ink ?? null;
+    const run = ink === null || hole || color === null ? null : color === ink ? "ink" : "background";
     const name = cellName(width, id);
     let label: string;
     if (hole) label = props.mode === "design" ? `Cell ${name}: cut out` : `Cell ${name}: hole`;
-    else if (props.mode === "design") label = `Cell ${name}: ${given === null ? "no clue" : `${given} clue`}`;
-    else if (paint !== null) label = `Cell ${name}: painted ${paint}`;
+    else if (props.mode === "design") {
+      const role = ink === null || given === null ? "" : given === ink ? ", ink" : ", background";
+      label = `Cell ${name}: ${given === null ? "no clue" : `${given} clue${role}`}`;
+    } else if (paint !== null) label = `Cell ${name}: painted ${paint}`;
     else if (!colorsOn.value) label = `Cell ${name}: no color needed`;
+    else if (ink !== null) label = `Cell ${name}: ${run ?? "blank"}${given !== null ? ", fixed" : ""}`;
     else if (color === null) label = `Cell ${name}: uncolored`;
     else label = `Cell ${name}: ${color}${given !== null ? ", fixed" : ""}`;
+    let fill: string;
+    if (ink !== null) fill = `board__cell--${run ?? "blank"}`;
+    else fill = color === null ? "board__cell--empty" : `board__cell--${color}`;
+    const row = cellRow(width, id);
+    const column = cellColumn(width, id);
     result.push({
       id,
       key: `c${id}`,
@@ -239,9 +329,12 @@ const cells = computed<CellView[]>(() => {
       hole,
       color,
       paint,
+      run,
+      fill,
       given: given !== null,
       differs: differentCells.value.has(id),
       label,
+      describedBy: ink === null ? undefined : `${clueDomId("row", row)} ${clueDomId("column", column)}`,
     });
   }
   return result;
@@ -373,15 +466,145 @@ const activeArea = computed(() =>
     .join(""),
 );
 
-const columns = computed(() =>
-  Array.from({ length: props.puzzle.width }, (_, column) => ({
+/** Column letters go above the grid and row numbers to its left, or opposite run clues. */
+const columns = computed(() => {
+  const y = runsOn.value ? originY.value + props.puzzle.height * SIZE + 34 : margin.value - 16;
+  return Array.from({ length: props.puzzle.width }, (_, column) => ({
     name: columnName(column),
-    x: margin.value + column * SIZE + SIZE / 2,
-  })),
-);
-const rows = computed(() =>
-  Array.from({ length: props.puzzle.height }, (_, row) => ({ name: String(row + 1), y: margin.value + row * SIZE + SIZE / 2 })),
-);
+    x: originX.value + column * SIZE + SIZE / 2,
+    y,
+  }));
+});
+const rows = computed(() => {
+  const x = runsOn.value ? originX.value + props.puzzle.width * SIZE + 22 : margin.value - 18;
+  return Array.from({ length: props.puzzle.height }, (_, row) => ({
+    name: String(row + 1),
+    x,
+    y: originY.value + row * SIZE + SIZE / 2,
+  }));
+});
+
+// ----- Run clues and line feedback -----
+
+/** Every row and column judged from the marks this board shows: givens, then play marks or an answer. */
+const report = computed(() => {
+  if (!runsOn.value) return null;
+  const marks =
+    props.mode === "play" ? shownAttempt.value?.colors : props.mode === "view" ? solutionView.value?.colors : undefined;
+  return runReport(props.puzzle, runColors(props.puzzle, marks));
+});
+
+function clueDomId(axis: RunAxis, index: number): string {
+  return `${uid}-run-${axis}-${index}`;
+}
+
+type LineRef = { axis: RunAxis; index: number };
+
+/** The row and column that meet at a cell, both marked while either one is in view. */
+interface Highlight {
+  row: number | null;
+  column: number | null;
+}
+
+/** The cell or clue under a mouse or pen, and the cell under a finger or pointer while it draws. */
+const hoverCell = ref<number | null>(null);
+const hoverLine = ref<LineRef | null>(null);
+const gestureCell = ref<number | null>(null);
+/** Whether a board element has focus, so the active cell stays marked after a tap or key. */
+const hasFocus = ref(false);
+
+interface ClueView {
+  axis: RunAxis;
+  index: number;
+  key: string;
+  domId: string;
+  testId: string;
+  /** How the line stands, and the state its tray shows. */
+  state: LineState;
+  shown: LineState;
+  label: string;
+  tray: { x: number; y: number; width: number; height: number };
+  numbers: { key: string; text: string; x: number; y: number }[];
+  /** The middle of the status mark at the outer end of the tray. */
+  mark: Point;
+  highlighted: boolean;
+}
+
+/**
+ * The state a tray shows. Authors see impossible clues, since the puzzle then has no answer, but
+ * satisfied lines mean nothing before play. A finished answer shows its clues plainly.
+ */
+function shownState(state: LineState): LineState {
+  if (state === "unclued") return state;
+  if (props.mode === "view") return "open";
+  if (props.mode === "design" && state === "satisfied") return "open";
+  return state;
+}
+
+function clueView(line: LineReport, highlighted: boolean): ClueView {
+  const entries = line.clue === null ? ["–"] : line.clue.length === 0 ? ["0"] : line.clue.map(String);
+  const count = entries.length;
+  const row = line.axis === "row";
+  const lineStart = row ? originY.value + line.index * SIZE : originX.value + line.index * SIZE;
+  const tray = row
+    ? { x: CLUE_OUTER, y: lineStart + TRAY_INSET, width: rowTrayWidth.value, height: SIZE - TRAY_INSET * 2 }
+    : { x: lineStart + TRAY_INSET, y: CLUE_OUTER, width: SIZE - TRAY_INSET * 2, height: columnTrayHeight.value };
+  const middle = lineStart + SIZE / 2;
+  // Numbers end at the grid side of the tray, so the last run sits next to the board.
+  const numbers = entries.map((text, position) => {
+    const fromEnd = count - 1 - position;
+    return row
+      ? { key: `${position}`, text, x: tray.x + tray.width - TRAY_END - CLUE_STEP_X / 2 - fromEnd * CLUE_STEP_X, y: middle }
+      : { key: `${position}`, text, x: middle, y: tray.y + tray.height - TRAY_END - CLUE_STEP_Y / 2 - fromEnd * CLUE_STEP_Y };
+  });
+  const mark = row
+    ? { x: tray.x + TRAY_START + STATUS_SLOT / 2, y: middle }
+    : { x: middle, y: tray.y + TRAY_START + STATUS_SLOT / 2 };
+  return {
+    axis: line.axis,
+    index: line.index,
+    key: `r-${line.axis}-${line.index}`,
+    domId: clueDomId(line.axis, line.index),
+    testId: `run-${line.axis}-${line.index}`,
+    state: line.state,
+    shown: shownState(line.state),
+    label: describeLine(line, props.mode),
+    tray,
+    numbers,
+    mark,
+    highlighted,
+  };
+}
+
+const clueViews = computed<ClueView[]>(() => {
+  const lines = report.value;
+  if (lines === null) return [];
+  const { row, column } = highlight.value;
+  return [
+    ...lines.rows.map((line) => clueView(line, line.index === row)),
+    ...lines.columns.map((line) => clueView(line, line.index === column)),
+  ];
+});
+
+/** Bands across the highlighted row and column of the grid. */
+const highlightBands = computed(() => {
+  const { row, column } = highlight.value;
+  const { width, height } = props.puzzle;
+  const bands: { key: string; x: number; y: number; width: number; height: number }[] = [];
+  if (row !== null) bands.push({ key: "row", x: originX.value, y: originY.value + row * SIZE, width: width * SIZE, height: SIZE });
+  if (column !== null) {
+    bands.push({ key: "column", x: originX.value + column * SIZE, y: originY.value, width: SIZE, height: height * SIZE });
+  }
+  return bands;
+});
+
+/** Paths for the satisfied tick and the impossible exclamation mark, centered on a point. */
+function tickPath({ x, y }: Point): string {
+  return `M${x - 10} ${y + 1}l7 7l13 -15`;
+}
+function exclamationPath({ x, y }: Point): string {
+  return `M${x} ${y - 8.5}v9`;
+}
 
 function glyphPath(color: CellColor, cx: number, cy: number): string {
   if (color === "blue") {
@@ -398,11 +621,35 @@ function relationGlyph(relation: Relation, cx: number, cy: number): string {
   return relation === "same" ? bars : `${bars}M${cx + 3} ${cy - 8.5}L${cx - 3} ${cy + 8.5}`;
 }
 
-// Roving focus: exactly one board element is in the tab order.
-type Target = { kind: "cell"; id: number } | { kind: "edge"; a: number; b: number };
+// Roving focus: exactly one board element is in the tab order. While designing a puzzle with run
+// clues, the clues join it: Left from the first column reaches the row's clue and Up from the top row
+// reaches the column's clue.
+type Target =
+  | { kind: "cell"; id: number }
+  | { kind: "edge"; a: number; b: number }
+  | { kind: "clue"; axis: RunAxis; index: number };
 const current = ref<Target>({ kind: "cell", id: 0 });
 const root = ref<SVGSVGElement | null>(null);
 const focusVisible = ref(false);
+/** Authors choose a clue to edit it; players only read clues. */
+const cluesFocusable = computed(() => runsOn.value && props.mode === "design");
+
+const highlight = computed<Highlight>(() => {
+  const none = { row: null, column: null };
+  if (!runsOn.value || !interactive.value) return none;
+  const width = props.puzzle.width;
+  const ofCell = (id: number): Highlight => ({ row: cellRow(width, id), column: cellColumn(width, id) });
+  const ofLine = (line: LineRef): Highlight =>
+    line.axis === "row" ? { row: line.index, column: null } : { row: null, column: line.index };
+  if (gestureCell.value !== null) return ofCell(gestureCell.value);
+  if (hoverCell.value !== null) return ofCell(hoverCell.value);
+  if (hoverLine.value !== null) return ofLine(hoverLine.value);
+  if (!hasFocus.value) return none;
+  const target = current.value;
+  if (target.kind === "cell") return ofCell(target.id);
+  if (target.kind === "clue") return ofLine(target);
+  return none;
+});
 
 function cellFocusable(id: number): boolean {
   return id >= 0 && id < cellCount(props.puzzle) && (props.mode === "design" || !holes.value.has(id));
@@ -413,8 +660,14 @@ function edgeExists(a: number, b: number): boolean {
   return edges.value.some((view) => view.target && view.edge.a === Math.min(a, b) && view.edge.b === Math.max(a, b));
 }
 
+function clueExists(axis: RunAxis, index: number): boolean {
+  return cluesFocusable.value && index >= 0 && index < (axis === "row" ? props.puzzle.height : props.puzzle.width);
+}
+
 function targetValid(target: Target): boolean {
-  return target.kind === "cell" ? cellFocusable(target.id) : edgeExists(target.a, target.b);
+  if (target.kind === "cell") return cellFocusable(target.id);
+  if (target.kind === "clue") return clueExists(target.axis, target.index);
+  return edgeExists(target.a, target.b);
 }
 
 function firstTarget(): Target {
@@ -431,7 +684,34 @@ watch(
 );
 
 function targetKey(target: Target): string {
+  if (target.kind === "clue") return `r-${target.axis}-${target.index}`;
   return target.kind === "cell" ? `c${target.id}` : `e${target.a}-${target.b}`;
+}
+
+/** The first focusable cell of a row or column, read from its clue's side of the grid. */
+function firstCellOf(line: LineRef): number | null {
+  const { width, height } = props.puzzle;
+  const count = line.axis === "row" ? width : height;
+  for (let step = 0; step < count; step += 1) {
+    const id = line.axis === "row" ? line.index * width + step : step * width + line.index;
+    if (cellFocusable(id)) return id;
+  }
+  return null;
+}
+
+/** Moves between clues along their margin, or from a clue into its line. */
+function moveFromClue(target: LineRef, direction: Direction): void {
+  const into = target.axis === "row" ? "right" : "down";
+  if (direction === into) {
+    const id = firstCellOf(target);
+    if (id !== null) void focusTarget({ kind: "cell", id });
+    return;
+  }
+  const [back, forward] = target.axis === "row" ? (["up", "down"] as const) : (["left", "right"] as const);
+  const step = direction === back ? -1 : direction === forward ? 1 : 0;
+  if (step === 0) return;
+  const index = target.index + step;
+  if (clueExists(target.axis, index)) void focusTarget({ kind: "clue", axis: target.axis, index });
 }
 
 const currentKey = computed(() => targetKey(current.value));
@@ -446,6 +726,10 @@ async function focusTarget(target: Target): Promise<void> {
 function move(direction: Direction, toEdge: boolean): void {
   const { width, height } = props.puzzle;
   const target = current.value;
+  if (target.kind === "clue") {
+    if (!toEdge) moveFromClue(target, direction);
+    return;
+  }
   if (target.kind === "cell") {
     if (toEdge) {
       const next = neighbor(width, height, target.id, direction);
@@ -458,6 +742,11 @@ function move(direction: Direction, toEdge: boolean): void {
     let next = neighbor(width, height, target.id, direction);
     while (next !== null && !cellFocusable(next)) next = neighbor(width, height, next, direction);
     if (next !== null) void focusTarget({ kind: "cell", id: next });
+    else if (direction === "left" && clueExists("row", cellRow(width, target.id))) {
+      void focusTarget({ kind: "clue", axis: "row", index: cellRow(width, target.id) });
+    } else if (direction === "up" && clueExists("column", cellColumn(width, target.id))) {
+      void focusTarget({ kind: "clue", axis: "column", index: cellColumn(width, target.id) });
+    }
     return;
   }
   const edge = makeEdge(width, target.a, target.b);
@@ -487,6 +776,12 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const key = event.key.toLowerCase();
   const target = current.value;
+  if (target.kind === "clue") {
+    if (key !== " " && key !== "enter") return;
+    event.preventDefault();
+    emit("editRun", target.axis, target.index);
+    return;
+  }
   if (target.kind === "cell") {
     const action: CellAction | null =
       key === " " || key === "enter"
@@ -502,7 +797,8 @@ function onKeydown(event: KeyboardEvent): void {
                 : null;
     if (action === null) return;
     event.preventDefault();
-    if (regionsOn.value && action === "primary") activateCell(target.id);
+    if (runPlay.value) activateRunKey(target.id, action);
+    else if (regionsOn.value && action === "primary") activateCell(target.id);
     else if (regionsOn.value && action === "clear") commitStroke({ kind: "paint", cells: [target.id], value: null });
     else emit("cell", target.id, action);
   } else {
@@ -517,24 +813,71 @@ function onKeydown(event: KeyboardEvent): void {
 
 function onFocus(target: Target, event: FocusEvent): void {
   current.value = target;
+  hasFocus.value = true;
   const element = event.target as Element | null;
   focusVisible.value = element?.matches(":focus-visible") ?? false;
 }
 
 function onBlur(): void {
   focusVisible.value = false;
+  hasFocus.value = false;
 }
 
-function clickCell(id: number): void {
+function clickCell(id: number, event: MouseEvent): void {
   current.value = { kind: "cell", id };
-  if (!regionsOn.value) emit("cell", id, "primary");
-  else if (!clickRepeatsPointer()) activateCell(id);
+  if (runPlay.value) {
+    if (!clickRepeatsPointer(event)) activateRunCell(id, props.runTool);
+  } else if (!regionsOn.value) emit("cell", id, "primary");
+  else if (!clickRepeatsPointer(event)) activateCell(id);
 }
 
-function clickEdge(edge: EdgeRef): void {
+function clickClue(line: LineRef): void {
+  current.value = { kind: "clue", axis: line.axis, index: line.index };
+  emit("editRun", line.axis, line.index);
+}
+
+// ----- Run edits: one stroke per drag, tap, or key -----
+
+/**
+ * The tool a stroke uses from a cell, and the value it erases instead: a tool that would write what
+ * the cell already holds clears it, and a drag from there clears only that value.
+ */
+function runToolFrom(tool: RunTool, id: number): { tool: RunTool; only: Color | null } {
+  const runsNow = runs.value;
+  const color = props.attempt?.colors.get(id) ?? null;
+  if (runsNow === null || tool === "erase" || givenColors.value.has(id) || color === null) return { tool, only: null };
+  return color === toolColor(runsNow, tool) ? { tool: "erase", only: color } : { tool, only: null };
+}
+
+/**
+ * Reports a run stroke narrowed to the cells it changes. A stroke on a single cell is reported even
+ * when it changes nothing, such as on a fixed color, so the parent can say why; a longer one that
+ * changes nothing is dropped. Returns whether a stroke was reported.
+ */
+function commitRunStroke(stroke: RunStroke): boolean {
+  if (props.attempt === undefined) return false;
+  const effective = effectiveRunStroke(props.puzzle, props.attempt, stroke);
+  if (effective === null && stroke.cells.length !== 1) return false;
+  emit("runStroke", effective ?? stroke);
+  return true;
+}
+
+/** A tap, click, Space, or Enter with a tool, or B or Y for the tool that writes that color. */
+function activateRunCell(id: number, tool: RunTool): void {
+  commitRunStroke({ cells: [id], tool: runToolFrom(tool, id).tool });
+}
+
+function activateRunKey(id: number, action: CellAction): void {
+  const runsNow = runs.value;
+  if (runsNow === null || action === "hole") return;
+  if (action === "clear") commitRunStroke({ cells: [id], tool: "erase" });
+  else activateRunCell(id, action === "primary" ? props.runTool : toolForColor(runsNow, action));
+}
+
+function clickEdge(edge: EdgeRef, event: MouseEvent): void {
   current.value = { kind: "edge", a: edge.a, b: edge.b };
   if (!regionsOn.value) emit("edge", edge, "primary");
-  else if (!clickRepeatsPointer()) activateEdge(edge, "primary");
+  else if (!clickRepeatsPointer(event)) activateEdge(edge, "primary");
 }
 
 // ----- Region edits: one stroke per drag, tap, or key -----
@@ -558,7 +901,7 @@ interface GestureStart {
   startCell: number | null;
   startSide: EdgeRef | null;
 }
-type Gesture = GestureStart &
+type RegionGesture = GestureStart &
   (
     | { kind: "paint"; trace: CellTrace; value: Paint | null }
     | {
@@ -569,18 +912,57 @@ type Gesture = GestureStart &
         value: boolean | null;
       }
   );
+type RunGesture = GestureStart & {
+  kind: "run";
+  trace: CellTrace;
+  tool: RunTool;
+  /** The only value an erasing drag clears, when it began on a cell that already held it. */
+  only: Color | null;
+};
+type Gesture = RegionGesture | RunGesture;
 
 let gesture: Gesture | null = null;
 let clickGuardUntil = 0;
 
 /**
+ * A right-button drag applies background, so the context menu that follows it stays closed. Some
+ * systems open it on release and aim it at the page rather than the board, so a listener on the
+ * window catches the next one and goes away soon after the drag.
+ */
+let menuBlocker: ((event: Event) => void) | null = null;
+
+function releaseMenuBlock(): void {
+  if (menuBlocker !== null) window.removeEventListener("contextmenu", menuBlocker, true);
+  menuBlocker = null;
+}
+
+function blockNextMenu(): void {
+  releaseMenuBlock();
+  const blocker = (event: Event): void => {
+    event.preventDefault();
+    releaseMenuBlock();
+  };
+  menuBlocker = blocker;
+  window.addEventListener("contextmenu", blocker, true);
+}
+
+/** Lets the blocker lapse once the menu that a release may open has had time to arrive. */
+function expireMenuBlock(): void {
+  const blocker = menuBlocker;
+  if (blocker === null) return;
+  window.setTimeout(() => {
+    if (menuBlocker === blocker) releaseMenuBlock();
+  }, CLICK_GUARD_MS);
+}
+
+onBeforeUnmount(releaseMenuBlock);
+
+/**
  * A pointer press also produces a click once released. The pointer handlers already acted on it, so
  * only a click with no pointer gesture before it, such as one from assistive technology, acts.
  */
-function clickRepeatsPointer(): boolean {
-  const repeats = performance.now() < clickGuardUntil;
-  clickGuardUntil = 0;
-  return repeats;
+function clickRepeatsPointer(event: MouseEvent): boolean {
+  return event.detail > 0 && performance.now() < clickGuardUntil;
 }
 
 /**
@@ -620,10 +1002,27 @@ function gridPoint(event: PointerEvent): GridPoint | null {
   const matrix = root.value?.getScreenCTM();
   if (matrix === null || matrix === undefined) return null;
   const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-  return { x: (point.x - margin.value) / SIZE, y: (point.y - margin.value) / SIZE };
+  return { x: (point.x - originX.value) / SIZE, y: (point.y - originY.value) / SIZE };
 }
 
-function gestureStroke(active: Gesture): RegionStroke | null {
+/** The cell under a grid point, holes included, or `null` outside the grid. */
+function cellUnder(point: GridPoint): number | null {
+  const { width, height } = props.puzzle;
+  const column = Math.floor(point.x);
+  const row = Math.floor(point.y);
+  if (!Number.isFinite(column) || !Number.isFinite(row)) return null;
+  return column >= 0 && row >= 0 && column < width && row < height ? row * width + column : null;
+}
+
+/** The clue whose margin holds a grid point, or `null` over the grid or elsewhere. */
+function clueUnder(point: GridPoint): LineRef | null {
+  const { width, height } = props.puzzle;
+  if (point.x < 0 && point.y >= 0 && point.y < height) return { axis: "row", index: Math.floor(point.y) };
+  if (point.y < 0 && point.x >= 0 && point.x < width) return { axis: "column", index: Math.floor(point.x) };
+  return null;
+}
+
+function gestureStroke(active: RegionGesture): RegionStroke | null {
   if (active.kind === "paint") return { kind: "paint", cells: [...active.trace.cells], value: active.value };
   if (active.value === null && props.attempt !== undefined) {
     active.value = borderIntent(active.tool, active.trace.sides, props.puzzle, props.attempt);
@@ -632,7 +1031,7 @@ function gestureStroke(active: Gesture): RegionStroke | null {
   return { kind: "border", edges: editableSides(active.trace.sides, props.puzzle), value: active.value };
 }
 
-function showPreview(active: Gesture): void {
+function showPreview(active: RegionGesture): void {
   const stroke = gestureStroke(active);
   preview.value = stroke;
   if (active.started || stroke === null || props.attempt === undefined) return;
@@ -641,9 +1040,28 @@ function showPreview(active: Gesture): void {
   emit("strokeStart");
 }
 
+/** The cells a run gesture covered; an erasing drag keeps only those holding the value it clears. */
+function runGestureStroke(active: RunGesture): RunStroke {
+  const colors = props.attempt?.colors;
+  const cells = active.trace.cells.filter((id) => active.only === null || colors?.get(id) === active.only);
+  return { cells, tool: active.tool };
+}
+
+function showRunPreview(active: RunGesture): void {
+  const stroke = runGestureStroke(active);
+  runPreview.value = stroke;
+  if (active.started || props.attempt === undefined) return;
+  if (effectiveRunStroke(props.puzzle, props.attempt, stroke) === null) return;
+  active.started = true;
+  emit("strokeStart");
+}
+
 function endGesture(active: Gesture): void {
   gesture = null;
   preview.value = null;
+  runPreview.value = null;
+  gestureCell.value = null;
+  if (active.kind === "run") expireMenuBlock();
   if (active.started) emit("strokeEnd");
   try {
     if (active.capture?.hasPointerCapture(active.pointerId)) active.capture.releasePointerCapture(active.pointerId);
@@ -657,13 +1075,80 @@ function cancelGesture(): void {
   if (gesture !== null) endGesture(gesture);
 }
 
+/**
+ * Starts a run stroke on the cell under a press. Presses on a side's own target in a puzzle with
+ * borders stay with the side, and presses outside the active cells start nothing. The right mouse
+ * button applies background, as in other picture puzzles.
+ */
+function startRunGesture(event: PointerEvent): void {
+  const mouse = event.pointerType === "mouse";
+  if (!event.isPrimary || (mouse && event.button !== 0 && event.button !== 2)) return;
+  if (event.target instanceof Element && event.target.classList.contains("board__hit--edge")) return;
+  const point = gridPoint(event);
+  if (point === null) return;
+  const shape = strokeShape.value;
+  const startCell = shape.cellAt(point);
+  if (startCell === null) return;
+  const secondary = mouse && event.button === 2;
+  if (secondary) blockNextMenu();
+  const capture = event.target instanceof Element ? event.target : null;
+  // A finger's touch start is cancelled to keep the page still, which also skips the focus a tap
+  // would give, so the cell takes it here and its row and column stay marked after the tap.
+  if (!mouse && capture instanceof SVGElement) capture.focus({ preventScroll: true });
+  const { tool, only } = runToolFrom(secondary ? "background" : props.runTool, startCell);
+  const active: RunGesture = {
+    pointerId: event.pointerId,
+    capture,
+    startX: event.clientX,
+    startY: event.clientY,
+    moved: false,
+    started: false,
+    startCell,
+    startSide: null,
+    kind: "run",
+    trace: new CellTrace(shape, point),
+    tool,
+    only,
+  };
+  gesture = active;
+  current.value = { kind: "cell", id: startCell };
+  gestureCell.value = startCell;
+  try {
+    capture?.setPointerCapture(event.pointerId);
+  } catch {
+    // Without capture the gesture still follows the pointer while it stays over the board.
+  }
+  showRunPreview(active);
+}
+
+function finishRunGesture(active: RunGesture, event: PointerEvent): void {
+  onPointerMove(event);
+  const stroke = runGestureStroke(active);
+  endGesture(active);
+  commitRunStroke(stroke);
+}
+
+/**
+ * Keeps the page from scrolling or zooming while a finger draws on the cells of a board with run
+ * clues. Browsers do not apply `touch-action` to the parts of an SVG, so the touch that starts on a
+ * cell is cancelled instead; one that starts on the clues or a side still scrolls the page.
+ */
+function onTouchStart(event: TouchEvent): void {
+  if (!runPlay.value || !event.cancelable) return;
+  if (event.target instanceof Element && event.target.classList.contains("board__hit--cell")) event.preventDefault();
+}
+
 function onPointerDown(event: PointerEvent): void {
-  if (!regionsOn.value || props.attempt === undefined) return;
-  if (gesture !== null) {
+  if (gesture !== null && (regionsOn.value || runPlay.value)) {
     // A second finger means a pinch or a mistake, not a drawing.
     if (event.pointerId !== gesture.pointerId) cancelGesture();
     return;
   }
+  if (runPlay.value && props.attempt !== undefined) {
+    startRunGesture(event);
+    return;
+  }
+  if (!regionsOn.value || props.attempt === undefined) return;
   if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
   const point = gridPoint(event);
   if (point === null) return;
@@ -699,21 +1184,53 @@ function onPointerDown(event: PointerEvent): void {
   showPreview(gesture);
 }
 
+/** Follows a mouse or pen over a board with run clues, so the lines under it stand out. */
+function trackHover(event: PointerEvent): void {
+  if (!runsOn.value || !interactive.value || event.pointerType === "touch" || gesture !== null) return;
+  const point = gridPoint(event);
+  const cell = point === null ? null : cellUnder(point);
+  hoverCell.value = cell;
+  hoverLine.value = point === null || cell !== null ? null : clueUnder(point);
+}
+
+function onPointerLeave(event: PointerEvent): void {
+  if (event.pointerType === "touch") return;
+  hoverCell.value = null;
+  hoverLine.value = null;
+}
+
 function onPointerMove(event: PointerEvent): void {
   const active = gesture;
-  if (active === null || event.pointerId !== active.pointerId) return;
+  if (active === null) {
+    trackHover(event);
+    return;
+  }
+  if (event.pointerId !== active.pointerId) return;
   if (!active.moved) {
     // Small jitter during a tap must not reach a neighboring cell or side.
     if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) <= TAP_SLOP) return;
     active.moved = true;
   }
   const point = gridPoint(event);
-  if (point !== null && active.trace.moveTo(point)) showPreview(active);
+  if (point === null) return;
+  if (active.kind === "run") {
+    const under = strokeShape.value.cellAt(point);
+    if (under !== null) gestureCell.value = under;
+    if (active.trace.moveTo(point)) showRunPreview(active);
+    return;
+  }
+  if (active.trace.moveTo(point)) showPreview(active);
 }
 
 function onPointerUp(event: PointerEvent): void {
+  // Even when Escape or lost capture already discarded the stroke, releasing on the
+  // starting cell can still generate a click. Keyboard and assistive clicks have detail 0.
+  if (runPlay.value || regionsOn.value) clickGuardUntil = performance.now() + CLICK_GUARD_MS;
+  if (gesture?.kind === "run") {
+    if (event.pointerId === gesture.pointerId) finishRunGesture(gesture, event);
+    return;
+  }
   if (!regionsOn.value) return;
-  clickGuardUntil = performance.now() + CLICK_GUARD_MS;
   const active = gesture;
   if (active === null || event.pointerId !== active.pointerId) return;
   onPointerMove(event);
@@ -736,12 +1253,23 @@ function onContextMenu(event: Event): void {
 }
 
 watch(
-  () => [props.puzzle, props.mode, regionsOn.value] as const,
+  () => [props.puzzle, props.mode, regionsOn.value, runPlay.value] as const,
   () => cancelGesture(),
 );
 
+watch(runsOn, (on) => {
+  if (on) return;
+  hoverCell.value = null;
+  hoverLine.value = null;
+});
+
 const focusRing = computed(() => {
   const target = current.value;
+  if (target.kind === "clue") {
+    const tray = clueViews.value.find((view) => view.axis === target.axis && view.index === target.index)?.tray;
+    if (tray === undefined) return { x: 0, y: 0, width: 0, height: 0 };
+    return { x: tray.x - 4, y: tray.y - 4, width: tray.width + 8, height: tray.height + 8 };
+  }
   if (target.kind === "cell") {
     const x = cellX(target.id);
     const y = cellY(target.id);
@@ -755,20 +1283,42 @@ const focusRing = computed(() => {
     : { x: x + 8, y: y - 15, width: SIZE - 16, height: 30 };
 });
 
+/** The background mark: a light cross that reads as "not ink" without competing with the ink. */
+function crossPath(cell: CellView): string {
+  const cx = cell.x + SIZE / 2;
+  const cy = cell.y + SIZE / 2;
+  return `M${cx - 13} ${cy - 13}l26 26m0 -26l-26 26`;
+}
+
+const boardStyle = computed(() => {
+  const style: Record<string, string> = {};
+  if (regionsOn.value && isPaint(props.regionTool)) style["--tool-paint"] = `var(--paint-${props.regionTool})`;
+  if (runScroll.value) style.minInlineSize = `${Math.ceil(viewWidth.value * MIN_RUN_SCALE)}px`;
+  return Object.keys(style).length === 0 ? undefined : style;
+});
+
+/** Wraps a playable board with run clues in a sideways scroller; other boards render bare. */
+const RunScroll: FunctionalComponent<{ on: boolean }> = (scroll, { slots }) =>
+  scroll.on ? h("div", { class: "board-runs-scroll" }, slots.default?.()) : slots.default?.();
+RunScroll.props = { on: { type: Boolean, required: true } };
+
 defineExpose({
   focus: () => focusTarget(targetValid(current.value) ? current.value : firstTarget()),
 });
 </script>
 
 <template>
+  <RunScroll :on="runScroll">
   <svg
     ref="root"
     class="board"
     :class="[
       `board--${mode}`,
       regionsOn && ['board--regions', paintTool ? 'board--tool-paint' : 'board--tool-border'],
+      runsOn && 'board--runs',
+      runPlay && 'board--runs-play',
     ]"
-    :style="regionsOn && isPaint(regionTool) ? { '--tool-paint': `var(--paint-${regionTool})` } : undefined"
+    :style="boardStyle"
     :viewBox="`0 0 ${viewWidth} ${viewHeight}`"
     :role="interactive ? 'group' : 'img'"
     :aria-label="label"
@@ -778,6 +1328,8 @@ defineExpose({
     @pointermove="onPointerMove"
     @pointerup="onPointerUp"
     @pointercancel="onPointerCancel"
+    @pointerleave="onPointerLeave"
+    @touchstart="onTouchStart"
     @lostpointercapture="onPointerCancel"
     @contextmenu="onContextMenu"
   >
@@ -792,12 +1344,35 @@ defineExpose({
     </defs>
 
     <g v-if="coordinates" class="board__coords" aria-hidden="true">
-      <text v-for="column in columns" :key="`col-${column.name}`" :x="column.x" :y="margin - 16" text-anchor="middle">
+      <text v-for="column in columns" :key="`col-${column.name}`" :x="column.x" :y="column.y" text-anchor="middle">
         {{ column.name }}
       </text>
-      <text v-for="row in rows" :key="`row-${row.name}`" :x="margin - 18" :y="row.y" dominant-baseline="central" text-anchor="middle">
+      <text v-for="row in rows" :key="`row-${row.name}`" :x="row.x" :y="row.y" dominant-baseline="central" text-anchor="middle">
         {{ row.name }}
       </text>
+    </g>
+
+    <!-- Run clues: numbers in reading order, ending next to the grid, with each line's state. -->
+    <g v-if="runsOn" class="board__runs" aria-hidden="true">
+      <g
+        v-for="clue in clueViews"
+        :key="`tray-${clue.key}`"
+        class="board__run-clue"
+        :class="[`board__run-clue--${clue.shown}`, `board__run-clue--${clue.axis}`, { 'is-highlighted': clue.highlighted }]"
+      >
+        <rect class="board__run-tray" :x="clue.tray.x" :y="clue.tray.y" :width="clue.tray.width" :height="clue.tray.height" rx="14" />
+        <text v-for="number in clue.numbers" :key="number.key" class="board__run-number" :x="number.x" :y="number.y">
+          {{ number.text }}
+        </text>
+        <template v-if="runStatusShown">
+          <path v-if="clue.shown === 'satisfied'" class="board__run-tick" :d="tickPath(clue.mark)" />
+          <g v-else-if="clue.shown === 'impossible'" class="board__run-alert">
+            <circle :cx="clue.mark.x" :cy="clue.mark.y" r="14" />
+            <path :d="exclamationPath(clue.mark)" />
+            <circle class="board__run-alert-dot" :cx="clue.mark.x" :cy="clue.mark.y + 7.5" r="2.6" />
+          </g>
+        </template>
+      </g>
     </g>
 
     <g aria-hidden="true">
@@ -812,15 +1387,7 @@ defineExpose({
           rx="8"
           :fill="`url(#${hatchId})`"
         />
-        <rect
-          v-else
-          class="board__cell"
-          :class="cell.color ? `board__cell--${cell.color}` : 'board__cell--empty'"
-          :x="cell.x"
-          :y="cell.y"
-          :width="SIZE"
-          :height="SIZE"
-        />
+        <rect v-else class="board__cell" :class="cell.fill" :x="cell.x" :y="cell.y" :width="SIZE" :height="SIZE" />
       </template>
       <path
         v-for="area in paintAreas"
@@ -850,6 +1417,17 @@ defineExpose({
         />
       </template>
 
+      <!-- The row and column that meet at the active cell, under the marks so they stay readable. -->
+      <rect
+        v-for="band in highlightBands"
+        :key="`band-${band.key}`"
+        class="board__run-band"
+        :x="band.x"
+        :y="band.y"
+        :width="band.width"
+        :height="band.height"
+      />
+
       <path v-if="!regionsOn" class="board__outline" :d="outline" />
 
       <!-- Region borders stay inside the cells, so their rounded ends never cover the rim or a hole. -->
@@ -864,6 +1442,18 @@ defineExpose({
             :y1="view.y1"
             :x2="view.x2"
             :y2="view.y2"
+          />
+        </template>
+        <!-- Borders cross black ink and white background alike, so they get a light casing too. -->
+        <template v-else-if="runsOn">
+          <line
+            v-for="view in borderViews"
+            :key="`casing-${view.key}`"
+            class="board__run-casing"
+            :x1="view.edge.vertical ? view.x1 : view.x1 + 2"
+            :y1="view.edge.vertical ? view.y1 + 2 : view.y1"
+            :x2="view.edge.vertical ? view.x2 : view.x2 - 2"
+            :y2="view.edge.vertical ? view.y2 - 2 : view.y2"
           />
         </template>
 
@@ -886,6 +1476,7 @@ defineExpose({
             class="board__bridge"
             :transform="`translate(${view.link.x} ${view.link.y})${view.edge.vertical ? ' rotate(90)' : ''}`"
           >
+            <rect v-if="runsOn" class="board__run-badge" x="-12" y="-21" width="24" height="42" rx="12" />
             <rect x="-7" y="-16" width="14" height="19" rx="7" />
             <rect x="-7" y="-3" width="14" height="19" rx="7" />
           </g>
@@ -912,7 +1503,13 @@ defineExpose({
           :x="cell.x + SIZE / 2"
           :y="cell.y + SIZE / 2"
         >{{ cell.paint.charAt(0).toUpperCase() }}</text>
-        <g v-if="!cell.hole && cell.color" :class="[`board__glyph--${cell.color}`, cell.given ? 'is-given' : 'is-placed']">
+        <template v-if="runsOn">
+          <g v-if="cell.run" class="board__run-mark" :class="[`board__run-mark--${cell.run}`, cell.given ? 'is-given' : 'is-placed']">
+            <path v-if="cell.run === 'background'" class="board__run-cross" :d="crossPath(cell)" />
+            <path v-if="cell.given" class="board__pin" :d="`M${cell.x + 7} ${cell.y + 7}h22l-22 22Z`" />
+          </g>
+        </template>
+        <g v-else-if="!cell.hole && cell.color" :class="[`board__glyph--${cell.color}`, cell.given ? 'is-given' : 'is-placed']">
           <path class="board__glyph" :d="glyphPath(cell.color, cell.x + SIZE / 2, cell.y + SIZE / 2)" />
           <path v-if="cell.given" class="board__pin" :d="`M${cell.x + 7} ${cell.y + 7}h22l-22 22Z`" />
         </g>
@@ -953,12 +1550,36 @@ defineExpose({
           :height="SIZE"
           role="button"
           :aria-label="cell.label"
+          :aria-describedby="cell.describedBy"
           :tabindex="currentKey === cell.key ? 0 : -1"
-          @click="clickCell(cell.id)"
+          @click="clickCell(cell.id, $event)"
           @focus="onFocus({ kind: 'cell', id: cell.id }, $event)"
           @blur="onBlur"
         />
       </template>
+      <!-- Each clue names itself and its state. Authors choose one to edit it; players read them. -->
+      <rect
+        v-for="clue in clueViews"
+        :id="clue.domId"
+        :key="`hit-${clue.key}`"
+        class="board__hit board__hit--clue"
+        :class="{ 'is-passive': !cluesFocusable }"
+        :data-key="clue.key"
+        :data-testid="clue.testId"
+        :data-state="clue.state"
+        :data-highlighted="clue.highlighted ? 'true' : undefined"
+        :x="clue.tray.x"
+        :y="clue.tray.y"
+        :width="clue.tray.width"
+        :height="clue.tray.height"
+        rx="14"
+        :role="cluesFocusable ? 'button' : 'img'"
+        :aria-label="clue.label"
+        :tabindex="cluesFocusable ? (currentKey === clue.key ? 0 : -1) : undefined"
+        @click="cluesFocusable && clickClue(clue)"
+        @focus="onFocus({ kind: 'clue', axis: clue.axis, index: clue.index }, $event)"
+        @blur="onBlur"
+      />
       <polygon
         v-for="view in edgeTargets"
         :key="`hit-${view.key}`"
@@ -969,10 +1590,11 @@ defineExpose({
         role="button"
         :aria-label="view.label"
         :tabindex="currentKey === view.key ? 0 : -1"
-        @click="clickEdge(view.edge)"
+        @click="clickEdge(view.edge, $event)"
         @focus="onFocus({ kind: 'edge', a: view.edge.a, b: view.edge.b }, $event)"
         @blur="onBlur"
       />
     </g>
   </svg>
+  </RunScroll>
 </template>

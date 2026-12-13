@@ -85,5 +85,15 @@ defineProps<{ name: IconName }>();
     </g>
     <path v-else-if="name === 'shape'" d="M4.5 4.5h6v9h9v6h-15Z" />
     <path v-else-if="name === 'close'" d="m6 6 12 12M18 6 6 18" />
+    <rect v-else-if="name === 'ink'" x="4.5" y="4.5" width="15" height="15" rx="2" class="icon__fill-ink" />
+    <g v-else-if="name === 'background'">
+      <rect x="4.5" y="4.5" width="15" height="15" rx="2" class="icon__fill-paper" />
+      <path d="m9 9 6 6m0-6-6 6" class="icon__on-paper" />
+    </g>
+    <g v-else-if="name === 'runs'">
+      <path d="M9.5 4.5h10v15h-10Z" />
+      <path d="M12 8h5M12 12h2M12 16h5" class="icon__heavy" />
+      <path d="M3.5 8h2M3.5 12h2M3.5 16h2" />
+    </g>
   </svg>
 </template>

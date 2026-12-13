@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from "vue";
 import type { Puzzle } from "../engine";
-import { MAX_REGION_SIZE, MAX_SIDE, MIN_SIDE, type AnswerMode, type Rules } from "../model/geometry";
-import { activeCount, answerModeOf, asksBorders, asksColors, regionShapeOf, relationConflicts } from "../model/puzzle";
+import { MAX_REGION_SIZE, MAX_SIDE, MIN_SIDE, type AnswerMode, type CellColor, type Rules } from "../model/geometry";
+import { activeCount, answerModeOf, asksBorders, asksColors, cluedCount, regionShapeOf, relationConflicts, runsOf } from "../model/puzzle";
+import { runWarnings } from "../model/runClues";
+import { backgroundOf } from "../model/runLines";
 import { regionWarnings } from "../model/shapes";
 import AppIcon from "./AppIcon.vue";
 import NumberStepper from "./NumberStepper.vue";
@@ -19,6 +21,12 @@ const emit = defineEmits<{
   /** Opens the template editor, to draw a region shape or change the current one. */
   editShape: [];
   removeShape: [];
+  /** Turns the row and column run rule on or off. */
+  runs: [enabled: boolean];
+  /** Chooses which stored color is ink while runs are on. */
+  runInk: [ink: CellColor];
+  /** Opens the clue editor for every row and column. */
+  editRuns: [];
 }>();
 
 const id = useId();
@@ -27,6 +35,22 @@ const size = computed(() => props.puzzle.rules.regionSize);
 const shape = computed(() => regionShapeOf(props.puzzle));
 const mode = computed(() => answerModeOf(props.puzzle));
 const regionProblems = computed(() => regionWarnings(props.puzzle));
+const runs = computed(() => runsOf(props.puzzle));
+const runProblems = computed(() => runWarnings(props.puzzle));
+const runSummary = computed(() => {
+  const value = runs.value;
+  if (value === null) return "";
+  const total = props.puzzle.width + props.puzzle.height;
+  const clued = cluedCount(value);
+  const blanks = "players may leave background cells blank, and a finished picture is recognized as they play";
+  if (mode.value !== "colors") return `${clued} of ${total} lines have clues.`;
+  if (clued === total) return `Every line has a clue, so ${blanks}.`;
+  return `${clued} of ${total} lines have clues. With a clue on every line, ${blanks}.`;
+});
+const INK_CHOICES: readonly { value: CellColor; label: string }[] = [
+  { value: "blue", label: "Blue" },
+  { value: "yellow", label: "Yellow" },
+];
 
 /**
  * Adding or removing the shape swaps the buttons under it. When the button that had focus goes,
@@ -160,6 +184,53 @@ function setSize(value: number): void {
         <span>Cells sharing a side are opposite colors{{ mode === "both" ? ", even across a border" : "" }}.</span>
       </span>
     </label>
+    <div v-if="asksColors(mode)" class="runs-setting" data-testid="runs-setting">
+      <label class="switch">
+        <input
+          type="checkbox"
+          role="switch"
+          data-testid="runs-switch"
+          :checked="runs !== null"
+          @change="emit('runs', ($event.target as HTMLInputElement).checked)"
+        />
+        <span class="switch__track" aria-hidden="true"><span class="switch__thumb" /></span>
+        <span class="switch__text">
+          <strong>Row and column runs</strong>
+          <span>Numbers beside the board give the stretches of ink along each row and column, in order.</span>
+        </span>
+      </label>
+      <div v-if="runs !== null" class="runs-setting__body">
+        <div class="runs-ink">
+          <span :id="`${id}-ink`" class="runs-ink__label">Ink is stored as</span>
+          <div class="segmented segmented--two" role="group" :aria-labelledby="`${id}-ink`" data-testid="run-ink">
+            <button
+              v-for="choice in INK_CHOICES"
+              :key="choice.value"
+              type="button"
+              :aria-pressed="runs.ink === choice.value"
+              @click="emit('runInk', choice.value)"
+            >
+              <AppIcon :name="choice.value" /> {{ choice.label }}
+            </button>
+          </div>
+        </div>
+        <p class="hint">
+          Cells stored as {{ backgroundOf(runs) }} are background. Turn runs off to see and keep the stored colors.
+        </p>
+        <p class="hint" data-testid="runs-summary">{{ runSummary }}</p>
+        <div class="button-row">
+          <button type="button" class="button button--quiet" data-testid="edit-runs" @click="emit('editRuns')">
+            <AppIcon name="runs" /> Edit run clues
+          </button>
+        </div>
+      </div>
+    </div>
+    <p v-else class="hint" data-testid="runs-unavailable">
+      Row and column runs need players to color cells. Choose Colors or Both to use them.
+    </p>
+    <p v-for="problem in runProblems" :key="problem" class="hint hint--warn" data-testid="run-warning">
+      <AppIcon name="alert" /> {{ problem }}
+    </p>
     <label v-if="asksBorders(mode)" class="switch">
       <input
         type="checkbox"

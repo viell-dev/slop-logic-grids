@@ -205,6 +205,23 @@ input {
   stroke-width: 3.4;
 }
 
+/* Run ink and background are black and white in every theme; the outline keeps both visible. */
+.icon__fill-ink {
+  fill: #000;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.icon__fill-paper {
+  fill: #fff;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.icon__on-paper {
+  stroke: #000;
+}
+
 .icon__solid {
   fill: currentColor;
 }
@@ -820,6 +837,19 @@ input {
   font-size: 0.86rem;
 }
 
+/* Run play: ink, background and erase, each labelled, with undo and redo at the end. */
+.run-tool .region-tool__face {
+  padding-inline: 12px;
+}
+
+.run-tool__label {
+  font-size: 0.875rem;
+}
+
+.run-tool .tool__key {
+  margin-inline-start: 2px;
+}
+
 .eyebrow__solved {
   display: inline-flex;
   align-items: center;
@@ -1312,6 +1342,192 @@ input {
   gap: 2px 14px;
   margin-inline-start: 4px;
   color: var(--ink);
+}
+
+/* ---------- Row and column runs ---------- */
+
+.runs-setting {
+  display: grid;
+  gap: 10px;
+}
+
+.runs-setting__body {
+  display: grid;
+  gap: 8px;
+  padding-inline-start: 58px;
+}
+
+.runs-setting__body .hint {
+  margin: 0;
+}
+
+.runs-ink {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.runs-ink__label {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.segmented--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-inline-size: min(100%, 220px);
+}
+
+.run-editor {
+  inline-size: min(640px, calc(100vw - 32px));
+  margin-block: min(6vh, 48px) auto;
+  max-block-size: calc(100dvh - min(6vh, 48px) - 16px);
+}
+
+.run-editor__title .icon {
+  color: var(--ink-2);
+}
+
+.run-editor__help {
+  margin-block-end: 14px;
+}
+
+.run-editor__help kbd {
+  padding: 0 5px;
+  border: 1px solid var(--grid);
+  border-radius: 4px;
+  background: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+}
+
+.run-editor__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 14px 18px;
+}
+
+.run-editor__group {
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.run-editor__legend {
+  margin-block-end: 4px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.run-editor__legend span {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.run-field {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(4.5rem, 7rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.run-field__name {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  text-align: center;
+}
+
+.run-field__input {
+  inline-size: 100%;
+  min-block-size: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--grid);
+  border-radius: var(--radius-small);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+}
+
+.run-field__input::placeholder {
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 0.86rem;
+  font-style: italic;
+  letter-spacing: 0;
+}
+
+.run-field__input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* No clue reads as an open, dashed field; no ink as a firm one, so the two never look alike. */
+.run-field--none .run-field__input {
+  border-style: dashed;
+  background: transparent;
+}
+
+.run-field--empty .run-field__input {
+  border-width: 2px;
+  border-color: var(--ink-2);
+}
+
+.run-field__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-inline-size: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.3;
+}
+
+.run-field__status .icon {
+  inline-size: 1.1em;
+  block-size: 1.1em;
+}
+
+.run-field--none .run-field__status {
+  font-style: italic;
+}
+
+.run-field--empty .run-field__status {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.run-field--warn .run-field__status {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.run-field--bad .run-field__input {
+  border-color: var(--bad);
+  border-width: 2px;
+}
+
+.run-field--bad .run-field__status {
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.run-field--bad.is-refused .run-field__input {
+  background: var(--bad-soft);
+}
+
+.verdict.run-editor__status {
+  margin-block-start: 14px;
+}
+
+.run-editor__clear {
+  margin-inline-end: auto;
 }
 
 .shape-rule {
@@ -1889,6 +2105,26 @@ input {
 
   .shape-editor__actions .icon {
     display: none;
+  }
+
+  .run-editor {
+    padding: 16px 12px;
+  }
+
+  .run-editor__actions .button {
+    padding-inline: 8px;
+  }
+
+  .run-editor__actions .icon {
+    display: none;
+  }
+
+  .runs-setting__body {
+    padding-inline-start: 0;
+  }
+
+  .region-tools.run-tools {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .brand__tag {

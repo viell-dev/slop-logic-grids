@@ -1,4 +1,4 @@
-import { PUZZLE_VERSION, answerModeOf, regionShapeOf, relationsOf, type Puzzle, type RegionShape } from "../engine";
+import { PUZZLE_VERSION, answerModeOf, regionShapeOf, relationsOf, runsOf, type Puzzle, type RegionShape } from "../engine";
 import {
   MAX_REGION_SIZE,
   MAX_SIDE,
@@ -16,10 +16,12 @@ import {
   type Relation,
   type RelationClue,
   type Rules,
+  type RunLine,
+  type Runs,
 } from "./geometry";
 import { copyShape, sortShapeCells } from "./shapes";
 
-export { answerModeOf, regionShapeOf, relationsOf };
+export { answerModeOf, regionShapeOf, relationsOf, runsOf };
 
 /** How a relation clue reads in labels and messages. */
 export const RELATION_TEXT: Readonly<Record<Relation, string>> = { same: "same color", different: "different colors" };
@@ -63,27 +65,40 @@ function partsOf(puzzle: Puzzle): Parts {
       alternate: puzzle.rules.alternate,
       regionSize: puzzle.rules.regionSize,
       regionShape: copyShape(regionShapeOf(puzzle)),
+      runs: copyRuns(runsOf(puzzle)),
     },
   };
 }
 
+/** A deep copy, so an edit never shares clue lists with the puzzle it came from. */
+export function copyRuns(runs: Runs | null): Runs | null {
+  if (runs === null) return null;
+  const copyLine = (line: RunLine): RunLine => (line === null ? null : [...line]);
+  return { ink: runs.ink, rows: runs.rows.map(copyLine), columns: runs.columns.map(copyLine) };
+}
+
 /**
  * Preserve the file version until an edit requires an upgrade: version 2 for answer modes and
- * relation clues, version 3 for a region shape. A puzzle never moves to an older version, even when
- * it no longer uses what made it newer. Only undoing the upgrade restores the previous version.
+ * relation clues, version 3 for a region shape, and version 4 for row and column runs. A puzzle
+ * never moves to an older version, even when it no longer uses what made it newer. Only undoing
+ * the upgrade restores the previous version.
  */
 function fromParts(parts: Parts): Puzzle {
   const { title, width, height, answerMode, holes, colors, edges, relations } = parts;
-  const { alternate, regionSize, regionShape } = parts.rules;
-  if (regionShape === null && parts.version < 3) {
-    if (parts.version === 1 && answerMode === "both" && relations.length === 0) {
-      return { version: 1, title, width, height, holes, colors, edges, rules: { alternate, regionSize } };
+  const { alternate, regionSize, regionShape, runs } = parts.rules;
+  if (runs === null && parts.version < 4) {
+    if (regionShape === null && parts.version < 3) {
+      if (parts.version === 1 && answerMode === "both" && relations.length === 0) {
+        return { version: 1, title, width, height, holes, colors, edges, rules: { alternate, regionSize } };
+      }
+      const rules = { alternate, regionSize };
+      return { version: 2, title, width, height, answerMode, holes, colors, edges, relations, rules };
     }
-    const rules = { alternate, regionSize };
-    return { version: 2, title, width, height, answerMode, holes, colors, edges, relations, rules };
+    const rules = { alternate, regionSize, regionShape };
+    return { version: 3, title, width, height, answerMode, holes, colors, edges, relations, rules };
   }
-  const rules = { alternate, regionSize, regionShape };
-  return { version: 3, title, width, height, answerMode, holes, colors, edges, relations, rules };
+  const rules = { alternate, regionSize, regionShape, runs };
+  return { version: 4, title, width, height, answerMode, holes, colors, edges, relations, rules };
 }
 
 function sortParts(parts: Parts): Parts {
@@ -130,7 +145,7 @@ export function blankPuzzle(width = 3, height = 2, answerMode: AnswerMode = "bot
     colors: [],
     edges: [],
     relations: [],
-    rules: { alternate: false, regionSize: null, regionShape: null },
+    rules: { alternate: false, regionSize: null, regionShape: null, runs: null },
   });
 }
 
@@ -241,24 +256,70 @@ export function withSize(puzzle: Puzzle, width: number, height: number): Puzzle 
     });
     parts.edges = parts.edges.map(remapSide).filter((item) => item !== null);
     parts.relations = parts.relations.map(remapSide).filter((item) => item !== null);
+    // Each clue stays with its row or column; lines added at the bottom or right start without one.
+    const runs = parts.rules.runs;
+    if (runs !== null) {
+      parts.rules.runs = { ink: runs.ink, rows: fitLines(runs.rows, nextHeight), columns: fitLines(runs.columns, nextWidth) };
+    }
   });
+}
+
+function fitLines(lines: readonly RunLine[], count: number): RunLine[] {
+  return Array.from({ length: count }, (_, index) => lines[index] ?? null);
 }
 
 /**
  * Sets the given rules and keeps the others, leaving off any rule that the puzzle's answer mode
- * cannot use. Setting a region shape upgrades the file to version 3.
+ * cannot use. Setting a region shape upgrades the file to version 3, and row and column runs to
+ * version 4.
  */
 export function withRules(puzzle: Puzzle, changes: Partial<Rules>): Puzzle {
   const mode = answerModeOf(puzzle);
   return edit(puzzle, (parts) => {
-    const { alternate, regionSize: size, regionShape } = { ...parts.rules, ...changes };
+    const { alternate, regionSize: size, regionShape, runs } = { ...parts.rules, ...changes };
     parts.rules = {
       alternate: asksColors(mode) && alternate,
       regionSize:
         !asksBorders(mode) || size === null ? null : Math.min(MAX_REGION_SIZE, Math.max(1, Math.round(size))),
       regionShape: asksBorders(mode) ? copyShape(regionShape) : null,
+      runs: asksColors(mode) && runs !== null ? fitRuns(runs, parts.width, parts.height) : null,
     };
   });
+}
+
+/** Gives a run rule exactly one entry per row and column, keeping the clues each line already has. */
+function fitRuns(runs: Runs, width: number, height: number): Runs {
+  const copy = copyRuns(runs)!;
+  return { ink: copy.ink, rows: fitLines(copy.rows, height), columns: fitLines(copy.columns, width) };
+}
+
+/**
+ * Turns the row and column run rule on with no clues and blue as the ink, or off. Clues are lost
+ * when it is turned off; undo brings them back.
+ */
+export function withRunsEnabled(puzzle: Puzzle, enabled: boolean): Puzzle {
+  if (enabled === (runsOf(puzzle) !== null)) return puzzle;
+  const empty = (count: number): RunLine[] => Array.from({ length: count }, () => null);
+  return withRules(puzzle, {
+    runs: enabled ? { ink: "blue", rows: empty(puzzle.height), columns: empty(puzzle.width) } : null,
+  });
+}
+
+/** Replaces every row and column clue at once, as the clue editor saves them. */
+export function withRunLines(puzzle: Puzzle, rows: readonly RunLine[], columns: readonly RunLine[]): Puzzle {
+  const runs = runsOf(puzzle);
+  if (runs === null) return puzzle;
+  return withRules(puzzle, { runs: { ink: runs.ink, rows: [...rows], columns: [...columns] } });
+}
+
+/**
+ * Chooses which stored color is ink. Clues and marks keep their stored colors, so the cells that
+ * were background become ink and the other way round.
+ */
+export function withRunInk(puzzle: Puzzle, ink: CellColor): Puzzle {
+  const runs = runsOf(puzzle);
+  if (runs === null || runs.ink === ink) return puzzle;
+  return withRules(puzzle, { runs: { ...runs, ink } });
 }
 
 /** Requires every region to match the template, or drops the requirement with `null`. */
@@ -277,6 +338,7 @@ export function withAnswerMode(puzzle: Puzzle, mode: AnswerMode): Puzzle {
       parts.colors = [];
       parts.relations = [];
       parts.rules.alternate = false;
+      parts.rules.runs = null;
     }
     if (!asksBorders(mode)) {
       parts.edges = [];
@@ -312,6 +374,13 @@ export function modeChangeLosses(
     const relations = relationsOf(puzzle).length;
     if (relations > 0) losses.push(plural(relations, "same or different color clue"));
     if (puzzle.rules.alternate) losses.push("the alternating colors rule");
+    const runs = runsOf(puzzle);
+    if (runs !== null) {
+      const clues = cluedCount(runs);
+      losses.push(
+        clues === 0 ? "the row and column runs rule" : `the row and column runs rule and its ${plural(clues, "clue")}`,
+      );
+    }
     if (marks.colors > 0) losses.push(`${plural(marks.colors, "cell color")} marked in Play`);
   }
   if (asksBorders(current) && !asksBorders(mode)) {
@@ -347,10 +416,38 @@ export function relationConflicts(puzzle: Puzzle): { alternation: number; givens
   return { alternation, givens: fixed };
 }
 
+export function cluedCount(runs: Runs): number {
+  return [...runs.rows, ...runs.columns].filter((line) => line !== null).length;
+}
+
+/** Fully clued Colors puzzles let players submit just the ink, with every blank read as background. */
+export function blanksAreBackground(puzzle: Puzzle): boolean {
+  const runs = runsOf(puzzle);
+  return answerModeOf(puzzle) === "colors" && runs !== null && cluedCount(runs) === puzzle.width + puzzle.height;
+}
+
 export function describeRules(puzzle: Puzzle): string[] {
   const mode = answerModeOf(puzzle);
+  const runs = runsOf(puzzle);
   const lines: string[] = [];
-  if (mode === "colors") lines.push("Color every cell blue or yellow.");
+  if (runs !== null) {
+    if (blanksAreBackground(puzzle)) {
+      lines.push("Mark the ink cells. Blank cells count as background when checking your answer.");
+    } else if (mode === "both") {
+      lines.push("Mark every cell as ink or background, and draw borders to divide the board into regions.");
+    } else {
+      lines.push("Mark every cell as ink or background.");
+    }
+    lines.push(
+      "The numbers beside a row or column give the lengths of its stretches of ink in order: left to right, then top to bottom. At least one background cell or a hole separates two stretches.",
+    );
+    if ([...runs.rows, ...runs.columns].some((line) => line !== null && line.length === 0)) {
+      lines.push("A line marked 0 has no ink.");
+    }
+    if ([...runs.rows, ...runs.columns].some((line) => line === null)) {
+      lines.push("A line without numbers can hold any ink.");
+    }
+  } else if (mode === "colors") lines.push("Color every cell blue or yellow.");
   else if (mode === "borders") {
     lines.push(
       "Divide the board into regions of cells joined through open sides. Draw borders, paint the cells, or combine the two.",
@@ -358,14 +455,15 @@ export function describeRules(puzzle: Puzzle): string[] {
   }
   else lines.push("Color every cell blue or yellow, and draw borders to divide the board into regions.");
   if (puzzle.rules.alternate) {
-    lines.push(`Cells that share a side have opposite colors${mode === "both" ? ", even across a border" : ""}.`);
+    const opposite = runs === null ? "have opposite colors" : "differ: one is ink and the other background";
+    lines.push(`Cells that share a side ${opposite}${mode === "both" ? ", even across a border" : ""}.`);
   }
   const relations = relationsOf(puzzle);
   if (relations.length > 0) {
     const kinds = new Set(relations.map(([, , relation]) => relation));
     const parts: string[] = [];
-    if (kinds.has("same")) parts.push("= have the same color");
-    if (kinds.has("different")) parts.push("≠ have different colors");
+    if (kinds.has("same")) parts.push(runs === null ? "= have the same color" : "= are both ink or both background");
+    if (kinds.has("different")) parts.push(runs === null ? "≠ have different colors" : "≠ are one ink and one background");
     lines.push(`Cells on either side of ${parts.join(", and of ")}${mode === "both" ? ", whether or not a border separates them" : ""}.`);
   }
   if (puzzle.rules.regionSize !== null) {

@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { Puzzle } from "../engine";
+import { runsOf, type Puzzle } from "../engine";
 import { answerModeOf, asksBorders, asksColors, relationsOf } from "../model/puzzle";
+import { backgroundOf } from "../model/runLines";
 import "./board-regions.css";
+import "./board-runs.css";
 import type { BoardMode } from "./types";
 
 const props = defineProps<{ mode: BoardMode; puzzle: Puzzle }>();
 
 const colors = computed(() => asksColors(answerModeOf(props.puzzle)));
+/** With run clues, the colors read as ink and background, named by the stored color they use. */
+const runs = computed(() => (colors.value ? runsOf(props.puzzle) : null));
+const background = computed(() => (runs.value === null ? null : backgroundOf(runs.value)));
 const borders = computed(() => asksBorders(answerModeOf(props.puzzle)));
 /** Players of a borders-only puzzle can paint regions as well as draw borders. */
 const regions = computed(() => props.mode === "play" && answerModeOf(props.puzzle) === "borders");
@@ -20,8 +25,54 @@ const relationShown = computed(() => {
 </script>
 
 <template>
-  <ul class="legend" :class="{ 'legend--regions': regions }" aria-label="Board key">
-    <template v-if="colors">
+  <ul class="legend" :class="{ 'legend--regions': regions, 'legend--runs': runs !== null }" aria-label="Board key">
+    <template v-if="runs">
+      <li data-testid="legend-ink">
+        <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
+          <rect width="40" height="40" class="board__cell board__cell--ink" />
+        </svg>
+        Ink <span class="legend__run-key">({{ runs.ink }})</span>
+      </li>
+      <li data-testid="legend-background">
+        <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
+          <rect width="40" height="40" class="board__cell board__cell--background" />
+          <path d="M13 13l14 14m0 -14l-14 14" class="board__run-cross" />
+        </svg>
+        Background <span class="legend__run-key">({{ background }}, cross)</span>
+      </li>
+      <li data-testid="legend-blank">
+        <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
+          <rect width="40" height="40" class="board__cell board__cell--blank" />
+        </svg>
+        Blank
+      </li>
+      <li>
+        <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
+          <rect width="40" height="40" class="board__cell board__cell--ink" />
+          <g class="board__run-mark--ink"><path d="M4 4h14L4 18Z" class="board__pin" /></g>
+        </svg>
+        Fixed (pin)
+      </li>
+      <li v-if="mode === 'play'" data-testid="legend-satisfied">
+        <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch board__run-clue--satisfied">
+          <rect width="40" height="40" class="board__run-tray" />
+          <path d="M11 21l6 6l12 -14" class="board__run-tick" />
+        </svg>
+        Line satisfied, blanks as background
+      </li>
+      <li v-if="mode !== 'view'" data-testid="legend-impossible">
+        <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch board__run-clue--impossible">
+          <rect width="40" height="40" class="board__run-tray" />
+          <g class="board__run-alert">
+            <circle cx="20" cy="20" r="12" />
+            <path d="M20 13v8" />
+            <circle class="board__run-alert-dot" cx="20" cy="26.5" r="2.2" />
+          </g>
+        </svg>
+        {{ mode === "play" ? "Line impossible so far" : "Impossible clue" }}
+      </li>
+    </template>
+    <template v-else-if="colors">
       <li>
         <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
           <rect width="40" height="40" class="board__cell board__cell--blue" />

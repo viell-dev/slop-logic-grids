@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
-import type { AnswerMode } from "../model/geometry";
+import type { AnswerMode, CellColor } from "../model/geometry";
 import AppIcon from "./AppIcon.vue";
 import { cellToolsFor, sideToolsFor } from "./tools";
 import type { CellTool, SideTool } from "./types";
@@ -9,6 +9,8 @@ const props = defineProps<{
   cellTool: CellTool | null;
   sideTool: SideTool;
   answerMode: AnswerMode;
+  /** The stored color that is ink while row and column runs are on, which renames the color clues. */
+  ink: CellColor | null;
   canUndo: boolean;
   canRedo: boolean;
   undoLabel: string | null;
@@ -23,7 +25,7 @@ const emit = defineEmits<{
 }>();
 const id = useId();
 
-const cellTools = computed(() => cellToolsFor(props.answerMode));
+const cellTools = computed(() => cellToolsFor(props.answerMode, props.ink));
 const sideTools = computed(() => sideToolsFor(props.answerMode));
 </script>
 
