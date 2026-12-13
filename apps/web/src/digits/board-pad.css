@@ -1,8 +1,19 @@
 /* Number pad: digit keys sized for thumbs, then Notes and Erase. In note mode the digits
-   shrink into the corner like pencil marks, so the mode is visible without color. */
+   shrink into the corner like pencil marks, so the mode is visible without color.
+
+   On a puzzle with shading, a one-line key above the digits pairs a swatch of the board's shading
+   with the rule, and each digit that shades its cell carries a band of the same hatching along its
+   bottom edge, clear of the numeral, the pencil-mark corner and the dimmed full-digit style. With
+   notes on, a short row holds the note selection on the side away from the shell's anchor, so the
+   digits, Notes and Erase stay put. */
 
 .digit-pad {
+  /* The board's shaded cell: darkened, with diagonal lines that survive without color. */
+  --pad-shade: color-mix(in srgb, var(--ink) 34%, var(--paper-raised));
+  --pad-hatch: color-mix(in srgb, var(--ink) 30%, transparent);
+
   display: grid;
+  container-type: inline-size;
   gap: 8px;
   inline-size: 100%;
   max-inline-size: var(--digit-pad-max, 600px);
@@ -71,6 +82,68 @@
   }
 }
 
+.digit-pad__legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding-inline: 4px;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.digit-pad__swatch,
+.digit-pad__key.is-shading::after {
+  background-color: var(--pad-shade);
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--pad-hatch) 3px 5px);
+}
+
+.digit-pad__swatch {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  border: 1px solid var(--grid);
+  border-radius: 3px;
+}
+
+.digit-pad__key.is-shading::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 9px;
+  border-block-start: 1px solid var(--grid);
+  border-end-start-radius: 6px;
+  border-end-end-radius: 6px;
+  pointer-events: none;
+}
+
+.digit-pad__selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.digit-pad__selection .digit-pad__action {
+  flex: 1 1 auto;
+  padding: 4px 6px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.digit-pad__count {
+  flex: none;
+  min-inline-size: 5.75em;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
 .digit-pad__actions {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
@@ -117,6 +190,12 @@
 }
 
 @media (min-width: 560px) and (max-width: 960px) and (max-height: 560px) {
+  /* The shell holds the pad at the foot of its column here, so the pad grows upward: the selection
+     row opens at the top, above the key, and leaves the digits, Notes and Erase in place. */
+  .digit-pad__selection {
+    order: -1;
+  }
+
   .digit-pad__action {
     padding-inline: 4px;
     gap: 4px;
@@ -128,6 +207,7 @@
 }
 
 .digit-pad__state {
+  flex: none;
   min-inline-size: 2.2em;
   padding: 1px 6px;
   border: 1px solid currentcolor;
@@ -146,6 +226,25 @@
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Three actions share the same width when the player marks shades independently. Keep the
+   on/off labels inside their buttons on a phone and in the narrow landscape column. */
+@container (max-width: 430px) {
+  .digit-pad__actions:has(> :nth-child(3)) .digit-pad__action {
+    gap: 4px;
+    padding-inline: 3px;
+    font-size: 0.9rem;
+    flex-wrap: wrap;
+  }
+
+  .digit-pad__actions:has(> :nth-child(3)) .digit-pad__icon {
+    display: none;
+  }
+
+  .digit-pad__state {
+    padding-inline: 4px;
+  }
 }
 
 @media (hover: hover) {
@@ -180,7 +279,9 @@
     border-color: ButtonText;
   }
 
+  /* Opting out keeps the browser's Canvas backplate from hiding HighlightText on the label. */
   .digit-pad__action[aria-pressed="true"] {
+    forced-color-adjust: none;
     border-color: Highlight;
     background: Highlight;
     color: HighlightText;
@@ -190,5 +291,21 @@
   .digit-pad__action:disabled {
     border-color: GrayText;
     color: GrayText;
+  }
+
+  .digit-pad__action[aria-pressed="true"]:disabled {
+    background: Canvas;
+  }
+
+  .digit-pad__swatch,
+  .digit-pad__key.is-shading::after {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: repeating-linear-gradient(135deg, Canvas 0 2.5px, CanvasText 2.5px 4.5px);
+  }
+
+  .digit-pad__key.is-shading:disabled::after {
+    border-color: GrayText;
+    background: repeating-linear-gradient(135deg, Canvas 0 2.5px, GrayText 2.5px 4.5px);
   }
 }

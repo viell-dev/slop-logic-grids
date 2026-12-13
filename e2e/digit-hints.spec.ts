@@ -60,16 +60,18 @@ async function openGrid(page: Page, file: DigitFile): Promise<void> {
 const givensOf = (text: string): [number, number][] =>
   [...text].flatMap((char, id) => (char === "." ? [] : [[id, Number(char)] as [number, number]]));
 
-async function expectPlaced(page: Page, id: number, digit: number, name: string, technique?: string): Promise<void> {
+async function expectPlaced(page: Page, id: number, digit: number, name: string, technique: string, notesOn = false): Promise<void> {
   await expect(hintResult(page)).toHaveAttribute("data-hint", "placed");
   await expect(hintResult(page)).toHaveAttribute("data-cell", String(id));
   await expect(hintResult(page)).toHaveAttribute("data-digit", String(digit));
-  if (technique !== undefined) await expect(hintResult(page)).toHaveAttribute("data-technique", technique);
+  await expect(hintResult(page)).toHaveAttribute("data-technique", technique);
   await expect(hintStatus(page)).toContainText(`${digit} goes in ${name}.`);
   await expect(page.getByTestId("digit-hint-reason")).not.toBeEmpty();
   // Cells in custom groups add the groups after the value.
   await expect(cell(page, id)).toHaveAccessibleName(new RegExp(`^Cell ${name}: ${digit}(, in group|$)`));
-  await expect(cell(page, id)).toHaveAttribute("aria-selected", "true");
+  // The hint always moves the keyboard cursor. In Notes only empty cells can be selected.
+  await expect(cell(page, id)).toHaveAttribute("tabindex", "0");
+  await expect(cell(page, id)).toHaveAttribute("aria-selected", notesOn ? "false" : "true");
   await expect(cell(page, id)).toHaveClass(/is-hinted/);
 }
 
@@ -207,8 +209,9 @@ test("hints ignore notes and Notes mode, and one Undo brings replaced notes back
   await expect(page.getByTestId("digit-instructions")).toContainText("Notes:");
 
   await hintButton(page).click();
-  await expectPlaced(page, 3, 4, "D1");
-  // Notes mode stays on for the player, and other notes are untouched.
+  await expectPlaced(page, 3, 4, "D1", "naked-single", true);
+  // Notes stays on, with no cells selected. The unrelated note is untouched.
+  await expect(page.getByTestId("digit-note-count")).toHaveText("0 selected");
   await expect(page.getByTestId("digit-instructions")).toContainText("Notes:");
   await expect(cell(page, 7)).toHaveAccessibleName("Cell D2: notes 1");
 

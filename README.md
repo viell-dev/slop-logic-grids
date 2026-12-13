@@ -70,8 +70,9 @@ Build the same puzzle in **Design** in three steps.
    see two answers. Try `3` in column D instead. Every column contains 2 and 4 exactly once, so it
    cannot have three shaded cells.
 
-With **Shade by digit**, you can choose any nonempty set of digits. In [Prime
-time](./examples/prime-time.logic-grid.json), 2, 3, 5 and 7 supply the shading on a 9 × 9 grid. The
+With **Shade by digit**, you can choose any nonempty set of digits. In **Play**, look for the
+striped keys on the number pad. Entering one of those digits shades its cell. In [Prime
+time](./examples/prime-time.logic-grid.json), the striped keys are the primes 2, 3, 5 and 7. The
 starting digits allow 284 Sudoku solutions. Just one also fits the picture clues.
 
 Choose **Shading is its own answer** to let players shade independently of the digits. In **Play**,
@@ -93,14 +94,32 @@ designing**, then **Play**. Each row, column and 3 × 3 box needs every digit fr
 Select a cell, then type a digit or tap the number pad. The starting digits, called givens, are
 locked.
 
-- Use the arrow keys to move. Choose **Notes** or press N to pencil in possibilities. Select a digit
-  again to remove that note. Turn notes off to enter an answer. **Undo** brings back the notes that
-  the entry replaced. Delete, Backspace or 0 clears an editable cell.
+- Use the arrow keys to move. Delete, Backspace or 0 clears an editable cell.
 - A number on the pad turns gray once it appears nine times on the board, or four times on a 4 × 4
   board. Givens and entries count, even if they conflict. Notes don't count. You can still use the
   key.
 - Watch for repeated digits as you play. **Check answer** reports conflicts and empty cells. The
   browser checks a completed grid automatically. Notes never count toward the answer.
+
+### Pencil in possibilities
+
+Choose **Notes** or press N. If two cells could each hold 2 or 7, drag across both and press 2,
+then 7. For cells farther apart, select the first, turn on **Add cells** and tap the others. Tap a
+selected cell again to take it out. Givens and filled cells stay untouched.
+
+On the keyboard, hold Shift and use the arrows to extend a selection. With **Add cells** on, move
+with the arrows and press Space to add or remove a cell. Choose **Single cell** or press Escape to
+return to the focused cell.
+
+Pressing a digit adds its note wherever it's missing. If every selected cell already has the note,
+pressing the digit removes it from all of them. **Erase** clears the selected notes. Each action
+takes one **Undo**. Turn **Notes** off to enter an answer.
+
+By default, entering a 2 removes penciled 2s from the same row, column, box and any custom group
+containing that cell. Only enabled rules count. The same applies when a **Hint** places a digit.
+**Undo** restores the entry and all affected notes together. To keep managing notes yourself, switch
+off **Auto-clear matching notes** in Play. Your browser remembers that choice for future moves
+across puzzles.
 
 ### Ask for one move
 

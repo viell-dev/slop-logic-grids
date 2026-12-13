@@ -5,11 +5,15 @@
 // as dashed outlines inside their cells. Digits and pencil marks stay on top of every drawing.
 // A puzzle with shading run clues gains clue margins above and to the left, and shaded cells. The
 // margins and grid share one square, so the board keeps its footprint and only its cells shrink.
-import { computed, nextTick, ref, watch, type FunctionalComponent } from "vue";
+// In Play with Notes on, a drag, a tap while adding cells, Shift+arrow or Space choose several
+// empty cells for notes. The shell keeps that selection; the board reports gestures with
+// `noteSelection` and draws the chosen cells with a dashed inset outline beside the active cell.
+import { computed, nextTick, onBeforeUnmount, ref, watch, type FunctionalComponent } from "vue";
 import { digitShadingOf, type DigitPuzzle } from "../engine";
 import { boardLabel, boxLines, cellLines, cellViews, isCell, keyAction, noteColumns, type DigitCellView } from "./board";
 import { groupViews } from "./board-groups";
 import { cellShades, marginDepth, marginKey, runViews } from "./board-shading";
+import { baseCells, cellAt, isBatch, NoteDrag, noteKeyAction, toggled, type GridPoint, type NoteSelection } from "./note-selection";
 import type { ShadeAxis } from "./shading";
 
 const props = defineProps<{
@@ -34,6 +38,13 @@ const props = defineProps<{
   shades?: ReadonlyMap<number, boolean>;
   /** In play, a cell click or Space reports `shade` for the shell to change that cell's mark. */
   shadeTool?: boolean;
+  /**
+   * The cells chosen for notes that can take them, which may leave out the active cell or be empty.
+   * Read only in Play with Notes on and the shade tool off.
+   */
+  noteSelection?: readonly number[];
+  /** Whether a tap adds or removes a cell and moving keeps the chosen cells, in Notes. */
+  addCells?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -47,6 +58,13 @@ const emit = defineEmits<{
   editRun: [axis: ShadeAxis, index: number];
   /** A cell was clicked, or Space pressed on it, in play with the shade tool on. */
   shade: [cell: number];
+  /**
+   * A drag, a tap while adding cells, Shift+arrow, Space, or a move while adding cells chose these
+   * cells for notes and made `active` the active cell. A plain tap or move sends `select` instead.
+   */
+  noteSelection: [cells: number[], active: number];
+  /** Escape in Notes: keep only the active cell and stop adding cells. */
+  singleNote: [];
 }>();
 
 /** Renders its children with no element of its own, so a board without shading keeps its markup. */
@@ -61,13 +79,25 @@ const values = computed(() => {
   for (const [id, digit] of props.puzzle.givens) result.set(id, digit);
   return result;
 });
+/** Whether gestures and keys choose cells for notes rather than only moving the active cell. */
+const selecting = computed(() => props.mode === "play" && props.noteMode === true && !props.shadeTool);
+/** Empty, editable cells: the only ones a selection for notes takes. */
+const eligible = (cell: number): boolean => isCell(props.puzzle, cell) && !values.value.has(cell);
+/** The selection a drag in progress would make, shown until the drag ends or is cancelled. */
+const preview = ref<NoteSelection | null>(null);
+/** The active cell, which follows a drag in progress. */
+const activeCell = computed(() => preview.value?.active ?? props.selected);
+const chosen = computed(() => (selecting.value ? (preview.value?.cells ?? baseCells(props.noteSelection, props.selected, eligible)) : []));
+/** Chosen cells are drawn apart from the active cell only when they differ from it alone. */
+const batch = computed(() => selecting.value && isBatch(chosen.value, activeCell.value, eligible));
+const picked = computed(() => new Set(chosen.value));
 const shadeList = computed(() =>
   shading.value === null ? undefined : cellShades(shading.value, size.value, values.value, props.shades),
 );
 const runs = computed(() =>
   shading.value === null || shadeList.value === undefined
     ? null
-    : runViews(shading.value, size.value, shadeList.value, props.selected, props.mode),
+    : runViews(shading.value, size.value, shadeList.value, activeCell.value, props.mode),
 );
 /**
  * Each clue margin is half a cell per number of the longest clue, plus a quarter cell between the
@@ -94,7 +124,7 @@ const views = computed(() =>
   cellViews(props.puzzle, {
     entries: props.entries,
     notes: props.notes,
-    selected: props.selected,
+    selected: activeCell.value,
     conflicts: props.conflicts,
     differences: props.differences,
     mode: props.mode,
@@ -147,7 +177,19 @@ function onCellFocus(id: number): void {
   if (!isCell(props.puzzle, props.selected)) emit("select", id);
 }
 
-function onCellClick(id: number): void {
+/** A tap, click, or assistive click on a cell while choosing cells for notes. */
+function tapNoteCell(id: number): void {
+  if (props.addCells) {
+    const cells = baseCells(props.noteSelection, props.selected, eligible);
+    emit("noteSelection", eligible(id) ? toggled(cells, id) : [...cells], id);
+  } else if (id !== props.selected || batch.value) emit("select", id);
+}
+
+function onCellClick(id: number, event: MouseEvent): void {
+  if (selecting.value) {
+    if (!clickRepeatsPointer(event)) tapNoteCell(id);
+    return;
+  }
   if (interactive.value && id !== props.selected) emit("select", id);
   if (props.mode === "play" && props.shadeTool && shading.value !== null) emit("shade", id);
 }
@@ -167,7 +209,142 @@ function onRunKeydown(event: KeyboardEvent, axis: ShadeAxis, index: number): voi
   frameElement?.querySelector<HTMLElement>(`[data-testid="digit-run-${axis}-${next}"]`)?.focus();
 }
 
+// ----- Choosing cells for notes by pointer -----
+
+/** How far a pointer moves before a press can become a drag, in CSS pixels. */
+const TAP_SLOP = 6;
+/** How long after a pointer is released its click is taken as part of the gesture. */
+const CLICK_GUARD_MS = 800;
+
+interface NoteGesture {
+  readonly pointerId: number;
+  readonly startX: number;
+  readonly startY: number;
+  moved: boolean;
+  readonly drag: NoteDrag;
+}
+
+let gesture: NoteGesture | null = null;
+let clickGuardUntil = 0;
+
+/**
+ * A pointer press also produces a click once released, which the pointer handlers already acted
+ * on. Clicks without a pointer gesture before them, from assistive technology, still act.
+ */
+function clickRepeatsPointer(event: MouseEvent): boolean {
+  return event.detail > 0 && performance.now() < clickGuardUntil;
+}
+
+/** The pointer position in cell widths from the grid's top-left corner, inside the border. */
+function gridPoint(event: PointerEvent): GridPoint | null {
+  const element = root.value;
+  if (element === null || element.clientWidth === 0 || element.clientHeight === 0) return null;
+  const box = element.getBoundingClientRect();
+  return {
+    x: ((event.clientX - box.left - element.clientLeft) * size.value) / element.clientWidth,
+    y: ((event.clientY - box.top - element.clientTop) * props.puzzle.height) / element.clientHeight,
+  };
+}
+
+function endGesture(): void {
+  const active = gesture;
+  gesture = null;
+  preview.value = null;
+  if (active === null) return;
+  try {
+    if (root.value?.hasPointerCapture(active.pointerId)) root.value.releasePointerCapture(active.pointerId);
+  } catch {
+    // The pointer is already gone, which releases the capture anyway.
+  }
+}
+
+/** Drops a drag in progress, leaving the selection and focus as they were before the press. */
+function cancelGesture(): void {
+  if (gesture === null) return;
+  clickGuardUntil = performance.now() + CLICK_GUARD_MS;
+  endGesture();
+  if (root.value?.contains(document.activeElement)) focus();
+}
+
+function onPointerDown(event: PointerEvent): void {
+  if (gesture !== null) {
+    // A second finger means a pinch or a mistake, not a selection.
+    if (event.pointerId !== gesture.pointerId) cancelGesture();
+    return;
+  }
+  if (!selecting.value || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+  const point = gridPoint(event);
+  const start = point === null ? null : cellAt({ width: size.value, height: props.puzzle.height }, point);
+  if (point === null || start === null) return;
+  const base = props.addCells ? baseCells(props.noteSelection, props.selected, eligible) : [];
+  gesture = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    moved: false,
+    drag: new NoteDrag({ width: size.value, height: props.puzzle.height }, start, point, base, eligible),
+  };
+  try {
+    root.value?.setPointerCapture(event.pointerId);
+  } catch {
+    // Without capture the drag still follows the pointer while it stays over the board.
+  }
+}
+
+function onPointerMove(event: PointerEvent): void {
+  const active = gesture;
+  if (active === null || event.pointerId !== active.pointerId) return;
+  if (!active.moved) {
+    // Small jitter during a tap must not reach a neighboring cell.
+    if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) <= TAP_SLOP) return;
+    active.moved = true;
+  }
+  const point = gridPoint(event);
+  if (point !== null && active.drag.moveTo(point) && active.drag.dragged) preview.value = active.drag.selection;
+}
+
+function onPointerUp(event: PointerEvent): void {
+  const active = gesture;
+  if (active === null || event.pointerId !== active.pointerId) return;
+  clickGuardUntil = performance.now() + CLICK_GUARD_MS;
+  onPointerMove(event);
+  endGesture();
+  if (!active.drag.dragged) {
+    tapNoteCell(active.drag.start);
+    return;
+  }
+  const { cells, active: cell } = active.drag.selection;
+  emit("noteSelection", [...cells], cell);
+}
+
+function onPointerCancel(event: PointerEvent): void {
+  if (gesture !== null && event.pointerId === gesture.pointerId) cancelGesture();
+}
+
+function onContextMenu(event: Event): void {
+  // A long press must not open a menu in the middle of a drag.
+  if (gesture !== null) event.preventDefault();
+}
+
+watch(() => [selecting.value, props.puzzle, props.mode] as const, cancelGesture);
+onBeforeUnmount(endGesture);
+
 function onKeydown(event: KeyboardEvent): void {
+  if (gesture !== null && event.key === "Escape") {
+    event.preventDefault();
+    cancelGesture();
+    return;
+  }
+  if (selecting.value) {
+    const cells = baseCells(props.noteSelection, props.selected, eligible);
+    const choice = noteKeyAction(props.puzzle, { selected: anchor.value, cells, addCells: props.addCells === true, eligible }, event);
+    if (choice !== null) {
+      event.preventDefault();
+      if (choice.kind === "selection") emit("noteSelection", [...choice.cells], choice.active);
+      else if (choice.kind === "single") emit("singleNote");
+      return;
+    }
+  }
   const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
   if (event.key === " " && plain && props.mode === "play" && props.shadeTool && shading.value !== null) {
     event.preventDefault();
@@ -178,7 +355,7 @@ function onKeydown(event: KeyboardEvent): void {
   if (action === null) return;
   event.preventDefault();
   if (action.kind === "move") {
-    if (action.cell !== props.selected) emit("select", action.cell);
+    if (action.cell !== props.selected || batch.value) emit("select", action.cell);
   } else if (action.kind === "digit") emit("digit", action.digit);
   else if (action.kind === "erase") emit("erase");
   else if (action.kind === "inspect") emit("inspect", action.cell);
@@ -196,14 +373,21 @@ defineExpose({ focus, footprint });
     class="digit-board"
     :class="[
       `digit-board--${mode}`,
-      { 'is-noting': mode === 'play' && noteMode, 'is-shading': mode === 'play' && shadeTool && shading !== null, 'has-shading': shading !== null, 'has-groups': groups.length > 0, 'has-many-groups': groups.length > DENSE_GROUPS, 'is-showing-group': highlight !== null },
+      { 'is-noting': mode === 'play' && noteMode, 'is-selecting': selecting, 'has-note-batch': batch, 'is-shading': mode === 'play' && shadeTool && shading !== null, 'has-shading': shading !== null, 'has-groups': groups.length > 0, 'has-many-groups': groups.length > DENSE_GROUPS, 'is-showing-group': highlight !== null },
     ]"
     :style="{ '--n': size, '--note-columns': noteColumns(size), ...(shading ? {} : footprint) }"
     :role="interactive ? 'grid' : 'table'"
     :aria-label="boardLabel(puzzle, mode)"
     :aria-readonly="mode === 'view' ? undefined : false"
+    :aria-multiselectable="selecting ? true : undefined"
     data-testid="digit-board"
     @keydown="onKeydown"
+    @pointerdown="onPointerDown"
+    @pointermove="onPointerMove"
+    @pointerup="onPointerUp"
+    @pointercancel="onPointerCancel"
+    @lostpointercapture="onPointerCancel"
+    @contextmenu="onContextMenu"
   >
     <div v-for="(row, y) in rows" :key="y" class="digit-board__row" role="row">
       <div
@@ -214,6 +398,7 @@ defineExpose({ focus, footprint });
           'is-given': cell.given,
           'is-entry': cell.value !== null && !cell.given,
           'is-selected': cell.selected,
+          'is-picked': batch && picked.has(cell.id),
           'is-peer': cell.peer,
           'is-same': cell.same,
           'is-conflict': cell.conflict,
@@ -224,14 +409,14 @@ defineExpose({ focus, footprint });
         }"
         :role="interactive ? 'gridcell' : 'cell'"
         :aria-label="cell.label"
-        :aria-selected="interactive ? cell.selected : undefined"
+        :aria-selected="interactive ? (selecting ? picked.has(cell.id) : cell.selected) : undefined"
         :aria-readonly="interactive && mode === 'play' && cell.given ? true : undefined"
         :tabindex="interactive ? (cell.id === anchor ? 0 : -1) : undefined"
         :data-cell="cell.id"
         :data-testid="`digit-cell-${cell.id}`"
         :data-shade="cell.shade ?? undefined"
         @focus="onCellFocus(cell.id)"
-        @click="onCellClick(cell.id)"
+        @click="onCellClick(cell.id, $event)"
       >
         <span v-if="cell.shade === 'shaded'" class="digit-board__shade" aria-hidden="true"></span>
         <span v-else-if="cell.shade === 'clear' && shading?.digits === null" class="digit-board__clear" aria-hidden="true"></span>

@@ -1,7 +1,10 @@
 <script setup lang="ts">
 // On-screen number pad for touch and pointer entry. The shell applies the digit to the selected
-// cell and returns focus to the board.
-import { computed } from "vue";
+// cell and returns focus to the board. In Play a puzzle with shading shows a key above the digits,
+// and with notes on a short row offers the note selection.
+import { computed, useId } from "vue";
+import type { DigitShading } from "../engine";
+import { padShadingKey } from "./pad-shading";
 
 const props = defineProps<{
   size: number;
@@ -14,6 +17,12 @@ const props = defineProps<{
    * for other puzzles, which have no shade tool.
    */
   shadeTool?: boolean;
+  /** The puzzle's run clues and shading rule; null or left out for an ordinary digit puzzle. */
+  shading?: DigitShading | null;
+  /** Whether a tap adds a cell to the note selection, or toggles it out, rather than replacing it. */
+  addCells?: boolean;
+  /** How many cells the note selection holds. */
+  noteCount?: number;
 }>();
 
 const emit = defineEmits<{
@@ -21,7 +30,13 @@ const emit = defineEmits<{
   erase: [];
   toggleNotes: [];
   toggleShade: [];
+  toggleAddCells: [];
+  singleNote: [];
 }>();
+
+const id = useId();
+// Design shows the rule in its own settings, so only Play explains it at the keys.
+const shadingKey = computed(() => (props.mode === "play" ? padShadingKey(props.shading, props.size) : null));
 
 const digits = computed(() => {
   const { size, mode, values } = props;
@@ -32,7 +47,10 @@ const digits = computed(() => {
     const digit = index + 1;
     const count = counts[digit] ?? 0;
     const progress = count > size ? `${count} placed, ${size} expected` : `${count} of ${size} placed`;
-    return { digit, full: mode === "play" && count >= size, hint: mode === "play" ? progress : undefined };
+    const key = shadingKey.value;
+    const shades = key?.kind === "digits" && key.digits.has(digit);
+    const hint = mode === "play" ? (shades ? `${progress}; entering it shades its cell` : progress) : undefined;
+    return { digit, full: mode === "play" && count >= size, shades, hint };
   });
 });
 const noting = computed(() => props.mode === "play" && props.noteMode);
@@ -45,15 +63,26 @@ const noting = computed(() => props.mode === "play" && props.noteMode);
     :style="{ '--n': size }"
     role="group"
     :aria-label="noting ? 'Number pad, notes' : 'Number pad'"
+    :aria-describedby="shadingKey ? `${id}-shading` : undefined"
     data-testid="digit-pad"
   >
+    <p
+      v-if="shadingKey"
+      :id="`${id}-shading`"
+      class="digit-pad__legend"
+      :data-kind="shadingKey.kind"
+      data-testid="digit-shading-key"
+    >
+      <span class="digit-pad__swatch" aria-hidden="true"></span>
+      <span>{{ shadingKey.text }}</span>
+    </p>
     <div class="digit-pad__digits">
       <button
-        v-for="{ digit, full, hint } in digits"
+        v-for="{ digit, full, shades, hint } in digits"
         :key="digit"
         type="button"
         class="digit-pad__key"
-        :class="{ 'is-full': full }"
+        :class="{ 'is-full': full, 'is-shading': shades }"
         :title="hint"
         :aria-description="hint"
         :aria-label="noting ? `Note ${digit}` : String(digit)"
@@ -114,6 +143,31 @@ const noting = computed(() => props.mode === "play" && props.noteMode);
           <path d="M10 8l4 4M14 8l-4 4" />
         </svg>
         Erase
+      </button>
+    </div>
+    <div v-if="noting" class="digit-pad__selection" role="group" aria-label="Note selection">
+      <button
+        type="button"
+        class="digit-pad__action"
+        :aria-pressed="Boolean(addCells)"
+        title="Tap cells to add them to the selection, or tap again to take them out; they need not touch"
+        :disabled="disabled"
+        data-testid="digit-add-cells"
+        @click="emit('toggleAddCells')"
+      >
+        Add cells
+      </button>
+      <output class="digit-pad__count" aria-live="polite" aria-atomic="true" data-testid="digit-note-count">{{ noteCount ?? 0 }} selected</output>
+      <button
+        type="button"
+        class="digit-pad__action"
+        aria-keyshortcuts="Escape"
+        title="Select only the focused cell"
+        :disabled="disabled"
+        data-testid="digit-single-note"
+        @click="emit('singleNote')"
+      >
+        Single cell
       </button>
     </div>
   </div>
