@@ -57,6 +57,7 @@ import {
 import { chainProblem, copyChain, MAX_CHAINS } from "./chains";
 import { countTargetProblem } from "./counts";
 import { copyShape, sortShapeCells } from "./shapes";
+import { hintFields } from "./writtenHints";
 
 export {
   MAX_COUNT,
@@ -104,6 +105,7 @@ export function asksBorders(mode: AnswerMode): boolean {
 interface Parts {
   version: Puzzle["version"];
   title: string;
+  authorHints?: string[];
   width: number;
   height: number;
   answerMode: AnswerMode;
@@ -130,6 +132,7 @@ function partsOf(puzzle: Puzzle): Parts {
   return {
     version: puzzle.version,
     title: puzzle.title,
+    ...hintFields(puzzle.authorHints),
     width: puzzle.width,
     height: puzzle.height,
     answerMode: answerModeOf(puzzle),
@@ -202,20 +205,21 @@ export function copyTileRuns(tiles: TileRuns | null): TileRuns | null {
  */
 function fromParts(parts: Parts): Puzzle {
   const { title, width, height, answerMode, holes, colors, edges, relations, areas, differences, shapes, counts, chains } = parts;
+  const board = { title, ...hintFields(parts.authorHints), width, height };
   const { alternate, regionSize, regionShape, runs } = parts.rules;
   const { tileRuns } = parts;
   if (tileRuns !== null || parts.version >= 10) {
     // Version 10 puts the tile palette after the path conditions and before the rules.
     const rules = { alternate, regionSize, regionShape, runs };
     const clues = { colors, edges, relations, areas, differences, shapes, counts, chains };
-    return { version: 10, title, width, height, answerMode, holes, ...clues, tileRuns, rules };
+    return { version: 10, ...board, answerMode, holes, ...clues, tileRuns, rules };
   }
   const chained = chains.length > 0 || parts.version >= 9;
   const counted = chained || counts.length > 0 || parts.version >= 8;
   if (counted || shapes.length > 0 || parts.version >= 7) {
     // Versions 8 and 9 add count clues and then path conditions to version 7's list of fields.
     const rules = { alternate, regionSize, regionShape, runs };
-    const v7 = { title, width, height, answerMode, holes, colors, edges, relations, areas, differences, shapes, rules };
+    const v7 = { ...board, answerMode, holes, colors, edges, relations, areas, differences, shapes, rules };
     if (chained) return { version: 9, ...v7, counts, chains };
     return counted ? { version: 8, ...v7, counts } : { version: 7, ...v7 };
   }
@@ -223,9 +227,7 @@ function fromParts(parts: Parts): Puzzle {
     const rules = { alternate, regionSize, regionShape, runs };
     return {
       version: 6,
-      title,
-      width,
-      height,
+      ...board,
       answerMode,
       holes,
       colors,
@@ -238,21 +240,21 @@ function fromParts(parts: Parts): Puzzle {
   }
   if (areas.length > 0 || parts.version >= 5) {
     const rules = { alternate, regionSize, regionShape, runs };
-    return { version: 5, title, width, height, answerMode, holes, colors, edges, relations, areas, rules };
+    return { version: 5, ...board, answerMode, holes, colors, edges, relations, areas, rules };
   }
   if (runs === null && parts.version < 4) {
     if (regionShape === null && parts.version < 3) {
       if (parts.version === 1 && answerMode === "both" && relations.length === 0) {
-        return { version: 1, title, width, height, holes, colors, edges, rules: { alternate, regionSize } };
+        return { version: 1, ...board, holes, colors, edges, rules: { alternate, regionSize } };
       }
       const rules = { alternate, regionSize };
-      return { version: 2, title, width, height, answerMode, holes, colors, edges, relations, rules };
+      return { version: 2, ...board, answerMode, holes, colors, edges, relations, rules };
     }
     const rules = { alternate, regionSize, regionShape };
-    return { version: 3, title, width, height, answerMode, holes, colors, edges, relations, rules };
+    return { version: 3, ...board, answerMode, holes, colors, edges, relations, rules };
   }
   const rules = { alternate, regionSize, regionShape, runs };
-  return { version: 4, title, width, height, answerMode, holes, colors, edges, relations, rules };
+  return { version: 4, ...board, answerMode, holes, colors, edges, relations, rules };
 }
 
 function sortParts(parts: Parts): Parts {

@@ -11,6 +11,7 @@ import {
   type DigitShading,
 } from "../engine";
 import { cellName, clampTitle, columnName } from "../model/geometry";
+import { hintFields } from "../model/writtenHints";
 import { cloneShading, shadingOf, shadingRulesText } from "./shading";
 
 /** The board sizes a digit puzzle supports: 4 by 4 or 9 by 9. */
@@ -43,7 +44,7 @@ export function customGroupsOf(puzzle: DigitPuzzle): readonly (readonly number[]
  */
 export function digitKey(puzzle: DigitPuzzle): string {
   const givens = [...puzzle.givens].sort((a, b) => a[0] - b[0]);
-  const key: unknown[] = [puzzle.title, puzzle.width, givens, puzzle.rules.boxes];
+  const key: unknown[] = [puzzle.title, puzzle.authorHints, puzzle.width, givens, puzzle.rules.boxes];
   if (puzzle.version !== 11) key.push(puzzle.rules.groups);
   if (puzzle.version === 13) key.push(puzzle.rules.shading);
   return JSON.stringify(key);
@@ -371,6 +372,7 @@ export function withGrid(puzzle: DigitPuzzle, size: DigitSize, givens: CellDigit
 export function cloneDigitPuzzle(puzzle: DigitPuzzle): DigitPuzzle {
   const fields = {
     title: puzzle.title,
+    ...hintFields(puzzle.authorHints),
     width: puzzle.width,
     height: puzzle.height,
     givens: puzzle.givens.map(([cell, digit]): CellDigit => [cell, digit]),

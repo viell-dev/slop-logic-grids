@@ -3,6 +3,8 @@
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from "vue";
 import AppHeader from "./components/AppHeader.vue";
 import AppIcon from "./components/AppIcon.vue";
+import WrittenHints from "./components/WrittenHints.vue";
+import { withAuthorHints } from "./model/writtenHints";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
 import { useEngineTask } from "./composables/useEngineTask";
 import {
@@ -861,6 +863,11 @@ function focusBoard(): void {
       <aside class="panel digit-panel" :aria-label="mode === 'design' ? 'Puzzle settings and analysis' : 'Play controls'">
         <template v-if="mode === 'design'">
           <DigitAnalysis :puzzle="puzzle" :state="analysis.state.value" :puzzle-key="key" @analyze="analyze" @cancel="analysis.cancel" />
+          <WrittenHints
+            :puzzle="puzzle"
+            mode="design"
+            @save="commitDesign(withAuthorHints(puzzle, $event), 'Edit author hints')"
+          />
           <DigitDesignPanel
             :puzzle="puzzle"
             :clashes="givenClashText"
@@ -919,6 +926,7 @@ function focusBoard(): void {
             @show-hint="showHint"
             @reset="resetMarks"
           />
+          <WrittenHints :puzzle="puzzle" mode="play" />
           <section class="panel-section" aria-labelledby="digit-rules-title">
             <h2 id="digit-rules-title" class="panel-section__title">Rules</h2>
             <p class="hint" data-testid="digit-rules">{{ rulesText(puzzle) }}</p>

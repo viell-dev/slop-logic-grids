@@ -15,6 +15,8 @@ import {
 import AnalysisPanel from "./components/AnalysisPanel.vue";
 import AppHeader from "./components/AppHeader.vue";
 import AppIcon from "./components/AppIcon.vue";
+import WrittenHints from "./components/WrittenHints.vue";
+import { withAuthorHints } from "./model/writtenHints";
 import AreaClueDialog from "./components/AreaClueDialog.vue";
 import BoardLegend from "./components/BoardLegend.vue";
 import BoardView from "./components/BoardView.vue";
@@ -1989,6 +1991,11 @@ const boardLabel = computed(
               @check="checkAnswer"
               @reset="resetAttempt"
               @restore="restoreAttempt"
+            />
+            <WrittenHints
+              :puzzle="puzzle"
+              :mode="mode"
+              @save="commit(withAuthorHints(puzzle, $event), 'Edit author hints')"
             />
             <a v-if="!wideLayout" class="dock__more" href="#puzzle-details" data-testid="details-link" @click="showDetails">
               {{ mode === "design" ? "Board, answer and rule settings" : "Read the rules" }}

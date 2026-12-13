@@ -10,7 +10,7 @@ import { shadingOf } from "./shading";
  */
 export function hintLimit(puzzle: DigitPuzzle): string | null {
   if (shadingOf(puzzle) === null) return null;
-  return "Hints are not available on this grid yet. The hint solver only considers digit rules. Check answer still tests every rule, including the run clues.";
+  return "Automatic hints are not available with run clues. Check answer still checks both digits and runs.";
 }
 
 /** What the hint area shows. A placed step stays until the next edit, so a solving step keeps its reason. */
