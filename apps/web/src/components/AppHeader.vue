@@ -95,6 +95,28 @@ async function onFileChosen(event: Event): Promise<void> {
 </template>
 
 <style scoped>
+@media (min-width: 961px) {
+  .topbar {
+    column-gap: 12px;
+  }
+
+  /* Let the save message use two lines beside the buttons before adding a header row. */
+  .save-state {
+    flex: 1 1 7rem;
+    max-inline-size: max-content;
+  }
+}
+
+@media (min-width: 961px) and (max-width: 1240px) {
+  .file-actions .button {
+    padding-inline: 10px;
+  }
+
+  .file-actions .icon {
+    display: none;
+  }
+}
+
 @media (max-width: 520px) {
   .file-actions {
     inline-size: 100%;

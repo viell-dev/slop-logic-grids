@@ -66,6 +66,8 @@ async function center(locator: Locator): Promise<{ x: number; y: number }> {
 
 /** Drags a mouse through the middles of the named cells with the given button. */
 async function dragThrough(page: Page, names: readonly string[], button: "left" | "right" = "left"): Promise<void> {
+  // Raw mouse coordinates do not scroll an offscreen cell into view. Scroll once before measuring.
+  await board(page).scrollIntoViewIfNeeded();
   const points = [];
   for (const name of names) points.push(await center(cell(page, name)));
   await page.mouse.move(points[0]!.x, points[0]!.y);
