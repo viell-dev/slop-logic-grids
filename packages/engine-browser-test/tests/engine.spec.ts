@@ -122,6 +122,40 @@ test("the two clues on A1–B1 in Bend and count constrain different parts of th
   expect(noRelation.solutions[0]!.colors).not.toEqual(noRelation.solutions[1]!.colors);
 });
 
+// Letters identify the expected regions, independent of the order the solver discovers them in.
+for (const example of [
+  { file: "around-the-gap.logic-grid.json", rows: ["ABB", "A.C", "ACC"], cell: 8, size: 3 },
+  { file: "four-from-the-top.logic-grid.json", rows: ["ABCD", "ABCD", "ABBD", "DDDD"], cell: 3, size: 7 },
+] as const) {
+  test(`one area clue decides the partition of ${example.file}`, async ({ page }) => {
+    const result = await page.evaluate(async ({ file, rows, cell, size }) => {
+      const { engine, fixtures } = window.harness;
+      const puzzle = fixtures[file];
+      if (puzzle.version !== 5) throw new Error("Missing area clues");
+      const regions = rows.join("");
+      const answer = engine.decodeAnswer({
+        colors: [],
+        edges: engine.internalEdges(puzzle).map(([a, b]) => [a, b, regions[a] === regions[b] ? "open" : "border"]),
+      });
+      const changed = (value: number) => engine.decodePuzzle({
+        ...puzzle,
+        areas: puzzle.areas.map(([id, n]) => [id, id === cell ? value : n]),
+      });
+      const original = await engine.runEngine({ op: "solve", puzzle });
+      const check = await engine.runEngine({ op: "check", puzzle, answer });
+      const smaller = await engine.runEngine({ op: "solve", puzzle: changed(size - 1) });
+      const mismatch = await engine.runEngine({ op: "check", puzzle: changed(size - 1), answer });
+      const larger = await engine.runEngine({ op: "solve", puzzle: changed(size + 1) });
+      return { answer, original, check, smaller, mismatch, larger };
+    }, example);
+    expect(result.original).toEqual({ status: "unique", solutions: [result.answer] });
+    expect(result.check.status).toBe("valid");
+    expect(result.smaller.status).toBe("multiple");
+    expect(result.mismatch.status).toBe("invalid");
+    expect(result.larger.status).toBe("none");
+  });
+}
+
 test("checks answers separately from analysis", async ({ page }) => {
   const results = await page.evaluate(async () => {
     const { engine, fixtures, expected } = window.harness;

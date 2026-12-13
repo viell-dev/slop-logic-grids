@@ -1,0 +1,17 @@
+{
+  "version": 5,
+  "title": "Around the gap",
+  "width": 3,
+  "height": 3,
+  "answerMode": "borders",
+  "holes": [4],
+  "colors": [],
+  "edges": [],
+  "relations": [],
+  "areas": [
+    [0, 3],
+    [1, 2],
+    [8, 3]
+  ],
+  "rules": { "alternate": false, "regionSize": null, "regionShape": null, "runs": null }
+}

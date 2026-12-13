@@ -59,9 +59,9 @@ and its contents.
 The two tool rows work independently. Choose a tool and select either a cell or the line between two
 cells. The editor shows only the tools that apply to the current answer mode.
 
-- Use **Cells** (keys 1–4) to set or erase fixed colors or to cut out and restore cells. Cutting
-  removes clues on the cell and its sides. Use **Undo** to recover them. In **Borders** mode, turn
-  on **Cut / restore** before changing the board shape.
+- Use **Cells** to set or erase fixed colors, cut out and restore cells (keys 1–4), or give a region
+  its area (9). Cutting removes clues on the cell and its sides. Use **Undo** to recover them. In
+  **Borders** mode, turn on **Cut / restore** before changing the board shape.
 - Use **Sides** (keys 5–8) to place clues. **Border / open** cycles through a fixed border, a fixed
   open side, and neither. **Same color** (=) and **Different colors** (≠) constrain the two cells
   even across a border. Select the same relation again to remove it. **Clear side** removes both
@@ -71,6 +71,29 @@ Try a row of three cells in **Colors** mode. Leave **Alternating colors** off. M
 blue, require the first two cells to match, and require the last two to differ. The only answer is
 blue, blue, yellow. Erase the blue clue and the colors can also be reversed. Turn on alternation and
 the first pair makes the puzzle impossible.
+
+### Give a region its area
+
+In **Borders** or **Both**, a number in a cell tells you how many cells belong to its region,
+including the numbered cell. A region can contain several numbers if they all agree. Regions without
+numbers can be any size the other rules allow. Two regions of the same size can touch.
+
+Choose **Area size** (9) in **Design** and select a cell, or focus the cell and press A. Enter a
+number from 1 to 64 and press Enter. To edit the number, select it again with the same tool. Choose
+**Remove** to clear just the number. A color clue on that cell stays in place. If you also set a
+fixed size or shape for every region, each number must agree with it.
+
+Open [Around the gap](./examples/around-the-gap.logic-grid.json). The 3 in A1 and the 2 in B1 cannot
+share a region. The center is missing, so each region can grow in only one direction from those
+cells. Try painting the regions, then reset and solve again by drawing just the borders.
+
+In **Design**, change the 3 in C3 to a 2. **Analyze puzzle** now shows two ways to pair C3 with
+another cell. Change the 2 to a 4 and no solution remains. **Undo** twice to get the original puzzle
+back.
+
+For a larger puzzle, try [Four from the top](./examples/four-from-the-top.logic-grid.json). All four
+numbers are different, so they must belong to four separate regions. Their areas add up to all 16
+cells. Which cells in the bottom row must belong to the region of seven?
 
 ### Give every region the same shape
 
@@ -192,11 +215,12 @@ before opening another puzzle or clearing site data. **Open file** starts the im
 Play mode with a fresh attempt. To undo an import, switch to Design and choose **Undo**. The import
 limit is 256 KiB. Undo history lasts only until the page reloads.
 
-New blank boards use file version 4. You can still open files and drafts from earlier prototypes.
+New blank boards use file version 5. You can still open files and drafts from earlier prototypes.
 They keep their version until an edit needs a newer one. Answer modes and color relations require at
-least version 2, region shapes require version 3 or later, and run clues require version 4. Removing
-a rule keeps the newer version. The editor saves template cells in row order, so their order in a
-file can change without changing the shape. Older copies of the app cannot read newer file versions.
+least version 2, region shapes require version 3 or later, run clues require version 4 or later, and
+area clues require version 5. Removing a rule keeps the newer version. The editor saves template
+cells in row order, so their order in a file can change without changing the shape. Older copies of
+the app cannot read newer file versions.
 
 ## Contributing and reporting problems
 

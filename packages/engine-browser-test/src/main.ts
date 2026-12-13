@@ -1,4 +1,6 @@
+import around from "../../../examples/around-the-gap.logic-grid.json";
 import bend from "../../../examples/bend-and-count.logic-grid.json";
+import four from "../../../examples/four-from-the-top.logic-grid.json";
 import littleKey from "../../../examples/little-key.logic-grid.json";
 import corner from "../../../examples/turn-the-corner.logic-grid.json";
 import expected from "../../../fixtures/expected.json";
@@ -46,7 +48,9 @@ const harness = {
   engine,
   workers,
   fixtures: {
+    "around-the-gap.logic-grid.json": engine.decodePuzzle(around),
     "bend-and-count.logic-grid.json": engine.decodePuzzle(bend),
+    "four-from-the-top.logic-grid.json": engine.decodePuzzle(four),
     "little-key.logic-grid.json": engine.decodePuzzle(littleKey),
     "turn-the-corner.logic-grid.json": engine.decodePuzzle(corner),
     "multiple.json": engine.decodePuzzle(multiple),
