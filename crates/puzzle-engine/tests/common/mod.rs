@@ -6,8 +6,8 @@
 )]
 
 use puzzle_engine::{
-    Analysis, Answer, AnswerMode, CellId, DEFAULT_NODE_LIMIT, EdgeState, Puzzle, Status, check,
-    solve,
+    Analysis, Answer, AnswerMode, CellId, Color, DEFAULT_NODE_LIMIT, EdgeState, Puzzle, Status,
+    check, solve,
 };
 use serde_json::Value;
 
@@ -353,4 +353,300 @@ fn lay(free: &mut [bool], board: &Board, turns: &[Vec<(i32, i32)>]) -> usize {
         }
     }
     count
+}
+
+/// The lengths of the stretches of ink along a line, in order. `places` names
+/// the cell ID at each place of the line, holes included, and `ink` holds the
+/// ink cells, one bit per cell ID. The line is drawn with a mark for every ink
+/// cell and a blank for anything else, a hole as much as a background cell,
+/// and the runs are read off the drawing.
+fn runs_along(board: &Board, ink: u64, places: impl Iterator<Item = usize>) -> Vec<usize> {
+    let drawing: String = places
+        .map(|cell| {
+            if board.cells.contains(&cell) && ink >> cell & 1 == 1 {
+                '#'
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    drawing.split_whitespace().map(str::len).collect()
+}
+
+/// The run lengths a clue lists, or nothing for a line without a clue,
+/// including every line of a puzzle without run clues.
+fn clue(runs: &Value, lines: &str, index: usize) -> Option<Vec<usize>> {
+    let lengths = runs[lines][index].as_array()?;
+    Some(lengths.iter().map(whole).collect())
+}
+
+/// Whether the coloring that makes the cells of `yellow` yellow and every
+/// other cell blue satisfies the color clues, relations, alternating rule,
+/// and run clues of the puzzle in `document`. Everything is read from the
+/// document, without the engine's help.
+pub fn colors_hold(document: &Value, yellow: u64) -> bool {
+    colors_hold_on(document, &Board::new(document), yellow)
+}
+
+/// [`colors_hold`] for a board already read from the document.
+fn colors_hold_on(document: &Value, board: &Board, yellow: u64) -> bool {
+    let is_yellow = |cell: usize| yellow >> cell & 1 == 1;
+
+    for given in list(&document["colors"]) {
+        if is_yellow(whole(&given[0])) != (given[1] == "yellow") {
+            return false;
+        }
+    }
+    // Version 1 has no relations.
+    for relation in document["relations"].as_array().into_iter().flatten() {
+        let alike = is_yellow(whole(&relation[0])) == is_yellow(whole(&relation[1]));
+        if alike != (relation[2] == "same") {
+            return false;
+        }
+    }
+    if document["rules"]["alternate"] == true
+        && board
+            .sides
+            .iter()
+            .any(|&(low, high)| is_yellow(low) == is_yellow(high))
+    {
+        return false;
+    }
+
+    let runs = &document["rules"]["runs"];
+    if runs.is_null() {
+        return true;
+    }
+    let all = board.cells.iter().fold(0_u64, |all, &cell| all | 1 << cell);
+    let ink = if runs["ink"] == "yellow" {
+        yellow
+    } else {
+        all & !yellow
+    };
+    let rows_hold = (0..board.height).all(|y| {
+        let places = (0..board.width).map(|x| y * board.width + x);
+        clue(runs, "rows", y).is_none_or(|clue| clue == runs_along(board, ink, places))
+    });
+    let columns_hold = (0..board.width).all(|x| {
+        let places = (0..board.height).map(|y| y * board.width + x);
+        clue(runs, "columns", x).is_none_or(|clue| clue == runs_along(board, ink, places))
+    });
+    rows_hold && columns_hold
+}
+
+/// For each row of the board, every way of coloring its cells that its own
+/// run clue allows, as the set of the row's ink cells. A row without a clue
+/// allows every way. In a puzzle without run clues, yellow stands in for ink.
+fn row_choices(document: &Value, board: &Board) -> Vec<Vec<u64>> {
+    let runs = &document["rules"]["runs"];
+    (0..board.height)
+        .map(|y| {
+            let places = || (0..board.width).map(|x| y * board.width + x);
+            let cells: Vec<usize> = places().filter(|cell| board.cells.contains(cell)).collect();
+            let clue = clue(runs, "rows", y);
+            (0..1_u64 << cells.len())
+                .map(|choice| {
+                    let chosen = cells.iter().enumerate();
+                    chosen
+                        .filter(|&(index, _)| choice >> index & 1 == 1)
+                        .fold(0_u64, |ink, (_, &cell)| ink | 1 << cell)
+                })
+                .filter(|&ink| {
+                    clue.as_ref()
+                        .is_none_or(|clue| *clue == runs_along(board, ink, places()))
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The number of ways each row can be colored to satisfy its own run clue,
+/// before the columns or any other clue is looked at.
+pub fn row_counts(document: &Value) -> Vec<usize> {
+    let rows = row_choices(document, &Board::new(document));
+    rows.iter().map(Vec::len).collect()
+}
+
+/// Every coloring that satisfies the color clues, relations, alternating
+/// rule, and run clues of the puzzle in `document`, each as the set of its
+/// yellow cells with one bit per cell ID.
+///
+/// The count tries every combination of the ways to color each row that the
+/// row's own run clue allows, which is every coloring there is when no row
+/// has a clue, and judges each whole board with [`colors_hold`]. Nothing is
+/// ruled out early, so this shares neither code nor shortcuts with the engine.
+pub fn colorings(document: &Value) -> Vec<u64> {
+    let board = Board::new(document);
+    let all = board.cells.iter().fold(0_u64, |all, &cell| all | 1 << cell);
+    let ink_is_yellow = document["rules"]["runs"]["ink"] != "blue";
+
+    let mut boards = vec![0_u64];
+    for row in row_choices(document, &board) {
+        assert!(
+            boards.len() * row.len() <= 1 << 21,
+            "too many combinations to try for {document}"
+        );
+        boards = boards
+            .iter()
+            .flat_map(|above| row.iter().map(move |ink| above | ink))
+            .collect();
+    }
+    boards
+        .into_iter()
+        .map(|ink| if ink_is_yellow { ink } else { all & !ink })
+        .filter(|&yellow| colors_hold_on(document, &board, yellow))
+        .collect()
+}
+
+/// Every way of drawing borders that satisfies the edge clues, region size,
+/// and region shape of the puzzle in `document`, each as a set of borders with
+/// one bit for each side of the board in order. Each combination of borders is
+/// judged from the document alone, as [`settle`] describes.
+pub fn divisions(document: &Value) -> Vec<u32> {
+    let board = Board::new(document);
+    assert!(board.sides.len() <= 16, "too many combinations to try");
+    (0..1_u32 << board.sides.len())
+        .filter(|&borders| divides(document, &board, borders))
+        .collect()
+}
+
+/// The answers to a puzzle whose answers have colors, counted without the
+/// engine.
+pub struct Counted {
+    /// Every valid coloring, as [`colorings`] lists them.
+    pub colorings: Vec<u64>,
+    /// Every valid way of drawing the borders, as [`divisions`] lists them, or
+    /// the one empty way when the puzzle's answers have no borders.
+    pub divisions: Vec<u32>,
+}
+
+impl Counted {
+    /// The number of answers: each coloring goes with each way of drawing the
+    /// borders, since no rule ties one to the other.
+    pub fn answers(&self) -> usize {
+        self.colorings.len() * self.divisions.len()
+    }
+
+    /// The status a complete analysis must report.
+    pub fn status(&self) -> Status {
+        match self.answers() {
+            0 => Status::None,
+            1 => Status::Unique,
+            _ => Status::Multiple,
+        }
+    }
+
+    /// Whether `answer` is one of the answers counted.
+    pub fn contains(&self, answer: &Answer) -> bool {
+        let yellow = answer
+            .colors
+            .iter()
+            .filter(|&&(_, color)| color == Color::Yellow)
+            .fold(0_u64, |yellow, &(cell, _)| yellow | 1 << cell);
+        let borders = answer
+            .edges
+            .iter()
+            .enumerate()
+            .filter(|&(_, &(_, _, state))| state == EdgeState::Border)
+            .fold(0_u32, |borders, (index, _)| borders | 1 << index);
+        self.colorings.contains(&yellow) && self.divisions.contains(&borders)
+    }
+}
+
+/// The answer the engine would give for a coloring and a way of drawing the
+/// borders, as [`colorings`] and [`divisions`] name them. A kind of variable
+/// the puzzle's answers leave out stays empty.
+pub fn answer_of(puzzle: &Puzzle, yellow: u64, borders: u32) -> Answer {
+    let mode = puzzle.answer_mode();
+    let cells = puzzle.grid().cells().filter(|_| mode.uses_colors());
+    let sides = puzzle.grid().adjacencies().into_iter();
+    Answer {
+        colors: cells
+            .map(|cell| {
+                let color = if yellow >> cell & 1 == 1 {
+                    Color::Yellow
+                } else {
+                    Color::Blue
+                };
+                (cell, color)
+            })
+            .collect(),
+        edges: sides
+            .filter(|_| mode.uses_borders())
+            .enumerate()
+            .map(|(index, (low, high))| {
+                let state = if borders >> index & 1 == 1 {
+                    EdgeState::Border
+                } else {
+                    EdgeState::Open
+                };
+                (low, high, state)
+            })
+            .collect(),
+    }
+}
+
+/// Counts the answers to a puzzle whose answers have colors, as [`colorings`]
+/// and [`divisions`] describe, without the engine.
+pub fn count(document: &Value) -> Counted {
+    let mode = puzzle(document).answer_mode();
+    assert!(mode.uses_colors(), "{document}");
+    Counted {
+        colorings: colorings(document),
+        divisions: if mode.uses_borders() {
+            divisions(document)
+        } else {
+            vec![0]
+        },
+    }
+}
+
+/// Counts the answers to a puzzle whose answers have colors and confirms that
+/// the solver reports as many as there are and names only real ones.
+///
+/// On a board small enough to try every combination of colors and borders,
+/// this also confirms that the engine's checker judges combinations as the
+/// count does: every one of up to 256, and an even spread of about as many
+/// when there are more.
+pub fn confirm(document: &Value) -> Counted {
+    let counted = count(document);
+    let puzzle = puzzle(document);
+    let analysis = analyze(&puzzle, DEFAULT_NODE_LIMIT);
+    assert_eq!(
+        analysis.status,
+        counted.status(),
+        "{} colorings and {} ways to draw the borders by count for {document}",
+        counted.colorings.len(),
+        counted.divisions.len()
+    );
+    for answer in &analysis.solutions {
+        assert!(counted.contains(answer), "{answer:?} for {document}");
+    }
+
+    let cells: Vec<CellId> = puzzle.grid().cells().collect();
+    let sides = if puzzle.answer_mode().uses_borders() {
+        puzzle.grid().adjacencies().len()
+    } else {
+        0
+    };
+    let variables = cells.len() + sides;
+    if variables <= 13 {
+        // An odd step visits combinations of every kind: no color or border
+        // keeps one value throughout.
+        let step = (1_usize << variables >> 8) | 1;
+        for combination in (0..1_u64 << variables).step_by(step) {
+            let chosen = cells.iter().enumerate();
+            let yellow = chosen
+                .filter(|&(index, _)| combination >> index & 1 == 1)
+                .fold(0_u64, |yellow, (_, &cell)| yellow | 1 << cell);
+            let borders = u32::try_from(combination >> cells.len()).expect("few sides");
+            let answer = answer_of(&puzzle, yellow, borders);
+            assert_eq!(
+                check(&puzzle, &answer).is_ok(),
+                counted.contains(&answer),
+                "{answer:?} for {document}"
+            );
+        }
+    }
+    counted
 }

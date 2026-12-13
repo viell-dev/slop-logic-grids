@@ -22,11 +22,14 @@ export {
   internalEdges,
   MAX_DIMENSION,
   MAX_REGION_SIZE,
+  MAX_RUN_LENGTH,
+  MAX_RUNS_PER_LINE,
   MAX_TITLE_LENGTH,
   PUZZLE_VERSION,
   PUZZLE_VERSIONS,
   regionShapeOf,
   relationsOf,
+  runsOf,
 } from "@logic-grids/puzzle";
 
 const createWorker = (): Worker =>

@@ -15,6 +15,13 @@ pub const MAX_TITLE_CHARS: usize = 100;
 /// is the shape's own and has nothing to do with the size of a board.
 pub const SHAPE_SIDE: u8 = 8;
 
+/// The largest number of runs the clue for one row or column can list.
+pub const MAX_RUNS_PER_LINE: usize = 8;
+
+/// The longest run a clue can name. Like [`MAX_RUNS_PER_LINE`], it is the
+/// same for every board, so a clue too long for its line is still a clue.
+pub const MAX_RUN_LENGTH: u8 = 8;
+
 /// A cell's position on the board, counted from zero in row-major order.
 ///
 /// IDs name places on the full rectangle, so a hole keeps its ID and the cells
@@ -95,8 +102,8 @@ pub enum AnswerMode {
     /// Cell colors alone. The puzzle has no edge clues, no region size, and
     /// no region shape.
     Colors,
-    /// Edge states alone. The puzzle has no color clues, no relations, and no
-    /// alternating rule.
+    /// Edge states alone. The puzzle has no color clues, no relations, no
+    /// alternating rule, and no run clues.
     Borders,
     /// Cell colors and edge states, as in every version 1 puzzle.
     Both,
@@ -254,6 +261,114 @@ impl fmt::Debug for RegionShape {
     }
 }
 
+/// The clue for one row or column: the lengths of its runs, first to last.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct LineClue {
+    /// The lengths in order, with zeros after the last.
+    lengths: [u8; MAX_RUNS_PER_LINE],
+    count: u8,
+}
+
+impl LineClue {
+    /// Builds a clue from lengths the decoder has already counted and
+    /// bounded. Lengths beyond [`MAX_RUNS_PER_LINE`] are left out.
+    pub(crate) fn new(runs: &[u8]) -> Self {
+        let mut lengths = [0; MAX_RUNS_PER_LINE];
+        let mut count = 0;
+        for (slot, &run) in lengths.iter_mut().zip(runs) {
+            *slot = run;
+            count += 1;
+        }
+        Self { lengths, count }
+    }
+
+    fn lengths(&self) -> &[u8] {
+        &self.lengths[..usize::from(self.count)]
+    }
+}
+
+/// Clues that count the cells of one color along the rows and columns.
+///
+/// The counted color is the *ink* and the other one is the background. A
+/// *run* is a stretch of ink cells next to one another in a row or column,
+/// with background, a hole, or the end of the line on both sides. A clue lists
+/// the lengths of every run of its line in order: left to right for a row and
+/// top to bottom for a column. A line without a clue may hold any runs, and a
+/// clue that lists none leaves its line without ink.
+///
+/// A clue can list up to [`MAX_RUNS_PER_LINE`] runs of up to
+/// [`MAX_RUN_LENGTH`] cells whatever the size of the board. One that its line
+/// cannot hold leaves the puzzle without answers.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Runs {
+    ink: Color,
+    /// One entry per row from the top. Rows the board does not have, like
+    /// rows without a clue, hold nothing.
+    rows: [Option<LineClue>; MAX_SIDE as usize],
+    /// One entry per column from the left, kept like the rows.
+    columns: [Option<LineClue>; MAX_SIDE as usize],
+}
+
+impl Runs {
+    /// Builds the clues from lines the decoder has already matched to the
+    /// rows and columns of the board.
+    pub(crate) fn new(
+        ink: Color,
+        rows: [Option<LineClue>; MAX_SIDE as usize],
+        columns: [Option<LineClue>; MAX_SIDE as usize],
+    ) -> Self {
+        Self { ink, rows, columns }
+    }
+
+    /// The color the clues count. The other color is the background.
+    #[must_use]
+    pub const fn ink(&self) -> Color {
+        self.ink
+    }
+
+    /// The clue for a row, counted from zero downwards: the lengths of its
+    /// runs from left to right, or nothing when the row has no clue. An empty
+    /// list is a clue, and asks for a row without ink.
+    #[must_use]
+    pub fn row(&self, row: u8) -> Option<&[u8]> {
+        Self::line(&self.rows, row)
+    }
+
+    /// The clue for a column, counted from zero rightwards: the lengths of
+    /// its runs from top to bottom, or nothing when the column has no clue.
+    #[must_use]
+    pub fn column(&self, column: u8) -> Option<&[u8]> {
+        Self::line(&self.columns, column)
+    }
+
+    fn line(lines: &[Option<LineClue>], index: u8) -> Option<&[u8]> {
+        lines
+            .get(usize::from(index))?
+            .as_ref()
+            .map(LineClue::lengths)
+    }
+}
+
+impl fmt::Debug for Runs {
+    /// Lists each clue as its run lengths, which is how documents and failing
+    /// tests name them. All [`MAX_SIDE`] rows and columns are shown, since
+    /// the clues do not know the size of the board.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let lengths = |lines: &[Option<LineClue>]| -> Vec<Option<Vec<u8>>> {
+            lines
+                .iter()
+                .map(|line| line.as_ref().map(|clue| clue.lengths().to_vec()))
+                .collect()
+        };
+        formatter
+            .debug_struct("Runs")
+            .field("ink", &self.ink)
+            .field("rows", &lengths(&self.rows))
+            .field("columns", &lengths(&self.columns))
+            .finish()
+    }
+}
+
 /// The rules an author can switch on for a puzzle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rules {
@@ -265,6 +380,9 @@ pub struct Rules {
     /// [`region_size`](Self::region_size): a puzzle may set either or both,
     /// and a size the shape does not have leaves the puzzle without answers.
     pub region_shape: Option<RegionShape>,
+    /// Every row and column with a clue must hold exactly the runs of ink its
+    /// clue lists.
+    pub runs: Option<Runs>,
 }
 
 /// The cells of a board and the sides they share.
@@ -362,8 +480,10 @@ impl Grid {
 /// solver never meet one.
 ///
 /// A version 1 document decodes to the same puzzle as the version 2 document
-/// with [`AnswerMode::Both`] and no relations, and a version 2 document to the
-/// same puzzle as the version 3 document without a region shape.
+/// with [`AnswerMode::Both`] and no relations, a version 2 document to the
+/// same puzzle as the version 3 document without a region shape, and a
+/// version 3 document to the same puzzle as the version 4 document without
+/// run clues.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Puzzle {
     pub(crate) title: String,

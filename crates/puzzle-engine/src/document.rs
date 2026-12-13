@@ -9,8 +9,9 @@ use std::fmt;
 use serde_json::{Map, Value, json};
 
 use crate::puzzle::{
-    Answer, AnswerMode, CellId, Color, EdgeState, Grid, MAX_SIDE, MAX_TITLE_CHARS, Puzzle,
-    RegionShape, Relation, Rules, SHAPE_SIDE, Transformations,
+    Answer, AnswerMode, CellId, Color, EdgeState, Grid, LineClue, MAX_RUN_LENGTH,
+    MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS, Puzzle, RegionShape, Relation, Rules, Runs,
+    SHAPE_SIDE, Transformations,
 };
 
 /// The fields of a version 1 puzzle document, all required.
@@ -18,9 +19,9 @@ const FIELDS_V1: &[&str] = &[
     "version", "title", "width", "height", "holes", "colors", "edges", "rules",
 ];
 
-/// The fields of a version 2 or 3 puzzle document, all required: those of
-/// version 1 with the answer mode and the color relations. Version 3 adds
-/// nothing here; its new field is one of the rules.
+/// The fields of a puzzle document from version 2 on, all required: those of
+/// version 1 with the answer mode and the color relations. Versions 3 and 4
+/// add nothing here; their new fields are rules.
 const FIELDS_V2: &[&str] = &[
     "version",
     "title",
@@ -40,6 +41,10 @@ const RULES_V1: &[&str] = &["alternate", "regionSize"];
 /// The rules of a version 3 puzzle document, all required: those of the
 /// earlier versions with the region shape.
 const RULES_V3: &[&str] = &["alternate", "regionSize", "regionShape"];
+
+/// The rules of a version 4 puzzle document, all required: those of version 3
+/// with the run clues.
+const RULES_V4: &[&str] = &["alternate", "regionSize", "regionShape", "runs"];
 
 /// The largest region size a rule can ask for: every cell of the largest
 /// board, [`MAX_CELLS`](crate::MAX_CELLS).
@@ -330,19 +335,18 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     // The version comes first: it decides which other fields there are.
     let (version, version_path) = field(fields, path, "version")?;
     let version = match integer(version, &version_path)? {
-        version @ 1..=3 => version,
+        version @ 1..=4 => version,
         other => {
             return fail(
                 &version_path,
                 format!(
-                    "unsupported puzzle version {other}; this engine reads versions 1, 2, and 3"
+                    "unsupported puzzle version {other}; this engine reads versions 1, 2, 3, and 4"
                 ),
             );
         }
     };
     // Each version keeps the fields of the one before and adds its own.
     let extended = version >= 2;
-    let shaped = version >= 3;
     only_fields(fields, path, if extended { FIELDS_V2 } else { FIELDS_V1 })?;
 
     let title = title_in(fields, path)?;
@@ -373,7 +377,7 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
         (AnswerMode::Both, Vec::new())
     };
     let (rules, rules_path) = field(fields, path, "rules")?;
-    let rules = rules_at(rules, &rules_path, shaped)?;
+    let rules = rules_at(rules, &rules_path, version, &grid)?;
 
     let puzzle = Puzzle {
         title: title.to_owned(),
@@ -512,15 +516,28 @@ fn validate_answer_mode(puzzle: &Puzzle, path: &str) -> Decoded<()> {
                 format!("expected false because answerMode is {mode:?}, found true"),
             );
         }
+        if puzzle.rules.runs.is_some() {
+            return fail(
+                &format!("{path}.rules.runs"),
+                format!("expected null because answerMode is {mode:?}, found run clues"),
+            );
+        }
     }
     Ok(())
 }
 
-/// Reads the rules. Only a version 3 document, which `shaped` marks, has a
-/// region shape, and it must say so even when it asks for none.
-fn rules_at(value: &Value, path: &str, shaped: bool) -> Decoded<Rules> {
+/// Reads the rules of a document of the given version. A region shape exists
+/// from version 3 on and run clues from version 4 on, and a document that has
+/// such a rule must say so even when it asks for none. The run clues are
+/// matched to the rows and columns of `grid`.
+fn rules_at(value: &Value, path: &str, version: u64, grid: &Grid) -> Decoded<Rules> {
     let fields = object(value, path)?;
-    only_fields(fields, path, if shaped { RULES_V3 } else { RULES_V1 })?;
+    let allowed = match version {
+        1 | 2 => RULES_V1,
+        3 => RULES_V3,
+        _ => RULES_V4,
+    };
+    only_fields(fields, path, allowed)?;
     let (alternate, alternate_path) = field(fields, path, "alternate")?;
     let alternate = boolean(alternate, &alternate_path)?;
     let (size, size_path) = field(fields, path, "regionSize")?;
@@ -528,7 +545,7 @@ fn rules_at(value: &Value, path: &str, shaped: bool) -> Decoded<Rules> {
         Value::Null => None,
         size => Some(bounded(size, &size_path, 1, MAX_REGION_SIZE)?),
     };
-    let region_shape = if shaped {
+    let region_shape = if version >= 3 {
         let (shape, shape_path) = field(fields, path, "regionShape")?;
         match shape {
             Value::Null => None,
@@ -537,11 +554,97 @@ fn rules_at(value: &Value, path: &str, shaped: bool) -> Decoded<Rules> {
     } else {
         None
     };
+    let runs = if version >= 4 {
+        let (runs, runs_path) = field(fields, path, "runs")?;
+        match runs {
+            Value::Null => None,
+            runs => Some(runs_at(runs, &runs_path, grid)?),
+        }
+    } else {
+        None
+    };
     Ok(Rules {
         alternate,
         region_size,
         region_shape,
+        runs,
     })
+}
+
+/// Reads the run clues: the color they count and one clue for every row and
+/// column of the board.
+fn runs_at(value: &Value, path: &str, grid: &Grid) -> Decoded<Runs> {
+    let fields = object(value, path)?;
+    only_fields(fields, path, &["ink", "rows", "columns"])?;
+    let (ink, ink_path) = field(fields, path, "ink")?;
+    let ink = named(ink, &ink_path, Color::from_name, "\"blue\" or \"yellow\"")?;
+    let rows = line_clues(fields, path, "rows", "row", grid.height(), grid)?;
+    let columns = line_clues(fields, path, "columns", "column", grid.width(), grid)?;
+    Ok(Runs::new(ink, rows, columns))
+}
+
+/// Reads the list `name` of clues for the board's rows or columns, which
+/// `noun` names for the error. The list has one entry for each of the `count`
+/// lines, in order, so that a clue cannot be attached to a line by mistake.
+fn line_clues(
+    fields: &Map<String, Value>,
+    path: &str,
+    name: &str,
+    noun: &str,
+    count: u8,
+    grid: &Grid,
+) -> Decoded<[Option<LineClue>; MAX_SIDE as usize]> {
+    let (value, list_path) = field(fields, path, name)?;
+    let entries = array(value, &list_path)?;
+    if entries.len() != usize::from(count) {
+        return fail(
+            &list_path,
+            format!(
+                "expected one clue for each {noun} of the {}x{} grid, {count} in all, found {}",
+                grid.width(),
+                grid.height(),
+                entries.len()
+            ),
+        );
+    }
+    let mut clues = [None; MAX_SIDE as usize];
+    for ((entry, clue), index) in entries.iter().zip(&mut clues).zip(0..) {
+        *clue = line_clue(entry, &format!("{list_path}[{index}]"))?;
+    }
+    Ok(clues)
+}
+
+/// Reads the clue for one line: `null` for a line without a clue, or the
+/// lengths of its runs in order, which may be none at all. The bounds are the
+/// same for every board, so a clue that cannot fit its line is still read.
+fn line_clue(value: &Value, path: &str) -> Decoded<Option<LineClue>> {
+    let lengths = match value {
+        Value::Null => return Ok(None),
+        Value::Array(lengths) => lengths,
+        other => {
+            return fail(
+                path,
+                format!(
+                    "expected null or an array of run lengths, found {}",
+                    kind(other)
+                ),
+            );
+        }
+    };
+    if lengths.len() > MAX_RUNS_PER_LINE {
+        return fail(
+            path,
+            format!(
+                "a clue lists at most {MAX_RUNS_PER_LINE} runs, found {}",
+                lengths.len()
+            ),
+        );
+    }
+    let mut runs = [0; MAX_RUNS_PER_LINE];
+    for ((length, run), index) in lengths.iter().zip(&mut runs).zip(0..) {
+        *run = bounded(length, &format!("{path}[{index}]"), 1, MAX_RUN_LENGTH)?;
+    }
+    Ok(Some(LineClue::new(&runs[..lengths.len()])))
 }
 
 /// The cells in the first column of a shape's grid, one bit per cell.

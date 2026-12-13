@@ -1,25 +1,32 @@
 //! Search for the answers to a puzzle.
 //!
-//! The current rules never relate a color to an edge: the color rule and the
-//! color relations read only colors, and the region rules read only edges. The
-//! set of answers is therefore every valid coloring paired with every valid way
-//! of drawing the borders, and the two halves are found separately. Keeping
-//! them apart matters for the result as well as the speed, because a puzzle
-//! with thousands of colorings and no valid borders is then recognized as
-//! unsolvable instead of exhausting the search. A rule that ties colors to
-//! borders will need a joint search.
+//! The current rules never relate a color to an edge: the color rule, the
+//! color relations, and the run clues read only colors, and the region rules
+//! read only edges. The set of answers is therefore every valid coloring
+//! paired with every valid way of drawing the borders, and the two halves are
+//! found separately. Keeping them apart matters for the result as well as the
+//! speed, because a puzzle with thousands of colorings and no valid borders is
+//! then recognized as unsolvable instead of exhausting the search. A rule that
+//! ties colors to borders will need a joint search.
 //!
 //! A half the puzzle's answers leave out has exactly one value, the empty one,
 //! so it adds no answers and is never searched.
 //!
-//! Colorings are derived directly. Borders are found by a bounded search over
-//! partitions of the board into regions. A required shape restricts the
-//! search to legal placements of that shape. Filtering a few size-only
-//! answers could miss a later partition that satisfies the shape rule.
+//! Colorings are derived directly wherever no run clue leaves a choice. Where
+//! one does, a bounded search tries the ways of laying each clue's runs along
+//! its line. Borders are found by a bounded search over partitions of the
+//! board into regions. A required shape restricts the search to legal
+//! placements of that shape. Filtering a few size-only answers could miss a
+//! later partition that satisfies the shape rule.
+//!
+//! Both searches draw on one budget, and each stops as soon as the analysis
+//! has what it needs from it: two answers are enough to call a puzzle
+//! ambiguous, so a second coloring is looked for only when the borders can be
+//! drawn in one way alone.
 
 use crate::puzzle::{
-    Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, Puzzle, RegionShape, Relation, SHAPE_SIDE,
-    Transformations,
+    Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, MAX_SIDE, Puzzle, RegionShape, Relation,
+    Runs, SHAPE_SIDE, Transformations,
 };
 
 /// The node budget [`protocol`](crate::protocol) uses when a request names
@@ -56,51 +63,96 @@ pub struct Analysis {
 ///
 /// Answers are compared by the cell colors and edge states that the puzzle's
 /// [`AnswerMode`](crate::AnswerMode) includes, and by nothing else. The search
-/// visits at most `node_limit` nodes; when that is not enough to settle the
+/// visits at most `node_limit` nodes, counting the choices it tries for run
+/// clues and for regions together; when that is not enough to settle the
 /// question the result is [`Status::Inconclusive`], never a guess. A puzzle
 /// whose clues contradict each other outright is recognized as unsolvable
-/// whatever the budget, and colors never need the budget at all.
+/// whatever the budget, and colors need the budget only where a run clue
+/// leaves a choice between ways of laying its runs.
 #[must_use]
 pub fn solve(puzzle: &Puzzle, node_limit: u64) -> Analysis {
     let mode = puzzle.answer_mode();
     let board = Board::new(puzzle);
-    let colorings = if mode.uses_colors() {
-        colorings(puzzle, &board)
-    } else {
-        vec![Coloring { blue: 0, yellow: 0 }]
+    let mut budget = Budget {
+        nodes_left: node_limit,
     };
-    let Some(coloring) = colorings.first() else {
-        return Analysis {
-            status: Status::None,
-            solutions: Vec::new(),
-        };
+    let none = || Analysis {
+        status: Status::None,
+        solutions: Vec::new(),
+    };
+
+    let mut colorings = Colorings::new(puzzle, &board);
+    let (first, mut second) = match colorings.next(&mut budget) {
+        Some((first, second)) => (Some(first), second),
+        // Every coloring is ruled out, however the borders are drawn.
+        None if colorings.finished() => return none(),
+        // The budget ran out first. The borders can still show that there is
+        // no answer, when that takes no search.
+        None => (None, None),
     };
 
     // A second coloring already makes a second answer, so one way of drawing
     // the borders is then enough.
-    let wanted = if colorings.len() > 1 { 1 } else { 2 };
-    let (partitions, exhausted) = if mode.uses_borders() {
-        board.partitions(puzzle, wanted, node_limit)
+    let wanted = if second.is_some() { 1 } else { 2 };
+    let (partitions, cut_short) = if mode.uses_borders() {
+        board.partitions(puzzle, wanted, &mut budget)
     } else {
         (vec![Vec::new()], false)
     };
+    if partitions.is_empty() && !cut_short {
+        return none();
+    }
+
+    // With the borders drawn in one way alone, only another coloring can
+    // make a second answer. It is looked for last, so that a puzzle whose
+    // borders are ambiguous does not wait for its colors to be proved unique.
+    if first.is_some() && second.is_none() && partitions.len() == 1 {
+        second = colorings.next(&mut budget).map(|(coloring, _)| coloring);
+    }
 
     let answer = |coloring: &Coloring, partition: &[u64]| answer(puzzle, coloring, partition);
-    let (status, solutions) = match (colorings.as_slice(), partitions.as_slice()) {
-        (_, []) if exhausted => (Status::Inconclusive, Vec::new()),
-        (_, []) => (Status::None, Vec::new()),
-        ([first, second, ..], [partition, ..]) => (
+    let (status, solutions) = match (first, second, partitions.as_slice()) {
+        (Some(first), Some(second), [partition, ..]) => (
             Status::Multiple,
-            vec![answer(first, partition), answer(second, partition)],
+            vec![answer(&first, partition), answer(&second, partition)],
         ),
-        (_, [first, second, ..]) => (
+        (Some(coloring), None, [first, second, ..]) => (
             Status::Multiple,
-            vec![answer(coloring, first), answer(coloring, second)],
+            vec![answer(&coloring, first), answer(&coloring, second)],
         ),
-        (_, [partition]) if exhausted => (Status::Inconclusive, vec![answer(coloring, partition)]),
-        (_, [partition]) => (Status::Unique, vec![answer(coloring, partition)]),
+        (Some(coloring), None, [partition]) => {
+            // The one answer found is the only one when both searches ran to
+            // their end.
+            let status = if cut_short || !colorings.finished() {
+                Status::Inconclusive
+            } else {
+                Status::Unique
+            };
+            (status, vec![answer(&coloring, partition)])
+        }
+        // The budget ran out before a coloring and a way of drawing the
+        // borders were both found, and neither was ruled out.
+        _ => (Status::Inconclusive, Vec::new()),
     };
     Analysis { status, solutions }
+}
+
+/// The nodes the searches of one analysis may still visit. The search for
+/// colorings and the search for borders take their nodes from the same
+/// budget, so the limit a caller sets bounds the whole analysis.
+struct Budget {
+    nodes_left: u64,
+}
+
+impl Budget {
+    /// Takes one node from the budget, or says that none is left.
+    fn spend(&mut self) -> bool {
+        if self.nodes_left == 0 {
+            return false;
+        }
+        self.nodes_left -= 1;
+        true
+    }
 }
 
 const fn bit(cell: CellId) -> u64 {
@@ -216,9 +268,14 @@ impl Board {
 
     /// Finds up to `wanted` different ways of dividing the board into regions
     /// that respect the edge clues, the region size, and the region shape of
-    /// `puzzle`, visiting at most `node_limit` search nodes. Returns them with
-    /// whether the budget ran out before the search could finish.
-    fn partitions(&self, puzzle: &Puzzle, wanted: usize, node_limit: u64) -> (Vec<Vec<u64>>, bool) {
+    /// `puzzle`, visiting no more search nodes than `budget` has left. Returns
+    /// them with whether the budget ran out before the search could finish.
+    fn partitions(
+        &self,
+        puzzle: &Puzzle,
+        wanted: usize,
+        budget: &mut Budget,
+    ) -> (Vec<Vec<u64>>, bool) {
         let rules = puzzle.rules();
         let size = rules.region_size.map(u32::from);
         let shape = rules
@@ -242,7 +299,7 @@ impl Board {
             size: shape.as_ref().map_or(size, |shape| Some(shape.size)),
             shape: shape.as_ref(),
             wanted,
-            nodes_left: node_limit,
+            budget,
             exhausted: false,
             regions: Vec::new(),
             found: Vec::new(),
@@ -430,7 +487,7 @@ impl Pairs {
     }
 }
 
-/// A complete coloring: the cells of each color.
+/// A coloring, complete or still partial: the cells of each color.
 #[derive(Clone, Copy)]
 struct Coloring {
     blue: u64,
@@ -441,64 +498,472 @@ impl Coloring {
     /// Colors `cell` and everything whose color follows from it. Returns
     /// `false` when a cell would need both colors.
     fn paint(&mut self, cell: usize, color: Color, pairs: &Pairs) -> bool {
-        let mut pending = vec![(cell, color)];
-        while let Some((cell, color)) = pending.pop() {
-            let (mine, other) = match color {
-                Color::Blue => (&mut self.blue, self.yellow),
-                Color::Yellow => (&mut self.yellow, self.blue),
-            };
-            if other & (1 << cell) != 0 {
+        // The cells just asked to take each color. The search for run clues
+        // comes here for every cell it settles, so they are kept as sets,
+        // which take no memory of their own.
+        let (mut blue, mut yellow) = match color {
+            Color::Blue => (1 << cell, 0),
+            Color::Yellow => (0, 1 << cell),
+        };
+        loop {
+            if blue & (yellow | self.yellow) != 0 || yellow & self.blue != 0 {
                 return false;
             }
-            if *mine & (1 << cell) != 0 {
-                continue;
+            // A cell asked for the color it has needs no second look.
+            blue &= !self.blue;
+            yellow &= !self.yellow;
+            if blue | yellow == 0 {
+                return true;
             }
-            *mine |= 1 << cell;
-            pending.extend(indices(pairs.same[cell]).map(|next| (next, color)));
-            pending.extend(indices(pairs.different[cell]).map(|next| (next, color.opposite())));
+            self.blue |= blue;
+            self.yellow |= yellow;
+            let (mut same, mut other) = (0, 0);
+            for cell in indices(blue) {
+                same |= pairs.same[cell];
+                other |= pairs.different[cell];
+            }
+            let (next_blue, next_yellow) = (same, other);
+            let (mut same, mut other) = (0, 0);
+            for cell in indices(yellow) {
+                same |= pairs.same[cell];
+                other |= pairs.different[cell];
+            }
+            (blue, yellow) = (next_blue | other, next_yellow | same);
         }
-        true
     }
 }
 
-/// Finds a valid coloring and, when there is more than one, a second.
+/// One row or column that has a run clue.
+struct Line {
+    /// The cell at each place along the line, holes included, followed by
+    /// zeros.
+    cells: [CellId; MAX_SIDE as usize],
+    /// The places that are cells, and not holes, one bit per place.
+    open: u8,
+    /// Every way of laying the clue's runs along the line, each as the set of
+    /// places that take ink. No two are the same.
+    layouts: Vec<u8>,
+}
+
+/// What the layouts of a line that agree with a partial coloring have in
+/// common.
+struct Fit {
+    /// The number of layouts that agree. A line has far fewer than 255.
+    count: u8,
+    /// The places that take ink in at least one of them.
+    some: u8,
+    /// The places that take ink in every one of them.
+    every: u8,
+}
+
+impl Line {
+    /// The line of `length` places that begins at the cell `start`, where
+    /// each place is `step` cells after the one before.
+    fn new(grid: &Grid, start: u8, step: u8, length: u8, clue: &[u8]) -> Self {
+        let mut cells = [0; MAX_SIDE as usize];
+        let mut open = 0;
+        for (cell, place) in cells.iter_mut().zip(0..length) {
+            *cell = start + step * place;
+            if grid.is_active(*cell) {
+                open |= 1 << place;
+            }
+        }
+        let mut layouts = Vec::new();
+        lay(clue, 0, open, length, 0, &mut layouts);
+        Self {
+            cells,
+            open,
+            layouts,
+        }
+    }
+
+    /// Compares the layouts with the places already known to be ink and
+    /// background.
+    fn fit(&self, ink: u8, background: u8) -> Fit {
+        let mut fit = Fit {
+            count: 0,
+            some: 0,
+            every: u8::MAX,
+        };
+        for &layout in &self.layouts {
+            if layout & background == 0 && layout & ink == ink {
+                fit.count = fit.count.saturating_add(1);
+                fit.some |= layout;
+                fit.every &= layout;
+            }
+        }
+        fit
+    }
+}
+
+/// Lays `runs` in order on places of `open` from `from` on, among the first
+/// `length` places of a line, in every way that keeps them apart, and adds
+/// each result to `found` together with the places already `laid`.
+///
+/// Runs that follow one another need a place between them that takes no ink.
+/// A hole is such a place, and so is a background cell. Nothing is found for a
+/// run with no room left, which is how a clue too long for its line comes to
+/// have no layout at all.
+fn lay(runs: &[u8], from: u8, open: u8, length: u8, laid: u8, found: &mut Vec<u8>) {
+    let Some((&run, rest)) = runs.split_first() else {
+        found.push(laid);
+        return;
+    };
+    // A run is 1 to 8 cells long, as the decoder checks, and is tried only
+    // where it ends within the line, so no shift here loses a cell.
+    let cells = u8::MAX >> (MAX_SIDE - run);
+    for start in from..=length.saturating_sub(run) {
+        let placed = cells << start;
+        if start + run <= length && placed & !open == 0 {
+            lay(rest, start + run + 1, open, length, laid | placed, found);
+        }
+    }
+}
+
+/// Whether the rows and the columns can hold the same number of ink cells.
+///
+/// Every ink cell lies on one row and on one column, so the rows hold as many
+/// as the columns do. A line with a clue holds the sum of its runs, and one
+/// without holds anything up to its cells. Looking at one line at a time never
+/// notices that the two counts cannot meet, and a search would have to try
+/// every layout to find out; one mistyped clue is enough to cause it.
+fn totals_can_agree(grid: &Grid, runs: &Runs) -> bool {
+    let (width, height) = (grid.width(), grid.height());
+    let sum = |(least, most): (u32, u32), (low, high): (u32, u32)| (least + low, most + high);
+    let rows = (0..height)
+        .map(|row| {
+            holds(
+                grid,
+                runs.row(row),
+                (0..width).map(|column| row * width + column),
+            )
+        })
+        .fold((0, 0), sum);
+    let columns = (0..width)
+        .map(|column| {
+            let cells = (0..height).map(|row| row * width + column);
+            holds(grid, runs.column(column), cells)
+        })
+        .fold((0, 0), sum);
+    rows.0 <= columns.1 && columns.0 <= rows.1
+}
+
+/// The least and the most ink cells the line through `cells` can hold: the
+/// sum of its clue's runs, or without a clue anything up to its cells.
+fn holds(grid: &Grid, clue: Option<&[u8]>, cells: impl Iterator<Item = CellId>) -> (u32, u32) {
+    match clue {
+        Some(clue) => {
+            let total = clue.iter().map(|&run| u32::from(run)).sum();
+            (total, total)
+        }
+        None => (0, cells.map(|cell| u32::from(grid.is_active(cell))).sum()),
+    }
+}
+
+/// The most rows and columns that can have a run clue: all those of the
+/// largest board.
+const MAX_LINES: usize = 2 * MAX_SIDE as usize;
+
+/// A place on a line with a run clue.
+#[derive(Clone, Copy)]
+struct Crossing {
+    /// Which of the lines with a clue it is.
+    line: usize,
+    /// The place along that line, as a set of one place.
+    place: u8,
+}
+
+/// A coloring of some of the cells, with what it means to each line that has
+/// a run clue.
+#[derive(Clone, Copy)]
+struct Partial {
+    colors: Coloring,
+    /// For each line, the places known to take ink, one bit per place.
+    ink: [u8; MAX_LINES],
+    /// For each line, the places known to be background.
+    background: [u8; MAX_LINES],
+    /// For each line, the number of its layouts that agreed with the coloring
+    /// when the line was last looked at.
+    choices: [u8; MAX_LINES],
+}
+
+/// The valid colorings of a puzzle, found a few at a time.
 ///
 /// The alternating rule and the relations each tie the colors of two cells, so
 /// one cell's color settles every cell tied to it, directly or through others.
 /// Each such group of cells has no coloring when its ties or clues contradict
 /// one another, one when a clue fixes it, and two mirror images otherwise. A
-/// cell tied to nothing is a group of its own. No search is needed.
-fn colorings(puzzle: &Puzzle, board: &Board) -> Vec<Coloring> {
-    let pairs = Pairs::new(puzzle, board);
-    let mut given = Coloring { blue: 0, yellow: 0 };
-    for &(cell, color) in puzzle.color_clues() {
-        if !given.paint(usize::from(cell), color, &pairs) {
-            return Vec::new();
+/// cell tied to nothing is a group of its own. Without run clues this settles
+/// the colorings at once, and no search is needed.
+///
+/// A run clue allows its line only the layouts of its runs. Whatever all the
+/// layouts still open to a line agree on is colored at once, together with
+/// the cells tied to it, and that can close layouts of the lines it crosses.
+/// When nothing more follows and some line still has several layouts open, the
+/// search tries both colors on one of the cells they disagree on. Each such
+/// choice takes one node from the budget; following a choice through takes
+/// none.
+struct Colorings {
+    /// The cells an answer colors: every cell of the board, or none at all
+    /// when the puzzle's answers have no colors.
+    cells: u64,
+    pairs: Pairs,
+    /// The color the run clues count. It means nothing without any.
+    ink: Color,
+    /// The rows and columns that have a run clue.
+    lines: Vec<Line>,
+    /// For each cell, its places on the row and on the column it lies on,
+    /// where they have a clue.
+    crossings: [[Option<Crossing>; 2]; MAX_CELLS],
+    /// Partial colorings still to look into. Everything that follows from
+    /// each has been colored, no two of them share a coloring, and none of
+    /// them shares one with a coloring already handed out.
+    pending: Vec<Partial>,
+}
+
+impl Colorings {
+    fn new(puzzle: &Puzzle, board: &Board) -> Self {
+        let grid = puzzle.grid();
+        let (width, height) = (grid.width(), grid.height());
+        let runs = puzzle.rules().runs;
+        let mut lines = Vec::new();
+        if let Some(runs) = &runs {
+            for row in 0..height {
+                if let Some(clue) = runs.row(row) {
+                    lines.push(Line::new(grid, row * width, 1, width, clue));
+                }
+            }
+            for column in 0..width {
+                if let Some(clue) = runs.column(column) {
+                    lines.push(Line::new(grid, column, width, height, clue));
+                }
+            }
         }
+        let mut crossings = [[None; 2]; MAX_CELLS];
+        for (index, line) in lines.iter().enumerate() {
+            for place in indices(u64::from(line.open)) {
+                // A cell lies on one row and one column, so it has room for
+                // both.
+                let crossing = Crossing {
+                    line: index,
+                    place: 1 << place,
+                };
+                let places = &mut crossings[usize::from(line.cells[place])];
+                places[usize::from(places[0].is_some())] = Some(crossing);
+            }
+        }
+
+        let mut colorings = Self {
+            // With no cell to color, the one coloring is the empty one.
+            cells: if puzzle.answer_mode().uses_colors() {
+                board.cells
+            } else {
+                0
+            },
+            pairs: Pairs::new(puzzle, board),
+            ink: runs.map_or(Color::Blue, |runs| runs.ink()),
+            lines,
+            crossings,
+            pending: Vec::new(),
+        };
+        colorings.pending.extend(colorings.start(puzzle));
+        colorings
     }
 
-    // Painting a cell visits every tie of its whole group, so a group that
-    // contradicts itself is found here whether or not a clue reaches it.
-    let mut first = given;
-    for cell in indices(board.cells) {
-        if (first.blue | first.yellow) & (1 << cell) == 0 && !first.paint(cell, Color::Blue, &pairs)
+    /// The colors the puzzle gives with everything that follows from them, or
+    /// nothing when the clues, the ties between cells, and the run clues
+    /// already contradict one another.
+    fn start(&self, puzzle: &Puzzle) -> Option<Partial> {
+        if let Some(runs) = &puzzle.rules().runs
+            && !totals_can_agree(puzzle.grid(), runs)
         {
-            return Vec::new();
+            return None;
+        }
+
+        let mut given = Partial {
+            colors: Coloring { blue: 0, yellow: 0 },
+            ink: [0; MAX_LINES],
+            background: [0; MAX_LINES],
+            choices: [0; MAX_LINES],
+        };
+        // Every line is looked at once, clue or no clue on its cells.
+        let mut pending_lines = (1 << self.lines.len()) - 1;
+        for &(cell, color) in puzzle.color_clues() {
+            if !self.assign(&mut given, usize::from(cell), color, &mut pending_lines) {
+                return None;
+            }
+        }
+
+        // Painting a cell visits every tie of its whole group, so a group that
+        // contradicts itself is found here whether or not a clue reaches it,
+        // and before any search for the run clues begins.
+        let mut trial = given.colors;
+        for cell in indices(self.cells) {
+            if (trial.blue | trial.yellow) & (1 << cell) == 0
+                && !trial.paint(cell, Color::Blue, &self.pairs)
+            {
+                return None;
+            }
+        }
+
+        self.settle(&mut given, pending_lines).then_some(given)
+    }
+
+    /// Whether every coloring has been handed out or ruled out.
+    fn finished(&self) -> bool {
+        self.pending.is_empty()
+    }
+
+    /// Looks for colorings not handed out before: one, and a second when it
+    /// takes no further search. Nothing comes back when there is no other
+    /// coloring, which [`finished`](Self::finished) then confirms, or when
+    /// `budget` runs out first.
+    fn next(&mut self, budget: &mut Budget) -> Option<(Coloring, Option<Coloring>)> {
+        while let Some(state) = self.pending.pop() {
+            let Some(cell) = self.open_cell(&state) else {
+                match self.complete(state.colors) {
+                    Some(found) => return Some(found),
+                    None => continue,
+                }
+            };
+            if !budget.spend() {
+                self.pending.push(state);
+                return None;
+            }
+            // The two choices share no coloring, since they differ on this
+            // cell. The one pushed last, ink, is looked into first.
+            for color in [self.ink.opposite(), self.ink] {
+                let mut choice = state;
+                let mut pending_lines = 0;
+                if self.assign(&mut choice, cell, color, &mut pending_lines)
+                    && self.settle(&mut choice, pending_lines)
+                {
+                    self.pending.push(choice);
+                }
+            }
+        }
+        None
+    }
+
+    /// The cells of a coloring that are ink and that are background.
+    fn roles(&self, colors: &Coloring) -> (u64, u64) {
+        match self.ink {
+            Color::Blue => (colors.blue, colors.yellow),
+            Color::Yellow => (colors.yellow, colors.blue),
         }
     }
 
-    // Any cell the clues leave undecided can take the other color, along with
-    // the cells whose colors follow from it.
-    let undecided = board.cells & !(given.blue | given.yellow);
-    let Some(free) = indices(undecided).next() else {
-        return vec![first];
-    };
-    let group = flood(1 << free, board.cells, &pairs.bound());
-    let second = Coloring {
-        blue: (first.blue & !group) | (first.yellow & group),
-        yellow: (first.yellow & !group) | (first.blue & group),
-    };
-    vec![first, second]
+    /// Colors `cell` and everything whose color follows from it through the
+    /// ties between cells, notes the newly colored cells on their lines, and
+    /// marks those lines in `pending_lines`, one bit per line. Returns `false`
+    /// when a cell would need both colors.
+    fn assign(
+        &self,
+        state: &mut Partial,
+        cell: usize,
+        color: Color,
+        pending_lines: &mut u32,
+    ) -> bool {
+        let (old_ink, old_background) = self.roles(&state.colors);
+        if !state.colors.paint(cell, color, &self.pairs) {
+            return false;
+        }
+        let (ink, background) = self.roles(&state.colors);
+        let fresh = [
+            (ink & !old_ink, &mut state.ink),
+            (background & !old_background, &mut state.background),
+        ];
+        for (cells, known) in fresh {
+            for cell in indices(cells) {
+                for crossing in self.crossings[cell].iter().flatten() {
+                    known[crossing.line] |= crossing.place;
+                    *pending_lines |= 1 << crossing.line;
+                }
+            }
+        }
+        true
+    }
+
+    /// Colors every cell that the remaining layouts of a pending line agree
+    /// on, and goes on with the lines this touches until nothing more
+    /// follows. Returns `false` when a line is left without a layout or a cell
+    /// would need both colors.
+    fn settle(&self, state: &mut Partial, mut pending_lines: u32) -> bool {
+        while pending_lines != 0 {
+            let index = pending_lines.trailing_zeros() as usize;
+            pending_lines &= pending_lines - 1;
+            let line = &self.lines[index];
+            let (ink, background) = (state.ink[index], state.background[index]);
+            let fit = line.fit(ink, background);
+            if fit.count == 0 {
+                return false;
+            }
+            state.choices[index] = fit.count;
+            // Every open layout holds the ink known so far and none of the
+            // background, so these are the places all of them agree on.
+            let (inked, blank) = (fit.every, line.open & !fit.some);
+            for (places, color) in [
+                (inked & !ink, self.ink),
+                (blank & !background, self.ink.opposite()),
+            ] {
+                for place in indices(u64::from(places)) {
+                    let cell = usize::from(line.cells[place]);
+                    if !self.assign(state, cell, color, &mut pending_lines) {
+                        return false;
+                    }
+                }
+            }
+            // Coloring what the open layouts agree on closes none of them, so
+            // the line needs no second look, unless the ties between cells
+            // colored more of it than that.
+            if state.ink[index] == inked && state.background[index] == blank {
+                pending_lines &= !(1 << index);
+            }
+        }
+        true
+    }
+
+    /// A cell on which the layouts still open to some line disagree, taken
+    /// from the line with the fewest open, or nothing when every line with a
+    /// clue has its one layout. The partial coloring has been settled, so
+    /// every count of open layouts is current and the cell has no color yet.
+    fn open_cell(&self, state: &Partial) -> Option<usize> {
+        let counts = state.choices[..self.lines.len()].iter().enumerate();
+        let (index, _) = counts
+            .filter(|&(_, &count)| count > 1)
+            .min_by_key(|&(_, &count)| count)?;
+        let line = &self.lines[index];
+        let fit = line.fit(state.ink[index], state.background[index]);
+        let place = (fit.some & !fit.every).trailing_zeros() as usize;
+        Some(usize::from(line.cells[place]))
+    }
+
+    /// Completes a partial coloring that leaves no line a choice: one
+    /// coloring, and a second when the first is not the only one. The cells
+    /// still without a color lie on no line with a clue.
+    fn complete(&self, state: Coloring) -> Option<(Coloring, Option<Coloring>)> {
+        let undecided = self.cells & !(state.blue | state.yellow);
+        let mut first = state;
+        for cell in indices(undecided) {
+            if (first.blue | first.yellow) & (1 << cell) == 0
+                && !first.paint(cell, Color::Blue, &self.pairs)
+            {
+                return None;
+            }
+        }
+
+        // Any cell left undecided can take the other color, along with the
+        // cells whose colors follow from it. None of those had a color either,
+        // or the undecided cell would have had one as well.
+        let second = indices(undecided).next().map(|free| {
+            let group = flood(1 << free, self.cells, &self.pairs.bound());
+            Coloring {
+                blue: (first.blue & !group) | (first.yellow & group),
+                yellow: (first.yellow & !group) | (first.blue & group),
+            }
+        });
+        Some((first, second))
+    }
 }
 
 /// A depth-first search over divisions of the board into regions.
@@ -513,7 +978,7 @@ struct Search<'a> {
     /// The regions to choose from when the puzzle requires a shape.
     shape: Option<&'a Placements>,
     wanted: usize,
-    nodes_left: u64,
+    budget: &'a mut Budget,
     exhausted: bool,
     /// The regions chosen so far on the current path.
     regions: Vec<u64>,
@@ -527,11 +992,10 @@ impl Search<'_> {
 
     /// Takes one node from the budget, or records that none is left.
     fn spend(&mut self) -> bool {
-        if self.nodes_left == 0 {
+        if !self.budget.spend() {
             self.exhausted = true;
             return false;
         }
-        self.nodes_left -= 1;
         true
     }
 

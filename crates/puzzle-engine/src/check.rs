@@ -4,7 +4,7 @@
 //! it can confirm what the solver reports.
 
 use crate::puzzle::{
-    Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, Puzzle, RegionShape, Relation,
+    Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, Puzzle, RegionShape, Relation, Runs,
     Transformations,
 };
 
@@ -19,8 +19,9 @@ use crate::puzzle::{
 /// # Errors
 ///
 /// Returns a sentence describing the first problem found. Problems are looked
-/// for in a fixed order: completeness, clues, relations, colors, borders,
-/// region sizes, region shapes.
+/// for in a fixed order: completeness, clues, relations, colors, runs,
+/// borders, region sizes, region shapes. Run errors use the row numbers and
+/// column letters shown on the board.
 pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     let grid = puzzle.grid();
     let mode = puzzle.answer_mode();
@@ -93,6 +94,10 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
         }
     }
 
+    if let Some(runs) = puzzle.rules().runs {
+        line_runs(grid, &colors, runs)?;
+    }
+
     let mut regions = Regions::new();
     for &(low, high, state) in &edges {
         if state == EdgeState::Open {
@@ -108,26 +113,101 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     }
 
     if let Some(size) = puzzle.rules().region_size {
-        let mut counts = [0_u8; MAX_CELLS];
-        for cell in grid.cells() {
-            counts[usize::from(regions.of(cell))] += 1;
-        }
-        for cell in grid.cells() {
-            let count = counts[usize::from(regions.of(cell))];
-            if count != size {
-                return Err(format!(
-                    "the region containing cell {cell} has {}, but every region needs {}",
-                    cells(count),
-                    cells(size)
-                ));
-            }
-        }
+        region_sizes(grid, &regions, size)?;
     }
 
     match puzzle.rules().region_shape {
         Some(shape) => region_shapes(grid, &regions, shape),
         None => Ok(()),
     }
+}
+
+/// Checks that every row and column with a clue holds the runs of ink its
+/// clue lists, rows first.
+fn line_runs(grid: &Grid, colors: &[Option<Color>; MAX_CELLS], runs: Runs) -> Result<(), String> {
+    let ink = runs.ink();
+    // A hole has no color, so it ends a run just as a background cell does.
+    let inked = |cell: CellId| colors[usize::from(cell)] == Some(ink);
+    for row in 0..grid.height() {
+        if let Some(clue) = runs.row(row) {
+            let cells = (0..grid.width()).map(|column| row * grid.width() + column);
+            compare_runs(
+                format_args!("Row {}", row + 1),
+                &stretches(cells.map(inked)),
+                clue,
+            )?;
+        }
+    }
+    for column in 0..grid.width() {
+        if let Some(clue) = runs.column(column) {
+            let cells = (0..grid.height()).map(|row| row * grid.width() + column);
+            let letter = char::from(b'A' + column);
+            compare_runs(
+                format_args!("Column {letter}"),
+                &stretches(cells.map(inked)),
+                clue,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// The lengths of the unbroken stretches of marked places along a line, in
+/// order.
+fn stretches(marks: impl Iterator<Item = bool>) -> Vec<u8> {
+    let mut lengths = Vec::new();
+    let mut current = 0;
+    for marked in marks {
+        if marked {
+            current += 1;
+        } else if current > 0 {
+            lengths.push(current);
+            current = 0;
+        }
+    }
+    if current > 0 {
+        lengths.push(current);
+    }
+    lengths
+}
+
+/// Show the player the clue and the runs they marked, whichever color is ink.
+fn compare_runs(line: std::fmt::Arguments<'_>, found: &[u8], clue: &[u8]) -> Result<(), String> {
+    if found == clue {
+        return Ok(());
+    }
+    let list = |lengths: &[u8]| {
+        let lengths: Vec<_> = lengths.iter().map(u8::to_string).collect();
+        lengths.join(", ")
+    };
+    Err(match (found, clue) {
+        (_, []) => format!("{line} must have no ink."),
+        ([], _) => format!("{line} has no ink. The clue calls for {}.", list(clue)),
+        _ => format!(
+            "{line} has runs of {}. The clue calls for {}.",
+            list(found),
+            list(clue)
+        ),
+    })
+}
+
+/// Counts active cells by region and reports the first cell in a region of the wrong size.
+fn region_sizes(grid: &Grid, regions: &Regions, size: u8) -> Result<(), String> {
+    let mut counts = [0_u8; MAX_CELLS];
+    for cell in grid.cells() {
+        counts[usize::from(regions.of(cell))] += 1;
+    }
+    for cell in grid.cells() {
+        let count = counts[usize::from(regions.of(cell))];
+        if count != size {
+            return Err(format!(
+                "the region containing cell {cell} has {}, but every region needs {}",
+                cells(count),
+                cells(size)
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Checks that every region matches `shape`.

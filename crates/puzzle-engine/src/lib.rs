@@ -16,7 +16,8 @@
 //! A coloring assigns a [`Color`] to every active cell. A partition assigns an
 //! [`EdgeState`] to every shared side. Version 1 requires both. Version 2 can
 //! also ask for a coloring or a partition alone. Version 3 can also require
-//! every region to match a shape.
+//! every region to match a shape. Version 4 can also give rows and columns
+//! clues that list their runs of one color.
 //!
 //! A disabled variable contributes no choices, so a coloring alone never
 //! gains extra solutions from possible borders. The puzzle cannot include
@@ -36,10 +37,15 @@
 //! - With [`Rules::region_shape`], every region is a copy of that
 //!   [`RegionShape`], moved anywhere on the board and turned by any number of
 //!   quarter turns. A mirror image is not a copy.
+//! - With [`Rules::runs`], each row and column that has a clue holds exactly
+//!   the runs its clue lists, in order. A run is a stretch of cells of the
+//!   clues' color with none of that color beside it along the line, so a cell
+//!   of the other color, a hole, and the end of the line each end one. Holes
+//!   are never colored. See [`Runs`].
 //!
 //! A well-formed puzzle can have conflicting clues or rules, such as a region
-//! size the region shape does not have, or a shape too large for the board.
-//! Such a puzzle has no solution.
+//! size the region shape does not have, a shape too large for the board, or a
+//! run longer than its line. Such a puzzle has no solution.
 //!
 //! # Entry points
 //!
@@ -57,7 +63,8 @@ mod solve;
 pub use check::check;
 pub use document::InputError;
 pub use puzzle::{
-    Answer, AnswerMode, CellId, Color, EdgeState, Grid, MAX_CELLS, MAX_SIDE, MAX_TITLE_CHARS,
-    Puzzle, RegionShape, Relation, Rules, SHAPE_SIDE, Transformations,
+    Answer, AnswerMode, CellId, Color, EdgeState, Grid, MAX_CELLS, MAX_RUN_LENGTH,
+    MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS, Puzzle, RegionShape, Relation, Rules, Runs,
+    SHAPE_SIDE, Transformations,
 };
 pub use solve::{Analysis, DEFAULT_NODE_LIMIT, Status, solve};

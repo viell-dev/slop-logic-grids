@@ -66,5 +66,33 @@
   {
     "name": "version 3 with both answer kinds and a shape",
     "input": {"version":3,"title":"Both","width":3,"height":2,"answerMode":"both","holes":[],"colors":[[5,"yellow"]],"edges":[[2,5,"open"]],"relations":[[0,3,"different"]],"rules":{"alternate":true,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}}
+  },
+  {
+    "name": "version 4 colors only without runs",
+    "input": {"version":4,"title":"No runs","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[0,1,"same"]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}
+  },
+  {
+    "name": "version 4 with an unclued line, an empty clue, and a clue too long for its line",
+    "input": {"version":4,"title":"Line kinds","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"yellow","rows":[null,[]],"columns":[[1],[1,1],[8]]}}}
+  },
+  {
+    "name": "version 4 with eight runs of eight in every line of the largest board",
+    "input": {"version":4,"title":"Overfull","width":8,"height":8,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8]],"columns":[[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8],[8,8,8,8,8,8,8,8]]}}}
+  },
+  {
+    "name": "version 4 with clues on a column made only of holes",
+    "input": {"version":4,"title":"Cut column","width":2,"height":2,"answerMode":"colors","holes":[0,2],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[null,[1]],"columns":[[1],[]]}}}
+  },
+  {
+    "name": "version 4 borders only with a shape and no runs",
+    "input": {"version":4,"title":"Borders","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":null}}
+  },
+  {
+    "name": "version 4 with both answer kinds, every older rule, and runs",
+    "input": {"version":4,"title":"Everything","width":3,"height":2,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[[0,1,"open"]],"relations":[[0,3,"different"]],"rules":{"alternate":false,"regionSize":3,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":{"ink":"blue","rows":[[3],[]],"columns":[[1],[1],[1]]}}}
+  },
+  {
+    "name": "version 4 single cell with an empty row clue",
+    "input": {"version":4,"title":"","width":1,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[]],"columns":[null]}}}
   }
 ]

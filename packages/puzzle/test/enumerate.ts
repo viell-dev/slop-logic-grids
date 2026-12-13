@@ -1,4 +1,11 @@
-import { activeCells, answerModeOf, internalEdges, regionShapeOf, relationsOf } from "../src/index.ts";
+import {
+  activeCells,
+  answerModeOf,
+  internalEdges,
+  regionShapeOf,
+  relationsOf,
+  runsOf,
+} from "../src/index.ts";
 import type {
   Answer,
   CellColor,
@@ -9,31 +16,102 @@ import type {
   RegionShape,
 } from "../src/index.ts";
 
+/** The most candidate answers {@link enumerateAnswers} will try. */
+const MAX_CANDIDATES = 2 ** 20;
+
+/**
+ * How {@link enumerateAnswers} chooses the colorings it tries. `"rows"` first limits each row's
+ * colorings to those matching the row's run clue, if it has one, and `"columns"` does the same by
+ * column. A line's clue depends only on that line's cells, so either shortcut skips only candidates
+ * that would fail anyway, and every candidate tried is still checked against every rule. `"all"`
+ * tries every coloring, to confirm that the shortcuts lose nothing.
+ */
+export type Enumeration = "rows" | "columns" | "all";
+
 /**
  * Lists every answer to a small puzzle by trying each assignment of its enabled answer variables.
  * It shares no code with the engine, so the tests use it as an independent statement of the rules
  * in the package README.
  */
-export function enumerateAnswers(puzzle: Puzzle): Answer[] {
+export function enumerateAnswers(puzzle: Puzzle, by: Enumeration = "rows"): Answer[] {
   const mode = answerModeOf(puzzle);
-  const cells = mode === "borders" ? [] : activeCells(puzzle);
   const sides = mode === "colors" ? [] : internalEdges(puzzle);
-  const variables = cells.length + sides.length;
-  if (variables > 20) throw new Error(`Too many answer variables to enumerate: ${variables}`);
+  const choices = mode === "borders" ? [] : lineColorings(puzzle, by);
+  const candidates = choices.reduce((total, line) => total * line.length, 2 ** sides.length);
+  if (candidates > MAX_CANDIDATES) throw new Error(`Too many candidate answers to enumerate: ${candidates}`);
 
   const answers: Answer[] = [];
-  for (let bits = 0; bits < 2 ** variables; bits += 1) {
-    const bit = (index: number): boolean => ((bits >> index) & 1) === 1;
-    const answer: Answer = {
-      colors: cells.map((cell, index): CellColor => [cell, bit(index) ? "yellow" : "blue"]),
-      edges: sides.map(
-        ([a, b], index): EdgeValue => [a, b, bit(cells.length + index) ? "border" : "open"],
-      ),
-    };
-    if (satisfies(puzzle, answer)) answers.push(answer);
+  // A line whose clue no coloring matches leaves nothing to try.
+  if (candidates === 0) return answers;
+  const picked = choices.map(() => 0);
+  for (let bits = 0; bits < 2 ** sides.length; bits += 1) {
+    const edges = sides.map(([a, b], index): EdgeValue => [a, b, (bits >> index) & 1 ? "border" : "open"]);
+    picked.fill(0);
+    for (;;) {
+      const colors = picked.flatMap((choice, line) => choices[line]![choice]!);
+      if (by === "columns") colors.sort(([a], [b]) => a - b);
+      const answer: Answer = { colors, edges };
+      if (satisfies(puzzle, answer)) answers.push(answer);
+      // Advance the mixed-radix counter, with the first line changing fastest.
+      let line = 0;
+      while (line < picked.length && picked[line] === choices[line]!.length - 1) picked[line++] = 0;
+      if (line === picked.length) break;
+      picked[line]! += 1;
+    }
   }
   return answers;
 }
+
+/** The cell IDs of each row, left to right, and of each column, top to bottom. */
+function linesOf(puzzle: Puzzle): { rows: number[][]; columns: number[][] } {
+  const { width, height } = puzzle;
+  return {
+    rows: Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => row * width + column)),
+    columns: Array.from({ length: width }, (_, column) => Array.from({ length: height }, (_, row) => row * width + column)),
+  };
+}
+
+/** Every coloring of each line's active cells, limited to those matching its clue unless `by` is `"all"`. */
+function lineColorings(puzzle: Puzzle, by: Enumeration): CellColor[][][] {
+  const runs = runsOf(puzzle);
+  const active = new Set(activeCells(puzzle));
+  const lines = linesOf(puzzle)[by === "columns" ? "columns" : "rows"];
+  const clues = by === "all" ? [] : (runs?.[by] ?? []);
+  return lines.map((line, index) => {
+    const cells = line.filter((cell) => active.has(cell));
+    const clue = clues[index] ?? null;
+    const colorings: CellColor[][] = [];
+    for (let bits = 0; bits < 2 ** cells.length; bits += 1) {
+      const coloring = cells.map((cell, bit): CellColor => [cell, (bits >> bit) & 1 ? "yellow" : "blue"]);
+      if (clue === null || sameRuns(runLengths(line, new Map(coloring), runs!.ink), clue)) {
+        colorings.push(coloring);
+      }
+    }
+    return colorings;
+  });
+}
+
+/**
+ * The lengths of the maximal stretches of `ink` along a line of cell IDs, in order. A hole, which
+ * has no color, breaks a stretch like a background cell.
+ */
+export function runLengths(line: readonly number[], color: ReadonlyMap<number, Color>, ink: Color): number[] {
+  const lengths: number[] = [];
+  let current = 0;
+  for (const cell of line) {
+    if (color.get(cell) === ink) {
+      current += 1;
+    } else if (current > 0) {
+      lengths.push(current);
+      current = 0;
+    }
+  }
+  if (current > 0) lengths.push(current);
+  return lengths;
+}
+
+const sameRuns = (found: readonly number[], clue: readonly number[]): boolean =>
+  found.length === clue.length && found.every((length, index) => length === clue[index]);
 
 function satisfies(puzzle: Puzzle, answer: Answer): boolean {
   const color = new Map<number, Color>(answer.colors);
@@ -47,6 +125,14 @@ function satisfies(puzzle: Puzzle, answer: Answer): boolean {
   if (puzzle.rules.alternate) {
     for (const [a, b] of internalEdges(puzzle)) {
       if (color.get(a) === color.get(b)) return false;
+    }
+  }
+  const runs = runsOf(puzzle);
+  if (runs !== null) {
+    const { rows, columns } = linesOf(puzzle);
+    const clued = [...rows.map((line, row) => [runs.rows[row]!, line] as const), ...columns.map((line, column) => [runs.columns[column]!, line] as const)];
+    for (const [clue, line] of clued) {
+      if (clue !== null && !sameRuns(runLengths(line, color, runs.ink), clue)) return false;
     }
   }
   // Regions: cells joined through open edges. A colors-only puzzle has no edges and no region size.

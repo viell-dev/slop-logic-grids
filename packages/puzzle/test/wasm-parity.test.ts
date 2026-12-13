@@ -14,6 +14,7 @@ import {
   puzzleFiles,
   readFixture,
   repoRoot,
+  runs,
   shapes,
   sortSolutions,
 } from "./fixtures.ts";
@@ -62,6 +63,7 @@ describe("WebAssembly engine against the shared fixtures", () => {
   it.each([
     ...modes.map((entry) => [`version 2 example ${entry.name}`, entry] as const),
     ...shapes.map((entry) => [`version 3 example ${entry.name}`, entry] as const),
+    ...runs.map((entry) => [`version 4 example ${entry.name}`, entry] as const),
   ])(
     "solves %s as expected",
     (_name, entry) => {
@@ -90,6 +92,16 @@ describe("WebAssembly engine against the shared fixtures", () => {
     const entry = shapes.find((candidate) => candidate.name === "four by four without the top left quarter, L shape and region size three");
     const response = call({ op: "solve", puzzle: decodePuzzle(entry!.puzzle), limit: 1 });
     expect(response.status).toBe("inconclusive");
+  });
+
+  it("reports a run clue search that runs out of budget as inconclusive", () => {
+    // The rows alone allow 1,920 boards. With all columns present even an ambiguous
+    // variant can yield both witnesses after just one choice.
+    const entry = runs.find((candidate) => candidate.name === "Little key rows without column clues");
+    if (!entry) throw new Error("Missing rows-only run puzzle");
+    const puzzle = decodePuzzle(entry.puzzle);
+    expect(call({ op: "solve", puzzle, limit: 1 }).status).toBe("inconclusive");
+    expect(call({ op: "solve", puzzle }).status).toBe("multiple");
   });
 
   it.each(checks.map((entry) => [entry.name, entry] as const))("checks %s", (_name, entry) => {
