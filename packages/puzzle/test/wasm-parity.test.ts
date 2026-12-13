@@ -14,6 +14,7 @@ import {
   puzzleFiles,
   readFixture,
   repoRoot,
+  shapes,
   sortSolutions,
 } from "./fixtures.ts";
 
@@ -58,8 +59,11 @@ describe("WebAssembly engine against the shared fixtures", () => {
     }
   });
 
-  it.each(modes.map((entry) => [entry.name, entry] as const))(
-    "solves version 2 example %s as expected",
+  it.each([
+    ...modes.map((entry) => [`version 2 example ${entry.name}`, entry] as const),
+    ...shapes.map((entry) => [`version 3 example ${entry.name}`, entry] as const),
+  ])(
+    "solves %s as expected",
     (_name, entry) => {
       const puzzle = decodePuzzle(entry.puzzle);
       const response = call({ op: "solve", puzzle });
@@ -79,6 +83,12 @@ describe("WebAssembly engine against the shared fixtures", () => {
   it("reports a search that runs out of budget as inconclusive", () => {
     const puzzle = decodePuzzle(readFixture("multiple.json"));
     const response = call({ op: "solve", puzzle, limit: 1 });
+    expect(response.status).toBe("inconclusive");
+  });
+
+  it("reports a region shape search that runs out of budget as inconclusive", () => {
+    const entry = shapes.find((candidate) => candidate.name === "four by four without the top left quarter, L shape and region size three");
+    const response = call({ op: "solve", puzzle: decodePuzzle(entry!.puzzle), limit: 1 });
     expect(response.status).toBe("inconclusive");
   });
 

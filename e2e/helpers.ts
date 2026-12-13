@@ -1,5 +1,6 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 export const fixturePath = (name: string): string => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
@@ -122,4 +123,83 @@ export async function playUniqueAnswer(page: Page): Promise<void> {
 
 export function checkStatus(page: Page): Locator {
   return page.getByTestId("check-status");
+}
+
+/** Starts a blank board of the given size, stepping the board size one cell at a time. */
+export async function blankBoard(page: Page, width: number, height: number): Promise<void> {
+  await page.getByRole("button", { name: "Blank board" }).click();
+  for (const [label, wanted] of [
+    ["columns", width],
+    ["rows", height],
+  ] as const) {
+    const value = page.getByTestId(label);
+    for (let step = 0; step < 8; step += 1) {
+      const now = Number(await value.getAttribute("aria-valuenow"));
+      if (now === wanted) break;
+      await page.getByRole("button", { name: `${now < wanted ? "Increase" : "Decrease"} ${label}` }).click();
+      await expect(value).not.toHaveAttribute("aria-valuenow", String(now));
+    }
+    await expect(value).toHaveAttribute("aria-valuenow", String(wanted));
+  }
+}
+
+/** Saves the puzzle file and reads back what was written. */
+export async function exportPuzzle(page: Page, testInfo: TestInfo): Promise<{ file: string; json: unknown }> {
+  const downloading = page.waitForEvent("download");
+  await page.getByTestId("export").click();
+  const download = await downloading;
+  const file = testInfo.outputPath(download.suggestedFilename());
+  await download.saveAs(file);
+  return { file, json: JSON.parse(await readFile(file, "utf8")) as unknown };
+}
+
+/** Opens a saved file in a separate browser context, which shares no storage with the author's. */
+export async function playInFreshBrowser(
+  browser: Browser,
+  file: string,
+  play: (player: Page) => Promise<void>,
+): Promise<void> {
+  const context = await browser.newContext();
+  try {
+    const player = await context.newPage();
+    await openApp(player);
+    await player.getByTestId("file-input").setInputFiles(file);
+    await expect(player.getByTestId("notice-info")).toContainText("You are in play mode");
+    await play(player);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Opens puzzle data as a file, which starts play with a fresh attempt. */
+export async function openPuzzleData(page: Page, puzzle: unknown): Promise<void> {
+  await page.getByTestId("file-input").setInputFiles({
+    name: "puzzle.logic-grid.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(puzzle)),
+  });
+  await expect(page.getByTestId("notice-info")).toContainText("Opened");
+}
+
+export function shapeEditor(page: Page): Locator {
+  return page.getByRole("dialog", { name: "Region shape" });
+}
+
+/** A cell of the region shape template, counted from 0 right and down, as files store it. */
+export function templateCell(page: Page, x: number, y: number): Locator {
+  return shapeEditor(page).getByRole("button", { name: `Row ${y + 1}, column ${x + 1}`, exact: true });
+}
+
+/** Draws a template from scratch with single clicks and uses it. */
+export async function drawShape(page: Page, cells: readonly (readonly [number, number])[]): Promise<void> {
+  await page.getByTestId("draw-shape").or(page.getByTestId("edit-shape")).click();
+  await expect(shapeEditor(page)).toBeVisible();
+  const clear = shapeEditor(page).getByRole("button", { name: "Clear" });
+  if (await clear.isEnabled()) await clear.click();
+  for (const [x, y] of cells) {
+    await templateCell(page, x, y).click();
+    await expect(templateCell(page, x, y)).toHaveAttribute("aria-pressed", "true");
+  }
+  await shapeEditor(page).getByTestId("use-shape").click();
+  await expect(shapeEditor(page)).toHaveCount(0);
 }

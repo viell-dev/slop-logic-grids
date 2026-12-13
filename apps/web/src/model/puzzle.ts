@@ -1,4 +1,4 @@
-import { PUZZLE_VERSION, answerModeOf, relationsOf, type Puzzle } from "../engine";
+import { PUZZLE_VERSION, answerModeOf, regionShapeOf, relationsOf, type Puzzle, type RegionShape } from "../engine";
 import {
   MAX_REGION_SIZE,
   MAX_SIDE,
@@ -17,8 +17,9 @@ import {
   type RelationClue,
   type Rules,
 } from "./geometry";
+import { copyShape, sortShapeCells } from "./shapes";
 
-export { answerModeOf, relationsOf };
+export { answerModeOf, regionShapeOf, relationsOf };
 
 /** How a relation clue reads in labels and messages. */
 export const RELATION_TEXT: Readonly<Record<Relation, string>> = { same: "same color", different: "different colors" };
@@ -58,20 +59,31 @@ function partsOf(puzzle: Puzzle): Parts {
     colors: puzzle.colors.map(([id, color]): [number, CellColor] => [id, color]),
     edges: puzzle.edges.map(([a, b, state]): [number, number, EdgeState] => [a, b, state]),
     relations: relationsOf(puzzle).map(([a, b, relation]): RelationClue => [a, b, relation]),
-    rules: { alternate: puzzle.rules.alternate, regionSize: puzzle.rules.regionSize },
+    rules: {
+      alternate: puzzle.rules.alternate,
+      regionSize: puzzle.rules.regionSize,
+      regionShape: copyShape(regionShapeOf(puzzle)),
+    },
   };
 }
 
 /**
- * Preserve the file version until an edit requires an upgrade. Only undoing the upgrade
- * restores the previous version.
+ * Preserve the file version until an edit requires an upgrade: version 2 for answer modes and
+ * relation clues, version 3 for a region shape. A puzzle never moves to an older version, even when
+ * it no longer uses what made it newer. Only undoing the upgrade restores the previous version.
  */
 function fromParts(parts: Parts): Puzzle {
-  const { title, width, height, answerMode, holes, colors, edges, relations, rules } = parts;
-  if (parts.version === 1 && answerMode === "both" && relations.length === 0) {
-    return { version: 1, title, width, height, holes, colors, edges, rules };
+  const { title, width, height, answerMode, holes, colors, edges, relations } = parts;
+  const { alternate, regionSize, regionShape } = parts.rules;
+  if (regionShape === null && parts.version < 3) {
+    if (parts.version === 1 && answerMode === "both" && relations.length === 0) {
+      return { version: 1, title, width, height, holes, colors, edges, rules: { alternate, regionSize } };
+    }
+    const rules = { alternate, regionSize };
+    return { version: 2, title, width, height, answerMode, holes, colors, edges, relations, rules };
   }
-  return { version: 2, title, width, height, answerMode, holes, colors, edges, relations, rules };
+  const rules = { alternate, regionSize, regionShape };
+  return { version: 3, title, width, height, answerMode, holes, colors, edges, relations, rules };
 }
 
 function sortParts(parts: Parts): Parts {
@@ -79,6 +91,8 @@ function sortParts(parts: Parts): Parts {
   parts.colors.sort((x, y) => x[0] - y[0]);
   parts.edges.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   parts.relations.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const shape = parts.rules.regionShape;
+  if (shape !== null) shape.cells = sortShapeCells(shape.cells);
   return parts;
 }
 
@@ -116,7 +130,7 @@ export function blankPuzzle(width = 3, height = 2, answerMode: AnswerMode = "bot
     colors: [],
     edges: [],
     relations: [],
-    rules: { alternate: false, regionSize: null },
+    rules: { alternate: false, regionSize: null, regionShape: null },
   });
 }
 
@@ -230,17 +244,26 @@ export function withSize(puzzle: Puzzle, width: number, height: number): Puzzle 
   });
 }
 
-/** Sets the rules, leaving off any rule that the puzzle's answer mode cannot use. */
-export function withRules(puzzle: Puzzle, rules: Rules): Puzzle {
+/**
+ * Sets the given rules and keeps the others, leaving off any rule that the puzzle's answer mode
+ * cannot use. Setting a region shape upgrades the file to version 3.
+ */
+export function withRules(puzzle: Puzzle, changes: Partial<Rules>): Puzzle {
   const mode = answerModeOf(puzzle);
-  const size = rules.regionSize;
   return edit(puzzle, (parts) => {
+    const { alternate, regionSize: size, regionShape } = { ...parts.rules, ...changes };
     parts.rules = {
-      alternate: asksColors(mode) && rules.alternate,
+      alternate: asksColors(mode) && alternate,
       regionSize:
         !asksBorders(mode) || size === null ? null : Math.min(MAX_REGION_SIZE, Math.max(1, Math.round(size))),
+      regionShape: asksBorders(mode) ? copyShape(regionShape) : null,
     };
   });
+}
+
+/** Requires every region to match the template, or drops the requirement with `null`. */
+export function withRegionShape(puzzle: Puzzle, shape: RegionShape | null): Puzzle {
+  return withRules(puzzle, { regionShape: shape });
 }
 
 /**
@@ -258,6 +281,7 @@ export function withAnswerMode(puzzle: Puzzle, mode: AnswerMode): Puzzle {
     if (!asksBorders(mode)) {
       parts.edges = [];
       parts.rules.regionSize = null;
+      parts.rules.regionShape = null;
     }
   });
 }
@@ -294,6 +318,8 @@ export function modeChangeLosses(
     if (puzzle.edges.length > 0) losses.push(`${plural(puzzle.edges.length, "fixed side clue")} (border or open)`);
     const size = puzzle.rules.regionSize;
     if (size !== null) losses.push(`the region size rule (${plural(size, "cell")})`);
+    const shape = regionShapeOf(puzzle);
+    if (shape !== null) losses.push(`the region shape rule (${plural(shape.cells.length, "cell")})`);
     if (marks.borders > 0) losses.push(`${plural(marks.borders, "border")} drawn in Play`);
   }
   const paint = marks.paint ?? 0;
@@ -345,6 +371,9 @@ export function describeRules(puzzle: Puzzle): string[] {
   if (puzzle.rules.regionSize !== null) {
     const size = puzzle.rules.regionSize;
     lines.push(`Every region of cells joined through open sides has exactly ${plural(size, "cell")}.`);
+  }
+  if (regionShapeOf(puzzle) !== null) {
+    lines.push("Every region has the shape shown below. It may be turned by quarter turns but never flipped over.");
   }
   if (asksBorders(mode)) lines.push("Every border separates two different regions.");
   return lines;

@@ -83,6 +83,7 @@ defineProps<{ name: IconName }>();
       <rect x="3" y="6" width="18" height="12" rx="2" />
       <path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8" />
     </g>
+    <path v-else-if="name === 'shape'" d="M4.5 4.5h6v9h9v6h-15Z" />
     <path v-else-if="name === 'close'" d="m6 6 12 12M18 6 6 18" />
   </svg>
 </template>

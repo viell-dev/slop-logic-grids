@@ -178,5 +178,107 @@
     "puzzle": {"version":2,"title":"Same across a border","width":2,"height":1,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[[0,1,"border"]],"relations":[[0,1,"same"]],"rules":{"alternate":false,"regionSize":null}},
     "answer": {"colors":[[0,"blue"],[1,"blue"]],"edges":[]},
     "status": "error"
+  },
+  {
+    "name": "L tiling of the notched four by four",
+    "puzzle": {"version":3,"title":"Notched Ls","width":4,"height":4,"answerMode":"borders","holes":[0,1,4,5],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "answer": {"colors":[],"edges":[[2,3,"open"],[2,6,"border"],[3,7,"open"],[6,7,"border"],[6,10,"open"],[7,11,"border"],[8,9,"border"],[8,12,"open"],[9,10,"open"],[9,13,"border"],[10,11,"border"],[10,14,"border"],[11,15,"open"],[12,13,"open"],[13,14,"border"],[14,15,"open"]]},
+    "status": "valid"
+  },
+  {
+    "name": "size-only partition 1 of the notched four by four, which is not all Ls",
+    "puzzle": {"version":3,"title":"Notched Ls","width":4,"height":4,"answerMode":"borders","holes":[0,1,4,5],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "answer": {"colors":[],"edges":[[2,3,"open"],[2,6,"open"],[3,7,"border"],[6,7,"border"],[6,10,"border"],[7,11,"open"],[8,9,"open"],[8,12,"open"],[9,10,"border"],[9,13,"border"],[10,11,"open"],[10,14,"border"],[11,15,"border"],[12,13,"border"],[13,14,"open"],[14,15,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "size-only partition 2 of the notched four by four, which is not all Ls",
+    "puzzle": {"version":3,"title":"Notched Ls","width":4,"height":4,"answerMode":"borders","holes":[0,1,4,5],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "answer": {"colors":[],"edges":[[2,3,"open"],[2,6,"border"],[3,7,"open"],[6,7,"border"],[6,10,"open"],[7,11,"border"],[8,9,"open"],[8,12,"open"],[9,10,"border"],[9,13,"border"],[10,11,"open"],[10,14,"border"],[11,15,"border"],[12,13,"border"],[13,14,"open"],[14,15,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "size-only partition 3 of the notched four by four, which is not all Ls",
+    "puzzle": {"version":3,"title":"Notched Ls","width":4,"height":4,"answerMode":"borders","holes":[0,1,4,5],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "answer": {"colors":[],"edges":[[2,3,"border"],[2,6,"open"],[3,7,"open"],[6,7,"border"],[6,10,"open"],[7,11,"open"],[8,9,"open"],[8,12,"open"],[9,10,"border"],[9,13,"border"],[10,11,"border"],[10,14,"border"],[11,15,"border"],[12,13,"border"],[13,14,"open"],[14,15,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "size-only partition 4 of the notched four by four, which is not all Ls",
+    "puzzle": {"version":3,"title":"Notched Ls","width":4,"height":4,"answerMode":"borders","holes":[0,1,4,5],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "answer": {"colors":[],"edges":[[2,3,"open"],[2,6,"open"],[3,7,"border"],[6,7,"border"],[6,10,"border"],[7,11,"open"],[8,9,"open"],[8,12,"border"],[9,10,"open"],[9,13,"border"],[10,11,"border"],[10,14,"border"],[11,15,"open"],[12,13,"open"],[13,14,"open"],[14,15,"border"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "size-only partition 5 of the notched four by four, which is not all Ls",
+    "puzzle": {"version":3,"title":"Notched Ls","width":4,"height":4,"answerMode":"borders","holes":[0,1,4,5],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "answer": {"colors":[],"edges":[[2,3,"open"],[2,6,"open"],[3,7,"border"],[6,7,"border"],[6,10,"border"],[7,11,"open"],[8,9,"open"],[8,12,"open"],[9,10,"border"],[9,13,"border"],[10,11,"border"],[10,14,"open"],[11,15,"open"],[12,13,"border"],[13,14,"open"],[14,15,"border"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "size-only partition 6 of the notched four by four, which is not all Ls",
+    "puzzle": {"version":3,"title":"Notched Ls","width":4,"height":4,"answerMode":"borders","holes":[0,1,4,5],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "answer": {"colors":[],"edges":[[2,3,"open"],[2,6,"open"],[3,7,"border"],[6,7,"border"],[6,10,"border"],[7,11,"open"],[8,9,"border"],[8,12,"open"],[9,10,"open"],[9,13,"border"],[10,11,"border"],[10,14,"open"],[11,15,"open"],[12,13,"open"],[13,14,"border"],[14,15,"border"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "the same size-only partition 1 without the shape rule",
+    "puzzle": {"version":3,"title":"Notched threes","width":4,"height":4,"answerMode":"borders","holes":[0,1,4,5],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":3,"regionShape":null}},
+    "answer": {"colors":[],"edges":[[2,3,"open"],[2,6,"open"],[3,7,"border"],[6,7,"border"],[6,10,"border"],[7,11,"open"],[8,9,"open"],[8,12,"open"],[9,10,"border"],[9,13,"border"],[10,11,"open"],[10,14,"border"],[11,15,"border"],[12,13,"border"],[13,14,"open"],[14,15,"open"]]},
+    "status": "valid"
+  },
+  {
+    "name": "zigzag board in one piece, template a quarter turn away",
+    "puzzle": {"version":3,"title":"Zigzag turned","width":3,"height":2,"answerMode":"borders","holes":[2,3],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[1,0],[1,1],[0,1],[0,2]],"transformations":"rotations"}}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[1,4,"open"],[4,5,"open"]]},
+    "status": "valid"
+  },
+  {
+    "name": "zigzag board in one piece, mirrored template",
+    "puzzle": {"version":3,"title":"Zigzag mirrored","width":3,"height":2,"answerMode":"borders","holes":[2,3],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1],[1,2]],"transformations":"rotations"}}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[1,4,"open"],[4,5,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "straight rows under the L shape",
+    "puzzle": {"version":3,"title":"Six cells in Ls","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,3,"border"],[1,2,"open"],[1,4,"border"],[2,5,"border"],[3,4,"open"],[4,5,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "straight rows under region size three alone",
+    "puzzle": {"version":3,"title":"Six cells in threes","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":3,"regionShape":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,3,"border"],[1,2,"open"],[1,4,"border"],[2,5,"border"],[3,4,"open"],[4,5,"open"]]},
+    "status": "valid"
+  },
+  {
+    "name": "L answer that breaks the open side clue",
+    "puzzle": {"version":3,"title":"Ls, top left open","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "answer": {"colors":[],"edges":[[0,1,"border"],[0,3,"open"],[1,2,"open"],[1,4,"border"],[2,5,"open"],[3,4,"open"],[4,5,"border"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "ring answer with a border inside the ring",
+    "puzzle": {"version":3,"title":"Ring","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[1,0],[2,0],[2,1],[2,2],[1,2],[0,2],[0,1]],"transformations":"rotations"}}},
+    "answer": {"colors":[],"edges":[[0,1,"border"],[0,3,"open"],[1,2,"open"],[2,5,"open"],[3,6,"open"],[5,8,"open"],[6,7,"open"],[7,8,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "colored Ls answer",
+    "puzzle": {"version":3,"title":"Colored Ls","width":3,"height":2,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"rules":{"alternate":true,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"blue"],[3,"yellow"],[4,"blue"],[5,"yellow"]],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"border"],[1,4,"border"],[2,5,"open"],[3,4,"border"],[4,5,"open"]]},
+    "status": "valid"
+  },
+  {
+    "name": "colored Ls answer without colors",
+    "puzzle": {"version":3,"title":"Colored Ls","width":3,"height":2,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"rules":{"alternate":true,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"border"],[1,4,"border"],[2,5,"open"],[3,4,"border"],[4,5,"open"]]},
+    "status": "error"
+  },
+  {
+    "name": "borders-only L answer with colors",
+    "puzzle": {"version":3,"title":"Six cells in Ls","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "answer": {"colors":[[0,"blue"],[1,"blue"],[2,"blue"],[3,"blue"],[4,"blue"],[5,"blue"]],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"border"],[1,4,"border"],[2,5,"open"],[3,4,"border"],[4,5,"open"]]},
+    "status": "error"
   }
 ]

@@ -1,32 +1,47 @@
 <script setup lang="ts">
-import { computed, useId } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import type { Puzzle } from "../engine";
 import { MAX_REGION_SIZE, MAX_SIDE, MIN_SIDE, type AnswerMode, type Rules } from "../model/geometry";
-import { activeCount, answerModeOf, asksBorders, asksColors, relationConflicts } from "../model/puzzle";
+import { activeCount, answerModeOf, asksBorders, asksColors, regionShapeOf, relationConflicts } from "../model/puzzle";
+import { regionWarnings } from "../model/shapes";
 import AppIcon from "./AppIcon.vue";
 import NumberStepper from "./NumberStepper.vue";
+import ShapeRule from "./ShapeRule.vue";
 import type { IconName } from "./types";
 
 const props = defineProps<{ puzzle: Puzzle }>();
 const emit = defineEmits<{
   resize: [width: number, height: number];
-  rules: [rules: Rules];
+  rules: [rules: Partial<Rules>];
   answerMode: [mode: AnswerMode];
   blank: [];
   example: [];
+  /** Opens the template editor, to draw a region shape or change the current one. */
+  editShape: [];
+  removeShape: [];
 }>();
 
 const id = useId();
 const cells = computed(() => activeCount(props.puzzle));
 const size = computed(() => props.puzzle.rules.regionSize);
+const shape = computed(() => regionShapeOf(props.puzzle));
 const mode = computed(() => answerModeOf(props.puzzle));
-const sizeWarning = computed(() => {
-  const value = size.value;
-  if (value === null) return null;
-  if (value > cells.value) return `The board has only ${cells.value} cells, so regions of ${value} cannot fit.`;
-  if (cells.value % value !== 0) return `${cells.value} cells cannot be split evenly into regions of ${value}.`;
-  return null;
-});
+const regionProblems = computed(() => regionWarnings(props.puzzle));
+
+/**
+ * Adding or removing the shape swaps the buttons under it. When the button that had focus goes,
+ * focus moves to the one that replaces it instead of falling back to the page.
+ */
+const shapeActions = ref<HTMLElement | null>(null);
+watch(
+  () => shape.value === null,
+  async () => {
+    await nextTick();
+    const focused = document.activeElement;
+    if (focused !== null && focused !== document.body) return;
+    shapeActions.value?.querySelector<HTMLElement>("button")?.focus();
+  },
+);
 
 const plural = (count: number, noun: string, nouns = `${noun}s`): string => `${count} ${count === 1 ? noun : nouns}`;
 const conflictWarnings = computed(() => {
@@ -68,16 +83,17 @@ const modes: { value: AnswerMode; label: string; icon: IconName; description: st
 const modeDescription = computed(() => modes.find((option) => option.value === mode.value)?.description ?? "");
 
 function setAlternate(alternate: boolean): void {
-  emit("rules", { alternate, regionSize: props.puzzle.rules.regionSize });
+  emit("rules", { alternate });
 }
 
 function setSizeEnabled(enabled: boolean): void {
-  const fallback = Math.min(3, cells.value) || 1;
-  emit("rules", { alternate: props.puzzle.rules.alternate, regionSize: enabled ? fallback : null });
+  // A new size rule starts out agreeing with the shape, if there is one.
+  const fallback = shape.value?.cells.length ?? (Math.min(3, cells.value) || 1);
+  emit("rules", { regionSize: enabled ? Math.min(MAX_REGION_SIZE, fallback) : null });
 }
 
 function setSize(value: number): void {
-  emit("rules", { alternate: props.puzzle.rules.alternate, regionSize: value });
+  emit("rules", { regionSize: value });
 }
 </script>
 
@@ -160,7 +176,42 @@ function setSize(value: number): void {
     <div v-if="size !== null" class="region-size">
       <NumberStepper label="Cells per region" :value="size" :min="1" :max="MAX_REGION_SIZE" unit="cells" test-id="region-size" @change="setSize" />
     </div>
-    <p v-if="sizeWarning" class="hint hint--warn"><AppIcon name="alert" /> {{ sizeWarning }}</p>
+    <div v-if="asksBorders(mode)" class="shape-setting" role="group" :aria-labelledby="`${id}-shape`" data-testid="shape-setting">
+      <span class="shape-setting__icon" aria-hidden="true"><AppIcon name="shape" /></span>
+      <span class="shape-setting__text">
+        <strong :id="`${id}-shape`">Region shape</strong>
+        <span v-if="shape === null">Every region matches a shape you draw, turned any way but never flipped.</span>
+      </span>
+      <ShapeRule v-if="shape !== null" class="shape-setting__rule" :shape="shape" />
+      <div ref="shapeActions" class="button-row shape-setting__actions">
+        <button v-if="shape === null" type="button" class="button button--quiet" data-testid="draw-shape" @click="emit('editShape')">
+          <AppIcon name="shape" /> Draw region shape
+        </button>
+        <template v-else>
+          <button type="button" class="button button--quiet" data-testid="edit-shape" @click="emit('editShape')">
+            <AppIcon name="shape" /> Edit shape
+          </button>
+          <button type="button" class="button button--quiet" data-testid="remove-shape" @click="emit('removeShape')">
+            <AppIcon name="erase" /> Remove shape
+          </button>
+        </template>
+      </div>
+    </div>
+    <p
+      v-for="problem in regionProblems"
+      :key="problem.text"
+      class="hint hint--warn region-warning"
+      data-testid="region-warning"
+    >
+      <AppIcon name="alert" />
+      <span>
+        {{ problem.text }}
+        <span v-if="problem.sizeConflict" class="region-warning__actions">
+          <button type="button" class="link-button" @click="setSizeEnabled(false)">Turn off region size</button>
+          <button type="button" class="link-button" @click="emit('removeShape')">Remove shape</button>
+        </span>
+      </span>
+    </p>
     <p v-for="warning in conflictWarnings" :key="warning" class="hint hint--warn" data-testid="conflict-warning">
       <AppIcon name="alert" /> {{ warning }}
     </p>

@@ -1,4 +1,4 @@
-import type { AnswerMode, Puzzle, RelationClue } from "./types.ts";
+import type { AnswerMode, Puzzle, RegionShape, RelationClue } from "./types.ts";
 
 /** The puzzle's answer mode. A version 1 puzzle asks for colors and borders. */
 export function answerModeOf(puzzle: Puzzle): AnswerMode {
@@ -8,4 +8,9 @@ export function answerModeOf(puzzle: Puzzle): AnswerMode {
 /** The puzzle's color relation clues. A version 1 puzzle has none. */
 export function relationsOf(puzzle: Puzzle): readonly RelationClue[] {
   return puzzle.version === 1 ? [] : puzzle.relations;
+}
+
+/** The template every region must match, or `null`. Puzzles before version 3 have none. */
+export function regionShapeOf(puzzle: Puzzle): RegionShape | null {
+  return puzzle.version === 3 ? puzzle.rules.regionShape : null;
 }

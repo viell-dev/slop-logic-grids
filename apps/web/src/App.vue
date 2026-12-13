@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import type { Puzzle } from "./engine";
+import type { Puzzle, RegionShape } from "./engine";
 import AnalysisPanel from "./components/AnalysisPanel.vue";
 import AppIcon from "./components/AppIcon.vue";
 import BoardLegend from "./components/BoardLegend.vue";
@@ -10,6 +10,7 @@ import PlayPanel from "./components/PlayPanel.vue";
 import RegionToolbar from "./components/RegionToolbar.vue";
 import { paintName, regionToolForKey, regionToolInfo } from "./components/regionTools";
 import RulesPanel from "./components/RulesPanel.vue";
+import ShapeEditor from "./components/ShapeEditor.vue";
 import ToolPalette from "./components/ToolPalette.vue";
 import { cellToolAvailable, sideToolAvailable, sideToolsFor, toolForKey } from "./components/tools";
 import type { CellAction, CellTool, EdgeAction, SideTool } from "./components/types";
@@ -49,12 +50,14 @@ import {
   edgeClue,
   modeChangeLosses,
   puzzleKey,
+  regionShapeOf,
   RELATION_TEXT,
   relationClue,
   withAnswerMode,
   withColorClue,
   withEdgeClue,
   withHoleToggled,
+  withRegionShape,
   withRelationClue,
   withRules,
   withSize,
@@ -303,15 +306,43 @@ function designEdge(edge: EdgeRef, action: EdgeAction): void {
 function resize(width: number, height: number): void {
   replaceBoard(withSize(puzzle.value, width, height), `Resize board to ${width} × ${height}`);
 }
-function setRules(rules: Rules): void {
+function setRules(rules: Partial<Rules>): void {
   const label =
-    rules.alternate !== puzzle.value.rules.alternate
+    rules.alternate !== undefined
       ? `Turn alternating colors ${rules.alternate ? "on" : "off"}`
       : rules.regionSize === null
         ? "Turn region size off"
         : `Set region size ${rules.regionSize}`;
   commit(withRules(puzzle.value, rules), label);
 }
+
+// ----- Region shape: drawn in its own dialog, and committed as one step once it is a valid shape -----
+const regionShape = computed(() => regionShapeOf(puzzle.value));
+const editingShape = ref(false);
+
+function editShape(): void {
+  if (!asksBorders(answerMode.value)) return;
+  editingShape.value = true;
+}
+
+function saveShape(shape: RegionShape): void {
+  editingShape.value = false;
+  const label = `${regionShape.value === null ? "Set" : "Change"} region shape (${plural(shape.cells.length, "cell")})`;
+  const next = withRegionShape(puzzle.value, shape);
+  if (puzzleKey(next) === key.value) announce("Region shape unchanged");
+  else commit(next, label);
+}
+
+function cancelShape(): void {
+  editingShape.value = false;
+  announce("Region shape unchanged");
+}
+
+function removeShape(): void {
+  if (regionShape.value === null) return;
+  commit(withRegionShape(puzzle.value, null), "Remove region shape");
+}
+
 function setTitle(event: Event): void {
   const input = event.target as HTMLInputElement;
   const next = withTitle(puzzle.value, input.value);
@@ -662,8 +693,8 @@ function onRegionKeydown(event: KeyboardEvent, modifier: boolean): void {
 }
 
 function onGlobalKeydown(event: KeyboardEvent): void {
-  // While the confirmation is open, its own buttons have the keyboard.
-  if (pendingMode.value !== null) return;
+  // While a dialog is open, its own controls have the keyboard.
+  if (pendingMode.value !== null || editingShape.value) return;
   const modifier = event.ctrlKey || event.metaKey;
   if (regionPlay.value) {
     if (!isTyping(event.target) || isChoice(event.target)) onRegionKeydown(event, modifier);
@@ -898,6 +929,8 @@ const boardLabel = computed(
             @answer-mode="requestAnswerMode"
             @blank="startBlank"
             @example="startExample"
+            @edit-shape="editShape"
+            @remove-shape="removeShape"
           />
           <AnalysisPanel
             :puzzle="puzzle"
@@ -936,6 +969,14 @@ const boardLabel = computed(
       confirm-label="Switch and remove"
       @confirm="applyAnswerMode(pendingMode.mode)"
       @cancel="cancelAnswerMode"
+    />
+
+    <ShapeEditor
+      v-if="editingShape"
+      :shape="regionShape"
+      :region-size="puzzle.rules.regionSize"
+      @save="saveShape"
+      @cancel="cancelShape"
     />
 
     <p class="visually-hidden" role="status" aria-live="polite" data-testid="announcer">{{ announcement }}</p>

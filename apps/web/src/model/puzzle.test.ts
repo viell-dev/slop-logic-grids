@@ -1,22 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { decodePuzzle, type Puzzle } from "../engine";
+import { decodePuzzle, type Puzzle, type RegionShape } from "../engine";
 import { parsePuzzleText, puzzleFileText } from "./files";
 import {
   blankPuzzle,
   describeRules,
   modeChangeLosses,
   normalizePuzzle,
+  puzzleKey,
+  regionShapeOf,
   relationClue,
   relationConflicts,
   withAnswerMode,
   withColorClue,
   withEdgeClue,
   withHoleToggled,
+  withRegionShape,
   withRelationClue,
   withRules,
   withSize,
+  withTitle,
 } from "./puzzle";
 import { workedExample } from "./example";
+
+/** An L of three cells: one on top, two below. */
+const L_SHAPE: RegionShape = {
+  cells: [
+    [0, 0],
+    [0, 1],
+    [1, 1],
+  ],
+  transformations: "rotations",
+};
+
+/** The worked example's content as a version 2 file that uses nothing version 1 lacks. */
+function exampleV2(): Puzzle {
+  const { title, width, height, holes, colors, edges, rules } = workedExample();
+  const { alternate, regionSize } = rules;
+  return { version: 2, title, width, height, answerMode: "both", holes, colors, edges, relations: [], rules: { alternate, regionSize } };
+}
 
 const rowOfThree = (): Puzzle =>
   withRelationClue(
@@ -32,27 +53,98 @@ describe("puzzle versions", () => {
     expect(withColorClue(workedExample(), 1, "yellow").version).toBe(1);
     const withRelation = withRelationClue(workedExample(), 0, 1, "same");
     expect(withRelation).toMatchObject({ version: 2, answerMode: "both", relations: [[0, 1, "same"]] });
-    expect(withRelationClue(withRelation, 0, 1, null)).toEqual({
-      ...workedExample(), version: 2, answerMode: "both", relations: [],
-    });
+    expect(withRelationClue(withRelation, 0, 1, null)).toEqual(exampleV2());
   });
 
-  it("uses version 2 for new puzzles across mode changes", () => {
-    expect(blankPuzzle().version).toBe(2);
+  it("moves any older puzzle straight to version 3 for a region shape and never back", () => {
+    for (const older of [workedExample(), exampleV2()]) {
+      const shaped = withRegionShape(older, L_SHAPE);
+      expect(shaped).toEqual({ ...exampleV2(), version: 3, rules: { ...older.rules, regionShape: L_SHAPE } });
+      // Without the shape the puzzle stays at version 3; only undoing the upgrade restores the older one.
+      const removed = withRegionShape(shaped, null);
+      expect(removed).toEqual({ ...exampleV2(), version: 3, rules: { ...older.rules, regionShape: null } });
+      expect(withTitle(removed, "Renamed").version).toBe(3);
+    }
+  });
+
+  it("keeps a version 2 puzzle at version 2 through every edit but a region shape", () => {
+    const edits: ((puzzle: Puzzle) => Puzzle)[] = [
+      (puzzle) => withColorClue(puzzle, 1, "yellow"),
+      (puzzle) => withEdgeClue(puzzle, 1, 2, "border"),
+      (puzzle) => withRelationClue(puzzle, 1, 2, "different"),
+      (puzzle) => withRules(puzzle, { alternate: false, regionSize: 2 }),
+      (puzzle) => withAnswerMode(puzzle, "borders"),
+      (puzzle) => withSize(puzzle, 4, 3),
+      (puzzle) => withTitle(puzzle, "Still version 2"),
+    ];
+    let puzzle = exampleV2();
+    for (const change of edits) {
+      puzzle = change(puzzle);
+      expect(puzzle.version).toBe(2);
+    }
+    const cut = withHoleToggled(puzzle, 5);
+    expect(cut.ok && cut.puzzle.version).toBe(2);
+    expect(withRegionShape(puzzle, L_SHAPE).version).toBe(3);
+  });
+
+  it("uses version 3 for new puzzles across mode changes", () => {
+    expect(blankPuzzle()).toMatchObject({ version: 3, rules: { alternate: false, regionSize: null, regionShape: null } });
     const colors = withAnswerMode(blankPuzzle(), "colors");
-    expect(colors).toMatchObject({ version: 2, answerMode: "colors", relations: [] });
+    expect(colors).toMatchObject({ version: 3, answerMode: "colors", relations: [] });
     expect(withAnswerMode(colors, "both")).toEqual(blankPuzzle());
   });
 
   it("preserves version 2 on import and export even without relation clues", () => {
-    const original = { ...workedExample(), version: 2, answerMode: "both", relations: [] };
+    const original = exampleV2();
     const imported = parsePuzzleText(JSON.stringify(original));
     expect(imported).toEqual(original);
     expect(JSON.parse(puzzleFileText(imported))).toEqual(original);
   });
 
+  it("writes a region shape to a version 3 file and reads it back", () => {
+    const shaped = withRegionShape(withAnswerMode(blankPuzzle(3, 2), "borders"), L_SHAPE);
+    const text = puzzleFileText(shaped);
+    expect(JSON.parse(text)).toMatchObject({ version: 3, rules: { alternate: false, regionSize: null, regionShape: L_SHAPE } });
+    expect(parsePuzzleText(text)).toEqual(shaped);
+  });
+
+  it("lists template cells row by row on import without moving the template", () => {
+    const file: Puzzle = {
+      version: 3,
+      title: "Moved L",
+      width: 3,
+      height: 2,
+      answerMode: "borders",
+      holes: [],
+      colors: [],
+      edges: [],
+      relations: [],
+      rules: {
+        alternate: false,
+        regionSize: null,
+        regionShape: {
+          cells: [
+            [7, 3],
+            [6, 3],
+            [6, 2],
+          ],
+          transformations: "rotations",
+        },
+      },
+    };
+    const imported = parsePuzzleText(JSON.stringify(file));
+    expect(regionShapeOf(imported)?.cells).toEqual([
+      [6, 2],
+      [6, 3],
+      [7, 3],
+    ]);
+    // The same cells in another order are the same puzzle.
+    expect(puzzleKey(imported)).toBe(puzzleKey(file));
+  });
+
   it("writes files that decode to the same puzzle", () => {
-    for (const puzzle of [workedExample(), rowOfThree(), withAnswerMode(workedExample(), "borders")]) {
+    const shaped = withRegionShape(withAnswerMode(workedExample(), "borders"), L_SHAPE);
+    for (const puzzle of [workedExample(), rowOfThree(), withAnswerMode(workedExample(), "borders"), shaped]) {
       const text = puzzleFileText(puzzle);
       expect(normalizePuzzle(decodePuzzle(JSON.parse(text)))).toEqual(normalizePuzzle(puzzle));
     }
@@ -81,6 +173,19 @@ describe("answer modes", () => {
     const colors = withAnswerMode(example, "colors");
     expect(colors).toMatchObject({ edges: [], rules: { alternate: true, regionSize: null }, colors: [[0, "blue"]] });
     expect(modeChangeLosses(colors, "both")).toEqual([]);
+  });
+
+  it("lists the region shape among what colors-only removes, and keeps it for the other modes", () => {
+    const shaped = withRegionShape(workedExample(), L_SHAPE);
+    expect(modeChangeLosses(shaped, "colors")).toEqual([
+      "1 fixed side clue (border or open)",
+      "the region size rule (3 cells)",
+      "the region shape rule (3 cells)",
+    ]);
+    expect(withAnswerMode(shaped, "colors")).toMatchObject({ version: 3, rules: { regionSize: null, regionShape: null } });
+    expect(modeChangeLosses(shaped, "borders")).not.toContain("the region shape rule (3 cells)");
+    expect(regionShapeOf(withAnswerMode(shaped, "borders"))).toEqual(L_SHAPE);
+    expect(regionShapeOf(withAnswerMode(withAnswerMode(shaped, "borders"), "both"))).toEqual(L_SHAPE);
   });
 
   it("removes what borders-only cannot use and lists it beforehand", () => {
@@ -126,9 +231,39 @@ describe("answer modes", () => {
 
   it("never sets a rule the answer mode cannot use", () => {
     const colors = withAnswerMode(blankPuzzle(), "colors");
-    expect(withRules(colors, { alternate: true, regionSize: 2 }).rules).toEqual({ alternate: true, regionSize: null });
+    expect(withRules(colors, { alternate: true, regionSize: 2, regionShape: L_SHAPE }).rules).toEqual({
+      alternate: true,
+      regionSize: null,
+      regionShape: null,
+    });
     const borders = withAnswerMode(blankPuzzle(), "borders");
-    expect(withRules(borders, { alternate: true, regionSize: 2 }).rules).toEqual({ alternate: false, regionSize: 2 });
+    expect(withRules(borders, { alternate: true, regionSize: 2 }).rules).toEqual({
+      alternate: false,
+      regionSize: 2,
+      regionShape: null,
+    });
+    // A shape the mode cannot use is not an edit that needs version 3.
+    const oldColors = withAnswerMode(exampleV2(), "colors");
+    expect(withRegionShape(oldColors, L_SHAPE)).toEqual(oldColors);
+  });
+
+  it("keeps the region shape and size independent of each other", () => {
+    const shaped = withRegionShape(withAnswerMode(blankPuzzle(3, 2), "borders"), L_SHAPE);
+    expect(withRules(shaped, { regionSize: 2 }).rules).toEqual({ alternate: false, regionSize: 2, regionShape: L_SHAPE });
+    expect(withRules(withRules(shaped, { regionSize: 2 }), { regionSize: null }).rules.regionShape).toEqual(L_SHAPE);
+    expect(withRegionShape(withRules(shaped, { regionSize: 2 }), null).rules).toEqual({
+      alternate: false,
+      regionSize: 2,
+      regionShape: null,
+    });
+  });
+
+  it("describes the region shape rule for players", () => {
+    const shaped = withRegionShape(withAnswerMode(blankPuzzle(3, 2), "borders"), L_SHAPE);
+    expect(describeRules(shaped)).toContain(
+      "Every region has the shape shown below. It may be turned by quarter turns but never flipped over.",
+    );
+    expect(describeRules(withRegionShape(shaped, null)).join(" ")).not.toMatch(/shape/);
   });
 
   it("counts relations that alternation or the given colors contradict", () => {
