@@ -709,6 +709,8 @@ function onCountLabel(index: number): void {
 function showCount(index: number | null): void {
   countHighlight.value = index;
   if (index === null) return;
+  // The key can run for several screens. Bring the highlight into view without moving keyboard focus.
+  document.getElementById("board")?.scrollIntoView({ block: "nearest" });
   const clue = counts.value[index];
   if (clue !== undefined) announce(`Showing count #${index + 1}: ${countShort(puzzle.value, clue, runInk.value)}`);
 }
@@ -1202,8 +1204,10 @@ async function onFileChosen(event: Event): Promise<void> {
   try {
     const opened = await readPuzzleFile(file);
     replaceBoard(opened, `Open “${opened.title}”`);
+    // Opening from Play keeps the mode, but this is a fresh attempt, not an edit to the last answer.
+    checking.clear();
     setMode("play");
-    notices.value = notices.value.filter((notice) => notice.tone !== "error" || !notice.title.startsWith("Could not open"));
+    notices.value = notices.value.filter((notice) => notice.tone === "error" && !notice.title.startsWith("Could not open"));
     notify("info", `Opened “${opened.title}”.`, "You are in play mode. Switch to Design to edit or undo the import.");
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);

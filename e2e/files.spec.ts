@@ -17,6 +17,23 @@ import {
 
 const DRAFT_KEY = "logic-grids.draft.v1";
 
+test("opening another puzzle during play starts with its own feedback", async ({ page }) => {
+  await openApp(page);
+  const input = page.getByTestId("file-input");
+  await input.setInputFiles(fixturePath("unique.json"));
+  await expect(page.getByTestId("notice-info")).toContainText("Opened");
+  await playUniqueAnswer(page);
+  await page.getByTestId("check").click();
+  await expect(checkStatus(page)).toContainText("Solved!");
+
+  const next = readFixture<{ title: string }>("multiple.json");
+  await input.setInputFiles(fixturePath("multiple.json"));
+  await expect(page.getByRole("heading", { name: next.title, exact: true })).toBeVisible();
+  await expect(checkStatus(page)).toBeEmpty();
+  await expect(page.getByTestId("notice-info")).toHaveCount(1);
+  await expect(page.getByTestId("notice-info")).toContainText(next.title);
+});
+
 test("reopening the same file starts a fresh attempt and Design undo recovers the first", async ({ page }) => {
   const pairs = readFixture<{ puzzle: { title: string } }[]>("modes.json").find(({ puzzle }) => puzzle.title === "Pairs");
   if (!pairs) throw new Error("Missing Pairs fixture");

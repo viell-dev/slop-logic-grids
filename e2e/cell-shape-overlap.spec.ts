@@ -98,7 +98,6 @@ for (const target of ["row", "path"] as const) {
     await expect(labels.last()).toHaveAttribute("data-index", "63");
     await expect(svg.getByTestId("count-ring")).toHaveCount(target === "row" ? 3 : 2);
     const start = cell(page, "A1");
-    await svg.scrollIntoViewIfNeeded();
     await expect(start).toBeInViewport();
     expect((await start.boundingBox())!.width).toBeGreaterThanOrEqual(26);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
