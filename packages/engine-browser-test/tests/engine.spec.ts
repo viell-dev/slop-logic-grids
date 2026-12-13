@@ -218,6 +218,109 @@ test("each of the three clues on A1–B1 in Three in one rules out a different a
   }
 });
 
+test("straightening the second L in Double bend leaves one undecided side", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["double-bend.logic-grid.json"];
+    if (puzzle.version !== 7) throw new Error("Missing cell shapes");
+    const straight = engine.decodePuzzle({
+      ...puzzle,
+      shapes: [puzzle.shapes[0], [5, { cells: [[0, 0], [1, 0], [2, 0]], transformations: "rotations" }]],
+    });
+    const expected = (regions: string) => engine.decodeAnswer({
+      colors: [],
+      edges: engine.internalEdges(puzzle).map(([a, b]) => [a, b, regions[a] === regions[b] ? "open" : "border"]),
+    });
+    const bent = expected("AAB" + "A.D" + "CDD");
+    const together = expected("AAB" + "A.B" + "CCB");
+    const apart = expected("AAB" + "A.B" + "CDB");
+    const original = await engine.runEngine({ op: "solve", puzzle });
+    const check = await engine.runEngine({ op: "check", puzzle, answer: bent });
+    const changed = await engine.runEngine({ op: "solve", puzzle: straight });
+    const mismatch = await engine.runEngine({ op: "check", puzzle: straight, answer: bent });
+    const choices = [];
+    for (const n of [0, 1, 2]) {
+      const variant = engine.decodePuzzle({ ...straight, differences: [[3, 6, n]] });
+      choices.push(await engine.runEngine({ op: "solve", puzzle: variant }));
+    }
+    return { bent, together, apart, original, check, changed, mismatch, choices };
+  });
+  expect(result.original).toEqual({ status: "unique", solutions: [result.bent] });
+  expect(result.check.status).toBe("valid");
+  expect(result.changed.status).toBe("multiple");
+  expect("solutions" in result.changed && sorted(result.changed.solutions)).toEqual(sorted([result.together, result.apart]));
+  expect(result.mismatch).toMatchObject({ status: "invalid", message: expect.stringContaining("C2") });
+  expect(result.choices).toEqual([
+    { status: "none", solutions: [] },
+    { status: "unique", solutions: [result.together] },
+    { status: "unique", solutions: [result.apart] },
+  ]);
+});
+
+test("each clue matters in Two elbows and only the stated handedness works", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const puzzle = fixtures["two-elbows.logic-grid.json"];
+    if (puzzle.version !== 7) throw new Error("Missing cell shapes");
+    const [small, large] = puzzle.shapes;
+    if (!small || !large) throw new Error("Expected two shape clues");
+    const [cell, shape] = large;
+    const mirror = engine.decodePuzzle({
+      ...puzzle,
+      shapes: [small, [cell, { ...shape, cells: shape.cells.map(([x, y]) => [1 - x, y]) }]],
+    });
+    const regions = "AABB" + "A.CB" + "DCCB";
+    const answer = engine.decodeAnswer({
+      colors: [],
+      edges: engine.internalEdges(puzzle).map(([a, b]) => [a, b, regions[a] === regions[b] ? "open" : "border"]),
+    });
+    const original = await engine.runEngine({ op: "solve", puzzle });
+    const check = await engine.runEngine({ op: "check", puzzle, answer });
+    const reflected = await engine.runEngine({ op: "solve", puzzle: mirror });
+    const mismatch = await engine.runEngine({ op: "check", puzzle: mirror, answer });
+    const omissions = [];
+    for (const edit of [{ shapes: [small] }, { shapes: [large] }, { areas: [] }, { differences: [] }]) {
+      const variant = engine.decodePuzzle({ ...puzzle, ...edit });
+      const response = await engine.runEngine({ op: "solve", puzzle: variant });
+      omissions.push(response.status);
+    }
+    return { answer, original, check, reflected, mismatch, omissions };
+  });
+  expect(result.original).toEqual({ status: "unique", solutions: [result.answer] });
+  expect(result.check.status).toBe("valid");
+  expect(result.reflected.status).toBe("none");
+  expect(result.mismatch).toMatchObject({ status: "invalid", message: expect.stringContaining("D2") });
+  expect(result.omissions).toEqual(["multiple", "multiple", "multiple", "multiple"]);
+});
+
+test("forced shapes settle a conflict at either end of a large board within budget", async ({ page }) => {
+  const statuses = await page.evaluate(async () => {
+    const { engine, fixtures } = window.harness;
+    const domino = { cells: [[0, 0], [1, 0]], transformations: "rotations" };
+    const bar = { cells: [[0, 0], [1, 0], [2, 0]], transformations: "rotations" };
+    const results = [];
+    for (const rotated of [false, true]) {
+      const cell = (i: number) => rotated ? 63 - i : i;
+      // Seven rows of domino clues leave only horizontal placements for the bars
+      // at A8 and E8. The hole at F8 forces both bars through C8.
+      const pairs = Array.from({ length: 56 }, (_, i) => [cell(i), domino]);
+      for (const anchors of [[56, 60], [56], [60]]) {
+        const puzzle = engine.decodePuzzle({
+          ...fixtures["double-bend.logic-grid.json"],
+          width: 8,
+          height: 8,
+          holes: [cell(61)],
+          shapes: [...pairs, ...anchors.map((i) => [cell(i), bar])],
+        });
+        const response = await engine.runEngine({ op: "solve", puzzle, limit: 100 });
+        results.push(response.status);
+      }
+    }
+    return results;
+  });
+  expect(statuses).toEqual(["none", "multiple", "multiple", "none", "multiple", "multiple"]);
+});
+
 test("checks answers separately from analysis", async ({ page }) => {
   const results = await page.evaluate(async () => {
     const { engine, fixtures, expected } = window.harness;

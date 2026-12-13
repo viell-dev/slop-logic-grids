@@ -1,9 +1,11 @@
 import around from "../../../examples/around-the-gap.logic-grid.json";
 import bend from "../../../examples/bend-and-count.logic-grid.json";
+import doubleBend from "../../../examples/double-bend.logic-grid.json";
 import four from "../../../examples/four-from-the-top.logic-grid.json";
 import littleKey from "../../../examples/little-key.logic-grid.json";
 import three from "../../../examples/three-in-one.logic-grid.json";
 import corner from "../../../examples/turn-the-corner.logic-grid.json";
+import elbows from "../../../examples/two-elbows.logic-grid.json";
 import zero from "../../../examples/zero-one-two.logic-grid.json";
 import expected from "../../../fixtures/expected.json";
 import multiple from "../../../fixtures/multiple.json";
@@ -52,10 +54,12 @@ const harness = {
   fixtures: {
     "around-the-gap.logic-grid.json": engine.decodePuzzle(around),
     "bend-and-count.logic-grid.json": engine.decodePuzzle(bend),
+    "double-bend.logic-grid.json": engine.decodePuzzle(doubleBend),
     "four-from-the-top.logic-grid.json": engine.decodePuzzle(four),
     "little-key.logic-grid.json": engine.decodePuzzle(littleKey),
     "three-in-one.logic-grid.json": engine.decodePuzzle(three),
     "turn-the-corner.logic-grid.json": engine.decodePuzzle(corner),
+    "two-elbows.logic-grid.json": engine.decodePuzzle(elbows),
     "zero-one-two.logic-grid.json": engine.decodePuzzle(zero),
     "multiple.json": engine.decodePuzzle(multiple),
     "unique.json": engine.decodePuzzle(unique),
