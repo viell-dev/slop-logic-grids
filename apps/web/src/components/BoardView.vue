@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch, type FunctionalComponent } from "vue";
-import { countsOf, runsOf, type Answer, type Color, type Puzzle } from "../engine";
+import { chainsOf, countsOf, runsOf, type Answer, type Color, type Puzzle } from "../engine";
 import { answerView, type AnswerDifference, type Attempt } from "../model/answers";
 import {
   applyRunStroke,
@@ -29,7 +29,9 @@ import {
 import "./board-regions.css";
 import "./board-areas.css";
 import "./board-shapes.css";
+import BoardChains from "./BoardChains.vue";
 import BoardCounts from "./BoardCounts.vue";
+import { chainsThrough } from "./chainClues";
 import { countsThrough, marginLabels, pathStarts } from "./countClues";
 import { describeShape, normalizeCells, shapeBounds, shapeKey, shapeKeyMap, type ShapeKeyEntry } from "../model/shapes";
 import {
@@ -92,6 +94,8 @@ const props = withDefaults(
     shapeHighlight?: string | null;
     /** The position of the count clue picked out from the key, or `null` for none. */
     countHighlight?: number | null;
+    /** The position of the path condition picked out from the key, or `null` for none. */
+    chainHighlight?: number | null;
   }>(),
   {
     coordinates: true,
@@ -103,6 +107,7 @@ const props = withDefaults(
     runTool: "ink",
     shapeHighlight: null,
     countHighlight: null,
+    chainHighlight: null,
   },
 );
 
@@ -126,7 +131,8 @@ const props = withDefaults(
  * the `difference` action, which opens its size difference whatever the side tool. S on a cell sends
  * the `shape` action, which opens its cell shape whatever the cell tool. In Design and Play, I on a
  * cell sends `inspect`, which only shows the cell's shape and count clues and never changes a mark.
- * While designing, C on a cell sends the `count` action, which starts a count clue there. Choosing a
+ * While designing, C on a cell sends the `count` action, which starts a count clue there, and P sends
+ * the `chain` action, which starts a path condition there. Choosing a
  * row or column count's label beside the board sends `countLabel` with the clue's position.
  */
 const emit = defineEmits<{
@@ -215,6 +221,9 @@ const columnTrayHeight = computed(
 const counts = computed(() => (colorsOn.value ? countsOf(props.puzzle) : []));
 const countMargins = computed(() => marginLabels(counts.value, props.countHighlight));
 const starts = computed(() => pathStarts(counts.value));
+/** Path conditions, which like counts only exist while players color cells, and where they start. */
+const chains = computed(() => (colorsOn.value ? chainsOf(props.puzzle) : []));
+const chainStarts = computed(() => new Set(chains.value.map((clue) => clue.cells[0]!)));
 /** Margins for row and column count labels, outside the coordinates and run clues. */
 const countBand = computed(() => countMargins.value.band);
 /** The grid's top-left corner. Run clues take the left and top margins and move coordinates opposite. */
@@ -515,7 +524,7 @@ const cells = computed<CellView[]>(() => {
     const area = hole ? null : (areaClues.value.get(id) ?? null);
     const shape = hole ? null : (shapeClues.value.get(id) ?? null);
     const pathStart = starts.value.has(id);
-    const hasBadge = shape !== null || pathStart;
+    const hasBadge = shape !== null || pathStart || chainStarts.value.has(id);
     let label: string;
     if (hole) label = props.mode === "design" ? `Cell ${name}: cut out` : `Cell ${name}: hole`;
     else if (props.mode === "design") {
@@ -534,6 +543,10 @@ const cells = computed<CellView[]>(() => {
       const through = countsThrough(props.puzzle, counts.value, id).map((index) => index + 1);
       if (through.length > 0) label += `; in count ${through.length === 1 ? "clue" : "clues"} ${listNumbers(through)}`;
     }
+    if (!hole && chains.value.length > 0) {
+      const through = chainsThrough(chains.value, id).map((index) => index + 1);
+      if (through.length > 0) label += `; in path ${through.length === 1 ? "condition" : "conditions"} ${listNumbers(through)}`;
+    }
     let fill: string;
     if (ink !== null) fill = `board__cell--${run ?? "blank"}`;
     else fill = color === null ? "board__cell--empty" : `board__cell--${color}`;
@@ -551,7 +564,7 @@ const cells = computed<CellView[]>(() => {
       fill,
       given: given !== null,
       areaTag: area === null ? null : areaTag(cellX(id), cellY(id), area),
-      shapeBadge: shape === null ? null : shapeBadge(cellX(id), cellY(id), shape, pathStart),
+      shapeBadge: shape === null ? null : shapeBadge(cellX(id), cellY(id), shape, pathStart || chainStarts.value.has(id)),
       hasBadge,
       shapeLit: shape !== null && shape.letter === props.shapeHighlight,
       slot: markSlot(cellX(id), cellY(id), area !== null, hasBadge),
@@ -594,7 +607,8 @@ const edges = computed<EdgeView[]>(() =>
       const mid = x1 + SIZE / 2;
       // Stop short of a number or shape so a tap on it edits the cell. Region strokes use their own tools.
       const below = !regionsOn.value && areaClues.value.has(edge.b) ? AREA_INSET : reach;
-      const above = !regionsOn.value && (shapeClues.value.has(edge.a) || starts.value.has(edge.a)) ? BADGE_CLEARANCE : reach;
+      const badgeAbove = shapeClues.value.has(edge.a) || starts.value.has(edge.a) || chainStarts.value.has(edge.a);
+      const above = !regionsOn.value && badgeAbove ? BADGE_CLEARANCE : reach;
       hit = `${x1},${y1} ${mid},${y1 - above} ${x2},${y1} ${mid},${y1 + below}`;
     }
     const name = edgeName(props.puzzle.width, edge.a, edge.b);
@@ -873,6 +887,7 @@ function exclamationPath({ x, y }: Point): string {
 
 /** On boards with numbered sides, leave room for a link above and to the left of the cell. */
 function pinPath(cell: CellView): string {
+  if (chains.value.length > 0) return `M${cell.x + 17} ${cell.y + 17}h13l-13 13Z`;
   return sizeDifferences.value.size > 0
     ? `M${cell.x + 17} ${cell.y + 17}h16l-16 16Z`
     : `M${cell.x + 7} ${cell.y + 7}h22l-22 22Z`;
@@ -1079,7 +1094,9 @@ function onKeydown(event: KeyboardEvent): void {
                     ? "shape"
                     : key === "c" && props.mode === "design"
                       ? "count"
-                      : null;
+                      : key === "p" && props.mode === "design"
+                        ? "chain"
+                        : null;
     if (action === null) return;
     event.preventDefault();
     if (runPlay.value) activateRunKey(target.id, action);
@@ -1154,7 +1171,7 @@ function activateRunCell(id: number, tool: RunTool): void {
 
 function activateRunKey(id: number, action: CellAction): void {
   const runsNow = runs.value;
-  if (runsNow === null || action === "hole" || action === "area" || action === "shape" || action === "count") return;
+  if (runsNow === null || action === "hole" || action === "area" || action === "shape" || action === "count" || action === "chain") return;
   if (action === "clear") commitRunStroke({ cells: [id], tool: "erase" });
   else activateRunCell(id, action === "primary" ? props.runTool : toolForColor(runsNow, action));
 }
@@ -1587,13 +1604,24 @@ const RunScroll: FunctionalComponent<{ on: boolean }> = (scroll, { slots }) =>
   scroll.on ? h("div", { class: "board-runs-scroll" }, slots.default?.()) : slots.default?.();
 RunScroll.props = { on: { type: Boolean, required: true } };
 
-/** What every count layer needs: the clues, their labels and the grid's place in the drawing. */
+// A cell has two badge slots. A shape always occupies the left one. When all three kinds
+// meet, inspecting a condition temporarily gives it the count's place on the right.
+const countBadgeStarts = computed(() => {
+  const selected = props.chainHighlight === null ? undefined : chains.value[props.chainHighlight];
+  const cell = selected?.cells[0];
+  if (cell === undefined || !shapeClues.value.has(cell) || !starts.value.has(cell)) return starts.value;
+  const visible = new Map(starts.value);
+  visible.delete(cell);
+  return visible;
+});
+const leftSlots = computed(() => new Set([...shapeClues.value.keys(), ...chainStarts.value]));
+
 const countProps = computed(() => ({
   puzzle: props.puzzle,
   counts: counts.value,
   labels: countMargins.value.labels,
-  starts: starts.value,
-  shapeClues: shapeClues.value,
+  starts: countBadgeStarts.value,
+  leftSlots: leftSlots.value,
   badgeY: BADGE_TOP + BADGE_HEIGHT / 2,
   ink: runs.value?.ink ?? null,
   originX: originX.value,
@@ -1606,6 +1634,36 @@ const countProps = computed(() => ({
   highlight: props.countHighlight,
   interactive: interactive.value,
 }));
+
+/** What both path condition layers need, including the colors a player sees for local feedback. */
+const chainProps = computed(() => {
+  const occupied = new Map<string, number>();
+  for (const view of edges.value) {
+    const marks = Number(view.relation !== null) + Number(view.difference !== null) + Number(view.given);
+    // Keep comparison diamonds and links with a backing clear, even on a run board.
+    const full = view.differs || (runsOn.value && view.given && view.state === "open");
+    occupied.set(view.edge.key, full ? 2 : marks);
+  }
+  const attempt = runPlay.value ? shownAttempt.value : props.attempt;
+  const colorOf =
+    props.mode === "play" && attempt !== undefined
+      ? (cell: number) => givenColors.value.get(cell) ?? attempt.colors.get(cell) ?? null
+      : null;
+  return {
+    puzzle: props.puzzle,
+    chains: chains.value,
+    counts: counts.value,
+    occupied,
+    originX: originX.value,
+    originY: originY.value,
+    size: SIZE,
+    highlight: props.chainHighlight,
+    colorOf,
+    badgeY: BADGE_TOP + BADGE_HEIGHT / 2,
+    shapes: shapeClues.value,
+    countStarts: countBadgeStarts.value,
+  };
+});
 
 defineExpose({
   focus: () => focusTarget(targetValid(current.value) ? current.value : firstTarget()),
@@ -1797,6 +1855,7 @@ defineExpose({
 
       <!-- Count paths cross cells and sides under every other clue, so they hide none of them. -->
       <BoardCounts v-if="counts.length > 0" layer="paths" v-bind="countProps" />
+      <BoardChains v-if="chains.length > 0" layer="paths" v-bind="chainProps" />
 
       <!-- On a region board the rim goes over the clipped border ends, so lines meet it cleanly. -->
       <path v-if="regionsOn" class="board__outline" :d="outline" />
@@ -1906,6 +1965,7 @@ defineExpose({
       </template>
 
       <BoardCounts v-if="counts.length > 0" layer="badges" v-bind="countProps" />
+      <BoardChains v-if="chains.length > 0" layer="marks" v-bind="chainProps" />
 
       <template v-for="view in edges" :key="`diffmark-${view.key}`">
         <path

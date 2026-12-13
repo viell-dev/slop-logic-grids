@@ -11,6 +11,7 @@ import {
   expectCell,
   expectSide,
   exportPuzzle,
+  NEW_BOARD_FIELDS,
   openApp,
   openPuzzleData,
   playInFreshBrowser,
@@ -207,11 +208,8 @@ test("an author adds, inspects, changes and removes a difference, with undo", as
 
   const { json } = await exportPuzzle(page, testInfo);
   expect(json).toMatchObject({
-    version: 8,
+    ...NEW_BOARD_FIELDS,
     answerMode: "borders",
-    areas: [],
-    shapes: [],
-    counts: [],
     differences: [
       [0, 1, 0],
       [1, 2, 1],

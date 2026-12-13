@@ -12,6 +12,7 @@ import {
   drawShape,
   expectCell,
   exportPuzzle,
+  NEW_BOARD_FIELDS,
   openApp,
   openPuzzleData,
   playInFreshBrowser,
@@ -237,9 +238,8 @@ test("an author draws, inspects, changes and removes a cell's shape, apart from 
 
   const { json } = await exportPuzzle(page, testInfo);
   expect(json).toMatchObject({
-    version: 8,
+    ...NEW_BOARD_FIELDS,
     answerMode: "borders",
-    counts: [],
     shapes: [
       [0, shapeOf(T)],
       [2, shapeOf(Z)],
@@ -338,7 +338,13 @@ test("in Both, a fixed color, an area size and a shape share a cell and are eras
   await expect(badgeAt(page, 0)).toHaveAttribute("data-letter", "A");
 
   const { json } = await exportPuzzle(page, testInfo);
-  expect(json).toMatchObject({ version: 8, answerMode: "both", colors: [[0, "blue"]], areas: [[0, 4]], shapes: [[0, shapeOf(T)]], counts: [] });
+  expect(json).toMatchObject({
+    ...NEW_BOARD_FIELDS,
+    answerMode: "both",
+    colors: [[0, "blue"]],
+    areas: [[0, 4]],
+    shapes: [[0, shapeOf(T)]],
+  });
 });
 
 test("shapes stay on their cells through resizing, cutting and undo", async ({ page }) => {
@@ -486,10 +492,10 @@ test("a saved puzzle opens in a fresh browser, is solved by drawing borders, and
 
   const { file, json } = await exportPuzzle(page, testInfo);
   expect(json).toEqual({
-    ...bordersPuzzle(3, 2, { shapes: [[0, T], [1, T]] }),
+    ...bordersPuzzle(3, 2, {}),
     title: "Untitled puzzle",
-    version: 8,
-    counts: [],
+    ...NEW_BOARD_FIELDS,
+    shapes: [[0, shapeOf(T)], [1, shapeOf(T)]],
   });
   await playInFreshBrowser(browser, file, async (player) => {
     await expect(badges(player)).toHaveCount(2);

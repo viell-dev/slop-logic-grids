@@ -1,5 +1,5 @@
 import { countCells, type Color, type CountClue, type CountDisplay, type CountTarget, type Puzzle } from "../engine";
-import { cellName, columnName } from "../model/geometry";
+import { cellName, columnName, edgeKey } from "../model/geometry";
 
 // Wording and board layout for count clues, kept apart from the components that draw them so each
 // rule can be tested on its own. A count clue asks for exactly `count` cells of one color in a row,
@@ -201,8 +201,6 @@ export function marginLabels(counts: readonly CountClue[], highlight: number | n
 
 // ----- Paths: lanes keep shared stretches apart, and badges share space with shape clues -----
 
-const segmentKey = (a: number, b: number): string => (a < b ? `${a}-${b}` : `${b}-${a}`);
-
 /** How far, in board units, each lane moves a path off the cell centers. */
 export const LANE_OFFSETS = [0, 14, -14, 27, -27, 38, -38] as const;
 
@@ -215,7 +213,7 @@ export function pathLanes(paths: readonly (readonly number[] | null)[]): number[
   const segments = paths.map((cells) => {
     const keys = new Set<string>();
     if (cells === null) return keys;
-    for (let step = 1; step < cells.length; step += 1) keys.add(segmentKey(cells[step - 1]!, cells[step]!));
+    for (let step = 1; step < cells.length; step += 1) keys.add(edgeKey(cells[step - 1]!, cells[step]!));
     return keys;
   });
   const lanes: number[] = [];
@@ -259,19 +257,19 @@ export function pathStarts(counts: readonly CountClue[]): Map<number, number[]> 
 }
 
 /**
- * The lower band fits a wide count or two narrow badges. A shape takes the left place.
+ * The lower band fits a wide count or two narrow badges. A shape or condition can take the left place.
  * The key always lists every clue. Picking one there brings its number onto the board
  * even when dozens of paths start in the same cell.
  */
-export function badgeSpots(indices: readonly number[], shape: boolean, highlight: number | null) {
-  const visible = indices.slice(0, shape ? 1 : 2);
+export function badgeSpots(indices: readonly number[], leftTaken: boolean, highlight: number | null) {
+  const visible = indices.slice(0, leftTaken ? 1 : 2);
   if (highlight !== null && indices.includes(highlight) && !visible.includes(highlight)) {
     visible[visible.length - 1] = highlight;
   }
-  const compact = shape || visible.length > 1;
+  const compact = leftTaken || visible.length > 1;
   return visible.map((index, i) => ({
     index,
-    x: compact ? (shape || i === 1 ? 65 : 35) : 50,
+    x: compact ? (leftTaken || i === 1 ? 65 : 35) : 50,
     width: compact ? 27 : 50,
   }));
 }

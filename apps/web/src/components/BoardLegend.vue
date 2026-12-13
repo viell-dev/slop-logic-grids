@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { runsOf, type Puzzle } from "../engine";
-import { answerModeOf, areasOf, asksBorders, asksColors, countsOf, differencesOf, relationsOf, shapesOf } from "../model/puzzle";
+import { answerModeOf, areasOf, asksBorders, asksColors, chainsOf, countsOf, differencesOf, relationsOf, shapesOf } from "../model/puzzle";
+import ChainStepMark from "./ChainStepMark.vue";
 import CountBadge from "./CountBadge.vue";
 import { countSymbol } from "./countClues";
 import { backgroundOf } from "../model/runLines";
 import "./board-areas.css";
+import "./board-chains.css";
 import "./board-counts.css";
 import "./board-regions.css";
 import "./board-runs.css";
@@ -42,6 +44,8 @@ const countShown = computed(() => {
     path: all || counts.some((clue) => clue.target.kind === "path"),
   };
 });
+/** Authors see path conditions whenever they can place them; players only when the puzzle has some. */
+const chainShown = computed(() => colors.value && (props.mode === "design" || chainsOf(props.puzzle).length > 0));
 const countExample = computed(() => countSymbol("blue", runs.value?.ink ?? null));
 
 /** Authors see every relation they can place; players only those the puzzle uses. */
@@ -161,6 +165,17 @@ const relationShown = computed(() => {
         <circle class="board__count-end" cx="34" cy="9" r="3" />
       </svg>
       Count path, solid or dashed: exactly that many of the cells it passes through
+    </li>
+    <li v-if="chainShown" data-testid="legend-chain">
+      <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
+        <rect width="40" height="40" class="board__cell board__cell--empty" />
+        <path class="chain-sample__casing" d="M5 30H20V8H35" />
+        <path class="chain-sample__line" d="M5 30H20V8H35" />
+        <ChainStepMark relation="same" :x="20" :y="19" :scale="0.62" />
+        <ChainStepMark relation="different" :x="29" :y="8" :scale="0.62" />
+      </svg>
+      Path condition: each step asks for the same color (=) or different colors (≠); its key says every step, at
+      least one, not all or none
     </li>
     <template v-if="regions">
       <li data-testid="legend-paint">

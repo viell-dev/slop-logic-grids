@@ -8,6 +8,7 @@ import {
   chooseAnswerMode,
   drawShape,
   exportPuzzle,
+  NEW_BOARD_FIELDS,
   openApp,
   openPuzzleData,
   playInFreshBrowser,
@@ -137,16 +138,10 @@ test("an author draws an L by dragging, analysis follows it, and a player solves
   await analyze(page, "unique");
 
   const { file, json } = await exportPuzzle(page, testInfo);
-  // Started from a blank board, which uses version 8 with the run rule off and no area, difference,
-  // shape or count clues.
   const example = examplePuzzle("Ls, top left open");
   expect(json).toEqual({
     ...example,
-    version: 8,
-    areas: [],
-    differences: [],
-    shapes: [],
-    counts: [],
+    ...NEW_BOARD_FIELDS,
     rules: { ...(example.rules as object), runs: null },
   });
 

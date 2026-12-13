@@ -28,7 +28,8 @@ const props = defineProps<{
   counts: readonly CountClue[];
   labels: readonly MarginLabel[];
   starts: ReadonlyMap<number, readonly number[]>;
-  shapeClues: ReadonlyMap<number, unknown>;
+  /** Shapes and path conditions leave only the right slot for a count. */
+  leftSlots: ReadonlySet<number>;
   badgeY: number;
   /** The stored color read as ink on a board with run clues, or `null`. */
   ink: Color | null;
@@ -102,7 +103,7 @@ const litCells = computed(() => {
 const pathBadges = computed(() =>
   Array.from(props.starts).flatMap(([cell, indices]) => {
     const point = center(cell);
-    return badgeSpots(indices, props.shapeClues.has(cell), props.highlight).map(({ index, x, width }) => {
+    return badgeSpots(indices, props.leftSlots.has(cell), props.highlight).map(({ index, x, width }) => {
       const clue = props.counts[index]!;
       return {
         index,

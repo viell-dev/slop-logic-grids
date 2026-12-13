@@ -5,6 +5,7 @@ import {
   blankBoard,
   cell,
   chooseAnswerMode,
+  dragThrough,
   exportPuzzle,
   openApp,
   openPuzzleData,
@@ -112,34 +113,7 @@ async function pickerPoint(page: Page, name: string): Promise<{ x: number; y: nu
 
 /** Presses the first cell and drags through the others, by mouse or, on touch screens, by finger. */
 async function dragPath(page: Page, names: readonly string[], touch: boolean): Promise<void> {
-  const points = [];
-  for (const name of names) points.push(await pickerPoint(page, name));
-  if (!touch) {
-    await page.mouse.move(points[0]!.x, points[0]!.y);
-    await page.mouse.down();
-    for (const point of points.slice(1)) await page.mouse.move(point.x, point.y, { steps: 6 });
-    await page.mouse.up();
-    return;
-  }
-  const session = await page.context().newCDPSession(page);
-  const touchAt = (type: "touchStart" | "touchMove" | "touchEnd", point?: { x: number; y: number }) =>
-    session.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: point === undefined ? [] : [{ x: Math.round(point.x), y: Math.round(point.y), id: 1 }],
-    });
-  await touchAt("touchStart", points[0]);
-  let previous = points[0]!;
-  for (const point of points.slice(1)) {
-    for (let step = 1; step <= 6; step += 1) {
-      await touchAt("touchMove", {
-        x: previous.x + ((point.x - previous.x) * step) / 6,
-        y: previous.y + ((point.y - previous.y) * step) / 6,
-      });
-    }
-    previous = point;
-  }
-  await touchAt("touchEnd");
-  await session.detach();
+  await dragThrough(page, names.map((name) => pickerCell(page, name)), touch);
 }
 
 async function exportedCounts(page: Page, testInfo: Parameters<typeof exportPuzzle>[1]): Promise<unknown> {
