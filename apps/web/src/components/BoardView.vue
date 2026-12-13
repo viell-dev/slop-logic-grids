@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch, type FunctionalComponent } from "vue";
-import { chainsOf, countsOf, runsOf, type Answer, type Color, type Puzzle } from "../engine";
+import { chainsOf, countsOf, runsOf, tileRunsOf, type Answer, type Color, type Puzzle } from "../engine";
 import { answerView, type AnswerDifference, type Attempt } from "../model/answers";
 import {
   applyRunStroke,
@@ -17,6 +17,19 @@ import {
   type RunTool,
 } from "../model/runLines";
 import "./board-runs.css";
+import { applyTileStroke, tileReport, type TileLineReport, type TileStroke } from "../model/tileLines";
+import {
+  BACKGROUND,
+  describeTileLine,
+  effectiveTileStroke,
+  fixedTileMap,
+  tileClueEntries,
+  tileShape,
+  tileStrokeFrom,
+  tileValueText,
+  type TileShape,
+} from "./boardTiles";
+import "./board-tiles.css";
 import {
   PAINTS,
   applyRegionStroke,
@@ -90,6 +103,11 @@ const props = withDefaults(
     regionTool?: RegionTool;
     /** What a tap, drag, Space, or Enter does to cells while playing a puzzle with run clues. */
     runTool?: RunTool;
+    /**
+     * The value a tap, drag, Space, or Enter writes while playing a puzzle with tiles: a tile ID,
+     * `.` for background, or `null` to erase. Without one, taps only move focus.
+     */
+    tileTool?: string | null;
     /** The letter of a shape in the key whose clue cells stand out, or `null` for none. */
     shapeHighlight?: string | null;
     /** The position of the count clue picked out from the key, or `null` for none. */
@@ -105,6 +123,7 @@ const props = withDefaults(
     describedBy: undefined,
     regionTool: "border",
     runTool: "ink",
+    tileTool: undefined,
     shapeHighlight: null,
     countHighlight: null,
     chainHighlight: null,
@@ -134,12 +153,22 @@ const props = withDefaults(
  * While designing, C on a cell sends the `count` action, which starts a count clue there, and P sends
  * the `chain` action, which starts a path condition there. Choosing a
  * row or column count's label beside the board sends `countLabel` with the clue's position.
+ *
+ * While playing a puzzle with tiles, every change to cell values arrives as one `tileStroke` in the
+ * same way, with `strokeStart` and `strokeEnd` around a pointer gesture. The stroke writes the
+ * `tileTool` value; the right mouse button writes background, and Delete or Backspace erases. A
+ * tap, Space or Enter on a cell that already holds the value erases it, and a drag that starts there
+ * erases only that value along its path. Fixed cells and holes never change. Choosing
+ * a run beside the board, by pointer or keyboard, sends `pickTile` with its tile and marks nothing.
+ * While designing, tile clues and cells use `editRun` and `cell` as for run clues.
  */
 const emit = defineEmits<{
   cell: [id: number, action: CellAction];
   edge: [edge: EdgeRef, action: EdgeAction];
   stroke: [stroke: RegionStroke];
   runStroke: [stroke: RunStroke];
+  tileStroke: [stroke: TileStroke];
+  pickTile: [value: string];
   editRun: [axis: RunAxis, index: number];
   inspect: [id: number];
   countLabel: [index: number];
@@ -206,16 +235,33 @@ const MIN_RUN_SCALE = 0.27;
 const runs = computed(() => (colorsOn.value ? runsOf(props.puzzle) : null));
 const runsOn = computed(() => runs.value !== null);
 const runPlay = computed(() => runsOn.value && props.mode === "play");
+/** The tiles while the puzzle has them, which replace the two colors and their clues. */
+const tiles = computed(() => (colorsOn.value ? tileRunsOf(props.puzzle) : null));
+const tilesOn = computed(() => tiles.value !== null);
+const tilePlay = computed(() => tilesOn.value && props.mode === "play");
+/** Either kind of row and column clue, which share the margins, trays and line feedback. */
+const linesOn = computed(() => runsOn.value || tilesOn.value);
 /** Authors and players see each line's state; a finished answer only shows its clues. */
 const runStatusShown = computed(() => props.mode !== "view");
 
-const mostRuns = (lines: readonly (readonly number[] | null)[] | undefined): number =>
+/**
+ * A tile run shows its tile beside its length. In a row clue the tile comes first; in a column clue
+ * it sits to the left of the length, so a column's tray keeps the width of its column.
+ */
+const TILE_STEP_X = 70;
+const TILE_STEP_Y = 46;
+const TILE_CLUE_SIZE = 36;
+const stepX = computed(() => (tilesOn.value ? TILE_STEP_X : CLUE_STEP_X));
+const stepY = computed(() => (tilesOn.value ? TILE_STEP_Y : CLUE_STEP_Y));
+const clueLines = computed(() => runs.value ?? tiles.value);
+
+const mostRuns = (lines: readonly (readonly unknown[] | null)[] | undefined): number =>
   Math.max(1, ...(lines ?? []).map((line) => line?.length ?? 0));
 const rowTrayWidth = computed(
-  () => TRAY_START + (runStatusShown.value ? STATUS_SLOT : 0) + mostRuns(runs.value?.rows) * CLUE_STEP_X + TRAY_END,
+  () => TRAY_START + (runStatusShown.value ? STATUS_SLOT : 0) + mostRuns(clueLines.value?.rows) * stepX.value + TRAY_END,
 );
 const columnTrayHeight = computed(
-  () => TRAY_START + (runStatusShown.value ? STATUS_SLOT : 0) + mostRuns(runs.value?.columns) * CLUE_STEP_Y + TRAY_END,
+  () => TRAY_START + (runStatusShown.value ? STATUS_SLOT : 0) + mostRuns(clueLines.value?.columns) * stepY.value + TRAY_END,
 );
 /** Count clues, which only exist while players color cells, and the labels of rows and columns. */
 const counts = computed(() => (colorsOn.value ? countsOf(props.puzzle) : []));
@@ -228,17 +274,17 @@ const chainStarts = computed(() => new Set(chains.value.map((clue) => clue.cells
 const countBand = computed(() => countMargins.value.band);
 /** The grid's top-left corner. Run clues take the left and top margins and move coordinates opposite. */
 const originX = computed(
-  () => countBand.value.left + (runsOn.value ? CLUE_OUTER + rowTrayWidth.value + CLUE_GAP : margin.value),
+  () => countBand.value.left + (linesOn.value ? CLUE_OUTER + rowTrayWidth.value + CLUE_GAP : margin.value),
 );
 const originY = computed(
-  () => countBand.value.top + (runsOn.value ? CLUE_OUTER + columnTrayHeight.value + CLUE_GAP : margin.value),
+  () => countBand.value.top + (linesOn.value ? CLUE_OUTER + columnTrayHeight.value + CLUE_GAP : margin.value),
 );
 const gridRight = computed(() => originX.value + props.puzzle.width * SIZE);
 const gridBottom = computed(() => originY.value + props.puzzle.height * SIZE);
 const viewWidth = computed(() => gridRight.value + margin.value + countBand.value.right);
 const viewHeight = computed(() => gridBottom.value + margin.value + countBand.value.bottom);
 /** A board with long clues keeps a readable size and scrolls on narrow screens; witnesses only shrink. */
-const runScroll = computed(() => interactive.value && (runsOn.value || countMargins.value.labels.length > 0));
+const runScroll = computed(() => interactive.value && (linesOn.value || countMargins.value.labels.length > 0));
 /** In play, sides only take input when players draw borders; otherwise they just carry clues. */
 const sidesTakeInput = computed(() => props.mode === "design" || (props.mode === "play" && bordersOn.value));
 const edgeReach = computed(() =>
@@ -255,10 +301,12 @@ const paintTool = computed(() => isPaintTool(props.regionTool));
 /** The stroke a pointer is making, shown on the board until it is released or cancelled. */
 const preview = shallowRef<RegionStroke | null>(null);
 const runPreview = shallowRef<RunStroke | null>(null);
+const tilePreview = shallowRef<TileStroke | null>(null);
 const shownAttempt = computed<Attempt | undefined>(() => {
   const attempt = props.attempt;
   if (attempt === undefined) return attempt;
   if (runPreview.value !== null && runPlay.value) return applyRunStroke(props.puzzle, attempt, runPreview.value);
+  if (tilePreview.value !== null && tilePlay.value) return applyTileStroke(props.puzzle, attempt, tilePreview.value);
   if (preview.value === null || !regionsOn.value) return attempt;
   return applyRegionStroke(props.puzzle, attempt, preview.value);
 });
@@ -288,6 +336,7 @@ const shapeClues = computed(() =>
   bordersOn.value ? shapeKeyMap(shapeKey(props.puzzle)) : new Map<number, ShapeKeyEntry>(),
 );
 const solutionView = computed(() => (props.solution ? answerView(props.solution) : null));
+const fixedTiles = computed(() => (tiles.value === null ? new Map<number, string>() : fixedTileMap(tiles.value)));
 const differentCells = computed(() => new Set(props.difference?.cells ?? []));
 const differentEdges = computed(() => new Set(props.difference?.edges.map((edge) => edge.key) ?? []));
 
@@ -302,6 +351,10 @@ interface CellView {
   paint: Paint | null;
   /** What the color means while the puzzle has run clues: ink, background, or `null` when blank. */
   run: "ink" | "background" | null;
+  /** The tile value shown while the puzzle has tiles, or `null` when undecided. */
+  tile: string | null;
+  /** How that value draws, or `null` without one. */
+  tileShape: TileShape | null;
   /** The cell's fill class. */
   fill: string;
   given: boolean;
@@ -520,6 +573,13 @@ const cells = computed<CellView[]>(() => {
     const paint = !hole && regionsOn.value ? (shownAttempt.value?.paint.get(id) ?? null) : null;
     const ink = runs.value?.ink ?? null;
     const run = ink === null || hole || color === null ? null : color === ink ? "ink" : "background";
+    const fixedTile = hole ? null : (fixedTiles.value.get(id) ?? null);
+    let tile = fixedTile;
+    if (tiles.value !== null && !hole && tile === null) {
+      // A tile stroke in progress shows on the board.
+      if (props.mode === "play") tile = shownAttempt.value?.tiles?.get(id) ?? null;
+      if (props.mode === "view") tile = solutionView.value?.tiles?.get(id) ?? null;
+    }
     const name = cellName(width, id);
     const area = hole ? null : (areaClues.value.get(id) ?? null);
     const shape = hole ? null : (shapeClues.value.get(id) ?? null);
@@ -527,7 +587,10 @@ const cells = computed<CellView[]>(() => {
     const hasBadge = shape !== null || pathStart || chainStarts.value.has(id);
     let label: string;
     if (hole) label = props.mode === "design" ? `Cell ${name}: cut out` : `Cell ${name}: hole`;
-    else if (props.mode === "design") {
+    else if (tiles.value !== null) {
+      if (props.mode === "design") label = `Cell ${name}: ${fixedTile === null ? "no fixed tile" : `fixed ${tileValueText(fixedTile)}`}`;
+      else label = `Cell ${name}: ${tileValueText(tile)}${fixedTile !== null ? ", fixed" : ""}`;
+    } else if (props.mode === "design") {
       const role = ink === null || given === null ? "" : given === ink ? ", ink" : ", background";
       const regionClue = area !== null && shape !== null ? "area and shape clues" : area !== null ? "area clue" : "shape clue";
       const none = area === null && shape === null ? "no clue" : colorsOn.value ? "no color clue" : regionClue;
@@ -548,7 +611,8 @@ const cells = computed<CellView[]>(() => {
       if (through.length > 0) label += `; in path ${through.length === 1 ? "condition" : "conditions"} ${listNumbers(through)}`;
     }
     let fill: string;
-    if (ink !== null) fill = `board__cell--${run ?? "blank"}`;
+    if (tiles.value !== null) fill = "board__cell--tile-undecided";
+    else if (ink !== null) fill = `board__cell--${run ?? "blank"}`;
     else fill = color === null ? "board__cell--empty" : `board__cell--${color}`;
     const row = cellRow(width, id);
     const column = cellColumn(width, id);
@@ -561,8 +625,10 @@ const cells = computed<CellView[]>(() => {
       color,
       paint,
       run,
+      tile,
+      tileShape: tiles.value === null || tile === null ? null : tileShape(tiles.value, tile, cellX(id), cellY(id), SIZE),
       fill,
-      given: given !== null,
+      given: given !== null || fixedTile !== null,
       areaTag: area === null ? null : areaTag(cellX(id), cellY(id), area),
       shapeBadge: shape === null ? null : shapeBadge(cellX(id), cellY(id), shape, pathStart || chainStarts.value.has(id)),
       hasBadge,
@@ -570,7 +636,7 @@ const cells = computed<CellView[]>(() => {
       slot: markSlot(cellX(id), cellY(id), area !== null, hasBadge),
       differs: differentCells.value.has(id),
       label,
-      describedBy: ink === null ? undefined : `${clueDomId("row", row)} ${clueDomId("column", column)}`,
+      describedBy: ink === null && tiles.value === null ? undefined : `${clueDomId("row", row)} ${clueDomId("column", column)}`,
     });
   }
   return result;
@@ -691,7 +757,7 @@ const edges = computed<EdgeView[]>(() =>
 function linkTransform(view: EdgeView): string {
   const rotate = view.edge.vertical ? " rotate(90)" : "";
   // The backing on a run board extends past the link. Leave the corner pin visible.
-  const scale = view.difference && (view.relation || runsOn.value) ? " scale(0.65)" : "";
+  const scale = view.difference && (view.relation || linesOn.value) ? " scale(0.65)" : "";
   return `translate(${view.link.x} ${view.link.y})${rotate}${scale}`;
 }
 
@@ -746,7 +812,7 @@ const activeArea = computed(() =>
 
 /** Column letters go above the grid and row numbers to its left, or opposite run clues. */
 const columns = computed(() => {
-  const y = runsOn.value ? gridBottom.value + 34 : countBand.value.top + margin.value - 16;
+  const y = linesOn.value ? gridBottom.value + 34 : countBand.value.top + margin.value - 16;
   return Array.from({ length: props.puzzle.width }, (_, column) => ({
     name: columnName(column),
     x: originX.value + column * SIZE + SIZE / 2,
@@ -754,7 +820,7 @@ const columns = computed(() => {
   }));
 });
 const rows = computed(() => {
-  const x = runsOn.value ? gridRight.value + 22 : countBand.value.left + margin.value - 18;
+  const x = linesOn.value ? gridRight.value + 22 : countBand.value.left + margin.value - 18;
   return Array.from({ length: props.puzzle.height }, (_, row) => ({
     name: String(row + 1),
     x,
@@ -764,8 +830,16 @@ const rows = computed(() => {
 
 // ----- Run clues and line feedback -----
 
+/** One row or column of either kind of clue, as its tray reads it. */
+type AnyLineReport = LineReport | TileLineReport;
+
 /** Every row and column judged from the marks this board shows: givens, then play marks or an answer. */
-const report = computed(() => {
+const report = computed<{ rows: readonly AnyLineReport[]; columns: readonly AnyLineReport[] } | null>(() => {
+  if (tilesOn.value) {
+    const marks =
+      props.mode === "play" ? shownAttempt.value?.tiles : props.mode === "view" ? solutionView.value?.tiles : undefined;
+    return tileReport(props.puzzle, marks);
+  }
   if (!runsOn.value) return null;
   const marks =
     props.mode === "play" ? shownAttempt.value?.colors : props.mode === "view" ? solutionView.value?.colors : undefined;
@@ -777,6 +851,8 @@ function clueDomId(axis: RunAxis, index: number): string {
 }
 
 type LineRef = { axis: RunAxis; index: number };
+/** A run of a tile clue, which players choose to pick its tile. Counted from the start of the clue. */
+type EntryRef = LineRef & { entry: number };
 
 /** The row and column that meet at a cell, both marked while either one is in view. */
 interface Highlight {
@@ -791,6 +867,19 @@ const gestureCell = ref<number | null>(null);
 /** Whether a board element has focus, so the active cell stays marked after a tap or key. */
 const hasFocus = ref(false);
 
+/** One entry of a tray: a run length, with its tile and where players pick it on a tile board. */
+interface ClueNumber {
+  key: string;
+  text: string;
+  x: number;
+  y: number;
+  tile: TileShape | null;
+  /** The tile's letter, drawn over its swatch. */
+  letter: Point | null;
+  /** The entry's own target while players can pick its tile. */
+  pick: { x: number; y: number; width: number; height: number; domKey: string; label: string } | null;
+}
+
 interface ClueView {
   axis: RunAxis;
   index: number;
@@ -802,7 +891,7 @@ interface ClueView {
   shown: LineState;
   label: string;
   tray: { x: number; y: number; width: number; height: number };
-  numbers: { key: string; text: string; x: number; y: number }[];
+  numbers: ClueNumber[];
   /** The middle of the status mark at the outer end of the tray. */
   mark: Point;
   highlighted: boolean;
@@ -819,21 +908,57 @@ function shownState(state: LineState): LineState {
   return state;
 }
 
-function clueView(line: LineReport, highlighted: boolean): ClueView {
-  const entries = line.clue === null ? ["–"] : line.clue.length === 0 ? ["0"] : line.clue.map(String);
+function isTileLine(line: AnyLineReport): line is TileLineReport {
+  return tilesOn.value;
+}
+
+function clueView(line: AnyLineReport, highlighted: boolean): ClueView {
+  const tileRuns = tiles.value;
+  const entries = isTileLine(line)
+    ? tileClueEntries(line.clue)
+    : (line.clue === null ? ["–"] : line.clue.length === 0 ? ["0"] : line.clue.map(String)).map((text) => ({
+        text,
+        tile: null,
+      }));
   const count = entries.length;
   const row = line.axis === "row";
+  const stepAcross = stepX.value;
+  const stepDown = stepY.value;
   const lineStart = row ? originY.value + line.index * SIZE : originX.value + line.index * SIZE;
   const tray = row
     ? { x: countBand.value.left + CLUE_OUTER, y: lineStart + TRAY_INSET, width: rowTrayWidth.value, height: SIZE - TRAY_INSET * 2 }
     : { x: lineStart + TRAY_INSET, y: countBand.value.top + CLUE_OUTER, width: SIZE - TRAY_INSET * 2, height: columnTrayHeight.value };
   const middle = lineStart + SIZE / 2;
   // Numbers end at the grid side of the tray, so the last run sits next to the board.
-  const numbers = entries.map((text, position) => {
+  const numbers = entries.map(({ text, tile }, position): ClueNumber => {
     const fromEnd = count - 1 - position;
-    return row
-      ? { key: `${position}`, text, x: tray.x + tray.width - TRAY_END - CLUE_STEP_X / 2 - fromEnd * CLUE_STEP_X, y: middle }
-      : { key: `${position}`, text, x: middle, y: tray.y + tray.height - TRAY_END - CLUE_STEP_Y / 2 - fromEnd * CLUE_STEP_Y };
+    const centerX = row ? tray.x + tray.width - TRAY_END - stepAcross / 2 - fromEnd * stepAcross : middle;
+    const centerY = row ? middle : tray.y + tray.height - TRAY_END - stepDown / 2 - fromEnd * stepDown;
+    const key = `${position}`;
+    if (tile === null || tileRuns === null) return { key, text, x: centerX, y: centerY, tile: null, letter: null, pick: null };
+    // The tile, then its length: side by side in both margins.
+    const half = TILE_CLUE_SIZE / 2;
+    const swatchX = row ? centerX - 33 : middle - 38;
+    const shape = tileShape(tileRuns, tile, swatchX, centerY - half, TILE_CLUE_SIZE);
+    const pick = tilePlay.value
+      ? {
+          x: row ? centerX - stepAcross / 2 : tray.x,
+          y: row ? tray.y : centerY - stepDown / 2,
+          width: row ? stepAcross : tray.width,
+          height: row ? tray.height : stepDown,
+          domKey: entryKey({ axis: line.axis, index: line.index, entry: position }),
+          label: `${line.name} run ${position + 1} of ${count}: ${text} ${tileValueText(tile)}. Pick tile ${tile}`,
+        }
+      : null;
+    return {
+      key,
+      text,
+      x: row ? centerX + 19 : middle + 20,
+      y: centerY,
+      tile: shape,
+      letter: { x: swatchX + half, y: centerY },
+      pick,
+    };
   });
   const mark = row
     ? { x: tray.x + TRAY_START + STATUS_SLOT / 2, y: middle }
@@ -846,7 +971,7 @@ function clueView(line: LineReport, highlighted: boolean): ClueView {
     testId: `run-${line.axis}-${line.index}`,
     state: line.state,
     shown: shownState(line.state),
-    label: describeLine(line, props.mode),
+    label: isTileLine(line) ? describeTileLine(line, props.mode) : describeLine(line as LineReport, props.mode),
     tray,
     numbers,
     mark,
@@ -875,6 +1000,17 @@ const highlightBands = computed(() => {
   }
   return bands;
 });
+
+/** The letter chip of a positive tile, in the cell's lower right corner clear of shape badges and pins. */
+const TILE_CHIP = { x: 76, y: 74, size: 22 };
+
+/** The rim of a tile in a clue tray, which keeps it apart from a tray of the same color. */
+function outlineOf(number: ClueNumber): string {
+  const letter = number.letter;
+  if (letter === null) return "";
+  const half = TILE_CLUE_SIZE / 2;
+  return `M${letter.x - half} ${letter.y - half}h${TILE_CLUE_SIZE}v${TILE_CLUE_SIZE}h${-TILE_CLUE_SIZE}Z`;
+}
 
 /** Paths for the satisfied tick and the impossible exclamation mark, centered on a point. */
 function tickPath({ x, y }: Point): string {
@@ -912,19 +1048,22 @@ function relationGlyph(relation: Relation, cx: number, cy: number): string {
 // Roving focus: exactly one board element is in the tab order. While designing a puzzle with run
 // clues, the clues join it: Left from the first column reaches the row's clue and Up from the top row
 // reaches the column's clue.
+// While playing a puzzle with tiles, each run of a tile clue joins it instead, so players can pick
+// its tile: Left from the first column reaches the nearest run of the row's clue.
 type Target =
   | { kind: "cell"; id: number }
   | { kind: "edge"; a: number; b: number }
-  | { kind: "clue"; axis: RunAxis; index: number };
+  | { kind: "clue"; axis: RunAxis; index: number }
+  | ({ kind: "entry" } & EntryRef);
 const current = ref<Target>({ kind: "cell", id: 0 });
 const root = ref<SVGSVGElement | null>(null);
 const focusVisible = ref(false);
 /** Authors choose a clue to edit it; players only read clues. */
-const cluesFocusable = computed(() => runsOn.value && props.mode === "design");
+const cluesFocusable = computed(() => linesOn.value && props.mode === "design");
 
 const highlight = computed<Highlight>(() => {
   const none = { row: null, column: null };
-  if (!runsOn.value || !interactive.value) return none;
+  if (!linesOn.value || !interactive.value) return none;
   const width = props.puzzle.width;
   const ofCell = (id: number): Highlight => ({ row: cellRow(width, id), column: cellColumn(width, id) });
   const ofLine = (line: LineRef): Highlight =>
@@ -935,7 +1074,7 @@ const highlight = computed<Highlight>(() => {
   if (!hasFocus.value) return none;
   const target = current.value;
   if (target.kind === "cell") return ofCell(target.id);
-  if (target.kind === "clue") return ofLine(target);
+  if (target.kind === "clue" || target.kind === "entry") return ofLine(target);
   return none;
 });
 
@@ -952,9 +1091,30 @@ function clueExists(axis: RunAxis, index: number): boolean {
   return cluesFocusable.value && index >= 0 && index < (axis === "row" ? props.puzzle.height : props.puzzle.width);
 }
 
+/** The tile runs of a row or column clue, empty without one. */
+function lineTileRuns(axis: RunAxis, index: number): readonly (readonly [number, string])[] {
+  const lines = axis === "row" ? tiles.value?.rows : tiles.value?.columns;
+  return lines?.[index] ?? [];
+}
+
+function entryExists(ref: EntryRef): boolean {
+  return tilePlay.value && ref.entry >= 0 && ref.entry < lineTileRuns(ref.axis, ref.index).length;
+}
+
+function entryKey(ref: EntryRef): string {
+  return `t-${ref.axis}-${ref.index}-${ref.entry}`;
+}
+
+/** The run of a line's clue nearest the grid, which keyboard focus reaches from the line's first cell. */
+function nearestEntry(axis: RunAxis, index: number): Target | null {
+  const count = lineTileRuns(axis, index).length;
+  return tilePlay.value && count > 0 ? { kind: "entry", axis, index, entry: count - 1 } : null;
+}
+
 function targetValid(target: Target): boolean {
   if (target.kind === "cell") return cellFocusable(target.id);
   if (target.kind === "clue") return clueExists(target.axis, target.index);
+  if (target.kind === "entry") return entryExists(target);
   return edgeExists(target.a, target.b);
 }
 
@@ -973,6 +1133,7 @@ watch(
 
 function targetKey(target: Target): string {
   if (target.kind === "clue") return `r-${target.axis}-${target.index}`;
+  if (target.kind === "entry") return entryKey(target);
   return target.kind === "cell" ? `c${target.id}` : `e${target.a}-${target.b}`;
 }
 
@@ -1002,6 +1163,37 @@ function moveFromClue(target: LineRef, direction: Direction): void {
   if (clueExists(target.axis, index)) void focusTarget({ kind: "clue", axis: target.axis, index });
 }
 
+/**
+ * Moves between the runs of a tile clue, into its line after the last run, or to the nearest
+ * clued row or column beside it, keeping the same distance from the grid.
+ */
+function moveFromEntry(target: EntryRef, direction: Direction): void {
+  const row = target.axis === "row";
+  const [back, forward] = row ? (["left", "right"] as const) : (["up", "down"] as const);
+  const count = lineTileRuns(target.axis, target.index).length;
+  if (direction === forward) {
+    if (target.entry + 1 < count) void focusTarget({ kind: "entry", ...target, entry: target.entry + 1 });
+    else {
+      const id = firstCellOf(target);
+      if (id !== null) void focusTarget({ kind: "cell", id });
+    }
+    return;
+  }
+  if (direction === back) {
+    if (target.entry > 0) void focusTarget({ kind: "entry", ...target, entry: target.entry - 1 });
+    return;
+  }
+  const step = direction === (row ? "up" : "left") ? -1 : 1;
+  const lines = row ? props.puzzle.height : props.puzzle.width;
+  const fromEnd = count - 1 - target.entry;
+  for (let index = target.index + step; index >= 0 && index < lines; index += step) {
+    const others = lineTileRuns(target.axis, index).length;
+    if (others === 0) continue;
+    void focusTarget({ kind: "entry", axis: target.axis, index, entry: Math.max(0, others - 1 - fromEnd) });
+    return;
+  }
+}
+
 const currentKey = computed(() => targetKey(current.value));
 
 async function focusTarget(target: Target): Promise<void> {
@@ -1016,6 +1208,10 @@ function move(direction: Direction, toEdge: boolean): void {
   const target = current.value;
   if (target.kind === "clue") {
     if (!toEdge) moveFromClue(target, direction);
+    return;
+  }
+  if (target.kind === "entry") {
+    if (!toEdge) moveFromEntry(target, direction);
     return;
   }
   if (target.kind === "cell") {
@@ -1034,6 +1230,9 @@ function move(direction: Direction, toEdge: boolean): void {
       void focusTarget({ kind: "clue", axis: "row", index: cellRow(width, target.id) });
     } else if (direction === "up" && clueExists("column", cellColumn(width, target.id))) {
       void focusTarget({ kind: "clue", axis: "column", index: cellColumn(width, target.id) });
+    } else if (direction === "left" || direction === "up") {
+      const entry = direction === "left" ? nearestEntry("row", cellRow(width, target.id)) : nearestEntry("column", cellColumn(width, target.id));
+      if (entry !== null) void focusTarget(entry);
     }
     return;
   }
@@ -1070,11 +1269,21 @@ function onKeydown(event: KeyboardEvent): void {
     emit("editRun", target.axis, target.index);
     return;
   }
+  if (target.kind === "entry") {
+    if (key !== " " && key !== "enter") return;
+    event.preventDefault();
+    pickEntry(target);
+    return;
+  }
   if (target.kind === "cell") {
     if (key === "i") {
       // Inspecting reads the clue and never changes a mark, so it works with any tool.
       event.preventDefault();
       emit("inspect", target.id);
+      return;
+    }
+    if (tilePlay.value) {
+      activateTileKey(event, target.id, key);
       return;
     }
     const action: CellAction | null =
@@ -1127,7 +1336,9 @@ function onBlur(): void {
 
 function clickCell(id: number, event: MouseEvent): void {
   current.value = { kind: "cell", id };
-  if (runPlay.value) {
+  if (tilePlay.value) {
+    if (!clickRepeatsPointer(event)) activateTileCell(id, props.tileTool);
+  } else if (runPlay.value) {
     if (!clickRepeatsPointer(event)) activateRunCell(id, props.runTool);
   } else if (!regionsOn.value) emit("cell", id, "primary");
   else if (!clickRepeatsPointer(event)) activateCell(id);
@@ -1136,6 +1347,51 @@ function clickCell(id: number, event: MouseEvent): void {
 function clickClue(line: LineRef): void {
   current.value = { kind: "clue", axis: line.axis, index: line.index };
   emit("editRun", line.axis, line.index);
+}
+
+/** Picks the tile of one run beside the board, which marks no cell. */
+function pickEntry(ref: EntryRef): void {
+  current.value = { kind: "entry", axis: ref.axis, index: ref.index, entry: ref.entry };
+  const tile = lineTileRuns(ref.axis, ref.index)[ref.entry]?.[1];
+  if (tile !== undefined) emit("pickTile", tile);
+}
+
+// ----- Tile edits: one stroke per drag, tap, or key -----
+
+function tileMarkOf(id: number): string | null {
+  return props.attempt?.tiles?.get(id) ?? null;
+}
+
+/**
+ * Reports a tile stroke narrowed to the cells it changes. A stroke on a single cell is reported even
+ * when it changes nothing, such as on a fixed tile, so the parent can say why; a longer one that
+ * changes nothing is dropped. Returns whether a stroke was reported.
+ */
+function commitTileStroke(stroke: TileStroke): boolean {
+  const tileRuns = tiles.value;
+  if (props.attempt === undefined || tileRuns === null) return false;
+  const effective = effectiveTileStroke(props.puzzle, tileRuns, props.attempt.tiles, stroke);
+  if (effective === null && stroke.cells.length !== 1) return false;
+  emit("tileStroke", effective ?? stroke);
+  return true;
+}
+
+/** A tap, click, Space, or Enter with a value; on a cell that already holds it, the value is erased. */
+function activateTileCell(id: number, tool: string | null | undefined): void {
+  if (tool === undefined) return;
+  const { value } = tileStrokeFrom(tool, tileMarkOf(id), fixedTiles.value.has(id));
+  commitTileStroke({ cells: [id], value });
+}
+
+/**
+ * Space or Enter writes the tool and Delete or Backspace erases. Other keys, such as those that
+ * choose a tool, are left to the parent.
+ */
+function activateTileKey(event: KeyboardEvent, id: number, key: string): void {
+  if (key === " " || key === "enter") activateTileCell(id, props.tileTool);
+  else if (key === "delete" || key === "backspace") commitTileStroke({ cells: [id], value: null });
+  else return;
+  event.preventDefault();
 }
 
 // ----- Run edits: one stroke per drag, tap, or key -----
@@ -1221,7 +1477,14 @@ type RunGesture = GestureStart & {
   /** The only value an erasing drag clears, when it began on a cell that already held it. */
   only: Color | null;
 };
-type Gesture = RegionGesture | RunGesture;
+type TileGesture = GestureStart & {
+  kind: "tile";
+  trace: CellTrace;
+  value: string | null;
+  /** The only value an erasing drag clears, when it began on a cell that already held it. */
+  only: string | null;
+};
+type Gesture = RegionGesture | RunGesture | TileGesture;
 
 let gesture: Gesture | null = null;
 let clickGuardUntil = 0;
@@ -1358,12 +1621,29 @@ function showRunPreview(active: RunGesture): void {
   emit("strokeStart");
 }
 
+/** The cells a tile gesture covered; an erasing drag keeps only those holding the value it clears. */
+function tileGestureStroke(active: TileGesture): TileStroke {
+  const cells = active.trace.cells.filter((id) => active.only === null || tileMarkOf(id) === active.only);
+  return { cells, value: active.value };
+}
+
+function showTilePreview(active: TileGesture): void {
+  const stroke = tileGestureStroke(active);
+  tilePreview.value = stroke;
+  const tileRuns = tiles.value;
+  if (active.started || props.attempt === undefined || tileRuns === null) return;
+  if (effectiveTileStroke(props.puzzle, tileRuns, props.attempt.tiles, stroke) === null) return;
+  active.started = true;
+  emit("strokeStart");
+}
+
 function endGesture(active: Gesture): void {
   gesture = null;
   preview.value = null;
   runPreview.value = null;
+  tilePreview.value = null;
   gestureCell.value = null;
-  if (active.kind === "run") expireMenuBlock();
+  if (active.kind === "run" || active.kind === "tile") expireMenuBlock();
   if (active.started) emit("strokeEnd");
   try {
     if (active.capture?.hasPointerCapture(active.pointerId)) active.capture.releasePointerCapture(active.pointerId);
@@ -1431,19 +1711,76 @@ function finishRunGesture(active: RunGesture, event: PointerEvent): void {
 }
 
 /**
+ * Starts a tile stroke on the cell under a press, as a run stroke does. The right mouse button
+ * applies background. Without a tile tool a left press only moves focus.
+ */
+function startTileGesture(event: PointerEvent): void {
+  const mouse = event.pointerType === "mouse";
+  if (!event.isPrimary || (mouse && event.button !== 0 && event.button !== 2)) return;
+  if (event.target instanceof Element && event.target.classList.contains("board__hit--edge")) return;
+  const point = gridPoint(event);
+  if (point === null) return;
+  const shape = strokeShape.value;
+  const startCell = shape.cellAt(point);
+  if (startCell === null) return;
+  const secondary = mouse && event.button === 2;
+  if (secondary) blockNextMenu();
+  const capture = event.target instanceof Element ? event.target : null;
+  // As for runs, a cancelled touch start skips the focus a tap would give, so the cell takes it here.
+  if (!mouse && capture instanceof SVGElement) capture.focus({ preventScroll: true });
+  current.value = { kind: "cell", id: startCell };
+  const tool = secondary ? BACKGROUND : props.tileTool;
+  if (tool === undefined) return;
+  const { value, only } = tileStrokeFrom(tool, tileMarkOf(startCell), fixedTiles.value.has(startCell));
+  const active: TileGesture = {
+    pointerId: event.pointerId,
+    capture,
+    startX: event.clientX,
+    startY: event.clientY,
+    moved: false,
+    started: false,
+    startCell,
+    startSide: null,
+    kind: "tile",
+    trace: new CellTrace(shape, point),
+    value,
+    only,
+  };
+  gesture = active;
+  gestureCell.value = startCell;
+  try {
+    capture?.setPointerCapture(event.pointerId);
+  } catch {
+    // Without capture the gesture still follows the pointer while it stays over the board.
+  }
+  showTilePreview(active);
+}
+
+function finishTileGesture(active: TileGesture, event: PointerEvent): void {
+  onPointerMove(event);
+  const stroke = tileGestureStroke(active);
+  endGesture(active);
+  commitTileStroke(stroke);
+}
+
+/**
  * Keeps the page from scrolling or zooming while a finger draws on the cells of a board with run
  * clues. Browsers do not apply `touch-action` to the parts of an SVG, so the touch that starts on a
  * cell is cancelled instead; one that starts on the clues or a side still scrolls the page.
  */
 function onTouchStart(event: TouchEvent): void {
-  if (!runPlay.value || !event.cancelable) return;
+  if (!(runPlay.value || tilePlay.value) || !event.cancelable) return;
   if (event.target instanceof Element && event.target.classList.contains("board__hit--cell")) event.preventDefault();
 }
 
 function onPointerDown(event: PointerEvent): void {
-  if (gesture !== null && (regionsOn.value || runPlay.value)) {
+  if (gesture !== null && (regionsOn.value || runPlay.value || tilePlay.value)) {
     // A second finger means a pinch or a mistake, not a drawing.
     if (event.pointerId !== gesture.pointerId) cancelGesture();
+    return;
+  }
+  if (tilePlay.value && props.attempt !== undefined) {
+    startTileGesture(event);
     return;
   }
   if (runPlay.value && props.attempt !== undefined) {
@@ -1488,7 +1825,7 @@ function onPointerDown(event: PointerEvent): void {
 
 /** Follows a mouse or pen over a board with run clues, so the lines under it stand out. */
 function trackHover(event: PointerEvent): void {
-  if (!runsOn.value || !interactive.value || event.pointerType === "touch" || gesture !== null) return;
+  if (!linesOn.value || !interactive.value || event.pointerType === "touch" || gesture !== null) return;
   const point = gridPoint(event);
   const cell = point === null ? null : cellUnder(point);
   hoverCell.value = cell;
@@ -1515,10 +1852,12 @@ function onPointerMove(event: PointerEvent): void {
   }
   const point = gridPoint(event);
   if (point === null) return;
-  if (active.kind === "run") {
+  if (active.kind === "run" || active.kind === "tile") {
     const under = strokeShape.value.cellAt(point);
     if (under !== null) gestureCell.value = under;
-    if (active.trace.moveTo(point)) showRunPreview(active);
+    if (!active.trace.moveTo(point)) return;
+    if (active.kind === "run") showRunPreview(active);
+    else showTilePreview(active);
     return;
   }
   if (active.trace.moveTo(point)) showPreview(active);
@@ -1527,9 +1866,13 @@ function onPointerMove(event: PointerEvent): void {
 function onPointerUp(event: PointerEvent): void {
   // Even when Escape or lost capture already discarded the stroke, releasing on the
   // starting cell can still generate a click. Keyboard and assistive clicks have detail 0.
-  if (runPlay.value || regionsOn.value) clickGuardUntil = performance.now() + CLICK_GUARD_MS;
+  if (runPlay.value || tilePlay.value || regionsOn.value) clickGuardUntil = performance.now() + CLICK_GUARD_MS;
   if (gesture?.kind === "run") {
     if (event.pointerId === gesture.pointerId) finishRunGesture(gesture, event);
+    return;
+  }
+  if (gesture?.kind === "tile") {
+    if (event.pointerId === gesture.pointerId) finishTileGesture(gesture, event);
     return;
   }
   if (!regionsOn.value) return;
@@ -1555,11 +1898,11 @@ function onContextMenu(event: Event): void {
 }
 
 watch(
-  () => [props.puzzle, props.mode, regionsOn.value, runPlay.value] as const,
+  () => [props.puzzle, props.mode, regionsOn.value, runPlay.value, tilePlay.value] as const,
   () => cancelGesture(),
 );
 
-watch(runsOn, (on) => {
+watch(linesOn, (on) => {
   if (on) return;
   hoverCell.value = null;
   hoverLine.value = null;
@@ -1567,6 +1910,12 @@ watch(runsOn, (on) => {
 
 const focusRing = computed(() => {
   const target = current.value;
+  if (target.kind === "entry") {
+    const key = entryKey(target);
+    const pick = clueViews.value.flatMap((view) => view.numbers).find((number) => number.pick?.domKey === key)?.pick;
+    if (pick === undefined || pick === null) return { x: 0, y: 0, width: 0, height: 0 };
+    return { x: pick.x + 2, y: pick.y + 2, width: pick.width - 4, height: pick.height - 4 };
+  }
   if (target.kind === "clue") {
     const tray = clueViews.value.find((view) => view.axis === target.axis && view.index === target.index)?.tray;
     if (tray === undefined) return { x: 0, y: 0, width: 0, height: 0 };
@@ -1678,8 +2027,9 @@ defineExpose({
     :class="[
       `board--${mode}`,
       regionsOn && ['board--regions', paintTool ? 'board--tool-paint' : 'board--tool-border'],
-      runsOn && 'board--runs',
-      runPlay && 'board--runs-play',
+      linesOn && 'board--runs',
+      tilesOn && 'board--tiles',
+      (runPlay || tilePlay) && 'board--runs-play',
     ]"
     :style="boardStyle"
     :viewBox="`0 0 ${viewWidth} ${viewHeight}`"
@@ -1716,7 +2066,7 @@ defineExpose({
     </g>
 
     <!-- Run clues: numbers in reading order, ending next to the grid, with each line's state. -->
-    <g v-if="runsOn" class="board__runs" aria-hidden="true">
+    <g v-if="linesOn" class="board__runs" aria-hidden="true">
       <g
         v-for="clue in clueViews"
         :key="`tray-${clue.key}`"
@@ -1724,9 +2074,27 @@ defineExpose({
         :class="[`board__run-clue--${clue.shown}`, `board__run-clue--${clue.axis}`, { 'is-highlighted': clue.highlighted }]"
       >
         <rect class="board__run-tray" :x="clue.tray.x" :y="clue.tray.y" :width="clue.tray.width" :height="clue.tray.height" rx="14" />
-        <text v-for="number in clue.numbers" :key="number.key" class="board__run-number" :x="number.x" :y="number.y">
-          {{ number.text }}
-        </text>
+        <template v-for="number in clue.numbers" :key="number.key">
+          <g v-if="number.tile" class="board__tile-clue" :data-tile="number.tile.value">
+            <path
+              v-for="(piece, index) in number.tile.pieces"
+              :key="index"
+              class="board__tile-clue-piece"
+              :d="piece.d"
+              :style="{ fill: piece.color }"
+            />
+            <path v-if="number.tile.divider" class="board__tile-divider board__tile-mark" :d="number.tile.divider" :style="{ stroke: number.tile.mark }" />
+            <path class="board__tile-clue-rim" :d="outlineOf(number)" />
+            <text
+              v-if="number.letter"
+              class="board__tile-clue-letter board__tile-mark"
+              :x="number.letter.x"
+              :y="number.letter.y + 1"
+              :style="{ fill: number.tile.mark, stroke: number.tile.markEdge }"
+            >{{ number.tile.value }}</text>
+          </g>
+          <text class="board__run-number" :x="number.x" :y="number.y">{{ number.text }}</text>
+        </template>
         <template v-if="runStatusShown">
           <path v-if="clue.shown === 'satisfied'" class="board__run-tick" :d="tickPath(clue.mark)" />
           <g v-else-if="clue.shown === 'impossible'" class="board__run-alert">
@@ -1757,7 +2125,18 @@ defineExpose({
           rx="8"
           :fill="`url(#${hatchId})`"
         />
-        <rect v-else class="board__cell" :class="cell.fill" :x="cell.x" :y="cell.y" :width="SIZE" :height="SIZE" />
+        <template v-else>
+          <rect class="board__cell" :class="cell.fill" :x="cell.x" :y="cell.y" :width="SIZE" :height="SIZE" />
+          <template v-if="cell.tileShape">
+            <path
+              v-for="(piece, index) in cell.tileShape.pieces"
+              :key="index"
+              class="board__tile-piece"
+              :d="piece.d"
+              :style="{ fill: piece.color }"
+            />
+          </template>
+        </template>
       </template>
       <path
         v-for="area in paintAreas"
@@ -1815,7 +2194,7 @@ defineExpose({
           />
         </template>
         <!-- Borders cross black ink and white background alike, so they get a light casing too. -->
-        <template v-else-if="runsOn">
+        <template v-else-if="linesOn">
           <line
             v-for="view in borderViews"
             :key="`casing-${view.key}`"
@@ -1846,7 +2225,7 @@ defineExpose({
             class="board__bridge"
             :transform="linkTransform(view)"
           >
-            <rect v-if="runsOn" class="board__run-badge" x="-12" y="-21" width="24" height="42" rx="12" />
+            <rect v-if="linesOn" class="board__run-badge" x="-12" y="-21" width="24" height="42" rx="12" />
             <rect x="-7" y="-16" width="14" height="19" rx="7" />
             <rect x="-7" y="-3" width="14" height="19" rx="7" />
           </g>
@@ -1897,6 +2276,30 @@ defineExpose({
             <path v-if="cell.given" class="board__pin" :d="pinPath(cell)" />
           </g>
         </template>
+        <g
+          v-else-if="cell.tileShape"
+          class="board__tile-mark"
+          :class="cell.given ? 'is-given' : 'is-placed'"
+          data-testid="tile-mark"
+          :data-cell="cell.id"
+          :data-tile="cell.tile"
+          :data-kind="cell.tileShape.kind"
+        >
+          <path v-if="cell.tileShape.divider" class="board__tile-divider" :d="cell.tileShape.divider" :style="{ stroke: cell.tileShape.mark }" />
+          <path v-if="cell.tileShape.cross" class="board__tile-cross" :d="crossPath(cell)" :style="{ stroke: cell.tileShape.mark }" />
+          <path
+            v-if="cell.given"
+            class="board__tile-pin"
+            :d="pinPath(cell)"
+            :style="{ fill: cell.tileShape.mark, stroke: cell.tileShape.markEdge }"
+          />
+          <template v-if="cell.tile !== BACKGROUND">
+            <rect class="board__tile-chip" :x="cell.x + TILE_CHIP.x" :y="cell.y + TILE_CHIP.y" :width="TILE_CHIP.size" :height="TILE_CHIP.size" rx="6" />
+            <text class="board__tile-letter" :x="cell.x + TILE_CHIP.x + TILE_CHIP.size / 2" :y="cell.y + TILE_CHIP.y + TILE_CHIP.size / 2 + 1">
+              {{ cell.tileShape.kind === "missing" ? "?" : cell.tile }}
+            </text>
+          </template>
+        </g>
         <g v-else-if="!cell.hole && cell.color" :class="[`board__glyph--${cell.color}`, cell.given ? 'is-given' : 'is-placed']">
           <path class="board__glyph" :d="glyphPath(cell.color, cell)" />
           <path v-if="cell.given" class="board__pin" :d="pinPath(cell)" />
@@ -1999,6 +2402,31 @@ defineExpose({
           @focus="onFocus({ kind: 'cell', id: cell.id }, $event)"
           @blur="onBlur"
         />
+      </template>
+      <!-- Players pick a tile from a run beside the board; the tray around it stays passive. -->
+      <template v-for="clue in clueViews" :key="`picks-${clue.key}`">
+        <template v-for="number in clue.numbers" :key="number.key">
+          <rect
+            v-if="number.pick"
+            class="board__hit board__hit--tile-run"
+            :class="{ 'is-picked': number.tile?.value === tileTool }"
+            :data-key="number.pick.domKey"
+            :data-testid="`pick-${clue.axis}-${clue.index}-${number.key}`"
+            :data-tile="number.tile?.value"
+            :x="number.pick.x"
+            :y="number.pick.y"
+            :width="number.pick.width"
+            :height="number.pick.height"
+            rx="10"
+            role="button"
+            :aria-label="number.pick.label"
+            :aria-pressed="number.tile?.value === tileTool ? 'true' : 'false'"
+            :tabindex="currentKey === number.pick.domKey ? 0 : -1"
+            @click="pickEntry({ axis: clue.axis, index: clue.index, entry: Number(number.key) })"
+            @focus="onFocus({ kind: 'entry', axis: clue.axis, index: clue.index, entry: Number(number.key) }, $event)"
+            @blur="onBlur"
+          />
+        </template>
       </template>
       <!-- Each clue names itself and its state. Authors choose one to edit it; players read them. -->
       <rect

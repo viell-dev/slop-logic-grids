@@ -242,7 +242,7 @@ export function applyRunStroke(puzzle: Puzzle, attempt: Attempt, stroke: RunStro
     if (value === null) colors.delete(id);
     else colors.set(id, value);
   }
-  return { colors, borders: attempt.borders, paint: attempt.paint };
+  return { ...attempt, colors };
 }
 
 /**

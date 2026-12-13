@@ -6,7 +6,9 @@ import {
   checkStatus,
   makeUniqueFromExample,
   openApp,
+  openPuzzleData,
   playUniqueAnswer,
+  readFixture,
   setMode,
 } from "./helpers";
 
@@ -69,6 +71,32 @@ test("an edit during analysis discards the late result", async ({ page }) => {
   await expect(page.locator("[data-verdict='multiple']")).toHaveCount(0);
   await expect(page.getByTestId("differences")).toHaveCount(0);
 
+  await analyze(page, "unique");
+});
+
+test("editing tile clues during analysis discards the original solution", async ({ page }) => {
+  const cases = readFixture<{ name: string; puzzle: unknown }[]>("tiles.json");
+  const original = cases.find((entry) => entry.name === "Three by two");
+  if (!original) throw new Error("Missing three by two tile fixture");
+  const gate = await gateEngine(page);
+  await openApp(page);
+  await openPuzzleData(page, original.puzzle);
+  await setMode(page, "Design");
+  try {
+    await page.getByTestId("analyze").click();
+    await gate.requested;
+    await expect(analysisStatus(page)).toContainText("Searching for answers");
+    // Both corner cells need white, so a background-only first row rules out the original answer.
+    await page.getByTestId("edit-tile-clues").click();
+    await page.getByTestId("tile-input-row-0").fill("0");
+    await page.getByTestId("save-tile-clues").click();
+    await expect(analysisStatus(page)).toContainText("The puzzle changed");
+  } finally {
+    gate.release();
+  }
+  await analyze(page, "none");
+  await expect(analysisStatus(page).locator("[data-verdict='unique']")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Undo:/ }).click();
   await analyze(page, "unique");
 });
 

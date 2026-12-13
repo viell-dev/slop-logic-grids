@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
 import { useActionStatus } from "../composables/useActionStatus";
-import type { Puzzle } from "../engine";
+import { tileRunsOf, type Puzzle } from "../engine";
 import type { TaskState } from "../composables/useEngineTask";
 import type { Attempt } from "../model/answers";
 import { cellName } from "../model/geometry";
 import { activeCount, answerModeOf, asksBorders, asksColors, blanksAreBackground, runsOf } from "../model/puzzle";
 import AppIcon from "./AppIcon.vue";
+import { BACKGROUND } from "./tileClues";
 
 const props = withDefaults(
   defineProps<{
@@ -37,7 +38,19 @@ const bordersDrawn = computed(() => {
   return regionsOn.value && painted > 0 ? `${drawn} · ${plural(painted, "cell")} painted` : drawn;
 });
 const totalCells = computed(() => activeCount(props.puzzle));
-const colored = computed(() => props.puzzle.colors.length + props.attempt.colors.size);
+const tiles = computed(() => tileRunsOf(props.puzzle));
+const colored = computed(() =>
+  tiles.value === null
+    ? props.puzzle.colors.length + props.attempt.colors.size
+    : tiles.value.fixed.length + props.attempt.tiles.size,
+);
+/** Cells holding a tile, fixed or marked; background is not counted. */
+const placed = computed(() => {
+  const runs = tiles.value;
+  if (runs === null) return 0;
+  const fixed = runs.fixed.filter(([, value]) => value !== BACKGROUND).length;
+  return fixed + [...props.attempt.tiles.values()].filter((value) => value !== BACKGROUND).length;
+});
 const progress = computed(() => (totalCells.value === 0 ? 0 : colored.value / totalCells.value));
 const runs = computed(() => runsOf(props.puzzle));
 /** In a fully clued colors-only run puzzle, blanks are read as background and success is recognized unasked. */
@@ -57,7 +70,12 @@ const verdict = computed(() => {
     const names = props.uncolored.map((cell) => cellName(props.puzzle.width, cell));
     const shown = names.slice(0, 6).join(", ");
     const more = names.length > 6 ? ` and ${names.length - 6} more` : "";
-    const what = runs.value === null ? "Color every cell" : "Mark every cell ink or background";
+    const what =
+      tiles.value !== null
+        ? "Give every cell a tile or background"
+        : runs.value === null
+          ? "Color every cell"
+          : "Mark every cell ink or background";
     return {
       tone: "warn",
       title: "Not finished yet.",
@@ -111,7 +129,8 @@ function check(): void {
       <span class="progress__bar" :style="{ inlineSize: `${Math.round(progress * 100)}%` }" />
     </div>
     <p class="hint tabular" data-testid="play-progress">
-      <template v-if="runs">{{ colored }} of {{ totalCells }} cells marked · {{ inked }} ink</template>
+      <template v-if="tiles">{{ colored }} of {{ totalCells }} cells marked · {{ placed }} {{ placed === 1 ? "tile" : "tiles" }}</template>
+      <template v-else-if="runs">{{ colored }} of {{ totalCells }} cells marked · {{ inked }} ink</template>
       <template v-else-if="colorsOn">{{ colored }} of {{ totalCells }} cells colored</template>
       <template v-if="colorsOn && bordersOn"> · </template>
       <template v-if="bordersOn">{{ bordersDrawn }}</template>
@@ -142,6 +161,13 @@ function check(): void {
     </div>
     <p v-if="regionsOn" class="hint" data-testid="auto-check-hint">
       A finished answer is recognized as you play. Check answer explains what still breaks a rule.
+    </p>
+    <p v-else-if="tiles && blanksBackground" class="hint" data-testid="auto-check-hint">
+      Blank cells count as background. Once your tiles match every clue{{ bordersOn ? " and your borders are right" : "" }},
+      a finished answer is recognized as you play. Check answer explains what still breaks a rule.
+    </p>
+    <p v-else-if="tiles" class="hint" data-testid="run-check-hint">
+      Give every cell a tile or background, then choose Check answer.
     </p>
     <p v-else-if="blanksBackground" class="hint" data-testid="auto-check-hint">
       Blank cells count as background. Once your ink matches every clue, a finished picture is recognized as you

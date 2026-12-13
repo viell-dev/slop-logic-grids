@@ -1,5 +1,6 @@
 /** What a click or Space does on a cell while designing. */
-export type CellTool = "blue" | "yellow" | "hole" | "erase" | "area" | "shape";
+/** `tile` fixes the tile or background chosen beside the cell tools, in a puzzle with tile runs. */
+export type CellTool = "blue" | "yellow" | "tile" | "hole" | "erase" | "area" | "shape";
 /** What a click or Space does on the side between two cells while designing. */
 export type SideTool = "edge" | "same" | "different" | "clear" | "difference";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodePuzzle, PUZZLE_VERSION, type Puzzle, type RegionShape } from "../engine";
+import { decodePuzzle, PUZZLE_VERSION, type Puzzle, type RegionShape, type TileRuns } from "../engine";
 import { parsePuzzleText, puzzleFileText } from "./files";
 import {
   areaClue,
@@ -7,6 +7,9 @@ import {
   areasOf,
   areaWarnings,
   blankPuzzle,
+  blanksAreBackground,
+  copyTileRuns,
+  defaultTileRuns,
   describeRules,
   differenceClue,
   differencesOf,
@@ -22,7 +25,14 @@ import {
   runsOf,
   shapeClue,
   shapesOf,
+  tileClue,
+  tileModeLosses,
+  tileRunsOf,
+  tileRunsProblems,
+  tilesInUse,
   withAnswerMode,
+  withChainClue,
+  withCountClue,
   withAreaClue,
   withColorClue,
   withDifferenceClue,
@@ -37,6 +47,9 @@ import {
   withShapeClue,
   withSideCleared,
   withSize,
+  withTileClue,
+  withTileLines,
+  withTileRuns,
   withTitle,
 } from "./puzzle";
 import { workedExample } from "./example";
@@ -774,5 +787,338 @@ describe("shape clues", () => {
     const rule = (puzzle: Puzzle): boolean => describeRules(puzzle).some((line) => line.includes("lettered shape"));
     expect(rule(blankPuzzle())).toBe(false);
     expect(rule(withShapeClue(blankPuzzle(), 0, L_SHAPE))).toBe(true);
+  });
+});
+
+describe("tile palettes", () => {
+  /** The complete `tileRuns` value the tile issue gives for its first example. */
+  const twinSails = (): TileRuns => ({
+    background: "#161820",
+    inks: [
+      { id: 1, color: "#ffffff" },
+      { id: 2, color: "#187ea8" },
+      { id: 3, color: "#ffb54d" },
+    ],
+    tiles: [
+      { id: "W", kind: "solid", ink: 1 },
+      { id: "A", kind: "rising", top: 2, bottom: 3 },
+      { id: "B", kind: "falling", top: 2, bottom: 3 },
+    ],
+    fixed: [],
+    rows: [
+      [
+        [1, "W"],
+        [1, "W"],
+      ],
+      [
+        [1, "A"],
+        [1, "B"],
+      ],
+    ],
+    columns: [
+      [
+        [1, "W"],
+        [1, "A"],
+      ],
+      [[1, "B"]],
+      [[1, "W"]],
+    ],
+  });
+
+  /** A version 9 puzzle using every two-color feature beside border clues and rules. */
+  const twoColor = (): Puzzle => {
+    let puzzle: Puzzle = {
+      version: 4,
+      title: "Two colors",
+      width: 3,
+      height: 2,
+      answerMode: "both",
+      holes: [],
+      colors: [[0, "blue"]],
+      edges: [[0, 1, "border"]],
+      relations: [[1, 2, "same"]],
+      rules: { alternate: true, regionSize: 3, regionShape: null, runs: { ink: "blue", rows: [[1], null], columns: [null, null, null] } },
+    };
+    puzzle = withAreaClue(puzzle, 4, 3);
+    puzzle = withCountClue(puzzle, 0, { color: "blue", count: 1, target: { kind: "row", index: 0 }, display: "start" });
+    return withChainClue(puzzle, 0, { cells: [3, 4], steps: ["different"], join: "all", negate: false, display: "solid" });
+  };
+
+  it("starts from the issue's palette with one empty line per row and column", () => {
+    expect(defaultTileRuns(3, 2)).toEqual({ ...twinSails(), rows: [null, null], columns: [null, null, null] });
+    expect(defaultTileRuns(1, 8).rows).toHaveLength(8);
+  });
+
+  it("gives new blank puzzles version 10 without tiles and leaves older files alone", () => {
+    expect(blankPuzzle()).toMatchObject({ version: 10, tileRuns: null });
+    expect(tileRunsOf(blankPuzzle())).toBeNull();
+    expect(Object.keys(blankPuzzle()).slice(-3)).toEqual(["chains", "tileRuns", "rules"]);
+    const nine = twoColor();
+    expect(nine.version).toBe(9);
+    expect("tileRuns" in nine).toBe(false);
+    expect(normalizePuzzle(nine)).toEqual(nine);
+    expect(withTitle(withSize(nine, 4, 3), "Still nine").version).toBe(9);
+    // Asking to remove tiles that are not there is no edit at all.
+    expect(withTileRuns(nine, null)).toBe(nine);
+    expect(withTileClue(nine, 1, "W")).toBe(nine);
+    expect(withTileLines(nine, [], [])).toBe(nine);
+    for (const older of [workedExample(), exampleV2()]) {
+      expect(normalizePuzzle(older).version).toBe(older.version);
+      expect(tileRunsOf(older)).toBeNull();
+    }
+  });
+
+  it("upgrades to version 10 and replaces the two-color layer, keeping borders", () => {
+    const tiled = withTileRuns(twoColor(), twinSails());
+    expect(tiled).toEqual({
+      version: 10,
+      title: "Two colors",
+      width: 3,
+      height: 2,
+      answerMode: "both",
+      holes: [],
+      colors: [],
+      edges: [[0, 1, "border"]],
+      relations: [],
+      areas: [[4, 3]],
+      differences: [],
+      shapes: [],
+      counts: [],
+      chains: [],
+      tileRuns: twinSails(),
+      rules: { alternate: false, regionSize: 3, regionShape: null, runs: null },
+    });
+    expect(Object.keys(tiled).slice(-3)).toEqual(["chains", "tileRuns", "rules"]);
+    expect(() => decodePuzzle(tiled)).not.toThrow();
+    expect(parsePuzzleText(puzzleFileText(tiled))).toEqual(tiled);
+    // Removing the palette keeps the version and does not bring the two-color clues back.
+    const removed = withTileRuns(tiled, null);
+    expect(removed).toEqual({ ...tiled, tileRuns: null });
+    expect(() => decodePuzzle(removed)).not.toThrow();
+  });
+
+  it("keeps the two-color layer inactive while tiles are on", () => {
+    const tiled = withTileRuns(twoColor(), twinSails());
+    const edits: ((puzzle: Puzzle) => Puzzle)[] = [
+      (puzzle) => withColorClue(puzzle, 1, "yellow"),
+      (puzzle) => withRelationClue(puzzle, 1, 2, "different"),
+      (puzzle) => withRules(puzzle, { alternate: true }),
+      (puzzle) => withRunsEnabled(puzzle, true),
+      (puzzle) => withCountClue(puzzle, 0, { color: "blue", count: 1, target: { kind: "row", index: 0 }, display: "start" }),
+      (puzzle) => withChainClue(puzzle, 0, { cells: [3, 4], steps: ["same"], join: "all", negate: false, display: "solid" }),
+    ];
+    for (const change of edits) expect(change(tiled)).toEqual(tiled);
+    // Border clues and rules stay independent.
+    const bordered = withRules(withEdgeClue(tiled, 1, 2, "open"), { regionSize: 2 });
+    expect(bordered).toMatchObject({ edges: [[0, 1, "border"], [1, 2, "open"]], tileRuns: twinSails() });
+    expect(bordered.rules.regionSize).toBe(2);
+    expect(() => decodePuzzle(bordered)).not.toThrow();
+  });
+
+  it("copies a replacement without reordering or respelling it", () => {
+    const value: TileRuns = {
+      background: "#ABCDEF",
+      inks: [
+        { id: 7, color: "#FfFfFf" },
+        { id: 2, color: "#ffffff" },
+      ],
+      tiles: [
+        { id: "Z", kind: "falling", top: 2, bottom: 7 },
+        { id: "C", kind: "solid", ink: 7 },
+        { id: "M", kind: "rising", top: 7, bottom: 2 },
+      ],
+      fixed: [
+        [4, "."],
+        [1, "Z"],
+      ],
+      rows: [[[2, "Z"], [1, "C"]], []],
+      columns: [null, [[1, "M"]], null],
+    };
+    const before = JSON.stringify(value);
+    const puzzle = withTileRuns(blankPuzzle(3, 2, "colors"), value);
+    const stored = tileRunsOf(puzzle)!;
+    expect(stored).toEqual(value);
+    expect(tileRunsOf(normalizePuzzle(puzzle))).toEqual(value);
+    expect(JSON.stringify(value)).toBe(before);
+    expect(stored.inks).not.toBe(value.inks);
+    expect(stored.rows[0]).not.toBe(value.rows[0]);
+    expect(copyTileRuns(stored)).toEqual(stored);
+    expect(parsePuzzleText(puzzleFileText(puzzle))).toEqual(puzzle);
+    // Reordering the palette or repainting an ink changes no value, clue or fixed cell.
+    const repainted = withTileRuns(puzzle, {
+      ...stored,
+      inks: [stored.inks[1]!, { id: 7, color: "#000000" }],
+      tiles: [...stored.tiles].reverse(),
+    });
+    expect(tileRunsOf(repainted)).toMatchObject({ fixed: stored.fixed, rows: stored.rows, columns: stored.columns });
+    expect(puzzleKey(repainted)).not.toBe(puzzleKey(puzzle));
+    expect(puzzleKey(normalizePuzzle(puzzle))).toBe(puzzleKey(puzzle));
+  });
+
+  it("fits a replacement to the board and refuses one on a borders-only puzzle", () => {
+    const borders = blankPuzzle(3, 2, "borders");
+    expect(withTileRuns(borders, twinSails())).toBe(borders);
+    expect(tileModeLosses(borders, true, { colors: 3, borders: 1 })).toEqual([]);
+    const cut = withHoleToggled(blankPuzzle(2, 2, "colors"), 3);
+    if (!cut.ok) throw new Error(cut.message);
+    const fixed: TileRuns["fixed"] = [[0, "W"], [3, "A"], [9, "B"], [0, "."], [-1, "W"]];
+    const puzzle = withTileRuns(cut.puzzle, { ...twinSails(), fixed });
+    expect(tileRunsOf(puzzle)).toMatchObject({
+      fixed: [[0, "."]],
+      rows: twinSails().rows,
+      columns: [twinSails().columns[0], twinSails().columns[1]],
+    });
+    expect(() => decodePuzzle(puzzle)).not.toThrow();
+  });
+
+  it("fixes cells to palette values only", () => {
+    const puzzle = withTileRuns(blankPuzzle(3, 2, "colors"), twinSails());
+    const fixed = withTileClue(withTileClue(withTileClue(puzzle, 4, "B"), 0, "."), 2, "W");
+    expect(tileRunsOf(fixed)!.fixed).toEqual([[4, "B"], [0, "."], [2, "W"]]);
+    expect(tileClue(fixed, 4)).toBe("B");
+    expect(tileClue(fixed, 1)).toBeNull();
+    expect(tileRunsOf(withTileClue(fixed, 4, "A"))!.fixed).toEqual([[4, "A"], [0, "."], [2, "W"]]);
+    expect(tileRunsOf(withTileClue(fixed, 0, null))!.fixed).toEqual([[4, "B"], [2, "W"]]);
+    for (const value of ["Q", "w", "blue", "", "AB"]) expect(withTileClue(fixed, 1, value)).toBe(fixed);
+    for (const id of [-1, 6, 1.5]) expect(withTileClue(fixed, id, "W")).toBe(fixed);
+    expect(withTileClue(fixed, 4, "B")).toBe(fixed);
+    expect(withTileClue(fixed, 1, null)).toBe(fixed);
+    expect(() => decodePuzzle(fixed)).not.toThrow();
+  });
+
+  it("drops a cut cell's fixed tile and keeps the clues of its lines", () => {
+    const puzzle = withTileClue(withTileClue(withTileRuns(blankPuzzle(3, 2, "colors"), twinSails()), 4, "B"), 0, "W");
+    const cut = withHoleToggled(puzzle, 4);
+    if (!cut.ok) throw new Error(cut.message);
+    expect(cut.puzzle.holes).toEqual([4]);
+    expect(tileRunsOf(cut.puzzle)).toEqual({ ...twinSails(), fixed: [[0, "W"]] });
+    expect(withTileClue(cut.puzzle, 4, "B")).toBe(cut.puzzle);
+    const restored = withHoleToggled(cut.puzzle, 4);
+    expect(restored.ok && tileRunsOf(restored.puzzle)).toEqual({ ...twinSails(), fixed: [[0, "W"]] });
+    expect(() => decodePuzzle(cut.puzzle)).not.toThrow();
+  });
+
+  it("keeps each clue with its line and each fixed tile with its cell on a resize", () => {
+    const puzzle = withTileClue(withTileClue(withTileRuns(blankPuzzle(3, 2, "colors"), twinSails()), 5, "B"), 3, "A");
+    const grown = withSize(puzzle, 4, 3);
+    expect(tileRunsOf(grown)).toEqual({
+      ...twinSails(),
+      fixed: [[6, "B"], [4, "A"]],
+      rows: [...twinSails().rows, null],
+      columns: [...twinSails().columns, null],
+    });
+    const shrunk = withSize(puzzle, 2, 1);
+    expect(tileRunsOf(shrunk)).toEqual({
+      ...twinSails(),
+      rows: [twinSails().rows[0]],
+      columns: twinSails().columns.slice(0, 2),
+    });
+    for (const resized of [grown, shrunk]) expect(() => decodePuzzle(resized)).not.toThrow();
+  });
+
+  it("removes the palette in borders-only mode and keeps it between colors and both", () => {
+    const puzzle = withTileClue(withTileRuns(blankPuzzle(3, 2, "both"), twinSails()), 0, "W");
+    expect(tileRunsOf(withAnswerMode(puzzle, "colors"))).toEqual(tileRunsOf(puzzle));
+    const borders = withAnswerMode(puzzle, "borders");
+    expect(borders).toMatchObject({ version: 10, tileRuns: null, answerMode: "borders" });
+    expect(() => decodePuzzle(borders)).not.toThrow();
+    expect(modeChangeLosses(puzzle, "colors", { colors: 0, borders: 2, tiles: 3 })).toEqual(["2 borders drawn in Play"]);
+    expect(modeChangeLosses(puzzle, "borders", { colors: 0, borders: 2, tiles: 3 })).toEqual([
+      "the tile palette (3 tiles, 3 inks) and its 5 row and column clues",
+      "1 fixed tile",
+      "3 tiles placed in Play",
+    ]);
+  });
+
+  it("lists what turning tiles on or off removes", () => {
+    const two = twoColor();
+    expect(tileModeLosses(two, true, { colors: 2, borders: 4, tiles: 9 })).toEqual([
+      "1 fixed color clue",
+      "1 same or different color clue",
+      "the alternating colors rule",
+      "the row and column runs rule and its 1 clue",
+      "1 color count clue",
+      "1 path condition",
+      "2 cell colors marked in Play",
+    ]);
+    expect(tileModeLosses(two, false, { colors: 2, borders: 4 })).toEqual([]);
+    expect(tileModeLosses(blankPuzzle(), true)).toEqual([]);
+    const tiled = withTileRuns(blankPuzzle(3, 2), { ...twinSails(), rows: [null, null], columns: [null, null, null] });
+    expect(tileModeLosses(tiled, true, { colors: 0, borders: 0, tiles: 2 })).toEqual([]);
+    expect(tileModeLosses(tiled, false)).toEqual(["the tile palette (3 tiles, 3 inks)"]);
+    expect(tileModeLosses(withTileLines(tiled, [[], null], [null, null, null]), false, { colors: 0, borders: 5, tiles: 1 })).toEqual([
+      "the tile palette (3 tiles, 3 inks) and its 1 row and column clue",
+      "1 tile placed in Play",
+    ]);
+  });
+
+  it("explains a palette the file format would reject and which tiles are in use", () => {
+    expect(tileRunsProblems(twinSails())).toEqual([]);
+    expect(tilesInUse(twinSails())).toEqual(new Set(["W", "A", "B"]));
+    expect(tilesInUse({ ...defaultTileRuns(2, 1), fixed: [[0, "."], [1, "B"]] })).toEqual(new Set(["B"]));
+    const broken: TileRuns = {
+      background: "#12345",
+      inks: [
+        { id: 1, color: "white" },
+        { id: 1, color: "#ffffff" },
+        { id: 9, color: "#000000" },
+      ],
+      tiles: [
+        { id: "W", kind: "solid", ink: 4 },
+        { id: "W", kind: "rising", top: 1, bottom: 1 },
+        { id: "ab", kind: "solid", ink: 1 },
+      ],
+      fixed: [[0, "Q"]],
+      rows: [[[1, "Q"], [1, "."]], [[9, "W"]]],
+      columns: [null],
+    };
+    const problems = tileRunsProblems(broken);
+    expect(problems).toEqual([
+      "The background color must be # and six hex digits.",
+      "Ink IDs must be whole numbers from 1 to 8: 9.",
+      "Each ink needs its own ID. Repeated: 1.",
+      "Ink 1: the color must be # and six hex digits.",
+      "Tile IDs must be one letter from A to Z: ab.",
+      "Each tile needs its own ID. Repeated: W.",
+      "Tile W uses ink 4, which the palette does not have.",
+      "Tile W is split, so its two halves need different inks.",
+      "1 fixed cell names a tile the palette does not have: Q.",
+      "Row 1 names Q, ., which the palette does not have. The background cannot form a run.",
+      "Row 2 needs every run length to be a whole number from 1 to 8.",
+    ]);
+    // The model keeps such a value as given so the author can repair it; the decoder still rejects it.
+    const kept = withTileRuns(blankPuzzle(1, 2, "colors"), broken);
+    expect(tileRunsOf(kept)).toEqual(broken);
+    expect(() => decodePuzzle(kept)).toThrow();
+  });
+
+  it("reads blanks as background only when every line has a clue", () => {
+    const partial = withTileRuns(blankPuzzle(3, 2, "colors"), { ...twinSails(), rows: [null, []] });
+    expect(blanksAreBackground(partial)).toBe(false);
+    const full = withTileRuns(partial, twinSails());
+    expect(blanksAreBackground(full)).toBe(true);
+    expect(blanksAreBackground(withAnswerMode(full, "both"))).toBe(true);
+    expect(blanksAreBackground(withAnswerMode(full, "borders"))).toBe(false);
+    expect(blanksAreBackground(withTileRuns(full, null))).toBe(false);
+  });
+
+  it("describes the tile rules in place of the two-color ones", () => {
+    const full = withTileRuns(blankPuzzle(3, 2, "colors"), twinSails());
+    expect(describeRules(full)).toEqual([
+      "Place the tiles. Blank cells count as background when checking your answer.",
+      "Each clue beside a row or column lists its stretches of tiles in order, left to right, then top to bottom: a length and the tile that fills it. Two stretches of the same tile have at least one background cell or a hole between them. Stretches of different tiles may touch.",
+      "A tile split along a diagonal is one value that fills its whole cell. The two diagonal directions are different tiles, even in the same colors.",
+    ]);
+    const solid: TileRuns = { ...twinSails(), tiles: [{ id: "W", kind: "solid", ink: 1 }], rows: [[], null], columns: [null, null, null] };
+    expect(describeRules(withTileRuns(blankPuzzle(3, 2, "both"), solid))).toEqual([
+      "Give every cell a tile or mark it as background, and draw borders to divide the board into regions.",
+      "Each clue beside a row or column lists its stretches of tiles in order, left to right, then top to bottom: a length and the tile that fills it. Two stretches of the same tile have at least one background cell or a hole between them. Stretches of different tiles may touch.",
+      "A line marked 0 has no tiles.",
+      "A line without a clue can hold any tiles.",
+      "Every border separates two different regions.",
+    ]);
+    expect(describeRules(withAnswerMode(full, "both"))[0]).toBe(
+      "Place the tiles, and draw borders to divide the board into regions. Blank cells count as background when checking your answer.",
+    );
   });
 });

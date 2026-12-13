@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Puzzle } from "../engine";
-import type { Attempt } from "../model/answers";
+import { emptyAttempt, type Attempt } from "../model/answers";
 import { blankPuzzle, withEdgeClue, withHoleToggled } from "../model/puzzle";
 import type { Paint } from "../model/regions";
 import {
@@ -25,7 +25,7 @@ function bordersPuzzle(width: number, height: number, holes: number[] = []): Puz
 }
 
 function marks(borders: string[] = [], paint: [number, Paint][] = []): Attempt {
-  return { colors: new Map(), borders: new Set(borders), paint: new Map(paint) };
+  return { ...emptyAttempt(), borders: new Set(borders), paint: new Map(paint) };
 }
 
 /** Traces a pointer path, starting on the side under the first point if there is one. */

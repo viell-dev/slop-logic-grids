@@ -13,12 +13,13 @@ const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\
 
 /** Expected file fields for a new board. Keep imported puzzles and upgrades pinned to their own versions. */
 export const NEW_BOARD_FIELDS = {
-  version: 9,
+  version: 10,
   areas: [],
   differences: [],
   shapes: [],
   counts: [],
   chains: [],
+  tileRuns: null,
 } as const;
 
 /** Opens the app with empty storage; each Playwright test already gets a fresh browser context. */

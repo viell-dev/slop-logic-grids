@@ -61,27 +61,44 @@ export const SIDE_TOOLS: readonly ToolInfo<SideTool>[] = [
 
 /**
  * Without colors to answer, color clues have no meaning; cells can still be cut out. Area sizes and
- * cell shapes describe regions, so they need players to answer with borders.
+ * cell shapes describe regions, so they need players to answer with borders. With tile runs, fixed
+ * tiles replace the two color clues.
  */
-export function cellToolAvailable(tool: CellTool, mode: AnswerMode): boolean {
+export function cellToolAvailable(tool: CellTool, mode: AnswerMode, tiles = false): boolean {
   if (tool === "area" || tool === "shape") return asksBorders(mode);
+  if (tool === "tile") return tiles && asksColors(mode);
+  if (tool === "blue" || tool === "yellow") return !tiles && asksColors(mode);
   return tool === "hole" || asksColors(mode);
 }
 
-/** Size differences compare regions, so like fixed sides they need players to answer with borders. */
-export function sideToolAvailable(tool: SideTool, mode: AnswerMode): boolean {
+/**
+ * Size differences compare regions, so like fixed sides they need players to answer with borders.
+ * Same and different compare two colors, which tile puzzles do not have.
+ */
+export function sideToolAvailable(tool: SideTool, mode: AnswerMode, tiles = false): boolean {
   if (tool === "edge" || tool === "difference") return asksBorders(mode);
-  if (tool === "same" || tool === "different") return asksColors(mode);
+  if (tool === "same" || tool === "different") return !tiles && asksColors(mode);
   return true;
 }
 
+/** The fixed tile tool, which places the tile or background chosen beside the cell tools. */
+export const TILE_TOOL: ToolInfo<CellTool> = {
+  value: "tile",
+  label: "Fixed tile",
+  hint: "Fix a cell to the chosen tile or to background",
+  icon: "ink",
+  key: "1",
+};
+
 /**
  * While the run rule is on, the two color clues are ink and background, in that order and on keys 1
- * and 2, whichever stored color the puzzle uses as ink.
+ * and 2, whichever stored color the puzzle uses as ink. With tile runs, the fixed tile tool takes
+ * their place on key 1.
  */
-function cellToolsWithInk(ink: CellColor | null): readonly ToolInfo<CellTool>[] {
-  if (ink === null) return CELL_TOOLS;
+function cellToolsWith(ink: CellColor | null, tiles = false): readonly ToolInfo<CellTool>[] {
   const [, , ...rest] = CELL_TOOLS;
+  if (tiles) return [TILE_TOOL, ...rest];
+  if (ink === null) return CELL_TOOLS;
   return [
     { value: ink, label: "Ink clue", hint: "Fix a cell as ink", icon: "ink", key: "1" },
     { value: backgroundOf({ ink }), label: "Background clue", hint: "Fix a cell as background", icon: "background", key: "2" },
@@ -89,19 +106,19 @@ function cellToolsWithInk(ink: CellColor | null): readonly ToolInfo<CellTool>[] 
   ];
 }
 
-export function cellToolsFor(mode: AnswerMode, ink: CellColor | null = null): ToolInfo<CellTool>[] {
-  return cellToolsWithInk(ink).filter((tool) => cellToolAvailable(tool.value, mode));
+export function cellToolsFor(mode: AnswerMode, ink: CellColor | null = null, tiles = false): ToolInfo<CellTool>[] {
+  return cellToolsWith(ink, tiles).filter((tool) => cellToolAvailable(tool.value, mode, tiles));
 }
 
-export function sideToolsFor(mode: AnswerMode): ToolInfo<SideTool>[] {
-  return SIDE_TOOLS.filter((tool) => sideToolAvailable(tool.value, mode));
+export function sideToolsFor(mode: AnswerMode, tiles = false): ToolInfo<SideTool>[] {
+  return SIDE_TOOLS.filter((tool) => sideToolAvailable(tool.value, mode, tiles));
 }
 
 export type ToolChoice = { group: "cell"; tool: ToolInfo<CellTool> } | { group: "side"; tool: ToolInfo<SideTool> };
 
 /** The tool a digit or letter shortcut names, whether or not the current answer mode offers it. */
-export function toolForKey(key: string, ink: CellColor | null = null): ToolChoice | null {
-  const cell = cellToolsWithInk(ink).find((tool) => tool.key.toLowerCase() === key.toLowerCase());
+export function toolForKey(key: string, ink: CellColor | null = null, tiles = false): ToolChoice | null {
+  const cell = cellToolsWith(ink, tiles).find((tool) => tool.key.toLowerCase() === key.toLowerCase());
   if (cell !== undefined) return { group: "cell", tool: cell };
   const side = SIDE_TOOLS.find((tool) => tool.key === key);
   return side === undefined ? null : { group: "side", tool: side };

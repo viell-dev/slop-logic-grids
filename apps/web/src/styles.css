@@ -1438,10 +1438,12 @@ input {
 }
 
 .run-editor__help {
+  display: block;
   margin-block-end: 14px;
 }
 
 .run-editor__help kbd {
+  white-space: nowrap;
   padding: 0 5px;
   border: 1px solid var(--grid);
   border-radius: 4px;
