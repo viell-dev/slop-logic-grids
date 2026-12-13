@@ -61,10 +61,13 @@ export function showBoardFromEntry(ref: ClueRef): void {
 export function goToEntry(ref: ClueRef): boolean {
   const entry = entryFor(ref);
   if (entry === null) return false;
-  if (entry.getBoundingClientRect().height <= document.documentElement.clientHeight) {
-    entry.scrollIntoView({ block: "center" });
+  const show = entry.querySelector<HTMLElement>("button[aria-pressed]");
+  if (entry.getBoundingClientRect().height > document.documentElement.clientHeight) {
+    // Leave room for the focus ring and the neighboring actions, even with fractional line heights.
+    return focusInView(show, "center");
   }
-  return focusInView(entry.querySelector<HTMLElement>("button[aria-pressed]"));
+  entry.scrollIntoView({ block: "center" });
+  return focusInView(show);
 }
 
 /** Goes to the start of a key: its heading takes focus, so reading and Tab continue from there. */

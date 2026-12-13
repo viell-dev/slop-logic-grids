@@ -115,8 +115,12 @@ for (const size of [PHONE, DESKTOP]) {
     await expect(boardFrame(page)).toBeInViewport();
 
     await chooseTool(page, "Yellow clue");
+    // A wrapped toolbar can put part of C2 below the fold. Measure the edit only after
+    // Playwright has scrolled the target into view.
+    const target = cell(page, "C2");
+    await target.scrollIntoViewIfNeeded();
     const before = await scrollTop(page);
-    await press(page, cell(page, "C2"), hasTouch);
+    await press(page, target, hasTouch);
     await expect(verdict).toHaveAttribute("data-verdict", "outdated");
     expect(await scrollTop(page)).toBe(before);
 
