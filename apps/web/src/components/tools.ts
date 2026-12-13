@@ -42,6 +42,13 @@ export const SIDE_TOOLS: readonly ToolInfo<SideTool>[] = [
     icon: "different",
     key: "7",
   },
+  {
+    value: "difference",
+    label: "Area difference",
+    hint: "Give how many cells the regions on either side differ by, or change or remove it",
+    icon: "difference",
+    key: "0",
+  },
   { value: "clear", label: "Clear side", hint: "Remove every clue from a side", icon: "clear-side", key: "8" },
 ];
 
@@ -54,8 +61,9 @@ export function cellToolAvailable(tool: CellTool, mode: AnswerMode): boolean {
   return tool === "hole" || asksColors(mode);
 }
 
+/** Size differences compare regions, so like fixed sides they need players to answer with borders. */
 export function sideToolAvailable(tool: SideTool, mode: AnswerMode): boolean {
-  if (tool === "edge") return asksBorders(mode);
+  if (tool === "edge" || tool === "difference") return asksBorders(mode);
   if (tool === "same" || tool === "different") return asksColors(mode);
   return true;
 }

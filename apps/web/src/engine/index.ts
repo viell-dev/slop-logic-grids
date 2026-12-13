@@ -22,6 +22,7 @@ export {
   formatAnswer,
   formatPuzzle,
   internalEdges,
+  MAX_DIFFERENCE,
   MAX_DIMENSION,
   MAX_REGION_SIZE,
   MAX_RUN_LENGTH,
