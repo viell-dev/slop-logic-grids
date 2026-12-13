@@ -129,6 +129,16 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_version_2_request_with_an_empty_list_for_what_it_leaves_out() {
+        const COLORS: &[u8] = br#"{"op":"solve","puzzle":{"version":2,"title":"","width":2,"height":1,"holes":[],"answerMode":"colors","colors":[[0,"blue"]],"edges":[],"relations":[[0,1,"different"]],"rules":{"alternate":false,"regionSize":null}}}"#;
+        let mut state = Exchange::new();
+        assert_eq!(
+            exchange(&mut state, COLORS),
+            r#"{"solutions":[{"colors":[[0,"blue"],[1,"yellow"]],"edges":[]}],"status":"unique"}"#
+        );
+    }
+
+    #[test]
     fn can_be_reused_and_releases_each_request() {
         let mut state = Exchange::new();
         let first = exchange(&mut state, SOLVE);

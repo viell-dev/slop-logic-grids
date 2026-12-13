@@ -12,19 +12,29 @@
 //! row-major order. A hole removes its cell and every connection the cell had.
 //! The remaining cells are the *active* cells.
 //!
-//! An answer assigns a [`Color`] to every active cell and an [`EdgeState`] to
-//! every edge shared by two active cells. Both are answer variables whichever
-//! rules are enabled, so two answers that differ only in one border are
-//! different answers.
+//! The puzzle's [`AnswerMode`] determines which values distinguish solutions.
+//! A coloring assigns a [`Color`] to every active cell. A partition assigns an
+//! [`EdgeState`] to every shared side. Version 1 requires both. Version 2 can
+//! also ask for a coloring or a partition alone.
 //!
-//! Cells joined through open edges form a region. An answer is valid when:
+//! A disabled variable contributes no choices, so a coloring alone never
+//! gains extra solutions from possible borders. The puzzle cannot include
+//! clues or rules for disabled variables, and the answer must leave their
+//! list empty.
 //!
-//! - it agrees with every color and edge clue of the puzzle;
-//! - every border has different regions on its two sides, so a border drawn
-//!   inside a region is an error;
-//! - with [`Rules::alternate`], cells sharing a side have different colors,
-//!   whether or not a border lies between them;
-//! - with [`Rules::region_size`], every region has exactly that many cells.
+//! Cells joined through open edges form a region. Valid answers satisfy all
+//! applicable constraints.
+//!
+//! - Every fixed color and edge clue must hold.
+//! - A [`Relation`] requires the colors of two neighboring cells to match or
+//!   differ, independently of any edge clue on the same side.
+//! - Every border must separate different regions.
+//! - With [`Rules::alternate`], cells sharing a side have different colors,
+//!   even across a border.
+//! - With [`Rules::region_size`], every region has exactly that many cells.
+//!
+//! A well-formed puzzle can have conflicting clues or rules. Such a puzzle
+//! has no solution.
 //!
 //! # Entry points
 //!
@@ -42,6 +52,7 @@ mod solve;
 pub use check::check;
 pub use document::InputError;
 pub use puzzle::{
-    Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, MAX_SIDE, MAX_TITLE_CHARS, Puzzle, Rules,
+    Answer, AnswerMode, CellId, Color, EdgeState, Grid, MAX_CELLS, MAX_SIDE, MAX_TITLE_CHARS,
+    Puzzle, Relation, Rules,
 };
 pub use solve::{Analysis, DEFAULT_NODE_LIMIT, Status, solve};

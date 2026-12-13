@@ -80,6 +80,85 @@ impl EdgeState {
     }
 }
 
+/// Which kinds of variables an answer to a puzzle assigns.
+///
+/// A kind that is left out contributes nothing to an answer: it adds no
+/// choices to count, and an answer that assigns it anyway is malformed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AnswerMode {
+    /// Cell colors alone. The puzzle has no edge clues and no region size.
+    Colors,
+    /// Edge states alone. The puzzle has no color clues, no relations, and no
+    /// alternating rule.
+    Borders,
+    /// Cell colors and edge states, as in every version 1 puzzle.
+    Both,
+}
+
+impl AnswerMode {
+    /// The name used for this mode in documents.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Colors => "colors",
+            Self::Borders => "borders",
+            Self::Both => "both",
+        }
+    }
+
+    /// Whether an answer colors the cells.
+    #[must_use]
+    pub const fn uses_colors(self) -> bool {
+        !matches!(self, Self::Borders)
+    }
+
+    /// Whether an answer gives the shared edges a state.
+    #[must_use]
+    pub const fn uses_borders(self) -> bool {
+        !matches!(self, Self::Colors)
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "colors" => Some(Self::Colors),
+            "borders" => Some(Self::Borders),
+            "both" => Some(Self::Both),
+            _ => None,
+        }
+    }
+}
+
+/// How the colors of two cells sharing a side must compare.
+///
+/// A relation reads colors only. It says nothing about the state of the edge
+/// it is attached to, which may carry an edge clue of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Relation {
+    /// The two cells have the same color.
+    Same,
+    /// The two cells have different colors.
+    Different,
+}
+
+impl Relation {
+    /// The name used for this relation in documents.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Same => "same",
+            Self::Different => "different",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "same" => Some(Self::Same),
+            "different" => Some(Self::Different),
+            _ => None,
+        }
+    }
+}
+
 /// The rules an author can switch on for a puzzle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rules {
@@ -179,15 +258,23 @@ impl Grid {
 ///
 /// A puzzle holds no player state and no solution. Construct one with
 /// [`Puzzle::from_json`] or [`Puzzle::from_value`], which reject anything the
-/// rest of the crate could not interpret.
+/// rest of the crate could not interpret. That includes clues and rules about
+/// a kind of variable the [`AnswerMode`] leaves out, so the checker and the
+/// solver never meet one.
+///
+/// A version 1 document decodes to the same puzzle as the version 2 document
+/// with [`AnswerMode::Both`] and no relations.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Puzzle {
     pub(crate) title: String,
     pub(crate) grid: Grid,
+    pub(crate) answer_mode: AnswerMode,
     /// Sorted by cell, one entry per cell at most.
     pub(crate) color_clues: Vec<(CellId, Color)>,
     /// Sorted by edge, one entry per edge at most.
     pub(crate) edge_clues: Vec<(CellId, CellId, EdgeState)>,
+    /// Sorted by edge, one entry per edge at most.
+    pub(crate) relations: Vec<(CellId, CellId, Relation)>,
     pub(crate) rules: Rules,
 }
 
@@ -204,6 +291,12 @@ impl Puzzle {
         &self.grid
     }
 
+    /// The kinds of variables an answer assigns.
+    #[must_use]
+    pub const fn answer_mode(&self) -> AnswerMode {
+        self.answer_mode
+    }
+
     /// The cells whose color the puzzle fixes, in ascending order.
     #[must_use]
     pub fn color_clues(&self) -> &[(CellId, Color)] {
@@ -216,6 +309,13 @@ impl Puzzle {
         &self.edge_clues
     }
 
+    /// The pairs of neighboring cells whose colors the puzzle relates, lower
+    /// cell ID first, in ascending order.
+    #[must_use]
+    pub fn relations(&self) -> &[(CellId, CellId, Relation)] {
+        &self.relations
+    }
+
     /// The enabled rules.
     #[must_use]
     pub const fn rules(&self) -> Rules {
@@ -226,13 +326,17 @@ impl Puzzle {
 /// A complete assignment of the answer variables of a puzzle.
 ///
 /// An answer from [`solve`](crate::solve) lists every active cell and every
-/// shared edge once, in ascending order, clues included. [`check`](crate::check)
-/// accepts any value and rejects one that is incomplete or refers to something
-/// the puzzle does not have.
+/// shared edge once, in ascending order, clues included. The list for a kind
+/// of variable the puzzle's [`AnswerMode`] leaves out is empty.
+/// [`check`](crate::check) accepts any value and rejects one that is
+/// incomplete, assigns a variable the puzzle leaves out, or refers to
+/// something the puzzle does not have.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Answer {
-    /// The color of each cell.
+    /// The color of each cell, or nothing when the puzzle's answers have no
+    /// colors.
     pub colors: Vec<(CellId, Color)>,
-    /// The state of each shared edge, lower cell ID first.
+    /// The state of each shared edge, lower cell ID first, or nothing when the
+    /// puzzle's answers have no borders.
     pub edges: Vec<(CellId, CellId, EdgeState)>,
 }

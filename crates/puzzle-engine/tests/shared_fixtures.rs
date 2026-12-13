@@ -9,11 +9,13 @@
 //! - `checks.json`: answers with the status a check request must give them.
 //! - `accepted.json`, `malformed.json`: documents that must and must not
 //!   decode.
+//! - `modes.json`: version 2 puzzles with the status a solve request must
+//!   give them.
 
 use std::path::Path;
 
 use puzzle_engine::protocol::respond;
-use puzzle_engine::{DEFAULT_NODE_LIMIT, Puzzle, Status, check, solve};
+use puzzle_engine::{Answer, DEFAULT_NODE_LIMIT, Puzzle, Status, check, solve};
 use serde_json::{Value, json};
 
 fn read(name: &str) -> Value {
@@ -59,6 +61,46 @@ fn the_prototype_puzzles_have_the_expected_analyses() {
 
         let response = request(&json!({ "op": "solve", "puzzle": document }));
         assert_eq!(response, expected[name], "{name}");
+    }
+}
+
+#[test]
+fn the_mode_examples_have_the_expected_statuses() {
+    for case in cases("modes.json") {
+        let name = &case["name"];
+        let document = &case["puzzle"];
+        let puzzle = Puzzle::from_value(document).unwrap_or_else(|error| panic!("{name}: {error}"));
+
+        // The file says how many answers there are; the witnesses are checked
+        // here, since which of several answers a search finds is not fixed.
+        let analysis = solve(&puzzle, DEFAULT_NODE_LIMIT);
+        let (status, witnesses) = match analysis.status {
+            Status::None => ("none", 0),
+            Status::Unique => ("unique", 1),
+            Status::Multiple => ("multiple", 2),
+            Status::Inconclusive => panic!("{name}: the search did not finish"),
+        };
+        assert_eq!(case["status"], status, "{name}");
+        assert_eq!(analysis.solutions.len(), witnesses, "{name}");
+        for answer in &analysis.solutions {
+            assert_eq!(check(&puzzle, answer), Ok(()), "{name}: {answer:?}");
+        }
+        if let [first, second] = analysis.solutions.as_slice() {
+            assert_ne!(first, second, "{name}: the two answers must differ");
+        }
+
+        // A host gets the same answers, and each passes a check request.
+        let solutions: Vec<Value> = analysis.solutions.iter().map(Answer::to_value).collect();
+        let response = request(&json!({ "op": "solve", "puzzle": document }));
+        assert_eq!(
+            response,
+            json!({ "status": status, "solutions": solutions }),
+            "{name}"
+        );
+        for answer in solutions {
+            let verdict = request(&json!({ "op": "check", "puzzle": document, "answer": answer }));
+            assert_eq!(verdict, json!({ "status": "valid" }), "{name}: {answer}");
+        }
     }
 }
 

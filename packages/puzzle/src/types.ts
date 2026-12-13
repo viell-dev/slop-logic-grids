@@ -13,6 +13,19 @@ export type CellColor = [cell: number, color: Color];
  */
 export type EdgeValue = [a: number, b: number, state: EdgeState];
 
+/** Which kinds of answer variables a puzzle asks for: cell colors, edge states, or both. */
+export type AnswerMode = "colors" | "borders" | "both";
+
+/** A color relation between two neighboring cells. */
+export type Relation = "same" | "different";
+
+/**
+ * A color relation clue on a shared side, lower cell ID first: `[a, b, relation]`. It constrains
+ * the two cells' colors whatever the side's edge state, so a side may carry a relation clue and an
+ * edge clue at once.
+ */
+export type RelationClue = [a: number, b: number, relation: Relation];
+
 export interface Rules {
   /** Cells sharing a side must have opposite colors, whatever the edge between them. */
   alternate: boolean;
@@ -20,9 +33,8 @@ export interface Rules {
   regionSize: number | null;
 }
 
-/** Version 1 of the portable puzzle file. See the package README for its semantics. */
-export interface Puzzle {
-  version: 1;
+/** The fields every puzzle version shares. */
+interface PuzzleFields {
   title: string;
   width: number;
   height: number;
@@ -36,8 +48,31 @@ export interface Puzzle {
 }
 
 /**
+ * Version 1 of the portable puzzle file. Every active cell's color and every internal edge's state
+ * are answer variables, as in a version 2 puzzle whose `answerMode` is `"both"`. See the package
+ * README for its semantics.
+ */
+export interface PuzzleV1 extends PuzzleFields {
+  version: 1;
+  answerMode?: never;
+  relations?: never;
+}
+
+/** Version 2 of the portable puzzle file, which adds answer modes and color relation clues. */
+export interface PuzzleV2 extends PuzzleFields {
+  version: 2;
+  answerMode: AnswerMode;
+  /** Fixed color relation clues, at most one per shared side. */
+  relations: RelationClue[];
+}
+
+/** A puzzle file of any supported version, distinguished by `version`. */
+export type Puzzle = PuzzleV1 | PuzzleV2;
+
+/**
  * A complete assignment of the puzzle's answer variables, givens included: every active cell's
- * color and every internal edge's state, each list sorted by ascending IDs.
+ * color and every internal edge's state, each list sorted by ascending IDs. Both lists are always
+ * present; the list for a kind of variable the puzzle's answer mode disables must be empty.
  */
 export interface Answer {
   colors: CellColor[];

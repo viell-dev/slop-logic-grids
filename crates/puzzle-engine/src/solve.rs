@@ -1,17 +1,21 @@
 //! Search for the answers to a puzzle.
 //!
-//! The current rules never relate a color to an edge: the color rule reads only
-//! colors and the region rules read only edges. The set of answers is therefore
-//! every valid coloring paired with every valid way of drawing the borders, and
-//! the two halves are found separately. Keeping them apart matters for the
-//! result as well as the speed, because a puzzle with thousands of colorings and
-//! no valid borders is then recognized as unsolvable instead of exhausting the
-//! search. A rule that ties colors to borders will need a joint search.
+//! The current rules never relate a color to an edge: the color rule and the
+//! color relations read only colors, and the region rules read only edges. The
+//! set of answers is therefore every valid coloring paired with every valid way
+//! of drawing the borders, and the two halves are found separately. Keeping
+//! them apart matters for the result as well as the speed, because a puzzle
+//! with thousands of colorings and no valid borders is then recognized as
+//! unsolvable instead of exhausting the search. A rule that ties colors to
+//! borders will need a joint search.
+//!
+//! A half the puzzle's answers leave out has exactly one value, the empty one,
+//! so it adds no answers and is never searched.
 //!
 //! Colorings are derived directly. Borders are found by a bounded search over
 //! partitions of the board into regions.
 
-use crate::puzzle::{Answer, CellId, Color, EdgeState, MAX_CELLS, Puzzle};
+use crate::puzzle::{Answer, CellId, Color, EdgeState, MAX_CELLS, Puzzle, Relation};
 
 /// The node budget [`protocol`](crate::protocol) uses when a request names
 /// none. It is sized so that a search which cannot finish still gives up after
@@ -45,15 +49,21 @@ pub struct Analysis {
 
 /// Looks for an answer to `puzzle` and for a second, different one.
 ///
-/// Answers are compared by their cell colors and edge states only. The search
+/// Answers are compared by the cell colors and edge states that the puzzle's
+/// [`AnswerMode`](crate::AnswerMode) includes, and by nothing else. The search
 /// visits at most `node_limit` nodes; when that is not enough to settle the
 /// question the result is [`Status::Inconclusive`], never a guess. A puzzle
 /// whose clues contradict each other outright is recognized as unsolvable
-/// whatever the budget.
+/// whatever the budget, and colors never need the budget at all.
 #[must_use]
 pub fn solve(puzzle: &Puzzle, node_limit: u64) -> Analysis {
+    let mode = puzzle.answer_mode();
     let board = Board::new(puzzle);
-    let colorings = colorings(puzzle, &board);
+    let colorings = if mode.uses_colors() {
+        colorings(puzzle, &board)
+    } else {
+        vec![Coloring { blue: 0, yellow: 0 }]
+    };
     let Some(coloring) = colorings.first() else {
         return Analysis {
             status: Status::None,
@@ -64,8 +74,12 @@ pub fn solve(puzzle: &Puzzle, node_limit: u64) -> Analysis {
     // A second coloring already makes a second answer, so one way of drawing
     // the borders is then enough.
     let wanted = if colorings.len() > 1 { 1 } else { 2 };
-    let size = puzzle.rules().region_size.map(u32::from);
-    let (partitions, exhausted) = board.partitions(size, wanted, node_limit);
+    let (partitions, exhausted) = if mode.uses_borders() {
+        let size = puzzle.rules().region_size.map(u32::from);
+        board.partitions(size, wanted, node_limit)
+    } else {
+        (vec![Vec::new()], false)
+    };
 
     let answer = |coloring: &Coloring, partition: &[u64]| answer(puzzle, coloring, partition);
     let (status, solutions) = match (colorings.as_slice(), partitions.as_slice()) {
@@ -219,11 +233,14 @@ impl Board {
     }
 }
 
-/// Combines a coloring and a division into regions into an answer.
+/// Combines a coloring and a division into regions into an answer, keeping
+/// only the kinds of variable the puzzle's answers have.
 fn answer(puzzle: &Puzzle, coloring: &Coloring, partition: &[u64]) -> Answer {
     let grid = puzzle.grid();
+    let mode = puzzle.answer_mode();
     let colors = grid
         .cells()
+        .filter(|_| mode.uses_colors())
         .map(|cell| {
             let color = if coloring.yellow & bit(cell) == 0 {
                 Color::Blue
@@ -236,6 +253,7 @@ fn answer(puzzle: &Puzzle, coloring: &Coloring, partition: &[u64]) -> Answer {
     let edges = grid
         .adjacencies()
         .into_iter()
+        .filter(|_| mode.uses_borders())
         .map(|(low, high)| {
             let ends = bit(low) | bit(high);
             let together = partition.iter().any(|region| region & ends == ends);
@@ -250,6 +268,42 @@ fn answer(puzzle: &Puzzle, coloring: &Coloring, partition: &[u64]) -> Answer {
     Answer { colors, edges }
 }
 
+/// What the puzzle demands of the colors of each pair of cells, as sets of
+/// cells with one bit per cell ID. A pair can be in both sets, which no
+/// coloring satisfies.
+struct Pairs {
+    /// For each cell, the cells that must have its color.
+    same: [u64; MAX_CELLS],
+    /// For each cell, the cells that must have the other color.
+    different: [u64; MAX_CELLS],
+}
+
+impl Pairs {
+    fn new(puzzle: &Puzzle, board: &Board) -> Self {
+        let mut same = [0; MAX_CELLS];
+        // The alternating rule is a "different" relation on every shared side.
+        let mut different = if puzzle.rules().alternate {
+            board.adjacent
+        } else {
+            [0; MAX_CELLS]
+        };
+        for &(low, high, relation) in puzzle.relations() {
+            let pairs = match relation {
+                Relation::Same => &mut same,
+                Relation::Different => &mut different,
+            };
+            pairs[usize::from(low)] |= bit(high);
+            pairs[usize::from(high)] |= bit(low);
+        }
+        Self { same, different }
+    }
+
+    /// For each cell, the cells whose color its own color settles directly.
+    fn bound(&self) -> [u64; MAX_CELLS] {
+        std::array::from_fn(|cell| self.same[cell] | self.different[cell])
+    }
+}
+
 /// A complete coloring: the cells of each color.
 #[derive(Clone, Copy)]
 struct Coloring {
@@ -258,9 +312,9 @@ struct Coloring {
 }
 
 impl Coloring {
-    /// Colors `cell` and, under the alternating rule, everything that follows
-    /// from it. Returns `false` when a cell would need both colors.
-    fn paint(&mut self, cell: usize, color: Color, board: &Board, alternate: bool) -> bool {
+    /// Colors `cell` and everything whose color follows from it. Returns
+    /// `false` when a cell would need both colors.
+    fn paint(&mut self, cell: usize, color: Color, pairs: &Pairs) -> bool {
         let mut pending = vec![(cell, color)];
         while let Some((cell, color)) = pending.pop() {
             let (mine, other) = match color {
@@ -274,9 +328,8 @@ impl Coloring {
                 continue;
             }
             *mine |= 1 << cell;
-            if alternate {
-                pending.extend(indices(board.adjacent[cell]).map(|next| (next, color.opposite())));
-            }
+            pending.extend(indices(pairs.same[cell]).map(|next| (next, color)));
+            pending.extend(indices(pairs.different[cell]).map(|next| (next, color.opposite())));
         }
         true
     }
@@ -284,23 +337,25 @@ impl Coloring {
 
 /// Finds a valid coloring and, when there is more than one, a second.
 ///
-/// Under the alternating rule one cell's color settles every cell connected to
-/// it, so each connected group of cells has either a clue that fixes it or two
-/// mirror-image colorings. Without the rule every cell without a clue is free.
-/// No search is needed in either case.
+/// The alternating rule and the relations each tie the colors of two cells, so
+/// one cell's color settles every cell tied to it, directly or through others.
+/// Each such group of cells has no coloring when its ties or clues contradict
+/// one another, one when a clue fixes it, and two mirror images otherwise. A
+/// cell tied to nothing is a group of its own. No search is needed.
 fn colorings(puzzle: &Puzzle, board: &Board) -> Vec<Coloring> {
-    let alternate = puzzle.rules().alternate;
+    let pairs = Pairs::new(puzzle, board);
     let mut given = Coloring { blue: 0, yellow: 0 };
     for &(cell, color) in puzzle.color_clues() {
-        if !given.paint(usize::from(cell), color, board, alternate) {
+        if !given.paint(usize::from(cell), color, &pairs) {
             return Vec::new();
         }
     }
 
+    // Painting a cell visits every tie of its whole group, so a group that
+    // contradicts itself is found here whether or not a clue reaches it.
     let mut first = given;
     for cell in indices(board.cells) {
-        if (first.blue | first.yellow) & (1 << cell) == 0
-            && !first.paint(cell, Color::Blue, board, alternate)
+        if (first.blue | first.yellow) & (1 << cell) == 0 && !first.paint(cell, Color::Blue, &pairs)
         {
             return Vec::new();
         }
@@ -312,11 +367,7 @@ fn colorings(puzzle: &Puzzle, board: &Board) -> Vec<Coloring> {
     let Some(free) = indices(undecided).next() else {
         return vec![first];
     };
-    let group = if alternate {
-        flood(1 << free, board.cells, &board.adjacent)
-    } else {
-        1 << free
-    };
+    let group = flood(1 << free, board.cells, &pairs.bound());
     let second = Coloring {
         blue: (first.blue & !group) | (first.yellow & group),
         yellow: (first.yellow & !group) | (first.blue & group),
