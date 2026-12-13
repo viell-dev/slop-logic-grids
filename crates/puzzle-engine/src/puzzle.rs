@@ -11,6 +11,14 @@ pub const MAX_CELLS: usize = 64;
 /// The largest number of Unicode scalar values in a puzzle title.
 pub const MAX_TITLE_CHARS: usize = 100;
 
+/// The largest number of written hints a puzzle of either family can carry in
+/// `authorHints`. A puzzle with hints has at least one.
+pub const MAX_AUTHOR_HINTS: usize = 16;
+
+/// The largest number of Unicode scalar values in one written hint. A hint
+/// has at least one.
+pub const MAX_AUTHOR_HINT_CHARS: usize = 500;
+
 /// The width and height of the grid a [`RegionShape`] is drawn on. That grid
 /// is the shape's own and has nothing to do with the size of a board.
 pub const SHAPE_SIDE: u8 = 8;
@@ -916,6 +924,8 @@ impl Grid {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Puzzle {
     pub(crate) title: String,
+    /// In the order of the document, repeats included, each as written.
+    pub(crate) author_hints: Vec<String>,
     pub(crate) grid: Grid,
     pub(crate) answer_mode: AnswerMode,
     /// Sorted by cell, one entry per cell at most.
@@ -944,6 +954,21 @@ impl Puzzle {
     #[must_use]
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    /// The advice the author wrote for players, from the `authorHints` field
+    /// a document of any version may have: at most [`MAX_AUTHOR_HINTS`], in
+    /// the author's order, or none for a document without the field.
+    ///
+    /// Each hint is the text of the document exactly, with its white space,
+    /// its markup as plain characters, and any repeat of another hint. It is
+    /// words for a person and nothing else: [`check`](crate::check) and
+    /// [`solve`](crate::solve) never read it, so it changes no verdict, no
+    /// answer, no message, and no use of a node budget, and nothing verifies
+    /// that the advice is true of the puzzle.
+    #[must_use]
+    pub fn author_hints(&self) -> &[String] {
+        &self.author_hints
     }
 
     /// The board's cells and shared sides.

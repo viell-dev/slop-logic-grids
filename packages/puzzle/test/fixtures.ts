@@ -149,3 +149,14 @@ export const digitHint = (name: string): DigitHintCase => {
   if (!entry) throw new Error(`No hint case named ${name}`);
   return entry;
 };
+
+export interface AuthorHintCase {
+  name: string;
+  /** A puzzle object of any version, with or without a valid `authorHints` list. */
+  puzzle: Record<string, unknown>;
+  /** Whether every document decoder and the engine accept the puzzle. */
+  valid: boolean;
+}
+
+/** Puzzles of every version with written hints, valid or not, shared with the Rust tests. */
+export const authorHintCases = readFixture<AuthorHintCase[]>("author-hints.json");

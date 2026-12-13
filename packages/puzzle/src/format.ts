@@ -29,6 +29,15 @@ const tupleList = (items: ReadonlyArray<ReadonlyArray<unknown>>, indent: string)
     ? "[]"
     : `[\n${items.map((item) => `${indent}  [${item.map((value) => JSON.stringify(value)).join(", ")}]`).join(",\n")}\n${indent}]`;
 
+/**
+ * The optional written hints after the title, one per line in reveal order, or nothing when there
+ * are none. An empty list is written as no field, which is how a file without hints reads.
+ */
+const formatAuthorHints = (hints: readonly string[] | undefined): string =>
+  hints === undefined || hints.length === 0
+    ? ""
+    : `\n  "authorHints": [\n${hints.map((hint) => `    ${JSON.stringify(hint)}`).join(",\n")}\n  ],`;
+
 /** A shape's cells, in their original order, share one line. */
 function formatShape(shape: RegionShape): string {
   const cells = shape.cells.map(([x, y]) => `[${JSON.stringify(x)}, ${JSON.stringify(y)}]`);
@@ -150,7 +159,8 @@ function formatTileRuns(layer: TileRuns | null): string {
 
 /**
  * Serializes a puzzle as the canonical file text of its own version: fields in a fixed order, one
- * clue per line, and a trailing newline. The output is plain JSON, so any JSON parser reads it.
+ * clue and one written hint per line, and a trailing newline. The output is plain JSON, so any JSON
+ * parser reads it.
  */
 export function formatPuzzle(puzzle: Puzzle): string {
   // Version 2 adds two fields; a version 1 puzzle keeps its original layout.
@@ -174,7 +184,7 @@ export function formatPuzzle(puzzle: Puzzle): string {
     puzzle.version >= 10 ? `\n  "tileRuns": ${formatTileRuns(tileRunsOf(puzzle))},` : "";
   return `{
   "version": ${JSON.stringify(puzzle.version)},
-  "title": ${JSON.stringify(puzzle.title)},
+  "title": ${JSON.stringify(puzzle.title)},${formatAuthorHints(puzzle.authorHints)}
   "width": ${JSON.stringify(puzzle.width)},
   "height": ${JSON.stringify(puzzle.height)},${answerMode}
   "holes": [${puzzle.holes.map((cell) => JSON.stringify(cell)).join(", ")}],
@@ -208,8 +218,8 @@ function formatShading(shading: DigitShading | null): string {
 
 /**
  * Serializes a digit puzzle as the canonical file text of its own version: fields in a fixed order,
- * one given per line in file order, the boxes on their own line, then from version 12 one group per
- * line in file order, from version 13 the shading, and a trailing newline.
+ * one written hint and one given per line in file order, the boxes on their own line, then from
+ * version 12 one group per line in file order, from version 13 the shading, and a trailing newline.
  */
 export function formatDigitPuzzle(puzzle: DigitPuzzle): string {
   const { boxes } = puzzle.rules;
@@ -223,7 +233,7 @@ export function formatDigitPuzzle(puzzle: DigitPuzzle): string {
     puzzle.version === 13 ? `,\n    "shading": ${formatShading(puzzle.rules.shading)}` : "";
   return `{
   "version": ${JSON.stringify(puzzle.version)},
-  "title": ${JSON.stringify(puzzle.title)},
+  "title": ${JSON.stringify(puzzle.title)},${formatAuthorHints(puzzle.authorHints)}
   "width": ${JSON.stringify(puzzle.width)},
   "height": ${JSON.stringify(puzzle.height)},
   "givens": ${tupleList(puzzle.givens, "  ")},

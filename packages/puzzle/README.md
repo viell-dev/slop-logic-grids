@@ -35,6 +35,9 @@ has no browser or Node.js dependencies. The web application re-exports it from
   `HINT_TECHNIQUES` and `NO_HINT_REASONS` list the values a hint response may carry, and
   `hintIssue(request, response)` explains why a hint cannot apply to the board it was requested for.
   `HINTS_UNAVAILABLE_WITH_SHADING` is the message refusing a hint on a puzzle with shading.
+- `MAX_AUTHOR_HINTS`, `MAX_AUTHOR_HINT_LENGTH`, and `authorHintProblem(text)` describe the optional
+  [written hints](#written-hints) of every version. `authorHintProblem` returns the decoders'
+  message for a hint, or `null`, so an editor can show the same rule before saving.
 - `@logic-grids/puzzle/wasm` loads the engine module and exchanges JSON text with it.
 
 ## Puzzle files
@@ -48,14 +51,15 @@ digit versions share only the title rules with the other versions, and new color
 still use version 10. In the color and region family, version 2 adds an answer mode and color
 relation clues, version 3 adds a region shape rule, version 4 adds row and column run clues, version
 5 adds area clues, version 6 adds size difference clues, version 7 adds shape clues, version 8 adds
-count clues, version 9 adds path conditions, and version 10 adds multicolor tile runs. Reading an
-older file never changes its version, its meaning, or its canonical text.
+count clues, version 9 adds path conditions, and version 10 adds multicolor tile runs. Every version
+accepts optional [written hints](#written-hints) without changing its version. Reading an older file
+never changes its version, its meaning, or its canonical text.
 
 ### Version 1
 
-A version 1 puzzle file is a JSON object with exactly these fields. Unknown fields, including the
-version 2 fields, are errors, so a file cannot carry player moves, scratch marks, or solutions
-unnoticed.
+A version 1 puzzle file is a JSON object with exactly these fields, and optionally the `authorHints`
+that every version accepts. Unknown fields, including the version 2 fields, are errors, so a file
+cannot carry player moves, scratch marks, or solutions unnoticed.
 
 ```json
 {
@@ -616,8 +620,8 @@ row order. Without boxes it has a second, `4231 2413 3124 1342`, which repeats d
 }
 ```
 
-A digit puzzle is an object with exactly these fields. The color and region fields, such as `holes`
-or `answerMode`, are refused, and versions 1 to 10 refuse `givens`.
+A digit puzzle is an object with exactly these fields, and optionally `authorHints`. The color and
+region fields, such as `holes` or `answerMode`, are refused, and versions 1 to 10 refuse `givens`.
 
 | Field    | Value                                                                           |
 | -------- | ------------------------------------------------------------------------------- |
@@ -743,6 +747,52 @@ clues leaves two answers.
 
 `formatDigitPuzzle` writes version 13 like version 12, then `shading` after `groups`: `null` on one
 line, or the row clues, the column clues and the digits each on one line in file order.
+
+### Written hints
+
+Any version may carry `authorHints` right after `title`: advice from the author, in the order a
+player reveals it. A hint may describe the author's intended route rather than the current board,
+and the engine never verifies it.
+
+```json
+{
+  "version": 11,
+  "title": "Four corners",
+  "authorHints": [
+    "Look at the two long diagonals.",
+    "Which cells can take a 3 on the main diagonal?"
+  ],
+  "width": 4,
+  "height": 4,
+  "givens": [
+    [1, 2],
+    [5, 4],
+    [6, 1],
+    [9, 1],
+    [10, 2],
+    [14, 4]
+  ],
+  "rules": {
+    "boxes": { "width": 2, "height": 2 }
+  }
+}
+```
+
+- A puzzle without hints omits the field, and an empty list is malformed. Adding or removing hints
+  never changes the version, and a file without hints keeps its exact text.
+- The list holds 1 to 16 strings. Each holds 1 to 500 Unicode scalar values (characters), has no
+  unpaired surrogate, and contains at least one character other than Unicode `White_Space` and
+  U+FEFF, the byte order mark. An emoji counts once and a letter with a combining accent twice.
+- The decoders keep each hint exactly as written, including surrounding whitespace, line breaks and
+  repeats, and keep the order. Hints are plain text, never markup, and must be displayed as text.
+- Errors name the hint by index, such as `- authorHints[2]: The hint contains only whitespace`.
+  Other names, such as `authorHint`, and hints inside `rules` are unknown fields.
+- Requests carry the hints with the puzzle. The engine validates them like every other field but
+  ignores them: solving, checking and mechanical hints give the same results with or without them.
+  Which hints a player has revealed is play state and never belongs in the file.
+
+`formatPuzzle` and `formatDigitPuzzle` write `authorHints` after `title`, one hint per line, and
+omit the field when the list is missing or empty.
 
 ### Cells and edges
 
@@ -955,8 +1005,13 @@ two independent ways, by placing the clue's runs with their required gaps and by
 on every cell and reading the runs back, by rows and by columns wherever that is affordable, and
 requires every method to find the same answers. On boards of up to six cells it also ignores the
 clues while listing lines. `test/wasm-parity.test.ts` runs the same files through the WebAssembly
-module in Node.js. The Rust tests read the same files, which keeps the native and WebAssembly
-results tied to one set of expectations.
+module in Node.js. `test/author-hints.test.ts` covers written hints in every version with
+`fixtures/author-hints.json`: the limits, the whitespace and surrogate rules checked against every
+code point, indexed diagnostics, decoding requests, and canonical text that matches the same puzzle
+without hints once the hint lines are removed. `test/author-hints-wasm.test.ts` requires the
+WebAssembly module to give the same solve, check and hint results with and without hints, and to
+refuse every malformed list. The Rust tests read the same files, which keeps the native and
+WebAssembly results tied to one set of expectations.
 
 `test/digits.test.ts` covers version 11, `fixtures/digits.json`, `fixtures/digit-checks.json`, and
 `fixtures/digit-malformed.json`: decoding, diagnostics, canonical text, the request and response

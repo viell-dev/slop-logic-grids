@@ -174,17 +174,30 @@ impl DigitGroup {
 /// }
 /// ```
 ///
+/// A document of any of the three versions may have one more top-level
+/// field, `authorHints`: 1 to 16 strings of advice the author wrote for
+/// players, each of 1 to 500 Unicode scalar values with at least one that is
+/// not white space. A puzzle without hints leaves the field out. See
+/// [`DigitPuzzle::author_hints`].
+///
+/// ```json
+/// "authorHints": ["Look at the two long diagonals.", "Where can row 3 take a 3?"]
+/// ```
+///
 /// A version 11 document with `rules.groups` is malformed, and so is a
 /// version 12 document without it, a version 11 or 12 document with
 /// `rules.shading`, a version 13 document without it, a cell listed twice in
 /// one group, and any unknown field. A decoded puzzle keeps its version, the
-/// order of its groups, the order of the cells in each, and the order of the
-/// digits that shade, and encodes back to the document it was read from.
-/// Groups are numbered from 1 in the order of the document.
+/// order of its groups, the order of the cells in each, the order of the
+/// digits that shade, and its written hints, and encodes back to the
+/// document it was read from. Groups are numbered from 1 in the order of the
+/// document.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DigitPuzzle {
     version: u64,
     title: String,
+    /// In the order of the document, repeats included, each as written.
+    author_hints: Vec<String>,
     side: u8,
     boxes: Option<(u8, u8)>,
     givens: Vec<(CellId, u8)>,
@@ -208,6 +221,23 @@ impl DigitPuzzle {
     #[must_use]
     pub fn title(&self) -> &str {
         &self.title
+    }
+
+    /// The advice the author wrote for players, from the `authorHints` field
+    /// a document of any version may have: at most
+    /// [`MAX_AUTHOR_HINTS`](crate::MAX_AUTHOR_HINTS), in the author's order,
+    /// or none for a document without the field.
+    ///
+    /// Each hint is the text of the document exactly, with its white space,
+    /// its markup as plain characters, and any repeat of another hint. It is
+    /// words for a person and nothing else: [`check_digits`],
+    /// [`solve_digits`] and [`hint_digits`] never read it, so it changes no
+    /// verdict, no answer, no message, and no use of a node budget, and
+    /// nothing verifies that the advice is true of the puzzle. It has
+    /// nothing to do with a [`DigitHint`], which the engine proves.
+    #[must_use]
+    pub fn author_hints(&self) -> &[String] {
+        &self.author_hints
     }
 
     /// The number of cells along each side, 4 or 9. It is also the largest
@@ -306,7 +336,9 @@ impl DigitPuzzle {
     }
 
     /// Encodes the puzzle in the document format, in the version it was read
-    /// from, with its givens, its groups, and their cells in their order.
+    /// from, with its givens, its groups, and their cells in their order,
+    /// and with its written hints as they were read. A puzzle without hints
+    /// has no `authorHints` field.
     #[must_use]
     pub fn to_value(&self) -> Value {
         let givens: Vec<Value> = self
@@ -329,14 +361,18 @@ impl DigitPuzzle {
                 .as_ref()
                 .map_or(Value::Null, DigitShading::to_value);
         }
-        json!({
+        let mut encoded = json!({
             "version": self.version,
             "title": self.title,
             "width": self.side,
             "height": self.side,
             "givens": givens,
             "rules": rules,
-        })
+        });
+        if !self.author_hints.is_empty() {
+            encoded[document::AUTHOR_HINTS_FIELD] = json!(self.author_hints);
+        }
+        encoded
     }
 }
 
@@ -416,9 +452,18 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<DigitPuzzle> {
     document::only_fields(
         fields,
         path,
-        &["version", "title", "width", "height", "givens", "rules"],
+        &[
+            "version",
+            "title",
+            "width",
+            "height",
+            "givens",
+            "rules",
+            document::AUTHOR_HINTS_FIELD,
+        ],
     )?;
     let title = document::title_in(fields, path)?;
+    let author_hints = document::author_hints_in(fields, path)?;
 
     let (width, width_path) = document::field(fields, path, "width")?;
     let width = document::integer(width, &width_path)?;
@@ -469,6 +514,7 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<DigitPuzzle> {
     Ok(DigitPuzzle {
         version,
         title: title.to_owned(),
+        author_hints,
         side,
         boxes,
         givens,

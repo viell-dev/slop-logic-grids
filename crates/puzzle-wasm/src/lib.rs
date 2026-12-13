@@ -906,6 +906,140 @@ mod tests {
         );
     }
 
+    // Requests for the tests of written hints: a digit puzzle of the first
+    // version and one of the last, a puzzle whose cells take tiles, and a
+    // request for a hint from the engine.
+    const FOUR_CORNERS: &str = r#"{"op":"solve","puzzle":{"version":11,"title":"Four corners","width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2}}}}"#;
+    const EVEN_PICTURE: &str = r#"{"op":"solve","puzzle":{"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}}}"#;
+    const ONE_TILE: &str = r##"{"op":"solve","puzzle":{"version":10,"title":"","width":2,"height":1,"holes":[],"answerMode":"colors","colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"}],"tiles":[{"id":"W","kind":"solid","ink":1}],"fixed":[],"rows":[[[1,"W"]]],"columns":[null,[]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}}"##;
+    const EXPLAIN: &str = r#"{"op":"hint","puzzle":{"version":11,"title":"The other choice","width":4,"height":4,"givens":[[1,2],[2,3],[4,3],[8,2],[10,4]],"rules":{"boxes":{"width":2,"height":2}}},"entries":[]}"#;
+
+    /// Puts `hints`, a field with its comma, at the start of the puzzle of a
+    /// request.
+    fn with(request: &str, hints: &str) -> String {
+        let puzzle = format!(r#""puzzle":{{{hints}"#);
+        request.replacen(r#""puzzle":{"#, &puzzle, 1)
+    }
+
+    #[test]
+    fn carries_written_hints_without_reading_them() {
+        // Advice from the author, with white space, markup, an escape, a
+        // character of four bytes, and a repeat. It may stand in a puzzle of
+        // either family and of any version.
+        const ADVICE: &str = concat!(
+            r#""authorHints":["  Look at <b>A1</b> & \"B2\" "#,
+            "\u{1F9E9}",
+            r#".\n","Again.","Again."],"#
+        );
+        let mut state = Exchange::new();
+        let solve = String::from_utf8_lossy(SOLVE);
+
+        // Every operation answers as it does without the advice, at any
+        // budget, and repeats none of it.
+        for request in [&*solve, FOUR_CORNERS, EVEN_PICTURE, ONE_TILE, EXPLAIN] {
+            for limit in ["", r#""limit":1,"#, r#""limit":3,"#] {
+                let request = request.replacen('{', &format!("{{{limit}"), 1);
+                let plain = exchange(&mut state, request.as_bytes());
+                assert!(!plain.contains(r#""status":"error""#), "{plain}");
+                let hinted = exchange(&mut state, with(&request, ADVICE).as_bytes());
+                assert_eq!(hinted, plain, "{request}");
+                for told in ["Look at", "Again", "authorHints"] {
+                    assert!(!hinted.contains(told), "{hinted}");
+                }
+            }
+        }
+        assert_eq!(
+            exchange(&mut state, with(ONE_TILE, ADVICE).as_bytes()),
+            r#"{"solutions":[{"colors":[],"edges":[],"tiles":[[0,"W"],[1,"."]]}],"status":"unique"}"#
+        );
+        for request in [&*solve, FOUR_CORNERS, EVEN_PICTURE, ONE_TILE] {
+            let solved = exchange(&mut state, request.as_bytes());
+            let answer = solved
+                .strip_prefix(r#"{"solutions":["#)
+                .and_then(|rest| rest.strip_suffix(r#"],"status":"unique"}"#))
+                .unwrap_or_else(|| panic!("{solved}"));
+            let check = request
+                .replace(r#""op":"solve""#, r#""op":"check""#)
+                .replacen('{', &format!(r#"{{"answer":{answer},"#), 1);
+            let hinted = exchange(&mut state, with(&check, ADVICE).as_bytes());
+            assert_eq!(hinted, r#"{"status":"valid"}"#, "{check}");
+            // An answer that leaves everything out is refused in the same
+            // words.
+            let empty = check.replace(answer, r#"{"colors":[],"edges":[]}"#);
+            let plain = exchange(&mut state, empty.as_bytes());
+            assert!(plain.contains(r#""status":"error""#), "{plain}");
+            let hinted = exchange(&mut state, with(&empty, ADVICE).as_bytes());
+            assert_eq!(hinted, plain, "{empty}");
+        }
+        // So is an answer that is complete and wrong.
+        let wrong = solve
+            .replace(r#""op":"solve""#, r#""op":"check""#)
+            .replacen('{', r#"{"answer":{"colors":[[0,"yellow"]],"edges":[]},"#, 1);
+        let plain = exchange(&mut state, wrong.as_bytes());
+        assert!(plain.contains(r#""status":"invalid""#), "{plain}");
+        let hinted = exchange(&mut state, with(&wrong, ADVICE).as_bytes());
+        assert_eq!(hinted, plain);
+    }
+
+    #[test]
+    fn refuses_malformed_written_hints_by_their_place() {
+        let mut state = Exchange::new();
+        let solve = String::from_utf8_lossy(SOLVE);
+        // A malformed list makes the request an error that names the place
+        // and leaves the words out.
+        for (hints, message) in [
+            (
+                "[]",
+                "puzzle.authorHints: expected 1 to 16 hints, found 0; a puzzle without hints \
+                 leaves the field out",
+            ),
+            ("null", "puzzle.authorHints: expected an array, found null"),
+            (
+                r#"["Secret","Secret",7]"#,
+                "puzzle.authorHints[2]: expected a string, found a number",
+            ),
+            (
+                r#"["Secret"," \n\t"]"#,
+                "puzzle.authorHints[1]: the hint is blank; a hint has at least one character \
+                 that is not white space",
+            ),
+            (
+                concat!(r#"["Secret","\"#, "ufeff", r"\", r#"u0085"]"#),
+                "puzzle.authorHints[1]: the hint is blank; a hint has at least one character \
+                 that is not white space",
+            ),
+            (
+                r#"["Secret",""]"#,
+                "puzzle.authorHints[1]: the hint is empty; a hint has at least one character \
+                 that is not white space",
+            ),
+        ] {
+            for request in [&*solve, FOUR_CORNERS, EVEN_PICTURE, ONE_TILE, EXPLAIN] {
+                let hints = format!(r#""authorHints":{hints},"#);
+                assert_eq!(
+                    exchange(&mut state, with(request, &hints).as_bytes()),
+                    format!(r#"{{"message":"{message}","status":"error"}}"#),
+                    "{request}"
+                );
+            }
+        }
+        let long = format!(r#""authorHints":["{}"],"#, "\u{1F9E9}".repeat(501));
+        assert_eq!(
+            exchange(&mut state, with(FOUR_CORNERS, &long).as_bytes()),
+            r#"{"message":"puzzle.authorHints[0]: the hint has 501 characters; the limit is 500","status":"error"}"#
+        );
+        let longest = format!(r#""authorHints":["{}"],"#, "\u{1F9E9}".repeat(500));
+        assert_eq!(
+            exchange(&mut state, with(FOUR_CORNERS, &longest).as_bytes()),
+            exchange(&mut state, FOUR_CORNERS.as_bytes())
+        );
+        // Half of a surrogate pair is not text, and the field has one name.
+        for hints in [r#""authorHints":["\ud800"],"#, r#""authorhints":["x"],"#] {
+            let response = exchange(&mut state, with(EXPLAIN, hints).as_bytes());
+            assert!(response.contains(r#""status":"error""#), "{response}");
+        }
+    }
+
     #[test]
     fn can_be_reused_and_releases_each_request() {
         let mut state = Exchange::new();

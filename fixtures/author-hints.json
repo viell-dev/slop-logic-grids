@@ -1,0 +1,272 @@
+[
+  {
+    "name": "version 1 with two hints",
+    "puzzle": {"version":1,"title":"One answer: A-D and A-B open","authorHints":["Start where the open sides meet.","Which color must A1 share with D1?"],"width":3,"height":2,"holes":[],"colors":[[0,"blue"]],"edges":[[0,1,"open"],[0,3,"open"]],"rules":{"alternate":true,"regionSize":3}},
+    "valid": true
+  },
+  {
+    "name": "version 2 with two hints",
+    "puzzle": {"version":2,"title":"Row of three","authorHints":["Follow the relations from the left.","The middle cell copies the blue one."],"width":3,"height":1,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[0,1,"same"],[1,2,"different"]],"rules":{"alternate":false,"regionSize":null}},
+    "valid": true
+  },
+  {
+    "name": "version 3 with two hints",
+    "puzzle": {"version":3,"title":"Ls of three","authorHints":["Count the cells an L can cover.","Where can the corner of the L sit?"],"width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":3,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "valid": true
+  },
+  {
+    "name": "version 4 with two hints",
+    "puzzle": {"version":4,"title":"Little key","authorHints":["Read column C first.","A run of 3 fills most of the column."],"width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "valid": true
+  },
+  {
+    "name": "version 5 with two hints",
+    "puzzle": {"version":5,"title":"Row of four","authorHints":["The 1 stands alone.","The 3 needs both of its neighbours."],"width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,1],[3,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": true
+  },
+  {
+    "name": "version 6 with two hints",
+    "puzzle": {"version":6,"title":"Pair, zero and border","authorHints":["A zero difference means equal sizes.","The border is already fixed."],"width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[[0,1,"border"]],"relations":[],"areas":[],"differences":[[0,1,0]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": true
+  },
+  {
+    "name": "version 7 with two hints",
+    "puzzle": {"version":7,"title":"T at A1","authorHints":["Turn the T until it fits.","The T at A1 leaves one shape for the rest."],"width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": true
+  },
+  {
+    "name": "version 8 with two hints",
+    "puzzle": {"version":8,"title":"One crossing","authorHints":["Count along the path.","The row total limits the crossing."],"width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[1,4,"different"]],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":1,"target":{"kind":"path","cells":[3,4,1,2,5]},"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": true
+  },
+  {
+    "name": "version 9 with two hints",
+    "puzzle": {"version":9,"title":"Row of three","authorHints":["Both steps change color.","So the ends match."],"width":3,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[{"cells":[0,1,2],"steps":["different","different"],"join":"all","negate":false,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": true
+  },
+  {
+    "name": "version 10 with two hints",
+    "puzzle": {"version":10,"title":"Three by two","authorHints":["Rows first, then columns.","Which tile can sit in the corner?"],"width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": true
+  },
+  {
+    "name": "version 11 with two hints",
+    "puzzle": {"version":11,"title":"Four corners","authorHints":["Look at the two long diagonals.","Which cells can take a 3 on the main diagonal?"],"width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2}}},
+    "valid": true
+  },
+  {
+    "name": "version 12 with two hints",
+    "puzzle": {"version":12,"title":"Three and two","authorHints":["Group 1 overlaps the first box.","Where can the 2 go in Group 2?"],"width":4,"height":4,"givens":[[6,1],[7,2],[11,3]],"rules":{"boxes":{"width":2,"height":2},"groups":[[5,9,14],[5,10]]}},
+    "valid": true
+  },
+  {
+    "name": "version 13 with two hints",
+    "puzzle": {"version":13,"title":"Even picture","authorHints":["Shade the even digits.","Column D settles the picture."],"width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}},
+    "valid": true
+  },
+  {
+    "name": "one hint",
+    "puzzle": {"version":13,"title":"Even picture","authorHints":["Shade the even digits."],"width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}},
+    "valid": true
+  },
+  {
+    "name": "16 hints",
+    "puzzle": {"version":10,"title":"Three by two","authorHints":["Hint 1","Hint 2","Hint 3","Hint 4","Hint 5","Hint 6","Hint 7","Hint 8","Hint 9","Hint 10","Hint 11","Hint 12","Hint 13","Hint 14","Hint 15","Hint 16"],"width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": true
+  },
+  {
+    "name": "16 hints of 500 characters",
+    "puzzle": {"version":9,"title":"Row of three","authorHints":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg","hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh","iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii","jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj","kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll","mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm","nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn","oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo","pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"],"width":3,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[{"cells":[0,1,2],"steps":["different","different"],"join":"all","negate":false,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": true
+  },
+  {
+    "name": "hint of 500 ASCII characters",
+    "puzzle": {"version":2,"title":"Row of three","authorHints":["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],"width":3,"height":1,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[0,1,"same"],[1,2,"different"]],"rules":{"alternate":false,"regionSize":null}},
+    "valid": true
+  },
+  {
+    "name": "hint of 500 characters outside the Basic Multilingual Plane",
+    "puzzle": {"version":12,"title":"Three and two","authorHints":["😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"],"width":4,"height":4,"givens":[[6,1],[7,2],[11,3]],"rules":{"boxes":{"width":2,"height":2},"groups":[[5,9,14],[5,10]]}},
+    "valid": true
+  },
+  {
+    "name": "hint of 500 characters made of 250 letters with combining accents",
+    "puzzle": {"version":11,"title":"Four corners","authorHints":["e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301"],"width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2}}},
+    "valid": true
+  },
+  {
+    "name": "hint of one character",
+    "puzzle": {"version":1,"title":"One answer: A-D and A-B open","authorHints":["?"],"width":3,"height":2,"holes":[],"colors":[[0,"blue"]],"edges":[[0,1,"open"],[0,3,"open"]],"rules":{"alternate":true,"regionSize":3}},
+    "valid": true
+  },
+  {
+    "name": "repeated hints keep their order",
+    "puzzle": {"version":3,"title":"Ls of three","authorHints":["Same","Same","same","Same"],"width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":3,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "valid": true
+  },
+  {
+    "name": "whitespace inside and around hints is kept",
+    "puzzle": {"version":4,"title":"Little key","authorHints":["  leading and trailing  ","line one\nline two\r\n","\ttab","\u3000wide space"],"width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "valid": true
+  },
+  {
+    "name": "markup and JSON text stay plain text",
+    "puzzle": {"version":5,"title":"Row of four","authorHints":["<script>alert(1)</script>","<b>bold</b> & \"quotes\" \\ backslash","{\"version\": 99}","javascript:void(0)"],"width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,1],[3,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": true
+  },
+  {
+    "name": "byte order mark before a letter",
+    "puzzle": {"version":6,"title":"Pair, zero and border","authorHints":["\uFEFFA"],"width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[[0,1,"border"]],"relations":[],"areas":[],"differences":[[0,1,0]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": true
+  },
+  {
+    "name": "zero width space alone is not White_Space",
+    "puzzle": {"version":7,"title":"T at A1","authorHints":["\u200B"],"width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": true
+  },
+  {
+    "name": "Mongolian vowel separator alone is not White_Space",
+    "puzzle": {"version":8,"title":"One crossing","authorHints":["\u180E"],"width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[1,4,"different"]],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":1,"target":{"kind":"path","cells":[3,4,1,2,5]},"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": true
+  },
+  {
+    "name": "control characters beside text",
+    "puzzle": {"version":8,"title":"One crossing","authorHints":["before\u0000after","\u0007"],"width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[1,4,"different"]],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":1,"target":{"kind":"path","cells":[3,4,1,2,5]},"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": true
+  },
+  {
+    "name": "right-to-left and emoji text",
+    "puzzle": {"version":13,"title":"Even picture","authorHints":["אבג اب","🧩 👨\u200D👩\u200D👧"],"width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}},
+    "valid": true
+  },
+  {
+    "name": "empty hint list",
+    "puzzle": {"version":1,"title":"One answer: A-D and A-B open","authorHints":[],"width":3,"height":2,"holes":[],"colors":[[0,"blue"]],"edges":[[0,1,"open"],[0,3,"open"]],"rules":{"alternate":true,"regionSize":3}},
+    "valid": false
+  },
+  {
+    "name": "17 hints",
+    "puzzle": {"version":11,"title":"Four corners","authorHints":["Hint 1","Hint 2","Hint 3","Hint 4","Hint 5","Hint 6","Hint 7","Hint 8","Hint 9","Hint 10","Hint 11","Hint 12","Hint 13","Hint 14","Hint 15","Hint 16","Hint 17"],"width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2}}},
+    "valid": false
+  },
+  {
+    "name": "empty hint after a valid one",
+    "puzzle": {"version":2,"title":"Row of three","authorHints":["Fine",""],"width":3,"height":1,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[0,1,"same"],[1,2,"different"]],"rules":{"alternate":false,"regionSize":null}},
+    "valid": false
+  },
+  {
+    "name": "hint of 501 ASCII characters",
+    "puzzle": {"version":3,"title":"Ls of three","authorHints":["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],"width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":3,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "valid": false
+  },
+  {
+    "name": "hint of 501 characters outside the Basic Multilingual Plane",
+    "puzzle": {"version":12,"title":"Three and two","authorHints":["😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"],"width":4,"height":4,"givens":[[6,1],[7,2],[11,3]],"rules":{"boxes":{"width":2,"height":2},"groups":[[5,9,14],[5,10]]}},
+    "valid": false
+  },
+  {
+    "name": "hint of 501 characters with combining accents",
+    "puzzle": {"version":11,"title":"Four corners","authorHints":["e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e"],"width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2}}},
+    "valid": false
+  },
+  {
+    "name": "ASCII whitespace only",
+    "puzzle": {"version":4,"title":"Little key","authorHints":[" \t\n\r"],"width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "valid": false
+  },
+  {
+    "name": "vertical tab and form feed only",
+    "puzzle": {"version":13,"title":"Even picture","authorHints":["\u000b\f"],"width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}},
+    "valid": false
+  },
+  {
+    "name": "next line U+0085 only",
+    "puzzle": {"version":5,"title":"Row of four","authorHints":["\u0085"],"width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,1],[3,3]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": false
+  },
+  {
+    "name": "no-break and ideographic spaces only",
+    "puzzle": {"version":6,"title":"Pair, zero and border","authorHints":["\u00A0\u3000"],"width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[[0,1,"border"]],"relations":[],"areas":[],"differences":[[0,1,0]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": false
+  },
+  {
+    "name": "line and paragraph separators only",
+    "puzzle": {"version":7,"title":"T at A1","authorHints":["\u2028\u2029"],"width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": false
+  },
+  {
+    "name": "byte order mark only",
+    "puzzle": {"version":8,"title":"One crossing","authorHints":["\uFEFF"],"width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[1,4,"different"]],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":1,"target":{"kind":"path","cells":[3,4,1,2,5]},"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": false
+  },
+  {
+    "name": "byte order marks with spaces only",
+    "puzzle": {"version":9,"title":"Row of three","authorHints":["\uFEFF \u200A\uFEFF"],"width":3,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[{"cells":[0,1,2],"steps":["different","different"],"join":"all","negate":false,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": false
+  },
+  {
+    "name": "other Unicode spaces only",
+    "puzzle": {"version":10,"title":"Three by two","authorHints":["\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u202F\u205F"],"width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": false
+  },
+  {
+    "name": "whitespace-only hint at index 15 of 16",
+    "puzzle": {"version":9,"title":"Row of three","authorHints":["Hint 1","Hint 2","Hint 3","Hint 4","Hint 5","Hint 6","Hint 7","Hint 8","Hint 9","Hint 10","Hint 11","Hint 12","Hint 13","Hint 14","Hint 15","   "],"width":3,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[{"cells":[0,1,2],"steps":["different","different"],"join":"all","negate":false,"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": false
+  },
+  {
+    "name": "number in the hint list",
+    "puzzle": {"version":11,"title":"Four corners","authorHints":["Fine",1],"width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2}}},
+    "valid": false
+  },
+  {
+    "name": "null in the hint list",
+    "puzzle": {"version":12,"title":"Three and two","authorHints":[null],"width":4,"height":4,"givens":[[6,1],[7,2],[11,3]],"rules":{"boxes":{"width":2,"height":2},"groups":[[5,9,14],[5,10]]}},
+    "valid": false
+  },
+  {
+    "name": "nested list in the hint list",
+    "puzzle": {"version":13,"title":"Even picture","authorHints":[["Nested"]],"width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}},
+    "valid": false
+  },
+  {
+    "name": "object in the hint list",
+    "puzzle": {"version":10,"title":"Three by two","authorHints":[{"text":"Hint"}],"width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": false
+  },
+  {
+    "name": "hint list null",
+    "puzzle": {"version":1,"title":"One answer: A-D and A-B open","authorHints":null,"width":3,"height":2,"holes":[],"colors":[[0,"blue"]],"edges":[[0,1,"open"],[0,3,"open"]],"rules":{"alternate":true,"regionSize":3}},
+    "valid": false
+  },
+  {
+    "name": "hint list as a string",
+    "puzzle": {"version":2,"title":"Row of three","authorHints":"Look at the diagonals","width":3,"height":1,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[0,1,"same"],[1,2,"different"]],"rules":{"alternate":false,"regionSize":null}},
+    "valid": false
+  },
+  {
+    "name": "hint list as an object",
+    "puzzle": {"version":3,"title":"Ls of three","authorHints":{"0":"Look at the diagonals"},"width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":3,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
+    "valid": false
+  },
+  {
+    "name": "hint list as a boolean",
+    "puzzle": {"version":10,"title":"Three by two","authorHints":true,"width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"counts":[],"chains":[],"tileRuns":{"background":"#161820","inks":[{"id":1,"color":"#ffffff"},{"id":2,"color":"#187ea8"},{"id":3,"color":"#ffb54d"}],"tiles":[{"id":"W","kind":"solid","ink":1},{"id":"A","kind":"rising","top":2,"bottom":3},{"id":"B","kind":"falling","top":2,"bottom":3}],"fixed":[],"rows":[[[1,"W"],[1,"W"]],[[1,"A"],[1,"B"]]],"columns":[[[1,"W"],[1,"A"]],[[1,"B"]],[[1,"W"]]]},"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "valid": false
+  },
+  {
+    "name": "misspelled authorHint",
+    "puzzle": {"version":4,"title":"Little key","authorHint":["Read column C first."],"width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "valid": false
+  },
+  {
+    "name": "unknown hints field",
+    "puzzle": {"version":11,"title":"Four corners","hints":["Look at the diagonals."],"width":4,"height":4,"givens":[[1,2],[5,4],[6,1],[9,1],[10,2],[14,4]],"rules":{"boxes":{"width":2,"height":2}}},
+    "valid": false
+  },
+  {
+    "name": "hints inside the rules",
+    "puzzle": {"version":12,"title":"Three and two","width":4,"height":4,"givens":[[6,1],[7,2],[11,3]],"rules":{"boxes":{"width":2,"height":2},"groups":[[5,9,14],[5,10]],"authorHints":["Inside the rules"]}},
+    "valid": false
+  }
+]
