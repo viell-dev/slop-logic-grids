@@ -1,0 +1,7 @@
+{
+  "extends": ["recommended", "github"],
+  "rules": {
+    "style/wrap": ["warn", { "width": 100 }],
+    "style/inline-code": "warn"
+  }
+}
