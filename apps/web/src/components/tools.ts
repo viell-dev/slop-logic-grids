@@ -24,6 +24,13 @@ export const CELL_TOOLS: readonly ToolInfo<CellTool>[] = [
     icon: "area",
     key: "9",
   },
+  {
+    value: "shape",
+    label: "Cell shape",
+    hint: "Draw the shape of the region containing a cell, or change or remove it",
+    icon: "shape",
+    key: "H",
+  },
 ];
 
 export const SIDE_TOOLS: readonly ToolInfo<SideTool>[] = [
@@ -53,11 +60,11 @@ export const SIDE_TOOLS: readonly ToolInfo<SideTool>[] = [
 ];
 
 /**
- * Without colors to answer, color clues have no meaning; cells can still be cut out. Area sizes
- * describe regions, so they need players to answer with borders.
+ * Without colors to answer, color clues have no meaning; cells can still be cut out. Area sizes and
+ * cell shapes describe regions, so they need players to answer with borders.
  */
 export function cellToolAvailable(tool: CellTool, mode: AnswerMode): boolean {
-  if (tool === "area") return asksBorders(mode);
+  if (tool === "area" || tool === "shape") return asksBorders(mode);
   return tool === "hole" || asksColors(mode);
 }
 
@@ -92,9 +99,9 @@ export function sideToolsFor(mode: AnswerMode): ToolInfo<SideTool>[] {
 
 export type ToolChoice = { group: "cell"; tool: ToolInfo<CellTool> } | { group: "side"; tool: ToolInfo<SideTool> };
 
-/** The tool a digit shortcut names, whether or not the current answer mode offers it. */
+/** The tool a digit or letter shortcut names, whether or not the current answer mode offers it. */
 export function toolForKey(key: string, ink: CellColor | null = null): ToolChoice | null {
-  const cell = cellToolsWithInk(ink).find((tool) => tool.key === key);
+  const cell = cellToolsWithInk(ink).find((tool) => tool.key.toLowerCase() === key.toLowerCase());
   if (cell !== undefined) return { group: "cell", tool: cell };
   const side = SIDE_TOOLS.find((tool) => tool.key === key);
   return side === undefined ? null : { group: "side", tool: side };

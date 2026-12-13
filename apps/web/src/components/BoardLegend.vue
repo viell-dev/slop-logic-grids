@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { runsOf, type Puzzle } from "../engine";
-import { answerModeOf, areasOf, asksBorders, asksColors, differencesOf, relationsOf } from "../model/puzzle";
+import { answerModeOf, areasOf, asksBorders, asksColors, differencesOf, relationsOf, shapesOf } from "../model/puzzle";
 import { backgroundOf } from "../model/runLines";
 import "./board-areas.css";
 import "./board-regions.css";
 import "./board-runs.css";
+import "./board-shapes.css";
 import type { BoardMode } from "./types";
 
 const props = defineProps<{ mode: BoardMode; puzzle: Puzzle }>();
@@ -24,6 +25,10 @@ const areaShown = computed(
 /** Authors see size differences whenever they can place them; players only when the puzzle has some. */
 const differenceShown = computed(
   () => borders.value && (differencesOf(props.puzzle).length > 0 || props.mode === "design"),
+);
+/** Authors see cell shapes whenever they can place them; players only when the puzzle has some. */
+const shapeShown = computed(
+  () => borders.value && (shapesOf(props.puzzle).length > 0 || props.mode === "design"),
 );
 /** Authors see every relation they can place; players only those the puzzle uses. */
 const relationShown = computed(() => {
@@ -210,6 +215,18 @@ const relationShown = computed(() => {
         </g>
       </svg>
       Region size difference (0 also allows one region)
+    </li>
+    <li v-if="shapeShown" data-testid="legend-shape">
+      <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">
+        <rect width="40" height="40" class="board__cell board__cell--empty" />
+        <g class="board__shape" transform="translate(3 12) scale(0.5)">
+          <rect class="board__shape-tag" width="68" height="30" rx="8" />
+          <path class="board__shape-cells" d="M8 6h9v9h-9ZM17 6h9v9h-9ZM26 6h9v9h-9ZM17 15h9v9h-9Z" />
+          <path class="board__shape-outline" d="M8 6h27v9h-9v9h-9v-9h-9Z" />
+          <text class="board__shape-letter" x="51" y="16">A</text>
+        </g>
+      </svg>
+      Region shape, lettered as in the shape key
     </li>
     <li>
       <svg viewBox="0 0 40 40" aria-hidden="true" class="legend__swatch">

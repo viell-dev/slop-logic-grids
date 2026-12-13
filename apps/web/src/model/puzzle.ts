@@ -7,10 +7,12 @@ import {
   regionShapeOf,
   relationsOf,
   runsOf,
+  shapesOf,
   type AreaClue,
   type DifferenceClue,
   type Puzzle,
   type RegionShape,
+  type ShapeClue,
 } from "../engine";
 import {
   MAX_REGION_SIZE,
@@ -36,7 +38,7 @@ import {
 } from "./geometry";
 import { copyShape, sortShapeCells } from "./shapes";
 
-export { MAX_DIFFERENCE, answerModeOf, areasOf, differencesOf, regionShapeOf, relationsOf, runsOf };
+export { MAX_DIFFERENCE, answerModeOf, areasOf, differencesOf, regionShapeOf, relationsOf, runsOf, shapesOf };
 
 /** The smallest and largest size an area clue may give, whether or not the board can hold it. */
 export const MIN_AREA_SIZE = 1;
@@ -73,6 +75,8 @@ interface Parts {
   areas: AreaClue[];
   /** Size difference clues: `[a, b, difference]`, lower cell first, one per marked side. */
   differences: DifferenceClue[];
+  /** Shape clues: `[cell, shape]`, one per marked cell. */
+  shapes: ShapeClue[];
   rules: Rules;
 }
 
@@ -89,6 +93,7 @@ function partsOf(puzzle: Puzzle): Parts {
     relations: relationsOf(puzzle).map(([a, b, relation]): RelationClue => [a, b, relation]),
     areas: areasOf(puzzle).map(([cell, size]): AreaClue => [cell, size]),
     differences: differencesOf(puzzle).map(([a, b, difference]): DifferenceClue => [a, b, difference]),
+    shapes: shapesOf(puzzle).map(([cell, shape]): ShapeClue => [cell, copyShape(shape)!]),
     rules: {
       alternate: puzzle.rules.alternate,
       regionSize: puzzle.rules.regionSize,
@@ -108,13 +113,31 @@ export function copyRuns(runs: Runs | null): Runs | null {
 /**
  * Preserve the file version until an edit requires an upgrade: version 2 for answer modes and
  * relation clues, version 3 for a region shape, version 4 for row and column runs, version 5 for
- * area clues, and version 6 for size difference clues. A puzzle never moves to an older version,
- * even when it no longer uses what made it newer. Only undoing the upgrade restores the previous
- * version.
+ * area clues, version 6 for size difference clues, and version 7 for shape clues. A puzzle never
+ * moves to an older version, even when it no longer uses what made it newer. Only undoing the
+ * upgrade restores the previous version.
  */
 function fromParts(parts: Parts): Puzzle {
-  const { title, width, height, answerMode, holes, colors, edges, relations, areas, differences } = parts;
+  const { title, width, height, answerMode, holes, colors, edges, relations, areas, differences, shapes } = parts;
   const { alternate, regionSize, regionShape, runs } = parts.rules;
+  if (shapes.length > 0 || parts.version >= 7) {
+    const rules = { alternate, regionSize, regionShape, runs };
+    return {
+      version: 7,
+      title,
+      width,
+      height,
+      answerMode,
+      holes,
+      colors,
+      edges,
+      relations,
+      areas,
+      differences,
+      shapes,
+      rules,
+    };
+  }
   if (differences.length > 0 || parts.version >= 6) {
     const rules = { alternate, regionSize, regionShape, runs };
     return {
@@ -158,6 +181,8 @@ function sortParts(parts: Parts): Parts {
   parts.relations.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   parts.areas.sort((x, y) => x[0] - y[0]);
   parts.differences.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  parts.shapes.sort((x, y) => x[0] - y[0]);
+  for (const [, clue] of parts.shapes) clue.cells = sortShapeCells(clue.cells);
   const shape = parts.rules.regionShape;
   if (shape !== null) shape.cells = sortShapeCells(shape.cells);
   return parts;
@@ -199,6 +224,7 @@ export function blankPuzzle(width = 3, height = 2, answerMode: AnswerMode = "bot
     relations: [],
     areas: [],
     differences: [],
+    shapes: [],
     rules: { alternate: false, regionSize: null, regionShape: null, runs: null },
   });
 }
@@ -226,6 +252,15 @@ export function areaClue(puzzle: Puzzle, id: number): number | null {
 /** The size difference a side gives, or `null` when it has none. */
 export function differenceClue(puzzle: Puzzle, a: number, b: number): number | null {
   return differencesOf(puzzle).find(sameSide(Math.min(a, b), Math.max(a, b)))?.[2] ?? null;
+}
+
+/** The shape a shape clue gives for the region containing a cell, or `null` when it has none. */
+export function shapeClue(puzzle: Puzzle, id: number): RegionShape | null {
+  return shapesOf(puzzle).find(([cell]) => cell === id)?.[1] ?? null;
+}
+
+export function shapeClueMap(puzzle: Puzzle): Map<number, RegionShape> {
+  return new Map(shapesOf(puzzle).map(([id, shape]) => [id, shape]));
 }
 
 export function differenceClueMap(puzzle: Puzzle): Map<string, number> {
@@ -264,6 +299,18 @@ export function withAreaClue(puzzle: Puzzle, id: number, size: number | null): P
   return edit(puzzle, (parts) => {
     parts.areas = parts.areas.filter(([cell]) => cell !== id);
     if (size !== null) parts.areas.push([id, Math.min(MAX_AREA_SIZE, Math.max(MIN_AREA_SIZE, Math.round(size)))]);
+  });
+}
+
+/**
+ * Gives the shape of the region containing a cell, or removes the clue with `null`. The template is
+ * stored as drawn, whatever its size, so an impossible clue stays editable. Adding the first shape
+ * clue upgrades the file to version 7. Color and area clues on the same cell are unaffected.
+ */
+export function withShapeClue(puzzle: Puzzle, id: number, shape: RegionShape | null): Puzzle {
+  return edit(puzzle, (parts) => {
+    parts.shapes = parts.shapes.filter(([cell]) => cell !== id);
+    if (shape !== null) parts.shapes.push([id, copyShape(shape)!]);
   });
 }
 
@@ -327,6 +374,7 @@ export function withHoleToggled(puzzle: Puzzle, id: number): EditResult {
       parts.holes.push(id);
       parts.colors = parts.colors.filter(([cell]) => cell !== id);
       parts.areas = parts.areas.filter(([cell]) => cell !== id);
+      parts.shapes = parts.shapes.filter(([cell]) => cell !== id);
       parts.edges = parts.edges.filter((item) => !touches(item));
       parts.relations = parts.relations.filter((item) => !touches(item));
       parts.differences = parts.differences.filter((item) => !touches(item));
@@ -365,6 +413,10 @@ export function withSize(puzzle: Puzzle, width: number, height: number): Puzzle 
     parts.areas = parts.areas.flatMap(([id, size]): AreaClue[] => {
       const next = remap(id);
       return keep(next) ? [[next, size]] : [];
+    });
+    parts.shapes = parts.shapes.flatMap(([id, shape]): ShapeClue[] => {
+      const next = remap(id);
+      return keep(next) ? [[next, shape]] : [];
     });
     parts.edges = parts.edges.map(remapSide).filter((item) => item !== null);
     parts.relations = parts.relations.map(remapSide).filter((item) => item !== null);
@@ -457,6 +509,7 @@ export function withAnswerMode(puzzle: Puzzle, mode: AnswerMode): Puzzle {
       parts.edges = [];
       parts.areas = [];
       parts.differences = [];
+      parts.shapes = [];
       parts.rules.regionSize = null;
       parts.rules.regionShape = null;
     }
@@ -508,6 +561,8 @@ export function modeChangeLosses(
     if (areas > 0) losses.push(plural(areas, "area size clue"));
     const differences = differencesOf(puzzle).length;
     if (differences > 0) losses.push(plural(differences, "area difference clue"));
+    const shapes = shapesOf(puzzle).length;
+    if (shapes > 0) losses.push(plural(shapes, "cell shape clue"));
     if (marks.borders > 0) losses.push(`${plural(marks.borders, "border")} drawn in Play`);
   }
   const paint = marks.paint ?? 0;
@@ -674,6 +729,11 @@ export function describeRules(puzzle: Puzzle): string[] {
         "A 0 allows one region containing both cells, or two regions of the same size. A fixed border on that side rules out the single region.",
       );
     }
+  }
+  if (shapesOf(puzzle).length > 0) {
+    lines.push(
+      "A lettered shape in a cell gives the shape of the region containing it, turned by quarter turns but never flipped over. The cell can be any part of the shape. The shape key lists every lettered shape in full.",
+    );
   }
   if (regionShapeOf(puzzle) !== null) {
     lines.push("Every region has the shape shown below. It may be turned by quarter turns but never flipped over.");

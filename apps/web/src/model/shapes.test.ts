@@ -1,9 +1,24 @@
 import { describe, expect, it } from "vitest";
 import type { Puzzle, RegionShape } from "../engine";
-import { blankPuzzle, withAnswerMode, withHoleToggled, withRegionShape, withRules } from "./puzzle";
+import {
+  blankPuzzle,
+  withAnswerMode,
+  withAreaClue,
+  withEdgeClue,
+  withHoleToggled,
+  withRegionShape,
+  withRules,
+  withShapeClue,
+} from "./puzzle";
 import {
   checkTemplate,
   describeShape,
+  fitsAt,
+  keyLetter,
+  sameShape,
+  shapeClueWarnings,
+  shapeKey,
+  shapeKeyMap,
   mirrorImage,
   normalizeCells,
   regionWarnings,
@@ -191,5 +206,89 @@ describe("region rule warnings", () => {
     expect(regionWarnings(puzzle).map((warning) => warning.text)).toEqual([
       "8 cells cannot be split evenly into regions of 3.",
     ]);
+  });
+});
+
+describe("shape clues and their key", () => {
+  /** The issue's asymmetric tetromino and its mirror image. */
+  const S_SHAPE = shape([0, 0], [1, 0], [1, 1], [2, 1]);
+  const Z_SHAPE = shape([1, 0], [2, 0], [0, 1], [1, 1]);
+
+  it("treats turns of a shape as the same shape and its mirror image as another", () => {
+    expect(sameShape(T_TETROMINO.cells, shape([1, 0], [0, 1], [1, 1], [1, 2]).cells)).toBe(true);
+    expect(sameShape(S_SHAPE.cells, shape([1, 0], [0, 1], [1, 1], [0, 2]).cells)).toBe(true);
+    expect(sameShape(S_SHAPE.cells, Z_SHAPE.cells)).toBe(false);
+    expect(sameShape(L_TROMINO.cells, STRAIGHT_THREE.cells)).toBe(false);
+  });
+
+  it("letters shapes like spreadsheet columns", () => {
+    expect([0, 1, 25, 26, 27, 51, 52].map(keyLetter)).toEqual(["A", "B", "Z", "AA", "AB", "AZ", "BA"]);
+  });
+
+  it("gives clues of one shape one letter, in reading order, whatever turn they were drawn in", () => {
+    let puzzle = regionBoard(4, 3);
+    puzzle = withShapeClue(puzzle, 7, L_TROMINO);
+    puzzle = withShapeClue(puzzle, 0, S_SHAPE);
+    puzzle = withShapeClue(puzzle, 3, shape([1, 0], [0, 1], [1, 1])); // the L turned
+    puzzle = withShapeClue(puzzle, 9, Z_SHAPE);
+    const key = shapeKey(puzzle);
+    expect(key.map(({ letter, cells }) => [letter, cells])).toEqual([
+      ["A", [0]],
+      ["B", [3, 7]],
+      ["C", [9]],
+    ]);
+    expect(shapeKeyMap(key).get(7)?.letter).toBe("B");
+    expect(shapeKeyMap(key).get(1)).toBeUndefined();
+  });
+
+  it("checks that some turn fits around the marked cell, holes included", () => {
+    // Three by three without B2: an L of three fits at every cell; a straight four fits nowhere.
+    const ring = regionBoard(3, 3, [4]);
+    expect([0, 1, 2, 3, 5, 6, 7, 8].every((id) => fitsAt(ring, L_TROMINO.cells, id))).toBe(true);
+    expect(fitsAt(ring, shape([0, 0], [1, 0], [2, 0], [3, 0]).cells, 0)).toBe(false);
+    expect(fitsAt(ring, STRAIGHT_THREE.cells, 1)).toBe(true);
+    expect(fitsAt(ring, SQUARE.cells, 0)).toBe(false);
+    expect(fitsAt(ring, L_TROMINO.cells, 4)).toBe(false);
+  });
+
+  it("warns about clues no answer can satisfy and names each cell", () => {
+    const board = regionBoard(3, 2);
+    expect(shapeClueWarnings(withShapeClue(board, 0, T_TETROMINO))).toEqual([]);
+    expect(shapeClueWarnings(withShapeClue(board, 0, PLUS))).toEqual([
+      "No turn of shape A at A1 fits on the board around A1, so the puzzle has no answer.",
+    ]);
+    expect(shapeClueWarnings(withShapeClue(board, 0, shape([0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0])))).toEqual([
+      "Shape A at A1 has 7 cells, but the board has only 6, so the puzzle has no answer.",
+    ]);
+    expect(shapeClueWarnings(withAreaClue(withShapeClue(board, 0, T_TETROMINO), 0, 3))).toEqual([
+      "Shape A at A1 has 4 cells, but its area size is 3, so the puzzle has no answer.",
+    ]);
+    expect(shapeClueWarnings(withRules(withShapeClue(board, 0, T_TETROMINO), { regionSize: 2 }))).toEqual([
+      "Shape A at A1 has 4 cells, but the region size rule asks for 2, so the puzzle has no answer.",
+    ]);
+    const global = withRegionShape(board, S_SHAPE);
+    expect(shapeClueWarnings(withShapeClue(global, 0, shape([1, 0], [0, 1], [1, 1], [0, 2])))).toEqual([]);
+    // The mirror image does not even reach A1 on two rows, as in the issue's second case.
+    expect(shapeClueWarnings(withShapeClue(global, 0, Z_SHAPE))).toEqual([
+      "No turn of shape A at A1 fits on the board around A1, so the puzzle has no answer.",
+      "Shape A at A1 differs from the region shape every region must have, so the puzzle has no answer.",
+    ]);
+  });
+
+  it("warns when fixed open sides join cells whose shapes differ, and not when they agree", () => {
+    const joined = withEdgeClue(withEdgeClue(regionBoard(3, 2), 0, 1, "open"), 1, 2, "open");
+    const two = withShapeClue(withShapeClue(joined, 0, T_TETROMINO), 2, shape([1, 0], [0, 1], [1, 1], [1, 2]));
+    expect(shapeClueWarnings(two)).toEqual([]);
+    expect(shapeClueWarnings(withShapeClue(two, 2, S_SHAPE))).toEqual([
+      "No turn of shape B at C1 fits on the board around C1, so the puzzle has no answer.",
+      "Fixed open sides join A1 and C1 into one region, but shape A at A1 and shape B at C1 differ, so the puzzle has no answer.",
+    ]);
+    // Without the open sides the same clues may lie in separate regions.
+    expect(shapeClueWarnings(withShapeClue(withShapeClue(regionBoard(3, 2), 0, T_TETROMINO), 1, S_SHAPE))).toEqual([]);
+  });
+
+  it("lets a colors-only puzzle carry no shape clues", () => {
+    const marked = withShapeClue(blankPuzzle(3, 2), 0, T_TETROMINO);
+    expect(shapeKey(withAnswerMode(marked, "colors"))).toEqual([]);
   });
 });

@@ -207,9 +207,10 @@ test("an author adds, inspects, changes and removes a difference, with undo", as
 
   const { json } = await exportPuzzle(page, testInfo);
   expect(json).toMatchObject({
-    version: 6,
+    version: 7,
     answerMode: "borders",
     areas: [],
+    shapes: [],
     differences: [
       [0, 1, 0],
       [1, 2, 1],

@@ -1,0 +1,176 @@
+/*
+ * A shape clue sits along the bottom of its cell: a small drawing of the shape and the letter that
+ * names it in the shape key. Its own paper and ink keep it legible over colors, paint and run marks
+ * in either theme. The cell receives taps on the badge, so playing never inspects by accident.
+ */
+.board__shape {
+  pointer-events: none;
+}
+
+.board__shape-tag {
+  fill: var(--paper-raised);
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.board__shape.is-lit .board__shape-tag {
+  stroke-width: 4;
+}
+
+.board__shape-cells {
+  fill: color-mix(in srgb, var(--ink-2) 30%, var(--paper-raised));
+}
+
+.board__shape-outline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: square;
+}
+
+.board__shape-letter {
+  fill: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 20px;
+  font-weight: 800;
+  dominant-baseline: central;
+  text-anchor: middle;
+}
+
+/* The cells whose clue names the shape picked out in the key. */
+.board__shape-ring {
+  fill: none;
+  stroke: var(--focus);
+  stroke-width: 5;
+  stroke-dasharray: 10 6;
+  pointer-events: none;
+}
+
+/* ---------- Shape key: every lettered shape in full, below the board ---------- */
+
+.shape-key {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shape-key__title {
+  margin: 14px 0 0;
+  font-size: 0.95rem;
+}
+
+.shape-key__intro {
+  margin: 2px 0 0;
+}
+
+.shape-key__entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: start;
+  padding: 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-small);
+  background: var(--paper-raised);
+}
+
+.shape-key__entry.is-lit {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.shape-key__letter {
+  display: grid;
+  place-items: center;
+  min-inline-size: 2.2rem;
+  block-size: 2.2rem;
+  padding: 0 6px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.shape-key__body {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.shape-key__body .shape-rule {
+  padding: 8px;
+}
+
+.shape-key__text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.shape-key__cells {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.shape-editor__presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.shape-editor__presets-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.shape-editor__preset {
+  gap: 6px;
+}
+
+@media (forced-colors: active) {
+  .board__shape-tag {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .board__shape-cells {
+    fill: GrayText;
+  }
+
+  .board__shape-outline {
+    stroke: CanvasText;
+  }
+
+  .board__shape-letter {
+    fill: CanvasText;
+  }
+
+  .board__shape-ring {
+    stroke: Highlight;
+  }
+
+  .shape-key__entry.is-lit {
+    outline: 3px solid Highlight;
+  }
+}
+
+.shape-editor__preset {
+  min-block-size: 36px;
+  padding: 4px 10px;
+}
+
+/* With Remove as well, four buttons do not fit one row on a phone: they take two. */
+@media (max-width: 420px) {
+  .shape-editor .shape-editor__actions:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}

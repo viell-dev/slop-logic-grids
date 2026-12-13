@@ -149,7 +149,7 @@ test("an author adds, inspects, changes and removes sizes on a row of four, with
   await expect(tagAt(page, 3)).toHaveAttribute("data-size", "3");
 
   const { json } = await exportPuzzle(page, testInfo);
-  expect(json).toMatchObject({ version: 6, answerMode: "borders", areas: [[0, 1], [3, 3]], differences: [] });
+  expect(json).toMatchObject({ version: 7, answerMode: "borders", areas: [[0, 1], [3, 3]], differences: [], shapes: [] });
 });
 
 test("in Both, a cell's color clue and its size are edited and erased separately", async ({ page }, testInfo) => {
@@ -203,7 +203,7 @@ test("in Both, a cell's color clue and its size are edited and erased separately
   await expect(tagAt(page, 2)).toHaveAttribute("data-size", "2");
 
   const { json } = await exportPuzzle(page, testInfo);
-  expect(json).toMatchObject({ version: 6, answerMode: "both", colors: [[0, "blue"]], areas: [[2, 2]], differences: [] });
+  expect(json).toMatchObject({ version: 7, answerMode: "both", colors: [[0, "blue"]], areas: [[2, 2]], differences: [], shapes: [] });
 });
 
 test("sizes stay on their cells through resizing, cutting and undo", async ({ page }) => {
