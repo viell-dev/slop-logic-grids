@@ -695,6 +695,7 @@ input {
 
 .region-tools {
   grid-area: tools;
+  container: region-tools / inline-size;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -729,9 +730,10 @@ input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
+  min-inline-size: 44px;
   min-block-size: 42px;
-  padding: 8px 10px;
+  padding: 8px;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-small);
   background: var(--paper-raised);
@@ -762,14 +764,20 @@ input {
   block-size: 1.35em;
 }
 
-/* A swatch speaks for itself; its name is in the accessible name, the tooltip, and the hint. */
-.region-tool--paint .region-tool__face {
-  min-inline-size: 44px;
-  padding-inline: 8px;
+.region-tool__label {
+  font-size: 0.875rem;
 }
 
+/* Swatches and compact tools keep their accessible names, tooltips and selected-tool hint. */
 .region-tool--paint .region-tool__label {
   display: none;
+}
+
+/* The sidebar and history controls can narrow the tool row even on a wide screen. */
+@container region-tools (inline-size < max(41em, 41rem)) {
+  .region-tool__label {
+    display: none;
+  }
 }
 
 .region-swatch {
@@ -1710,15 +1718,10 @@ input {
     margin-inline-start: 0;
   }
 
-  .region-tool__face,
-  .region-tool--paint .region-tool__face {
+  .region-tool__face {
     min-inline-size: 0;
     min-block-size: 44px;
     padding: 6px 2px;
-  }
-
-  .region-tool__label {
-    display: none;
   }
 
   .panel-section {

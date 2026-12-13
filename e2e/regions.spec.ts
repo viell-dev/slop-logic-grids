@@ -579,15 +579,16 @@ test("the play tools and undo work from the keyboard", async ({ page }) => {
 
 test("the play tools fit one row on wide and narrow screens in both themes", async ({ page }) => {
   await openPuzzle(page, PAIRS);
-  const initial = page.viewportSize() ?? { width: 1280, height: 720 };
+  // The tool row loses space when history moves beside it and again when the sidebar appears.
+  const widths = new Set([page.viewportSize()?.width ?? 1280, 360, 640, 641, 960, 961, 1280, 1440]);
   const paints: Record<string, string> = {};
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
-    for (const size of [initial, { width: 360, height: 740 }]) {
-      await page.setViewportSize(size);
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 740 });
       const boxes = await Promise.all(TOOLS.map((tool) => page.getByTestId(`region-tool-${tool}`).boundingBox()));
       const tops = new Set(boxes.map((box) => Math.round(box?.y ?? -1)));
-      expect(tops.size, `one row at ${size.width}px in ${scheme}`).toBe(1);
+      expect(tops.size, `one row at ${width}px in ${scheme}`).toBe(1);
       for (const box of boxes) expect(box?.width ?? 0).toBeGreaterThanOrEqual(40);
       await expect(page.getByTestId("region-undo")).toBeInViewport();
       await expect(page.getByTestId("region-redo")).toBeInViewport();
