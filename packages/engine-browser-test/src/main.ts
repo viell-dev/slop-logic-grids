@@ -5,6 +5,8 @@ import doubleBend from "../../../examples/double-bend.logic-grid.json";
 import four from "../../../examples/four-from-the-top.logic-grid.json";
 import littleKey from "../../../examples/little-key.logic-grid.json";
 import crossing from "../../../examples/one-crossing.logic-grid.json";
+import repeat from "../../../examples/one-repeat.logic-grid.json";
+import sharedStep from "../../../examples/shared-step.logic-grid.json";
 import three from "../../../examples/three-in-one.logic-grid.json";
 import corner from "../../../examples/turn-the-corner.logic-grid.json";
 import elbows from "../../../examples/two-elbows.logic-grid.json";
@@ -61,6 +63,8 @@ const harness = {
     "four-from-the-top.logic-grid.json": engine.decodePuzzle(four),
     "little-key.logic-grid.json": engine.decodePuzzle(littleKey),
     "one-crossing.logic-grid.json": engine.decodePuzzle(crossing),
+    "one-repeat.logic-grid.json": engine.decodePuzzle(repeat),
+    "shared-step.logic-grid.json": engine.decodePuzzle(sharedStep),
     "three-in-one.logic-grid.json": engine.decodePuzzle(three),
     "turn-the-corner.logic-grid.json": engine.decodePuzzle(corner),
     "two-elbows.logic-grid.json": engine.decodePuzzle(elbows),

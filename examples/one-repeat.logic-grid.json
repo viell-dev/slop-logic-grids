@@ -1,0 +1,19 @@
+{
+  "version": 9,
+  "title": "At least one repeat",
+  "width": 3,
+  "height": 1,
+  "answerMode": "colors",
+  "holes": [],
+  "colors": [],
+  "edges": [],
+  "relations": [],
+  "areas": [],
+  "differences": [],
+  "shapes": [],
+  "counts": [],
+  "chains": [
+    { "cells": [0, 1, 2], "steps": ["different", "different"], "join": "all", "negate": true, "display": "solid" }
+  ],
+  "rules": { "alternate": false, "regionSize": null, "regionShape": null, "runs": null }
+}
