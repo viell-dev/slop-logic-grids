@@ -4,7 +4,7 @@ import type { Puzzle } from "../engine";
 import type { TaskState } from "../composables/useEngineTask";
 import type { Attempt } from "../model/answers";
 import { cellName } from "../model/geometry";
-import { activeCount, describeRules } from "../model/puzzle";
+import { activeCount, answerModeOf, asksBorders, asksColors, describeRules } from "../model/puzzle";
 import AppIcon from "./AppIcon.vue";
 
 const props = defineProps<{
@@ -18,6 +18,9 @@ const emit = defineEmits<{ check: []; reset: []; restore: [] }>();
 const id = useId();
 
 const rules = computed(() => describeRules(props.puzzle));
+const colorsOn = computed(() => asksColors(answerModeOf(props.puzzle)));
+const bordersOn = computed(() => asksBorders(answerModeOf(props.puzzle)));
+const bordersDrawn = computed(() => `${props.attempt.borders.size} ${props.attempt.borders.size === 1 ? "border" : "borders"} drawn`);
 const totalCells = computed(() => activeCount(props.puzzle));
 const colored = computed(() => props.puzzle.colors.length + props.attempt.colors.size);
 const progress = computed(() => (totalCells.value === 0 ? 0 : colored.value / totalCells.value));
@@ -65,17 +68,18 @@ const verdict = computed(() => {
     <ol class="rules-list">
       <li v-for="rule in rules" :key="rule">{{ rule }}</li>
     </ol>
-    <p class="hint">Fixed clues show a corner pin, a rivet, or a link, and cannot be changed.</p>
+    <p class="hint">Fixed clues cannot be changed. The key below the board shows how each one looks.</p>
   </section>
 
   <section class="panel-section" :aria-labelledby="`${id}-answer`">
     <h2 :id="`${id}-answer`" class="panel-section__title">Your answer</h2>
-    <div class="progress" aria-hidden="true">
+    <div v-if="colorsOn" class="progress" aria-hidden="true">
       <span class="progress__bar" :style="{ inlineSize: `${Math.round(progress * 100)}%` }" />
     </div>
     <p class="hint tabular" data-testid="play-progress">
-      {{ colored }} of {{ totalCells }} cells colored · {{ attempt.borders.size }}
-      {{ attempt.borders.size === 1 ? "border" : "borders" }} drawn
+      <template v-if="colorsOn">{{ colored }} of {{ totalCells }} cells colored</template>
+      <template v-if="colorsOn && bordersOn"> · </template>
+      <template v-if="bordersOn">{{ bordersDrawn }}</template>
     </p>
     <div class="button-row">
       <button type="button" class="button button--primary" data-testid="check" :disabled="state.phase === 'running'" @click="emit('check')">

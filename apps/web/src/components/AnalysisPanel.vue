@@ -4,6 +4,7 @@ import type { Answer, Puzzle } from "../engine";
 import type { TaskState } from "../composables/useEngineTask";
 import { answerDifference, answerView } from "../model/answers";
 import { cellName, edgeName } from "../model/geometry";
+import { answerModeOf } from "../model/puzzle";
 import AppIcon from "./AppIcon.vue";
 import BoardView from "./BoardView.vue";
 
@@ -57,6 +58,24 @@ const differenceItems = computed(() => {
     })),
   ];
 });
+
+const mode = computed(() => answerModeOf(props.puzzle));
+const differenceHint = computed(
+  () =>
+    ({
+      colors: "Fix the color of a cell where the answers differ, then analyze again.",
+      borders: "Fix a side at one of these places to rule out an answer, then analyze again.",
+      both: "Fix a color or side at one of these places to rule out an answer, then analyze again.",
+    })[mode.value],
+);
+const noneHint = computed(
+  () =>
+    ({
+      colors: "Try removing a clue, turning off alternating colors, or restoring a cut cell.",
+      borders: "Try removing a side clue, restoring a cut cell, or changing the region size.",
+      both: "Try removing a clue, restoring a cut cell, or changing the region size.",
+    })[mode.value],
+);
 
 const showUnique = ref(false);
 watch(
@@ -183,7 +202,7 @@ onBeforeUnmount(() => window.clearInterval(timer));
             </tr>
           </tbody>
         </table>
-        <p class="hint">Fix a color or side at one of these places to rule out an answer, then analyze again.</p>
+        <p class="hint">{{ differenceHint }}</p>
       </div>
 
       <details v-if="result.status === 'unique' && result.solutions[0]" class="reveal" :open="showUnique" @toggle="showUnique = ($event.target as HTMLDetailsElement).open">
@@ -193,9 +212,7 @@ onBeforeUnmount(() => window.clearInterval(timer));
         </figure>
       </details>
 
-      <p v-if="result.status === 'none'" class="hint">
-        Try removing a clue, restoring a cut cell, or changing the region size. Undo steps back through recent edits.
-      </p>
+      <p v-if="result.status === 'none'" class="hint">{{ noneHint }} Undo steps back through recent edits.</p>
     </template>
   </section>
 </template>

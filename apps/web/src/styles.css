@@ -187,6 +187,18 @@ input {
   stroke-width: 1;
 }
 
+.icon__heavy {
+  stroke-width: 3.4;
+}
+
+.icon__solid {
+  fill: currentColor;
+}
+
+.icon__knockout {
+  stroke: var(--paper-raised);
+}
+
 /* ---------- Shell ---------- */
 
 .app {
@@ -362,6 +374,17 @@ input {
   background: transparent;
 }
 
+.button--danger {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: var(--paper-raised);
+}
+
+.button--danger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--bad) 82%, var(--ink));
+  background: color-mix(in srgb, var(--bad) 82%, var(--ink));
+}
+
 .icon-button {
   display: inline-grid;
   place-items: center;
@@ -493,8 +516,10 @@ input {
   gap: 10px;
 }
 
+/* A zero basis keeps the field's intrinsic width from widening the page on narrow screens. */
 .puzzle-title--input {
-  flex: 1;
+  flex: 1 1 0;
+  inline-size: 0;
   min-inline-size: 0;
   padding: 2px 6px;
   margin-inline: -6px;
@@ -535,21 +560,53 @@ input {
 
 /* ---------- Tools ---------- */
 
+/* The side tools take the full width; undo and redo sit beside the shorter row of cell tools. */
 .toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "cells history"
+    "sides sides"
+    "hint hint";
+  align-items: start;
+  gap: 6px 12px;
 }
 
 .tools {
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.tools--cells {
+  grid-area: cells;
+}
+
+.tools--sides {
+  grid-area: sides;
+}
+
+.tools__items {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 0;
-  padding: 0;
-  border: 0;
+}
+
+.tools__label {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.toolbar__hint {
+  grid-area: hint;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
 }
 
 .tool {
@@ -560,9 +617,9 @@ input {
 .tool__face {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   min-block-size: 42px;
-  padding: 8px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-small);
   background: var(--paper-raised);
@@ -586,6 +643,10 @@ input {
   stroke: currentColor;
 }
 
+.tool input:checked + .tool__face .icon__knockout {
+  stroke: var(--ink);
+}
+
 .tool input:focus-visible + .tool__face {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
@@ -602,6 +663,7 @@ input {
 }
 
 .toolbar__history {
+  grid-area: history;
   display: flex;
   gap: 6px;
 }
@@ -734,6 +796,34 @@ input {
   fill: var(--paper-raised);
 }
 
+/* Color relations: a light disc with = for the same color, a dark disc with ≠ for different colors. */
+.board__relation circle {
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
+.board__relation path {
+  fill: none;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+
+.board__relation--same circle {
+  fill: var(--paper-raised);
+}
+
+.board__relation--same path {
+  stroke: var(--ink);
+}
+
+.board__relation--different circle {
+  fill: var(--ink);
+}
+
+.board__relation--different path {
+  stroke: var(--paper-raised);
+}
+
 .board__glyph--blue {
   --glyph: var(--on-blue);
 }
@@ -795,6 +885,11 @@ input {
 
 .board__hit--edge.is-locked {
   cursor: not-allowed;
+}
+
+/* A side that only carries a clue stays reachable by keyboard but leaves taps to the cells. */
+.board__hit--edge.is-passive {
+  pointer-events: none;
 }
 
 /* Touch screens keep :hover after a tap, which would leave a stale highlight on the board. */
@@ -1008,6 +1103,44 @@ input {
   padding-inline-start: 58px;
 }
 
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-small);
+  background: var(--paper-sunk);
+}
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 40px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented button:hover:not([aria-pressed="true"]) {
+  color: var(--ink);
+}
+
+/* The ring marks the choice without relying on color. */
+.segmented button[aria-pressed="true"] {
+  background: var(--paper-raised);
+  color: var(--ink);
+  box-shadow:
+    inset 0 0 0 1.5px var(--ink),
+    0 2px 6px -3px rgb(0 0 0 / 35%);
+}
+
 .switch {
   position: relative;
   display: grid;
@@ -1082,6 +1215,52 @@ input {
 .switch__text span {
   color: var(--muted);
   font-size: 0.86rem;
+}
+
+/* ---------- Confirmation ---------- */
+
+.confirm {
+  inline-size: min(440px, calc(100vw - 32px));
+  padding: 20px 22px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.confirm::backdrop {
+  background: rgb(18 21 28 / 45%);
+}
+
+.confirm__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+
+.confirm__title .icon {
+  color: var(--warn);
+}
+
+.confirm__body p {
+  margin: 0;
+}
+
+.confirm__body ul {
+  margin: 6px 0 10px;
+  padding-inline-start: 1.25em;
+}
+
+.confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-block-start: 16px;
 }
 
 /* ---------- Verdicts ---------- */
@@ -1317,21 +1496,30 @@ input {
   }
 
   .toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: stretch;
+    grid-template-areas:
+      "cells history"
+      "sides history"
+      "hint hint";
   }
 
   .tools {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .tools__items {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tool {
+    display: grid;
   }
 
   .tool__face {
     flex-direction: column;
     justify-content: center;
     gap: 2px;
-    block-size: 100%;
     padding: 6px 4px;
     font-size: 0.78rem;
     text-align: center;
@@ -1394,5 +1582,26 @@ input {
 
   .is-placed .board__glyph {
     fill: none;
+  }
+
+  .board__relation circle,
+  .board__relation--same path {
+    stroke: CanvasText;
+  }
+
+  .board__relation--same circle {
+    fill: Canvas;
+  }
+
+  .board__relation--different circle {
+    fill: CanvasText;
+  }
+
+  .board__relation--different path {
+    stroke: Canvas;
+  }
+
+  .segmented button[aria-pressed="true"] {
+    outline: 2px solid CanvasText;
   }
 }

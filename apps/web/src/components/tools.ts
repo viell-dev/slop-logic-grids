@@ -1,0 +1,67 @@
+import type { AnswerMode } from "../model/geometry";
+import { asksBorders, asksColors } from "../model/puzzle";
+import type { CellTool, IconName, SideTool } from "./types";
+
+export interface ToolInfo<T extends string> {
+  readonly value: T;
+  readonly label: string;
+  readonly hint: string;
+  readonly icon: IconName;
+  /** The digit that selects the tool while designing. */
+  readonly key: string;
+}
+
+export const CELL_TOOLS: readonly ToolInfo<CellTool>[] = [
+  { value: "blue", label: "Blue clue", hint: "Fix a cell blue", icon: "blue", key: "1" },
+  { value: "yellow", label: "Yellow clue", hint: "Fix a cell yellow", icon: "yellow", key: "2" },
+  { value: "hole", label: "Cut / restore", hint: "Remove a cell from the board or put it back", icon: "cut", key: "3" },
+  { value: "erase", label: "Erase", hint: "Remove a cell's color clue", icon: "erase", key: "4" },
+];
+
+export const SIDE_TOOLS: readonly ToolInfo<SideTool>[] = [
+  {
+    value: "edge",
+    label: "Border / open",
+    hint: "Cycle a side through fixed border, fixed open, and no side clue",
+    icon: "side",
+    key: "5",
+  },
+  { value: "same", label: "Same color", hint: "The cells on both sides of this line share a color", icon: "same", key: "6" },
+  {
+    value: "different",
+    label: "Different colors",
+    hint: "The cells on both sides of this line have different colors",
+    icon: "different",
+    key: "7",
+  },
+  { value: "clear", label: "Clear side", hint: "Remove every clue from a side", icon: "clear-side", key: "8" },
+];
+
+/** Without colors to answer, color clues have no meaning; cells can still be cut out. */
+export function cellToolAvailable(tool: CellTool, mode: AnswerMode): boolean {
+  return tool === "hole" || asksColors(mode);
+}
+
+export function sideToolAvailable(tool: SideTool, mode: AnswerMode): boolean {
+  if (tool === "edge") return asksBorders(mode);
+  if (tool === "same" || tool === "different") return asksColors(mode);
+  return true;
+}
+
+export function cellToolsFor(mode: AnswerMode): ToolInfo<CellTool>[] {
+  return CELL_TOOLS.filter((tool) => cellToolAvailable(tool.value, mode));
+}
+
+export function sideToolsFor(mode: AnswerMode): ToolInfo<SideTool>[] {
+  return SIDE_TOOLS.filter((tool) => sideToolAvailable(tool.value, mode));
+}
+
+export type ToolChoice = { group: "cell"; tool: ToolInfo<CellTool> } | { group: "side"; tool: ToolInfo<SideTool> };
+
+/** The tool a digit shortcut names, whether or not the current answer mode offers it. */
+export function toolForKey(key: string): ToolChoice | null {
+  const cell = CELL_TOOLS.find((tool) => tool.key === key);
+  if (cell !== undefined) return { group: "cell", tool: cell };
+  const side = SIDE_TOOLS.find((tool) => tool.key === key);
+  return side === undefined ? null : { group: "side", tool: side };
+}

@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
 import type { Puzzle } from "../engine";
-import { MAX_REGION_SIZE, MAX_SIDE, MIN_SIDE, type Rules } from "../model/geometry";
-import { activeCount } from "../model/puzzle";
+import { MAX_REGION_SIZE, MAX_SIDE, MIN_SIDE, type AnswerMode, type Rules } from "../model/geometry";
+import { activeCount, answerModeOf, asksBorders, asksColors, relationConflicts } from "../model/puzzle";
 import AppIcon from "./AppIcon.vue";
 import NumberStepper from "./NumberStepper.vue";
+import type { IconName } from "./types";
 
 const props = defineProps<{ puzzle: Puzzle }>();
 const emit = defineEmits<{
   resize: [width: number, height: number];
   rules: [rules: Rules];
+  answerMode: [mode: AnswerMode];
   blank: [];
   example: [];
 }>();
@@ -17,6 +19,7 @@ const emit = defineEmits<{
 const id = useId();
 const cells = computed(() => activeCount(props.puzzle));
 const size = computed(() => props.puzzle.rules.regionSize);
+const mode = computed(() => answerModeOf(props.puzzle));
 const sizeWarning = computed(() => {
   const value = size.value;
   if (value === null) return null;
@@ -24,6 +27,45 @@ const sizeWarning = computed(() => {
   if (cells.value % value !== 0) return `${cells.value} cells cannot be split evenly into regions of ${value}.`;
   return null;
 });
+
+const plural = (count: number, noun: string, nouns = `${noun}s`): string => `${count} ${count === 1 ? noun : nouns}`;
+const conflictWarnings = computed(() => {
+  const conflicts = relationConflicts(props.puzzle);
+  const warnings: string[] = [];
+  if (conflicts.alternation > 0) {
+    warnings.push(
+      `Alternating colors contradicts ${plural(conflicts.alternation, "same-color clue")}, so the puzzle has no answer.`,
+    );
+  }
+  if (conflicts.givens > 0) {
+    warnings.push(
+      `${plural(conflicts.givens, "side clue")} ${conflicts.givens === 1 ? "contradicts" : "contradict"} the fixed colors on both sides, so the puzzle has no answer.`,
+    );
+  }
+  return warnings;
+});
+
+const modes: { value: AnswerMode; label: string; icon: IconName; description: string }[] = [
+  {
+    value: "colors",
+    label: "Colors",
+    icon: "mode-colors",
+    description: "Players color every cell. Sides can carry same or different color clues.",
+  },
+  {
+    value: "borders",
+    label: "Borders",
+    icon: "mode-borders",
+    description: "Players draw borders that divide the board into regions.",
+  },
+  {
+    value: "both",
+    label: "Both",
+    icon: "mode-both",
+    description: "Players color every cell and draw borders between regions.",
+  },
+];
+const modeDescription = computed(() => modes.find((option) => option.value === mode.value)?.description ?? "");
 
 function setAlternate(alternate: boolean): void {
   emit("rules", { alternate, regionSize: props.puzzle.rules.regionSize });
@@ -71,9 +113,25 @@ function setSize(value: number): void {
     </div>
   </section>
 
+  <section class="panel-section" :aria-labelledby="`${id}-answer`">
+    <h2 :id="`${id}-answer`" class="panel-section__title">Answer</h2>
+    <div class="segmented" role="group" aria-label="Players answer with" data-testid="answer-mode">
+      <button
+        v-for="option in modes"
+        :key="option.value"
+        type="button"
+        :aria-pressed="mode === option.value"
+        @click="emit('answerMode', option.value)"
+      >
+        <AppIcon :name="option.icon" /> {{ option.label }}
+      </button>
+    </div>
+    <p class="hint" data-testid="answer-mode-description">{{ modeDescription }}</p>
+  </section>
+
   <section class="panel-section" :aria-labelledby="`${id}-rules`">
     <h2 :id="`${id}-rules`" class="panel-section__title">Rules</h2>
-    <label class="switch">
+    <label v-if="asksColors(mode)" class="switch">
       <input
         type="checkbox"
         role="switch"
@@ -83,10 +141,10 @@ function setSize(value: number): void {
       <span class="switch__track" aria-hidden="true"><span class="switch__thumb" /></span>
       <span class="switch__text">
         <strong>Alternating colors</strong>
-        <span>Cells sharing a side are opposite colors, even across a border.</span>
+        <span>Cells sharing a side are opposite colors{{ mode === "both" ? ", even across a border" : "" }}.</span>
       </span>
     </label>
-    <label class="switch">
+    <label v-if="asksBorders(mode)" class="switch">
       <input
         type="checkbox"
         role="switch"
@@ -103,6 +161,9 @@ function setSize(value: number): void {
       <NumberStepper label="Cells per region" :value="size" :min="1" :max="MAX_REGION_SIZE" unit="cells" test-id="region-size" @change="setSize" />
     </div>
     <p v-if="sizeWarning" class="hint hint--warn"><AppIcon name="alert" /> {{ sizeWarning }}</p>
-    <p class="hint">Always: every border must separate two different regions.</p>
+    <p v-for="warning in conflictWarnings" :key="warning" class="hint hint--warn" data-testid="conflict-warning">
+      <AppIcon name="alert" /> {{ warning }}
+    </p>
+    <p v-if="asksBorders(mode)" class="hint">Always: every border must separate two different regions.</p>
   </section>
 </template>
