@@ -21,6 +21,35 @@ For static hosting, run `npm run build` and serve the contents of `apps/web/dist
 the asset paths intact and serve WebAssembly files as `application/wasm`. The browser runs the
 solver locally in a worker. No API server or database is required.
 
+## Play Sudoku
+
+Choose **Sudoku** at the top of the page. The first time, it opens [Morning
+squares](./examples/morning-squares.logic-grid.json) in **Play**. Each row, column and 3 × 3 box
+needs every digit from 1 to 9 once. Select a cell, then type a digit or tap the number pad. The
+starting digits, called givens, are locked.
+
+- Use the arrow keys to move. Choose **Notes** or press N to pencil in possibilities. Select a digit
+  again to remove that note. Turn notes off to enter an answer. **Undo** brings back the notes that
+  the entry replaced. Delete, Backspace or 0 clears an editable cell.
+- Watch for repeated digits as you play. **Check answer** reports conflicts and empty cells. The
+  browser checks a completed grid automatically. Notes never count toward the answer.
+- Choose **Other grids** to return to your color or region puzzle. You can switch back to Sudoku
+  without losing your progress.
+
+### Make your own
+
+Switch to **Design**. Choose **Blank 9 × 9** and enter the givens in the grid, or paste a whole
+puzzle into **Grid as text**. Use a dot or 0 for each blank. Spaces and line breaks are optional.
+Choose **Use this grid**, then **Analyze puzzle** to see how many solutions the givens allow.
+
+Try removing the 4 in C1, the third cell in the top row of **Morning squares**. The puzzle now has
+two answers. Compare the highlighted cells, then undo the edit. Change the 1 in F1 to 7 instead.
+None of the givens repeat in a row, column or box, but there is no way to finish the puzzle.
+
+For a smaller example, open [Four corners](./examples/four-corners.logic-grid.json). Use digits 1–4
+in each row, column and 2 × 2 box. In **Design**, turn off the boxes to make a Latin square. Only
+the rows and columns must now have distinct digits. The same givens allow a second answer.
+
 ## Try a six-cell puzzle
 
 Choose **Worked example** in **Design**. The top left cell is blue. Adjacent cells must alternate
@@ -40,7 +69,7 @@ inconclusive. Finding one answer alone does not establish uniqueness.
 
 ## Design and play
 
-Start with **Blank board** to make your own puzzle, up to eight rows and eight columns. In
+For color and region puzzles, start with **Blank board**, up to eight rows and eight columns. In
 **Design**, use **Answer** to choose what players must solve. The same choice determines which
 differences count when checking uniqueness.
 
@@ -394,15 +423,16 @@ every side open.
 
 ### Save and share
 
-The browser saves one local draft, including play marks. **Save file** downloads the [puzzle
-definition](./packages/puzzle/README.md) without those marks or the solver's answers. Save a copy
-before opening another puzzle or clearing site data. **Open file** starts the imported puzzle in
-Play mode with a fresh attempt. To undo an import, switch to Design and choose **Undo**. The import
-limit is 256 KiB. Undo history lasts only until the page reloads.
+The browser saves two local drafts, one for digits and one for colors and regions. Each keeps its
+own play marks. **Save file** downloads the [puzzle definition](./packages/puzzle/README.md) without
+those marks or the solver's answers. Save a copy before opening another puzzle or clearing site
+data. **Open file** switches to the right editor and starts a fresh attempt in **Play**. To undo an
+import, switch to **Design** and choose **Undo**. The import limit is 256 KiB. Undo history lasts
+only until the page reloads.
 
-New blank boards use file version 10. You can still open files and drafts from earlier prototypes.
-They keep their version until an edit needs a newer one. Removing a rule keeps the newer version.
-Older copies of the app cannot read newer file versions.
+New color and region puzzles use file version 10. Digit puzzles use version 11. You can still open
+files and drafts from earlier prototypes. They keep their version until an edit needs a newer one.
+Removing a rule keeps the newer version. Older copies of the app cannot read newer file versions.
 
 | First version | Feature                          |
 | ------------- | -------------------------------- |
@@ -415,6 +445,7 @@ Older copies of the app cannot read newer file versions.
 | 8             | Color counts                     |
 | 9             | Path conditions                  |
 | 10            | Runs of solid or split tiles     |
+| 11            | Sudoku and Latin squares         |
 
 The editor saves template cells in row order, so their order in a file can change without changing
 the shape. It saves paths in the order you drew them.
