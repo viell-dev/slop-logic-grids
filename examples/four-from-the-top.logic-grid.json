@@ -1,0 +1,18 @@
+{
+  "version": 5,
+  "title": "Four from the top",
+  "width": 4,
+  "height": 4,
+  "answerMode": "borders",
+  "holes": [],
+  "colors": [],
+  "edges": [],
+  "relations": [],
+  "areas": [
+    [0, 3],
+    [1, 4],
+    [2, 2],
+    [3, 7]
+  ],
+  "rules": { "alternate": false, "regionSize": null, "regionShape": null, "runs": null }
+}
