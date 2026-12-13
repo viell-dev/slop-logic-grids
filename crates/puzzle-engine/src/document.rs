@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::puzzle::{
     Answer, AnswerMode, CellId, Color, EdgeState, Grid, MAX_SIDE, MAX_TITLE_CHARS, Puzzle,
-    Relation, Rules,
+    RegionShape, Relation, Rules, SHAPE_SIDE, Transformations,
 };
 
 /// The fields of a version 1 puzzle document, all required.
@@ -18,8 +18,9 @@ const FIELDS_V1: &[&str] = &[
     "version", "title", "width", "height", "holes", "colors", "edges", "rules",
 ];
 
-/// The fields of a version 2 puzzle document, all required: those of version 1
-/// with the answer mode and the color relations.
+/// The fields of a version 2 or 3 puzzle document, all required: those of
+/// version 1 with the answer mode and the color relations. Version 3 adds
+/// nothing here; its new field is one of the rules.
 const FIELDS_V2: &[&str] = &[
     "version",
     "title",
@@ -32,6 +33,13 @@ const FIELDS_V2: &[&str] = &[
     "answerMode",
     "relations",
 ];
+
+/// The rules of a version 1 or 2 puzzle document, all required.
+const RULES_V1: &[&str] = &["alternate", "regionSize"];
+
+/// The rules of a version 3 puzzle document, all required: those of the
+/// earlier versions with the region shape.
+const RULES_V3: &[&str] = &["alternate", "regionSize", "regionShape"];
 
 /// The largest region size a rule can ask for: every cell of the largest
 /// board, [`MAX_CELLS`](crate::MAX_CELLS).
@@ -166,6 +174,14 @@ fn tuple<'a, const N: usize>(value: &'a Value, path: &str) -> Decoded<&'a [Value
 /// Reads a whole number. A number written with a zero fraction, such as `3.0`,
 /// counts, so that this decoder accepts what a JavaScript host accepts.
 pub(crate) fn integer(value: &Value, path: &str) -> Decoded<u64> {
+    bounded(value, path, 0, MAX_INTEGER)
+}
+
+/// Report the field's own bounds even for negative or fractional coordinates.
+fn bounded<T>(value: &Value, path: &str, low: T, high: T) -> Decoded<T>
+where
+    T: TryFrom<u64> + PartialOrd + Copy + fmt::Display,
+{
     let Value::Number(number) = value else {
         return fail(
             path,
@@ -184,23 +200,11 @@ pub(crate) fn integer(value: &Value, path: &str) -> Decoded<u64> {
             .filter(|float| float.fract() == 0.0 && (0.0..=MAX_INTEGER as f64).contains(float))
             .map(|float| float as u64)
     });
-    match exact {
-        Some(whole) if whole <= MAX_INTEGER => Ok(whole),
+    match exact.and_then(|whole| T::try_from(whole).ok()) {
+        Some(whole) if (low..=high).contains(&whole) => Ok(whole),
         _ => fail(
             path,
-            format!("expected a whole number from 0 to {MAX_INTEGER}, found {number}"),
-        ),
-    }
-}
-
-/// Reads a whole number that must lie between `low` and `high`.
-fn bounded(value: &Value, path: &str, low: u8, high: u8) -> Decoded<u8> {
-    let whole = integer(value, path)?;
-    match u8::try_from(whole) {
-        Ok(small) if (low..=high).contains(&small) => Ok(small),
-        _ => fail(
-            path,
-            format!("expected a whole number from {low} to {high}, found {whole}"),
+            format!("expected a whole number from {low} to {high}, found {number}"),
         ),
     }
 }
@@ -325,16 +329,20 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
 
     // The version comes first: it decides which other fields there are.
     let (version, version_path) = field(fields, path, "version")?;
-    let extended = match integer(version, &version_path)? {
-        1 => false,
-        2 => true,
+    let version = match integer(version, &version_path)? {
+        version @ 1..=3 => version,
         other => {
             return fail(
                 &version_path,
-                format!("unsupported puzzle version {other}; this engine reads versions 1 and 2"),
+                format!(
+                    "unsupported puzzle version {other}; this engine reads versions 1, 2, and 3"
+                ),
             );
         }
     };
+    // Each version keeps the fields of the one before and adds its own.
+    let extended = version >= 2;
+    let shaped = version >= 3;
     only_fields(fields, path, if extended { FIELDS_V2 } else { FIELDS_V1 })?;
 
     let title = title_in(fields, path)?;
@@ -344,6 +352,7 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
         edge(entry, entry_path, &grid)
     })?;
     // Version 1 always requires both colors and borders and has no relations.
+    // The later versions say what they require.
     let (answer_mode, relations) = if extended {
         let (mode, mode_path) = field(fields, path, "answerMode")?;
         let mode = named(
@@ -364,7 +373,7 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
         (AnswerMode::Both, Vec::new())
     };
     let (rules, rules_path) = field(fields, path, "rules")?;
-    let rules = rules_at(rules, &rules_path)?;
+    let rules = rules_at(rules, &rules_path, shaped)?;
 
     let puzzle = Puzzle {
         title: title.to_owned(),
@@ -487,6 +496,12 @@ fn validate_answer_mode(puzzle: &Puzzle, path: &str) -> Decoded<()> {
                 format!("expected null because answerMode is {mode:?}, found {size}"),
             );
         }
+        if puzzle.rules.region_shape.is_some() {
+            return fail(
+                &format!("{path}.rules.regionShape"),
+                format!("expected null because answerMode is {mode:?}, found a shape"),
+            );
+        }
     }
     if !puzzle.answer_mode.uses_colors() {
         none("colors", "color clues", puzzle.color_clues.len())?;
@@ -501,9 +516,11 @@ fn validate_answer_mode(puzzle: &Puzzle, path: &str) -> Decoded<()> {
     Ok(())
 }
 
-fn rules_at(value: &Value, path: &str) -> Decoded<Rules> {
+/// Reads the rules. Only a version 3 document, which `shaped` marks, has a
+/// region shape, and it must say so even when it asks for none.
+fn rules_at(value: &Value, path: &str, shaped: bool) -> Decoded<Rules> {
     let fields = object(value, path)?;
-    only_fields(fields, path, &["alternate", "regionSize"])?;
+    only_fields(fields, path, if shaped { RULES_V3 } else { RULES_V1 })?;
     let (alternate, alternate_path) = field(fields, path, "alternate")?;
     let alternate = boolean(alternate, &alternate_path)?;
     let (size, size_path) = field(fields, path, "regionSize")?;
@@ -511,10 +528,87 @@ fn rules_at(value: &Value, path: &str) -> Decoded<Rules> {
         Value::Null => None,
         size => Some(bounded(size, &size_path, 1, MAX_REGION_SIZE)?),
     };
+    let region_shape = if shaped {
+        let (shape, shape_path) = field(fields, path, "regionShape")?;
+        match shape {
+            Value::Null => None,
+            shape => Some(region_shape(shape, &shape_path)?),
+        }
+    } else {
+        None
+    };
     Ok(Rules {
         alternate,
         region_size,
+        region_shape,
     })
+}
+
+/// The cells in the first column of a shape's grid, one bit per cell.
+const SHAPE_FIRST_COLUMN: u64 = 0x0101_0101_0101_0101;
+
+/// Reads a region shape: its cells, each listed once and joined into one
+/// piece, and the ways it may be turned.
+fn region_shape(value: &Value, path: &str) -> Decoded<RegionShape> {
+    let fields = object(value, path)?;
+    only_fields(fields, path, &["cells", "transformations"])?;
+
+    let mut cells = 0_u64;
+    for (entry, entry_path) in items(fields, path, "cells")? {
+        let [x, y] = tuple(entry, &entry_path)?;
+        let x = bounded(x, &format!("{entry_path}[0]"), 0, SHAPE_SIDE - 1)?;
+        let y = bounded(y, &format!("{entry_path}[1]"), 0, SHAPE_SIDE - 1)?;
+        let cell = 1 << (y * SHAPE_SIDE + x);
+        if cells & cell != 0 {
+            return fail(
+                &entry_path,
+                format!("shape cell [{x}, {y}] is listed more than once"),
+            );
+        }
+        cells |= cell;
+    }
+    let cells_path = format!("{path}.cells");
+    if cells == 0 {
+        return fail(&cells_path, "a region shape needs at least one cell");
+    }
+
+    // Spread from one cell to its neighbors until nothing new is reached. A
+    // step sideways must not carry a cell from the end of one row to the
+    // start of the next.
+    let last_column = SHAPE_FIRST_COLUMN << (SHAPE_SIDE - 1);
+    let mut reached = cells.isolate_lowest_one();
+    loop {
+        let beside = (reached & !last_column) << 1 | (reached & !SHAPE_FIRST_COLUMN) >> 1;
+        let above_or_below = reached << SHAPE_SIDE | reached >> SHAPE_SIDE;
+        let grown = (reached | beside | above_or_below) & cells;
+        if grown == reached {
+            break;
+        }
+        reached = grown;
+    }
+    if reached != cells {
+        let [from, apart] = [reached, cells & !reached].map(|set| {
+            let cell = set.trailing_zeros();
+            let side = u32::from(SHAPE_SIDE);
+            format!("[{}, {}]", cell % side, cell / side)
+        });
+        return fail(
+            &cells_path,
+            format!(
+                "the cells of a shape must join into one piece through shared sides; cell \
+                 {apart} is not joined to cell {from}"
+            ),
+        );
+    }
+
+    let (transformations, transformations_path) = field(fields, path, "transformations")?;
+    let transformations = named(
+        transformations,
+        &transformations_path,
+        Transformations::from_name,
+        "\"rotations\"",
+    )?;
+    Ok(RegionShape::new(cells, transformations))
 }
 
 /// Decodes an answer document found at `path`, for the given puzzle.

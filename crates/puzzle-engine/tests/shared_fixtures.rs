@@ -11,6 +11,8 @@
 //!   decode.
 //! - `modes.json`: version 2 puzzles with the status a solve request must
 //!   give them.
+//! - `shapes.json`: version 3 puzzles with a region shape, listed the same
+//!   way.
 
 use std::path::Path;
 
@@ -66,7 +68,18 @@ fn the_prototype_puzzles_have_the_expected_analyses() {
 
 #[test]
 fn the_mode_examples_have_the_expected_statuses() {
-    for case in cases("modes.json") {
+    examples_have_the_expected_statuses("modes.json");
+}
+
+#[test]
+fn the_shape_examples_have_the_expected_statuses() {
+    examples_have_the_expected_statuses("shapes.json");
+}
+
+/// Solves every puzzle of a file of `{name, puzzle, status}` cases and
+/// compares what the search established with the status the file gives.
+fn examples_have_the_expected_statuses(file: &str) {
+    for case in cases(file) {
         let name = &case["name"];
         let document = &case["puzzle"];
         let puzzle = Puzzle::from_value(document).unwrap_or_else(|error| panic!("{name}: {error}"));

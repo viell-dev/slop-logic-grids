@@ -4,6 +4,7 @@
 use puzzle_engine::protocol::{MAX_REQUEST_BYTES, respond};
 use puzzle_engine::{
     Answer, AnswerMode, Color, DEFAULT_NODE_LIMIT, EdgeState, Puzzle, Relation, Rules,
+    Transformations,
 };
 use serde_json::{Value, json};
 
@@ -70,6 +71,42 @@ fn borders_only() -> Value {
         "relations": [],
         "rules": { "alternate": false, "regionSize": 2 },
     })
+}
+
+/// A board of six cells to divide into two corners of three, written as a
+/// version 3 document. Joining the first two cells leaves one way to do it.
+fn shaped() -> Value {
+    json!({
+        "version": 3,
+        "title": "Corners",
+        "width": 3,
+        "height": 2,
+        "holes": [],
+        "answerMode": "borders",
+        "colors": [],
+        "edges": [[0, 1, "open"]],
+        "relations": [],
+        "rules": {
+            "alternate": false,
+            "regionSize": null,
+            "regionShape": { "cells": [[0, 0], [0, 1], [1, 1]], "transformations": "rotations" },
+        },
+    })
+}
+
+/// The one answer to [`shaped`].
+fn shaped_answer() -> Value {
+    json!({
+        "colors": [],
+        "edges": [
+            [0, 1, "open"], [0, 3, "open"], [1, 2, "border"], [1, 4, "border"],
+            [2, 5, "open"], [3, 4, "border"], [4, 5, "open"],
+        ],
+    })
+}
+
+fn shaped_error(pointer: &str, value: Value) -> String {
+    decode_error(&changed(shaped(), pointer, value))
 }
 
 /// The document with one place changed, addressed by JSON pointer.
@@ -166,7 +203,8 @@ fn a_puzzle_decodes_into_its_board_clues_and_rules() {
         puzzle.rules(),
         Rules {
             alternate: false,
-            region_size: None
+            region_size: None,
+            region_shape: None,
         }
     );
 }
@@ -207,7 +245,7 @@ fn puzzle_errors_name_the_place_and_the_problem() {
     );
     assert_eq!(
         puzzle_error("/version", json!(99)),
-        "puzzle.version: unsupported puzzle version 99; this engine reads versions 1 and 2"
+        "puzzle.version: unsupported puzzle version 99; this engine reads versions 1, 2, and 3"
     );
     assert_eq!(
         puzzle_error("/width", json!(9)),
@@ -215,7 +253,7 @@ fn puzzle_errors_name_the_place_and_the_problem() {
     );
     assert_eq!(
         puzzle_error("/height", json!(1.5)),
-        "puzzle.height: expected a whole number from 0 to 9007199254740991, found 1.5"
+        "puzzle.height: expected a whole number from 1 to 8, found 1.5"
     );
     assert_eq!(
         puzzle_error("/height", json!("2")),
@@ -503,6 +541,314 @@ fn a_puzzle_says_nothing_about_what_its_answers_leave_out() {
 }
 
 #[test]
+fn version_3_adds_a_region_shape() {
+    let puzzle = Puzzle::from_json(&shaped().to_string()).expect("the document is valid");
+    let shape = puzzle.rules().region_shape.expect("the puzzle has a shape");
+    assert_eq!(shape.cells().collect::<Vec<_>>(), [(0, 0), (0, 1), (1, 1)]);
+    assert_eq!(shape.cell_count(), 3);
+    assert_eq!(shape.transformations(), Transformations::Rotations);
+    assert_eq!(shape.transformations().name(), "rotations");
+    // The size rule is a separate one, and stays off unless it is asked for.
+    assert_eq!(puzzle.rules().region_size, None);
+
+    // The cells come back row by row however they were written, so the order
+    // of the list means nothing.
+    let reordered = changed(
+        shaped(),
+        "/rules/regionShape/cells",
+        json!([[1, 1], [0, 0], [0, 1]]),
+    );
+    assert_eq!(Ok(puzzle.clone()), Puzzle::from_value(&reordered));
+
+    // A shape keeps the place it was drawn at. Matching ignores it, as the
+    // tests of the rule show.
+    let moved = changed(
+        shaped(),
+        "/rules/regionShape/cells",
+        json!([[6, 6], [6, 7], [7, 7]]),
+    );
+    let moved = Puzzle::from_value(&moved).expect("the document is valid");
+    let shape = moved.rules().region_shape.expect("the puzzle has a shape");
+    assert_eq!(shape.cells().collect::<Vec<_>>(), [(6, 6), (6, 7), (7, 7)]);
+    assert_ne!(moved, puzzle);
+
+    // A shape may fill its whole grid, and may be a single cell.
+    let every: Vec<_> = (0..8)
+        .flat_map(|y| (0..8).map(move |x| json!([x, y])))
+        .collect();
+    let full = changed(shaped(), "/rules/regionShape/cells", json!(every));
+    let full = Puzzle::from_value(&full).expect("the document is valid");
+    assert_eq!(
+        full.rules().region_shape.map(|shape| shape.cell_count()),
+        Some(64)
+    );
+    let single = changed(shaped(), "/rules/regionShape/cells", json!([[7, 0]]));
+    let single = Puzzle::from_value(&single).expect("the document is valid");
+    assert_eq!(
+        single.rules().region_shape.map(|shape| shape.cell_count()),
+        Some(1)
+    );
+
+    // Cells that touch only at their sides in a ring, around one left out.
+    let ring = json!([
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [0, 1],
+        [2, 1],
+        [0, 2],
+        [1, 2],
+        [2, 2]
+    ]);
+    let ring = changed(shaped(), "/rules/regionShape/cells", ring);
+    Puzzle::from_value(&ring).expect("the document is valid");
+
+    // Whole numbers may be written with a zero fraction here too.
+    let text = shaped().to_string().replace("[1,1]", "[1.0,1.0]");
+    assert!(text.contains("[1.0,1.0]"));
+    assert_eq!(Ok(puzzle), Puzzle::from_json(&text));
+}
+
+#[test]
+fn a_version_3_puzzle_may_ask_for_no_shape() {
+    let unshaped = changed(shaped(), "/rules/regionShape", json!(null));
+    let puzzle = Puzzle::from_value(&unshaped).expect("the document is valid");
+    assert_eq!(
+        puzzle.rules(),
+        Rules {
+            alternate: false,
+            region_size: None,
+            region_shape: None,
+        }
+    );
+
+    // It is then the version 2 puzzle with the same fields.
+    let mut older = unshaped;
+    older["version"] = json!(2);
+    older["rules"] = json!({ "alternate": false, "regionSize": null });
+    assert_eq!(Ok(puzzle), Puzzle::from_value(&older));
+
+    // The size and the shape can be asked for together, whether or not they
+    // agree. A shape of three cells with a size of four is a valid puzzle
+    // that has no answer.
+    for size in [3, 4] {
+        let sized = changed(shaped(), "/rules/regionSize", json!(size));
+        let puzzle = Puzzle::from_value(&sized).expect("the document is valid");
+        assert_eq!(puzzle.rules().region_size, Some(size));
+        assert!(puzzle.rules().region_shape.is_some());
+    }
+}
+
+#[test]
+fn the_version_decides_whether_a_puzzle_has_a_region_shape() {
+    // Version 3 requires the field, even to say there is no shape.
+    assert_eq!(
+        shaped_error("/rules", json!({ "alternate": false, "regionSize": null })),
+        "puzzle.rules: missing field \"regionShape\""
+    );
+    // It keeps the fields version 2 added.
+    for name in ["answerMode", "relations"] {
+        assert_eq!(
+            decode_error(&without(shaped(), name)),
+            format!("puzzle: missing field {name:?}")
+        );
+    }
+
+    // The earlier versions have no such rule, so it is not quietly ignored,
+    // whether it holds a shape or not.
+    let shape = shaped()["rules"]["regionShape"].clone();
+    for older in [document(), document_v2()] {
+        for value in [shape.clone(), json!(null)] {
+            let mut rules = older["rules"].clone();
+            rules["regionShape"] = value;
+            assert_eq!(
+                decode_error(&changed(older.clone(), "/rules", rules)),
+                "puzzle.rules: unknown field \"regionShape\""
+            );
+        }
+    }
+    // A version 2 document cannot be relabeled without becoming version 3.
+    assert_eq!(
+        puzzle_v2_error("/version", json!(3)),
+        "puzzle.rules: missing field \"regionShape\""
+    );
+    assert_eq!(
+        shaped_error("/version", json!(4)),
+        "puzzle.version: unsupported puzzle version 4; this engine reads versions 1, 2, and 3"
+    );
+}
+
+#[test]
+fn region_shape_errors_name_the_place_and_the_problem() {
+    assert_eq!(
+        shaped_error("/rules/regionShape", json!("corner")),
+        "puzzle.rules.regionShape: expected an object, found a string"
+    );
+    assert_eq!(
+        shaped_error("/rules/regionShape", json!([[0, 0]])),
+        "puzzle.rules.regionShape: expected an object, found an array"
+    );
+    assert_eq!(
+        shaped_error(
+            "/rules/regionShape",
+            json!({ "cells": [[0, 0]], "transformations": "rotations", "mirror": true })
+        ),
+        "puzzle.rules.regionShape: unknown field \"mirror\""
+    );
+    assert_eq!(
+        shaped_error("/rules/regionShape", json!({ "cells": [[0, 0]] })),
+        "puzzle.rules.regionShape: missing field \"transformations\""
+    );
+    assert_eq!(
+        shaped_error(
+            "/rules/regionShape",
+            json!({ "transformations": "rotations" })
+        ),
+        "puzzle.rules.regionShape: missing field \"cells\""
+    );
+    assert_eq!(
+        shaped_error(
+            "/rules",
+            json!({ "alternate": false, "regionSize": null, "regionShape": null, "regionCount": 2 })
+        ),
+        "puzzle.rules: unknown field \"regionCount\""
+    );
+
+    // Turning is the only transformation there is. A mirror image is not
+    // allowed under any name, and neither is forbidding the turns.
+    for name in ["reflections", "all", "none", "Rotations", ""] {
+        assert_eq!(
+            shaped_error("/rules/regionShape/transformations", json!(name)),
+            format!(
+                "puzzle.rules.regionShape.transformations: expected \"rotations\", found {name:?}"
+            )
+        );
+    }
+    assert_eq!(
+        shaped_error("/rules/regionShape/transformations", json!(["rotations"])),
+        "puzzle.rules.regionShape.transformations: expected a string, found an array"
+    );
+
+    let cells_error = |cells: Value| shaped_error("/rules/regionShape/cells", cells);
+    assert_eq!(
+        cells_error(json!({})),
+        "puzzle.rules.regionShape.cells: expected an array, found an object"
+    );
+    assert_eq!(
+        cells_error(json!([])),
+        "puzzle.rules.regionShape.cells: a region shape needs at least one cell"
+    );
+    assert_eq!(
+        cells_error(json!([[0, 0], 1])),
+        "puzzle.rules.regionShape.cells[1]: expected an array, found a number"
+    );
+    assert_eq!(
+        cells_error(json!([[0, 0], [0, 1, 0]])),
+        "puzzle.rules.regionShape.cells[1]: expected an array of 2 items, found 3"
+    );
+    assert_eq!(
+        cells_error(json!([[0, 0], [1]])),
+        "puzzle.rules.regionShape.cells[1]: expected an array of 2 items, found 1"
+    );
+    assert_eq!(
+        cells_error(json!([[8, 0]])),
+        "puzzle.rules.regionShape.cells[0][0]: expected a whole number from 0 to 7, found 8"
+    );
+    assert_eq!(
+        cells_error(json!([[0, 0], [0, 8]])),
+        "puzzle.rules.regionShape.cells[1][1]: expected a whole number from 0 to 7, found 8"
+    );
+    assert_eq!(
+        cells_error(json!([[0, -1]])),
+        "puzzle.rules.regionShape.cells[0][1]: expected a whole number from 0 to 7, found -1"
+    );
+    assert_eq!(
+        cells_error(json!([[0.5, 0]])),
+        "puzzle.rules.regionShape.cells[0][0]: expected a whole number from 0 to 7, found 0.5"
+    );
+    assert_eq!(
+        cells_error(json!([["0", 0]])),
+        "puzzle.rules.regionShape.cells[0][0]: expected a whole number, found a string"
+    );
+    assert_eq!(
+        cells_error(json!([[0, 0], [0, 1], [0, 0]])),
+        "puzzle.rules.regionShape.cells[2]: shape cell [0, 0] is listed more than once"
+    );
+    // Sixty-five entries cannot all be different cells of the grid.
+    let mut crowded: Vec<_> = (0..8)
+        .flat_map(|y| (0..8).map(move |x| json!([x, y])))
+        .collect();
+    crowded.push(json!([3, 4]));
+    assert_eq!(
+        cells_error(json!(crowded)),
+        "puzzle.rules.regionShape.cells[64]: shape cell [3, 4] is listed more than once"
+    );
+}
+
+#[test]
+fn the_cells_of_a_region_shape_form_one_piece() {
+    let cells_error = |cells: Value| shaped_error("/rules/regionShape/cells", cells);
+    // Touching at a corner does not join two cells.
+    assert_eq!(
+        cells_error(json!([[0, 0], [1, 1]])),
+        "puzzle.rules.regionShape.cells: the cells of a shape must join into one piece through \
+         shared sides; cell [1, 1] is not joined to cell [0, 0]"
+    );
+    assert_eq!(
+        cells_error(json!([[5, 2], [0, 0], [1, 0], [3, 0]])),
+        "puzzle.rules.regionShape.cells: the cells of a shape must join into one piece through \
+         shared sides; cell [3, 0] is not joined to cell [0, 0]"
+    );
+    // The end of one row is not beside the start of the next.
+    assert_eq!(
+        cells_error(json!([[7, 0], [0, 1]])),
+        "puzzle.rules.regionShape.cells: the cells of a shape must join into one piece through \
+         shared sides; cell [0, 1] is not joined to cell [7, 0]"
+    );
+    // Two cells joined through a third are one piece, in any order.
+    for cells in [
+        json!([[0, 0], [2, 0], [1, 0]]),
+        json!([
+            [7, 0],
+            [7, 1],
+            [6, 1],
+            [0, 1],
+            [1, 1],
+            [2, 1],
+            [3, 1],
+            [4, 1],
+            [5, 1]
+        ]),
+    ] {
+        let joined = changed(shaped(), "/rules/regionShape/cells", cells);
+        Puzzle::from_value(&joined).expect("the document is valid");
+    }
+}
+
+#[test]
+fn a_colors_only_puzzle_has_no_region_shape() {
+    let mut colors = colors_only();
+    colors["version"] = json!(3);
+    colors["rules"]["regionShape"] = json!(null);
+    Puzzle::from_value(&colors).expect("the document is valid");
+
+    let shape = shaped()["rules"]["regionShape"].clone();
+    assert_eq!(
+        decode_error(&changed(colors, "/rules/regionShape", shape.clone())),
+        "puzzle.rules.regionShape: expected null because answerMode is \"colors\", found a shape"
+    );
+
+    // Answers with borders have regions, with colors or without.
+    for mode in ["borders", "both"] {
+        let mut bordered = borders_only();
+        bordered["version"] = json!(3);
+        bordered["answerMode"] = json!(mode);
+        bordered["rules"]["regionShape"] = shape.clone();
+        Puzzle::from_value(&bordered).expect("the document is valid");
+    }
+}
+
+#[test]
 fn an_answer_assigns_nothing_to_what_the_puzzle_leaves_out() {
     let puzzle = Puzzle::from_value(&colors_only()).expect("the document is valid");
     let colored = json!({ "colors": [[0, "blue"], [1, "blue"]], "edges": [] });
@@ -695,6 +1041,73 @@ fn requests_about_version_2_puzzles_keep_the_agreed_shape() {
             "status": "invalid",
             "message": "the region containing cell 0 has 1 cell, but every region needs 2 cells",
         })
+    );
+}
+
+#[test]
+fn requests_about_version_3_puzzles_keep_the_agreed_shape() {
+    assert_eq!(
+        request(&json!({ "op": "solve", "puzzle": shaped() })),
+        json!({ "status": "unique", "solutions": [shaped_answer()] })
+    );
+    assert_eq!(
+        request(&json!({ "op": "check", "puzzle": shaped(), "answer": shaped_answer() })),
+        json!({ "status": "valid" })
+    );
+
+    // Without the clue the board divides into corners in two ways, and the
+    // two rows of three cells are not among them.
+    let free = changed(shaped(), "/edges", json!([]));
+    let response = request(&json!({ "op": "solve", "puzzle": free }));
+    assert_eq!(response["status"], "multiple");
+    let solutions = response["solutions"]
+        .as_array()
+        .expect("solutions are a list");
+    assert_eq!(solutions.len(), 2);
+    assert!(solutions.contains(&shaped_answer()), "{response}");
+    let rows = json!({
+        "colors": [],
+        "edges": [
+            [0, 1, "open"], [0, 3, "border"], [1, 2, "open"], [1, 4, "border"],
+            [2, 5, "border"], [3, 4, "open"], [4, 5, "open"],
+        ],
+    });
+    assert_eq!(
+        request(&json!({ "op": "check", "puzzle": free, "answer": rows })),
+        json!({
+            "status": "invalid",
+            "message": "the region containing cell 0 does not match the required shape, which \
+                        may be turned but not flipped",
+        })
+    );
+
+    // A search that cannot finish says so, and one the clues settle does not
+    // need to start.
+    assert_eq!(
+        request(&json!({ "op": "solve", "puzzle": free, "limit": 1 })),
+        json!({ "status": "inconclusive", "solutions": [] })
+    );
+    let straight = changed(shaped(), "/edges", json!([[0, 1, "open"], [1, 2, "open"]]));
+    assert_eq!(
+        request(&json!({ "op": "solve", "puzzle": straight, "limit": 1 })),
+        json!({ "status": "none", "solutions": [] })
+    );
+
+    // A malformed shape makes the request an error, in either operation.
+    let mirrored = changed(
+        shaped(),
+        "/rules/regionShape/transformations",
+        json!("reflections"),
+    );
+    let message =
+        "puzzle.rules.regionShape.transformations: expected \"rotations\", found \"reflections\"";
+    assert_eq!(
+        request(&json!({ "op": "solve", "puzzle": mirrored })),
+        error(message)
+    );
+    assert_eq!(
+        request(&json!({ "op": "check", "puzzle": mirrored, "answer": shaped_answer() })),
+        error(message)
     );
 }
 

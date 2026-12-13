@@ -1,5 +1,7 @@
 //! The validated puzzle model shared by the checker and the solver.
 
+use std::fmt;
+
 /// The largest supported board width and height.
 pub const MAX_SIDE: u8 = 8;
 
@@ -8,6 +10,10 @@ pub const MAX_CELLS: usize = 64;
 
 /// The largest number of Unicode scalar values in a puzzle title.
 pub const MAX_TITLE_CHARS: usize = 100;
+
+/// The width and height of the grid a [`RegionShape`] is drawn on. That grid
+/// is the shape's own and has nothing to do with the size of a board.
+pub const SHAPE_SIDE: u8 = 8;
 
 /// A cell's position on the board, counted from zero in row-major order.
 ///
@@ -86,7 +92,8 @@ impl EdgeState {
 /// choices to count, and an answer that assigns it anyway is malformed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AnswerMode {
-    /// Cell colors alone. The puzzle has no edge clues and no region size.
+    /// Cell colors alone. The puzzle has no edge clues, no region size, and
+    /// no region shape.
     Colors,
     /// Edge states alone. The puzzle has no color clues, no relations, and no
     /// alternating rule.
@@ -159,6 +166,94 @@ impl Relation {
     }
 }
 
+/// The ways a region may be turned and still match a [`RegionShape`]. Moving
+/// the shape to another place on the board is always allowed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Transformations {
+    /// Any number of quarter turns. The mirror image of a shape matches only
+    /// when a turn of the shape looks the same.
+    Rotations,
+}
+
+impl Transformations {
+    /// The name used for these transformations in documents.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Rotations => "rotations",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        (name == "rotations").then_some(Self::Rotations)
+    }
+}
+
+/// A template that every region of a puzzle must match.
+///
+/// The template is a set of 1 to 64 cells on its own grid of [`SHAPE_SIDE`]
+/// columns and rows, joined into one piece through shared sides. Its position
+/// on that grid means nothing, and it may enclose cells it does not include. A
+/// region matches when its cells are the template's, moved anywhere on the
+/// board and turned as the [`Transformations`] allow.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RegionShape {
+    /// One bit per cell of the template grid, numbered in row-major order.
+    /// At least one is set.
+    cells: u64,
+    transformations: Transformations,
+}
+
+impl RegionShape {
+    /// Builds a shape from cells the decoder has already found to be one
+    /// piece.
+    pub(crate) fn new(cells: u64, transformations: Transformations) -> Self {
+        Self {
+            cells,
+            transformations,
+        }
+    }
+
+    /// The template as a set of cells of its grid, one bit per cell in
+    /// row-major order.
+    pub(crate) const fn bits(self) -> u64 {
+        self.cells
+    }
+
+    /// The template's cells as `(x, y)`, counted from zero rightwards and
+    /// downwards on the template's own grid, row by row.
+    pub fn cells(&self) -> impl Iterator<Item = (u8, u8)> + '_ {
+        (0..SHAPE_SIDE)
+            .flat_map(|y| (0..SHAPE_SIDE).map(move |x| (x, y)))
+            .filter(|&(x, y)| self.cells & (1 << (y * SHAPE_SIDE + x)) != 0)
+    }
+
+    /// The number of cells in the template, and so in every matching region.
+    #[must_use]
+    pub fn cell_count(&self) -> u8 {
+        // A 64-bit set holds at most 64 cells.
+        u8::try_from(self.cells.count_ones()).unwrap_or(u8::MAX)
+    }
+
+    /// The ways a region may be turned to match the template.
+    #[must_use]
+    pub const fn transformations(&self) -> Transformations {
+        self.transformations
+    }
+}
+
+impl fmt::Debug for RegionShape {
+    /// Lists the cells by their coordinates, which is how documents and
+    /// failing tests name them.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RegionShape")
+            .field("cells", &self.cells().collect::<Vec<_>>())
+            .field("transformations", &self.transformations)
+            .finish()
+    }
+}
+
 /// The rules an author can switch on for a puzzle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rules {
@@ -166,6 +261,10 @@ pub struct Rules {
     pub alternate: bool,
     /// Every region must have exactly this many cells, from 1 to 64.
     pub region_size: Option<u8>,
+    /// Every region must match this shape. The rule stands beside
+    /// [`region_size`](Self::region_size): a puzzle may set either or both,
+    /// and a size the shape does not have leaves the puzzle without answers.
+    pub region_shape: Option<RegionShape>,
 }
 
 /// The cells of a board and the sides they share.
@@ -263,7 +362,8 @@ impl Grid {
 /// solver never meet one.
 ///
 /// A version 1 document decodes to the same puzzle as the version 2 document
-/// with [`AnswerMode::Both`] and no relations.
+/// with [`AnswerMode::Both`] and no relations, and a version 2 document to the
+/// same puzzle as the version 3 document without a region shape.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Puzzle {
     pub(crate) title: String,
