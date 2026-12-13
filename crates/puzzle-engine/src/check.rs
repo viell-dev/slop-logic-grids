@@ -4,8 +4,8 @@
 //! it can confirm what the solver reports.
 
 use crate::puzzle::{
-    Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, Puzzle, RegionShape, Relation, Runs,
-    Transformations,
+    Answer, CellId, Color, CountClue, CountTarget, EdgeState, Grid, MAX_CELLS, Puzzle, RegionShape,
+    Relation, Runs, Transformations,
 };
 
 /// Checks that `answer` solves `puzzle`.
@@ -20,9 +20,9 @@ use crate::puzzle::{
 ///
 /// Returns a sentence describing the first problem found. Problems are looked
 /// for in a fixed order: completeness, clues, relations, colors, runs,
-/// borders, region sizes, region shapes, area clues, difference clues, shape
-/// clues. Run, area, difference, and shape clue errors use the row numbers
-/// and column letters shown on the board.
+/// counts, borders, region sizes, region shapes, area clues, difference
+/// clues, shape clues. Run, count, area, difference, and shape clue errors
+/// use the row numbers and column letters shown on the board.
 pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     let grid = puzzle.grid();
     let mode = puzzle.answer_mode();
@@ -98,6 +98,8 @@ pub fn check(puzzle: &Puzzle, answer: &Answer) -> Result<(), String> {
     if let Some(runs) = puzzle.rules().runs {
         line_runs(grid, &colors, runs)?;
     }
+
+    counted_cells(grid, &colors, puzzle.counts())?;
 
     let mut regions = Regions::new();
     for &(low, high, state) in &edges {
@@ -190,6 +192,59 @@ fn region_areas(grid: &Grid, regions: &Regions, areas: &[(CellId, u8)]) -> Resul
                 "{} is in a region of {}. Its number calls for {size}.",
                 coordinate(grid, marked),
                 cells(count)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Checks that every count clue finds its number of cells of its color in its
+/// row, column, or path, in the order of the clues. Every clue is judged on
+/// its own, whatever other clues its cells carry, and a hole in a row or
+/// column has no color to count.
+fn counted_cells(
+    grid: &Grid,
+    colors: &[Option<Color>; MAX_CELLS],
+    counts: &[CountClue],
+) -> Result<(), String> {
+    let (width, height) = (grid.width(), grid.height());
+    for (index, clue) in counts.iter().enumerate() {
+        let (color, count) = (clue.color(), clue.count());
+        let has_color = |cell: &CellId| colors[usize::from(*cell)] == Some(color);
+        let (found, total, name) = match clue.target() {
+            &CountTarget::Row(row) => {
+                let cells = (0..width).map(|column| row * width + column);
+                let cells: Vec<CellId> = cells.filter(|&cell| grid.is_active(cell)).collect();
+                let found = cells.iter().filter(|&cell| has_color(cell)).count();
+                (found, cells.len(), format!("Row {}", row + 1))
+            }
+            &CountTarget::Column(column) => {
+                let cells = (0..height).map(|row| row * width + column);
+                let cells: Vec<CellId> = cells.filter(|&cell| grid.is_active(cell)).collect();
+                let found = cells.iter().filter(|&cell| has_color(cell)).count();
+                let letter = char::from(b'A' + column);
+                (found, cells.len(), format!("Column {letter}"))
+            }
+            CountTarget::Path(cells) => {
+                let found = cells.iter().filter(|&cell| has_color(cell)).count();
+                let ends = cells.first().zip(cells.last());
+                let name = ends.map_or_else(String::new, |(&first, &last)| {
+                    format!(
+                        "The path from {} to {}",
+                        coordinate(grid, first),
+                        coordinate(grid, last)
+                    )
+                });
+                (found, cells.len(), name)
+            }
+        };
+        if found != usize::from(count) {
+            let color = color.name();
+            let cells = if found == 1 { "cell" } else { "cells" };
+            // Even two paths with the same ends and length can visit different cells.
+            let number = index + 1;
+            return Err(format!(
+                "{name} has {found} {color} {cells} out of {total}. Count #{number} calls for {count}."
             ));
         }
     }

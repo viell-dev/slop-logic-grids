@@ -346,6 +346,65 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_version_8_request_about_counted_cells() {
+        // Three columns and two rows with the first cell blue, one blue cell
+        // in the first row, one on a path from the second row around the
+        // last column, and different colors in the middle column.
+        const COUNTED: &[u8] = br#"{"op":"solve","puzzle":{"version":8,"title":"","width":3,"height":2,"holes":[],"answerMode":"colors","colors":[[0,"blue"]],"edges":[],"relations":[[1,4,"different"]],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":1,"target":{"kind":"path","cells":[3,4,1,2,5]},"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}}"#;
+        const ANSWER: &str = r#"{"colors":[[0,"blue"],[1,"yellow"],[2,"yellow"],[3,"yellow"],[4,"blue"],[5,"yellow"]],"edges":[]}"#;
+        let mut state = Exchange::new();
+        assert_eq!(
+            exchange(&mut state, COUNTED),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+
+        let request = String::from_utf8_lossy(COUNTED);
+        let check = request
+            .replace(r#""op":"solve""#, r#""op":"check""#)
+            .replacen('{', &format!(r#"{{"answer":{ANSWER},"#), 1);
+        assert_eq!(
+            exchange(&mut state, check.as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        // A second blue cell at the end of the path is one too many.
+        let extra = check.replace(r#"[5,"yellow"]"#, r#"[5,"blue"]"#);
+        assert_eq!(
+            exchange(&mut state, extra.as_bytes()),
+            r#"{"message":"The path from A2 to C2 has 2 blue cells out of 5. Count #2 calls for 1.","status":"invalid"}"#
+        );
+
+        // Two blue cells on the path leave two answers and none leaves no
+        // answer, a path drawn backwards and dashed counts the same cells,
+        // and an older version has no such field.
+        let two = request.replace(
+            r#""count":1,"target":{"kind":"path""#,
+            r#""count":2,"target":{"kind":"path""#,
+        );
+        let response = exchange(&mut state, two.as_bytes());
+        assert!(response.contains(r#""status":"multiple""#), "{response}");
+        let zero = request.replace(
+            r#""count":1,"target":{"kind":"path""#,
+            r#""count":0,"target":{"kind":"path""#,
+        );
+        assert_eq!(
+            exchange(&mut state, zero.as_bytes()),
+            r#"{"solutions":[],"status":"none"}"#
+        );
+        let redrawn = request
+            .replace("[3,4,1,2,5]", "[5,2,1,4,3]")
+            .replace(r#""display":"solid""#, r#""display":"dashed""#);
+        assert_eq!(
+            exchange(&mut state, redrawn.as_bytes()),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+        let older = request.replace(r#""version":8"#, r#""version":7"#);
+        assert_eq!(
+            exchange(&mut state, older.as_bytes()),
+            r#"{"message":"puzzle: unknown field \"counts\"","status":"error"}"#
+        );
+    }
+
+    #[test]
     fn can_be_reused_and_releases_each_request() {
         let mut state = Exchange::new();
         let first = exchange(&mut state, SOLVE);

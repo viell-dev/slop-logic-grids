@@ -1086,8 +1086,12 @@ fn the_version_decides_whether_a_puzzle_has_difference_clues() {
     );
     assert_eq!(
         changed_error(&row, "/version", json!(8)),
-        "puzzle.version: unsupported puzzle version 8; this engine reads versions 1, 2, 3, 4, \
-         5, 6, and 7"
+        "puzzle: missing field \"shapes\""
+    );
+    assert_eq!(
+        changed_error(&row, "/version", json!(9)),
+        "puzzle.version: unsupported puzzle version 9; this engine reads versions 1, 2, 3, 4, \
+         5, 6, 7, and 8"
     );
 }
 

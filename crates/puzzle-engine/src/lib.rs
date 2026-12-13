@@ -21,7 +21,8 @@
 //! with the size of the region that contains them. Version 6 can also give
 //! a shared side the difference between the sizes of the regions beside it.
 //! Version 7 can also mark cells with the shape of the region that contains
-//! them.
+//! them. Version 8 can also count the cells of one color in a row, in a
+//! column, or along a path.
 //!
 //! A disabled variable contributes no choices, so a coloring alone never
 //! gains extra solutions from possible borders. The puzzle cannot include
@@ -60,13 +61,18 @@
 //!   clues' color with none of that color beside it along the line, so a cell
 //!   of the other color, a hole, and the end of the line each end one. Holes
 //!   are never colored. See [`Runs`].
+//! - A [`CountClue`] has exactly its number of cells of its color among the
+//!   active cells of its row or column, or among the cells of its path. The
+//!   order of a path, the way a clue is drawn, and the sides a path crosses
+//!   play no part, and each clue holds on its own when clues share cells. See
+//!   [`Puzzle::counts`].
 //!
 //! A well-formed puzzle can have conflicting clues or rules, such as a region
 //! size the region shape does not have, a shape too large for the board, a
 //! run longer than its line, a marked cell whose number differs from the
-//! region size, a difference above zero on a side fixed open, or a marked
-//! cell whose shape differs from the region shape. Such a puzzle has no
-//! solution.
+//! region size, a difference above zero on a side fixed open, a marked cell
+//! whose shape differs from the region shape, or a count above the cells of
+//! its target. Such a puzzle has no solution.
 //!
 //! # Entry points
 //!
@@ -84,8 +90,9 @@ mod solve;
 pub use check::check;
 pub use document::InputError;
 pub use puzzle::{
-    Answer, AnswerMode, CellId, Color, EdgeState, Grid, MAX_CELLS, MAX_DIFFERENCE, MAX_RUN_LENGTH,
-    MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS, Puzzle, RegionShape, Relation, Rules, Runs,
-    SHAPE_SIDE, Transformations,
+    Answer, AnswerMode, CellId, Color, CountClue, CountDisplay, CountTarget, EdgeState, Grid,
+    MAX_CELLS, MAX_COUNT, MAX_COUNTS, MAX_DIFFERENCE, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE, MAX_SIDE,
+    MAX_TITLE_CHARS, MIN_PATH_CELLS, Puzzle, RegionShape, Relation, Rules, Runs, SHAPE_SIDE,
+    Transformations,
 };
 pub use solve::{Analysis, DEFAULT_NODE_LIMIT, Status, solve};

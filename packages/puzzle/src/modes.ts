@@ -1,6 +1,7 @@
 import type {
   AnswerMode,
   AreaClue,
+  CountClue,
   DifferenceClue,
   Puzzle,
   RegionShape,
@@ -44,4 +45,9 @@ export function differencesOf(puzzle: Puzzle): DifferenceClue[] {
 /** The puzzle's shape clues, in file order. Puzzles before version 7 have none. */
 export function shapesOf(puzzle: Puzzle): ShapeClue[] {
   return puzzle.shapes ?? [];
+}
+
+/** The puzzle's count clues, in file order. Puzzles before version 8 have none. */
+export function countsOf(puzzle: Puzzle): CountClue[] {
+  return puzzle.counts ?? [];
 }
