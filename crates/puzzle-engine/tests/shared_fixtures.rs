@@ -13,6 +13,7 @@
 //!   give them.
 //! - `shapes.json`: version 3 puzzles with a region shape, listed the same
 //!   way.
+//! - `runs.json`: version 4 puzzles with run clues, listed the same way.
 
 use std::path::Path;
 
@@ -74,6 +75,11 @@ fn the_mode_examples_have_the_expected_statuses() {
 #[test]
 fn the_shape_examples_have_the_expected_statuses() {
     examples_have_the_expected_statuses("shapes.json");
+}
+
+#[test]
+fn the_run_examples_have_the_expected_statuses() {
+    examples_have_the_expected_statuses("runs.json");
 }
 
 /// Solves every puzzle of a file of `{name, puzzle, status}` cases and

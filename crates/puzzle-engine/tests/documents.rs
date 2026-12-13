@@ -3,8 +3,8 @@
 
 use puzzle_engine::protocol::{MAX_REQUEST_BYTES, respond};
 use puzzle_engine::{
-    Answer, AnswerMode, Color, DEFAULT_NODE_LIMIT, EdgeState, Puzzle, Relation, Rules,
-    Transformations,
+    Answer, AnswerMode, Color, DEFAULT_NODE_LIMIT, EdgeState, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE,
+    Puzzle, Relation, Rules, Transformations,
 };
 use serde_json::{Value, json};
 
@@ -109,6 +109,33 @@ fn shaped_error(pointer: &str, value: Value) -> String {
     decode_error(&changed(shaped(), pointer, value))
 }
 
+/// A board of six cells to color so that its rows and columns hold the runs
+/// of blue their clues list, written as a version 4 document. The last
+/// column has a clue that asks for no blue at all.
+fn clued() -> Value {
+    json!({
+        "version": 4,
+        "title": "Step",
+        "width": 3,
+        "height": 2,
+        "holes": [],
+        "answerMode": "colors",
+        "colors": [],
+        "edges": [],
+        "relations": [],
+        "rules": {
+            "alternate": false,
+            "regionSize": null,
+            "regionShape": null,
+            "runs": { "ink": "blue", "rows": [[2], [1]], "columns": [[2], null, []] },
+        },
+    })
+}
+
+fn clued_error(pointer: &str, value: Value) -> String {
+    decode_error(&changed(clued(), pointer, value))
+}
+
 /// The document with one place changed, addressed by JSON pointer.
 fn changed(mut document: Value, pointer: &str, value: Value) -> Value {
     *document
@@ -205,6 +232,7 @@ fn a_puzzle_decodes_into_its_board_clues_and_rules() {
             alternate: false,
             region_size: None,
             region_shape: None,
+            runs: None,
         }
     );
 }
@@ -245,7 +273,8 @@ fn puzzle_errors_name_the_place_and_the_problem() {
     );
     assert_eq!(
         puzzle_error("/version", json!(99)),
-        "puzzle.version: unsupported puzzle version 99; this engine reads versions 1, 2, and 3"
+        "puzzle.version: unsupported puzzle version 99; this engine reads versions 1, 2, 3, \
+         and 4"
     );
     assert_eq!(
         puzzle_error("/width", json!(9)),
@@ -619,6 +648,7 @@ fn a_version_3_puzzle_may_ask_for_no_shape() {
             alternate: false,
             region_size: None,
             region_shape: None,
+            runs: None,
         }
     );
 
@@ -672,9 +702,10 @@ fn the_version_decides_whether_a_puzzle_has_a_region_shape() {
         puzzle_v2_error("/version", json!(3)),
         "puzzle.rules: missing field \"regionShape\""
     );
+    // Nor can a version 3 document be relabeled as the next version.
     assert_eq!(
         shaped_error("/version", json!(4)),
-        "puzzle.version: unsupported puzzle version 4; this engine reads versions 1, 2, and 3"
+        "puzzle.rules: missing field \"runs\""
     );
 }
 
@@ -845,6 +876,333 @@ fn a_colors_only_puzzle_has_no_region_shape() {
         bordered["answerMode"] = json!(mode);
         bordered["rules"]["regionShape"] = shape.clone();
         Puzzle::from_value(&bordered).expect("the document is valid");
+    }
+}
+
+#[test]
+fn version_4_adds_run_clues() {
+    let puzzle = Puzzle::from_json(&clued().to_string()).expect("the document is valid");
+    let runs = puzzle.rules().runs.expect("the puzzle has run clues");
+    assert_eq!(runs.ink(), Color::Blue);
+    assert_eq!(runs.row(0), Some(&[2][..]));
+    assert_eq!(runs.row(1), Some(&[1][..]));
+    // A line without a clue and a clue without runs are different things.
+    assert_eq!(runs.column(0), Some(&[2][..]));
+    assert_eq!(runs.column(1), None);
+    assert_eq!(runs.column(2), Some(&[][..]));
+    // Lines the board does not have hold nothing.
+    assert_eq!(runs.row(2), None);
+    assert_eq!(runs.column(3), None);
+    assert_eq!(runs.row(u8::MAX), None);
+    // The other rules stay off unless they are asked for.
+    assert_eq!(
+        puzzle.rules(),
+        Rules {
+            alternate: false,
+            region_size: None,
+            region_shape: None,
+            runs: Some(runs),
+        }
+    );
+
+    // Either color can be the ink.
+    let yellow = changed(clued(), "/rules/runs/ink", json!("yellow"));
+    let yellow = Puzzle::from_value(&yellow).expect("the document is valid");
+    assert_eq!(
+        yellow.rules().runs.map(|runs| runs.ink()),
+        Some(Color::Yellow)
+    );
+    assert_ne!(yellow, puzzle);
+
+    // The order of a clue's runs is part of it, and so is the line a clue
+    // belongs to.
+    let ordered = changed(clued(), "/rules/runs/rows/0", json!([1, 2]));
+    let ordered = Puzzle::from_value(&ordered).expect("the document is valid");
+    let reversed = changed(clued(), "/rules/runs/rows/0", json!([2, 1]));
+    let reversed = Puzzle::from_value(&reversed).expect("the document is valid");
+    assert_eq!(
+        ordered
+            .rules()
+            .runs
+            .and_then(|runs| runs.row(0).map(<[u8]>::to_vec)),
+        Some(vec![1, 2])
+    );
+    assert_ne!(ordered, reversed);
+    let swapped = changed(clued(), "/rules/runs/rows", json!([[1], [2]]));
+    assert_ne!(Ok(puzzle.clone()), Puzzle::from_value(&swapped));
+
+    // A clue is read whether or not its line can hold it. The longest one
+    // lists eight runs of eight cells, on any board.
+    let longest = vec![MAX_RUN_LENGTH; MAX_RUNS_PER_LINE];
+    assert_eq!(longest, [8; 8]);
+    let overfull = changed(clued(), "/rules/runs/columns/1", json!(longest));
+    let overfull = Puzzle::from_value(&overfull).expect("the document is valid");
+    assert_eq!(
+        overfull
+            .rules()
+            .runs
+            .and_then(|runs| runs.column(1).map(<[u8]>::to_vec)),
+        Some(longest)
+    );
+    let single = changed(clued(), "/rules/runs/rows/1", json!([8]));
+    Puzzle::from_value(&single).expect("the document is valid");
+
+    // Holes change what a line can hold and not what its clue may say.
+    let cut = changed(clued(), "/holes", json!([0, 3]));
+    let cut = Puzzle::from_value(&cut).expect("the document is valid");
+    assert_eq!(cut.rules().runs, Some(runs));
+
+    // Every line may be left without a clue. The clues are then still there,
+    // with their ink.
+    let free = json!({ "ink": "yellow", "rows": [null, null], "columns": [null, null, null] });
+    let free =
+        Puzzle::from_value(&changed(clued(), "/rules/runs", free)).expect("the document is valid");
+    let free = free.rules().runs.expect("the puzzle has run clues");
+    assert_eq!(free.ink(), Color::Yellow);
+    assert!((0..8).all(|line| free.row(line).is_none() && free.column(line).is_none()));
+
+    // Whole numbers may be written with a zero fraction here too.
+    let text = clued().to_string().replace("[[2],[1]]", "[[2.0],[1.0]]");
+    assert!(text.contains("[[2.0],[1.0]]"));
+    assert_eq!(Ok(puzzle), Puzzle::from_json(&text));
+}
+
+#[test]
+fn a_version_4_puzzle_may_have_no_run_clues() {
+    let plain = changed(clued(), "/rules/runs", json!(null));
+    let puzzle = Puzzle::from_value(&plain).expect("the document is valid");
+    assert_eq!(
+        puzzle.rules(),
+        Rules {
+            alternate: false,
+            region_size: None,
+            region_shape: None,
+            runs: None,
+        }
+    );
+
+    // It is then the version 3 puzzle with the same fields.
+    let mut older = plain;
+    older["version"] = json!(3);
+    older["rules"] = json!({ "alternate": false, "regionSize": null, "regionShape": null });
+    assert_eq!(Ok(puzzle), Puzzle::from_value(&older));
+
+    // Run clues sit beside every older rule.
+    let mut full = shaped();
+    full["version"] = json!(4);
+    full["answerMode"] = json!("both");
+    full["rules"]["alternate"] = json!(true);
+    full["rules"]["regionSize"] = json!(3);
+    full["rules"]["runs"] = clued()["rules"]["runs"].clone();
+    let full = Puzzle::from_value(&full).expect("the document is valid");
+    assert!(full.rules().alternate);
+    assert_eq!(full.rules().region_size, Some(3));
+    assert!(full.rules().region_shape.is_some());
+    assert!(full.rules().runs.is_some());
+}
+
+#[test]
+fn the_version_decides_whether_a_puzzle_has_run_clues() {
+    // Version 4 requires the field, even to say there are no clues.
+    assert_eq!(
+        clued_error(
+            "/rules",
+            json!({ "alternate": false, "regionSize": null, "regionShape": null })
+        ),
+        "puzzle.rules: missing field \"runs\""
+    );
+    // It keeps the fields the versions before it added.
+    assert_eq!(
+        clued_error(
+            "/rules",
+            json!({ "alternate": false, "regionSize": null, "runs": null })
+        ),
+        "puzzle.rules: missing field \"regionShape\""
+    );
+    for name in ["answerMode", "relations"] {
+        assert_eq!(
+            decode_error(&without(clued(), name)),
+            format!("puzzle: missing field {name:?}")
+        );
+    }
+    assert_eq!(
+        clued_error(
+            "/rules",
+            json!({
+                "alternate": false, "regionSize": null, "regionShape": null, "runs": null,
+                "lines": [],
+            })
+        ),
+        "puzzle.rules: unknown field \"lines\""
+    );
+
+    // The earlier versions have no such rule, so it is not quietly ignored,
+    // whether it holds clues or not.
+    let runs = clued()["rules"]["runs"].clone();
+    for older in [document(), document_v2(), shaped()] {
+        for value in [runs.clone(), json!(null)] {
+            let mut rules = older["rules"].clone();
+            rules["runs"] = value;
+            assert_eq!(
+                decode_error(&changed(older.clone(), "/rules", rules)),
+                "puzzle.rules: unknown field \"runs\""
+            );
+        }
+    }
+    // A version 4 document cannot be relabeled as an older or a newer one.
+    assert_eq!(
+        clued_error("/version", json!(3)),
+        "puzzle.rules: unknown field \"runs\""
+    );
+    assert_eq!(
+        clued_error("/version", json!(5)),
+        "puzzle.version: unsupported puzzle version 5; this engine reads versions 1, 2, 3, \
+         and 4"
+    );
+}
+
+#[test]
+fn run_clue_errors_name_the_place_and_the_problem() {
+    // The clues are an object or nothing.
+    assert_eq!(
+        clued_error("/rules/runs", json!("2 1")),
+        "puzzle.rules.runs: expected an object, found a string"
+    );
+    assert_eq!(
+        clued_error("/rules/runs", json!([[2], [1]])),
+        "puzzle.rules.runs: expected an object, found an array"
+    );
+    assert_eq!(
+        clued_error("/rules/runs", json!(false)),
+        "puzzle.rules.runs: expected an object, found a boolean"
+    );
+    let runs = |ink: Value, rows: Value, columns: Value| json!({ "ink": ink, "rows": rows, "columns": columns });
+    let (rows, columns) = (json!([[2], [1]]), json!([[2], null, []]));
+    for name in ["ink", "rows", "columns"] {
+        let mut partial = runs(json!("blue"), rows.clone(), columns.clone());
+        partial
+            .as_object_mut()
+            .expect("the clues are an object")
+            .remove(name);
+        assert_eq!(
+            clued_error("/rules/runs", partial),
+            format!("puzzle.rules.runs: missing field {name:?}")
+        );
+    }
+    let mut extended = runs(json!("blue"), rows.clone(), columns.clone());
+    extended["diagonals"] = json!([]);
+    assert_eq!(
+        clued_error("/rules/runs", extended),
+        "puzzle.rules.runs: unknown field \"diagonals\""
+    );
+
+    // The ink is one of the two colors.
+    assert_eq!(
+        clued_error("/rules/runs/ink", json!("black")),
+        "puzzle.rules.runs.ink: expected \"blue\" or \"yellow\", found \"black\""
+    );
+    assert_eq!(
+        clued_error("/rules/runs/ink", json!(null)),
+        "puzzle.rules.runs.ink: expected a string, found null"
+    );
+
+    // Every row and every column has an entry, so that no clue can land on
+    // the wrong line.
+    assert_eq!(
+        clued_error("/rules/runs/rows", json!([[2]])),
+        "puzzle.rules.runs.rows: expected one clue for each row of the 3x2 grid, 2 in all, \
+         found 1"
+    );
+    assert_eq!(
+        clued_error("/rules/runs/rows", json!([[2], [1], null])),
+        "puzzle.rules.runs.rows: expected one clue for each row of the 3x2 grid, 2 in all, \
+         found 3"
+    );
+    assert_eq!(
+        clued_error("/rules/runs/columns", json!([])),
+        "puzzle.rules.runs.columns: expected one clue for each column of the 3x2 grid, 3 in \
+         all, found 0"
+    );
+    // The rows are not the columns: these are the clues of a board turned on
+    // its side.
+    assert_eq!(
+        clued_error("/rules/runs", runs(json!("blue"), columns, rows)),
+        "puzzle.rules.runs.rows: expected one clue for each row of the 3x2 grid, 2 in all, \
+         found 3"
+    );
+    assert_eq!(
+        clued_error("/rules/runs/rows", json!(null)),
+        "puzzle.rules.runs.rows: expected an array, found null"
+    );
+    assert_eq!(
+        clued_error("/rules/runs/columns", json!({ "A": [2] })),
+        "puzzle.rules.runs.columns: expected an array, found an object"
+    );
+
+    // A line has a list of runs or no clue.
+    assert_eq!(
+        clued_error("/rules/runs/rows/0", json!(2)),
+        "puzzle.rules.runs.rows[0]: expected null or an array of run lengths, found a number"
+    );
+    assert_eq!(
+        clued_error("/rules/runs/columns/2", json!("")),
+        "puzzle.rules.runs.columns[2]: expected null or an array of run lengths, found a string"
+    );
+    assert_eq!(
+        clued_error("/rules/runs/columns/1", json!({ "runs": [1] })),
+        "puzzle.rules.runs.columns[1]: expected null or an array of run lengths, found an object"
+    );
+    assert_eq!(
+        clued_error("/rules/runs/columns/1", json!([1, 1, 1, 1, 1, 1, 1, 1, 1])),
+        "puzzle.rules.runs.columns[1]: a clue lists at most 8 runs, found 9"
+    );
+
+    // A run has from one to eight cells, on any board.
+    for (length, problem) in [
+        (json!(0), "expected a whole number from 1 to 8, found 0"),
+        (json!(9), "expected a whole number from 1 to 8, found 9"),
+        (json!(-1), "expected a whole number from 1 to 8, found -1"),
+        (json!(1.5), "expected a whole number from 1 to 8, found 1.5"),
+        (json!("1"), "expected a whole number, found a string"),
+        (json!(null), "expected a whole number, found null"),
+        (json!([1]), "expected a whole number, found an array"),
+    ] {
+        assert_eq!(
+            clued_error("/rules/runs/rows/1", json!([1, length])),
+            format!("puzzle.rules.runs.rows[1][1]: {problem}")
+        );
+    }
+}
+
+#[test]
+fn a_borders_only_puzzle_has_no_run_clues() {
+    let mut borders = borders_only();
+    borders["version"] = json!(4);
+    borders["rules"]["regionShape"] = json!(null);
+    borders["rules"]["runs"] = json!(null);
+    Puzzle::from_value(&borders).expect("the document is valid");
+
+    // Run clues count colors, which these answers leave out, even when every
+    // line is left without a clue.
+    let runs = json!({ "ink": "blue", "rows": [[1]], "columns": [null, null] });
+    let free = json!({ "ink": "blue", "rows": [null], "columns": [null, null] });
+    for runs in [runs.clone(), free] {
+        assert_eq!(
+            decode_error(&changed(borders.clone(), "/rules/runs", runs)),
+            "puzzle.rules.runs: expected null because answerMode is \"borders\", found run clues"
+        );
+    }
+
+    // Answers with colors can have them, with borders or without.
+    for mode in ["colors", "both"] {
+        let mut colored = borders.clone();
+        colored["answerMode"] = json!(mode);
+        if mode == "colors" {
+            colored["edges"] = json!([]);
+            colored["rules"]["regionSize"] = json!(null);
+        }
+        colored["rules"]["runs"] = runs.clone();
+        Puzzle::from_value(&colored).expect("the document is valid");
     }
 }
 

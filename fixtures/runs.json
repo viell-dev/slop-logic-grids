@@ -1,0 +1,187 @@
+[
+  {
+    "name": "Little key: column C reads 1 then 3",
+    "puzzle": {"version":4,"title":"Little key","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "status": "unique"
+  },
+  {
+    "name": "Little key reversed: column C reads 3 then 1",
+    "puzzle": {"version":4,"title":"Little key reversed","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[3,1],[1,1],[1]]}}},
+    "status": "multiple"
+  },
+  {
+    "name": "Little key split: column C reads 2 then 2",
+    "puzzle": {"version":4,"title":"Little key split","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[2,2],[1,1],[1]]}}},
+    "status": "none"
+  },
+  {
+    "name": "Little key with yellow ink",
+    "puzzle": {"version":4,"title":"Little key, yellow ink","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"yellow","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "status": "unique"
+  },
+  {
+    "name": "Little key with ink given in A1, which its empty column forbids",
+    "puzzle": {"version":4,"title":"Little key, A1 inked","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "status": "none"
+  },
+  {
+    "name": "Little key with background given in A1",
+    "puzzle": {"version":4,"title":"Little key, A1 background","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[[0,"yellow"]],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "status": "unique"
+  },
+  {
+    "name": "Little key with column A unclued, which the other clues already empty",
+    "puzzle": {"version":4,"title":"Little key, column A open","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[null,[1,1],[1,3],[1,1],[1]]}}},
+    "status": "unique"
+  },
+  {
+    "name": "Little key with a hole in A1",
+    "puzzle": {"version":4,"title":"Little key, A1 cut out","width":5,"height":5,"answerMode":"colors","holes":[0],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "status": "unique"
+  },
+  {
+    "name": "Little key rows without column clues",
+    "puzzle": {"version":4,"title":"Little key, rows only","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[null,null,null,null,null]}}},
+    "status": "multiple"
+  },
+  {
+    "name": "hole splits a run of three that the row could otherwise hold",
+    "puzzle": {"version":4,"title":"Split three","width":4,"height":1,"answerMode":"colors","holes":[1],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[3]],"columns":[null,null,null,null]}}},
+    "status": "none"
+  },
+  {
+    "name": "row of four without the hole holds a run of three two ways",
+    "puzzle": {"version":4,"title":"Open three","width":4,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[3]],"columns":[null,null,null,null]}}},
+    "status": "multiple"
+  },
+  {
+    "name": "ink on both sides of a hole forms two runs",
+    "puzzle": {"version":4,"title":"Two across a hole","width":3,"height":1,"answerMode":"colors","holes":[1],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[1,1]],"columns":[null,[],null]}}},
+    "status": "unique"
+  },
+  {
+    "name": "ink on both sides of a hole never forms one run",
+    "puzzle": {"version":4,"title":"One across a hole","width":3,"height":1,"answerMode":"colors","holes":[1],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2]],"columns":[null,null,null]}}},
+    "status": "none"
+  },
+  {
+    "name": "column made only of holes with an empty clue",
+    "puzzle": {"version":4,"title":"Empty cut column","width":2,"height":2,"answerMode":"colors","holes":[0,2],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[1],[]],"columns":[[],[1]]}}},
+    "status": "unique"
+  },
+  {
+    "name": "column made only of holes with a run",
+    "puzzle": {"version":4,"title":"Inked cut column","width":2,"height":2,"answerMode":"colors","holes":[0,2],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[null,null],"columns":[[1],null]}}},
+    "status": "none"
+  },
+  {
+    "name": "empty row clue forces background",
+    "puzzle": {"version":4,"title":"Empty row","width":2,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[]],"columns":[null,null]}}},
+    "status": "unique"
+  },
+  {
+    "name": "unclued row leaves every coloring",
+    "puzzle": {"version":4,"title":"Open row","width":2,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[null],"columns":[null,null]}}},
+    "status": "multiple"
+  },
+  {
+    "name": "empty column clues force background under an unclued row",
+    "puzzle": {"version":4,"title":"Empty columns","width":2,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[null],"columns":[[],[]]}}},
+    "status": "unique"
+  },
+  {
+    "name": "blue ink run of two through a blue given",
+    "puzzle": {"version":4,"title":"Blue pair","width":2,"height":1,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2]],"columns":[null,null]}}},
+    "status": "unique"
+  },
+  {
+    "name": "yellow ink run of two through a blue given",
+    "puzzle": {"version":4,"title":"Yellow pair","width":2,"height":1,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"yellow","rows":[[2]],"columns":[null,null]}}},
+    "status": "none"
+  },
+  {
+    "name": "yellow ink single run beside a blue given",
+    "puzzle": {"version":4,"title":"Yellow single","width":2,"height":1,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"yellow","rows":[[1]],"columns":[null,null]}}},
+    "status": "unique"
+  },
+  {
+    "name": "same relation pushes the run to the far cell",
+    "puzzle": {"version":4,"title":"Same pushes","width":3,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[[0,1,"same"]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[1]],"columns":[null,null,null]}}},
+    "status": "unique"
+  },
+  {
+    "name": "different relation leaves two places for the run",
+    "puzzle": {"version":4,"title":"Different splits","width":3,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[[0,1,"different"]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[1]],"columns":[null,null,null]}}},
+    "status": "multiple"
+  },
+  {
+    "name": "different relation inside a full run",
+    "puzzle": {"version":4,"title":"Different full","width":3,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[[0,1,"different"]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[3]],"columns":[null,null,null]}}},
+    "status": "none"
+  },
+  {
+    "name": "alternation with runs picks one checkerboard",
+    "puzzle": {"version":4,"title":"Checker","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":true,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[1,1],[1]],"columns":[null,null,null]}}},
+    "status": "unique"
+  },
+  {
+    "name": "alternation against two runs in both rows",
+    "puzzle": {"version":4,"title":"Checker clash","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":true,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[1,1],[1,1]],"columns":[null,null,null]}}},
+    "status": "none"
+  },
+  {
+    "name": "alternation against a run of two",
+    "puzzle": {"version":4,"title":"Checker pair","width":2,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":true,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],null],"columns":[null,null]}}},
+    "status": "none"
+  },
+  {
+    "name": "both mode, runs fix the colors and region size three gives three partitions",
+    "puzzle": {"version":4,"title":"Runs and threes","width":3,"height":2,"answerMode":"both","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":3,"regionShape":null,"runs":{"ink":"blue","rows":[[3],[]],"columns":[[1],[1],[1]]}}},
+    "status": "multiple"
+  },
+  {
+    "name": "both mode, runs fix the colors and an open side picks the L partition",
+    "puzzle": {"version":4,"title":"Runs and Ls","width":3,"height":2,"answerMode":"both","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":{"ink":"blue","rows":[[3],[]],"columns":[[1],[1],[1]]}}},
+    "status": "unique"
+  },
+  {
+    "name": "both mode, open top row conflicts with the L shape",
+    "puzzle": {"version":4,"title":"Runs, straight top","width":3,"height":2,"answerMode":"both","holes":[],"colors":[],"edges":[[0,1,"open"],[1,2,"open"]],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":{"ink":"blue","rows":[[3],[]],"columns":[[1],[1],[1]]}}},
+    "status": "none"
+  },
+  {
+    "name": "both mode, open top row under region size three",
+    "puzzle": {"version":4,"title":"Runs, threes, top open","width":3,"height":2,"answerMode":"both","holes":[],"colors":[],"edges":[[0,1,"open"],[1,2,"open"]],"relations":[],"rules":{"alternate":false,"regionSize":3,"regionShape":null,"runs":{"ink":"blue","rows":[[3],[]],"columns":[[1],[1],[1]]}}},
+    "status": "unique"
+  },
+  {
+    "name": "both mode, two colorings with the one L partition count as two answers",
+    "puzzle": {"version":4,"title":"Runs choose, Ls fixed","width":3,"height":2,"answerMode":"both","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":{"ink":"blue","rows":[[1],null],"columns":[null,[],[]]}}},
+    "status": "multiple"
+  },
+  {
+    "name": "both mode, runs contradict a relation across a border",
+    "puzzle": {"version":4,"title":"Runs against a relation","width":2,"height":1,"answerMode":"both","holes":[],"colors":[],"edges":[[0,1,"border"]],"relations":[[0,1,"different"]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2]],"columns":[null,null]}}},
+    "status": "none"
+  },
+  {
+    "name": "run longer than its row",
+    "puzzle": {"version":4,"title":"Too long","width":3,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[4]],"columns":[null,null,null]}}},
+    "status": "none"
+  },
+  {
+    "name": "runs that need more cells than the row has",
+    "puzzle": {"version":4,"title":"Too many","width":4,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[1,1,1]],"columns":[null,null,null,null]}}},
+    "status": "none"
+  },
+  {
+    "name": "row and column totals disagree",
+    "puzzle": {"version":4,"title":"Totals","width":2,"height":2,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[2]],"columns":[[1],[1]]}}},
+    "status": "none"
+  },
+  {
+    "name": "eight runs of eight on a one by one board",
+    "puzzle": {"version":4,"title":"Overfull","width":1,"height":1,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[8,8,8,8,8,8,8,8]],"columns":[null]}}},
+    "status": "none"
+  }
+]

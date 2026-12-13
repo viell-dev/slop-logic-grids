@@ -10,17 +10,22 @@ import type {
   RelationClue,
   Request,
   Response,
+  Runs,
   SolveRequest,
 } from "./types.ts";
 
 /** Every puzzle file version this package reads, oldest first. */
-export const PUZZLE_VERSIONS = [1, 2, 3] as const;
+export const PUZZLE_VERSIONS = [1, 2, 3, 4] as const;
 /** The newest puzzle file version, which new puzzles should use. */
-export const PUZZLE_VERSION = 3;
+export const PUZZLE_VERSION = 4;
 export const ANSWER_MODES = ["colors", "borders", "both"] as const satisfies readonly AnswerMode[];
 export const MAX_DIMENSION = 8;
 export const MAX_REGION_SIZE = 64;
 export const MAX_TITLE_LENGTH = 100;
+/** The most runs one row or column clue may list. */
+export const MAX_RUNS_PER_LINE = 8;
+/** The longest run a clue may name, whatever the board size. */
+export const MAX_RUN_LENGTH = 8;
 
 const CellIdSchema = Schema.Int.check(
   Schema.isGreaterThanOrEqualTo(0, { message: "Expected a cell ID (an integer of at least 0)" }),
@@ -140,6 +145,38 @@ export const RulesV3Schema = Schema.Struct({
   regionShape: Schema.NullOr(RegionShapeSchema),
 });
 
+const RunLengthSchema = Schema.Int.check(
+  Schema.isBetween(
+    { minimum: 1, maximum: MAX_RUN_LENGTH },
+    { message: `Expected a run length from 1 to ${MAX_RUN_LENGTH}` },
+  ),
+);
+
+/**
+ * One row or column clue: `null` for no clue, `[]` for no ink, or up to eight run lengths. The
+ * limits do not depend on the board, so a clue too long for its line stays representable.
+ */
+export const RunLineSchema = Schema.NullOr(
+  Schema.Array(RunLengthSchema).check(
+    Schema.isMaxLength(MAX_RUNS_PER_LINE, {
+      message: `Expected at most ${MAX_RUNS_PER_LINE} runs in one line`,
+    }),
+  ),
+);
+
+export const RunsSchema = Schema.Struct({
+  ink: ColorSchema,
+  rows: Schema.Array(RunLineSchema),
+  columns: Schema.Array(RunLineSchema),
+});
+
+export const RulesV4Schema = Schema.Struct({
+  alternate: Schema.Boolean,
+  regionSize: RegionSizeSchema,
+  regionShape: Schema.NullOr(RegionShapeSchema),
+  runs: Schema.NullOr(RunsSchema),
+});
+
 type PathIssue = { path: ReadonlyArray<PropertyKey>; issue: string };
 
 type ShapedPair = readonly [number, number, string];
@@ -227,6 +264,7 @@ interface ShapedPuzzleV2 extends ShapedPuzzle {
     readonly alternate: boolean;
     readonly regionSize: number | null;
     readonly regionShape?: unknown;
+    readonly runs?: unknown;
   };
 }
 
@@ -271,7 +309,41 @@ function modeIssues(puzzle: ShapedPuzzleV2): PathIssue[] {
         issue: "A borders-only puzzle has no color answers, so alternate must be false",
       });
     }
+    if ((puzzle.rules.runs ?? null) !== null) {
+      issues.push({
+        path: ["rules", "runs"],
+        issue: "A borders-only puzzle has no color answers, so its runs must be null",
+      });
+    }
   }
+  return issues;
+}
+
+/** Checks that the run clues have one entry per row and per column of the board. */
+function runsIssues(puzzle: {
+  readonly width: number;
+  readonly height: number;
+  readonly rules: {
+    readonly runs: {
+      readonly rows: ReadonlyArray<unknown>;
+      readonly columns: ReadonlyArray<unknown>;
+    } | null;
+  };
+}): PathIssue[] {
+  const { runs } = puzzle.rules;
+  if (runs === null) return [];
+  const issues: PathIssue[] = [];
+  const count = (field: "rows" | "columns", noun: string, expected: number): void => {
+    const found = runs[field].length;
+    if (found !== expected) {
+      issues.push({
+        path: ["rules", "runs", field],
+        issue: `Expected ${expected} ${noun} ${expected === 1 ? "clue" : "clues"}, one per ${noun}, but found ${found}`,
+      });
+    }
+  };
+  count("rows", "row", puzzle.height);
+  count("columns", "column", puzzle.width);
   return issues;
 }
 
@@ -310,7 +382,26 @@ export const PuzzleV3Schema = Schema.Struct({
   rules: RulesV3Schema,
 }).check(Schema.makeFilter((puzzle) => [...referenceIssues(puzzle), ...modeIssues(puzzle)]));
 
-export const PuzzleSchema = Schema.Union([PuzzleV1Schema, PuzzleV2Schema, PuzzleV3Schema]);
+export const PuzzleV4Schema = Schema.Struct({
+  version: Schema.Literal(4),
+  ...commonPuzzleFields,
+  answerMode: AnswerModeSchema,
+  relations: Schema.Array(RelationClueSchema),
+  rules: RulesV4Schema,
+}).check(
+  Schema.makeFilter((puzzle) => [
+    ...referenceIssues(puzzle),
+    ...modeIssues(puzzle),
+    ...runsIssues(puzzle),
+  ]),
+);
+
+export const PuzzleSchema = Schema.Union([
+  PuzzleV1Schema,
+  PuzzleV2Schema,
+  PuzzleV3Schema,
+  PuzzleV4Schema,
+]);
 
 export const AnswerSchema = Schema.Struct({
   colors: Schema.Array(CellColorSchema),
@@ -358,9 +449,13 @@ export const ResponseSchema = Schema.Union([
 
 const strict = { onExcessProperty: "error", errors: "all" } as const;
 
-const decodePuzzleV1Schema = Schema.decodeUnknownSync(PuzzleV1Schema, strict);
-const decodePuzzleV2Schema = Schema.decodeUnknownSync(PuzzleV2Schema, strict);
-const decodePuzzleV3Schema = Schema.decodeUnknownSync(PuzzleV3Schema, strict);
+// Decode only the version the file declares, so errors point to fields in that version.
+const puzzleDecoders = {
+  1: Schema.decodeUnknownSync(PuzzleV1Schema, strict),
+  2: Schema.decodeUnknownSync(PuzzleV2Schema, strict),
+  3: Schema.decodeUnknownSync(PuzzleV3Schema, strict),
+  4: Schema.decodeUnknownSync(PuzzleV4Schema, strict),
+} satisfies Record<Puzzle["version"], (input: unknown) => typeof PuzzleSchema.Type>;
 const decodeAnswerSchema = Schema.decodeUnknownSync(AnswerSchema, strict);
 const decodeRequestSchema = Schema.decodeUnknownSync(RequestSchema, strict);
 const decodeResponseSchema = Schema.decodeUnknownSync(ResponseSchema, strict);
@@ -414,6 +509,16 @@ const copyShape = (shape: {
   transformations: shape.transformations,
 });
 
+const copyRuns = (runs: {
+  readonly ink: Runs["ink"];
+  readonly rows: ReadonlyArray<ReadonlyArray<number> | null>;
+  readonly columns: ReadonlyArray<ReadonlyArray<number> | null>;
+}): Runs => ({
+  ink: runs.ink,
+  rows: runs.rows.map((line) => (line === null ? null : [...line])),
+  columns: runs.columns.map((line) => (line === null ? null : [...line])),
+});
+
 const copyRelations = (
   relations: ReadonlyArray<readonly [number, number, RelationClue[2]]>,
 ): RelationClue[] => relations.map(([a, b, relation]) => [a, b, relation]);
@@ -432,13 +537,18 @@ function copyPuzzle(puzzle: typeof PuzzleSchema.Type): Puzzle {
   const answerMode = puzzle.answerMode;
   const relations = copyRelations(puzzle.relations);
   if (puzzle.version === 2) return { version: 2, ...fields, answerMode, relations, rules };
-  const { regionShape } = puzzle.rules;
+  const regionShape =
+    puzzle.rules.regionShape === null ? null : copyShape(puzzle.rules.regionShape);
+  if (puzzle.version === 3) {
+    return { version: 3, ...fields, answerMode, relations, rules: { ...rules, regionShape } };
+  }
+  const { runs } = puzzle.rules;
   return {
-    version: 3,
+    version: 4,
     ...fields,
     answerMode,
     relations,
-    rules: { ...rules, regionShape: regionShape === null ? null : copyShape(regionShape) },
+    rules: { ...rules, regionShape, runs: runs === null ? null : copyRuns(runs) },
   };
 }
 
@@ -446,7 +556,7 @@ function copyAnswer(answer: typeof AnswerSchema.Type): Answer {
   return { colors: copyColors(answer.colors), edges: copyEdges(answer.edges) };
 }
 
-/** "1, 2 and 3" */
+/** "1, 2, 3 and 4" */
 const supportedVersions = `${PUZZLE_VERSIONS.slice(0, -1).join(", ")} and ${PUZZLE_VERSIONS.at(-1)}`;
 
 const isSupportedVersion = (version: unknown): version is (typeof PUZZLE_VERSIONS)[number] =>
@@ -458,19 +568,14 @@ const isSupportedVersion = (version: unknown): version is (typeof PUZZLE_VERSION
  * names an unsupported version. A missing version fails validation.
  */
 export function decodePuzzle(input: unknown): Puzzle {
-  if (isRecord(input) && "version" in input && !isSupportedVersion(input.version)) {
+  // For a missing version, use the first schema to report the missing field.
+  const version = isRecord(input) && "version" in input ? input.version : 1;
+  if (!isSupportedVersion(version)) {
     throw new Error(
-      `Unsupported puzzle version ${JSON.stringify(input.version)}: this version of Logic Grids reads puzzle versions ${supportedVersions}`,
+      `Unsupported puzzle version ${JSON.stringify(version)}: this version of Logic Grids reads puzzle versions ${supportedVersions}`,
     );
   }
-  const version = isRecord(input) ? input.version : undefined;
-  const decode =
-    version === 3
-      ? decodePuzzleV3Schema
-      : version === 2
-        ? decodePuzzleV2Schema
-        : decodePuzzleV1Schema;
-  return copyPuzzle(readable("puzzle", () => decode(input)));
+  return copyPuzzle(readable("puzzle", () => puzzleDecoders[version](input)));
 }
 
 /** Validates an answer's structure. Whether it fits a particular puzzle is the engine's check. */

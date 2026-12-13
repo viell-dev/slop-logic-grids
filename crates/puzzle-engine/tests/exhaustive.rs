@@ -3,12 +3,12 @@
 //! The count tries each combination of the colors and edge states an answer
 //! has and asks the checker about it, so it depends on neither the search nor
 //! its shortcuts. Where regions must have a shape and answers are made of
-//! borders alone, the count is made by hand instead and the checker is held
-//! to it as well.
+//! borders alone, and where lines have run clues, the count is made by hand
+//! instead and the checker is held to it as well.
 
 mod common;
 
-use common::{analyze, puzzle, settle};
+use common::{analyze, confirm, puzzle, settle};
 use puzzle_engine::{
     Answer, AnswerMode, Color, DEFAULT_NODE_LIMIT, EdgeState, Puzzle, Relation, Status, check,
     solve,
@@ -459,4 +459,215 @@ fn colors_index(puzzle: &Puzzle, cell: u8) -> usize {
         .cells()
         .position(|candidate| candidate == cell)
         .expect("the cell is on the board")
+}
+
+/// Boards for run clues, with few enough cells to try every coloring. The
+/// holes lie at the ends of lines, inside them, and across a whole one.
+const RUN_BOARDS: [(u8, u8, &[u8]); 12] = [
+    (1, 1, &[]),
+    (4, 1, &[]),
+    (1, 5, &[2]),
+    (3, 3, &[]),
+    (4, 3, &[]),
+    (3, 4, &[4]),
+    (4, 4, &[0, 5, 10, 15]),
+    (5, 3, &[5, 6, 7, 8, 9]),
+    (4, 4, &[3, 6, 9, 12]),
+    (5, 2, &[4]),
+    (2, 6, &[]),
+    (6, 2, &[2, 9]),
+];
+
+/// A picture to take clues from: a color for every cell ID of a board, holes
+/// included, with `true` for blue. Under the alternating rule it is a
+/// checkerboard, which always satisfies that rule.
+fn picture(sequence: &mut Sequence, board: (u8, u8, &[u8]), alternate: bool) -> Vec<bool> {
+    let (width, height) = (usize::from(board.0), usize::from(board.1));
+    let flipped = sequence.chance(2);
+    // Sparse and dense pictures give different clues from even ones.
+    let one_in = [2, 2, 3, 4][usize::try_from(sequence.below(4)).expect("below four")];
+    let dense = sequence.chance(2);
+    (0..width * height)
+        .map(|cell| {
+            if alternate {
+                ((cell % width + cell / width) % 2 == 0) != flipped
+            } else {
+                sequence.chance(one_in) != dense
+            }
+        })
+        .collect()
+}
+
+/// The clues for the rows or columns of a board. In a round that keeps to the
+/// picture, each clue lists the picture's runs of ink along its line, and
+/// otherwise some list arbitrary runs. Some lines get no clue either way.
+fn line_clues(
+    sequence: &mut Sequence,
+    lines: Vec<Vec<bool>>,
+    keeps_to_picture: bool,
+) -> Vec<Option<Vec<usize>>> {
+    let mut clues = Vec::new();
+    for line in lines {
+        if sequence.chance(4) {
+            clues.push(None);
+        } else if keeps_to_picture || sequence.chance(2) {
+            let drawing: String = line
+                .iter()
+                .map(|&ink| if ink { '#' } else { ' ' })
+                .collect();
+            clues.push(Some(drawing.split_whitespace().map(str::len).collect()));
+        } else {
+            let runs = sequence.below(4);
+            let lengths = (0..runs).map(|_| 1 + sequence.below(3));
+            clues.push(Some(
+                lengths
+                    .map(|length| usize::try_from(length).expect("a short run"))
+                    .collect(),
+            ));
+        }
+    }
+    clues
+}
+
+/// A puzzle with run clues, color clues, relations, and sometimes the
+/// alternating rule, on a board without edge clues or region rules. Half the
+/// rounds take everything from one picture, which keeps the puzzle solvable;
+/// the rest mix in arbitrary clues, which often conflict.
+fn run_puzzle(sequence: &mut Sequence, board: (u8, u8, &[u8]), round: usize) -> Value {
+    let (width, height) = (usize::from(board.0), usize::from(board.1));
+    let is_cell = |cell: usize| !board.2.iter().any(|&hole| usize::from(hole) == cell);
+    let keeps_to_picture = round.is_multiple_of(2);
+    let alternate = sequence.chance(6);
+    let blue = picture(sequence, board, alternate);
+    let ink_is_blue = sequence.chance(2);
+    // A hole never holds ink, whatever the picture says of its place.
+    let ink = |cell: usize| is_cell(cell) && blue[cell] == ink_is_blue;
+
+    let rows = (0..height).map(|y| (0..width).map(|x| ink(y * width + x)).collect());
+    let rows = line_clues(sequence, rows.collect(), keeps_to_picture);
+    let columns = (0..width).map(|x| (0..height).map(|y| ink(y * width + x)).collect());
+    let columns = line_clues(sequence, columns.collect(), keeps_to_picture);
+
+    let name = |blue: bool| if blue { "blue" } else { "yellow" };
+    let mut colors = Vec::new();
+    let mut relations = Vec::new();
+    for cell in (0..width * height).filter(|&cell| is_cell(cell)) {
+        if sequence.chance(8) {
+            let given = keeps_to_picture || sequence.chance(2);
+            colors.push(json!([cell, name(blue[cell] == given)]));
+        }
+        let beside = (cell + 1, (cell + 1) % width != 0);
+        let below = (cell + width, cell + width < width * height);
+        for (other, on_board) in [beside, below] {
+            if on_board && is_cell(other) && sequence.chance(8) {
+                let kept = keeps_to_picture || sequence.chance(2);
+                let alike = (blue[cell] == blue[other]) == kept;
+                relations.push(json!([
+                    cell,
+                    other,
+                    if alike { "same" } else { "different" }
+                ]));
+            }
+        }
+    }
+
+    json!({
+        "version": 4,
+        "title": "",
+        "width": width,
+        "height": height,
+        "holes": board.2,
+        "answerMode": "colors",
+        "colors": colors,
+        "edges": [],
+        "relations": relations,
+        "rules": {
+            "alternate": alternate,
+            "regionSize": null,
+            "regionShape": null,
+            "runs": { "ink": name(ink_is_blue), "rows": rows, "columns": columns },
+        },
+    })
+}
+
+/// Analyzes the puzzle with budgets too small for some searches, and
+/// confirms that each result is either inconclusive or the one the count
+/// gives, and names only answers that were counted.
+fn small_budgets_never_guess(document: &Value, counted: &common::Counted, round: usize) {
+    let puzzle = puzzle(document);
+    for node_limit in [0, 1, 2, 3, 5, 8, 13, 21] {
+        let analysis = analyze(&puzzle, node_limit);
+        if analysis.status != Status::Inconclusive {
+            assert_eq!(
+                analysis.status,
+                counted.status(),
+                "with {node_limit} nodes in round {round}: {document}"
+            );
+        }
+        for answer in &analysis.solutions {
+            assert!(
+                counted.contains(answer),
+                "{answer:?} with {node_limit} nodes in round {round}: {document}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_solver_agrees_with_a_count_of_every_answer_when_lines_have_run_clues() {
+    let mut sequence = Sequence(2029);
+    let mut seen = [0_usize; 3];
+
+    for round in 0..600 {
+        let board = RUN_BOARDS[round % RUN_BOARDS.len()];
+        let document = run_puzzle(&mut sequence, board, round);
+        // `confirm` counts the colorings from the document alone, holds the
+        // solver to the count, and holds the checker to it as well.
+        let counted = confirm(&document);
+        small_budgets_never_guess(&document, &counted, round);
+        seen[counted.answers().min(2)] += 1;
+    }
+
+    // The comparison means little unless every outcome came up often.
+    assert!(seen.iter().all(|&times| times >= 60), "{seen:?}");
+}
+
+#[test]
+fn the_solver_agrees_with_a_count_of_every_answer_with_run_clues_and_regions() {
+    let mut sequence = Sequence(2030);
+    let mut seen = [0_usize; 3];
+
+    for round in 0..360 {
+        let board = BOARDS[round % BOARDS.len()];
+        let mut document = run_puzzle(&mut sequence, board, round / 2);
+        document["answerMode"] = json!("both");
+        document["rules"]["regionSize"] = json!([None, Some(1), Some(2), Some(3)][round % 4]);
+
+        // As above, the edge clues come from an answer to the board without
+        // them in half the rounds and are arbitrary in the rest.
+        let blank = puzzle(&document);
+        let source = solve(&blank, DEFAULT_NODE_LIMIT).solutions.pop();
+        let source = source.filter(|_| round % 4 < 2);
+        let mut edges = Vec::new();
+        for (index, (low, high)) in blank.grid().adjacencies().into_iter().enumerate() {
+            if sequence.chance(4) {
+                let state = match &source {
+                    Some(answer) => answer.edges[index].2,
+                    None if sequence.chance(2) => EdgeState::Open,
+                    None => EdgeState::Border,
+                };
+                edges.push(json!([low, high, state.name()]));
+            }
+        }
+        document["edges"] = json!(edges);
+
+        // Here `confirm` counts the ways to draw the borders as well, and
+        // every coloring goes with every one of them.
+        let counted = confirm(&document);
+        small_budgets_never_guess(&document, &counted, round);
+        seen[counted.answers().min(2)] += 1;
+    }
+
+    // Every outcome has to come up often here too.
+    assert!(seen.iter().all(|&times| times >= 50), "{seen:?}");
 }

@@ -280,5 +280,101 @@
     "puzzle": {"version":3,"title":"Six cells in Ls","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}}},
     "answer": {"colors":[[0,"blue"],[1,"blue"],[2,"blue"],[3,"blue"],[4,"blue"],[5,"blue"]],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"border"],[1,4,"border"],[2,5,"open"],[3,4,"border"],[4,5,"open"]]},
     "status": "error"
+  },
+  {
+    "name": "Little key answer",
+    "puzzle": {"version":4,"title":"Little key","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "answer": {"colors":[[0,"yellow"],[1,"yellow"],[2,"blue"],[3,"blue"],[4,"yellow"],[5,"yellow"],[6,"blue"],[7,"yellow"],[8,"yellow"],[9,"blue"],[10,"yellow"],[11,"yellow"],[12,"blue"],[13,"blue"],[14,"yellow"],[15,"yellow"],[16,"yellow"],[17,"blue"],[18,"yellow"],[19,"yellow"],[20,"yellow"],[21,"blue"],[22,"blue"],[23,"yellow"],[24,"yellow"]],"edges":[]},
+    "status": "valid"
+  },
+  {
+    "name": "Little key answer with ink in A1, against the empty column A",
+    "puzzle": {"version":4,"title":"Little key","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"blue"],[3,"blue"],[4,"yellow"],[5,"yellow"],[6,"blue"],[7,"yellow"],[8,"yellow"],[9,"blue"],[10,"yellow"],[11,"yellow"],[12,"blue"],[13,"blue"],[14,"yellow"],[15,"yellow"],[16,"yellow"],[17,"blue"],[18,"yellow"],[19,"yellow"],[20,"yellow"],[21,"blue"],[22,"blue"],[23,"yellow"],[24,"yellow"]],"edges":[]},
+    "status": "invalid"
+  },
+  {
+    "name": "Little key answer with ink and background swapped",
+    "puzzle": {"version":4,"title":"Little key","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "answer": {"colors":[[0,"blue"],[1,"blue"],[2,"yellow"],[3,"yellow"],[4,"blue"],[5,"blue"],[6,"yellow"],[7,"blue"],[8,"blue"],[9,"yellow"],[10,"blue"],[11,"blue"],[12,"yellow"],[13,"yellow"],[14,"blue"],[15,"blue"],[16,"blue"],[17,"yellow"],[18,"blue"],[19,"blue"],[20,"blue"],[21,"yellow"],[22,"yellow"],[23,"blue"],[24,"blue"]],"edges":[]},
+    "status": "invalid"
+  },
+  {
+    "name": "Little key answer with yellow ink",
+    "puzzle": {"version":4,"title":"Little key, yellow ink","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"yellow","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "answer": {"colors":[[0,"blue"],[1,"blue"],[2,"yellow"],[3,"yellow"],[4,"blue"],[5,"blue"],[6,"yellow"],[7,"blue"],[8,"blue"],[9,"yellow"],[10,"blue"],[11,"blue"],[12,"yellow"],[13,"yellow"],[14,"blue"],[15,"blue"],[16,"blue"],[17,"yellow"],[18,"blue"],[19,"blue"],[20,"blue"],[21,"yellow"],[22,"yellow"],[23,"blue"],[24,"blue"]],"edges":[]},
+    "status": "valid"
+  },
+  {
+    "name": "Little key answer against the split column clue",
+    "puzzle": {"version":4,"title":"Little key split","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[2,2],[1,1],[1]]}}},
+    "answer": {"colors":[[0,"yellow"],[1,"yellow"],[2,"blue"],[3,"blue"],[4,"yellow"],[5,"yellow"],[6,"blue"],[7,"yellow"],[8,"yellow"],[9,"blue"],[10,"yellow"],[11,"yellow"],[12,"blue"],[13,"blue"],[14,"yellow"],[15,"yellow"],[16,"yellow"],[17,"blue"],[18,"yellow"],[19,"yellow"],[20,"yellow"],[21,"blue"],[22,"blue"],[23,"yellow"],[24,"yellow"]],"edges":[]},
+    "status": "invalid"
+  },
+  {
+    "name": "first answer to Little key reversed",
+    "puzzle": {"version":4,"title":"Little key reversed","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[3,1],[1,1],[1]]}}},
+    "answer": {"colors":[[0,"yellow"],[1,"blue"],[2,"blue"],[3,"yellow"],[4,"yellow"],[5,"yellow"],[6,"yellow"],[7,"blue"],[8,"yellow"],[9,"blue"],[10,"yellow"],[11,"yellow"],[12,"blue"],[13,"blue"],[14,"yellow"],[15,"yellow"],[16,"blue"],[17,"yellow"],[18,"yellow"],[19,"yellow"],[20,"yellow"],[21,"yellow"],[22,"blue"],[23,"blue"],[24,"yellow"]],"edges":[]},
+    "status": "valid"
+  },
+  {
+    "name": "second answer to Little key reversed",
+    "puzzle": {"version":4,"title":"Little key reversed","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[3,1],[1,1],[1]]}}},
+    "answer": {"colors":[[0,"yellow"],[1,"yellow"],[2,"blue"],[3,"blue"],[4,"yellow"],[5,"yellow"],[6,"yellow"],[7,"blue"],[8,"yellow"],[9,"blue"],[10,"yellow"],[11,"blue"],[12,"blue"],[13,"yellow"],[14,"yellow"],[15,"yellow"],[16,"yellow"],[17,"yellow"],[18,"blue"],[19,"yellow"],[20,"yellow"],[21,"blue"],[22,"blue"],[23,"yellow"],[24,"yellow"]],"edges":[]},
+    "status": "valid"
+  },
+  {
+    "name": "Little key answer against Little key reversed",
+    "puzzle": {"version":4,"title":"Little key reversed","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[3,1],[1,1],[1]]}}},
+    "answer": {"colors":[[0,"yellow"],[1,"yellow"],[2,"blue"],[3,"blue"],[4,"yellow"],[5,"yellow"],[6,"blue"],[7,"yellow"],[8,"yellow"],[9,"blue"],[10,"yellow"],[11,"yellow"],[12,"blue"],[13,"blue"],[14,"yellow"],[15,"yellow"],[16,"yellow"],[17,"blue"],[18,"yellow"],[19,"yellow"],[20,"yellow"],[21,"blue"],[22,"blue"],[23,"yellow"],[24,"yellow"]],"edges":[]},
+    "status": "invalid"
+  },
+  {
+    "name": "runs answer with edges in colors mode",
+    "puzzle": {"version":4,"title":"Little key","width":5,"height":5,"answerMode":"colors","holes":[],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1,1],[2],[1],[2]],"columns":[[],[1,1],[1,3],[1,1],[1]]}}},
+    "answer": {"colors":[[0,"yellow"],[1,"yellow"],[2,"blue"],[3,"blue"],[4,"yellow"],[5,"yellow"],[6,"blue"],[7,"yellow"],[8,"yellow"],[9,"blue"],[10,"yellow"],[11,"yellow"],[12,"blue"],[13,"blue"],[14,"yellow"],[15,"yellow"],[16,"yellow"],[17,"blue"],[18,"yellow"],[19,"yellow"],[20,"yellow"],[21,"blue"],[22,"blue"],[23,"yellow"],[24,"yellow"]],"edges":[[0,1,"open"]]},
+    "status": "error"
+  },
+  {
+    "name": "two runs across a hole",
+    "puzzle": {"version":4,"title":"Two across a hole","width":3,"height":1,"answerMode":"colors","holes":[1],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[1,1]],"columns":[null,[],null]}}},
+    "answer": {"colors":[[0,"blue"],[2,"blue"]],"edges":[]},
+    "status": "valid"
+  },
+  {
+    "name": "one run beside a hole under a clue of two runs",
+    "puzzle": {"version":4,"title":"Two across a hole","width":3,"height":1,"answerMode":"colors","holes":[1],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[1,1]],"columns":[null,[],null]}}},
+    "answer": {"colors":[[0,"blue"],[2,"yellow"]],"edges":[]},
+    "status": "invalid"
+  },
+  {
+    "name": "row broken by a hole under a clue of three",
+    "puzzle": {"version":4,"title":"Split three","width":4,"height":1,"answerMode":"colors","holes":[1],"colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[3]],"columns":[null,null,null,null]}}},
+    "answer": {"colors":[[0,"blue"],[2,"blue"],[3,"blue"]],"edges":[]},
+    "status": "invalid"
+  },
+  {
+    "name": "both mode runs answer with the L partition",
+    "puzzle": {"version":4,"title":"Runs and Ls","width":3,"height":2,"answerMode":"both","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":{"ink":"blue","rows":[[3],[]],"columns":[[1],[1],[1]]}}},
+    "answer": {"colors":[[0,"blue"],[1,"blue"],[2,"blue"],[3,"yellow"],[4,"yellow"],[5,"yellow"]],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"border"],[1,4,"border"],[2,5,"open"],[3,4,"border"],[4,5,"open"]]},
+    "status": "valid"
+  },
+  {
+    "name": "both mode runs answer with straight rows",
+    "puzzle": {"version":4,"title":"Runs and Ls","width":3,"height":2,"answerMode":"both","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":{"ink":"blue","rows":[[3],[]],"columns":[[1],[1],[1]]}}},
+    "answer": {"colors":[[0,"blue"],[1,"blue"],[2,"blue"],[3,"yellow"],[4,"yellow"],[5,"yellow"]],"edges":[[0,1,"open"],[0,3,"border"],[1,2,"open"],[1,4,"border"],[2,5,"border"],[3,4,"open"],[4,5,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "both mode runs answer with the ink row empty",
+    "puzzle": {"version":4,"title":"Runs and Ls","width":3,"height":2,"answerMode":"both","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":{"ink":"blue","rows":[[3],[]],"columns":[[1],[1],[1]]}}},
+    "answer": {"colors":[[0,"yellow"],[1,"yellow"],[2,"yellow"],[3,"blue"],[4,"blue"],[5,"blue"]],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"border"],[1,4,"border"],[2,5,"open"],[3,4,"border"],[4,5,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "both mode runs answer without edges",
+    "puzzle": {"version":4,"title":"Runs and Ls","width":3,"height":2,"answerMode":"both","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":{"ink":"blue","rows":[[3],[]],"columns":[[1],[1],[1]]}}},
+    "answer": {"colors":[[0,"blue"],[1,"blue"],[2,"blue"],[3,"yellow"],[4,"yellow"],[5,"yellow"]],"edges":[]},
+    "status": "error"
   }
 ]

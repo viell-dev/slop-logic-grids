@@ -50,6 +50,7 @@ export interface Rules {
   /** Every connected region must contain exactly this many cells; `null` disables the rule. */
   regionSize: number | null;
   regionShape?: never;
+  runs?: never;
 }
 
 /** The rules of a version 3 puzzle, which adds the region shape rule. */
@@ -63,6 +64,42 @@ export interface RulesV3 {
   regionSize: number | null;
   /** Every connected region must match this template; `null` disables the rule. */
   regionShape: RegionShape | null;
+  runs?: never;
+}
+
+/**
+ * The clue for one row or column: the lengths of its maximal stretches of ink, in reading order.
+ * `null` leaves the line unrestricted, and `[]` requires background on every active cell of it.
+ * Otherwise it lists 1 to 8 lengths from 1 to 8, independently of the board size, so a clue that
+ * cannot fit its line remains representable.
+ */
+export type RunLine = number[] | null;
+
+/**
+ * Run clues beside the board. `ink` names the color that forms runs and the other color is the
+ * background. Rows read left to right and columns top to bottom; a hole breaks a stretch.
+ */
+export interface Runs {
+  ink: Color;
+  /** One clue per row, top to bottom: `height` entries. */
+  rows: RunLine[];
+  /** One clue per column, left to right: `width` entries. */
+  columns: RunLine[];
+}
+
+/** The rules of a version 4 puzzle, which adds run clues to version 3. */
+export interface RulesV4 {
+  /** Cells sharing a side must have opposite colors, whatever the edge between them. */
+  alternate: boolean;
+  /**
+   * Every connected region must contain exactly this many cells; `null` disables the rule. It
+   * applies independently of `regionShape`.
+   */
+  regionSize: number | null;
+  /** Every connected region must match this template; `null` disables the rule. */
+  regionShape: RegionShape | null;
+  /** Row and column run clues; `null` disables the rule. Borders-only puzzles must use `null`. */
+  runs: Runs | null;
 }
 
 /** The fields every puzzle version shares. */
@@ -108,8 +145,17 @@ export interface PuzzleV3 extends PuzzleFields {
   rules: RulesV3;
 }
 
+/** Version 4 of the portable puzzle file, which adds row and column run clues to version 3. */
+export interface PuzzleV4 extends PuzzleFields {
+  version: 4;
+  answerMode: AnswerMode;
+  /** Fixed color relation clues, at most one per shared side. */
+  relations: RelationClue[];
+  rules: RulesV4;
+}
+
 /** A puzzle file of any supported version, distinguished by `version`. */
-export type Puzzle = PuzzleV1 | PuzzleV2 | PuzzleV3;
+export type Puzzle = PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4;
 
 /**
  * A complete assignment of the puzzle's answer variables, givens included: every active cell's

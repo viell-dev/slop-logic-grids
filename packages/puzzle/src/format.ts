@@ -1,4 +1,4 @@
-import type { Answer, Puzzle, RegionShape } from "./types.ts";
+import type { Answer, Puzzle, RegionShape, RunLine, Runs } from "./types.ts";
 
 const tupleList = (items: ReadonlyArray<ReadonlyArray<unknown>>, indent: string): string =>
   items.length === 0
@@ -14,18 +14,38 @@ function formatShape(shape: RegionShape): string {
     }`;
 }
 
-/** The rules object: one line, unless a region shape spreads it over several. */
+/** A list of line clues on one line, such as `[[2], null, [], [1, 1]]`. */
+const formatLines = (lines: readonly RunLine[]): string =>
+  `[${lines.map((line) => (line === null ? "null" : `[${line.map((run) => JSON.stringify(run)).join(", ")}]`)).join(", ")}]`;
+
+/** Run clues: the ink, then the row clues and the column clues, each list on its own line. */
+function formatRuns(runs: Runs): string {
+  return `{
+      "ink": ${JSON.stringify(runs.ink)},
+      "rows": ${formatLines(runs.rows)},
+      "columns": ${formatLines(runs.columns)}
+    }`;
+}
+
+/**
+ * The rules object: one line, unless a region shape or run clues spread it over several. Fields
+ * keep the order alternate, regionSize, regionShape, runs.
+ */
 function formatRules(puzzle: Puzzle): string {
   const alternate = JSON.stringify(puzzle.rules.alternate);
   const regionSize = JSON.stringify(puzzle.rules.regionSize);
   const fixed = `"alternate": ${alternate}, "regionSize": ${regionSize}`;
-  if (puzzle.version !== 3) return `{ ${fixed} }`;
+  if (puzzle.version !== 3 && puzzle.version !== 4) return `{ ${fixed} }`;
   const shape = puzzle.rules.regionShape;
-  if (shape === null) return `{ ${fixed}, "regionShape": null }`;
+  const runs = puzzle.version === 4 ? puzzle.rules.runs : undefined;
+  if (shape === null && (runs ?? null) === null) {
+    return `{ ${fixed}, "regionShape": null${runs === undefined ? "" : ', "runs": null'} }`;
+  }
+  const runsField = runs === undefined ? "" : `,\n    "runs": ${runs === null ? "null" : formatRuns(runs)}`;
   return `{
     "alternate": ${alternate},
     "regionSize": ${regionSize},
-    "regionShape": ${formatShape(shape)}
+    "regionShape": ${shape === null ? "null" : formatShape(shape)}${runsField}
   }`;
 }
 

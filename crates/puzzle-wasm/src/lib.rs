@@ -165,6 +165,45 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_version_4_request_about_runs_along_lines() {
+        // Six cells to color. The rows hold a run of two blue cells and a run
+        // of one, the first column a run of two, and the last column none.
+        const CLUED: &[u8] = br#"{"op":"solve","puzzle":{"version":4,"title":"","width":3,"height":2,"holes":[],"answerMode":"colors","colors":[],"edges":[],"relations":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1]],"columns":[[2],null,[]]}}}}"#;
+        const ANSWER: &str = r#"{"colors":[[0,"blue"],[1,"blue"],[2,"yellow"],[3,"blue"],[4,"yellow"],[5,"yellow"]],"edges":[]}"#;
+        let mut state = Exchange::new();
+        assert_eq!(
+            exchange(&mut state, CLUED),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+
+        let request = String::from_utf8_lossy(CLUED);
+        let check = request
+            .replace(r#""op":"solve""#, r#""op":"check""#)
+            .replacen('{', &format!(r#"{{"answer":{ANSWER},"#), 1);
+        assert_eq!(
+            exchange(&mut state, check.as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        // The lower blue cell moved one place right keeps both rows as they
+        // were and breaks the run in the first column.
+        let moved = check.replace(r#"[3,"blue"],[4,"yellow"]"#, r#"[3,"yellow"],[4,"blue"]"#);
+        let response = exchange(&mut state, moved.as_bytes());
+        assert!(response.contains(r#""status":"invalid""#), "{response}");
+        assert!(response.contains("Column A"), "{response}");
+
+        // Without its clue the first column no longer decides the lower row,
+        // and a clue no line can hold leaves nothing.
+        let free = request.replace(r#""columns":[[2],null,[]]"#, r#""columns":[null,null,[]]"#);
+        let response = exchange(&mut state, free.as_bytes());
+        assert!(response.contains(r#""status":"multiple""#), "{response}");
+        let overfull = request.replace(r#""rows":[[2],[1]]"#, r#""rows":[[2],[8]]"#);
+        assert_eq!(
+            exchange(&mut state, overfull.as_bytes()),
+            r#"{"solutions":[],"status":"none"}"#
+        );
+    }
+
+    #[test]
     fn can_be_reused_and_releases_each_request() {
         let mut state = Exchange::new();
         let first = exchange(&mut state, SOLVE);

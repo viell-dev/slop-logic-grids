@@ -12,6 +12,7 @@ import {
   PUZZLE_VERSIONS,
   regionShapeOf,
   relationsOf,
+  runsOf,
 } from "../src/index.ts";
 import type {
   AnswerMode,
@@ -19,10 +20,19 @@ import type {
   PuzzleV1,
   PuzzleV2,
   PuzzleV3,
+  PuzzleV4,
   RegionShape,
   RelationClue,
+  RunLine,
+  Runs,
 } from "../src/index.ts";
-import { enumerateAnswers, enumerateTilings, orientationsOf, statusOf } from "./enumerate.ts";
+import {
+  enumerateAnswers,
+  enumerateTilings,
+  orientationsOf,
+  runLengths,
+  statusOf,
+} from "./enumerate.ts";
 import {
   accepted,
   checkPuzzle,
@@ -33,6 +43,7 @@ import {
   puzzleFiles,
   readFixture,
   readFixtureText,
+  runs,
   shapes,
 } from "./fixtures.ts";
 
@@ -43,6 +54,18 @@ function shapeExample(name: string): PuzzleV3 {
   if (puzzle.version !== 3) throw new Error(`Expected version 3 for ${name}`);
   return puzzle;
 }
+
+function runsExample(name: string): PuzzleV4 {
+  const entry = runs.find((candidate) => candidate.name === name);
+  if (!entry) throw new Error(`No runs example named ${name}`);
+  const puzzle = decodePuzzle(entry.puzzle);
+  if (puzzle.version !== 4) throw new Error(`Expected version 4 for ${name}`);
+  return puzzle;
+}
+
+const LITTLE_KEY = "Little key: column C reads 1 then 3";
+const LITTLE_KEY_REVERSED = "Little key reversed: column C reads 3 then 1";
+const LITTLE_KEY_SPLIT = "Little key split: column C reads 2 then 2";
 
 describe("puzzle files", () => {
   it.each(puzzleFiles)("%s decodes and round-trips byte for byte", (name) => {
@@ -76,6 +99,18 @@ describe("puzzle files", () => {
 
   it.each(shapes.map((entry) => [entry.name, entry.puzzle] as const))(
     "decodes version 3 example %s and round-trips it through the canonical text",
+    (_name, input) => {
+      const puzzle = decodePuzzle(input);
+      expect(puzzle).toEqual(input);
+      const text = formatPuzzle(puzzle);
+      expect(JSON.parse(text)).toEqual(input);
+      expect(decodePuzzle(JSON.parse(text))).toEqual(puzzle);
+      expect(formatPuzzle(decodePuzzle(JSON.parse(text)))).toBe(text);
+    },
+  );
+
+  it.each(runs.map((entry) => [entry.name, entry.puzzle] as const))(
+    "decodes version 4 example %s and round-trips it through the canonical text",
     (_name, input) => {
       const puzzle = decodePuzzle(input);
       expect(puzzle).toEqual(input);
@@ -142,6 +177,62 @@ describe("puzzle files", () => {
     for (const name of puzzleFiles) expect(formatPuzzle(decodePuzzle(readFixture(name)))).not.toContain("regionShape");
   });
 
+  it("writes run clues last among the version 4 rules, one list of lines each", () => {
+    expect(formatPuzzle(runsExample(LITTLE_KEY))).toContain(`
+  "rules": {
+    "alternate": false,
+    "regionSize": null,
+    "regionShape": null,
+    "runs": {
+      "ink": "blue",
+      "rows": [[2], [1, 1], [2], [1], [2]],
+      "columns": [[], [1, 1], [1, 3], [1, 1], [1]]
+    }
+  }
+}
+`);
+    expect(formatPuzzle(runsExample("Little key with column A unclued, which the other clues already empty"))).toContain(
+      '"columns": [null, [1, 1], [1, 3], [1, 1], [1]]',
+    );
+    const shaped = formatPuzzle(runsExample("both mode, runs fix the colors and an open side picks the L partition"));
+    expect(shaped).toContain(`
+    "regionShape": {
+      "cells": [[0, 0], [0, 1], [1, 1]],
+      "transformations": "rotations"
+    },
+    "runs": {
+      "ink": "blue",`);
+    const accept = (name: string): Puzzle => decodePuzzle(accepted.find((entry) => entry.name === name)!.input);
+    expect(formatPuzzle(accept("version 4 colors only without runs"))).toContain(
+      '\n  "rules": { "alternate": false, "regionSize": null, "regionShape": null, "runs": null }\n}\n',
+    );
+    expect(formatPuzzle(accept("version 4 borders only with a shape and no runs"))).toMatch(
+      /"transformations": "rotations"\n {4}\},\n {4}"runs": null\n {2}\}\n\}\n$/,
+    );
+    for (const entry of shapes) expect(formatPuzzle(decodePuzzle(entry.puzzle))).not.toContain("runs");
+  });
+
+  it("reads the run clues of every version", () => {
+    expect(runsOf(decodePuzzle(readFixture("unique.json")))).toBeNull();
+    expect(runsOf(decodePuzzle(modes[0]!.puzzle))).toBeNull();
+    expect(runsOf(shapeExample("three by two, L shape alone"))).toBeNull();
+    expect(runsOf(decodePuzzle(accepted.find((entry) => entry.name === "version 4 colors only without runs")!.input))).toBeNull();
+    expect(runsOf(runsExample(LITTLE_KEY))).toEqual({
+      ink: "blue",
+      rows: [[2], [1, 1], [2], [1], [2]],
+      columns: [[], [1, 1], [1, 3], [1, 1], [1]],
+    });
+    expect(regionShapeOf(runsExample("both mode, open top row conflicts with the L shape"))).toEqual({
+      cells: [
+        [0, 0],
+        [0, 1],
+        [1, 1],
+      ],
+      transformations: "rotations",
+    });
+    expect(regionShapeOf(runsExample(LITTLE_KEY))).toBeNull();
+  });
+
   it("reads the region shape of every version", () => {
     expect(regionShapeOf(decodePuzzle(readFixture("unique.json")))).toBeNull();
     expect(regionShapeOf(decodePuzzle(modes[0]!.puzzle))).toBeNull();
@@ -156,9 +247,9 @@ describe("puzzle files", () => {
     });
   });
 
-  it("makes version 3 the version for new puzzles", () => {
-    expect(PUZZLE_VERSIONS).toEqual([1, 2, 3]);
-    expect(PUZZLE_VERSION).toBe(3);
+  it("makes version 4 the version for new puzzles", () => {
+    expect(PUZZLE_VERSIONS).toEqual([1, 2, 3, 4]);
+    expect(PUZZLE_VERSION).toBe(4);
   });
 
   it("reads a version 1 puzzle as asking for both kinds of answer, without relations", () => {
@@ -185,6 +276,13 @@ describe("puzzle files", () => {
     const copy = regionShapeOf(decodePuzzle(shaped));
     expect(copy).not.toBe(shaped.rules.regionShape);
     expect(copy!.cells[0]).not.toBe(shaped.rules.regionShape!.cells[0]);
+
+    const clued = runsExample(LITTLE_KEY);
+    const runsCopy = runsOf(decodePuzzle(clued))!;
+    expect(runsCopy).not.toBe(clued.rules.runs);
+    expect(runsCopy.rows).not.toBe(clued.rules.runs!.rows);
+    expect(runsCopy.rows[0]).not.toBe(clued.rules.runs!.rows[0]);
+    expect(runsCopy.columns[0]).not.toBe(clued.rules.runs!.columns[0]);
   });
 });
 
@@ -215,8 +313,9 @@ describe("malformed puzzles", () => {
 
   it("names the unsupported version and the supported ones", () => {
     expect(messageFor("unsupported version")).toBe(
-      "Unsupported puzzle version 99: this version of Logic Grids reads puzzle versions 1, 2 and 3",
+      "Unsupported puzzle version 99: this version of Logic Grids reads puzzle versions 1, 2, 3 and 4",
     );
+    expect(messageFor("version 4 written as a string")).toMatch(/^Unsupported puzzle version "4"/);
     expect(messageFor("version 2 written as a string")).toMatch(/^Unsupported puzzle version "2"/);
     expect(messageFor("version 3 written as a string")).toMatch(/^Unsupported puzzle version "3"/);
   });
@@ -234,6 +333,45 @@ describe("malformed puzzles", () => {
     expect(messageFor("colors mode with a region shape")).toContain(
       "- rules.regionShape: A colors-only puzzle has no regions, so its region shape must be null",
     );
+  });
+
+  it("requires run clues in version 4 only", () => {
+    expect(messageFor("version 4 without runs")).toContain("- rules.runs: Missing key");
+    expect(messageFor("version 4 without a region shape")).toContain("- rules.regionShape: Missing key");
+    expect(messageFor("version 4 without relations")).toContain("- relations: Missing key");
+    for (const name of ["version 3 with runs", "version 2 with runs", "version 1 with runs"]) {
+      expect(messageFor(name)).toContain("- rules.runs: Expected no excess property");
+    }
+    expect(messageFor("unknown version 4 rule")).toContain("- rules.lines: Expected no excess property");
+    expect(messageFor("borders mode with runs")).toContain(
+      "- rules.runs: A borders-only puzzle has no color answers, so its runs must be null",
+    );
+  });
+
+  it("locates run clue problems", () => {
+    expect(messageFor("runs as a string")).toContain("- rules.runs: Expected object | null");
+    expect(messageFor("runs as a list of row clues")).toContain("- rules.runs: Expected object | null");
+    expect(messageFor("runs without an ink")).toContain("- rules.runs.ink: Missing key");
+    for (const name of ["unknown ink", "ink null"]) {
+      expect(messageFor(name)).toContain('- rules.runs.ink: Expected "blue" | "yellow"');
+    }
+    expect(messageFor("runs without columns")).toContain("- rules.runs.columns: Missing key");
+    expect(messageFor("row clues null")).toContain("- rules.runs.rows: Expected array");
+    expect(messageFor("runs with an unknown field")).toContain("- rules.runs.diagonals: Expected no excess property");
+    expect(messageFor("fewer row clues than rows")).toContain(
+      "- rules.runs.rows: Expected 1 row clue, one per row, but found 0",
+    );
+    expect(messageFor("more column clues than columns")).toContain(
+      "- rules.runs.columns: Expected 2 column clues, one per column, but found 3",
+    );
+    for (const name of ["run of zero", "run of nine", "negative run"]) {
+      expect(messageFor(name)).toContain("- rules.runs.rows[0][0]: Expected a run length from 1 to 8");
+    }
+    expect(messageFor("fractional run")).toContain("- rules.runs.rows[0][0]: Expected an integer");
+    expect(messageFor("run as a string")).toContain("- rules.runs.rows[0][0]: Expected number");
+    expect(messageFor("nine runs in one line")).toContain("- rules.runs.rows[0]: Expected at most 8 runs in one line");
+    expect(messageFor("line clue as a bare number")).toContain("- rules.runs.rows[0]: Expected array | null");
+    expect(messageFor("line clue as an object")).toContain("- rules.runs.columns[0]: Expected array | null");
   });
 
   it("locates region shape problems", () => {
@@ -438,6 +576,127 @@ describe("region shape examples", () => {
   });
 });
 
+describe("run clue examples", () => {
+  it("cover version 4 colors and both modes", () => {
+    expect(runs.every((entry) => entry.puzzle.version === 4)).toBe(true);
+    expect(new Set(runs.map((entry) => entry.puzzle.answerMode))).toEqual(new Set(["colors", "both"]));
+    expect(new Set(runs.map((entry) => entry.status))).toEqual(new Set(["none", "unique", "multiple"]));
+  });
+
+  /** The number of answer variables, to decide whether trying every assignment is affordable. */
+  const variables = (puzzle: Puzzle): number =>
+    (answerModeOf(puzzle) === "borders" ? 0 : activeCells(puzzle).length) +
+    (answerModeOf(puzzle) === "colors" ? 0 : internalEdges(puzzle).length);
+  const keys = (answers: ReturnType<typeof enumerateAnswers>): string[] =>
+    answers.map((answer) => JSON.stringify(answer)).sort();
+
+  it.each(runs.map((entry) => [entry.name, entry] as const))(
+    "%s has the expected status by independent enumeration",
+    (_name, entry) => {
+      const puzzle = decodePuzzle(entry.puzzle);
+      const answers = enumerateAnswers(puzzle);
+      expect(statusOf(answers)).toBe(entry.status);
+      // Limiting the candidates by column clues instead of row clues finds the same answers. Without
+      // column clues that would mean trying every coloring.
+      if (runsOf(puzzle)!.columns.some((clue) => clue !== null)) {
+        expect(keys(enumerateAnswers(puzzle, "columns"))).toEqual(keys(answers));
+      }
+      // So does trying every coloring, where that is affordable.
+      if (variables(puzzle) <= 16) expect(keys(enumerateAnswers(puzzle, "all"))).toEqual(keys(answers));
+      for (const answer of answers) {
+        if (answerModeOf(puzzle) === "colors") expect(answer.edges).toEqual([]);
+        expect(answer.colors.map(([cell]) => cell)).toEqual(activeCells(puzzle));
+      }
+    },
+  );
+
+  /** A board drawn as text, `#` for ink and `.` for background, one string per row. */
+  const picture = (puzzle: PuzzleV4, answer: { colors: ReadonlyArray<readonly [number, string]> }): string[] => {
+    const color = new Map(answer.colors);
+    const ink = puzzle.rules.runs!.ink;
+    return Array.from({ length: puzzle.height }, (_, row) =>
+      Array.from({ length: puzzle.width }, (_, column) => {
+        const value = color.get(row * puzzle.width + column);
+        return value === undefined ? " " : value === ink ? "#" : ".";
+      }).join(""),
+    );
+  };
+
+  it("give the issue's three column C clues one, two and no answers", () => {
+    const key = runsExample(LITTLE_KEY);
+    expect(enumerateAnswers(key).map((answer) => picture(key, answer))).toEqual([
+      ["..##.", ".#..#", "..##.", "..#..", ".##.."],
+    ]);
+    const reversed = runsExample(LITTLE_KEY_REVERSED);
+    expect(enumerateAnswers(reversed).map((answer) => picture(reversed, answer)).sort()).toEqual([
+      [".##..", "..#.#", "..##.", ".#...", "..##."],
+      ["..##.", "..#.#", ".##..", "...#.", ".##.."],
+    ]);
+    expect(enumerateAnswers(runsExample(LITTLE_KEY_SPLIT))).toEqual([]);
+
+    // The three differ only in column C, and all three clue the same total ink.
+    const total = (clues: readonly RunLine[]): number => clues.flat().reduce<number>((sum, run) => sum + (run ?? 0), 0);
+    const triple = [key, reversed, runsExample(LITTLE_KEY_SPLIT)];
+    for (const puzzle of triple) {
+      const { rows, columns } = puzzle.rules.runs!;
+      expect(total(rows)).toBe(9);
+      expect(total(columns)).toBe(9);
+      expect({ ...puzzle, title: "", rules: { ...puzzle.rules, runs: { ...puzzle.rules.runs!, columns: [] } } }).toEqual({
+        ...key,
+        title: "",
+        rules: { ...key.rules, runs: { ...key.rules.runs!, columns: [] } },
+      });
+    }
+    expect(triple.map((puzzle) => puzzle.title)).toEqual(["Little key", "Little key reversed", "Little key split"]);
+    expect(triple.map((puzzle) => puzzle.rules.runs!.columns[2])).toEqual([
+      [1, 3],
+      [3, 1],
+      [2, 2],
+    ]);
+  });
+
+  it("allow 4 × 6 × 4 × 5 × 4 = 1,920 boards from the Little key rows alone", () => {
+    const rowsOnly = runsExample("Little key rows without column clues");
+    expect(rowsOnly.rules.runs!.rows).toEqual(runsExample(LITTLE_KEY).rules.runs!.rows);
+    expect(enumerateAnswers(rowsOnly)).toHaveLength(1920);
+  });
+
+  it("contradict ink in A1 through the empty column A while row 1 can still be completed", () => {
+    const key = runsExample(LITTLE_KEY);
+    const { ink, rows } = key.rules.runs!;
+    const [answer] = enumerateAnswers(key);
+    const inked = new Map(answer!.colors);
+    inked.set(0, ink);
+    expect(runLengths([0, 5, 10, 15, 20], inked, ink)).toEqual([1]);
+    // The top row, whose clue is 2, still has a completion with A1 inked: ink in A1 and B1.
+    expect(runLengths([0, 1, 2, 3, 4], new Map([[0, ink], [1, ink]]), ink)).toEqual(rows[0]);
+    expect(enumerateAnswers(runsExample("Little key with ink given in A1, which its empty column forbids"))).toEqual([]);
+  });
+
+  it("read stretches broken by holes and reversed ink", () => {
+    const line = [0, 1, 2, 3];
+    const colors = new Map<number, "blue" | "yellow">([
+      [0, "blue"],
+      [2, "blue"],
+      [3, "blue"],
+    ]);
+    expect(runLengths(line, colors, "blue")).toEqual([1, 2]);
+    expect(runLengths(line, colors, "yellow")).toEqual([]);
+    expect(runLengths(line, new Map(), "blue")).toEqual([]);
+    const yellow = runsExample("Little key with yellow ink");
+    expect(enumerateAnswers(yellow).map((answer) => picture(yellow, answer))).toEqual(
+      enumerateAnswers(runsExample(LITTLE_KEY)).map((answer) => picture(runsExample(LITTLE_KEY), answer)),
+    );
+  });
+
+  it("count each coloring with each allowed partition in both mode", () => {
+    expect(enumerateAnswers(runsExample("both mode, runs fix the colors and region size three gives three partitions"))).toHaveLength(3);
+    const choose = enumerateAnswers(runsExample("both mode, two colorings with the one L partition count as two answers"));
+    expect(choose).toHaveLength(2);
+    expect(new Set(choose.map((answer) => JSON.stringify(answer.edges))).size).toBe(1);
+  });
+});
+
 describe("answer mode examples", () => {
   it("cover every answer mode", () => {
     expect(new Set(modes.map((entry) => entry.puzzle.answerMode))).toEqual(
@@ -472,12 +731,13 @@ describe("answer mode examples", () => {
   /** Every answer of each distinct puzzle, enumerated once. */
   const answersByPuzzle = new Map<string, Set<string>>();
 
-  it("include version 3 check answers", () => {
+  it("include version 3 and 4 check answers", () => {
     expect(verdictCases.some((entry) => (entry.puzzle as Puzzle).version === 3)).toBe(true);
+    expect(verdictCases.some((entry) => (entry.puzzle as Puzzle).version === 4)).toBe(true);
   });
 
   it.each(verdictCases.map((entry) => [entry.name, entry] as const))(
-    "give the version 2 or 3 check answer %s the expected verdict",
+    "give the version 2 or later check answer %s the expected verdict",
     (_name, entry) => {
       const key = JSON.stringify(entry.puzzle);
       let answers = answersByPuzzle.get(key);
@@ -516,8 +776,16 @@ describe("answer mode examples", () => {
 
 describe("types", () => {
   it("distinguish the versions by their version field", () => {
-    expectTypeOf<Puzzle>().toEqualTypeOf<PuzzleV1 | PuzzleV2 | PuzzleV3>();
+    expectTypeOf<Puzzle>().toEqualTypeOf<PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4>();
     expectTypeOf<PuzzleV2["rules"]["regionShape"]>().toEqualTypeOf<undefined>();
+    expectTypeOf<PuzzleV1["rules"]["runs"]>().toEqualTypeOf<undefined>();
+    expectTypeOf<PuzzleV2["rules"]["runs"]>().toEqualTypeOf<undefined>();
+    expectTypeOf<PuzzleV3["rules"]["runs"]>().toEqualTypeOf<undefined>();
+    expectTypeOf<PuzzleV4["rules"]["runs"]>().toEqualTypeOf<Runs | null>();
+    expectTypeOf<PuzzleV4["rules"]["regionShape"]>().toEqualTypeOf<RegionShape | null>();
+    expectTypeOf<RunLine>().toEqualTypeOf<number[] | null>();
+    expectTypeOf<Runs>().toEqualTypeOf<{ ink: "blue" | "yellow"; rows: RunLine[]; columns: RunLine[] }>();
+    expectTypeOf(runsOf).returns.toEqualTypeOf<Runs | null>();
     expectTypeOf<PuzzleV3["rules"]["regionShape"]>().toEqualTypeOf<RegionShape | null>();
     expectTypeOf<RegionShape>().toEqualTypeOf<{
       cells: [x: number, y: number][];
@@ -539,7 +807,13 @@ describe("types", () => {
     const shapedV2: PuzzleV2 = { ...v2, rules: { ...v2.rules, regionShape: null } };
     // @ts-expect-error A version 3 puzzle requires a region shape, even if it is null.
     const unshaped: PuzzleV3 = { ...v2, version: 3 };
-    expect([mixed, partial, shapedV2, unshaped]).toHaveLength(4);
+    const v3: PuzzleV3 = { ...v2, version: 3, rules: { ...v2.rules, regionShape: null } };
+    // @ts-expect-error A version 3 puzzle cannot carry run clues.
+    const cluedV3: PuzzleV3 = { ...v3, rules: { ...v3.rules, runs: null } };
+    // @ts-expect-error A version 4 puzzle requires run clues, even if they are null.
+    const unclued: PuzzleV4 = { ...v3, version: 4 };
+    const v4: PuzzleV4 = { ...v3, version: 4, rules: { ...v3.rules, runs: null } };
+    expect([mixed, partial, shapedV2, unshaped, cluedV3, unclued, v4]).toHaveLength(7);
   });
 });
 
@@ -584,6 +858,12 @@ describe("engine messages", () => {
     expect(() =>
       decodeRequest({ op: "solve", puzzle: { ...puzzle, version: 2 } }),
     ).toThrow(/regionShape/);
+  });
+
+  it("preserves version 4 run clues in requests", () => {
+    const puzzle = runsExample(LITTLE_KEY);
+    expect(decodeRequest({ op: "solve", puzzle })).toEqual({ op: "solve", puzzle });
+    expect(() => decodeRequest({ op: "solve", puzzle: { ...puzzle, version: 3 } })).toThrow(/runs/);
   });
 
   it("decodes requests and responses", () => {

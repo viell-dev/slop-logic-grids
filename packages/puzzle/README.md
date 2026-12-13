@@ -10,9 +10,9 @@ has no browser or Node.js dependencies. The web application re-exports it from
   `- colors[0][0]: Cell 1 is a hole`.
 - `formatPuzzle(puzzle)` writes the canonical file text of the puzzle's own version. Decoding that
   text returns an equal puzzle.
-- `Puzzle` is the union `PuzzleV1 | PuzzleV2 | PuzzleV3`, distinguished by `version`.
-  `answerModeOf`, `relationsOf`, and `regionShapeOf` read the answer mode, relation clues, and
-  region shape of any version. `PUZZLE_VERSION` is the version for new puzzles.
+- `Puzzle` is the union `PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4`, distinguished by `version`.
+  `answerModeOf`, `relationsOf`, `regionShapeOf`, and `runsOf` read the answer mode, relation clues,
+  region shape, and run clues of any version. `PUZZLE_VERSION` is the version for new puzzles.
 - `activeCells` and `internalEdges` list a board's active cells and shared sides in answer order.
   They describe the board's geometry whatever the answer mode; an answer lists only the kinds of
   variables its mode enables.
@@ -21,10 +21,10 @@ has no browser or Node.js dependencies. The web application re-exports it from
 
 ## Puzzle files
 
-Logic Grids reads versions 1, 2, and 3. A file whose `version` is anything else is refused with a
-message naming the supported versions. Version 2 adds an answer mode and color relation clues, and
-version 3 adds a region shape rule. Reading an older file never changes its version, its meaning, or
-its canonical text.
+Logic Grids reads versions 1, 2, 3, and 4. A file whose `version` is anything else is refused with a
+message naming the supported versions. Version 2 adds an answer mode and color relation clues,
+version 3 adds a region shape rule, and version 4 adds row and column run clues. Reading an older
+file never changes its version, its meaning, or its canonical text.
 
 ### Version 1
 
@@ -158,6 +158,61 @@ independently. The shape determines the area of its regions, so a region size di
 number of template cells, or a template that cannot fit on the board, makes a valid puzzle with no
 solution.
 
+### Version 4
+
+A version 4 puzzle file has every version 3 field with `version` set to `4`. Its `rules` require an
+additional field, `runs`. Set it to `null` to turn the rule off. When the rule is on, the object
+specifies the ink and the clue for each line. Every line may be unrestricted while an author is
+still placing clues. Version 1, 2, and 3 files must omit `runs`.
+
+```json
+{
+  "version": 4,
+  "title": "Little key",
+  "width": 5,
+  "height": 5,
+  "answerMode": "colors",
+  "holes": [],
+  "colors": [],
+  "edges": [],
+  "relations": [],
+  "rules": {
+    "alternate": false,
+    "regionSize": null,
+    "regionShape": null,
+    "runs": {
+      "ink": "blue",
+      "rows": [[2], [1, 1], [2], [1], [2]],
+      "columns": [[], [1, 1], [1, 3], [1, 1], [1]]
+    }
+  }
+}
+```
+
+| Field     | Value                                                                       |
+| --------- | --------------------------------------------------------------------------- |
+| `ink`     | `"blue"` or `"yellow"`, the color that forms runs. The other is background. |
+| `rows`    | One line clue per row, top to bottom: exactly `height` entries.             |
+| `columns` | One line clue per column, left to right: exactly `width` entries.           |
+
+A line clue is `null` when the line is unrestricted, `[]` when every active cell of the line is
+background, or a list of 1 to 8 run lengths, each an integer from 1 to 8. These limits do not depend
+on the board, so a clue that cannot fit its line, such as a run longer than the line, makes a valid
+puzzle with no solution.
+
+A clue lists, in order, the lengths of all maximal stretches of ink along its line, reading rows
+left to right and columns top to bottom. Two stretches need at least one background cell or hole
+between them. A hole breaks a stretch and is never ink or background. For example, `[1, 1]` on a row
+of three cells whose middle cell is a hole requires ink in both remaining cells.
+
+`runs` must be `null` in `"borders"` mode, which has no color answers. In `"colors"` and `"both"`
+modes run clues combine with fixed colors, relations, alternation, and, in `"both"` mode, region
+rules and edge clues. Contradictions between them make a valid puzzle with no solution.
+
+`formatPuzzle` writes the rules in the order `alternate`, `regionSize`, `regionShape`, `runs`. They
+share one line when the region shape and runs are both `null`. Otherwise each rule has its own line,
+and each list of line clues shares one line.
+
 ### Cells and edges
 
 Cells are numbered from 0 in row-major order: the cell in row `r` and column `c` has ID
@@ -189,6 +244,8 @@ differ, so a colors-only puzzle never has extra answers that differ only in bord
 - With a `regionSize`, every region has exactly that many cells.
 - With a `regionShape`, every region must match the template under the translations and rotations
   described in [Version 3](#version-3). Setting either rule to `null` disables only that rule.
+- With `runs`, every clued row and column must have exactly the clued stretches of ink described in
+  [Version 4](#version-4). A `null` line clue, or `runs: null`, restricts nothing.
 - Every clue must match the answer.
 
 Region rules apply only when edge states are answer variables; a colors-only puzzle has no borders
@@ -204,7 +261,9 @@ disables must be empty: a colors-only answer has `"edges": []` and a borders-onl
 
 A request is `{ "op": "solve", "puzzle": Puzzle, "limit"?: n }` or
 `{ "op": "check", "puzzle": Puzzle, "answer": Answer }`. `limit` is a node budget from 1 to 2^53 -
-1; without it the engine uses its default budget. Responses:
+1; without it the engine uses its default budget. The search for colors that satisfy run clues
+shares this budget with the search for regions, so a puzzle with runs can be inconclusive even in
+`"colors"` mode. Responses:
 
 | Request | Status         | Other fields                                                    |
 | ------- | -------------- | --------------------------------------------------------------- |
@@ -239,10 +298,13 @@ Files written by `formatPuzzle` use the integer spelling.
 
 `npm test` from the repository root builds the engine and runs this package's tests:
 `test/schema.test.ts` covers decoding, diagnostics, and round trips of the shared files in
-`fixtures/`, and confirms the expected statuses in `fixtures/modes.json` and `fixtures/shapes.json`
-and the version 2 and 3 check verdicts by enumerating every answer with `test/enumerate.ts`, which
-shares no code with the engine. For borders-only shape examples it also tiles the board with placed
-regions, a second independent method, and requires both methods to find the same answers.
+`fixtures/`, and confirms the expected statuses in `fixtures/modes.json`, `fixtures/shapes.json`,
+and `fixtures/runs.json` and the check verdicts of version 2 and later by enumerating every answer
+with `test/enumerate.ts`, which shares no code with the engine. For borders-only shape examples it
+also tiles the board with placed regions, a second independent method, and requires both methods to
+find the same answers. For run clue examples the enumerator first keeps only the colorings of each
+row that match its clue, then checks every candidate against every rule. It confirms that keeping
+column colorings instead, or every coloring where that is affordable, finds the same answers.
 `test/wasm-parity.test.ts` runs the same files through the WebAssembly module in Node.js. The Rust
 tests read the same files, which keeps the native and WebAssembly results tied to one set of
 expectations.

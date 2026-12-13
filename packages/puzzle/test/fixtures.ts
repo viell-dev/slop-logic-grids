@@ -32,6 +32,9 @@ export const modes = readFixture<ModeCase[]>("modes.json");
 /** Version 3 puzzles with region shape and size rules, with the solve status each must get. */
 export const shapes = readFixture<ModeCase[]>("shapes.json");
 
+/** Version 4 puzzles with row and column run clues, with the solve status each must get. */
+export const runs = readFixture<ModeCase[]>("runs.json");
+
 export interface CheckCase {
   name: string;
   puzzle: string | Puzzle;
