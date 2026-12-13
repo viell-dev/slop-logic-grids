@@ -1,14 +1,24 @@
-export type DesignTool = "blue" | "yellow" | "hole" | "erase";
+/** What a click or Space does on a cell while designing. */
+export type CellTool = "blue" | "yellow" | "hole" | "erase";
+/** What a click or Space does on the side between two cells while designing. */
+export type SideTool = "edge" | "same" | "different" | "clear";
 
 export type BoardMode = "design" | "play" | "view";
 export type CellAction = "primary" | "blue" | "yellow" | "clear" | "hole";
-export type EdgeAction = "primary" | "border" | "open" | "clear";
+export type EdgeAction = "primary" | "border" | "open" | "same" | "different" | "clear";
 
 export type IconName =
   | "blue"
   | "yellow"
   | "cut"
   | "erase"
+  | "side"
+  | "same"
+  | "different"
+  | "clear-side"
+  | "mode-colors"
+  | "mode-borders"
+  | "mode-both"
   | "undo"
   | "redo"
   | "open-file"

@@ -1,10 +1,11 @@
 import type { Answer, Puzzle } from "../engine";
 import { activeCellIds, edgeKey, internalEdges, type CellColor, type EdgeRef, type EdgeState } from "./geometry";
-import { colorClueMap, edgeClueMap } from "./puzzle";
+import { answerModeOf, asksBorders, asksColors, colorClueMap, edgeClueMap } from "./puzzle";
 
 /**
  * A player's marks. Given clues are never stored here, so the original puzzle cannot change while
- * playing. Unmarked shared sides count as open, the way an undrawn line reads on paper.
+ * playing. Unmarked shared sides count as open, the way an undrawn line reads on paper. Marks only
+ * exist for the kinds of answer the puzzle asks for.
  */
 export interface Attempt {
   readonly colors: ReadonlyMap<number, CellColor>;
@@ -35,35 +36,48 @@ export function withAttemptBorder(attempt: Attempt, key: string, border: boolean
 
 /** Drops marks that no longer apply after the author changed the puzzle. */
 export function sanitizeAttempt(puzzle: Puzzle, attempt: Attempt): Attempt {
+  const mode = answerModeOf(puzzle);
   const active = new Set(activeCellIds(puzzle));
   const givenColors = colorClueMap(puzzle);
   const givenEdges = edgeClueMap(puzzle);
   const edgeKeys = new Set(internalEdges(puzzle).map((edge) => edge.key));
-  const colors = new Map([...attempt.colors].filter(([id]) => active.has(id) && !givenColors.has(id)));
-  const borders = new Set([...attempt.borders].filter((key) => edgeKeys.has(key) && !givenEdges.has(key)));
+  const colors = asksColors(mode)
+    ? new Map([...attempt.colors].filter(([id]) => active.has(id) && !givenColors.has(id)))
+    : new Map<number, CellColor>();
+  const borders = asksBorders(mode)
+    ? new Set([...attempt.borders].filter((key) => edgeKeys.has(key) && !givenEdges.has(key)))
+    : new Set<string>();
   if (colors.size === attempt.colors.size && borders.size === attempt.borders.size) return attempt;
   return { colors, borders };
 }
 
 export type AnswerBuild = { complete: true; answer: Answer } | { complete: false; uncolored: number[] };
 
-/** Builds the complete answer the engine expects, including givens, sorted ascending by IDs. */
+/**
+ * Builds the complete answer the engine expects, including givens, sorted ascending by IDs. The list
+ * for a kind of answer the puzzle does not ask for is empty.
+ */
 export function attemptToAnswer(puzzle: Puzzle, attempt: Attempt): AnswerBuild {
+  const mode = answerModeOf(puzzle);
   const givenColors = colorClueMap(puzzle);
   const givenEdges = edgeClueMap(puzzle);
   const colors: [number, CellColor][] = [];
   const uncolored: number[] = [];
-  for (const id of activeCellIds(puzzle)) {
-    const color = givenColors.get(id) ?? attempt.colors.get(id);
-    if (color === undefined) uncolored.push(id);
-    else colors.push([id, color]);
+  if (asksColors(mode)) {
+    for (const id of activeCellIds(puzzle)) {
+      const color = givenColors.get(id) ?? attempt.colors.get(id);
+      if (color === undefined) uncolored.push(id);
+      else colors.push([id, color]);
+    }
   }
   if (uncolored.length > 0) return { complete: false, uncolored };
-  const edges = internalEdges(puzzle).map((edge): [number, number, EdgeState] => [
-    edge.a,
-    edge.b,
-    givenEdges.get(edge.key) ?? (attempt.borders.has(edge.key) ? "border" : "open"),
-  ]);
+  const edges = asksBorders(mode)
+    ? internalEdges(puzzle).map((edge): [number, number, EdgeState] => [
+        edge.a,
+        edge.b,
+        givenEdges.get(edge.key) ?? (attempt.borders.has(edge.key) ? "border" : "open"),
+      ])
+    : [];
   return { complete: true, answer: { colors, edges } };
 }
 
@@ -84,12 +98,16 @@ export interface AnswerDifference {
   readonly edges: EdgeRef[];
 }
 
+/** The answer variables on which two answers differ, limited to the kinds the puzzle asks for. */
 export function answerDifference(puzzle: Puzzle, first: Answer, second: Answer): AnswerDifference {
+  const mode = answerModeOf(puzzle);
   const x = answerView(first);
   const y = answerView(second);
   return {
-    cells: activeCellIds(puzzle).filter((id) => x.colors.get(id) !== y.colors.get(id)),
-    edges: internalEdges(puzzle).filter((edge) => x.edges.get(edge.key) !== y.edges.get(edge.key)),
+    cells: asksColors(mode) ? activeCellIds(puzzle).filter((id) => x.colors.get(id) !== y.colors.get(id)) : [],
+    edges: asksBorders(mode)
+      ? internalEdges(puzzle).filter((edge) => x.edges.get(edge.key) !== y.edges.get(edge.key))
+      : [],
   };
 }
 

@@ -63,6 +63,8 @@ export function saveDraft(draft: Draft): SaveResult {
   const store = storage();
   if (store === null) return { ok: false, message: "This browser does not allow local storage for this page." };
   try {
+    // The envelope is unchanged since the first prototype. The puzzle inside carries its own version,
+    // so drafts saved by earlier copies of the app still load.
     store.setItem(
       DRAFT_KEY,
       JSON.stringify({ format: 1, puzzle: draft.puzzle, attempt: storeAttempt(draft.attempt), mode: draft.mode }),

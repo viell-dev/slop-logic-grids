@@ -17,10 +17,18 @@ import {
   type Direction,
   type EdgeRef,
   type EdgeState,
+  type Relation,
 } from "../model/geometry";
-import { colorClueMap, edgeClueMap } from "../model/puzzle";
+import {
+  RELATION_TEXT,
+  answerModeOf,
+  asksBorders,
+  asksColors,
+  colorClueMap,
+  edgeClueMap,
+  relationClueMap,
+} from "../model/puzzle";
 import type { BoardMode, CellAction, EdgeAction } from "./types";
-
 
 const props = withDefaults(
   defineProps<{
@@ -42,7 +50,21 @@ const emit = defineEmits<{
 }>();
 
 const SIZE = 100;
+/** How far a side's hit area reaches into its cells, and the larger reach when cells take no answer. */
 const EDGE_REACH = 27;
+const EDGE_REACH_BORDERS_ONLY = 42;
+/** How far a side's own markers move along the line when a color relation takes the middle. */
+const MARKER_SHIFT = 30;
+const SIDE_KEYS: Readonly<Record<string, EdgeAction>> = {
+  " ": "primary",
+  enter: "primary",
+  b: "border",
+  o: "open",
+  delete: "clear",
+  backspace: "clear",
+};
+// Relation clues are only placed while designing; in play the letters have no meaning.
+const DESIGN_SIDE_KEYS: Readonly<Record<string, EdgeAction>> = { ...SIDE_KEYS, s: "same", d: "different" };
 const uid = useId();
 const hatchId = `hatch-${uid}`;
 
@@ -50,6 +72,14 @@ const margin = computed(() => (props.coordinates ? 46 : 12));
 const viewWidth = computed(() => props.puzzle.width * SIZE + margin.value * 2);
 const viewHeight = computed(() => props.puzzle.height * SIZE + margin.value * 2);
 const interactive = computed(() => props.mode !== "view");
+const answerMode = computed(() => answerModeOf(props.puzzle));
+const colorsOn = computed(() => asksColors(answerMode.value));
+const bordersOn = computed(() => asksBorders(answerMode.value));
+/** In play, sides only take input when players draw borders; otherwise they just carry clues. */
+const sidesTakeInput = computed(() => props.mode === "design" || (props.mode === "play" && bordersOn.value));
+const edgeReach = computed(() =>
+  props.mode === "play" && !colorsOn.value ? EDGE_REACH_BORDERS_ONLY : EDGE_REACH,
+);
 
 function cellX(id: number): number {
   return margin.value + cellColumn(props.puzzle.width, id) * SIZE;
@@ -61,6 +91,7 @@ function cellY(id: number): number {
 const holes = computed(() => holeSet(props.puzzle));
 const givenColors = computed(() => colorClueMap(props.puzzle));
 const givenEdges = computed(() => edgeClueMap(props.puzzle));
+const relations = computed(() => relationClueMap(props.puzzle));
 const solutionView = computed(() => (props.solution ? answerView(props.solution) : null));
 const differentCells = computed(() => new Set(props.difference?.cells ?? []));
 const differentEdges = computed(() => new Set(props.difference?.edges.map((edge) => edge.key) ?? []));
@@ -77,6 +108,11 @@ interface CellView {
   label: string;
 }
 
+interface Point {
+  x: number;
+  y: number;
+}
+
 interface EdgeView {
   edge: EdgeRef;
   key: string;
@@ -84,11 +120,25 @@ interface EdgeView {
   y1: number;
   x2: number;
   y2: number;
+  /** The middle of the side, where a relation clue sits. */
+  mx: number;
+  my: number;
+  /**
+   * Where a fixed border's rivets, a fixed open side's link, and a difference mark go: the middle,
+   * or beside a relation clue when the side has one.
+   */
+  rivets: Point[];
+  link: Point;
+  diffMark: Point;
   state: EdgeState | null;
   given: boolean;
+  relation: Relation | null;
   differs: boolean;
   hit: string;
   label: string;
+  /** Whether the side is a keyboard target, and whether it also takes pointer input. */
+  target: boolean;
+  pointer: boolean;
 }
 
 const cells = computed<CellView[]>(() => {
@@ -106,6 +156,7 @@ const cells = computed<CellView[]>(() => {
     let label: string;
     if (hole) label = props.mode === "design" ? `Cell ${name}: cut out` : `Cell ${name}: hole`;
     else if (props.mode === "design") label = `Cell ${name}: ${given === null ? "no clue" : `${given} clue`}`;
+    else if (!colorsOn.value) label = `Cell ${name}: no color needed`;
     else if (color === null) label = `Cell ${name}: uncolored`;
     else label = `Cell ${name}: ${color}${given !== null ? ", fixed" : ""}`;
     result.push({
@@ -126,6 +177,8 @@ const cells = computed<CellView[]>(() => {
 const edges = computed<EdgeView[]>(() =>
   internalEdges(props.puzzle).map((edge) => {
     const given = givenEdges.value.get(edge.key) ?? null;
+    const relation = relations.value.get(edge.key) ?? null;
+    const reach = edgeReach.value;
     let state: EdgeState | null = given;
     if (state === null && props.mode === "play") state = props.attempt?.borders.has(edge.key) ? "border" : null;
     if (state === null && props.mode === "view") state = solutionView.value?.edges.get(edge.key) ?? null;
@@ -139,19 +192,31 @@ const edges = computed<EdgeView[]>(() =>
       y1 = cellY(edge.a);
       y2 = y1 + SIZE;
       const mid = y1 + SIZE / 2;
-      hit = `${x1},${y1} ${x1 + EDGE_REACH},${mid} ${x1},${y2} ${x1 - EDGE_REACH},${mid}`;
+      hit = `${x1},${y1} ${x1 + reach},${mid} ${x1},${y2} ${x1 - reach},${mid}`;
     } else {
       y1 = y2 = cellY(edge.b);
       x1 = cellX(edge.a);
       x2 = x1 + SIZE;
       const mid = x1 + SIZE / 2;
-      hit = `${x1},${y1} ${mid},${y1 - EDGE_REACH} ${x2},${y1} ${mid},${y1 + EDGE_REACH}`;
+      hit = `${x1},${y1} ${mid},${y1 - reach} ${x2},${y1} ${mid},${y1 + reach}`;
     }
     const name = edgeName(props.puzzle.width, edge.a, edge.b);
-    let label: string;
-    if (props.mode === "design") label = `Side ${name}: ${given === null ? "no clue" : `fixed ${given}`}`;
-    else if (given !== null) label = `Side ${name}: ${given}, fixed`;
-    else label = `Side ${name}: ${state === "border" ? "border" : "open"}`;
+    const clue = relation === null ? null : RELATION_TEXT[relation];
+    let status: string;
+    if (props.mode === "design") {
+      status = [given === null ? null : `fixed ${given}`, clue].filter((part) => part !== null).join("; ") || "no clue";
+    } else if (!bordersOn.value) {
+      status = clue ?? "no clue";
+    } else {
+      const answer = given !== null ? `${given}, fixed` : state === "border" ? "border" : "open";
+      status = clue === null ? answer : `${answer}; ${clue}`;
+    }
+    const target = interactive.value && (sidesTakeInput.value || relation !== null);
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2;
+    const along = (offset: number): Point =>
+      edge.vertical ? { x: mx, y: my + offset } : { x: mx + offset, y: my };
+    const shift = relation === null ? 0 : MARKER_SHIFT;
     return {
       edge,
       key: `e${edge.key}`,
@@ -159,14 +224,26 @@ const edges = computed<EdgeView[]>(() =>
       y1,
       x2,
       y2,
+      mx,
+      my,
+      rivets: shift === 0 ? [along(0)] : [along(-shift), along(shift)],
+      link: along(-shift),
+      diffMark: along(shift),
       state,
       given: given !== null,
+      relation,
       differs: differentEdges.value.has(edge.key),
       hit,
-      label,
+      label: `Side ${name}: ${status}`,
+      target,
+      pointer: target && sidesTakeInput.value,
     };
   }),
 );
+
+type RelationView = EdgeView & { relation: Relation };
+const relationViews = computed(() => edges.value.filter((view): view is RelationView => view.relation !== null));
+const edgeTargets = computed(() => edges.value.filter((view) => view.target));
 
 /** The outer boundary of the active cells, including the rims of cut-out holes. */
 const outline = computed(() => {
@@ -203,6 +280,12 @@ function glyphPath(color: CellColor, cx: number, cy: number): string {
   return `M${cx} ${cy - d}L${cx + d} ${cy}L${cx} ${cy + d}L${cx - d} ${cy}Z`;
 }
 
+/** Upright = or ≠, drawn as strokes so it needs no font. */
+function relationGlyph(relation: Relation, cx: number, cy: number): string {
+  const bars = `M${cx - 6.5} ${cy - 3.5}h13M${cx - 6.5} ${cy + 3.5}h13`;
+  return relation === "same" ? bars : `${bars}M${cx + 3} ${cy - 8.5}L${cx - 3} ${cy + 8.5}`;
+}
+
 // Roving focus: exactly one board element is in the tab order.
 type Target = { kind: "cell"; id: number } | { kind: "edge"; a: number; b: number };
 const current = ref<Target>({ kind: "cell", id: 0 });
@@ -213,8 +296,9 @@ function cellFocusable(id: number): boolean {
   return id >= 0 && id < cellCount(props.puzzle) && (props.mode === "design" || !holes.value.has(id));
 }
 
+/** Whether the side between two cells exists and can hold keyboard focus. */
 function edgeExists(a: number, b: number): boolean {
-  return edges.value.some((view) => view.edge.a === Math.min(a, b) && view.edge.b === Math.max(a, b));
+  return edges.value.some((view) => view.target && view.edge.a === Math.min(a, b) && view.edge.b === Math.max(a, b));
 }
 
 function targetValid(target: Target): boolean {
@@ -303,16 +387,7 @@ function onKeydown(event: KeyboardEvent): void {
     event.preventDefault();
     emit("cell", target.id, action);
   } else {
-    const action: EdgeAction | null =
-      key === " " || key === "enter"
-        ? "primary"
-        : key === "b"
-          ? "border"
-          : key === "o"
-            ? "open"
-            : key === "delete" || key === "backspace"
-              ? "clear"
-              : null;
+    const action = (props.mode === "design" ? DESIGN_SIDE_KEYS : SIDE_KEYS)[key] ?? null;
     if (action === null) return;
     event.preventDefault();
     emit("edge", makeEdge(props.puzzle.width, target.a, target.b), action);
@@ -432,17 +507,29 @@ defineExpose({
             :x2="view.edge.vertical ? view.x2 : view.x2 - 2"
             :y2="view.edge.vertical ? view.y2 - 2 : view.y2"
           />
-          <circle v-if="view.given" class="board__rivet" :cx="(view.x1 + view.x2) / 2" :cy="(view.y1 + view.y2) / 2" r="4.5" />
+          <template v-if="view.given">
+            <circle v-for="(rivet, index) in view.rivets" :key="index" class="board__rivet" :cx="rivet.x" :cy="rivet.y" r="4.5" />
+          </template>
         </g>
         <g
           v-else-if="view.state === 'open' && view.given"
           class="board__bridge"
-          :transform="`translate(${(view.x1 + view.x2) / 2} ${(view.y1 + view.y2) / 2})${view.edge.vertical ? ' rotate(90)' : ''}`"
+          :transform="`translate(${view.link.x} ${view.link.y})${view.edge.vertical ? ' rotate(90)' : ''}`"
         >
           <rect x="-7" y="-16" width="14" height="19" rx="7" />
           <rect x="-7" y="-3" width="14" height="19" rx="7" />
         </g>
       </template>
+
+      <g
+        v-for="view in relationViews"
+        :key="`relation-${view.key}`"
+        class="board__relation"
+        :class="`board__relation--${view.relation}`"
+      >
+        <circle :cx="view.mx" :cy="view.my" r="13" />
+        <path :d="relationGlyph(view.relation, view.mx, view.my)" />
+      </g>
 
       <template v-for="cell in cells" :key="`glyph-${cell.key}`">
         <g v-if="!cell.hole && cell.color" :class="[`board__glyph--${cell.color}`, cell.given ? 'is-given' : 'is-placed']">
@@ -464,7 +551,7 @@ defineExpose({
         <path
           v-if="view.differs"
           class="board__diff-mark"
-          :d="`M${(view.x1 + view.x2) / 2} ${(view.y1 + view.y2) / 2 - 14}l14 14l-14 14l-14 -14Z`"
+          :d="`M${view.diffMark.x} ${view.diffMark.y - 14}l14 14l-14 14l-14 -14Z`"
         />
       </template>
 
@@ -493,10 +580,10 @@ defineExpose({
         />
       </template>
       <polygon
-        v-for="view in edges"
+        v-for="view in edgeTargets"
         :key="`hit-${view.key}`"
         class="board__hit board__hit--edge"
-        :class="{ 'is-locked': mode === 'play' && view.given }"
+        :class="{ 'is-locked': mode === 'play' && (view.given || !bordersOn), 'is-passive': !view.pointer }"
         :data-key="view.key"
         :points="view.hit"
         role="button"

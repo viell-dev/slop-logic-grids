@@ -16,6 +16,36 @@ defineProps<{ name: IconName }>();
       <path d="m7 17 9.5-9.5a2 2 0 0 1 2.8 0l.2.2a2 2 0 0 1 0 2.8L13 17Z" />
       <path d="M7 17h13M7 17l-2.6-2.6a2 2 0 0 1 0-2.8L8.5 7.5" />
     </g>
+    <g v-else-if="name === 'side'">
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <path d="M12 3v18" class="icon__heavy" />
+    </g>
+    <g v-else-if="name === 'same'">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M8.5 10h7M8.5 14h7" />
+    </g>
+    <g v-else-if="name === 'different'">
+      <circle cx="12" cy="12" r="8.5" class="icon__solid" />
+      <path d="M8.5 10h7M8.5 14h7M13.6 6.8l-3.2 10.4" class="icon__knockout" />
+    </g>
+    <g v-else-if="name === 'clear-side'">
+      <path d="M8 3v18" stroke-dasharray="2.5 3.5" />
+      <path d="m13.5 9 6 6m0-6-6 6" />
+    </g>
+    <g v-else-if="name === 'mode-colors'">
+      <circle cx="8" cy="12" r="4.6" class="icon__fill-blue" />
+      <path d="M16.5 7.3 21.2 12l-4.7 4.7L11.8 12Z" class="icon__fill-yellow" />
+    </g>
+    <g v-else-if="name === 'mode-borders'">
+      <rect x="3.5" y="3.5" width="17" height="17" rx="2" />
+      <path d="M3.5 12H12v8.5" class="icon__heavy" />
+    </g>
+    <g v-else-if="name === 'mode-both'">
+      <rect x="3.5" y="3.5" width="17" height="17" rx="2" />
+      <path d="M12 3.5v17" class="icon__heavy" />
+      <circle cx="7.7" cy="12" r="2.4" class="icon__fill-blue" />
+      <path d="m16.3 9.3 2.7 2.7-2.7 2.7-2.7-2.7Z" class="icon__fill-yellow" />
+    </g>
     <path v-else-if="name === 'undo'" d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
     <path v-else-if="name === 'redo'" d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
     <g v-else-if="name === 'open-file'">

@@ -47,9 +47,31 @@ export async function analyze(page: Page, verdict: "unique" | "multiple" | "none
   await expect(analysisStatus(page).locator("[data-verdict]")).toHaveAttribute("data-verdict", verdict, { timeout: 20_000 });
 }
 
-export async function chooseTool(page: Page, name: "Blue clue" | "Yellow clue" | "Cut / restore" | "Erase"): Promise<void> {
+export type ToolName =
+  | "Blue clue"
+  | "Yellow clue"
+  | "Cut / restore"
+  | "Erase"
+  | "Border / open"
+  | "Same color"
+  | "Different colors"
+  | "Clear side";
+
+export async function chooseTool(page: Page, name: ToolName): Promise<void> {
   await page.locator("label.tool", { hasText: name }).click();
   await expect(page.getByRole("radio", { name })).toBeChecked();
+}
+
+export type AnswerModeName = "Colors" | "Borders" | "Both";
+
+export function answerModeButton(page: Page, name: AnswerModeName): Locator {
+  return page.getByRole("group", { name: "Players answer with" }).getByRole("button", { name, exact: true });
+}
+
+/** Chooses an answer mode that removes nothing, so no confirmation is expected. */
+export async function chooseAnswerMode(page: Page, name: AnswerModeName): Promise<void> {
+  await answerModeButton(page, name).click();
+  await expect(answerModeButton(page, name)).toHaveAttribute("aria-pressed", "true");
 }
 
 export async function setMode(page: Page, mode: "Design" | "Play"): Promise<void> {

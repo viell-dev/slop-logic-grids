@@ -1,4 +1,4 @@
-import type { Puzzle } from "../engine";
+import { PUZZLE_VERSION, answerModeOf, relationsOf, type Puzzle } from "../engine";
 import {
   MAX_REGION_SIZE,
   MAX_SIDE,
@@ -10,34 +10,94 @@ import {
   clampTitle,
   edgeKey,
   holeSet,
+  type AnswerMode,
   type CellColor,
   type EdgeState,
+  type Relation,
+  type RelationClue,
   type Rules,
 } from "./geometry";
+
+export { answerModeOf, relationsOf };
+
+/** How a relation clue reads in labels and messages. */
+export const RELATION_TEXT: Readonly<Record<Relation, string>> = { same: "same color", different: "different colors" };
+
+/** Whether players color the cells in this answer mode. */
+export function asksColors(mode: AnswerMode): boolean {
+  return mode !== "borders";
+}
+
+/** Whether players draw borders in this answer mode. */
+export function asksBorders(mode: AnswerMode): boolean {
+  return mode !== "colors";
+}
+
+/** The editable content of a puzzle, whatever file version carries it. */
+interface Parts {
+  version: Puzzle["version"];
+  title: string;
+  width: number;
+  height: number;
+  answerMode: AnswerMode;
+  holes: number[];
+  colors: [number, CellColor][];
+  edges: [number, number, EdgeState][];
+  relations: RelationClue[];
+  rules: Rules;
+}
+
+function partsOf(puzzle: Puzzle): Parts {
+  return {
+    version: puzzle.version,
+    title: puzzle.title,
+    width: puzzle.width,
+    height: puzzle.height,
+    answerMode: answerModeOf(puzzle),
+    holes: [...puzzle.holes],
+    colors: puzzle.colors.map(([id, color]): [number, CellColor] => [id, color]),
+    edges: puzzle.edges.map(([a, b, state]): [number, number, EdgeState] => [a, b, state]),
+    relations: relationsOf(puzzle).map(([a, b, relation]): RelationClue => [a, b, relation]),
+    rules: { alternate: puzzle.rules.alternate, regionSize: puzzle.rules.regionSize },
+  };
+}
+
+/**
+ * Preserve the file version until an edit requires an upgrade. Only undoing the upgrade
+ * restores the previous version.
+ */
+function fromParts(parts: Parts): Puzzle {
+  const { title, width, height, answerMode, holes, colors, edges, relations, rules } = parts;
+  if (parts.version === 1 && answerMode === "both" && relations.length === 0) {
+    return { version: 1, title, width, height, holes, colors, edges, rules };
+  }
+  return { version: 2, title, width, height, answerMode, holes, colors, edges, relations, rules };
+}
+
+function sortParts(parts: Parts): Parts {
+  parts.holes.sort((x, y) => x - y);
+  parts.colors.sort((x, y) => x[0] - y[0]);
+  parts.edges.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  parts.relations.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  return parts;
+}
 
 /**
  * Puzzles are plain data. Every edit returns a fresh, normalized object, so a puzzle can be stored,
  * exported, or posted to the worker without carrying reactive proxies.
  */
 export function clonePuzzle(puzzle: Puzzle): Puzzle {
-  return {
-    version: 1,
-    title: puzzle.title,
-    width: puzzle.width,
-    height: puzzle.height,
-    holes: [...puzzle.holes],
-    colors: puzzle.colors.map(([id, color]): [number, CellColor] => [id, color]),
-    edges: puzzle.edges.map(([a, b, state]): [number, number, EdgeState] => [a, b, state]),
-    rules: { alternate: puzzle.rules.alternate, regionSize: puzzle.rules.regionSize },
-  };
+  return fromParts(partsOf(puzzle));
 }
 
 export function normalizePuzzle(puzzle: Puzzle): Puzzle {
-  const next = clonePuzzle(puzzle);
-  next.holes.sort((x, y) => x - y);
-  next.colors.sort((x, y) => x[0] - y[0]);
-  next.edges.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-  return next;
+  return fromParts(sortParts(partsOf(puzzle)));
+}
+
+function edit(puzzle: Puzzle, change: (parts: Parts) => void): Puzzle {
+  const parts = partsOf(puzzle);
+  change(parts);
+  return fromParts(sortParts(parts));
 }
 
 /** A stable identity for the puzzle's content, used to detect stale results. */
@@ -45,27 +105,34 @@ export function puzzleKey(puzzle: Puzzle): string {
   return JSON.stringify(normalizePuzzle(puzzle));
 }
 
-export function blankPuzzle(width = 3, height = 2): Puzzle {
-  return {
-    version: 1,
+export function blankPuzzle(width = 3, height = 2, answerMode: AnswerMode = "both"): Puzzle {
+  return fromParts({
+    version: PUZZLE_VERSION,
     title: "Untitled puzzle",
     width,
     height,
+    answerMode,
     holes: [],
     colors: [],
     edges: [],
+    relations: [],
     rules: { alternate: false, regionSize: null },
-  };
+  });
 }
+
+const sameSide = (low: number, high: number) => (item: readonly [number, number, ...unknown[]]) =>
+  item[0] === low && item[1] === high;
 
 export function colorClue(puzzle: Puzzle, id: number): CellColor | null {
   return puzzle.colors.find(([cell]) => cell === id)?.[1] ?? null;
 }
 
 export function edgeClue(puzzle: Puzzle, a: number, b: number): EdgeState | null {
-  const low = Math.min(a, b);
-  const high = Math.max(a, b);
-  return puzzle.edges.find(([x, y]) => x === low && y === high)?.[2] ?? null;
+  return puzzle.edges.find(sameSide(Math.min(a, b), Math.max(a, b)))?.[2] ?? null;
+}
+
+export function relationClue(puzzle: Puzzle, a: number, b: number): Relation | null {
+  return relationsOf(puzzle).find(sameSide(Math.min(a, b), Math.max(a, b)))?.[2] ?? null;
 }
 
 export function colorClueMap(puzzle: Puzzle): Map<number, CellColor> {
@@ -76,39 +143,58 @@ export function edgeClueMap(puzzle: Puzzle): Map<string, EdgeState> {
   return new Map(puzzle.edges.map(([a, b, state]) => [edgeKey(a, b), state]));
 }
 
+export function relationClueMap(puzzle: Puzzle): Map<string, Relation> {
+  return new Map(relationsOf(puzzle).map(([a, b, relation]) => [edgeKey(a, b), relation]));
+}
+
 export function withColorClue(puzzle: Puzzle, id: number, color: CellColor | null): Puzzle {
-  const next = clonePuzzle(puzzle);
-  next.colors = next.colors.filter(([cell]) => cell !== id);
-  if (color !== null) next.colors.push([id, color]);
-  return normalizePuzzle(next);
+  return edit(puzzle, (parts) => {
+    parts.colors = parts.colors.filter(([cell]) => cell !== id);
+    if (color !== null) parts.colors.push([id, color]);
+  });
 }
 
 export function withEdgeClue(puzzle: Puzzle, a: number, b: number, state: EdgeState | null): Puzzle {
   const low = Math.min(a, b);
   const high = Math.max(a, b);
-  const next = clonePuzzle(puzzle);
-  next.edges = next.edges.filter(([x, y]) => !(x === low && y === high));
-  if (state !== null) next.edges.push([low, high, state]);
-  return normalizePuzzle(next);
+  return edit(puzzle, (parts) => {
+    parts.edges = parts.edges.filter((item) => !sameSide(low, high)(item));
+    if (state !== null) parts.edges.push([low, high, state]);
+  });
+}
+
+export function withRelationClue(puzzle: Puzzle, a: number, b: number, relation: Relation | null): Puzzle {
+  const low = Math.min(a, b);
+  const high = Math.max(a, b);
+  return edit(puzzle, (parts) => {
+    parts.relations = parts.relations.filter((item) => !sameSide(low, high)(item));
+    if (relation !== null) parts.relations.push([low, high, relation]);
+  });
 }
 
 export type EditResult = { ok: true; puzzle: Puzzle } | { ok: false; message: string };
 
 /** Cuts an active cell out of the board, or restores a hole. Clues on a cut cell are removed. */
 export function withHoleToggled(puzzle: Puzzle, id: number): EditResult {
-  const holes = holeSet(puzzle);
-  const next = clonePuzzle(puzzle);
-  if (holes.has(id)) {
-    next.holes = next.holes.filter((hole) => hole !== id);
-    return { ok: true, puzzle: normalizePuzzle(next) };
+  if (holeSet(puzzle).has(id)) {
+    const puzzleWithCell = edit(puzzle, (parts) => {
+      parts.holes = parts.holes.filter((hole) => hole !== id);
+    });
+    return { ok: true, puzzle: puzzleWithCell };
   }
   if (activeCellIds(puzzle).length <= 1) {
     return { ok: false, message: "A puzzle needs at least one cell, so the last cell cannot be cut." };
   }
-  next.holes.push(id);
-  next.colors = next.colors.filter(([cell]) => cell !== id);
-  next.edges = next.edges.filter(([a, b]) => a !== id && b !== id);
-  return { ok: true, puzzle: normalizePuzzle(next) };
+  const touches = (item: readonly [number, number, ...unknown[]]): boolean => item[0] === id || item[1] === id;
+  return {
+    ok: true,
+    puzzle: edit(puzzle, (parts) => {
+      parts.holes.push(id);
+      parts.colors = parts.colors.filter(([cell]) => cell !== id);
+      parts.edges = parts.edges.filter((item) => !touches(item));
+      parts.relations = parts.relations.filter((item) => !touches(item));
+    }),
+  };
 }
 
 /** Resizes the board, keeping holes and clues whose cells remain on it. */
@@ -120,50 +206,133 @@ export function withSize(puzzle: Puzzle, width: number, height: number): Puzzle 
     const column = cellColumn(puzzle.width, id);
     return row < nextHeight && column < nextWidth ? row * nextWidth + column : null;
   };
-  let holes = puzzle.holes.map(remap).filter((id): id is number => id !== null);
-  // A board made only of holes is invalid; restore every cell rather than refuse the resize.
-  if (holes.length >= nextWidth * nextHeight) holes = [];
-  const holeIds = new Set(holes);
-  const keep = (id: number | null): id is number => id !== null && !holeIds.has(id);
-
-  const colors: [number, CellColor][] = [];
-  for (const [id, color] of puzzle.colors) {
-    const next = remap(id);
-    if (keep(next)) colors.push([next, color]);
-  }
-  const edges: [number, number, EdgeState][] = [];
-  for (const [a, b, state] of puzzle.edges) {
-    const nextA = remap(a);
-    const nextB = remap(b);
-    if (keep(nextA) && keep(nextB)) edges.push([nextA, nextB, state]);
-  }
-  return normalizePuzzle({ ...clonePuzzle(puzzle), width: nextWidth, height: nextHeight, holes, colors, edges });
+  return edit(puzzle, (parts) => {
+    let holes = parts.holes.map(remap).filter((id): id is number => id !== null);
+    // A board made only of holes is invalid; restore every cell rather than refuse the resize.
+    if (holes.length >= nextWidth * nextHeight) holes = [];
+    const holeIds = new Set(holes);
+    const keep = (id: number | null): id is number => id !== null && !holeIds.has(id);
+    // Cells keep their row and column, so neighbors stay neighbors with the lower ID first.
+    const remapSide = <T>([a, b, value]: [number, number, T]): [number, number, T] | null => {
+      const nextA = remap(a);
+      const nextB = remap(b);
+      return keep(nextA) && keep(nextB) ? [nextA, nextB, value] : null;
+    };
+    parts.width = nextWidth;
+    parts.height = nextHeight;
+    parts.holes = holes;
+    parts.colors = parts.colors.flatMap(([id, color]): [number, CellColor][] => {
+      const next = remap(id);
+      return keep(next) ? [[next, color]] : [];
+    });
+    parts.edges = parts.edges.map(remapSide).filter((item) => item !== null);
+    parts.relations = parts.relations.map(remapSide).filter((item) => item !== null);
+  });
 }
 
+/** Sets the rules, leaving off any rule that the puzzle's answer mode cannot use. */
 export function withRules(puzzle: Puzzle, rules: Rules): Puzzle {
-  const next = clonePuzzle(puzzle);
+  const mode = answerModeOf(puzzle);
   const size = rules.regionSize;
-  next.rules = {
-    alternate: rules.alternate,
-    regionSize: size === null ? null : Math.min(MAX_REGION_SIZE, Math.max(1, Math.round(size))),
-  };
-  return next;
+  return edit(puzzle, (parts) => {
+    parts.rules = {
+      alternate: asksColors(mode) && rules.alternate,
+      regionSize:
+        !asksBorders(mode) || size === null ? null : Math.min(MAX_REGION_SIZE, Math.max(1, Math.round(size))),
+    };
+  });
+}
+
+/**
+ * Changes what players answer. Clues and rules about a kind of answer the new mode does not ask for
+ * are removed, as the file format requires; {@link modeChangeLosses} lists them beforehand.
+ */
+export function withAnswerMode(puzzle: Puzzle, mode: AnswerMode): Puzzle {
+  return edit(puzzle, (parts) => {
+    parts.answerMode = mode;
+    if (!asksColors(mode)) {
+      parts.colors = [];
+      parts.relations = [];
+      parts.rules.alternate = false;
+    }
+    if (!asksBorders(mode)) {
+      parts.edges = [];
+      parts.rules.regionSize = null;
+    }
+  });
+}
+
+const plural = (count: number, noun: string, nouns = `${noun}s`): string => `${count} ${count === 1 ? noun : nouns}`;
+
+/**
+ * Describes what switching to another answer mode would remove: clues, rules, and, when counts are
+ * given, the play marks of a kind the new mode no longer asks for.
+ */
+export function modeChangeLosses(
+  puzzle: Puzzle,
+  mode: AnswerMode,
+  marks: { colors: number; borders: number } = { colors: 0, borders: 0 },
+): string[] {
+  const losses: string[] = [];
+  const current = answerModeOf(puzzle);
+  if (asksColors(current) && !asksColors(mode)) {
+    if (puzzle.colors.length > 0) losses.push(plural(puzzle.colors.length, "fixed color clue"));
+    const relations = relationsOf(puzzle).length;
+    if (relations > 0) losses.push(plural(relations, "same or different color clue"));
+    if (puzzle.rules.alternate) losses.push("the alternating colors rule");
+    if (marks.colors > 0) losses.push(`${plural(marks.colors, "cell color")} marked in Play`);
+  }
+  if (asksBorders(current) && !asksBorders(mode)) {
+    if (puzzle.edges.length > 0) losses.push(`${plural(puzzle.edges.length, "fixed side clue")} (border or open)`);
+    const size = puzzle.rules.regionSize;
+    if (size !== null) losses.push(`the region size rule (${plural(size, "cell")})`);
+    if (marks.borders > 0) losses.push(`${plural(marks.borders, "border")} drawn in Play`);
+  }
+  return losses;
 }
 
 export function withTitle(puzzle: Puzzle, title: string): Puzzle {
-  const next = clonePuzzle(puzzle);
-  next.title = clampTitle(title);
-  return next;
+  return edit(puzzle, (parts) => {
+    parts.title = clampTitle(title);
+  });
+}
+
+/** Counts relation clues that can never hold, which leaves the puzzle without an answer. */
+export function relationConflicts(puzzle: Puzzle): { alternation: number; givens: number } {
+  const givens = colorClueMap(puzzle);
+  let alternation = 0;
+  let fixed = 0;
+  for (const [a, b, relation] of relationsOf(puzzle)) {
+    if (puzzle.rules.alternate && relation === "same") alternation += 1;
+    const first = givens.get(a);
+    const second = givens.get(b);
+    if (first !== undefined && second !== undefined && (first === second) !== (relation === "same")) fixed += 1;
+  }
+  return { alternation, givens: fixed };
 }
 
 export function describeRules(puzzle: Puzzle): string[] {
+  const mode = answerModeOf(puzzle);
   const lines: string[] = [];
-  if (puzzle.rules.alternate) lines.push("Cells that share a side have opposite colors, even across a border.");
+  if (mode === "colors") lines.push("Color every cell blue or yellow.");
+  else if (mode === "borders") lines.push("Draw borders to divide the board into regions of cells joined through open sides.");
+  else lines.push("Color every cell blue or yellow, and draw borders to divide the board into regions.");
+  if (puzzle.rules.alternate) {
+    lines.push(`Cells that share a side have opposite colors${mode === "both" ? ", even across a border" : ""}.`);
+  }
+  const relations = relationsOf(puzzle);
+  if (relations.length > 0) {
+    const kinds = new Set(relations.map(([, , relation]) => relation));
+    const parts: string[] = [];
+    if (kinds.has("same")) parts.push("= have the same color");
+    if (kinds.has("different")) parts.push("≠ have different colors");
+    lines.push(`Cells on either side of ${parts.join(", and of ")}${mode === "both" ? ", whether or not a border separates them" : ""}.`);
+  }
   if (puzzle.rules.regionSize !== null) {
     const size = puzzle.rules.regionSize;
-    lines.push(`Every region of cells joined through open sides has exactly ${size} ${size === 1 ? "cell" : "cells"}.`);
+    lines.push(`Every region of cells joined through open sides has exactly ${plural(size, "cell")}.`);
   }
-  lines.push("Every border separates two different regions.");
+  if (asksBorders(mode)) lines.push("Every border separates two different regions.");
   return lines;
 }
 

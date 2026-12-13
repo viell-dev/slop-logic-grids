@@ -5,10 +5,12 @@ import AnalysisPanel from "./components/AnalysisPanel.vue";
 import AppIcon from "./components/AppIcon.vue";
 import BoardLegend from "./components/BoardLegend.vue";
 import BoardView from "./components/BoardView.vue";
+import ConfirmDialog from "./components/ConfirmDialog.vue";
 import PlayPanel from "./components/PlayPanel.vue";
 import RulesPanel from "./components/RulesPanel.vue";
 import ToolPalette from "./components/ToolPalette.vue";
-import type { CellAction, DesignTool, EdgeAction } from "./components/types";
+import { cellToolAvailable, sideToolAvailable, sideToolsFor, toolForKey } from "./components/tools";
+import type { CellAction, CellTool, EdgeAction, SideTool } from "./components/types";
 import { useEngineTask } from "./composables/useEngineTask";
 import { useHistory } from "./composables/useHistory";
 import {
@@ -22,16 +24,35 @@ import {
 } from "./model/answers";
 import { workedExample } from "./model/example";
 import { downloadPuzzle, readPuzzleFile } from "./model/files";
-import { MAX_TITLE_LENGTH, cellName, edgeName, holeSet, scalarLength, type CellColor, type EdgeRef, type Rules } from "./model/geometry";
 import {
+  MAX_TITLE_LENGTH,
+  cellName,
+  edgeName,
+  holeSet,
+  scalarLength,
+  type AnswerMode,
+  type CellColor,
+  type EdgeRef,
+  type EdgeState,
+  type Rules,
+} from "./model/geometry";
+import {
+  answerModeOf,
+  asksBorders,
+  asksColors,
   blankPuzzle,
   clonePuzzle,
   colorClue,
   edgeClue,
+  modeChangeLosses,
   puzzleKey,
+  RELATION_TEXT,
+  relationClue,
+  withAnswerMode,
   withColorClue,
   withEdgeClue,
   withHoleToggled,
+  withRelationClue,
   withRules,
   withSize,
   withTitle,
@@ -70,7 +91,28 @@ const key = computed(() => puzzleKey(puzzle.value));
 const mode = ref<Mode>(loaded.kind === "loaded" ? loaded.draft.mode : "design");
 const attempt = shallowRef<Attempt>(loaded.kind === "loaded" ? loaded.draft.attempt : emptyAttempt());
 const clearedAttempt = shallowRef<Attempt | null>(null);
-const tool = ref<DesignTool>("blue");
+const answerMode = computed(() => answerModeOf(puzzle.value));
+// In borders mode the only cell tool removes cells. A missed side should be harmless by default.
+const cellChoice = ref<CellTool>("blue");
+const sideChoice = ref<SideTool>("edge");
+const cutting = ref(false);
+watch([mode, answerMode], () => {
+  cutting.value = false;
+});
+const cellTool = computed<CellTool | null>({
+  get: () => (asksColors(answerMode.value) ? cellChoice.value : cutting.value ? "hole" : null),
+  set: (value) => {
+    if (!asksColors(answerMode.value)) cutting.value = value === "hole";
+    else if (value !== null) cellChoice.value = value;
+  },
+});
+const sideTool = computed<SideTool>({
+  get: () =>
+    sideToolAvailable(sideChoice.value, answerMode.value) ? sideChoice.value : sideToolsFor(answerMode.value)[0]!.value,
+  set: (value) => {
+    sideChoice.value = value;
+  },
+});
 const analysis = useEngineTask();
 const checking = useEngineTask();
 const uncolored = ref<number[] | null>(null);
@@ -134,8 +176,16 @@ function designCell(id: number, action: CellAction): void {
   const p = puzzle.value;
   const name = cellName(p.width, id);
   const hole = holeSet(p).has(id);
-  const effective: CellAction =
-    action === "primary" ? (tool.value === "hole" ? "hole" : tool.value === "erase" ? "clear" : tool.value) : action;
+  const tool = cellTool.value;
+  const effective = action === "primary" ? (tool === "erase" ? "clear" : tool) : action;
+  if (effective === null) {
+    announce("Select a line to edit a side, or enable Cut / restore to change the board shape.");
+    return;
+  }
+  if ((effective === "blue" || effective === "yellow") && !asksColors(answerMode.value)) {
+    announce("Players only draw borders in this puzzle, so cells take no color clues.");
+    return;
+  }
 
   if (effective === "hole") {
     const result = withHoleToggled(p, id);
@@ -165,24 +215,51 @@ function designCell(id: number, action: CellAction): void {
   }
 }
 
+/** What a click or Space does with each side tool; the border tool cycles border, open, and none. */
+const SIDE_TOOL_ACTIONS = { edge: "cycle", same: "same", different: "different", clear: "clear" } as const;
+
 function designEdge(edge: EdgeRef, action: EdgeAction): void {
   const p = puzzle.value;
-  const name = edgeName(p.width, edge.a, edge.b);
-  const current = edgeClue(p, edge.a, edge.b);
-  let next: typeof current;
-  if (action === "primary") {
-    if (tool.value === "erase") next = null;
-    else next = current === null ? "border" : current === "border" ? "open" : null;
-  } else if (action === "clear") {
-    next = null;
-  } else {
-    next = current === action ? null : action;
-  }
-  if (next === current) {
-    announce(`${name} has no clue`);
+  const { a, b } = edge;
+  const name = edgeName(p.width, a, b);
+  const resolved = action === "primary" ? SIDE_TOOL_ACTIONS[sideTool.value] : action;
+  const currentEdge = edgeClue(p, a, b);
+  const currentRelation = relationClue(p, a, b);
+
+  if (resolved === "clear") {
+    if (currentEdge === null && currentRelation === null) announce(`Side ${name} has no clue`);
+    else commit(withRelationClue(withEdgeClue(p, a, b, null), a, b, null), `Clear side ${name}`);
     return;
   }
-  commit(withEdgeClue(p, edge.a, edge.b, next), next === null ? `Clear side ${name}` : `Fix side ${name} ${next}`);
+  if (resolved === "same" || resolved === "different") {
+    if (!asksColors(answerMode.value)) {
+      announce("Same and different color clues need a puzzle where players color cells.");
+      return;
+    }
+    const next = currentRelation === resolved ? null : resolved;
+    commit(
+      withRelationClue(p, a, b, next),
+      next === null
+        ? `Remove the ${RELATION_TEXT[resolved]} clue from side ${name}`
+        : `Mark side ${name} ${RELATION_TEXT[next]}`,
+    );
+    return;
+  }
+  if (!asksBorders(answerMode.value)) {
+    announce("Fixed borders and open sides need a puzzle where players draw borders.");
+    return;
+  }
+  let next: EdgeState | null;
+  if (resolved === "cycle") next = currentEdge === null ? "border" : currentEdge === "border" ? "open" : null;
+  else next = currentEdge === resolved ? null : resolved;
+  commit(
+    withEdgeClue(p, a, b, next),
+    next !== null
+      ? `Fix side ${name} ${next}`
+      : currentRelation === null
+        ? `Clear side ${name}`
+        : `Remove the fixed ${currentEdge} clue from side ${name}`,
+  );
 }
 
 function resize(width: number, height: number): void {
@@ -204,10 +281,35 @@ function setTitle(event: Event): void {
   commit(next, "Rename puzzle", "title");
 }
 function startBlank(): void {
-  replaceBoard(blankPuzzle(puzzle.value.width, puzzle.value.height), "Start a blank board");
+  replaceBoard(blankPuzzle(puzzle.value.width, puzzle.value.height, answerMode.value), "Start a blank board");
 }
+
 function startExample(): void {
   replaceBoard(workedExample(), "Open the worked example");
+}
+
+// ----- Answer mode: switching away from a kind of answer removes its clues, after a warning -----
+const MODE_NAMES: Record<AnswerMode, string> = { colors: "colors only", borders: "borders only", both: "colors and borders" };
+const pendingMode = shallowRef<{ mode: AnswerMode; losses: string[] } | null>(null);
+
+function requestAnswerMode(next: AnswerMode): void {
+  if (next === answerMode.value) return;
+  const losses = modeChangeLosses(puzzle.value, next, {
+    colors: attempt.value.colors.size,
+    borders: attempt.value.borders.size,
+  });
+  if (losses.length === 0) applyAnswerMode(next);
+  else pendingMode.value = { mode: next, losses };
+}
+
+function applyAnswerMode(next: AnswerMode): void {
+  pendingMode.value = null;
+  commit(withAnswerMode(puzzle.value, next), `Switch to ${MODE_NAMES[next]}`);
+}
+
+function cancelAnswerMode(): void {
+  pendingMode.value = null;
+  announce("Answer mode unchanged");
 }
 function undo(): void {
   const label = history.undo();
@@ -228,6 +330,10 @@ function playCell(id: number, action: CellAction): void {
   const p = puzzle.value;
   const name = cellName(p.width, id);
   if (holeSet(p).has(id)) return;
+  if (!asksColors(answerMode.value)) {
+    announce("This puzzle asks only for borders. Select the line between two cells to draw one.");
+    return;
+  }
   const given = colorClue(p, id);
   if (given !== null) {
     announce(`${name} is a fixed ${given} clue`);
@@ -246,11 +352,21 @@ function playCell(id: number, action: CellAction): void {
 function playEdge(edge: EdgeRef, action: EdgeAction): void {
   const p = puzzle.value;
   const name = edgeName(p.width, edge.a, edge.b);
+  if (!asksBorders(answerMode.value)) {
+    const relation = relationClue(p, edge.a, edge.b);
+    announce(
+      relation === null
+        ? "This puzzle asks only for colors. Select a cell to color it."
+        : `Side ${name}: fixed clue, ${RELATION_TEXT[relation]}`,
+    );
+    return;
+  }
   const given = edgeClue(p, edge.a, edge.b);
   if (given !== null) {
     announce(`Side ${name} is fixed ${given}`);
     return;
   }
+  if (action === "same" || action === "different") return;
   const current = attempt.value.borders.has(edge.key);
   const next = action === "primary" ? !current : action === "border";
   attempt.value = withAttemptBorder(attempt.value, edge.key, next);
@@ -341,7 +457,8 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 }
 function onGlobalKeydown(event: KeyboardEvent): void {
-  if (isTyping(event.target)) return;
+  // While the confirmation is open, its own buttons have the keyboard.
+  if (isTyping(event.target) || pendingMode.value !== null) return;
   const modifier = event.ctrlKey || event.metaKey;
   if (mode.value === "design" && modifier && !event.altKey) {
     const letter = event.key.toLowerCase();
@@ -355,13 +472,20 @@ function onGlobalKeydown(event: KeyboardEvent): void {
     return;
   }
   if (mode.value === "design" && !modifier && !event.altKey) {
-    const tools: Record<string, DesignTool> = { "1": "blue", "2": "yellow", "3": "hole", "4": "erase" };
-    const chosen = tools[event.key];
-    if (chosen !== undefined) {
-      event.preventDefault();
-      tool.value = chosen;
-      announce(`Tool: ${{ blue: "blue clue", yellow: "yellow clue", hole: "cut or restore", erase: "erase" }[chosen]}`);
+    const chosen = toolForKey(event.key);
+    if (chosen === null) return;
+    event.preventDefault();
+    const available =
+      chosen.group === "cell"
+        ? cellToolAvailable(chosen.tool.value, answerMode.value)
+        : sideToolAvailable(chosen.tool.value, answerMode.value);
+    if (!available) {
+      announce(`${chosen.tool.label} is not used when players answer with ${MODE_NAMES[answerMode.value]}`);
+      return;
     }
+    if (chosen.group === "cell") cellTool.value = chosen.tool.value;
+    else sideTool.value = chosen.tool.value;
+    announce(`${chosen.group === "cell" ? "Cell" : "Side"} tool: ${chosen.tool.label}`);
   }
 }
 onMounted(() => window.addEventListener("keydown", onGlobalKeydown));
@@ -474,7 +598,9 @@ const boardLabel = computed(
 
         <ToolPalette
           v-if="mode === 'design'"
-          v-model:tool="tool"
+          v-model:cell-tool="cellTool"
+          v-model:side-tool="sideTool"
+          :answer-mode="answerMode"
           :can-undo="history.canUndo.value"
           :can-redo="history.canRedo.value"
           :undo-label="history.undoLabel.value"
@@ -482,9 +608,10 @@ const boardLabel = computed(
           @undo="undo"
           @redo="redo"
         />
-        <p v-else class="play-hint">
-          Tap a cell to cycle <strong>blue → yellow → blank</strong>. Tap the line between two cells to draw or erase a
-          border.
+        <p v-else class="play-hint" data-testid="play-hint">
+          <template v-if="asksColors(answerMode)">Tap a cell to cycle <strong>blue → yellow → blank</strong>.</template>
+          <template v-if="answerMode === 'both'">{{ " " }}</template>
+          <template v-if="asksBorders(answerMode)">Tap the line between two cells to draw or erase a border.</template>
         </p>
 
         <div id="board" class="board-frame">
@@ -500,30 +627,45 @@ const boardLabel = computed(
           />
         </div>
 
-        <BoardLegend :mode="mode" />
+        <BoardLegend :mode="mode" :puzzle="puzzle" />
 
         <details class="keyboard-help">
           <summary><AppIcon name="keyboard" /> Keyboard controls</summary>
-          <dl id="keyboard-help">
+          <dl v-if="mode === 'design'" id="keyboard-help">
             <div><dt>Arrows</dt><dd>Move between cells</dd></div>
             <div><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
-            <div><dt>Space / Enter</dt><dd>{{ mode === "design" ? "Apply the current tool; cycle a side's clue" : "Cycle a cell's color; toggle a border" }}</dd></div>
-            <div><dt>B / Y</dt><dd>Blue or yellow cell; B also sets a border on a side</dd></div>
-            <div v-if="mode === 'design'"><dt>O</dt><dd>Fix a side open</dd></div>
-            <div v-else><dt>O</dt><dd>Open a side</dd></div>
+            <div><dt>Space / Enter</dt><dd>Apply the cell or side tool</dd></div>
+            <div v-if="asksColors(answerMode)"><dt>B / Y</dt><dd>On a cell: fix it blue or yellow</dd></div>
+            <div v-if="asksBorders(answerMode)"><dt>B / O</dt><dd>On a side: fix a border or keep it open</dd></div>
+            <div v-if="asksColors(answerMode)"><dt>S / D</dt><dd>On a side: same or different colors</dd></div>
+            <div><dt>X</dt><dd>Cut out or restore a cell</dd></div>
+            <div><dt>Delete</dt><dd>Clear the cell or every clue on the side</dd></div>
+            <div><dt>1 – 4 / 5 – 8</dt><dd>Choose a cell tool / side tool</dd></div>
+            <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo</dd></div>
+          </dl>
+          <dl v-else id="keyboard-help">
+            <div><dt>Arrows</dt><dd>Move between cells</dd></div>
+            <div v-if="asksBorders(answerMode)"><dt>Shift + Arrow</dt><dd>Select the side in that direction</dd></div>
+            <div v-else><dt>Shift + Arrow</dt><dd>Read a same or different clue on a side</dd></div>
+            <div v-if="asksColors(answerMode)"><dt>Space / Enter</dt><dd>On a cell: cycle its color</dd></div>
+            <div v-if="asksBorders(answerMode)"><dt>Space / Enter</dt><dd>On a side: draw or erase a border</dd></div>
+            <div v-if="asksColors(answerMode)"><dt>B / Y</dt><dd>On a cell: blue or yellow</dd></div>
+            <div v-if="asksBorders(answerMode)"><dt>B / O</dt><dd>On a side: border or open</dd></div>
             <div><dt>Delete</dt><dd>Clear the cell or side</dd></div>
-            <template v-if="mode === 'design'">
-              <div><dt>X</dt><dd>Cut out or restore a cell</dd></div>
-              <div><dt>1 – 4</dt><dd>Choose a tool</dd></div>
-              <div><dt>Ctrl + Z / Ctrl + Shift + Z</dt><dd>Undo / redo</dd></div>
-            </template>
           </dl>
         </details>
       </section>
 
       <aside class="panel" :aria-label="mode === 'design' ? 'Puzzle settings and analysis' : 'Play controls'">
         <template v-if="mode === 'design'">
-          <RulesPanel :puzzle="puzzle" @resize="resize" @rules="setRules" @blank="startBlank" @example="startExample" />
+          <RulesPanel
+            :puzzle="puzzle"
+            @resize="resize"
+            @rules="setRules"
+            @answer-mode="requestAnswerMode"
+            @blank="startBlank"
+            @example="startExample"
+          />
           <AnalysisPanel
             :puzzle="puzzle"
             :state="analysis.state.value"
@@ -549,6 +691,17 @@ const boardLabel = computed(
     <footer class="footer">
       <p>Puzzles stay in this browser until you save a file. Nothing is uploaded.</p>
     </footer>
+
+    <ConfirmDialog
+      v-if="pendingMode"
+      :title="`Switch to ${MODE_NAMES[pendingMode.mode]}?`"
+      :intro="`${pendingMode.mode === 'colors' ? 'Players will only color cells' : 'Players will only draw borders'}, so this puzzle loses:`"
+      :items="pendingMode.losses"
+      note="Undo brings them back."
+      confirm-label="Switch and remove"
+      @confirm="applyAnswerMode(pendingMode.mode)"
+      @cancel="cancelAnswerMode"
+    />
 
     <p class="visually-hidden" role="status" aria-live="polite" data-testid="announcer">{{ announcement }}</p>
   </div>
