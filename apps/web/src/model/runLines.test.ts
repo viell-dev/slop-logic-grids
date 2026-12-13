@@ -90,11 +90,20 @@ function runsOfText(text: string): number[] {
 const sameList = (first: readonly number[], second: readonly number[]): boolean =>
   first.length === second.length && first.every((value, index) => value === second[index]);
 
-function bruteForce(line: readonly LineMark[], clue: readonly number[]): { count: number; state: LineState } {
-  const count = completions(line).filter((text) => sameList(runsOfText(text), clue)).length;
+// Enumerate once per line. Each completion contributes to exactly one clue's count.
+function bruteForce(line: readonly LineMark[]) {
+  const counts = new Map<string, number>();
+  for (const text of completions(line)) {
+    const key = runsOfText(text).join(",");
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
   const blanksAsBackground = line.map((mark) => (mark === "ink" ? "#" : mark === "hole" ? "|" : ".")).join("");
-  const state = sameList(runsOfText(blanksAsBackground), clue) ? "satisfied" : count === 0 ? "impossible" : "open";
-  return { count, state };
+  const satisfied = runsOfText(blanksAsBackground);
+  return (clue: readonly number[]): { count: number; state: LineState } => {
+    const count = counts.get(clue.join(",")) ?? 0;
+    const state = sameList(satisfied, clue) ? "satisfied" : count === 0 ? "impossible" : "open";
+    return { count, state };
+  };
 }
 
 function allLines(length: number, kinds: readonly LineMark[]): LineMark[][] {
@@ -123,8 +132,9 @@ describe("line feedback", () => {
     for (let length = 0; length <= 6; length += 1) {
       const clues = cluesFor(length);
       for (const line of allLines(length, MARK_KINDS)) {
+        const expectedFor = bruteForce(line);
         for (const clue of clues) {
-          const expected = bruteForce(line, clue);
+          const expected = expectedFor(clue);
           const count = countLinePatterns(line, clue);
           const state = lineState(line, clue);
           if (count !== expected.count || state !== expected.state) {
@@ -140,9 +150,11 @@ describe("line feedback", () => {
   });
 
   it("matches the independent count on every eight-cell line without marks or holes but blanks", () => {
+    const clues = cluesFor(8);
     for (const line of allLines(8, ["blank", "hole"])) {
-      for (const clue of cluesFor(8)) {
-        const expected = bruteForce(line, clue);
+      const expectedFor = bruteForce(line);
+      for (const clue of clues) {
+        const expected = expectedFor(clue);
         expect(countLinePatterns(line, clue)).toBe(expected.count);
         expect(lineState(line, clue)).toBe(expected.state);
       }
@@ -160,7 +172,7 @@ describe("line feedback", () => {
     for (let sample = 0; sample < 2_000; sample += 1) {
       const line = Array.from({ length: 8 }, () => MARK_KINDS[next() % MARK_KINDS.length]!);
       const clue = clues[next() % clues.length]!;
-      const expected = bruteForce(line, clue);
+      const expected = bruteForce(line)(clue);
       expect(countLinePatterns(line, clue), `${line.join(" ")} [${clue.join(" ")}]`).toBe(expected.count);
       expect(lineState(line, clue)).toBe(expected.state);
     }
