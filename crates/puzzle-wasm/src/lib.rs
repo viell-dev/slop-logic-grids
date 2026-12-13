@@ -297,6 +297,55 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_version_7_request_about_shapes_in_cells() {
+        // Three columns and two rows with a tee of four cells in the first
+        // cell. The tee lies along the top row with its stem below the
+        // middle, which leaves the other two cells alone.
+        const SHAPED: &[u8] = br#"{"op":"solve","puzzle":{"version":7,"title":"","width":3,"height":2,"holes":[],"answerMode":"borders","colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}}"#;
+        const ANSWER: &str = r#"{"colors":[],"edges":[[0,1,"open"],[0,3,"border"],[1,2,"open"],[1,4,"open"],[2,5,"border"],[3,4,"border"],[4,5,"border"]]}"#;
+        let mut state = Exchange::new();
+        assert_eq!(
+            exchange(&mut state, SHAPED),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+
+        let request = String::from_utf8_lossy(SHAPED);
+        let check = request
+            .replace(r#""op":"solve""#, r#""op":"check""#)
+            .replacen('{', &format!(r#"{{"answer":{ANSWER},"#), 1);
+        assert_eq!(
+            exchange(&mut state, check.as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        // Moving the stem under the first cell keeps four cells and loses
+        // the tee.
+        let bent = check
+            .replace(r#"[0,3,"border"]"#, r#"[0,3,"open"]"#)
+            .replace(r#"[1,4,"open"]"#, r#"[1,4,"border"]"#);
+        assert_eq!(
+            exchange(&mut state, bent.as_bytes()),
+            r#"{"message":"The region containing A1 does not match the shape in A1, which may be turned but not flipped.","status":"invalid"}"#
+        );
+
+        // From the middle of the top row the tee can lie either way up, its
+        // mirrored neighbor has no room over the first cell, and an older
+        // version has no such field.
+        let middle = request.replace(r#"[[0,{"cells""#, r#"[[1,{"cells""#);
+        let response = exchange(&mut state, middle.as_bytes());
+        assert!(response.contains(r#""status":"multiple""#), "{response}");
+        let mirrored = request.replace("[[0,0],[1,0],[2,0],[1,1]]", "[[1,0],[2,0],[0,1],[1,1]]");
+        assert_eq!(
+            exchange(&mut state, mirrored.as_bytes()),
+            r#"{"solutions":[],"status":"none"}"#
+        );
+        let older = request.replace(r#""version":7"#, r#""version":6"#);
+        assert_eq!(
+            exchange(&mut state, older.as_bytes()),
+            r#"{"message":"puzzle: unknown field \"shapes\"","status":"error"}"#
+        );
+    }
+
+    #[test]
     fn can_be_reused_and_releases_each_request() {
         let mut state = Exchange::new();
         let first = exchange(&mut state, SOLVE);

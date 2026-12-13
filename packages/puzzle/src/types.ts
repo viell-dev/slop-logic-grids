@@ -126,6 +126,7 @@ export interface PuzzleV1 extends PuzzleFields {
   relations?: never;
   areas?: never;
   differences?: never;
+  shapes?: never;
   rules: Rules;
 }
 
@@ -137,6 +138,7 @@ export interface PuzzleV2 extends PuzzleFields {
   relations: RelationClue[];
   areas?: never;
   differences?: never;
+  shapes?: never;
   rules: Rules;
 }
 
@@ -148,6 +150,7 @@ export interface PuzzleV3 extends PuzzleFields {
   relations: RelationClue[];
   areas?: never;
   differences?: never;
+  shapes?: never;
   rules: RulesV3;
 }
 
@@ -159,6 +162,7 @@ export interface PuzzleV4 extends PuzzleFields {
   relations: RelationClue[];
   areas?: never;
   differences?: never;
+  shapes?: never;
   rules: RulesV4;
 }
 
@@ -181,6 +185,7 @@ export interface PuzzleV5 extends PuzzleFields {
    */
   areas: AreaClue[];
   differences?: never;
+  shapes?: never;
   rules: RulesV4;
 }
 
@@ -206,11 +211,39 @@ export interface PuzzleV6 extends PuzzleFields {
    * regions, so its list must be empty.
    */
   differences: DifferenceClue[];
+  shapes?: never;
+  rules: RulesV4;
+}
+
+/**
+ * A shape clue: `[cell, shape]`. The connected region containing the active cell `cell` must match
+ * `shape` by the same rule as `rules.regionShape`: equal to the template moved anywhere and turned
+ * by any number of quarter turns, never flipped. The cell may be anywhere in the region; it fixes
+ * neither the template's origin nor its orientation. Regions without a shape clue are unrestricted
+ * by it, and several clues in one region must all match it.
+ */
+export type ShapeClue = [cell: number, shape: RegionShape];
+
+/** Version 7 of the portable puzzle file, which adds shape clues to version 6. */
+export interface PuzzleV7 extends PuzzleFields {
+  version: 7;
+  answerMode: AnswerMode;
+  /** Fixed color relation clues, at most one per shared side. */
+  relations: RelationClue[];
+  /** Area clues, at most one per cell, in any order. Empty in a colors-only puzzle. */
+  areas: AreaClue[];
+  /** Size difference clues, at most one per shared side, in any order. Empty in colors mode. */
+  differences: DifferenceClue[];
+  /**
+   * Shape clues, at most one per cell, in any order. A colors-only puzzle has no regions, so its
+   * list must be empty.
+   */
+  shapes: ShapeClue[];
   rules: RulesV4;
 }
 
 /** A puzzle file of any supported version, distinguished by `version`. */
-export type Puzzle = PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5 | PuzzleV6;
+export type Puzzle = PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5 | PuzzleV6 | PuzzleV7;
 
 /**
  * A complete assignment of the puzzle's answer variables, givens included: every active cell's

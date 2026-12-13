@@ -1,0 +1,282 @@
+[
+  {
+    "name": "Three by two without shape clues",
+    "puzzle": {"version":7,"title":"Three by two","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Three by two, A1 is 4",
+    "puzzle": {"version":7,"title":"A1 is 4","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,4]],"differences":[],"shapes":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Three by two, T at A1",
+    "puzzle": {"version":7,"title":"T at A1","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Three by two, T at B1",
+    "puzzle": {"version":7,"title":"T at B1","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[1,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Three by two, T at B1 and T at A1",
+    "puzzle": {"version":7,"title":"Two Ts","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[1,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}],[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Three by two, S at A1",
+    "puzzle": {"version":7,"title":"S at A1","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[1,1],[2,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Three by two, mirrored S at A1",
+    "puzzle": {"version":7,"title":"Mirrored S","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[1,0],[2,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Three by two, S at A1 drawn upright",
+    "puzzle": {"version":7,"title":"Upright S","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[1,0],[1,1],[0,1],[0,2]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Three by two, S at A1 drawn elsewhere on its grid",
+    "puzzle": {"version":7,"title":"Moved S","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[3,5],[4,5],[4,6],[5,6]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Three by two, T at A1 and S at B1 in one region",
+    "puzzle": {"version":7,"title":"T and S","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}],[1,{"cells":[[0,0],[1,0],[1,1],[2,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Three by two, square at A1",
+    "puzzle": {"version":7,"title":"Square","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Three by two, squares at A1 and C2 overlap",
+    "puzzle": {"version":7,"title":"Two squares","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[0,1],[1,1]],"transformations":"rotations"}],[5,{"cells":[[0,0],[1,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Three by two, single cell at B2",
+    "puzzle": {"version":7,"title":"Single B2","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[4,{"cells":[[0,0]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Three by two, single cells at A1 and C2 with T at B1",
+    "puzzle": {"version":7,"title":"Ones and T","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0]],"transformations":"rotations"}],[5,{"cells":[[0,0]],"transformations":"rotations"}],[1,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Three by two, late anchor: only T at C2",
+    "puzzle": {"version":7,"title":"T at C2","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[5,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Three by two, T at A1 and A1 is 4",
+    "puzzle": {"version":7,"title":"T and 4","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,4]],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Three by two, T at A1 and A1 is 3",
+    "puzzle": {"version":7,"title":"T and 3","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,3]],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Three by two, T at A1 and A2-B2 differs by 3",
+    "puzzle": {"version":7,"title":"T and 3 apart","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[3,4,3]],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Three by two, T at A1 with A1-B1 a border",
+    "puzzle": {"version":7,"title":"T cut","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[[0,1,"border"]],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Three by two, T at A1 with B2-C2 a border",
+    "puzzle": {"version":7,"title":"T fenced","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[[4,5,"border"]],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Three by two, straight three at A1 with region size 3",
+    "puzzle": {"version":7,"title":"Size 3 line","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":3,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Three by two, L at A1 with region size 4",
+    "puzzle": {"version":7,"title":"Size 4 L","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":4,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Three by two, region shape L and an L drawn elsewhere at A1",
+    "puzzle": {"version":7,"title":"L rule and L","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[6,7],[7,7],[7,6]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Three by two, region shape L",
+    "puzzle": {"version":7,"title":"L rule","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Three by two, region shape L and a straight three at A1",
+    "puzzle": {"version":7,"title":"L rule, line","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"},"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Three by two, straight five at A1, too long for the board",
+    "puzzle": {"version":7,"title":"Five","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[3,0],[4,0]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Three by two, L at A1 with B1 a hole",
+    "puzzle": {"version":7,"title":"L at A1, hole","width":3,"height":2,"answerMode":"borders","holes":[1],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Three by two, domino at A1 with B1 a hole",
+    "puzzle": {"version":7,"title":"Domino, hole","width":3,"height":2,"answerMode":"borders","holes":[1],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Ring without shape clues",
+    "puzzle": {"version":7,"title":"Ring","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Ring, A1 and C2 are 3",
+    "puzzle": {"version":7,"title":"Ring threes","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[[0,3],[5,3]],"differences":[],"shapes":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Ring, L at A1 and C2",
+    "puzzle": {"version":7,"title":"Ring Ls","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[5,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Ring, L at C2 and A1 listed in reverse",
+    "puzzle": {"version":7,"title":"Ring Ls reversed","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[5,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Ring, L at A1",
+    "puzzle": {"version":7,"title":"Ring L A1","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Ring, L at C2",
+    "puzzle": {"version":7,"title":"Ring L C2","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[5,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Ring, L at A1 and C1",
+    "puzzle": {"version":7,"title":"Ring L C1","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[2,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Ring, L at A1 and straight three at C2",
+    "puzzle": {"version":7,"title":"Ring L and line","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[5,{"cells":[[0,0],[1,0],[2,0]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Ring, L at A1, straight three at C2 and A2-A3 differs by 1",
+    "puzzle": {"version":7,"title":"Ring line, 1","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[3,6,1]],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[5,{"cells":[[0,0],[1,0],[2,0]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Ring, L at A1, straight three at C2 and A2-A3 differs by 2",
+    "puzzle": {"version":7,"title":"Ring line, 2","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[3,6,2]],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[5,{"cells":[[0,0],[1,0],[2,0]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Ring, L at A1, straight three at C2 and A2-A3 differs by 0",
+    "puzzle": {"version":7,"title":"Ring line, 0","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[3,6,0]],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[5,{"cells":[[0,0],[1,0],[2,0]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Ring, the whole ring drawn at C3",
+    "puzzle": {"version":7,"title":"Whole ring","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[8,{"cells":[[0,0],[1,0],[2,0],[0,1],[2,1],[0,2],[1,2],[2,2]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Ring, L at A1 and C2 with region size 3, which C1 and A3 cannot meet",
+    "puzzle": {"version":7,"title":"Ring Ls size 3","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[5,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":3,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Ring, L at A1 and C2 with region size 2",
+    "puzzle": {"version":7,"title":"Ring Ls size 2","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[5,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":2,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Four by three without clues",
+    "puzzle": {"version":7,"title":"Four by three","width":4,"height":3,"answerMode":"borders","holes":[5],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Four by three, every clue",
+    "puzzle": {"version":7,"title":"Four clues","width":4,"height":3,"answerMode":"borders","holes":[5],"colors":[],"edges":[],"relations":[],"areas":[[9,3]],"differences":[[2,6,1]],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[7,{"cells":[[0,0],[0,1],[0,2],[1,2]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Four by three without the L at A1",
+    "puzzle": {"version":7,"title":"No A1 L","width":4,"height":3,"answerMode":"borders","holes":[5],"colors":[],"edges":[],"relations":[],"areas":[[9,3]],"differences":[[2,6,1]],"shapes":[[7,{"cells":[[0,0],[0,1],[0,2],[1,2]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Four by three without the shape at D2",
+    "puzzle": {"version":7,"title":"No D2 shape","width":4,"height":3,"answerMode":"borders","holes":[5],"colors":[],"edges":[],"relations":[],"areas":[[9,3]],"differences":[[2,6,1]],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Four by three without B3 is 3",
+    "puzzle": {"version":7,"title":"No B3 area","width":4,"height":3,"answerMode":"borders","holes":[5],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[2,6,1]],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[7,{"cells":[[0,0],[0,1],[0,2],[1,2]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Four by three without C1-C2 differs by 1",
+    "puzzle": {"version":7,"title":"No C1-C2","width":4,"height":3,"answerMode":"borders","holes":[5],"colors":[],"edges":[],"relations":[],"areas":[[9,3]],"differences":[],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[7,{"cells":[[0,0],[0,1],[0,2],[1,2]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Four by three with the shape at D2 mirrored",
+    "puzzle": {"version":7,"title":"Mirrored D2","width":4,"height":3,"answerMode":"borders","holes":[5],"colors":[],"edges":[],"relations":[],"areas":[[9,3]],"differences":[[2,6,1]],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[7,{"cells":[[1,0],[1,1],[1,2],[0,2]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "none"
+  },
+  {
+    "name": "Four by three with C1-C2 differing by 3",
+    "puzzle": {"version":7,"title":"C1-C2 is 3","width":4,"height":3,"answerMode":"borders","holes":[5],"colors":[],"edges":[],"relations":[],"areas":[[9,3]],"differences":[[2,6,3]],"shapes":[[0,{"cells":[[0,0],[0,1],[1,1]],"transformations":"rotations"}],[7,{"cells":[[0,0],[0,1],[0,2],[1,2]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Both mode, T at A1 with A1 blue and alternation",
+    "puzzle": {"version":7,"title":"Both, alternate","width":3,"height":2,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":true,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Both mode, A1 blue, 4 and a T, with B1-B2 different",
+    "puzzle": {"version":7,"title":"Both, one cell","width":3,"height":2,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[1,4,"different"]],"areas":[[0,4]],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":true,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  },
+  {
+    "name": "Both mode, T at C2 with free colors",
+    "puzzle": {"version":7,"title":"Both, free","width":3,"height":2,"answerMode":"both","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[5,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "multiple"
+  },
+  {
+    "name": "Both mode, S at A1 with runs",
+    "puzzle": {"version":7,"title":"Both, runs","width":3,"height":2,"answerMode":"both","holes":[],"colors":[[0,"yellow"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[1,1],[2,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1]],"columns":[[1],null,[1]]}}},
+    "status": "unique"
+  },
+  {
+    "name": "Both mode, S at A1 with runs and a mirrored S at C2",
+    "puzzle": {"version":7,"title":"Both, mirrored","width":3,"height":2,"answerMode":"both","holes":[],"colors":[[0,"yellow"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[0,{"cells":[[0,0],[1,0],[1,1],[2,1]],"transformations":"rotations"}],[5,{"cells":[[1,0],[2,0],[0,1],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2],[1]],"columns":[[1],null,[1]]}}},
+    "status": "none"
+  },
+  {
+    "name": "Colors mode, version 7 without shape clues",
+    "puzzle": {"version":7,"title":"Colors","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[],"rules":{"alternate":true,"regionSize":null,"regionShape":null,"runs":null}},
+    "status": "unique"
+  }
+]

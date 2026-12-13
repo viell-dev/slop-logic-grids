@@ -17,6 +17,8 @@
 //! - `areas.json`: version 5 puzzles with area clues, listed the same way.
 //! - `differences.json`: version 6 puzzles with difference clues, listed the
 //!   same way.
+//! - `cell-shapes.json`: version 7 puzzles with shape clues, listed the same
+//!   way.
 
 use std::path::Path;
 
@@ -101,6 +103,15 @@ fn the_difference_examples_have_the_expected_statuses() {
     // them.
     for case in cases("differences.json") {
         assert_eq!(case["puzzle"]["version"], 6, "{}", case["name"]);
+    }
+}
+
+#[test]
+fn the_cell_shape_examples_have_the_expected_statuses() {
+    examples_have_the_expected_statuses("cell-shapes.json");
+    // The file is about shape clues, so every puzzle in it can carry them.
+    for case in cases("cell-shapes.json") {
+        assert_eq!(case["puzzle"]["version"], 7, "{}", case["name"]);
     }
 }
 

@@ -114,7 +114,12 @@ impl Board {
 /// The cells of the puzzle's region shape as the document lists them, or
 /// nothing when it asks for none.
 fn template(document: &Value) -> Option<Vec<(i32, i32)>> {
-    let cells = document["rules"]["regionShape"]["cells"].as_array()?;
+    drawing(&document["rules"]["regionShape"])
+}
+
+/// The cells of a shape as a document lists them, or nothing for `null`.
+fn drawing(shape: &Value) -> Option<Vec<(i32, i32)>> {
+    let cells = shape["cells"].as_array()?;
     let cells = cells.iter();
     Some(
         cells
@@ -218,23 +223,36 @@ fn divides(document: &Value, board: &Board, borders: u32) -> bool {
             return false;
         }
     }
+    let drawn = |region: &[usize]| -> Vec<(i32, i32)> {
+        let cells = region.iter();
+        cells
+            .map(|&cell| place(cell % board.width, cell / board.width))
+            .collect()
+    };
+    // Only version 7 has shape clues. Each names a cell and the shape of the
+    // region around it, wherever in that region the cell lies.
+    for clue in document["shapes"].as_array().into_iter().flatten() {
+        let marked = whole(&clue[0]);
+        let around = regions.iter().find(|region| region.contains(&marked));
+        let around = around.expect("the marked cell is on the board");
+        let shape = drawing(&clue[1]).expect("a shape clue has a shape");
+        if !same_shape(&drawn(around), &shape) {
+            return false;
+        }
+    }
     let Some(template) = template(document) else {
         return true;
     };
-    regions.iter().all(|region| {
-        let drawn: Vec<(i32, i32)> = region
-            .iter()
-            .map(|&cell| place(cell % board.width, cell / board.width))
-            .collect();
-        same_shape(&drawn, &template)
-    })
+    regions
+        .iter()
+        .all(|region| same_shape(&drawn(region), &template))
 }
 
 /// Every answer to a borders-only puzzle, found by trying each combination of
 /// borders and judging it from the document alone: the regions, the borders
 /// between them, the edge clues, the area clues, the difference clues, the
-/// region size, and the region shape are all worked out here, without the
-/// engine. The count therefore says how many answers there are whichever of
+/// shape clues, the region size, and the region shape are all worked out
+/// here, without the engine. The count therefore says how many answers there are whichever of
 /// them a search happens to find first.
 ///
 /// On the way this confirms that the engine's checker judges every
@@ -523,7 +541,7 @@ pub fn colorings(document: &Value) -> Vec<u64> {
 }
 
 /// Every way of drawing borders that satisfies the edge clues, area clues,
-/// difference clues, region size, and region shape of the puzzle in
+/// difference clues, shape clues, region size, and region shape of the puzzle in
 /// `document`, each as a set of borders with one bit for each side of the
 /// board in order. Each combination of borders is
 /// judged from the document alone, as [`settle`] describes.

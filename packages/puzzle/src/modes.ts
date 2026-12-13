@@ -6,6 +6,7 @@ import type {
   RegionShape,
   RelationClue,
   Runs,
+  ShapeClue,
 } from "./types.ts";
 
 /** The puzzle's answer mode. A version 1 puzzle asks for colors and borders. */
@@ -32,10 +33,15 @@ export function runsOf(puzzle: Puzzle): Runs | null {
 
 /** The puzzle's area clues, in file order. Puzzles before version 5 have none. */
 export function areasOf(puzzle: Puzzle): AreaClue[] {
-  return puzzle.version === 5 || puzzle.version === 6 ? puzzle.areas : [];
+  return puzzle.areas ?? [];
 }
 
 /** The puzzle's size difference clues, in file order. Puzzles before version 6 have none. */
 export function differencesOf(puzzle: Puzzle): DifferenceClue[] {
-  return puzzle.version === 6 ? puzzle.differences : [];
+  return puzzle.differences ?? [];
+}
+
+/** The puzzle's shape clues, in file order. Puzzles before version 7 have none. */
+export function shapesOf(puzzle: Puzzle): ShapeClue[] {
+  return puzzle.shapes ?? [];
 }

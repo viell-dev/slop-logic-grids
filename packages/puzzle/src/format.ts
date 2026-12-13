@@ -1,5 +1,5 @@
-import { areasOf } from "./modes.ts";
-import type { Answer, Puzzle, RegionShape, RunLine, Runs } from "./types.ts";
+import { areasOf, differencesOf, shapesOf } from "./modes.ts";
+import type { Answer, Puzzle, RegionShape, RunLine, Runs, ShapeClue } from "./types.ts";
 
 const tupleList = (items: ReadonlyArray<ReadonlyArray<unknown>>, indent: string): string =>
   items.length === 0
@@ -13,6 +13,18 @@ function formatShape(shape: RegionShape): string {
       "cells": [${cells.join(", ")}],
       "transformations": ${JSON.stringify(shape.transformations)}
     }`;
+}
+
+/** Shape clues, one per line: each cell followed by its template on the same line. */
+function formatShapeClues(clues: readonly ShapeClue[]): string {
+  if (clues.length === 0) return "[]";
+  const lines = clues.map(([cell, shape]) => {
+    const cells = shape.cells.map(([x, y]) => `[${JSON.stringify(x)}, ${JSON.stringify(y)}]`);
+    const transformations = JSON.stringify(shape.transformations);
+    const template = `{ "cells": [${cells.join(", ")}], "transformations": ${transformations} }`;
+    return `    [${JSON.stringify(cell)}, ${template}]`;
+  });
+  return `[\n${lines.join(",\n")}\n  ]`;
 }
 
 /** A list of line clues on one line, such as `[[2], null, [], [1, 1]]`. */
@@ -64,7 +76,9 @@ export function formatPuzzle(puzzle: Puzzle): string {
   const areas = puzzle.version >= 5 ? `\n  "areas": ${tupleList(areasOf(puzzle), "  ")},` : "";
   // Version 6 adds size difference clues, in their original order, after the areas.
   const differences =
-    puzzle.version === 6 ? `\n  "differences": ${tupleList(puzzle.differences, "  ")},` : "";
+    puzzle.version >= 6 ? `\n  "differences": ${tupleList(differencesOf(puzzle), "  ")},` : "";
+  // Version 7 adds shape clues, in their original order, after the differences.
+  const shapes = puzzle.version >= 7 ? `\n  "shapes": ${formatShapeClues(shapesOf(puzzle))},` : "";
   return `{
   "version": ${JSON.stringify(puzzle.version)},
   "title": ${JSON.stringify(puzzle.title)},
@@ -72,7 +86,7 @@ export function formatPuzzle(puzzle: Puzzle): string {
   "height": ${JSON.stringify(puzzle.height)},${answerMode}
   "holes": [${puzzle.holes.map((cell) => JSON.stringify(cell)).join(", ")}],
   "colors": ${tupleList(puzzle.colors, "  ")},
-  "edges": ${tupleList(puzzle.edges, "  ")},${relations}${areas}${differences}
+  "edges": ${tupleList(puzzle.edges, "  ")},${relations}${areas}${differences}${shapes}
   "rules": ${formatRules(puzzle)}
 }
 `;

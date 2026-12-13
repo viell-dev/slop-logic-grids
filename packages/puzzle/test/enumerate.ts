@@ -7,6 +7,7 @@ import {
   regionShapeOf,
   relationsOf,
   runsOf,
+  shapesOf,
 } from "../src/index.ts";
 import type {
   Answer,
@@ -162,12 +163,17 @@ function satisfies(puzzle: Puzzle, answer: Answer): boolean {
     const sizeOf = (cell: number): number => regions.get(find(cell))!.length;
     if (Math.abs(sizeOf(a) - sizeOf(b)) !== difference) return false;
   }
+  const fits = (allowed: Set<string>, region: number[]): boolean =>
+    allowed.has(normalize(region.map((cell) => [cell % puzzle.width, Math.floor(cell / puzzle.width)])));
   const shape = regionShapeOf(puzzle);
   if (shape !== null) {
     const allowed = orientationsOf(shape);
-    const fits = (region: number[]): boolean =>
-      allowed.has(normalize(region.map((cell) => [cell % puzzle.width, Math.floor(cell / puzzle.width)])));
-    if (![...regions.values()].every(fits)) return false;
+    if (![...regions.values()].every((region) => fits(allowed, region))) return false;
+  }
+  // Each shape clue compares the whole region containing its cell with its own template, wherever
+  // the cell lies in it; several clues in one region must each match.
+  for (const [cell, template] of shapesOf(puzzle)) {
+    if (!fits(orientationsOf(template), regions.get(find(cell))!)) return false;
   }
   return true;
 }
@@ -287,8 +293,10 @@ export function enumerateTilings(puzzle: Puzzle): Answer[] {
   };
   tile(active, []);
 
-  const sizeIn = (regions: number[][], cell: number): number => regions.find((region) => region.includes(cell))!.length;
+  const regionIn = (regions: number[][], cell: number): number[] => regions.find((region) => region.includes(cell))!;
+  const sizeIn = (regions: number[][], cell: number): number => regionIn(regions, cell).length;
   return tilings
+    .filter((regions) => shapesOf(puzzle).every(([cell, template]) => covers(template, regionIn(regions, cell), width)))
     .filter((regions) => areasOf(puzzle).every(([cell, size]) => sizeIn(regions, cell) === size))
     .filter((regions) =>
       differencesOf(puzzle).every(([a, b, difference]) => Math.abs(sizeIn(regions, a) - sizeIn(regions, b)) === difference),
@@ -307,4 +315,26 @@ export function enumerateTilings(puzzle: Puzzle): Answer[] {
         answer.edges.some(([x, y, state]) => x === a && y === b && state === given),
       ),
     );
+}
+
+/**
+ * Whether some quarter turn of `shape`, moved so that its first cell in reading order lands on the
+ * region's first cell, covers exactly the region's cells. Unlike {@link orientationsOf}, it compares
+ * sets of board cell IDs rather than normalized keys, so the two enumerations share no matching code.
+ */
+function covers(shape: RegionShape, region: readonly number[], width: number): boolean {
+  if (shape.cells.length !== region.length) return false;
+  const want = new Set(region);
+  const anchor = Math.min(...region);
+  const [ax, ay] = [anchor % width, Math.floor(anchor / width)];
+  let points = shape.cells.map(([x, y]): [number, number] => [x, y]);
+  for (let turn = 0; turn < 4; turn += 1) {
+    const [fx, fy] = points.reduce((best, point) =>
+      point[1] < best[1] || (point[1] === best[1] && point[0] < best[0]) ? point : best,
+    );
+    const moved = points.map(([x, y]) => [x - fx + ax, y - fy + ay] as const);
+    if (moved.every(([x, y]) => x >= 0 && x < width && y >= 0 && want.has(y * width + x))) return true;
+    points = points.map(([x, y]): [number, number] => [y, -x]);
+  }
+  return false;
 }

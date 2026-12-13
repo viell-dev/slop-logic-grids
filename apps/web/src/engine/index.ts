@@ -33,6 +33,7 @@ export {
   regionShapeOf,
   relationsOf,
   runsOf,
+  shapesOf,
 } from "@logic-grids/puzzle";
 
 const createWorker = (): Worker =>
