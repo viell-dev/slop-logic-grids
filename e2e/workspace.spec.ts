@@ -8,7 +8,7 @@ const other = (page: Page) => page.getByTestId("switch-to-grid").click();
 test("the entire number pad fits with the board at phone, landscape and desktop widths", async ({ page }) => {
   await openApp(page);
   await digits(page);
-  for (const [width, height] of [[360, 820], [800, 360], [1280, 820]] as const) {
+  for (const [width, height] of [[360, 820], [800, 360], [1024, 768], [1100, 820], [1200, 820], [1280, 820]] as const) {
     await page.setViewportSize({ width, height });
     const board = await page.getByTestId("digit-board").boundingBox();
     const pad = await page.getByTestId("digit-pad").boundingBox();
@@ -16,9 +16,10 @@ test("the entire number pad fits with the board at phone, landscape and desktop 
     const bottom = Math.max(board.y + board.height, pad.y + pad.height);
     // Short landscape screens can scroll the header away.
     const top = height < 400 ? Math.min(board.y, pad.y) : 0;
-    expect(bottom - top).toBeLessThanOrEqual(height);
-    expect(pad.x + pad.width).toBeLessThanOrEqual(width);
-    expect(pad.x >= board.x + board.width || pad.y >= board.y + board.height).toBe(true);
+    const viewport = `Board and pad at ${width} × ${height}`;
+    expect(bottom - top, viewport).toBeLessThanOrEqual(height);
+    expect(pad.x + pad.width, viewport).toBeLessThanOrEqual(width);
+    expect(pad.x >= board.x + board.width || pad.y >= board.y + board.height, viewport).toBe(true);
   }
 });
 
