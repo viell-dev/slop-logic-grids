@@ -1,20 +1,48 @@
 import type { DigitPuzzle } from "../engine";
 import { givenMap } from "./model";
+import { hasIndependentShading } from "./shading";
 
 /**
- * A player's marks on a digit puzzle: entered digits and pencil notes. Neither ever covers a given,
- * and a cell has notes only while it has no entry. Marks are immutable; every change returns a new
- * object, or the same object when nothing changed.
+ * A player's marks on a digit puzzle: entered digits, pencil notes and, only for a puzzle whose
+ * shading is a separate answer, each cell's shade. Entries and notes never cover a given, and a
+ * cell has notes only while it has no entry. Shades are kept on givens too, since every cell's
+ * shading is part of the answer: `true` is shaded, `false` clear, and a missing cell undecided.
+ * Marks are immutable; every change returns a new object, or the same object when nothing changed.
  */
 export interface DigitMarks {
   readonly entries: ReadonlyMap<number, number>;
   readonly notes: ReadonlyMap<number, readonly number[]>;
+  readonly shades: ReadonlyMap<number, boolean>;
 }
 
-export const EMPTY_MARKS: DigitMarks = Object.freeze({ entries: new Map(), notes: new Map() });
+export const EMPTY_MARKS: DigitMarks = Object.freeze({ entries: new Map(), notes: new Map(), shades: new Map() });
 
 export function isMarksEmpty(marks: DigitMarks): boolean {
-  return marks.entries.size === 0 && marks.notes.size === 0;
+  return marks.entries.size === 0 && marks.notes.size === 0 && marks.shades.size === 0;
+}
+
+/** A cell's shade as the board and announcements name it. */
+export type ShadeState = "shaded" | "clear" | "undecided";
+
+export function shadeState(marks: DigitMarks, cell: number): ShadeState {
+  const shade = marks.shades.get(cell);
+  return shade === undefined ? "undecided" : shade ? "shaded" : "clear";
+}
+
+/**
+ * Steps a cell's shade from undecided to shaded, then clear, then undecided again. Givens take a
+ * shade like any other cell. Digits and notes stay as they are. Without independent shading the
+ * marks are returned unchanged.
+ */
+export function withShadeCycled(puzzle: DigitPuzzle, marks: DigitMarks, cell: number): DigitMarks {
+  const size = puzzle.width;
+  if (!hasIndependentShading(puzzle) || !Number.isInteger(cell) || cell < 0 || cell >= size * size) return marks;
+  const shades = new Map(marks.shades);
+  const current = shades.get(cell);
+  if (current === undefined) shades.set(cell, true);
+  else if (current) shades.set(cell, false);
+  else shades.delete(cell);
+  return { ...marks, shades };
 }
 
 function editable(puzzle: DigitPuzzle, cell: number, digit: number | null): boolean {
@@ -30,7 +58,7 @@ export function withEntry(puzzle: DigitPuzzle, marks: DigitMarks, cell: number, 
   const entries = new Map(marks.entries).set(cell, digit);
   const notes = new Map(marks.notes);
   notes.delete(cell);
-  return { entries, notes };
+  return { ...marks, entries, notes };
 }
 
 /** Clears the cell's entry, or its notes when it has no entry. */
@@ -39,12 +67,12 @@ export function withErased(puzzle: DigitPuzzle, marks: DigitMarks, cell: number)
   if (marks.entries.has(cell)) {
     const entries = new Map(marks.entries);
     entries.delete(cell);
-    return { entries, notes: marks.notes };
+    return { ...marks, entries };
   }
   if (!marks.notes.has(cell)) return marks;
   const notes = new Map(marks.notes);
   notes.delete(cell);
-  return { entries: marks.entries, notes };
+  return { ...marks, notes };
 }
 
 /** Adds or removes one pencil note on an empty cell. A cell with an entry takes no notes. */
@@ -55,10 +83,13 @@ export function withNoteToggled(puzzle: DigitPuzzle, marks: DigitMarks, cell: nu
   const notes = new Map(marks.notes);
   if (next.length === 0) notes.delete(cell);
   else notes.set(cell, next);
-  return { entries: marks.entries, notes };
+  return { ...marks, notes };
 }
 
-/** Keeps only marks that still fit the puzzle, for example after a cell became a given. */
+/**
+ * Keeps only marks that still fit the puzzle, for example after a cell became a given. Shades stay
+ * only while the puzzle's shading is a separate answer.
+ */
 export function sanitizeMarks(puzzle: DigitPuzzle, marks: DigitMarks): DigitMarks {
   const givens = givenMap(puzzle);
   const size = puzzle.width;
@@ -71,26 +102,34 @@ export function sanitizeMarks(puzzle: DigitPuzzle, marks: DigitMarks): DigitMark
     const kept = [...new Set(values.filter(digit))].sort((a, b) => a - b);
     if (kept.length > 0) notes.set(cell, kept);
   }
+  const independent = hasIndependentShading(puzzle);
+  const onBoard = (cell: number): boolean => Number.isInteger(cell) && cell >= 0 && cell < size * size;
+  const shades = new Map(independent ? [...marks.shades].filter(([cell, shade]) => onBoard(cell) && typeof shade === "boolean") : []);
   const unchanged =
+    shades.size === marks.shades.size &&
     entries.size === marks.entries.size &&
     notes.size === marks.notes.size &&
     [...notes].every(([cell, values]) => {
       const before = marks.notes.get(cell);
       return before !== undefined && before.length === values.length && before.every((value, at) => value === values[at]);
     });
-  return unchanged ? marks : { entries, notes };
+  return unchanged ? marks : { entries, notes, shades };
 }
 
 export interface StoredMarks {
   entries: [number, number][];
   notes: [number, number[]][];
+  /** Present only when some cell has a shade, so older drafts and plain puzzles store the same. */
+  shades?: [number, boolean][];
 }
 
 export function storeMarks(marks: DigitMarks): StoredMarks {
-  return {
+  const stored: StoredMarks = {
     entries: [...marks.entries].sort((a, b) => a[0] - b[0]),
     notes: [...marks.notes].sort((a, b) => a[0] - b[0]).map(([cell, values]) => [cell, [...values]]),
   };
+  if (marks.shades.size > 0) stored.shades = [...marks.shades].sort((a, b) => a[0] - b[0]);
+  return stored;
 }
 
 /** Reads stored marks leniently: anything that does not fit the puzzle is dropped. */
@@ -109,6 +148,10 @@ export function restoreMarks(puzzle: DigitPuzzle, value: unknown): DigitMarks {
       notes.set(cell, values.filter((digit): digit is number => typeof digit === "number"));
     }
   }
-  const marks = sanitizeMarks(puzzle, { entries, notes });
+  const shades = new Map<number, boolean>();
+  for (const [cell, shade] of pairs(record.shades)) {
+    if (typeof cell === "number" && typeof shade === "boolean") shades.set(cell, shade);
+  }
+  const marks = sanitizeMarks(puzzle, { entries, notes, shades });
   return isMarksEmpty(marks) ? EMPTY_MARKS : marks;
 }

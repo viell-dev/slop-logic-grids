@@ -145,7 +145,7 @@ test("a draft switch cancels the old search and the returning board uses the cur
   await expect(analysisStatus(page)).toContainText("More than one");
 });
 
-test("changing editors invalidates a file read in progress", async ({ page }) => {
+async function delayFileRead(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const read = File.prototype.text;
     File.prototype.text = async function () {
@@ -157,6 +157,10 @@ test("changing editors invalidates a file read in progress", async ({ page }) =>
       return data;
     };
   });
+}
+
+test("changing drafts invalidates a file read in progress", async ({ page }) => {
+  await delayFileRead(page);
   await openApp(page);
   await page.getByTestId("file-input").setInputFiles(fixturePath("unique.json"));
   await expect(page.locator("html")).toHaveAttribute("data-reading", "yes");
@@ -165,4 +169,32 @@ test("changing editors invalidates a file read in progress", async ({ page }) =>
   await page.evaluate(() => window.dispatchEvent(new Event("release-file")));
   await other(page);
   await expect(page.getByLabel("Puzzle title")).toHaveValue("Groups of three");
+});
+
+test("adding digits supersedes a pending file and preserves an unclued shading layer", async ({ page }) => {
+  await delayFileRead(page);
+  await openApp(page);
+  await page.getByTestId("new-puzzle").click();
+  await page.getByTestId("starter-picture").check();
+  await page.getByTestId("start-puzzle").click();
+  await page.getByLabel("Puzzle title").fill("My empty picture");
+  await page.getByTestId("file-input").setInputFiles(fixturePath("unique.json"));
+  await expect(page.locator("html")).toHaveAttribute("data-reading", "yes");
+  await page.getByTestId("add-digits").click();
+  await page.evaluate(() => window.dispatchEvent(new Event("release-file")));
+  await page.getByTestId("start-puzzle").click();
+  await expect(page.getByTestId("digit-title")).toHaveValue("My empty picture");
+  await setMode(page, "Play");
+  await page.getByTestId("digit-shade-tool").click();
+  await digitCell(page, 0).click();
+  await setMode(page, "Design");
+  const undo = page.getByTestId("digit-undo");
+  const before = await undo.getAttribute("aria-label");
+  await page.getByTestId("edit-digit-runs").click();
+  await page.getByTestId("save-digit-runs").click();
+  await expect(undo).toHaveAttribute("aria-label", before!);
+  await setMode(page, "Play");
+  await expect(digitCell(page, 0)).toHaveAttribute("data-shade", "shaded");
+  await other(page);
+  await expect(page.getByLabel("Puzzle title")).toHaveValue("My empty picture");
 });

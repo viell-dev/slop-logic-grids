@@ -3,10 +3,14 @@
 // owns the puzzle, entries, notes, selection and conflicts; the board draws them and reports input.
 // Custom groups are drawn over the cells: diagonals as lines through the centers and other groups
 // as dashed outlines inside their cells. Digits and pencil marks stay on top of every drawing.
-import { computed, nextTick, ref, watch } from "vue";
-import type { DigitPuzzle } from "../engine";
+// A puzzle with shading run clues gains clue margins above and to the left, and shaded cells. The
+// margins and grid share one square, so the board keeps its footprint and only its cells shrink.
+import { computed, nextTick, ref, watch, type FunctionalComponent } from "vue";
+import { digitShadingOf, type DigitPuzzle } from "../engine";
 import { boardLabel, boxLines, cellLines, cellViews, isCell, keyAction, noteColumns, type DigitCellView } from "./board";
 import { groupViews } from "./board-groups";
+import { cellShades, marginDepth, marginKey, runViews } from "./board-shading";
+import type { ShadeAxis } from "./shading";
 
 const props = defineProps<{
   puzzle: DigitPuzzle;
@@ -23,6 +27,13 @@ const props = defineProps<{
   highlightGroup?: number | null;
   /** The cell the last hint filled, marked until the next edit. */
   hinted?: number | null;
+  /**
+   * Independent shading marks: true is shaded, false is clear, and a missing cell is undecided.
+   * Ignored unless the puzzle's shading is an answer of its own.
+   */
+  shades?: ReadonlyMap<number, boolean>;
+  /** In play, a cell click or Space reports `shade` for the shell to change that cell's mark. */
+  shadeTool?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -32,11 +43,47 @@ const emit = defineEmits<{
   toggleNotes: [];
   /** I was pressed on a cell of a puzzle with custom groups; the shell picks out the next one. */
   inspect: [cell: number];
+  /** A clue margin was chosen in design mode. */
+  editRun: [axis: ShadeAxis, index: number];
+  /** A cell was clicked, or Space pressed on it, in play with the shade tool on. */
+  shade: [cell: number];
 }>();
+
+/** Renders its children with no element of its own, so a board without shading keeps its markup. */
+const Bare: FunctionalComponent = (_, { slots }) => slots.default?.();
 
 const root = ref<HTMLElement | null>(null);
 const size = computed(() => props.puzzle.width);
 const interactive = computed(() => props.mode !== "view");
+const shading = computed(() => digitShadingOf(props.puzzle));
+const values = computed(() => {
+  const result = new Map<number, number>(props.entries);
+  for (const [id, digit] of props.puzzle.givens) result.set(id, digit);
+  return result;
+});
+const shadeList = computed(() =>
+  shading.value === null ? undefined : cellShades(shading.value, size.value, values.value, props.shades),
+);
+const runs = computed(() =>
+  shading.value === null || shadeList.value === undefined
+    ? null
+    : runViews(shading.value, size.value, shadeList.value, props.selected, props.mode),
+);
+const depth = computed(() => (shading.value === null ? 0 : marginDepth(shading.value)));
+const frame = computed(() =>
+  shading.value === null
+    ? {}
+    : {
+        class: ["digit-shaded", `digit-shaded--${props.mode}`],
+        style: { "--n": size.value, "--depth": depth.value },
+        "data-testid": "digit-shaded-board",
+      },
+);
+const frameGrid = computed(() => (shading.value === null ? {} : { class: "digit-shaded__grid" }));
+/** The margin item in each clue toolbar that takes Tab focus in design mode. */
+const marginFocus = ref<Record<ShadeAxis, number>>({ row: 0, column: 0 });
+/** Kept on the board when a smaller puzzle replaces a larger one. */
+const marginStop = (axis: ShadeAxis): number => Math.min(marginFocus.value[axis], size.value - 1);
 const views = computed(() =>
   cellViews(props.puzzle, {
     entries: props.entries,
@@ -46,6 +93,7 @@ const views = computed(() =>
     differences: props.differences,
     mode: props.mode,
     highlightGroup: props.highlightGroup ?? null,
+    shades: shadeList.value,
   }),
 );
 const groups = computed(() => groupViews(props.puzzle));
@@ -95,9 +143,31 @@ function onCellFocus(id: number): void {
 
 function onCellClick(id: number): void {
   if (interactive.value && id !== props.selected) emit("select", id);
+  if (props.mode === "play" && props.shadeTool && shading.value !== null) emit("shade", id);
+}
+
+function onRunClick(axis: ShadeAxis, index: number): void {
+  marginFocus.value = { ...marginFocus.value, [axis]: index };
+  emit("editRun", axis, index);
+}
+
+function onRunKeydown(event: KeyboardEvent, axis: ShadeAxis, index: number): void {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const next = marginKey(event.key, axis, index, size.value);
+  if (next === null) return;
+  event.preventDefault();
+  marginFocus.value = { ...marginFocus.value, [axis]: next };
+  const frameElement = root.value?.parentElement;
+  frameElement?.querySelector<HTMLElement>(`[data-testid="digit-run-${axis}-${next}"]`)?.focus();
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+  if (event.key === " " && plain && props.mode === "play" && props.shadeTool && shading.value !== null) {
+    event.preventDefault();
+    emit("shade", anchor.value);
+    return;
+  }
   const action = keyAction(props.puzzle, props.mode, props.selected, event);
   if (action === null) return;
   event.preventDefault();
@@ -113,12 +183,14 @@ defineExpose({ focus });
 </script>
 
 <template>
+  <component :is="shading ? 'div' : Bare" v-bind="frame">
+  <component :is="shading ? 'div' : Bare" v-bind="frameGrid">
   <div
     ref="root"
     class="digit-board"
     :class="[
       `digit-board--${mode}`,
-      { 'is-noting': mode === 'play' && noteMode, 'has-groups': groups.length > 0, 'has-many-groups': groups.length > DENSE_GROUPS, 'is-showing-group': highlight !== null },
+      { 'is-noting': mode === 'play' && noteMode, 'is-shading': mode === 'play' && shadeTool && shading !== null, 'has-shading': shading !== null, 'has-groups': groups.length > 0, 'has-many-groups': groups.length > DENSE_GROUPS, 'is-showing-group': highlight !== null },
     ]"
     :style="{ '--n': size, '--note-columns': noteColumns(size) }"
     :role="interactive ? 'grid' : 'table'"
@@ -142,6 +214,7 @@ defineExpose({ focus });
           'is-different': cell.differs,
           'is-shown': cell.shown,
           'is-hinted': cell.id === hinted && cell.value !== null,
+          [`is-${cell.shade}`]: cell.shade !== null,
         }"
         :role="interactive ? 'gridcell' : 'cell'"
         :aria-label="cell.label"
@@ -150,9 +223,12 @@ defineExpose({ focus });
         :tabindex="interactive ? (cell.id === anchor ? 0 : -1) : undefined"
         :data-cell="cell.id"
         :data-testid="`digit-cell-${cell.id}`"
+        :data-shade="cell.shade ?? undefined"
         @focus="onCellFocus(cell.id)"
         @click="onCellClick(cell.id)"
       >
+        <span v-if="cell.shade === 'shaded'" class="digit-board__shade" aria-hidden="true"></span>
+        <span v-else-if="cell.shade === 'clear' && shading?.digits === null" class="digit-board__clear" aria-hidden="true"></span>
         <span v-if="cell.value !== null" class="digit-board__value" aria-hidden="true">{{ cell.value }}</span>
         <span v-else-if="cell.notes.length > 0" class="digit-board__notes" aria-hidden="true">
           <span
@@ -199,6 +275,55 @@ defineExpose({ focus });
       />
     </svg>
   </div>
+  <template v-if="runs">
+    <div
+      v-for="axis in (['column', 'row'] as const)"
+      :key="axis"
+      class="digit-runs"
+      :class="`digit-runs--${axis}`"
+      :role="mode === 'design' ? 'toolbar' : 'list'"
+      :aria-label="axis === 'row' ? 'Row clues' : 'Column clues'"
+      :aria-orientation="mode === 'design' ? (axis === 'row' ? 'vertical' : 'horizontal') : undefined"
+      :data-testid="`digit-runs-${axis}`"
+    >
+      <template v-for="run in axis === 'row' ? runs.rows : runs.columns" :key="run.index">
+        <button
+          v-if="mode === 'design'"
+          type="button"
+          class="digit-run"
+          :class="[`digit-run--${run.state}`, { 'is-active': run.active }]"
+          :aria-label="run.label"
+          :tabindex="marginStop(axis) === run.index ? 0 : -1"
+          :data-state="run.state"
+          :data-testid="`digit-run-${axis}-${run.index}`"
+          @click="onRunClick(axis, run.index)"
+          @keydown="onRunKeydown($event, axis, run.index)"
+        >
+          <span class="digit-run__numbers" aria-hidden="true">
+            <span v-for="(text, position) in run.numbers" :key="position" class="digit-run__number">{{ text }}</span>
+            <span v-if="run.numbers.length === 0" class="digit-run__number digit-run__none">+</span>
+          </span>
+        </button>
+        <div
+          v-else
+          role="listitem"
+          class="digit-run"
+          :class="[`digit-run--${run.state}`, { 'is-active': run.active }]"
+          :data-state="run.state"
+          :data-testid="`digit-run-${axis}-${run.index}`"
+        >
+          <span class="visually-hidden">{{ run.label }}</span>
+          <span class="digit-run__numbers" aria-hidden="true">
+            <span v-for="(text, position) in run.numbers" :key="position" class="digit-run__number">{{ text }}</span>
+            <span v-if="run.numbers.length === 0" class="digit-run__number digit-run__none">–</span>
+          </span>
+        </div>
+      </template>
+    </div>
+  </template>
+  </component>
+  </component>
 </template>
 
 <style scoped src="./board.css"></style>
+<style scoped src="./board-shading.css"></style>

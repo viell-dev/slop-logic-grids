@@ -10,9 +10,16 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     license: { fileName: "licenses.md" },
-    // Cache the schema library separately from the editor, which changes more often.
+    // Keep the framework and schema library cacheable when editor tools change.
     rolldownOptions: {
-      output: { codeSplitting: { groups: [{ name: "effect", test: /[\\/]node_modules[\\/]effect[\\/]/ }] } },
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "effect", test: /[\\/]node_modules[\\/]effect[\\/]/ },
+            { name: "vue", test: /[\\/]node_modules[\\/](?:vue|@vue)[\\/]/ },
+          ],
+        },
+      },
     },
   },
   test: { include: ["src/**/*.test.ts"], environment: "node" },

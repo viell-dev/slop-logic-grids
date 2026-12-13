@@ -3,6 +3,7 @@
 // to show them.
 import { cellName } from "../model/geometry";
 import { groupList, groupsByCell, rawGroups } from "./board-groups";
+import { shadeWords, type CellShade } from "./board-shading";
 
 /** The parts of a digit puzzle the board needs to draw it. */
 export interface DigitBoardShape {
@@ -14,6 +15,7 @@ export interface DigitBoardShape {
     readonly boxes: { readonly width: number; readonly height: number } | null;
     /** Custom groups whose digits must differ, zero-based in file order. Absent before version 12. */
     readonly groups?: readonly (readonly number[])[];
+    readonly shading?: { readonly digits: readonly number[] | null } | null;
   };
 }
 
@@ -28,6 +30,8 @@ export interface DigitBoardState {
   readonly mode: DigitBoardMode;
   /** The custom group picked out from the key, zero-based, or null. */
   readonly highlightGroup?: number | null;
+  /** Each cell's shading in row-major order, only on a puzzle with shading run clues. */
+  readonly shades?: readonly CellShade[];
 }
 
 /** How one cell looks. The board turns these flags into classes and an accessible name. */
@@ -52,6 +56,8 @@ export interface DigitCellView {
   readonly shown: boolean;
   /** A heavier line follows this cell on the right / below it, at a box boundary. */
   readonly boxEnd: { readonly column: boolean; readonly row: boolean };
+  /** Shading on a puzzle with shading run clues, otherwise null. */
+  readonly shade: CellShade | null;
   readonly label: string;
 }
 
@@ -185,7 +191,9 @@ export function boardLabel(puzzle: DigitBoardShape, mode: DigitBoardMode): strin
   const what = mode === "view" ? `${kind} answer` : `${kind} grid`;
   const count = rawGroups(puzzle).length;
   const groups = count === 0 ? "" : count === 1 ? ", 1 custom group" : `, ${count} custom groups`;
-  return `${what}, ${puzzle.width} columns by ${puzzle.height} rows${groups}`;
+  const { shading } = puzzle.rules;
+  const runs = !shading ? "" : shading.digits ? ", run clues linked to digits" : ", independent shading";
+  return `${what}, ${puzzle.width} columns by ${puzzle.height} rows${groups}${runs}`;
 }
 
 function cellLabel(cell: Omit<DigitCellView, "label">, mode: DigitBoardMode): string {
@@ -193,6 +201,8 @@ function cellLabel(cell: Omit<DigitCellView, "label">, mode: DigitBoardMode): st
   if (cell.value !== null) parts.push(cell.given && mode !== "design" ? `${cell.value}, given` : String(cell.value));
   else if (cell.notes.length > 0) parts.push(`notes ${cell.notes.join(" ")}`);
   else parts.push("empty");
+  const shade = shadeWords(cell.shade);
+  if (shade !== null) parts.push(shade);
   if (cell.conflict) parts.push("conflict");
   if (cell.differs) parts.push("differs");
   if (cell.groups.length > 0) parts.push(`in ${groupList(cell.groups)}${cell.shown ? ", shown" : ""}`);
@@ -237,6 +247,7 @@ export function cellViews(puzzle: DigitBoardShape, state: DigitBoardState): Digi
       groups,
       shown: highlight !== null && groups.includes(highlight),
       boxEnd: { column: heavy.columns.includes(column + 1), row: heavy.rows.includes(row + 1) },
+      shade: state.shades?.[id] ?? null,
     };
     views.push({ ...base, label: cellLabel(base, state.mode) });
   }
