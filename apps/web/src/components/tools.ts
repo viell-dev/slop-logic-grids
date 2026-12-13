@@ -1,4 +1,5 @@
-import type { AnswerMode } from "../model/geometry";
+import type { AnswerMode, CellColor } from "../model/geometry";
+import { backgroundOf } from "../model/runLines";
 import { asksBorders, asksColors } from "../model/puzzle";
 import type { CellTool, IconName, SideTool } from "./types";
 
@@ -48,8 +49,22 @@ export function sideToolAvailable(tool: SideTool, mode: AnswerMode): boolean {
   return true;
 }
 
-export function cellToolsFor(mode: AnswerMode): ToolInfo<CellTool>[] {
-  return CELL_TOOLS.filter((tool) => cellToolAvailable(tool.value, mode));
+/**
+ * While the run rule is on, the two color clues are ink and background, in that order and on keys 1
+ * and 2, whichever stored color the puzzle uses as ink.
+ */
+function cellToolsWithInk(ink: CellColor | null): readonly ToolInfo<CellTool>[] {
+  if (ink === null) return CELL_TOOLS;
+  const [, , ...rest] = CELL_TOOLS;
+  return [
+    { value: ink, label: "Ink clue", hint: "Fix a cell as ink", icon: "ink", key: "1" },
+    { value: backgroundOf({ ink }), label: "Background clue", hint: "Fix a cell as background", icon: "background", key: "2" },
+    ...rest,
+  ];
+}
+
+export function cellToolsFor(mode: AnswerMode, ink: CellColor | null = null): ToolInfo<CellTool>[] {
+  return cellToolsWithInk(ink).filter((tool) => cellToolAvailable(tool.value, mode));
 }
 
 export function sideToolsFor(mode: AnswerMode): ToolInfo<SideTool>[] {
@@ -59,8 +74,8 @@ export function sideToolsFor(mode: AnswerMode): ToolInfo<SideTool>[] {
 export type ToolChoice = { group: "cell"; tool: ToolInfo<CellTool> } | { group: "side"; tool: ToolInfo<SideTool> };
 
 /** The tool a digit shortcut names, whether or not the current answer mode offers it. */
-export function toolForKey(key: string): ToolChoice | null {
-  const cell = CELL_TOOLS.find((tool) => tool.key === key);
+export function toolForKey(key: string, ink: CellColor | null = null): ToolChoice | null {
+  const cell = cellToolsWithInk(ink).find((tool) => tool.key === key);
   if (cell !== undefined) return { group: "cell", tool: cell };
   const side = SIDE_TOOLS.find((tool) => tool.key === key);
   return side === undefined ? null : { group: "side", tool: side };

@@ -35,12 +35,12 @@ function examplePuzzle(title: string): ModeExample["puzzle"] {
 }
 
 /**
- * A version 2 example as a puzzle started from a blank board saves it: new boards use version 3,
- * which adds a region shape rule that these examples leave off.
+ * A version 2 example as a puzzle started from a blank board saves it: new boards use version 4,
+ * which adds the region shape and run rules that these examples leave off.
  */
 function asNewBoard(title: string): Record<string, unknown> {
   const puzzle = examplePuzzle(title);
-  return { ...puzzle, version: 3, rules: { ...(puzzle.rules as object), regionShape: null } };
+  return { ...puzzle, version: 4, rules: { ...(puzzle.rules as object), regionShape: null, runs: null } };
 }
 
 const MODE_BUTTON: Record<ModeExample["puzzle"]["answerMode"], AnswerModeName> = {

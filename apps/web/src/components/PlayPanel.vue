@@ -4,7 +4,7 @@ import type { Puzzle } from "../engine";
 import type { TaskState } from "../composables/useEngineTask";
 import type { Attempt } from "../model/answers";
 import { cellName } from "../model/geometry";
-import { activeCount, answerModeOf, asksBorders, asksColors, describeRules, regionShapeOf } from "../model/puzzle";
+import { activeCount, answerModeOf, asksBorders, asksColors, blanksAreBackground, describeRules, regionShapeOf, runsOf } from "../model/puzzle";
 import AppIcon from "./AppIcon.vue";
 import ShapeRule from "./ShapeRule.vue";
 
@@ -19,8 +19,10 @@ const props = withDefaults(
     problem?: string | null;
     /** Whether a check, asked or not, found the current marks correct. */
     solved?: boolean;
+    /** How many blank cells the last check read as background. */
+    filled?: number;
   }>(),
-  { problem: null, solved: false },
+  { problem: null, solved: false, filled: 0 },
 );
 const emit = defineEmits<{ check: []; reset: []; restore: [] }>();
 const id = useId();
@@ -39,16 +41,29 @@ const bordersDrawn = computed(() => {
 const totalCells = computed(() => activeCount(props.puzzle));
 const colored = computed(() => props.puzzle.colors.length + props.attempt.colors.size);
 const progress = computed(() => (totalCells.value === 0 ? 0 : colored.value / totalCells.value));
+const runs = computed(() => runsOf(props.puzzle));
+/** In a fully clued colors-only run puzzle, blanks are read as background and success is recognized unasked. */
+const blanksBackground = computed(() => blanksAreBackground(props.puzzle));
+const inked = computed(() => {
+  const ink = runs.value?.ink;
+  if (ink === undefined) return 0;
+  const given = props.puzzle.colors.filter(([, color]) => color === ink).length;
+  return given + [...props.attempt.colors.values()].filter((color) => color === ink).length;
+});
+const filledNote = computed(() =>
+  props.filled > 0 ? ` ${plural(props.filled, "blank cell")} ${props.filled === 1 ? "was" : "were"} read as background.` : "",
+);
 
 const verdict = computed(() => {
   if (props.uncolored !== null) {
     const names = props.uncolored.map((cell) => cellName(props.puzzle.width, cell));
     const shown = names.slice(0, 6).join(", ");
     const more = names.length > 6 ? ` and ${names.length - 6} more` : "";
+    const what = runs.value === null ? "Color every cell" : "Mark every cell ink or background";
     return {
       tone: "warn",
       title: "Not finished yet.",
-      text: `Color every cell before checking. Still blank: ${shown}${more}.`,
+      text: `${what} before checking. Still blank: ${shown}${more}.`,
     } as const;
   }
   if (props.problem !== null) {
@@ -70,10 +85,10 @@ const verdict = computed(() => {
     case "done": {
       const response = state.response;
       if (response.status === "valid") {
-        return { tone: "good", title: "Solved!", text: "Every rule and clue holds." } as const;
+        return { tone: "good", title: "Solved!", text: `Every rule and clue holds.${filledNote.value}` } as const;
       }
       if (response.status === "invalid" && "message" in response) {
-        return { tone: "bad", title: "Not a solution yet.", text: response.message } as const;
+        return { tone: "bad", title: "Not a solution yet.", text: `${response.message}${filledNote.value}` } as const;
       }
       return { tone: "error", title: "Unexpected reply.", text: "The engine answered with an unexpected result." } as const;
     }
@@ -99,7 +114,8 @@ const verdict = computed(() => {
       <span class="progress__bar" :style="{ inlineSize: `${Math.round(progress * 100)}%` }" />
     </div>
     <p class="hint tabular" data-testid="play-progress">
-      <template v-if="colorsOn">{{ colored }} of {{ totalCells }} cells colored</template>
+      <template v-if="runs">{{ colored }} of {{ totalCells }} cells marked · {{ inked }} ink</template>
+      <template v-else-if="colorsOn">{{ colored }} of {{ totalCells }} cells colored</template>
       <template v-if="colorsOn && bordersOn"> · </template>
       <template v-if="bordersOn">{{ bordersDrawn }}</template>
     </p>
@@ -113,6 +129,13 @@ const verdict = computed(() => {
     </div>
     <p v-if="regionsOn" class="hint" data-testid="auto-check-hint">
       A finished answer is recognized as you play. Check answer explains what still breaks a rule.
+    </p>
+    <p v-else-if="blanksBackground" class="hint" data-testid="auto-check-hint">
+      Blank cells count as background. Once your ink matches every clue, a finished picture is recognized as you
+      play. Check answer explains what still breaks a rule.
+    </p>
+    <p v-else-if="runs" class="hint" data-testid="run-check-hint">
+      Mark every cell ink or background, then choose Check answer.
     </p>
     <div class="analysis__status" role="status" aria-live="polite" data-testid="check-status">
       <p v-if="verdict" class="verdict" :class="`verdict--${verdict.tone}`" :data-verdict="verdict.tone">

@@ -1,0 +1,332 @@
+/*
+ * Boards with row and column run clues, and the matching board key. The two stored colors read as
+ * black ink and white background in both themes, like a printed picture puzzle; background carries
+ * a light cross, and a blank cell keeps a neutral tone between the two. Clues sit in trays along the
+ * left and top. A tray turns green with a tick when its line is satisfied and red with an
+ * exclamation mark when it cannot be, and the row and column that meet at the active cell share a
+ * highlight. The application stylesheet supplies the theme colors these mix with.
+ */
+
+.board--runs,
+.legend--runs {
+  --run-ink: #15171c;
+  --run-on-ink: #f4f1ea;
+  --run-paper: #ffffff;
+  --run-cross: #8d919b;
+  --run-blank: #dad2c1;
+  --run-grid: #b2a790;
+  --run-hole: var(--paper);
+  --run-hole-hatch: #cdc2ab;
+  /* Borders and links keep a dark line in a light casing over both ink and background. */
+  --run-line: #1d222c;
+  --run-casing: #fbf8f1;
+  --run-highlight: var(--blue, #2d5fb9);
+  --run-tray: color-mix(in srgb, var(--ink, #1a2030) 6%, transparent);
+  --run-ok: var(--good, #23704a);
+  --run-ok-soft: var(--good-soft, #e1f1e6);
+  --run-bad: var(--bad, #a3261d);
+  --run-bad-soft: var(--bad-soft, #f8e1dd);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.board--runs, .legend--runs) {
+    --run-ink: #050608;
+    --run-paper: #f6f3ec;
+    --run-cross: #848995;
+    --run-blank: #4b5264;
+    --run-grid: #7c8498;
+    --run-hole-hatch: #4f566a;
+    --run-tray: color-mix(in srgb, var(--ink, #ece5d6) 9%, transparent);
+  }
+}
+
+:root[data-theme="dark"] :is(.board--runs, .legend--runs) {
+  --run-ink: #050608;
+  --run-paper: #f6f3ec;
+  --run-cross: #848995;
+  --run-blank: #4b5264;
+  --run-grid: #7c8498;
+  --run-hole-hatch: #4f566a;
+  --run-tray: color-mix(in srgb, var(--ink, #ece5d6) 9%, transparent);
+}
+
+/* A board with long clues keeps a readable size on a narrow screen and scrolls sideways instead. */
+.board-runs-scroll {
+  display: grid;
+  justify-items: center;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+/*
+ * Strokes need every touch movement on the cells, while the clue margins still scroll and zoom the
+ * page. Browsers that ignore this inside an SVG get the same result from the board's touch handler.
+ */
+.board--runs-play .board__hit--cell {
+  touch-action: none;
+}
+
+/* Clue margins make the whole board smaller on screen, so coordinates grow to stay readable. */
+.board--runs .board__coords text {
+  font-size: 30px;
+}
+
+/* ---------- Cells ---------- */
+
+:is(.board--runs, .legend--runs) .board__cell--ink {
+  fill: var(--run-ink);
+}
+
+:is(.board--runs, .legend--runs) .board__cell--background {
+  fill: var(--run-paper);
+}
+
+:is(.board--runs, .legend--runs) .board__cell--blank {
+  fill: var(--run-blank);
+}
+
+.board--runs .board__grid {
+  stroke: var(--run-grid);
+}
+
+.board--runs .board__hole-fill {
+  fill: var(--run-hole);
+}
+
+.board--runs .board__hole-hatch {
+  stroke: var(--run-hole-hatch);
+}
+
+.board__run-cross {
+  fill: none;
+  stroke: var(--run-cross);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+/* A fixed cell keeps the corner pin, light on ink and dark on background. */
+.board__run-mark--ink {
+  --glyph: var(--run-on-ink);
+}
+
+.board__run-mark--background {
+  --glyph: var(--run-ink);
+}
+
+.board--runs .board__border--given {
+  --border-color: var(--run-line);
+}
+
+.board__run-casing {
+  stroke: var(--run-casing);
+  stroke-width: 15;
+  stroke-linecap: round;
+}
+
+.board--runs .board__rivet {
+  fill: var(--run-casing);
+}
+
+/* A light badge behind a fixed open link, which the link's own first piece would otherwise inherit. */
+.board--runs .board__bridge .board__run-badge {
+  fill: var(--run-casing);
+  stroke: none;
+}
+
+.board--runs .board__bridge rect:not(.board__run-badge) {
+  stroke: var(--run-line);
+}
+
+.board--runs .board__bridge rect:nth-child(2) {
+  fill: var(--run-casing);
+}
+
+/* ---------- Clues ---------- */
+
+.board__run-tray {
+  fill: var(--run-tray);
+  stroke: none;
+  transition:
+    fill 120ms ease,
+    stroke 120ms ease;
+}
+
+.board__run-number {
+  fill: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 38px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* A line without a clue shows a faint dash; authors see an outline that invites a clue. */
+.board__run-clue--unclued .board__run-tray {
+  fill: none;
+}
+
+.board__run-clue--unclued .board__run-number {
+  fill: var(--muted);
+  font-weight: 400;
+}
+
+.board--design .board__run-clue--unclued .board__run-tray {
+  stroke: var(--grid);
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+}
+
+.board__run-clue--satisfied .board__run-tray {
+  fill: var(--run-ok-soft);
+}
+
+.board__run-clue--satisfied .board__run-number {
+  fill: color-mix(in srgb, var(--ink) 52%, transparent);
+}
+
+.board__run-tick {
+  fill: none;
+  stroke: var(--run-ok);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.board__run-clue--impossible .board__run-tray {
+  fill: var(--run-bad-soft);
+  stroke: var(--run-bad);
+  stroke-width: 2.5;
+}
+
+.board__run-clue--impossible .board__run-number {
+  fill: var(--run-bad);
+}
+
+.board__run-alert circle {
+  fill: var(--run-bad);
+}
+
+.board__run-alert path {
+  fill: none;
+  stroke: var(--paper-raised);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+
+.board__run-alert .board__run-alert-dot {
+  fill: var(--paper-raised);
+}
+
+/* ---------- The lines that meet at the active cell ---------- */
+
+.board__run-band {
+  fill: color-mix(in srgb, var(--run-highlight) 13%, transparent);
+  stroke: var(--run-highlight);
+  stroke-width: 3.5;
+  pointer-events: none;
+}
+
+.board__run-clue.is-highlighted .board__run-tray {
+  stroke: var(--run-highlight);
+  stroke-width: 4;
+  stroke-dasharray: none;
+}
+
+.board__run-clue--open.is-highlighted .board__run-tray,
+.board__run-clue--unclued.is-highlighted .board__run-tray {
+  fill: color-mix(in srgb, var(--run-highlight) 14%, transparent);
+}
+
+/* Players read clues; authors choose them to edit. */
+.board__hit--clue.is-passive {
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .board__hit--clue:not(.is-passive):hover {
+    fill: color-mix(in srgb, var(--run-highlight) 10%, transparent);
+  }
+
+  /* The bands already show the lines under the pointer; a cell tint would be lost on black ink. */
+  .board--runs .board__hit--cell:hover {
+    fill: transparent;
+  }
+}
+
+/* ---------- Board key ---------- */
+
+.legend--runs .board__run-cross {
+  stroke-width: 3;
+}
+
+.legend--runs .board__run-tray {
+  fill: var(--run-tray);
+}
+
+.legend__run-key {
+  color: var(--muted);
+}
+
+@media (forced-colors: active) {
+  :is(.board--runs, .legend--runs) .board__cell--ink {
+    fill: CanvasText;
+  }
+
+  :is(.board--runs, .legend--runs) :is(.board__cell--background, .board__cell--blank) {
+    fill: Canvas;
+  }
+
+  /* A blank cell has no mark, background a cross, and ink is solid. */
+  .board__run-cross,
+  .board__run-tick {
+    stroke: CanvasText;
+  }
+
+  :is(.board--runs, .legend--runs) .board__run-mark--ink .board__pin {
+    fill: Canvas;
+  }
+
+  .board__run-tray,
+  .board__run-clue--satisfied .board__run-tray,
+  .board__run-clue--impossible .board__run-tray {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .board__run-clue--unclued .board__run-tray {
+    stroke: GrayText;
+  }
+
+  .board__run-number,
+  .board__run-clue--satisfied .board__run-number,
+  .board__run-clue--impossible .board__run-number {
+    fill: CanvasText;
+  }
+
+  .board__run-alert circle {
+    fill: CanvasText;
+  }
+
+  .board__run-alert path {
+    stroke: Canvas;
+  }
+
+  .board__run-alert .board__run-alert-dot {
+    fill: Canvas;
+  }
+
+  .board__run-band,
+  .board__run-clue.is-highlighted .board__run-tray {
+    fill: none;
+    stroke: Highlight;
+  }
+
+  .board__run-casing,
+  .board--runs .board__bridge .board__run-badge {
+    stroke: Canvas;
+    fill: Canvas;
+  }
+}

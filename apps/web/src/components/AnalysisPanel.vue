@@ -4,7 +4,8 @@ import type { Answer, Puzzle } from "../engine";
 import type { TaskState } from "../composables/useEngineTask";
 import { answerDifference, answerView } from "../model/answers";
 import { cellName, edgeName } from "../model/geometry";
-import { answerModeOf } from "../model/puzzle";
+import { answerModeOf, runsOf } from "../model/puzzle";
+import { colorWord } from "../model/runClues";
 import AppIcon from "./AppIcon.vue";
 import BoardView from "./BoardView.vue";
 
@@ -44,12 +45,16 @@ const differenceItems = computed(() => {
   const two = answerView(value.second);
   const width = props.puzzle.width;
   return [
-    ...value.difference.cells.map((cell) => ({
-      key: `c${cell}`,
-      place: `Cell ${cellName(width, cell)}`,
-      first: one.colors.get(cell) ?? "?",
-      second: two.colors.get(cell) ?? "?",
-    })),
+    ...value.difference.cells.map((cell) => {
+      const first = one.colors.get(cell);
+      const second = two.colors.get(cell);
+      return {
+        key: `c${cell}`,
+        place: `Cell ${cellName(width, cell)}`,
+        first: first === undefined ? "?" : colorWord(props.puzzle, first),
+        second: second === undefined ? "?" : colorWord(props.puzzle, second),
+      };
+    }),
     ...value.difference.edges.map((edge) => ({
       key: `e${edge.key}`,
       place: `Side ${edgeName(width, edge.a, edge.b)}`,
@@ -60,22 +65,27 @@ const differenceItems = computed(() => {
 });
 
 const mode = computed(() => answerModeOf(props.puzzle));
-const differenceHint = computed(
-  () =>
-    ({
-      colors: "Fix the color of a cell where the answers differ, then analyze again.",
-      borders: "Fix a side at one of these places to rule out an answer, then analyze again.",
-      both: "Fix a color or side at one of these places to rule out an answer, then analyze again.",
-    })[mode.value],
-);
-const noneHint = computed(
-  () =>
-    ({
-      colors: "Try removing a clue, turning off alternating colors, or restoring a cut cell.",
-      borders: "Try removing a side clue, restoring a cut cell, or changing the region size or shape.",
-      both: "Try removing a clue, restoring a cut cell, or changing the region size or shape.",
-    })[mode.value],
-);
+const hasRuns = computed(() => runsOf(props.puzzle) !== null);
+const differenceHint = computed(() => {
+  if (hasRuns.value) {
+    return mode.value === "both"
+      ? "Add or change a run clue, or fix a cell or side where the answers differ, then analyze again."
+      : "Add or change a run clue, or fix a cell where the answers differ, then analyze again.";
+  }
+  return {
+    colors: "Fix the color of a cell where the answers differ, then analyze again.",
+    borders: "Fix a side at one of these places to rule out an answer, then analyze again.",
+    both: "Fix a color or side at one of these places to rule out an answer, then analyze again.",
+  }[mode.value];
+});
+const noneHint = computed(() => {
+  if (hasRuns.value) return "Try changing a run clue, removing a fixed clue, or restoring a cut cell.";
+  return {
+    colors: "Try removing a clue, turning off alternating colors, or restoring a cut cell.",
+    borders: "Try removing a side clue, restoring a cut cell, or changing the region size or shape.",
+    both: "Try removing a clue, restoring a cut cell, or changing the region size or shape.",
+  }[mode.value];
+});
 
 const showUnique = ref(false);
 watch(
