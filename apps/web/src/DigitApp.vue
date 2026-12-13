@@ -722,7 +722,7 @@ function focusBoard(): void {
 
 <template>
   <a class="skip-link" href="#digit-board-frame" @click.prevent="focusBoard">Skip to the board</a>
-  <div class="app digit-app" :data-mode="mode">
+  <div class="app digit-app" :data-mode="mode" :style="board?.footprint">
     <AppHeader
       family="digits"
       :title="puzzle.title"
@@ -998,6 +998,12 @@ function focusBoard(): void {
 </template>
 
 <style scoped>
+/* Only the short history toolbar sits above the digit board, so it may reach further down the screen. */
+.app.digit-app {
+  --board-chrome: 290px;
+  --board-floor: 360px;
+}
+
 .digit-stage {
   display: grid;
   gap: 14px;
@@ -1048,7 +1054,7 @@ function focusBoard(): void {
   }
 
   .digit-frame > * {
-    inline-size: min(100%, clamp(360px, 100svh - 290px, 560px));
+    inline-size: min(100%, var(--board-fit));
   }
 
   .digit-panel {

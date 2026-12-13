@@ -232,13 +232,47 @@ input {
 
 /* ---------- Shell ---------- */
 
+/*
+ * Board size beside the side panel. A board publishes its footprint in cells, clue margins
+ * included, as `--board-w` and `--board-h`, and each shell copies its main board's onto `.app`. The
+ * board fills the room it gets, up to `--cell-max` per cell so a small grid stays compact, and no
+ * taller than the viewport leaves below the shell's own rows (`--board-chrome`), though never less
+ * than `--board-floor`. The frame keeps its usual width and widens only as far as a large board
+ * needs, so the controls stay beside the board on a very wide screen.
+ */
 .app {
+  --cell-max: 108px;
+  --frame-pad: clamp(10px, 2vw, 22px);
+  --workspace-gap: clamp(20px, 3vw, 40px);
+  --panel-max: 400px;
+  --board-chrome: 310px;
+  --board-floor: 66dvh;
+
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-  max-inline-size: 1380px;
+  max-inline-size: max(1380px, var(--board-fit) + 2 * (var(--gutter) + var(--frame-pad) + 1px) + var(--workspace-gap) + var(--panel-max));
   margin-inline: auto;
   padding-inline: var(--gutter);
+}
+
+.app[data-mode="design"] {
+  --board-chrome: 380px;
+}
+
+/* Leave room for the file-open notice until the player dismisses it. */
+.app:has(> .notices > .notice) {
+  --notice-space: 66px;
+}
+
+/* Declared again on each board so it follows that board's own footprint. */
+.app,
+.board-frame .board,
+.digit-frame > * {
+  --board-fit: min(
+    var(--board-w, 0) * var(--cell-max),
+    max(var(--board-floor), 100dvh - var(--board-chrome) - var(--notice-space, 0px)) * var(--board-w, 0) / var(--board-h, 1)
+  );
 }
 
 .topbar {
@@ -506,8 +540,8 @@ input {
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
-  gap: 16px clamp(20px, 3vw, 40px);
+  grid-template-columns: minmax(0, 1fr) minmax(320px, var(--panel-max));
+  gap: 16px var(--workspace-gap);
   align-items: start;
   padding-block: 22px 28px;
   flex: 1;
@@ -867,7 +901,7 @@ input {
 .board-frame {
   display: grid;
   place-items: center;
-  padding: clamp(10px, 2vw, 22px);
+  padding: var(--frame-pad);
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
   background: var(--paper-raised);
@@ -2131,6 +2165,11 @@ input {
 @media (min-width: 961px) {
   .workspace {
     grid-template-rows: auto 1fr;
+  }
+
+  .board-frame .board {
+    max-inline-size: var(--board-fit);
+    max-block-size: none;
   }
 
   .panel {

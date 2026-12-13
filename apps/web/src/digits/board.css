@@ -28,7 +28,8 @@
   grid-template-columns: repeat(var(--n), minmax(0, 1fr));
   grid-template-rows: repeat(var(--n), minmax(0, 1fr));
   inline-size: 100%;
-  max-inline-size: var(--digit-board-max, 600px);
+  /* The shell sizes the main board; answer boards set their own cap. */
+  max-inline-size: var(--digit-board-max, none);
   aspect-ratio: 1;
   margin-inline: auto;
   border: 3px solid var(--line-box);

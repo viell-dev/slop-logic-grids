@@ -1941,11 +1941,14 @@ function crossPath(cell: CellView): string {
   return `M${cx - r} ${cy - r}l${2 * r} ${2 * r}m0 ${-2 * r}l${-2 * r} ${2 * r}`;
 }
 
+/** The board's footprint in cells, clue margins included, which the shell sizes the board and itself by. */
+const footprint = computed(() => ({ "--board-w": viewWidth.value / SIZE, "--board-h": viewHeight.value / SIZE }));
+
 const boardStyle = computed(() => {
-  const style: Record<string, string> = {};
+  const style: Record<string, string | number> = { ...footprint.value };
   if (regionsOn.value && isPaint(props.regionTool)) style["--tool-paint"] = `var(--paint-${props.regionTool})`;
   if (runScroll.value) style.minInlineSize = `${Math.ceil(viewWidth.value * MIN_RUN_SCALE)}px`;
-  return Object.keys(style).length === 0 ? undefined : style;
+  return style;
 });
 
 /** Keep wide clue margins inside the board's scroller. */
@@ -2016,6 +2019,7 @@ const chainProps = computed(() => {
 
 defineExpose({
   focus: () => focusTarget(targetValid(current.value) ? current.value : firstTarget()),
+  footprint,
 });
 </script>
 
