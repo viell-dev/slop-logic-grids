@@ -20,7 +20,10 @@
 //! later partition that satisfies the shape rule. The numbers in marked cells
 //! are applied while each region grows, for the same reason: a region that
 //! takes in a marked cell is held to its number from then on, wherever in the
-//! region the cell lies.
+//! region the cell lies. So are the differences on shared sides: a region is
+//! finished before the regions after it begin, so each finished region tells
+//! the region across a marked side which sizes are left to it, and that
+//! region is held to them while it grows.
 //!
 //! Both searches draw on one budget, and each stops as soon as the analysis
 //! has what it needs from it: two answers are enough to call a puzzle
@@ -196,12 +199,14 @@ struct Board {
     /// For each cell, the active cells sharing a side with it.
     adjacent: [u64; MAX_CELLS],
     /// For each cell, the neighbors it may share a region with: those not
-    /// separated from it by a border clue.
+    /// separated from it by a border clue or by a difference above zero,
+    /// which only two different regions can have.
     link: [u64; MAX_CELLS],
     /// For each cell, the cells that open clues tie to it, itself included.
     /// These always end up in one region, so the search moves them together.
     class: [u64; MAX_CELLS],
-    /// For each cell, the cells a border clue separates from its class.
+    /// For each cell, the cells a border clue or a difference above zero
+    /// separates from its class.
     foes: [u64; MAX_CELLS],
     /// For each cell, the cells outside its class that its class links to.
     reach: [u64; MAX_CELLS],
@@ -221,19 +226,26 @@ impl Board {
         let mut link = adjacent;
         let mut tied = [0; MAX_CELLS];
         let mut split = [0; MAX_CELLS];
+        let mut separate = |low: CellId, high: CellId| {
+            link[usize::from(low)] &= !bit(high);
+            link[usize::from(high)] &= !bit(low);
+            split[usize::from(low)] |= bit(high);
+            split[usize::from(high)] |= bit(low);
+        };
         for &(low, high, state) in puzzle.edge_clues() {
-            let (low_index, high_index) = (usize::from(low), usize::from(high));
             match state {
                 EdgeState::Open => {
-                    tied[low_index] |= bit(high);
-                    tied[high_index] |= bit(low);
+                    tied[usize::from(low)] |= bit(high);
+                    tied[usize::from(high)] |= bit(low);
                 }
-                EdgeState::Border => {
-                    link[low_index] &= !bit(high);
-                    link[high_index] &= !bit(low);
-                    split[low_index] |= bit(high);
-                    split[high_index] |= bit(low);
-                }
+                EdgeState::Border => separate(low, high),
+            }
+        }
+        // Regions that differ in size are two regions, so a difference above
+        // zero separates its cells exactly as a border clue does.
+        for &(low, high, difference) in puzzle.difference_clues() {
+            if difference > 0 {
+                separate(low, high);
             }
         }
 
@@ -259,10 +271,30 @@ impl Board {
         }
     }
 
-    /// Whether `region` could be a region of an answer as far as the board
-    /// and the edge clues go: it lies on active cells, takes the cells that
-    /// open clues tie together all or none, and holds no two cells that a
-    /// border clue separates.
+    /// Cells whose regions must have the same size. Start with cells tied
+    /// by open sides. A zero links just the sizes, even across a border.
+    fn equal_sizes(&self, puzzle: &Puzzle) -> Option<[u64; MAX_CELLS]> {
+        let mut equal = self.class;
+        for &(low, high, difference) in puzzle.difference_clues() {
+            if difference == 0 {
+                let joined = equal[usize::from(low)] | equal[usize::from(high)];
+                for member in indices(joined) {
+                    equal[member] = joined;
+                }
+            }
+        }
+        for &(low, high, difference) in puzzle.difference_clues() {
+            if difference > 0 && equal[usize::from(low)] & bit(high) != 0 {
+                return None;
+            }
+        }
+        Some(equal)
+    }
+
+    /// Whether `region` could be a region of an answer as far as the board,
+    /// the edge clues, and the differences above zero go: it lies on active
+    /// cells, takes the cells that open clues tie together all or none, and
+    /// holds no two cells that a clue separates.
     fn allows(&self, region: u64) -> bool {
         region & !self.cells == 0
             && indices(region)
@@ -270,9 +302,10 @@ impl Board {
     }
 
     /// Finds up to `wanted` different ways of dividing the board into regions
-    /// that respect the edge clues, the area clues, the region size, and the
-    /// region shape of `puzzle`, visiting no more search nodes than `budget` has left. Returns
-    /// them with whether the budget ran out before the search could finish.
+    /// that respect the edge clues, the area clues, the difference clues, the
+    /// region size, and the region shape of `puzzle`, visiting no more search
+    /// nodes than `budget` has left. Returns them with whether the budget ran
+    /// out before the search could finish.
     fn partitions(
         &self,
         puzzle: &Puzzle,
@@ -308,10 +341,27 @@ impl Board {
             (Some(areas), Some(size)) if areas.all_ask_for(size) => Areas::none(),
             _ => return (Vec::new(), false),
         };
+        // Regions of one size differ by nothing, in one region or in two. A
+        // difference of zero then asks for nothing more, and any other
+        // contradicts the size wherever the regions fall.
+        let differences = match size {
+            None => Differences::new(self, &areas, puzzle),
+            Some(_) => puzzle
+                .difference_clues()
+                .iter()
+                .all(|&(_, _, difference)| difference == 0)
+                .then(Differences::none),
+        };
+        let Some(differences) = differences else {
+            return (Vec::new(), false);
+        };
         let mut search = Search {
             board: self,
             size,
             areas: &areas,
+            differences: &differences,
+            allowed: [ANY_SIZE; MAX_CELLS],
+            narrowed: Vec::new(),
             shape: shape.as_ref(),
             wanted,
             budget,
@@ -328,17 +378,14 @@ impl Board {
 
 /// What the numbers in marked cells ask of the regions.
 ///
-/// Open clues tie cells into classes that always share a region, so a number
-/// speaks for the whole class of its cell.
+/// A number also applies to cells linked to it by open sides and zeros.
+/// Only the open sides force membership in the same region.
 struct Areas {
-    /// For each cell, the number of cells its region must have, or 0 when no
-    /// cell of its class is marked.
+    /// For each cell, the required size of its region, or 0 if unknown.
     demand: [u32; MAX_CELLS],
-    /// The cells whose class has a marked cell.
+    /// The cells with a known size, including those reached through zeros.
     marked: u64,
-    /// For each cell, the cells that can never share its region because their
-    /// classes are marked with a different number. A cell whose class is not
-    /// marked has none.
+    /// For each cell with a known size, the cells requiring a different size.
     rivals: [u64; MAX_CELLS],
 }
 
@@ -353,25 +400,23 @@ impl Areas {
         }
     }
 
-    /// Reads the area clues of `puzzle`, or returns nothing when they
-    /// contradict the edge clues wherever the regions fall: two different
-    /// numbers tied together by open clues, or a number smaller than the
-    /// cells tied to it.
+    /// Propagates known sizes. Each group joined by open sides has to
+    /// fit the size independently, even when a zero links several groups.
     fn new(board: &Board, puzzle: &Puzzle) -> Option<Self> {
         let mut areas = Self::none();
+        let equal = board.equal_sizes(puzzle)?;
         for &(cell, size) in puzzle.area_clues() {
-            let class = board.class[usize::from(cell)];
+            let peers = equal[usize::from(cell)];
             let size = u32::from(size);
-            if class.count_ones() > size {
-                return None;
-            }
-            for member in indices(class) {
-                if areas.demand[member] != 0 && areas.demand[member] != size {
+            for member in indices(peers) {
+                if board.class[member].count_ones() > size
+                    || (areas.demand[member] != 0 && areas.demand[member] != size)
+                {
                     return None;
                 }
                 areas.demand[member] = size;
             }
-            areas.marked |= class;
+            areas.marked |= peers;
         }
         for cell in indices(areas.marked) {
             areas.rivals[cell] = indices(areas.marked)
@@ -405,6 +450,111 @@ impl Areas {
     /// marked.
     fn demand(&self, cell: usize) -> Option<u32> {
         Some(self.demand[cell]).filter(|&demand| demand != 0)
+    }
+}
+
+/// A set of region sizes, one bit per number of cells. A region has at most
+/// 64 cells and a difference is at most 63, so every size a clue can ask for
+/// has a bit, reachable or not.
+type Sizes = u128;
+
+/// Every size: what a region may have while no difference clue has spoken.
+const ANY_SIZE: Sizes = Sizes::MAX;
+
+/// The sizes from `least` to `most`, which is none when `least` is the
+/// larger. Neither is above 65.
+const fn sizes_between(least: u32, most: u32) -> Sizes {
+    if least > most {
+        return 0;
+    }
+    (ANY_SIZE << least) & (ANY_SIZE >> (Sizes::BITS - 1 - most))
+}
+
+/// The sizes a region may have when the region across a side has `size`
+/// cells and the side asks for `difference`.
+const fn sizes_across(size: u32, difference: u32) -> Sizes {
+    let larger = 1 << (size + difference);
+    if size > difference {
+        larger | 1 << (size - difference)
+    } else {
+        larger
+    }
+}
+
+/// What the differences on shared sides ask of the regions.
+///
+/// Only clues that take a search are kept. A difference above zero also
+/// separates its two cells, which the [`Board`] sees to.
+struct Differences {
+    /// The two cells of each clue and its difference. Open clues never tie
+    /// the two together.
+    clues: Vec<(usize, usize, u32)>,
+    /// The cells beside a side that has a clue.
+    ends: u64,
+}
+
+impl Differences {
+    /// No clues at all, which leaves a search exactly as it was without
+    /// them.
+    const fn none() -> Self {
+        Self {
+            clues: Vec::new(),
+            ends: 0,
+        }
+    }
+
+    /// Reads the difference clues of `puzzle` for a search without one size
+    /// for every region, or returns nothing when one of them contradicts the
+    /// other clues wherever the regions fall: no two sizes its cells could
+    /// have, alone or with the numbers in marked cells, are as far apart as
+    /// it asks.
+    fn new(board: &Board, areas: &Areas, puzzle: &Puzzle) -> Option<Self> {
+        let total = board.cells.count_ones();
+        // The fewest and the most cells the region of `cell` could have: its
+        // class at least, and at most the cells it can reach without a cell
+        // that must stay out. A number in the region settles it, if it lies
+        // between the two.
+        let bounds = |cell: usize| {
+            let class = board.class[cell];
+            let within = board.cells & !board.foes[cell] & !areas.rivals[cell];
+            let room = flood(class, within, &board.link).count_ones();
+            match areas.demand(cell) {
+                Some(demand) => (demand.max(class.count_ones()), demand.min(room)),
+                None => (class.count_ones(), room),
+            }
+        };
+
+        let mut differences = Self::none();
+        for &(low, high, difference) in puzzle.difference_clues() {
+            let (low, high, difference) =
+                (usize::from(low), usize::from(high), u32::from(difference));
+            let apart = (board.foes[low] | areas.rivals[low]) & (1 << high) != 0;
+            if difference == 0 && !apart {
+                // One region may hold both cells, and it always does when
+                // open clues tie them. Otherwise the search decides.
+                if board.class[low] & (1 << high) == 0 {
+                    differences.add(low, high, difference);
+                }
+                continue;
+            }
+            // The cells lie in two regions, which share no cell.
+            let (low_bounds, high_bounds) = (bounds(low), bounds(high));
+            let possible = (low_bounds.0..=low_bounds.1).any(|size| {
+                let across = sizes_across(size, difference)
+                    & sizes_between(high_bounds.0, high_bounds.1.min(total - size));
+                across != 0
+            });
+            if !possible {
+                return None;
+            }
+            differences.add(low, high, difference);
+        }
+        Some(differences)
+    }
+
+    fn add(&mut self, low: usize, high: usize, difference: u32) {
+        self.clues.push((low, high, difference));
+        self.ends |= 1 << low | 1 << high;
     }
 }
 
@@ -1065,10 +1215,11 @@ impl Colorings {
 
 /// A depth-first search over divisions of the board into regions.
 ///
-/// Each step takes the lowest cell not yet in a region and tries every region
-/// that could contain it. Since that cell belongs to exactly one region of any
+/// Each step takes one cell not yet in a region and tries every region that
+/// could contain it. Since that cell belongs to exactly one region of any
 /// division, every division is reached along exactly one path and no two
-/// results are the same.
+/// results are the same. Starting at a difference clue lets us settle it
+/// before spending the budget dividing unrelated cells.
 struct Search<'a> {
     board: &'a Board,
     /// The number of cells every region must have, when the puzzle sets one.
@@ -1076,6 +1227,18 @@ struct Search<'a> {
     /// What the numbers in marked cells ask. These are empty when `size` is
     /// set, since every number then agrees with it.
     areas: &'a Areas,
+    /// What the differences on shared sides ask. These are empty when `size`
+    /// is set, since regions of one size differ by nothing.
+    differences: &'a Differences,
+    /// For each cell still without a region, the sizes its region may have
+    /// as far as the regions chosen so far settle them through difference
+    /// clues. A finished region leaves the region across each of its marked
+    /// sides at most two sizes.
+    allowed: [Sizes; MAX_CELLS],
+    /// The entries of `allowed` changed on the current path, each with the
+    /// sizes it held before, latest last, so that leaving a region restores
+    /// them.
+    narrowed: Vec<(usize, Sizes)>,
     /// The regions to choose from when the puzzle requires a shape.
     shape: Option<&'a Placements>,
     wanted: usize,
@@ -1103,8 +1266,10 @@ impl Search<'_> {
     /// Whether `free` could still be divided into regions of the required
     /// size and shape: every cell must have a region of the shape to lie in,
     /// each group of cells that can reach one another must hold a whole
-    /// number of regions, and every marked cell must still reach as many
-    /// cells as its number asks for.
+    /// number of regions, every marked cell must still reach as many cells
+    /// as its number asks for, and every cell across a marked side from a
+    /// finished region must still be able to have a size that region left
+    /// it.
     fn can_divide(&self, free: u64) -> bool {
         if self.shape.is_some_and(|shape| !shape.cover(free)) {
             return false;
@@ -1126,6 +1291,24 @@ impl Search<'_> {
             }
             // The cells tied to this one have the same room.
             marked &= !class;
+        }
+        for cell in indices(free & self.differences.ends) {
+            let sizes = self.allowed[cell];
+            if sizes == ANY_SIZE {
+                continue;
+            }
+            // A number here has been found to have room above.
+            let possible = if let Some(demand) = self.areas.demand(cell) {
+                sizes_between(demand, demand)
+            } else {
+                let class = self.board.class[cell];
+                let within = free & !self.board.foes[cell] & !self.areas.rivals[cell];
+                let room = flood(class, within, &self.board.link).count_ones();
+                sizes_between(class.count_ones(), room)
+            };
+            if sizes & possible == 0 {
+                return false;
+            }
         }
         let Some(size) = self.size else {
             return true;
@@ -1150,8 +1333,18 @@ impl Search<'_> {
         if !self.spend() {
             return;
         }
-        let seed = free.trailing_zeros() as usize;
+        let lowest = free.trailing_zeros() as usize;
         let Some(shape) = self.shape else {
+            // Prefer a known size, then an end with at most two sizes
+            // left by a finished region. Ties go to the lowest cell.
+            let seed = indices(free & self.differences.ends)
+                .min_by_key(|&cell| {
+                    (
+                        self.areas.demand(cell).is_none(),
+                        self.allowed[cell] == ANY_SIZE,
+                    )
+                })
+                .unwrap_or(lowest);
             self.grow(
                 free,
                 self.board.class[seed],
@@ -1162,10 +1355,11 @@ impl Search<'_> {
             );
             return;
         };
-        // Every cell below the seed is taken, so the seed is the lowest cell
-        // of its region, which leaves one region to try for each way of
-        // turning the shape.
-        for region in shape.starting_at[seed] {
+        // Regions of one shape have no differences to settle, so every cell
+        // below the lowest free one is taken. That cell is then the lowest of
+        // its region, which leaves one region to try for each way of turning
+        // the shape.
+        for region in shape.starting_at[lowest] {
             if region != 0 && region & !free == 0 {
                 self.place(free, region);
                 if self.finished() {
@@ -1195,8 +1389,17 @@ impl Search<'_> {
         // A region holding a marked cell must reach the cell's number, just
         // as every region must reach the size the puzzle sets.
         let size = self.size.or(marked);
+        let count = region.count_ones();
+        // A region across a marked side from a finished one must reach a
+        // size that region left it. It only grows, so sizes below the cells
+        // it has are lost, and with them the region when it needs another.
+        let sizes = self.sizes_left(region);
+        let reachable = size.map_or(ANY_SIZE << count, |size| sizes_between(size, size));
+        if sizes & reachable == 0 {
+            return;
+        }
         match size {
-            Some(size) if region.count_ones() == size => {
+            Some(size) if count == size => {
                 self.place(free, region);
                 return;
             }
@@ -1213,10 +1416,15 @@ impl Search<'_> {
         }
         loop {
             let open = free & !barred & !foes;
-            if let Some(size) = size
-                && flood(region, open, &self.board.link).count_ones() < size
-            {
-                return;
+            if size.is_some() || sizes != ANY_SIZE {
+                let room = flood(region, open, &self.board.link).count_ones();
+                // The region as it stands has been tried, so going on needs
+                // a larger size within reach.
+                if size.is_some_and(|size| room < size)
+                    || sizes & sizes_between(count + 1, room) == 0
+                {
+                    return;
+                }
             }
             if !self.leaves_room(free, region, open, size.is_some()) {
                 return;
@@ -1291,13 +1499,61 @@ impl Search<'_> {
         true
     }
 
+    /// The sizes the difference clues leave a region that holds `cells`, as
+    /// far as the regions chosen so far settle them.
+    fn sizes_left(&self, cells: u64) -> Sizes {
+        indices(cells & self.differences.ends)
+            .fold(ANY_SIZE, |sizes, cell| sizes & self.allowed[cell])
+    }
+
+    /// Holds `region`, now finished, to its difference clues: it must have
+    /// a size the regions before it left it, and it leaves the region across
+    /// each of its marked sides the sizes that differ from its own as the
+    /// side asks. Returns `false` when that cannot be, which may leave some
+    /// of `allowed` narrowed for the caller to restore.
+    ///
+    /// A clue with both cells in the region is a difference of zero and
+    /// holds, since cells with any other difference never share a region.
+    fn settle_differences(&mut self, region: u64, rest: u64) -> bool {
+        if region & self.differences.ends == 0 {
+            return true;
+        }
+        let count = region.count_ones();
+        if self.sizes_left(region) & sizes_between(count, count) == 0 {
+            return false;
+        }
+        for &(low, high, difference) in &self.differences.clues {
+            // A cell across a side whose region came earlier has already
+            // had its say, in the sizes just looked at.
+            let across = match (region >> low & 1, region >> high & 1) {
+                (1, 0) => high,
+                (0, 1) => low,
+                _ => continue,
+            };
+            if rest >> across & 1 == 0 {
+                continue;
+            }
+            let sizes = self.allowed[across];
+            self.narrowed.push((across, sizes));
+            self.allowed[across] = sizes & sizes_across(count, difference);
+            if self.allowed[across] == 0 {
+                return false;
+            }
+        }
+        true
+    }
+
     /// Fixes `region` and divides what is left.
     fn place(&mut self, free: u64, region: u64) {
         let rest = free & !region;
-        if self.can_divide(rest) {
+        let narrowed = self.narrowed.len();
+        if self.settle_differences(region, rest) && self.can_divide(rest) {
             self.regions.push(region);
             self.divide(rest);
             self.regions.pop();
+        }
+        for (cell, sizes) in self.narrowed.drain(narrowed..).rev() {
+            self.allowed[cell] = sizes;
         }
     }
 }

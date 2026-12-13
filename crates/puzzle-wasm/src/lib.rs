@@ -250,6 +250,53 @@ mod tests {
     }
 
     #[test]
+    fn answers_a_version_6_request_about_size_differences() {
+        // The same ring with a difference on three of its sides: none
+        // between the regions of the first two cells, one across the side
+        // below the top right cell, and two across the side below the middle
+        // left cell. That leaves one way to draw the borders.
+        const COMPARED: &[u8] = br#"{"op":"solve","puzzle":{"version":6,"title":"","width":3,"height":3,"holes":[4],"answerMode":"borders","colors":[],"edges":[],"relations":[],"areas":[],"differences":[[3,6,2],[0,1,0],[2,5,1]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}}}"#;
+        const ANSWER: &str = r#"{"colors":[],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"border"],[2,5,"border"],[3,6,"border"],[5,8,"open"],[6,7,"border"],[7,8,"border"]]}"#;
+        let mut state = Exchange::new();
+        assert_eq!(
+            exchange(&mut state, COMPARED),
+            format!(r#"{{"solutions":[{ANSWER}],"status":"unique"}}"#)
+        );
+
+        let request = String::from_utf8_lossy(COMPARED);
+        let check = request
+            .replace(r#""op":"solve""#, r#""op":"check""#)
+            .replacen('{', &format!(r#"{{"answer":{ANSWER},"#), 1);
+        assert_eq!(
+            exchange(&mut state, check.as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        // Joining the top right cell to the region of three makes it two
+        // cells larger than the region below it, where the side allows one.
+        let joined = check.replace(r#"[1,2,"border"]"#, r#"[1,2,"open"]"#);
+        assert_eq!(
+            exchange(&mut state, joined.as_bytes()),
+            r#"{"message":"C1 is in a region of 4 cells and C2 is in a region of 2 cells, a difference of 2. The clue between them calls for 1.","status":"invalid"}"#
+        );
+
+        // Other differences on the last side leave two answers or none, and
+        // an older version has no such field.
+        let three = request.replace("[3,6,2]", "[3,6,3]");
+        let response = exchange(&mut state, three.as_bytes());
+        assert!(response.contains(r#""status":"multiple""#), "{response}");
+        let four = request.replace("[3,6,2]", "[3,6,4]");
+        assert_eq!(
+            exchange(&mut state, four.as_bytes()),
+            r#"{"solutions":[],"status":"none"}"#
+        );
+        let older = request.replace(r#""version":6"#, r#""version":5"#);
+        assert_eq!(
+            exchange(&mut state, older.as_bytes()),
+            r#"{"message":"puzzle: unknown field \"differences\"","status":"error"}"#
+        );
+    }
+
+    #[test]
     fn can_be_reused_and_releases_each_request() {
         let mut state = Exchange::new();
         let first = exchange(&mut state, SOLVE);

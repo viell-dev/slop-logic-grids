@@ -15,6 +15,8 @@
 //!   way.
 //! - `runs.json`: version 4 puzzles with run clues, listed the same way.
 //! - `areas.json`: version 5 puzzles with area clues, listed the same way.
+//! - `differences.json`: version 6 puzzles with difference clues, listed the
+//!   same way.
 
 use std::path::Path;
 
@@ -89,6 +91,16 @@ fn the_area_examples_have_the_expected_statuses() {
     // The file is about area clues, so every puzzle in it can carry them.
     for case in cases("areas.json") {
         assert_eq!(case["puzzle"]["version"], 5, "{}", case["name"]);
+    }
+}
+
+#[test]
+fn the_difference_examples_have_the_expected_statuses() {
+    examples_have_the_expected_statuses("differences.json");
+    // The file is about difference clues, so every puzzle in it can carry
+    // them.
+    for case in cases("differences.json") {
+        assert_eq!(case["puzzle"]["version"], 6, "{}", case["name"]);
     }
 }
 

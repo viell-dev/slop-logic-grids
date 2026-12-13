@@ -18,6 +18,7 @@ export {
   areasOf,
   decodeAnswer,
   decodePuzzle,
+  differencesOf,
   formatAnswer,
   formatPuzzle,
   internalEdges,

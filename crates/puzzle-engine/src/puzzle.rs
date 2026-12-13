@@ -22,6 +22,12 @@ pub const MAX_RUNS_PER_LINE: usize = 8;
 /// same for every board, so a clue too long for its line is still a clue.
 pub const MAX_RUN_LENGTH: u8 = 8;
 
+/// The largest difference a clue can ask for between the sizes of two
+/// regions. It is the same for every board: two regions of the largest board
+/// hold 64 cells between them, so their sizes differ by 62 at most, and 63 is
+/// already out of reach.
+pub const MAX_DIFFERENCE: u8 = 63;
+
 /// A cell's position on the board, counted from zero in row-major order.
 ///
 /// IDs name places on the full rectangle, so a hole keeps its ID and the cells
@@ -100,7 +106,7 @@ impl EdgeState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AnswerMode {
     /// Cell colors alone. The puzzle has no edge clues, no area clues, no
-    /// region size, and no region shape.
+    /// difference clues, no region size, and no region shape.
     Colors,
     /// Edge states alone. The puzzle has no color clues, no relations, no
     /// alternating rule, and no run clues.
@@ -483,8 +489,9 @@ impl Grid {
 /// with [`AnswerMode::Both`] and no relations, a version 2 document to the
 /// same puzzle as the version 3 document without a region shape, and a
 /// version 3 document to the same puzzle as the version 4 document without
-/// run clues, and a version 4 document to the same puzzle as the version 5
-/// document without area clues.
+/// run clues, a version 4 document to the same puzzle as the version 5
+/// document without area clues, and a version 5 document to the same puzzle
+/// as the version 6 document without difference clues.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Puzzle {
     pub(crate) title: String,
@@ -498,6 +505,8 @@ pub struct Puzzle {
     pub(crate) relations: Vec<(CellId, CellId, Relation)>,
     /// Sorted by cell, one entry per cell at most.
     pub(crate) area_clues: Vec<(CellId, u8)>,
+    /// Sorted by edge, one entry per edge at most.
+    pub(crate) difference_clues: Vec<(CellId, CellId, u8)>,
     pub(crate) rules: Rules,
 }
 
@@ -547,6 +556,21 @@ impl Puzzle {
     #[must_use]
     pub fn area_clues(&self) -> &[(CellId, u8)] {
         &self.area_clues
+    }
+
+    /// The shared sides that carry a difference, each with its two cells,
+    /// lower cell ID first, and its number, in ascending order. The regions
+    /// containing the two cells must differ in their number of cells by
+    /// exactly that much, from 0 to [`MAX_DIFFERENCE`].
+    ///
+    /// A difference above zero therefore puts the two cells in different
+    /// regions. Zero allows one region holding both cells as well as two
+    /// regions of the same size; an edge clue on the same side says which. A
+    /// difference no two regions of the board can have leaves the puzzle
+    /// without answers.
+    #[must_use]
+    pub fn difference_clues(&self) -> &[(CellId, CellId, u8)] {
+        &self.difference_clues
     }
 
     /// The enabled rules.

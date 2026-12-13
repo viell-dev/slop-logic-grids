@@ -454,5 +454,83 @@
     "puzzle": {"version":5,"title":"Row of four, late anchor","width":4,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[3,4]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
     "answer": {"colors":[],"edges":[[0,1,"open"],[1,2,"open"]]},
     "status": "error"
+  },
+  {
+    "name": "size differences: the ring's unique answer",
+    "puzzle": {"version":6,"title":"Ring differences","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[0,1,0],[2,5,1],[3,6,2]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"],[0,3,"open"],[1,2,"border"],[2,5,"border"],[3,6,"border"],[5,8,"open"],[6,7,"border"],[7,8,"border"]]},
+    "status": "valid"
+  },
+  {
+    "name": "size differences: the ring with every side a border breaks C1-C2",
+    "puzzle": {"version":6,"title":"Ring differences","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[0,1,0],[2,5,1],[3,6,2]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"border"],[0,3,"border"],[1,2,"border"],[2,5,"border"],[3,6,"border"],[5,8,"border"],[6,7,"border"],[7,8,"border"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "size differences: the ring with A1 and B1 apart in equal regions",
+    "puzzle": {"version":6,"title":"Ring differences","width":3,"height":3,"answerMode":"borders","holes":[4],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[0,1,0],[2,5,1],[3,6,2]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"border"],[0,3,"open"],[1,2,"border"],[2,5,"border"],[3,6,"border"],[5,8,"open"],[6,7,"border"],[7,8,"border"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "size differences: a zero with the pair open",
+    "puzzle": {"version":6,"title":"Pair, zero","width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[0,1,0]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"]]},
+    "status": "valid"
+  },
+  {
+    "name": "size differences: a zero with the pair apart",
+    "puzzle": {"version":6,"title":"Pair, zero","width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[0,1,0]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"border"]]},
+    "status": "valid"
+  },
+  {
+    "name": "size differences: a one with the fixed open side kept",
+    "puzzle": {"version":6,"title":"Pair, one and open","width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"areas":[],"differences":[[0,1,1]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "size differences: a one with the fixed open side drawn as a border",
+    "puzzle": {"version":6,"title":"Pair, one and open","width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[[0,1,"open"]],"relations":[],"areas":[],"differences":[[0,1,1]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"border"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "size differences: the bottom row of three below three singletons",
+    "puzzle": {"version":6,"title":"B1 is 1, A1-A2 2","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[1,1]],"differences":[[0,3,2]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"border"],[0,3,"border"],[1,2,"border"],[1,4,"border"],[2,5,"border"],[3,4,"open"],[4,5,"open"]]},
+    "status": "valid"
+  },
+  {
+    "name": "size differences: a column of two beside singletons misses the 2",
+    "puzzle": {"version":6,"title":"B1 is 1, A1-A2 2","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[1,1]],"differences":[[0,3,2]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[[0,1,"border"],[0,3,"open"],[1,2,"border"],[1,4,"border"],[2,5,"border"],[3,4,"border"],[4,5,"border"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "size differences: both mode answer with runs and a fixed color",
+    "puzzle": {"version":6,"title":"Runs, color and difference","width":4,"height":1,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[[0,1,2]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2]],"columns":[null,null,null,null]}}},
+    "answer": {"colors":[[0,"blue"],[1,"blue"],[2,"yellow"],[3,"yellow"]],"edges":[[0,1,"border"],[1,2,"open"],[2,3,"open"]]},
+    "status": "valid"
+  },
+  {
+    "name": "size differences: both mode answer with the right colors and the wrong regions",
+    "puzzle": {"version":6,"title":"Runs, color and difference","width":4,"height":1,"answerMode":"both","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[],"areas":[],"differences":[[0,1,2]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":{"ink":"blue","rows":[[2]],"columns":[null,null,null,null]}}},
+    "answer": {"colors":[[0,"blue"],[1,"blue"],[2,"yellow"],[3,"yellow"]],"edges":[[0,1,"border"],[1,2,"border"],[2,3,"open"]]},
+    "status": "invalid"
+  },
+  {
+    "name": "size differences: borders answer that colors a cell",
+    "puzzle": {"version":6,"title":"Pair, zero","width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[0,1,0]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"]],"edges":[[0,1,"open"]]},
+    "status": "error"
+  },
+  {
+    "name": "size differences: answer without the side the difference names",
+    "puzzle": {"version":6,"title":"Pair, zero","width":2,"height":1,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[[0,1,0]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[],"edges":[]},
+    "status": "error"
   }
 ]

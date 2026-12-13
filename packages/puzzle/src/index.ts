@@ -8,6 +8,8 @@ export {
   decodePuzzle,
   decodeRequest,
   decodeResponse,
+  DifferenceClueSchema,
+  MAX_DIFFERENCE,
   MAX_DIMENSION,
   MAX_REGION_SIZE,
   MAX_RUN_LENGTH,
@@ -21,6 +23,7 @@ export {
   PuzzleV3Schema,
   PuzzleV4Schema,
   PuzzleV5Schema,
+  PuzzleV6Schema,
   RegionShapeSchema,
   RequestSchema,
   ResponseSchema,
@@ -28,5 +31,12 @@ export {
   RunsSchema,
 } from "./schema.ts";
 export { formatAnswer, formatPuzzle } from "./format.ts";
-export { answerModeOf, areasOf, regionShapeOf, relationsOf, runsOf } from "./modes.ts";
+export {
+  answerModeOf,
+  areasOf,
+  differencesOf,
+  regionShapeOf,
+  relationsOf,
+  runsOf,
+} from "./modes.ts";
 export { activeCells, internalEdges } from "./topology.ts";

@@ -9,6 +9,7 @@ import {
   areas,
   checkPuzzle,
   checks,
+  differences,
   expected,
   malformed,
   modes,
@@ -66,6 +67,7 @@ describe("WebAssembly engine against the shared fixtures", () => {
     ...shapes.map((entry) => [`version 3 example ${entry.name}`, entry] as const),
     ...runs.map((entry) => [`version 4 example ${entry.name}`, entry] as const),
     ...areas.map((entry) => [`version 5 example ${entry.name}`, entry] as const),
+    ...differences.map((entry) => [`version 6 example ${entry.name}`, entry] as const),
   ])(
     "solves %s as expected",
     (_name, entry) => {
@@ -124,6 +126,30 @@ describe("WebAssembly engine against the shared fixtures", () => {
     ]) {
       const puzzle = decodePuzzle(areas.find((entry) => entry.name === name)!.puzzle);
       expect(call({ op: "solve", puzzle })).toEqual({ status: "unique", solutions: want });
+    }
+  });
+
+  it("reports a size difference search that runs out of budget as inconclusive", () => {
+    const entry = differences.find((candidate) => candidate.name === "Ring without C1-C2");
+    if (!entry) throw new Error("Missing ring without C1-C2");
+    const puzzle = decodePuzzle(entry.puzzle);
+    expect(call({ op: "solve", puzzle, limit: 1 }).status).toBe("inconclusive");
+    expect(call({ op: "solve", puzzle }).status).toBe("multiple");
+  });
+
+  it("returns the issue's unique size difference answers, whatever the clue order", () => {
+    for (const [name, others] of [
+      ["Ring, A1-B1 is 0, C1-C2 is 1 and A2-A3 is 2", ["Ring, the same three differences listed in reverse"]],
+      ["Both mode ring, the three differences with alternation and A1 blue", []],
+      ["Three by two, B1 is 1 and A1-A2 differs by 2", []],
+      ["Row of five, late anchor: only D1-E1 differs by 3", []],
+    ] as const) {
+      const want = enumerateAnswers(decodePuzzle(differences.find((entry) => entry.name === name)!.puzzle));
+      expect(want).toHaveLength(1);
+      for (const variant of [name, ...others]) {
+        const puzzle = decodePuzzle(differences.find((entry) => entry.name === variant)!.puzzle);
+        expect(call({ op: "solve", puzzle })).toEqual({ status: "unique", solutions: want });
+      }
     }
   });
 

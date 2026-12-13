@@ -1,4 +1,12 @@
-import type { AnswerMode, AreaClue, Puzzle, RegionShape, RelationClue, Runs } from "./types.ts";
+import type {
+  AnswerMode,
+  AreaClue,
+  DifferenceClue,
+  Puzzle,
+  RegionShape,
+  RelationClue,
+  Runs,
+} from "./types.ts";
 
 /** The puzzle's answer mode. A version 1 puzzle asks for colors and borders. */
 export function answerModeOf(puzzle: Puzzle): AnswerMode {
@@ -17,10 +25,17 @@ export function regionShapeOf(puzzle: Puzzle): RegionShape | null {
 
 /** The puzzle's row and column run clues, or `null`. Puzzles before version 4 have none. */
 export function runsOf(puzzle: Puzzle): Runs | null {
-  return puzzle.version === 4 || puzzle.version === 5 ? puzzle.rules.runs : null;
+  return puzzle.version === 1 || puzzle.version === 2 || puzzle.version === 3
+    ? null
+    : puzzle.rules.runs;
 }
 
 /** The puzzle's area clues, in file order. Puzzles before version 5 have none. */
 export function areasOf(puzzle: Puzzle): AreaClue[] {
-  return puzzle.version === 5 ? puzzle.areas : [];
+  return puzzle.version === 5 || puzzle.version === 6 ? puzzle.areas : [];
+}
+
+/** The puzzle's size difference clues, in file order. Puzzles before version 6 have none. */
+export function differencesOf(puzzle: Puzzle): DifferenceClue[] {
+  return puzzle.version === 6 ? puzzle.differences : [];
 }

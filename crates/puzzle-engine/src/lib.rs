@@ -18,7 +18,8 @@
 //! also ask for a coloring or a partition alone. Version 3 can also require
 //! every region to match a shape. Version 4 can also give rows and columns
 //! clues that list their runs of one color. Version 5 can also mark cells
-//! with the size of the region that contains them.
+//! with the size of the region that contains them. Version 6 can also give
+//! a shared side the difference between the sizes of the regions beside it.
 //!
 //! A disabled variable contributes no choices, so a coloring alone never
 //! gains extra solutions from possible borders. The puzzle cannot include
@@ -42,6 +43,11 @@
 //!   itself included. A region may hold several marked cells or none, and
 //!   regions beside each other may have the same size. See
 //!   [`Puzzle::area_clues`].
+//! - A side marked with a difference has regions on its two sides whose
+//!   numbers of cells differ by exactly that much. One region holding both
+//!   cells differs from itself by zero. Colors play no part in it, and
+//!   neither does a relation on the same side. See
+//!   [`Puzzle::difference_clues`].
 //! - With [`Rules::runs`], each row and column that has a clue holds exactly
 //!   the runs its clue lists, in order. A run is a stretch of cells of the
 //!   clues' color with none of that color beside it along the line, so a cell
@@ -50,8 +56,9 @@
 //!
 //! A well-formed puzzle can have conflicting clues or rules, such as a region
 //! size the region shape does not have, a shape too large for the board, a
-//! run longer than its line, or a marked cell whose number differs from the
-//! region size. Such a puzzle has no solution.
+//! run longer than its line, a marked cell whose number differs from the
+//! region size, or a difference above zero on a side fixed open. Such a
+//! puzzle has no solution.
 //!
 //! # Entry points
 //!
@@ -69,7 +76,7 @@ mod solve;
 pub use check::check;
 pub use document::InputError;
 pub use puzzle::{
-    Answer, AnswerMode, CellId, Color, EdgeState, Grid, MAX_CELLS, MAX_RUN_LENGTH,
+    Answer, AnswerMode, CellId, Color, EdgeState, Grid, MAX_CELLS, MAX_DIFFERENCE, MAX_RUN_LENGTH,
     MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS, Puzzle, RegionShape, Relation, Rules, Runs,
     SHAPE_SIDE, Transformations,
 };

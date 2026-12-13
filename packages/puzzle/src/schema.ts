@@ -5,6 +5,7 @@ import type {
   AreaClue,
   CellColor,
   CheckRequest,
+  DifferenceClue,
   EdgeValue,
   Puzzle,
   RegionShape,
@@ -16,9 +17,9 @@ import type {
 } from "./types.ts";
 
 /** Every puzzle file version this package reads, oldest first. */
-export const PUZZLE_VERSIONS = [1, 2, 3, 4, 5] as const;
+export const PUZZLE_VERSIONS = [1, 2, 3, 4, 5, 6] as const;
 /** The newest puzzle file version, which new puzzles should use. */
-export const PUZZLE_VERSION = 5;
+export const PUZZLE_VERSION = 6;
 export const ANSWER_MODES = ["colors", "borders", "both"] as const satisfies readonly AnswerMode[];
 export const MAX_DIMENSION = 8;
 export const MAX_REGION_SIZE = 64;
@@ -27,6 +28,8 @@ export const MAX_TITLE_LENGTH = 100;
 export const MAX_RUNS_PER_LINE = 8;
 /** The longest run a clue may name, whatever the board size. */
 export const MAX_RUN_LENGTH = 8;
+/** The largest size difference a clue may name, whatever the board size. */
+export const MAX_DIFFERENCE = MAX_REGION_SIZE - 1;
 
 const CellIdSchema = Schema.Int.check(
   Schema.isGreaterThanOrEqualTo(0, { message: "Expected a cell ID (an integer of at least 0)" }),
@@ -76,6 +79,16 @@ const AreaSizeSchema = Schema.Int.check(
 
 /** An area clue `[cell, size]`; the size need not fit the board. */
 export const AreaClueSchema = Schema.Tuple([CellIdSchema, AreaSizeSchema]);
+
+const DifferenceSchema = Schema.Int.check(
+  Schema.isBetween(
+    { minimum: 0, maximum: MAX_DIFFERENCE },
+    { message: `Expected an integer from 0 to ${MAX_DIFFERENCE}` },
+  ),
+);
+
+/** A size difference clue `[a, b, difference]` on a shared side; it need not fit the board. */
+export const DifferenceClueSchema = Schema.Tuple([CellIdSchema, CellIdSchema, DifferenceSchema]);
 
 export const RulesSchema = Schema.Struct({
   alternate: Schema.Boolean,
@@ -190,7 +203,7 @@ export const RulesV4Schema = Schema.Struct({
 
 type PathIssue = { path: ReadonlyArray<PropertyKey>; issue: string };
 
-type ShapedPair = readonly [number, number, string];
+type ShapedPair = readonly [number, number, unknown];
 
 interface ShapedPuzzle {
   readonly width: number;
@@ -200,6 +213,7 @@ interface ShapedPuzzle {
   readonly edges: ReadonlyArray<ShapedPair>;
   readonly relations?: ReadonlyArray<ShapedPair>;
   readonly areas?: ReadonlyArray<readonly [number, number]>;
+  readonly differences?: ReadonlyArray<ShapedPair>;
 }
 
 /** Checks the references that depend on the board size. */
@@ -265,6 +279,9 @@ function referenceIssues(puzzle: ShapedPuzzle): PathIssue[] {
   };
   checkSides("edges", "Edge", puzzle.edges);
   if (puzzle.relations !== undefined) checkSides("relations", "Relation", puzzle.relations);
+  if (puzzle.differences !== undefined) {
+    checkSides("differences", "Difference", puzzle.differences);
+  }
 
   const marked = new Set<number>();
   puzzle.areas?.forEach(([cell], index) => {
@@ -318,6 +335,12 @@ function modeIssues(puzzle: ShapedPuzzleV2): PathIssue[] {
       issues.push({
         path: ["areas"],
         issue: "A colors-only puzzle has no regions, so it cannot have area clues",
+      });
+    }
+    if ((puzzle.differences?.length ?? 0) > 0) {
+      issues.push({
+        path: ["differences"],
+        issue: "A colors-only puzzle has no regions, so it cannot have size difference clues",
       });
     }
   } else if (puzzle.answerMode === "borders") {
@@ -441,12 +464,29 @@ export const PuzzleV5Schema = Schema.Struct({
   ]),
 );
 
+export const PuzzleV6Schema = Schema.Struct({
+  version: Schema.Literal(6),
+  ...commonPuzzleFields,
+  answerMode: AnswerModeSchema,
+  relations: Schema.Array(RelationClueSchema),
+  areas: Schema.Array(AreaClueSchema),
+  differences: Schema.Array(DifferenceClueSchema),
+  rules: RulesV4Schema,
+}).check(
+  Schema.makeFilter((puzzle) => [
+    ...referenceIssues(puzzle),
+    ...modeIssues(puzzle),
+    ...runsIssues(puzzle),
+  ]),
+);
+
 export const PuzzleSchema = Schema.Union([
   PuzzleV1Schema,
   PuzzleV2Schema,
   PuzzleV3Schema,
   PuzzleV4Schema,
   PuzzleV5Schema,
+  PuzzleV6Schema,
 ]);
 
 export const AnswerSchema = Schema.Struct({
@@ -502,6 +542,7 @@ const puzzleDecoders = {
   3: Schema.decodeUnknownSync(PuzzleV3Schema, strict),
   4: Schema.decodeUnknownSync(PuzzleV4Schema, strict),
   5: Schema.decodeUnknownSync(PuzzleV5Schema, strict),
+  6: Schema.decodeUnknownSync(PuzzleV6Schema, strict),
 } satisfies Record<Puzzle["version"], (input: unknown) => typeof PuzzleSchema.Type>;
 const decodeAnswerSchema = Schema.decodeUnknownSync(AnswerSchema, strict);
 const decodeRequestSchema = Schema.decodeUnknownSync(RequestSchema, strict);
@@ -593,14 +634,22 @@ function copyPuzzle(puzzle: typeof PuzzleSchema.Type): Puzzle {
   const rulesV4 = { ...rules, regionShape, runs: runs === null ? null : copyRuns(runs) };
   if (puzzle.version === 4) return { version: 4, ...fields, answerMode, relations, rules: rulesV4 };
   const areas = puzzle.areas.map(([cell, size]): AreaClue => [cell, size]);
-  return { version: 5, ...fields, answerMode, relations, areas, rules: rulesV4 };
+  if (puzzle.version === 5) {
+    return { version: 5, ...fields, answerMode, relations, areas, rules: rulesV4 };
+  }
+  const differences = puzzle.differences.map(([a, b, difference]): DifferenceClue => [
+    a,
+    b,
+    difference,
+  ]);
+  return { version: 6, ...fields, answerMode, relations, areas, differences, rules: rulesV4 };
 }
 
 function copyAnswer(answer: typeof AnswerSchema.Type): Answer {
   return { colors: copyColors(answer.colors), edges: copyEdges(answer.edges) };
 }
 
-/** "1, 2, 3, 4 and 5" */
+/** "1, 2, 3, 4, 5 and 6" */
 const supportedVersions = `${PUZZLE_VERSIONS.slice(0, -1).join(", ")} and ${PUZZLE_VERSIONS.at(-1)}`;
 
 const isSupportedVersion = (version: unknown): version is (typeof PUZZLE_VERSIONS)[number] =>

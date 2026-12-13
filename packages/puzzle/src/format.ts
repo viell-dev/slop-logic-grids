@@ -1,3 +1,4 @@
+import { areasOf } from "./modes.ts";
 import type { Answer, Puzzle, RegionShape, RunLine, Runs } from "./types.ts";
 
 const tupleList = (items: ReadonlyArray<ReadonlyArray<unknown>>, indent: string): string =>
@@ -60,7 +61,10 @@ export function formatPuzzle(puzzle: Puzzle): string {
   const relations =
     puzzle.version !== 1 ? `\n  "relations": ${tupleList(puzzle.relations, "  ")},` : "";
   // Version 5 adds area clues, in their original order, after the relations.
-  const areas = puzzle.version === 5 ? `\n  "areas": ${tupleList(puzzle.areas, "  ")},` : "";
+  const areas = puzzle.version >= 5 ? `\n  "areas": ${tupleList(areasOf(puzzle), "  ")},` : "";
+  // Version 6 adds size difference clues, in their original order, after the areas.
+  const differences =
+    puzzle.version === 6 ? `\n  "differences": ${tupleList(puzzle.differences, "  ")},` : "";
   return `{
   "version": ${JSON.stringify(puzzle.version)},
   "title": ${JSON.stringify(puzzle.title)},
@@ -68,7 +72,7 @@ export function formatPuzzle(puzzle: Puzzle): string {
   "height": ${JSON.stringify(puzzle.height)},${answerMode}
   "holes": [${puzzle.holes.map((cell) => JSON.stringify(cell)).join(", ")}],
   "colors": ${tupleList(puzzle.colors, "  ")},
-  "edges": ${tupleList(puzzle.edges, "  ")},${relations}${areas}
+  "edges": ${tupleList(puzzle.edges, "  ")},${relations}${areas}${differences}
   "rules": ${formatRules(puzzle)}
 }
 `;
