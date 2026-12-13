@@ -10,23 +10,23 @@ has no browser or Node.js dependencies. The web application re-exports it from
   `- colors[0][0]: Cell 1 is a hole`.
 - `formatPuzzle(puzzle)` writes the canonical file text of the puzzle's own version. Decoding that
   text returns an equal puzzle.
-- `Puzzle` is the union of `PuzzleV1` to `PuzzleV7`, distinguished by `version`. `answerModeOf`,
-  `relationsOf`, `regionShapeOf`, `runsOf`, `areasOf`, `differencesOf`, and `shapesOf` read the
-  answer mode, relation clues, region shape, run clues, area clues, size difference clues, and shape
-  clues of any version. `PUZZLE_VERSION` is the version for new puzzles.
+- `Puzzle` is the union of `PuzzleV1` to `PuzzleV8`, distinguished by `version`. `answerModeOf`,
+  `relationsOf`, `regionShapeOf`, `runsOf`, `areasOf`, `differencesOf`, `shapesOf`, and `countsOf`
+  read the answer mode, relation clues, region shape, run clues, area clues, size difference clues,
+  shape clues, and count clues of any version. `PUZZLE_VERSION` is the version for new puzzles.
 - `activeCells` and `internalEdges` list a board's active cells and shared sides in answer order.
   They describe the board's geometry whatever the answer mode; an answer lists only the kinds of
-  variables its mode enables.
+  variables its mode enables. `countCells` lists the cells a count clue's target counts.
 - `decodeAnswer`, `decodeRequest`, and `decodeResponse` validate the other messages' structure.
 - `@logic-grids/puzzle/wasm` loads the engine module and exchanges JSON text with it.
 
 ## Puzzle files
 
-Logic Grids reads versions 1 to 7. A file whose `version` is anything else is refused with a message
+Logic Grids reads versions 1 to 8. A file whose `version` is anything else is refused with a message
 naming the supported versions. Version 2 adds an answer mode and color relation clues, version 3
 adds a region shape rule, version 4 adds row and column run clues, version 5 adds area clues,
-version 6 adds size difference clues, and version 7 adds shape clues. Reading an older file never
-changes its version, its meaning, or its canonical text.
+version 6 adds size difference clues, version 7 adds shape clues, and version 8 adds count clues.
+Reading an older file never changes its version, its meaning, or its canonical text.
 
 ### Version 1
 
@@ -357,6 +357,70 @@ puzzle with no solution.
 order the file lists them. Each clue keeps its template on the same line, with the template's cells
 in their original order. Every other line matches version 6.
 
+### Version 8
+
+A version 8 puzzle file has every version 7 field with `version` set to `8`. One more top-level
+field, `counts`, is required, even when it is empty. Version 1 to 7 files must not have it, not even
+as an empty list.
+
+```json
+{
+  "version": 8,
+  "title": "One crossing",
+  "width": 3,
+  "height": 2,
+  "answerMode": "colors",
+  "holes": [],
+  "colors": [
+    [0, "blue"]
+  ],
+  "edges": [],
+  "relations": [
+    [1, 4, "different"]
+  ],
+  "areas": [],
+  "differences": [],
+  "shapes": [],
+  "counts": [
+    { "color": "blue", "count": 1, "target": { "kind": "row", "index": 0 }, "display": "start" },
+    { "color": "blue", "count": 1, "target": { "kind": "path", "cells": [3, 4, 1, 2, 5] }, "display": "solid" }
+  ],
+  "rules": { "alternate": false, "regionSize": null, "regionShape": null, "runs": null }
+}
+```
+
+A count clue requires exactly `count` of its target's cells to have `color` in the answer. Each
+entry is an object with exactly these fields.
+
+| Field     | Value                                                                                |
+| --------- | ------------------------------------------------------------------------------------ |
+| `color`   | `"blue"` or `"yellow"`, the color to count.                                          |
+| `count`   | An integer from 0 to 64, whatever the size of the target.                            |
+| `target`  | `{ "kind": "row" \| "column", "index": n }` or `{ "kind": "path", "cells": [...] }`. |
+| `display` | `"start"` or `"end"` for a row or column, `"solid"` or `"dashed"` for a path.        |
+
+- A row or column `index` counts from 0, top to bottom or left to right, and must be on the board.
+  The clue counts every active cell of the line and skips holes, so a line of holes has no colored
+  cells. `"start"` labels the left of a row or top of a column, and `"end"` the right or bottom.
+- A path lists 2 to 64 distinct active cells. Each cell must share a side with the one before it.
+  The file keeps the cells in their drawn order, but reversing a path never changes which cells it
+  counts.
+- The display chooses where a label sits or how a path is drawn. It never changes the counted cells
+  or the answer. A display that does not suit the target, such as a dashed row, is an error.
+
+A puzzle may have up to 64 count clues. Clues may overlap, share cells, cross other clues, repeat,
+agree, or contradict one another. Each counts only the final colors of its own cells, independently
+of fixed sides, regions, runs, and other count clues, and a path crossing a side adds no clue to it.
+A number larger than its target, or one that contradicts other clues, makes a valid puzzle with no
+answer.
+
+`counts` must be empty in `"borders"` mode, which has no color answers. In `"colors"` and `"both"`
+modes count clues combine with every other clue and rule.
+
+`formatPuzzle` writes `counts` after `shapes` and before `rules`, one clue per line, in the order
+the file lists them, with fields in the order `color`, `count`, `target`, `display` and a path's
+cells in their drawn order. Every other line matches version 7.
+
 ### Cells and edges
 
 Cells are numbered from 0 in row-major order: the cell in row `r` and column `c` has ID
@@ -396,6 +460,8 @@ differ, so a colors-only puzzle never has extra answers that differ only in bord
   exactly the clued number, as described in [Version 6](#version-6).
 - With `shapes`, the region containing each marked cell matches the cell's template, as described in
   [Version 7](#version-7).
+- With `counts`, each target has exactly the given number of cells of the given color, as described
+  in [Version 8](#version-8).
 - Every clue must match the answer.
 
 Region rules apply only when edge states are answer variables; a colors-only puzzle has no borders
@@ -411,9 +477,9 @@ disables must be empty: a colors-only answer has `"edges": []` and a borders-onl
 
 A request is `{ "op": "solve", "puzzle": Puzzle, "limit"?: n }` or
 `{ "op": "check", "puzzle": Puzzle, "answer": Answer }`. `limit` is a node budget from 1 to 2^53 -
-1; without it the engine uses its default budget. The search for colors that satisfy run clues
-shares this budget with the search for regions, so a puzzle with runs can be inconclusive even in
-`"colors"` mode. Responses:
+1; without it the engine uses its default budget. The search for colors that satisfy run clues and
+count clues shares this budget with the search for regions, so a puzzle with runs or counts can be
+inconclusive even in `"colors"` mode. Responses:
 
 | Request | Status         | Other fields                                                    |
 | ------- | -------------- | --------------------------------------------------------------- |
@@ -454,7 +520,12 @@ enumerating every answer with `test/enumerate.ts`, which shares no code with the
 `test/differences.test.ts` does the same for version 6 and `fixtures/differences.json`, including
 the size difference diagnostics and the version 5 layout that version 6 extends.
 `test/cell-shapes.test.ts` does the same for version 7 and `fixtures/cell-shapes.json`, including
-the shape clue diagnostics and the version 6 layout that version 7 extends. For borders-only shape,
+the shape clue diagnostics and the version 6 layout that version 7 extends. `test/counts.test.ts`
+does the same for version 8 and `fixtures/counts.json`, including the count clue diagnostics, the
+version 7 layout that version 8 extends, and the exact answer counts and witnesses of its acceptance
+examples. For small colors-only count examples it also assigns one cell at a time, dropping a branch
+once a count can no longer be met, and requires the same answers as trying every coloring. A 64-cell
+path is enumerated only beside run clues that leave few colorings per row. For borders-only shape,
 area, size difference, and shape clue examples it also tiles the board with placed regions, a second
 independent method, and requires both methods to find the same answers. The tiling matches shape
 clues by placing each turn of the template on the region, while the first method compares normalized

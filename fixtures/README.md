@@ -49,14 +49,25 @@ format is described in [the puzzle package](../packages/puzzle/README.md).
   agreeing and conflicting clues in one region, symmetric templates, templates too large for the
   board, holes, fixed sides, areas, differences, region size and shape rules, fixed colors,
   relations, alternation and runs in `"both"` mode, and a colors-only puzzle with an empty list.
+- `counts.json` lists version 8 puzzles with count clues in the same layout. It covers the [count
+  clue](https://github.com/viell-dev/slop-logic-grids/issues/29) acceptance examples: _One crossing_
+  on three by two has one answer, then 2, 2, 4 and 3 without each clue in turn, 0, 1, 2, 1, 0 and 0
+  for a path count of 0 to 5, two with the path stopped at C1, and the same answer with the row
+  label moved, the path reversed or dashed, or the clues listed in reverse; _Around the bend_ on
+  three by three without B2 has one answer, then 4, 2, 4, 8 and 7 without each clue, 1, 3, 3, 1, 0,
+  0 and 0 for a yellow count of 0 to 6, and none with C1–C2 different. The rest cover zero, all, too
+  many and conflicting totals, repeated and agreeing clues, fixed colors, alternation, relations,
+  runs with either ink, holes and a line of holes, every border rule in `"both"` mode including one
+  coloring with two partitions, a 64-cell path on the largest board, and a borders-only puzzle with
+  an empty list.
 - `checks.json` lists answers to check, with the expected `valid`, `invalid`, or `error` status.
   `puzzle` names an example file or contains a puzzle of any version.
 - `accepted.json` lists valid puzzles of every version at the edges of the format, and
   `malformed.json` lists inputs every decoder must refuse, including mixed versions, clues for
   answer variables a mode disables, invalid region shapes, malformed run clues, and malformed or
-  misplaced area, size difference, and shape clues.
+  misplaced area, size difference, shape, and count clues.
 
 Expected statuses never depend on which answers a search finds first. The TypeScript tests confirm
-every `modes.json`, `shapes.json`, `runs.json`, `areas.json`, `differences.json`, and
-`cell-shapes.json` status and every check verdict of version 2 and later by enumerating all answers
-independently of the engine.
+every `modes.json`, `shapes.json`, `runs.json`, `areas.json`, `differences.json`,
+`cell-shapes.json`, and `counts.json` status and every check verdict of version 2 and later by
+enumerating all answers independently of the engine.

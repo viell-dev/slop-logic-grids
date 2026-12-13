@@ -628,5 +628,65 @@
     "puzzle": {"version":7,"title":"T at B1","width":3,"height":2,"answerMode":"borders","holes":[],"colors":[],"edges":[],"relations":[],"areas":[],"differences":[],"shapes":[[1,{"cells":[[0,0],[1,0],[2,0],[1,1]],"transformations":"rotations"}]],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
     "answer": {"colors":[],"edges":[[0,3,"border"],[1,2,"open"],[1,4,"open"],[2,5,"border"],[3,4,"border"],[4,5,"border"]]},
     "status": "error"
+  },
+  {
+    "name": "counts: the one crossing answer",
+    "puzzle": {"version":8,"title":"One crossing","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[1,4,"different"]],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":1,"target":{"kind":"path","cells":[3,4,1,2,5]},"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"yellow"],[3,"yellow"],[4,"blue"],[5,"yellow"]],"edges":[]},
+    "status": "valid"
+  },
+  {
+    "name": "counts: one crossing answer with C2 blue as well",
+    "puzzle": {"version":8,"title":"One crossing","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[1,4,"different"]],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":1,"target":{"kind":"path","cells":[3,4,1,2,5]},"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"yellow"],[3,"yellow"],[4,"blue"],[5,"blue"]],"edges":[]},
+    "status": "invalid"
+  },
+  {
+    "name": "counts: one crossing answer with B1 blue instead of B2",
+    "puzzle": {"version":8,"title":"One crossing","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[1,4,"different"]],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":1,"target":{"kind":"path","cells":[3,4,1,2,5]},"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"blue"],[2,"yellow"],[3,"yellow"],[4,"yellow"],[5,"yellow"]],"edges":[]},
+    "status": "invalid"
+  },
+  {
+    "name": "counts: one crossing answer that names edges",
+    "puzzle": {"version":8,"title":"One crossing","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[1,4,"different"]],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":1,"target":{"kind":"path","cells":[3,4,1,2,5]},"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"yellow"],[3,"yellow"],[4,"blue"],[5,"yellow"]],"edges":[[0,1,"open"]]},
+    "status": "error"
+  },
+  {
+    "name": "counts: one crossing answer without C2",
+    "puzzle": {"version":8,"title":"One crossing","width":3,"height":2,"answerMode":"colors","holes":[],"colors":[[0,"blue"]],"edges":[],"relations":[[1,4,"different"]],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":1,"target":{"kind":"path","cells":[3,4,1,2,5]},"display":"solid"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"yellow"],[3,"yellow"],[4,"blue"]],"edges":[]},
+    "status": "error"
+  },
+  {
+    "name": "counts: the around the bend answer",
+    "puzzle": {"version":8,"title":"Around the bend","width":3,"height":3,"answerMode":"colors","holes":[4],"colors":[],"edges":[],"relations":[[0,1,"same"]],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"column","index":1},"display":"start"},{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":2,"target":{"kind":"path","cells":[0,1,2,5]},"display":"solid"},{"color":"yellow","count":3,"target":{"kind":"path","cells":[2,5,8,7,6,3]},"display":"dashed"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"yellow"],[1,"yellow"],[2,"blue"],[3,"yellow"],[5,"blue"],[6,"yellow"],[7,"blue"],[8,"yellow"]],"edges":[]},
+    "status": "valid"
+  },
+  {
+    "name": "counts: around the bend answer with A2 blue too",
+    "puzzle": {"version":8,"title":"Around the bend","width":3,"height":3,"answerMode":"colors","holes":[4],"colors":[],"edges":[],"relations":[[0,1,"same"]],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"column","index":1},"display":"start"},{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":2,"target":{"kind":"path","cells":[0,1,2,5]},"display":"solid"},{"color":"yellow","count":3,"target":{"kind":"path","cells":[2,5,8,7,6,3]},"display":"dashed"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"yellow"],[1,"yellow"],[2,"blue"],[3,"blue"],[5,"blue"],[6,"yellow"],[7,"blue"],[8,"yellow"]],"edges":[]},
+    "status": "invalid"
+  },
+  {
+    "name": "counts: around the bend answer coloring the hole",
+    "puzzle": {"version":8,"title":"Around the bend","width":3,"height":3,"answerMode":"colors","holes":[4],"colors":[],"edges":[],"relations":[[0,1,"same"]],"areas":[],"differences":[],"shapes":[],"counts":[{"color":"blue","count":1,"target":{"kind":"column","index":1},"display":"start"},{"color":"blue","count":1,"target":{"kind":"row","index":0},"display":"start"},{"color":"blue","count":2,"target":{"kind":"path","cells":[0,1,2,5]},"display":"solid"},{"color":"yellow","count":3,"target":{"kind":"path","cells":[2,5,8,7,6,3]},"display":"dashed"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"yellow"],[1,"yellow"],[2,"blue"],[3,"yellow"],[4,"blue"],[5,"blue"],[6,"yellow"],[7,"blue"],[8,"yellow"]],"edges":[]},
+    "status": "error"
+  },
+  {
+    "name": "counts: both mode answer with one of two partitions",
+    "puzzle": {"version":8,"title":"One coloring","width":3,"height":1,"answerMode":"both","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,1]],"differences":[],"shapes":[],"counts":[{"color":"blue","count":3,"target":{"kind":"row","index":0},"display":"start"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"blue"],[2,"blue"]],"edges":[[0,1,"border"],[1,2,"open"]]},
+    "status": "valid"
+  },
+  {
+    "name": "counts: both mode answer with the right regions and a yellow cell",
+    "puzzle": {"version":8,"title":"One coloring","width":3,"height":1,"answerMode":"both","holes":[],"colors":[],"edges":[],"relations":[],"areas":[[0,1]],"differences":[],"shapes":[],"counts":[{"color":"blue","count":3,"target":{"kind":"row","index":0},"display":"start"}],"rules":{"alternate":false,"regionSize":null,"regionShape":null,"runs":null}},
+    "answer": {"colors":[[0,"blue"],[1,"yellow"],[2,"blue"]],"edges":[[0,1,"border"],[1,2,"border"]]},
+    "status": "invalid"
   }
 ]

@@ -1,5 +1,13 @@
-import { areasOf, differencesOf, shapesOf } from "./modes.ts";
-import type { Answer, Puzzle, RegionShape, RunLine, Runs, ShapeClue } from "./types.ts";
+import { areasOf, countsOf, differencesOf, shapesOf } from "./modes.ts";
+import type {
+  Answer,
+  CountClue,
+  Puzzle,
+  RegionShape,
+  RunLine,
+  Runs,
+  ShapeClue,
+} from "./types.ts";
 
 const tupleList = (items: ReadonlyArray<ReadonlyArray<unknown>>, indent: string): string =>
   items.length === 0
@@ -23,6 +31,22 @@ function formatShapeClues(clues: readonly ShapeClue[]): string {
     const transformations = JSON.stringify(shape.transformations);
     const template = `{ "cells": [${cells.join(", ")}], "transformations": ${transformations} }`;
     return `    [${JSON.stringify(cell)}, ${template}]`;
+  });
+  return `[\n${lines.join(",\n")}\n  ]`;
+}
+
+/**
+ * Count clues, one per line, with fields in the order color, count, target, display. A path keeps
+ * its cells in their drawn order.
+ */
+function formatCounts(clues: readonly CountClue[]): string {
+  if (clues.length === 0) return "[]";
+  const lines = clues.map(({ color, count, target, display }) => {
+    const where =
+      target.kind === "path"
+        ? `{ "kind": "path", "cells": [${target.cells.map((cell) => JSON.stringify(cell)).join(", ")}] }`
+        : `{ "kind": ${JSON.stringify(target.kind)}, "index": ${JSON.stringify(target.index)} }`;
+    return `    { "color": ${JSON.stringify(color)}, "count": ${JSON.stringify(count)}, "target": ${where}, "display": ${JSON.stringify(display)} }`;
   });
   return `[\n${lines.join(",\n")}\n  ]`;
 }
@@ -79,6 +103,8 @@ export function formatPuzzle(puzzle: Puzzle): string {
     puzzle.version >= 6 ? `\n  "differences": ${tupleList(differencesOf(puzzle), "  ")},` : "";
   // Version 7 adds shape clues, in their original order, after the differences.
   const shapes = puzzle.version >= 7 ? `\n  "shapes": ${formatShapeClues(shapesOf(puzzle))},` : "";
+  // Version 8 adds count clues, in their original order, after the shapes.
+  const counts = puzzle.version >= 8 ? `\n  "counts": ${formatCounts(countsOf(puzzle))},` : "";
   return `{
   "version": ${JSON.stringify(puzzle.version)},
   "title": ${JSON.stringify(puzzle.title)},
@@ -86,7 +112,7 @@ export function formatPuzzle(puzzle: Puzzle): string {
   "height": ${JSON.stringify(puzzle.height)},${answerMode}
   "holes": [${puzzle.holes.map((cell) => JSON.stringify(cell)).join(", ")}],
   "colors": ${tupleList(puzzle.colors, "  ")},
-  "edges": ${tupleList(puzzle.edges, "  ")},${relations}${areas}${differences}${shapes}
+  "edges": ${tupleList(puzzle.edges, "  ")},${relations}${areas}${differences}${shapes}${counts}
   "rules": ${formatRules(puzzle)}
 }
 `;

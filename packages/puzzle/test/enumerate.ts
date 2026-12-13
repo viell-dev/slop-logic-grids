@@ -2,6 +2,7 @@ import {
   activeCells,
   answerModeOf,
   areasOf,
+  countsOf,
   differencesOf,
   internalEdges,
   regionShapeOf,
@@ -13,6 +14,7 @@ import type {
   Answer,
   CellColor,
   Color,
+  CountClue,
   EdgeState,
   EdgeValue,
   Puzzle,
@@ -138,6 +140,11 @@ function satisfies(puzzle: Puzzle, answer: Answer): boolean {
       if (clue !== null && !sameRuns(runLengths(line, color, runs.ink), clue)) return false;
     }
   }
+  // Each count clue counts the final colors of its cells. A line lists its holes too, but a hole
+  // has no color and never matches.
+  for (const clue of countsOf(puzzle)) {
+    if (countedCells(puzzle, clue).filter((cell) => color.get(cell) === clue.color).length !== clue.count) return false;
+  }
   // Regions: cells joined through open edges. A colors-only puzzle has no edges and no region size.
   const parent = new Map<number, number>(activeCells(puzzle).map((cell) => [cell, cell]));
   const find = (cell: number): number => {
@@ -176,6 +183,68 @@ function satisfies(puzzle: Puzzle, answer: Answer): boolean {
     if (!fits(orientationsOf(template), regions.get(find(cell))!)) return false;
   }
   return true;
+}
+
+/** Every cell of a count clue's row, column or path, holes included. */
+function countedCells(puzzle: Puzzle, { target }: CountClue): readonly number[] {
+  if (target.kind === "path") return target.cells;
+  const { rows, columns } = linesOf(puzzle);
+  return (target.kind === "row" ? rows : columns)[target.index]!;
+}
+
+/**
+ * Lists every answer to a small colors-only puzzle by assigning one cell at a time in ID order, a
+ * second method that shares no search code with {@link enumerateAnswers}. After each assignment it
+ * drops the branch when a count clue already has too many matching cells or too few cells left to
+ * reach its number, or when a fixed color, relation or alternation fails between assigned cells.
+ * Run clues are checked once every cell has a color.
+ */
+export function searchColorings(puzzle: Puzzle): Answer[] {
+  if (answerModeOf(puzzle) !== "colors") throw new Error("The coloring search only describes colors-only puzzles");
+  const cells = activeCells(puzzle);
+  const given = new Map(puzzle.colors);
+  const pairs: Array<[number, number, boolean]> = [
+    ...relationsOf(puzzle).map(([a, b, relation]): [number, number, boolean] => [a, b, relation === "same"]),
+    ...(puzzle.rules.alternate ? internalEdges(puzzle).map(([a, b]): [number, number, boolean] => [a, b, false]) : []),
+  ];
+  const active = new Set(cells);
+  const counts = countsOf(puzzle).map((clue) => ({ clue, cells: countedCells(puzzle, clue).filter((cell) => active.has(cell)) }));
+  const runs = runsOf(puzzle);
+  const lines = linesOf(puzzle);
+  const color = new Map<number, Color>();
+  const answers: Answer[] = [];
+
+  const consistent = (): boolean => {
+    for (const [cell, wanted] of given) if (color.has(cell) && color.get(cell) !== wanted) return false;
+    for (const [a, b, same] of pairs) {
+      if (color.has(a) && color.has(b) && (color.get(a) === color.get(b)) !== same) return false;
+    }
+    for (const { clue, cells: counted } of counts) {
+      const matched = counted.filter((cell) => color.get(cell) === clue.color).length;
+      const open = counted.filter((cell) => !color.has(cell)).length;
+      if (matched > clue.count || matched + open < clue.count) return false;
+    }
+    return true;
+  };
+
+  const assign = (index: number): void => {
+    if (!consistent()) return;
+    if (index === cells.length) {
+      if (runs !== null) {
+        const clued = [...lines.rows.map((line, row) => [runs.rows[row]!, line] as const), ...lines.columns.map((line, column) => [runs.columns[column]!, line] as const)];
+        if (clued.some(([clue, line]) => clue !== null && !sameRuns(runLengths(line, color, runs.ink), clue))) return;
+      }
+      answers.push({ colors: cells.map((cell): CellColor => [cell, color.get(cell)!]), edges: [] });
+      return;
+    }
+    for (const choice of ["blue", "yellow"] as const) {
+      color.set(cells[index]!, choice);
+      assign(index + 1);
+    }
+    color.delete(cells[index]!);
+  };
+  assign(0);
+  return answers;
 }
 
 type Point = readonly [x: number, y: number];

@@ -127,6 +127,7 @@ export interface PuzzleV1 extends PuzzleFields {
   areas?: never;
   differences?: never;
   shapes?: never;
+  counts?: never;
   rules: Rules;
 }
 
@@ -139,6 +140,7 @@ export interface PuzzleV2 extends PuzzleFields {
   areas?: never;
   differences?: never;
   shapes?: never;
+  counts?: never;
   rules: Rules;
 }
 
@@ -151,6 +153,7 @@ export interface PuzzleV3 extends PuzzleFields {
   areas?: never;
   differences?: never;
   shapes?: never;
+  counts?: never;
   rules: RulesV3;
 }
 
@@ -163,6 +166,7 @@ export interface PuzzleV4 extends PuzzleFields {
   areas?: never;
   differences?: never;
   shapes?: never;
+  counts?: never;
   rules: RulesV4;
 }
 
@@ -186,6 +190,7 @@ export interface PuzzleV5 extends PuzzleFields {
   areas: AreaClue[];
   differences?: never;
   shapes?: never;
+  counts?: never;
   rules: RulesV4;
 }
 
@@ -212,6 +217,7 @@ export interface PuzzleV6 extends PuzzleFields {
    */
   differences: DifferenceClue[];
   shapes?: never;
+  counts?: never;
   rules: RulesV4;
 }
 
@@ -239,11 +245,68 @@ export interface PuzzleV7 extends PuzzleFields {
    * list must be empty.
    */
   shapes: ShapeClue[];
+  counts?: never;
   rules: RulesV4;
 }
 
+/** Where a count clue looks: a whole row or column, or a drawn path of cells. */
+export type CountTarget =
+  | {
+      kind: "row" | "column";
+      /** The zero-based row (top to bottom) or column (left to right). */
+      index: number;
+    }
+  | {
+      kind: "path";
+      /**
+       * 2 to 64 distinct active cells in drawing order, each sharing a side with the next. The order
+       * and direction are kept as drawn but never change which cells count.
+       */
+      cells: number[];
+    };
+
+/**
+ * How a count clue is drawn. A row or column label sits at the `"start"` (left or top) or `"end"`
+ * (right or bottom) of its line, and a path is drawn `"solid"` or `"dashed"`. The display never
+ * changes the cells a clue counts or the answer.
+ */
+export type CountDisplay = "start" | "end" | "solid" | "dashed";
+
+/**
+ * A count clue: exactly `count` of the target's active cells have `color` in the answer. A row or
+ * column counts its active cells and skips holes. The count runs from 0 to 64 whatever the target's
+ * size, so a number too large for its target remains representable.
+ */
+export interface CountClue {
+  color: Color;
+  count: number;
+  target: CountTarget;
+  display: CountDisplay;
+}
+
+/**
+ * Version 8 of the portable puzzle file, which adds count clues to version 7. Every other field
+ * keeps its version 7 meaning.
+ */
+export interface PuzzleV8 extends Omit<PuzzleV7, "version" | "counts"> {
+  version: 8;
+  /**
+   * Count clues, at most 64, in their file order. Clues may overlap, repeat or contradict. A
+   * borders-only puzzle has no color answers, so its list must be empty.
+   */
+  counts: CountClue[];
+}
+
 /** A puzzle file of any supported version, distinguished by `version`. */
-export type Puzzle = PuzzleV1 | PuzzleV2 | PuzzleV3 | PuzzleV4 | PuzzleV5 | PuzzleV6 | PuzzleV7;
+export type Puzzle =
+  | PuzzleV1
+  | PuzzleV2
+  | PuzzleV3
+  | PuzzleV4
+  | PuzzleV5
+  | PuzzleV6
+  | PuzzleV7
+  | PuzzleV8;
 
 /**
  * A complete assignment of the puzzle's answer variables, givens included: every active cell's

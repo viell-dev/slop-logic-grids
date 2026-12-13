@@ -424,7 +424,7 @@ fn clue(runs: &Value, lines: &str, index: usize) -> Option<Vec<usize>> {
 
 /// Whether the coloring that makes the cells of `yellow` yellow and every
 /// other cell blue satisfies the color clues, relations, alternating rule,
-/// and run clues of the puzzle in `document`. Everything is read from the
+/// count clues, and run clues of the puzzle in `document`. Everything is read from the
 /// document, without the engine's help.
 pub fn colors_hold(document: &Value, yellow: u64) -> bool {
     colors_hold_on(document, &Board::new(document), yellow)
@@ -453,6 +453,32 @@ fn colors_hold_on(document: &Value, board: &Board, yellow: u64) -> bool {
             .any(|&(low, high)| is_yellow(low) == is_yellow(high))
     {
         return false;
+    }
+
+    // Only version 8 has count clues. Each names a color, a number, and the
+    // cells to count: the cells of a row or column that are not holes, or
+    // the cells of a path.
+    for clue in document["counts"].as_array().into_iter().flatten() {
+        let target = &clue["target"];
+        let on_board = |cell: &usize| board.cells.contains(cell);
+        let counted: Vec<usize> = match target["kind"].as_str() {
+            Some("row") => {
+                let y = whole(&target["index"]);
+                let places = (0..board.width).map(|x| y * board.width + x);
+                places.filter(on_board).collect()
+            }
+            Some("column") => {
+                let x = whole(&target["index"]);
+                let places = (0..board.height).map(|y| y * board.width + x);
+                places.filter(on_board).collect()
+            }
+            _ => list(&target["cells"]).iter().map(whole).collect(),
+        };
+        let wanted = clue["color"] == "yellow";
+        let found = counted.iter().filter(|&&cell| is_yellow(cell) == wanted);
+        if found.count() != whole(&clue["count"]) {
+            return false;
+        }
     }
 
     let runs = &document["rules"]["runs"];
@@ -510,7 +536,7 @@ pub fn row_counts(document: &Value) -> Vec<usize> {
 }
 
 /// Every coloring that satisfies the color clues, relations, alternating
-/// rule, and run clues of the puzzle in `document`, each as the set of its
+/// rule, count clues, and run clues of the puzzle in `document`, each as the set of its
 /// yellow cells with one bit per cell ID.
 ///
 /// The count tries every combination of the ways to color each row that the

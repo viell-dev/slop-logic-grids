@@ -28,6 +28,17 @@ pub const MAX_RUN_LENGTH: u8 = 8;
 /// already out of reach.
 pub const MAX_DIFFERENCE: u8 = 63;
 
+/// The largest number of count clues a puzzle can have.
+pub const MAX_COUNTS: usize = 64;
+
+/// The largest number a count clue can ask for: every cell of the largest
+/// board. It is the same for every board and every target, so a count larger
+/// than its target is still a clue.
+pub const MAX_COUNT: u8 = 64;
+
+/// The fewest cells a counted path can name.
+pub const MIN_PATH_CELLS: usize = 2;
+
 /// A cell's position on the board, counted from zero in row-major order.
 ///
 /// IDs name places on the full rectangle, so a hole keeps its ID and the cells
@@ -110,7 +121,7 @@ pub enum AnswerMode {
     /// shape.
     Colors,
     /// Edge states alone. The puzzle has no color clues, no relations, no
-    /// alternating rule, and no run clues.
+    /// count clues, no alternating rule, and no run clues.
     Borders,
     /// Cell colors and edge states, as in every version 1 puzzle.
     Both,
@@ -378,6 +389,109 @@ impl fmt::Debug for Runs {
     }
 }
 
+/// The cells a [`CountClue`] counts.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum CountTarget {
+    /// Every active cell of a row, counted from zero downwards. A row of
+    /// holes has no cells to count.
+    Row(u8),
+    /// Every active cell of a column, counted from zero rightwards.
+    Column(u8),
+    /// The cells of a path in the order the author drew them: from
+    /// [`MIN_PATH_CELLS`] to 64 different active cells, each sharing a side
+    /// with the one before. The order is kept for drawing and changes nothing
+    /// about what is counted.
+    Path(Vec<CellId>),
+}
+
+/// How a [`CountClue`] is drawn. It never changes what the clue counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CountDisplay {
+    /// The number of a row or column stands at its start: left of a row or
+    /// above a column.
+    Start,
+    /// The number of a row or column stands at its end: right of a row or
+    /// below a column.
+    End,
+    /// A path is drawn as a solid line.
+    Solid,
+    /// A path is drawn as a dashed line.
+    Dashed,
+}
+
+impl CountDisplay {
+    /// The name used for this display in documents.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::End => "end",
+            Self::Solid => "solid",
+            Self::Dashed => "dashed",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "start" => Some(Self::Start),
+            "end" => Some(Self::End),
+            "solid" => Some(Self::Solid),
+            "dashed" => Some(Self::Dashed),
+            _ => None,
+        }
+    }
+
+    /// Whether this display belongs to a path, and not to a row or column.
+    pub(crate) const fn is_stroke(self) -> bool {
+        matches!(self, Self::Solid | Self::Dashed)
+    }
+}
+
+/// A clue that counts the cells of one color in a row, in a column, or along
+/// a path: exactly [`count`](Self::count) cells of the
+/// [`target`](Self::target) have the [`color`](Self::color).
+///
+/// Only the colors of an answer are counted. Fixed colors, relations, runs,
+/// borders, and other count clues on the same cells play no part, and a path
+/// that crosses a side says nothing about that side.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct CountClue {
+    pub(crate) color: Color,
+    pub(crate) count: u8,
+    pub(crate) target: CountTarget,
+    pub(crate) display: CountDisplay,
+}
+
+impl CountClue {
+    /// The color the clue counts.
+    #[must_use]
+    pub const fn color(&self) -> Color {
+        self.color
+    }
+
+    /// The number of cells of the target that have the color, from 0 to
+    /// [`MAX_COUNT`]. A number above the cells of the target leaves the
+    /// puzzle without answers.
+    #[must_use]
+    pub const fn count(&self) -> u8 {
+        self.count
+    }
+
+    /// The cells the clue counts.
+    #[must_use]
+    pub const fn target(&self) -> &CountTarget {
+        &self.target
+    }
+
+    /// How the clue is drawn: [`CountDisplay::Start`] or [`CountDisplay::End`]
+    /// for a row or column, and [`CountDisplay::Solid`] or
+    /// [`CountDisplay::Dashed`] for a path.
+    #[must_use]
+    pub const fn display(&self) -> CountDisplay {
+        self.display
+    }
+}
+
 /// The rules an author can switch on for a puzzle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rules {
@@ -495,7 +609,9 @@ impl Grid {
 /// run clues, a version 4 document to the same puzzle as the version 5
 /// document without area clues, a version 5 document to the same puzzle as
 /// the version 6 document without difference clues, and a version 6 document
-/// to the same puzzle as the version 7 document without shape clues.
+/// to the same puzzle as the version 7 document without shape clues, and a
+/// version 7 document to the same puzzle as the version 8 document without
+/// count clues.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Puzzle {
     pub(crate) title: String,
@@ -513,6 +629,8 @@ pub struct Puzzle {
     pub(crate) difference_clues: Vec<(CellId, CellId, u8)>,
     /// Sorted by cell, one entry per cell at most.
     pub(crate) shape_clues: Vec<(CellId, RegionShape)>,
+    /// In the order of the document, repeats included.
+    pub(crate) counts: Vec<CountClue>,
     pub(crate) rules: Rules,
 }
 
@@ -591,6 +709,15 @@ impl Puzzle {
     #[must_use]
     pub fn shape_clues(&self) -> &[(CellId, RegionShape)] {
         &self.shape_clues
+    }
+
+    /// The count clues in the order the author listed them, at most
+    /// [`MAX_COUNTS`]. Every clue must hold on its own. Clues may share
+    /// cells, repeat one another, or ask for totals that cannot all be met,
+    /// which leaves the puzzle without answers.
+    #[must_use]
+    pub fn counts(&self) -> &[CountClue] {
+        &self.counts
     }
 
     /// The enabled rules.

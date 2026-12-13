@@ -1,8 +1,8 @@
 //! Search for the answers to a puzzle.
 //!
 //! The current rules never relate a color to an edge: the color rule, the
-//! color relations, and the run clues read only colors, and the region rules
-//! read only edges. The set of answers is therefore every valid coloring
+//! color relations, the run clues, and the count clues read only colors, and
+//! the region rules read only edges. The set of answers is therefore every valid coloring
 //! paired with every valid way of drawing the borders, and the two halves are
 //! found separately. Keeping them apart matters for the result as well as the
 //! speed, because a puzzle with thousands of colorings and no valid borders is
@@ -12,9 +12,11 @@
 //! A half the puzzle's answers leave out has exactly one value, the empty one,
 //! so it adds no answers and is never searched.
 //!
-//! Colorings are derived directly wherever no run clue leaves a choice. Where
-//! one does, a bounded search tries the ways of laying each clue's runs along
-//! its line. Borders are found by a bounded search over partitions of the
+//! Colorings are derived directly wherever no run clue and no count clue
+//! leaves a choice. Where a run clue does, a bounded search tries the ways of
+//! laying the clue's runs along its line. Where a count clue does, the same
+//! search colors one cell at a time and follows each count as far as it
+//! settles the cells it counts, as [`counts`] describes. Borders are found by a bounded search over partitions of the
 //! board into regions. A required shape restricts the search to legal
 //! placements of that shape. Filtering a few size-only answers could miss a
 //! later partition that satisfies the shape rule. The numbers in marked cells
@@ -37,6 +39,10 @@
 //! has what it needs from it: two answers are enough to call a puzzle
 //! ambiguous, so a second coloring is looked for only when the borders can be
 //! drawn in one way alone.
+
+mod counts;
+
+use counts::{Tallies, TallySet};
 
 use crate::puzzle::{
     Answer, CellId, Color, EdgeState, Grid, MAX_CELLS, MAX_SIDE, Puzzle, RegionShape, Relation,
@@ -78,11 +84,12 @@ pub struct Analysis {
 /// Answers are compared by the cell colors and edge states that the puzzle's
 /// [`AnswerMode`](crate::AnswerMode) includes, and by nothing else. The search
 /// visits at most `node_limit` nodes, counting the choices it tries for run
-/// clues and for regions together; when that is not enough to settle the
+/// clues, for count clues, and for regions together; when that is not enough to settle the
 /// question the result is [`Status::Inconclusive`], never a guess. A puzzle
 /// whose clues contradict each other outright is recognized as unsolvable
 /// whatever the budget, and colors need the budget only where a run clue
-/// leaves a choice between ways of laying its runs.
+/// leaves a choice between ways of laying its runs or a count clue leaves a
+/// choice between cells.
 #[must_use]
 pub fn solve(puzzle: &Puzzle, node_limit: u64) -> Analysis {
     let mode = puzzle.answer_mode();
@@ -1002,44 +1009,52 @@ fn lay(runs: &[u8], from: u8, open: u8, length: u8, laid: u8, found: &mut Vec<u8
     }
 }
 
-/// Whether the rows and the columns can hold the same number of ink cells.
-///
-/// Every ink cell lies on one row and on one column, so the rows hold as many
-/// as the columns do. A line with a clue holds the sum of its runs, and one
-/// without holds anything up to its cells. Looking at one line at a time never
-/// notices that the two counts cannot meet, and a search would have to try
-/// every layout to find out; one mistyped clue is enough to cause it.
-fn totals_can_agree(grid: &Grid, runs: &Runs) -> bool {
+/// Rows, columns and any path through the entire board must agree on the
+/// number of blue cells. A single mistyped clue can otherwise cost the
+/// entire search budget even when the totals prove the contradiction.
+fn totals_can_agree(grid: &Grid, runs: Option<&Runs>, tallies: &Tallies, active: u64) -> bool {
     let (width, height) = (grid.width(), grid.height());
-    let sum = |(least, most): (u32, u32), (low, high): (u32, u32)| (least + low, most + high);
-    let rows = (0..height)
-        .map(|row| {
-            holds(
-                grid,
-                runs.row(row),
-                (0..width).map(|column| row * width + column),
-            )
-        })
-        .fold((0, 0), sum);
-    let columns = (0..width)
-        .map(|column| {
-            let cells = (0..height).map(|row| row * width + column);
-            holds(grid, runs.column(column), cells)
-        })
-        .fold((0, 0), sum);
-    rows.0 <= columns.1 && columns.0 <= rows.1
-}
-
-/// The least and the most ink cells the line through `cells` can hold: the
-/// sum of its clue's runs, or without a clue anything up to its cells.
-fn holds(grid: &Grid, clue: Option<&[u8]>, cells: impl Iterator<Item = CellId>) -> (u32, u32) {
-    match clue {
-        Some(clue) => {
-            let total = clue.iter().map(|&run| u32::from(run)).sum();
-            (total, total)
+    let yellow_ink = runs.is_some_and(|r| r.ink() == Color::Yellow);
+    let bounds = |cells: u64, clue: Option<&[u8]>| {
+        let size = cells.count_ones();
+        let mut blue = tallies.blue_total(cells);
+        if let Some(lengths) = clue {
+            let ink = lengths.iter().map(|&n| u32::from(n)).sum();
+            let total = if yellow_ink {
+                size.checked_sub(ink)?
+            } else {
+                ink
+            };
+            if total > size || blue.is_some_and(|n| n != total) {
+                return None;
+            }
+            blue = Some(total);
         }
-        None => (0, cells.map(|cell| u32::from(grid.is_active(cell))).sum()),
-    }
+        Some(blue.map_or((0, size), |n| (n, n)))
+    };
+    let sum = |(low, high): (u32, u32), line: Option<(u32, u32)>| {
+        line.map(|(min, max)| (low + min, high + max))
+    };
+    let mut rows = (0..height).map(|row| {
+        let cells = (0..width).fold(0, |mask, col| mask | bit(row * width + col));
+        bounds(cells & active, runs.and_then(|r| r.row(row)))
+    });
+    let mut columns = (0..width).map(|col| {
+        let cells = (0..height).fold(0, |mask, row| mask | bit(row * width + col));
+        bounds(cells & active, runs.and_then(|r| r.column(col)))
+    });
+    let Some((r_min, r_max)) = rows.try_fold((0, 0), sum) else {
+        return false;
+    };
+    let Some((c_min, c_max)) = columns.try_fold((0, 0), sum) else {
+        return false;
+    };
+    let least = r_min.max(c_min);
+    let most = r_max.min(c_max);
+    least <= most
+        && tallies
+            .blue_total(active)
+            .is_none_or(|n| (least..=most).contains(&n))
 }
 
 /// The most rows and columns that can have a run clue: all those of the
@@ -1053,6 +1068,15 @@ struct Crossing {
     line: usize,
     /// The place along that line, as a set of one place.
     place: u8,
+}
+
+/// The lines with a run clue and the tallies of count clues that newly
+/// colored cells have touched, and that are still to be looked at.
+#[derive(Clone, Copy, Default)]
+struct Pending {
+    /// One bit per line.
+    lines: u32,
+    tallies: TallySet,
 }
 
 /// A coloring of some of the cells, with what it means to each line that has
@@ -1085,6 +1109,12 @@ struct Partial {
 /// search tries both colors on one of the cells they disagree on. Each such
 /// choice takes one node from the budget; following a choice through takes
 /// none.
+///
+/// A count clue is followed in the same way: whatever it settles is colored
+/// at once, and where the count clues still leave a choice once every line
+/// has its layout, the search tries both colors on a cell one of them
+/// depends on, for a node each. Without count clues none of this happens,
+/// and the search is what it was before they existed.
 struct Colorings {
     /// The cells an answer colors: every cell of the board, or none at all
     /// when the puzzle's answers have no colors.
@@ -1097,6 +1127,8 @@ struct Colorings {
     /// For each cell, its places on the row and on the column it lies on,
     /// where they have a clue.
     crossings: [[Option<Crossing>; 2]; MAX_CELLS],
+    /// What the count clues ask.
+    tallies: Tallies,
     /// Partial colorings still to look into. Everything that follows from
     /// each has been colored, no two of them share a coloring, and none of
     /// them shares one with a coloring already handed out.
@@ -1135,6 +1167,11 @@ impl Colorings {
             }
         }
 
+        let pairs = Pairs::new(puzzle, board);
+        // Count clues that contradict one another outright leave no coloring
+        // to look into.
+        let tallies = Tallies::new(puzzle, &pairs);
+        let possible = tallies.is_some();
         let mut colorings = Self {
             // With no cell to color, the one coloring is the empty one.
             cells: if puzzle.answer_mode().uses_colors() {
@@ -1142,22 +1179,26 @@ impl Colorings {
             } else {
                 0
             },
-            pairs: Pairs::new(puzzle, board),
+            pairs,
             ink: runs.map_or(Color::Blue, |runs| runs.ink()),
             lines,
             crossings,
+            tallies: tallies.unwrap_or_else(Tallies::none),
             pending: Vec::new(),
         };
-        colorings.pending.extend(colorings.start(puzzle));
+        if possible {
+            colorings.pending.extend(colorings.start(puzzle));
+        }
         colorings
     }
 
     /// The colors the puzzle gives with everything that follows from them, or
-    /// nothing when the clues, the ties between cells, and the run clues
-    /// already contradict one another.
+    /// nothing when the clues, the ties between cells, the run clues, and the
+    /// count clues already contradict one another.
     fn start(&self, puzzle: &Puzzle) -> Option<Partial> {
-        if let Some(runs) = &puzzle.rules().runs
-            && !totals_can_agree(puzzle.grid(), runs)
+        let runs = puzzle.rules().runs;
+        if (runs.is_some() || !puzzle.counts().is_empty())
+            && !totals_can_agree(puzzle.grid(), runs.as_ref(), &self.tallies, self.cells)
         {
             return None;
         }
@@ -1168,10 +1209,14 @@ impl Colorings {
             background: [0; MAX_LINES],
             choices: [0; MAX_LINES],
         };
-        // Every line is looked at once, clue or no clue on its cells.
-        let mut pending_lines = (1 << self.lines.len()) - 1;
+        // Every line and every tally is looked at once, clue or no clue on
+        // its cells.
+        let mut pending = Pending {
+            lines: (1 << self.lines.len()) - 1,
+            tallies: self.tallies.all(),
+        };
         for &(cell, color) in puzzle.color_clues() {
-            if !self.assign(&mut given, usize::from(cell), color, &mut pending_lines) {
+            if !self.assign(&mut given, usize::from(cell), color, &mut pending) {
                 return None;
             }
         }
@@ -1188,7 +1233,7 @@ impl Colorings {
             }
         }
 
-        self.settle(&mut given, pending_lines).then_some(given)
+        self.settle(&mut given, pending).then_some(given)
     }
 
     /// Whether every coloring has been handed out or ruled out.
@@ -1216,9 +1261,9 @@ impl Colorings {
             // cell. The one pushed last, ink, is looked into first.
             for color in [self.ink.opposite(), self.ink] {
                 let mut choice = state;
-                let mut pending_lines = 0;
-                if self.assign(&mut choice, cell, color, &mut pending_lines)
-                    && self.settle(&mut choice, pending_lines)
+                let mut pending = Pending::default();
+                if self.assign(&mut choice, cell, color, &mut pending)
+                    && self.settle(&mut choice, pending)
                 {
                     self.pending.push(choice);
                 }
@@ -1237,14 +1282,14 @@ impl Colorings {
 
     /// Colors `cell` and everything whose color follows from it through the
     /// ties between cells, notes the newly colored cells on their lines, and
-    /// marks those lines in `pending_lines`, one bit per line. Returns `false`
-    /// when a cell would need both colors.
+    /// marks those lines and the tallies that count the cells in `pending`.
+    /// Returns `false` when a cell would need both colors.
     fn assign(
         &self,
         state: &mut Partial,
         cell: usize,
         color: Color,
-        pending_lines: &mut u32,
+        pending: &mut Pending,
     ) -> bool {
         let (old_ink, old_background) = self.roles(&state.colors);
         if !state.colors.paint(cell, color, &self.pairs) {
@@ -1259,21 +1304,52 @@ impl Colorings {
             for cell in indices(cells) {
                 for crossing in self.crossings[cell].iter().flatten() {
                     known[crossing.line] |= crossing.place;
-                    *pending_lines |= 1 << crossing.line;
+                    pending.lines |= 1 << crossing.line;
                 }
+                pending.tallies |= self.tallies.counting(cell);
             }
         }
         true
     }
 
     /// Colors every cell that the remaining layouts of a pending line agree
-    /// on, and goes on with the lines this touches until nothing more
-    /// follows. Returns `false` when a line is left without a layout or a cell
-    /// would need both colors.
-    fn settle(&self, state: &mut Partial, mut pending_lines: u32) -> bool {
-        while pending_lines != 0 {
-            let index = pending_lines.trailing_zeros() as usize;
-            pending_lines &= pending_lines - 1;
+    /// on and every cell a pending tally settles, and goes on with the lines
+    /// and tallies this touches until nothing more follows. Returns `false`
+    /// when a line is left without a layout, a tally cannot reach its number,
+    /// or a cell would need both colors.
+    fn settle(&self, state: &mut Partial, mut pending: Pending) -> bool {
+        loop {
+            if !self.settle_lines(state, &mut pending) {
+                return false;
+            }
+            if pending.tallies == 0 {
+                return true;
+            }
+            let index = pending.tallies.trailing_zeros() as usize;
+            pending.tallies &= pending.tallies - 1;
+            let Some((blue, yellow)) = self.tallies.follow(index, &state.colors) else {
+                return false;
+            };
+            // Coloring these cells marks the tally again, so it is looked at
+            // once more with nothing left to settle before it is put down.
+            for (leads, color) in [(blue, Color::Blue), (yellow, Color::Yellow)] {
+                for cell in indices(leads) {
+                    if !self.assign(state, cell, color, &mut pending) {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Colors every cell that the remaining layouts of a pending line agree
+    /// on, and goes on with the lines this touches until none is pending.
+    /// Returns `false` when a line is left without a layout or a cell would
+    /// need both colors.
+    fn settle_lines(&self, state: &mut Partial, pending: &mut Pending) -> bool {
+        while pending.lines != 0 {
+            let index = pending.lines.trailing_zeros() as usize;
+            pending.lines &= pending.lines - 1;
             let line = &self.lines[index];
             let (ink, background) = (state.ink[index], state.background[index]);
             let fit = line.fit(ink, background);
@@ -1290,7 +1366,7 @@ impl Colorings {
             ] {
                 for place in indices(u64::from(places)) {
                     let cell = usize::from(line.cells[place]);
-                    if !self.assign(state, cell, color, &mut pending_lines) {
+                    if !self.assign(state, cell, color, pending) {
                         return false;
                     }
                 }
@@ -1299,17 +1375,26 @@ impl Colorings {
             // the line needs no second look, unless the ties between cells
             // colored more of it than that.
             if state.ink[index] == inked && state.background[index] == blank {
-                pending_lines &= !(1 << index);
+                pending.lines &= !(1 << index);
             }
         }
         true
+    }
+
+    /// A cell whose color the clues still leave open: one a line with a run
+    /// clue has yet to settle, or else one a count clue still depends on.
+    /// Nothing comes back when every such clue is satisfied whatever colors
+    /// the cells without one take.
+    fn open_cell(&self, state: &Partial) -> Option<usize> {
+        self.open_line_cell(state)
+            .or_else(|| self.tallies.open_cell(&state.colors))
     }
 
     /// A cell on which the layouts still open to some line disagree, taken
     /// from the line with the fewest open, or nothing when every line with a
     /// clue has its one layout. The partial coloring has been settled, so
     /// every count of open layouts is current and the cell has no color yet.
-    fn open_cell(&self, state: &Partial) -> Option<usize> {
+    fn open_line_cell(&self, state: &Partial) -> Option<usize> {
         let counts = state.choices[..self.lines.len()].iter().enumerate();
         let (index, _) = counts
             .filter(|&(_, &count)| count > 1)
@@ -1320,9 +1405,11 @@ impl Colorings {
         Some(usize::from(line.cells[place]))
     }
 
-    /// Completes a partial coloring that leaves no line a choice: one
-    /// coloring, and a second when the first is not the only one. The cells
-    /// still without a color lie on no line with a clue.
+    /// Completes a partial coloring that leaves no line and no count clue a
+    /// choice: one coloring, and a second when the first is not the only
+    /// one. The cells still without a color lie on no line with a clue, and
+    /// every count clue that counts some of them has its number whichever
+    /// colors they take.
     fn complete(&self, state: Coloring) -> Option<(Coloring, Option<Coloring>)> {
         let undecided = self.cells & !(state.blue | state.yellow);
         let mut first = state;

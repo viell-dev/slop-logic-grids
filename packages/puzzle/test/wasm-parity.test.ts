@@ -10,6 +10,7 @@ import {
   cellShapes,
   checkPuzzle,
   checks,
+  counts,
   differences,
   expected,
   malformed,
@@ -70,6 +71,7 @@ describe("WebAssembly engine against the shared fixtures", () => {
     ...areas.map((entry) => [`version 5 example ${entry.name}`, entry] as const),
     ...differences.map((entry) => [`version 6 example ${entry.name}`, entry] as const),
     ...cellShapes.map((entry) => [`version 7 example ${entry.name}`, entry] as const),
+    ...counts.map((entry) => [`version 8 example ${entry.name}`, entry] as const),
   ])(
     "solves %s as expected",
     (_name, entry) => {
@@ -179,6 +181,53 @@ describe("WebAssembly engine against the shared fixtures", () => {
         const puzzle = decodePuzzle(cellShapes.find((entry) => entry.name === variant)!.puzzle);
         expect(call({ op: "solve", puzzle })).toEqual({ status: "unique", solutions: want });
       }
+    }
+  });
+
+  it("reports a count clue search that runs out of budget as inconclusive, never unique", () => {
+    // The full One crossing is settled by propagation before a single choice is needed.
+    for (const name of ["Row of three, one blue", "Path around a hole", "Both mode, one coloring and one partition"]) {
+      const entry = counts.find((candidate) => candidate.name === name);
+      if (!entry) throw new Error(`Missing count example ${name}`);
+      const puzzle = decodePuzzle(entry.puzzle);
+      expect(call({ op: "solve", puzzle, limit: 1 }).status).toBe("inconclusive");
+      expect(call({ op: "solve", puzzle }).status).toBe(entry.status);
+    }
+  });
+
+  it("returns the issue's unique count answers, whatever the clue order, label, direction or stroke", () => {
+    for (const [name, others] of [
+      [
+        "One crossing",
+        [
+          "One crossing with the row label at the end",
+          "One crossing with the path reversed",
+          "One crossing with a dashed path",
+          "One crossing with the counts listed in reverse",
+        ],
+      ],
+      ["Around the bend", []],
+      ["Eight by eight, a 64-cell path with eight yellow", []],
+      ["Both mode, one coloring and one partition", []],
+    ] as const) {
+      const want = enumerateAnswers(decodePuzzle(counts.find((entry) => entry.name === name)!.puzzle));
+      expect(want).toHaveLength(1);
+      for (const variant of [name, ...others]) {
+        const puzzle = decodePuzzle(counts.find((entry) => entry.name === variant)!.puzzle);
+        expect(call({ op: "solve", puzzle })).toEqual({ status: "unique", solutions: want });
+      }
+    }
+  });
+
+  it("explains a count mismatch with the number of matching cells", () => {
+    for (const [name, matched] of [
+      ["counts: one crossing answer with C2 blue as well", 2],
+      ["counts: around the bend answer with A2 blue too", 2],
+    ] as const) {
+      const entry = checks.find((candidate) => candidate.name === name)!;
+      const response = call({ op: "check", puzzle: checkPuzzle(entry), answer: entry.answer });
+      expect(response.status).toBe("invalid");
+      expect((response as { message: string }).message).toMatch(new RegExp(`\\b${matched}\\b`));
     }
   });
 

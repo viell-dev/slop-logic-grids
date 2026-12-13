@@ -9,8 +9,9 @@ use std::fmt;
 use serde_json::{Map, Value, json};
 
 use crate::puzzle::{
-    Answer, AnswerMode, CellId, Color, EdgeState, Grid, LineClue, MAX_DIFFERENCE, MAX_RUN_LENGTH,
-    MAX_RUNS_PER_LINE, MAX_SIDE, MAX_TITLE_CHARS, Puzzle, RegionShape, Relation, Rules, Runs,
+    Answer, AnswerMode, CellId, Color, CountClue, CountDisplay, CountTarget, EdgeState, Grid,
+    LineClue, MAX_CELLS, MAX_COUNT, MAX_COUNTS, MAX_DIFFERENCE, MAX_RUN_LENGTH, MAX_RUNS_PER_LINE,
+    MAX_SIDE, MAX_TITLE_CHARS, MIN_PATH_CELLS, Puzzle, RegionShape, Relation, Rules, Runs,
     SHAPE_SIDE, Transformations,
 };
 
@@ -68,7 +69,7 @@ const FIELDS_V6: &[&str] = &[
     "differences",
 ];
 
-/// The fields of a puzzle document from version 7 on, all required: those of
+/// The fields of a version 7 puzzle document, all required: those of
 /// version 6 with the shape clues.
 const FIELDS_V7: &[&str] = &[
     "version",
@@ -86,6 +87,25 @@ const FIELDS_V7: &[&str] = &[
     "shapes",
 ];
 
+/// The fields of a puzzle document from version 8 on, all required: those of
+/// version 7 with the count clues.
+const FIELDS_V8: &[&str] = &[
+    "version",
+    "title",
+    "width",
+    "height",
+    "holes",
+    "colors",
+    "edges",
+    "rules",
+    "answerMode",
+    "relations",
+    "areas",
+    "differences",
+    "shapes",
+    "counts",
+];
+
 /// The rules of a version 1 or 2 puzzle document, all required.
 const RULES_V1: &[&str] = &["alternate", "regionSize"];
 
@@ -94,7 +114,7 @@ const RULES_V1: &[&str] = &["alternate", "regionSize"];
 const RULES_V3: &[&str] = &["alternate", "regionSize", "regionShape"];
 
 /// The rules of a puzzle document from version 4 on, all required: those of
-/// version 3 with the run clues. Versions 5 to 7 add no rule.
+/// version 3 with the run clues. Versions 5 to 8 add no rule.
 const RULES_V4: &[&str] = &["alternate", "regionSize", "regionShape", "runs"];
 
 /// The largest region size a rule or an area clue can ask for: every cell of
@@ -403,13 +423,13 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     // The version comes first: it decides which other fields there are.
     let (version, version_path) = field(fields, path, "version")?;
     let version = match integer(version, &version_path)? {
-        version @ 1..=7 => version,
+        version @ 1..=8 => version,
         other => {
             return fail(
                 &version_path,
                 format!(
                     "unsupported puzzle version {other}; this engine reads versions 1, 2, 3, 4, 5, \
-                     6, and 7"
+                     6, 7, and 8"
                 ),
             );
         }
@@ -421,7 +441,8 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
         2..=4 => FIELDS_V2,
         5 => FIELDS_V5,
         6 => FIELDS_V6,
-        _ => FIELDS_V7,
+        7 => FIELDS_V7,
+        _ => FIELDS_V8,
     };
     only_fields(fields, path, allowed)?;
 
@@ -476,6 +497,12 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
     } else {
         Vec::new()
     };
+    // Count clues exist from version 8 on, in the same way.
+    let counts = if version >= 8 {
+        counts_in(fields, path, &grid)?
+    } else {
+        Vec::new()
+    };
     let (rules, rules_path) = field(fields, path, "rules")?;
     let rules = rules_at(rules, &rules_path, version, &grid)?;
 
@@ -489,6 +516,7 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
         area_clues,
         difference_clues,
         shape_clues,
+        counts,
         rules,
     };
     validate_answer_mode(&puzzle, path)?;
@@ -599,6 +627,142 @@ fn shape_clues_in(
     Ok(shape_clues)
 }
 
+/// Reads the count clues in the order they are listed. Clues may repeat and
+/// contradict one another, so each is read on its own.
+fn counts_in(fields: &Map<String, Value>, path: &str, grid: &Grid) -> Decoded<Vec<CountClue>> {
+    let (value, list_path) = field(fields, path, "counts")?;
+    let entries = array(value, &list_path)?;
+    if entries.len() > MAX_COUNTS {
+        return fail(
+            &list_path,
+            format!(
+                "a puzzle has at most {MAX_COUNTS} count clues, found {}",
+                entries.len()
+            ),
+        );
+    }
+    entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| count_clue(entry, &format!("{list_path}[{index}]"), grid))
+        .collect()
+}
+
+/// Reads one count clue: the color it counts, how many cells have it, the
+/// cells it counts, and how it is drawn. The bounds of the number are the
+/// same for every board, so a count above the cells of its target is still
+/// read.
+fn count_clue(value: &Value, path: &str, grid: &Grid) -> Decoded<CountClue> {
+    let fields = object(value, path)?;
+    only_fields(fields, path, &["color", "count", "target", "display"])?;
+    let (color, color_path) = field(fields, path, "color")?;
+    let color = named(
+        color,
+        &color_path,
+        Color::from_name,
+        "\"blue\" or \"yellow\"",
+    )?;
+    let (count, count_path) = field(fields, path, "count")?;
+    let count = bounded(count, &count_path, 0, MAX_COUNT)?;
+    let (target, target_path) = field(fields, path, "target")?;
+    let target = count_target(target, &target_path, grid)?;
+
+    // A number stands at one end of its line, and a path is a stroke.
+    let (display, display_path) = field(fields, path, "display")?;
+    let is_path = matches!(target, CountTarget::Path(_));
+    let choices = if is_path {
+        "\"solid\" or \"dashed\" for a path"
+    } else {
+        "\"start\" or \"end\" for a row or column"
+    };
+    let name = string(display, &display_path)?;
+    let display = CountDisplay::from_name(name)
+        .filter(|display| display.is_stroke() == is_path)
+        .ok_or_else(|| {
+            InputError::new(&display_path, format!("expected {choices}, found {name:?}"))
+        })?;
+    Ok(CountClue {
+        color,
+        count,
+        target,
+        display,
+    })
+}
+
+/// Reads the cells a count clue counts: a row or column of the board by its
+/// index, or a path by its cells.
+fn count_target(value: &Value, path: &str, grid: &Grid) -> Decoded<CountTarget> {
+    let fields = object(value, path)?;
+    // The kind comes first: it decides which other field there is.
+    let (kind, kind_path) = field(fields, path, "kind")?;
+    let kind = string(kind, &kind_path)?;
+    let line = |noun: &str, count: u8| -> Decoded<u8> {
+        only_fields(fields, path, &["kind", "index"])?;
+        let (index, index_path) = field(fields, path, "index")?;
+        match integer(index, &index_path).map(u8::try_from) {
+            Ok(Ok(index)) if index < count => Ok(index),
+            _ => fail(
+                &index_path,
+                format!(
+                    "expected a {noun} of the {}x{} grid, a whole number from 0 to {}, found \
+                     {index}",
+                    grid.width(),
+                    grid.height(),
+                    count - 1
+                ),
+            ),
+        }
+    };
+    match kind {
+        "row" => line("row", grid.height()).map(CountTarget::Row),
+        "column" => line("column", grid.width()).map(CountTarget::Column),
+        "path" => {
+            only_fields(fields, path, &["kind", "cells"])?;
+            let (cells, cells_path) = field(fields, path, "cells")?;
+            path_cells(cells, &cells_path, grid).map(CountTarget::Path)
+        }
+        other => fail(
+            &kind_path,
+            format!("expected \"row\", \"column\", or \"path\", found {other:?}"),
+        ),
+    }
+}
+
+/// Reads the cells of a counted path in their order: different active cells,
+/// each sharing a side with the one before.
+fn path_cells(value: &Value, path: &str, grid: &Grid) -> Decoded<Vec<CellId>> {
+    let entries = array(value, path)?;
+    if !(MIN_PATH_CELLS..=MAX_CELLS).contains(&entries.len()) {
+        return fail(
+            path,
+            format!(
+                "a path has from {MIN_PATH_CELLS} to {MAX_CELLS} cells, found {}",
+                entries.len()
+            ),
+        );
+    }
+    let mut cells: Vec<CellId> = Vec::with_capacity(entries.len());
+    let mut listed = 0_u64;
+    for (index, entry) in entries.iter().enumerate() {
+        let entry_path = format!("{path}[{index}]");
+        let id = active_cell(entry, &entry_path, grid)?;
+        if listed & (1 << id) != 0 {
+            return fail(&entry_path, format!("cell {id} is listed more than once"));
+        }
+        if let Some(&previous) = cells.last()
+            && !grid.are_adjacent(previous.min(id), previous.max(id))
+        {
+            return fail(
+                &entry_path,
+                format!("cells {previous} and {id} do not share a side"),
+            );
+        }
+        listed |= 1 << id;
+        cells.push(id);
+    }
+    Ok(cells)
+}
+
 /// Reads the list `name` of entries about shared edges, at most one per edge,
 /// sorted by edge. `noun` names what a second entry would repeat.
 fn once_per_edge<T: Copy>(
@@ -664,6 +828,7 @@ fn validate_answer_mode(puzzle: &Puzzle, path: &str) -> Decoded<()> {
     if !puzzle.answer_mode.uses_colors() {
         none("colors", "color clues", puzzle.color_clues.len())?;
         none("relations", "relations", puzzle.relations.len())?;
+        none("counts", "count clues", puzzle.counts.len())?;
         if puzzle.rules.alternate {
             return fail(
                 &format!("{path}.rules.alternate"),
@@ -682,7 +847,7 @@ fn validate_answer_mode(puzzle: &Puzzle, path: &str) -> Decoded<()> {
 
 /// Reads the rules of a document of the given version. A region shape exists
 /// from version 3 on and run clues from version 4 on, and a document that has
-/// such a rule must say so even when it asks for none. Versions 5 to 7 have
+/// such a rule must say so even when it asks for none. Versions 5 to 8 have
 /// the rules of version 4. The run clues are matched to the rows and columns
 /// of `grid`.
 fn rules_at(value: &Value, path: &str, version: u64, grid: &Grid) -> Decoded<Rules> {

@@ -159,8 +159,8 @@ describe("shape clue files", () => {
     expect(copy[0]![1].cells[0]).not.toBe(ring.shapes[0]![1].cells[0]);
   });
 
-  it("makes version 7 the version for new puzzles", () => {
-    expect(PUZZLE_VERSION).toBe(7);
+  it("is followed by version 8 for new puzzles", () => {
+    expect(PUZZLE_VERSION).toBe(8);
   });
 });
 
