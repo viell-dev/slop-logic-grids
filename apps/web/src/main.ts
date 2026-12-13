@@ -1,5 +1,5 @@
 import { createApp } from "vue";
-import App from "./App.vue";
+import Workspace from "./Workspace.vue";
 import "./styles.css";
 
-createApp(App).mount("#app");
+createApp(Workspace).mount("#app");

@@ -11,7 +11,7 @@ export type Direction = "up" | "down" | "left" | "right";
 
 export const MIN_SIDE = 1;
 
-const COLUMN_LETTERS = "ABCDEFGH";
+const COLUMN_LETTERS = "ABCDEFGHI";
 
 /** A shared side between two orthogonally adjacent cells, identified once by its lower cell first. */
 export interface EdgeRef {

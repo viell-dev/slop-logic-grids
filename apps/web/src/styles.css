@@ -330,6 +330,7 @@ input {
 
 .file-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -2307,9 +2308,36 @@ input {
   }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 480px) {
+  .topbar {
+    gap: 8px;
+    padding-block: 10px 8px;
+  }
+
+  .brand {
+    gap: 7px;
+  }
+
+  .brand__name {
+    font-size: 1.18rem;
+  }
+
+  .mode-switch button {
+    min-inline-size: 58px;
+    padding-inline: 10px;
+    font-size: 0.94rem;
+  }
+
   .file-actions .button {
-    padding-inline: 12px;
+    padding-inline: 9px;
+    gap: 5px;
+    font-size: 0.9rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .file-actions .icon {
+    display: none;
   }
 }
 

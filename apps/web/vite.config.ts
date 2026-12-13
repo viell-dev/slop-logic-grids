@@ -6,6 +6,14 @@ export default defineConfig({
   base: "./",
   plugins: [vue()],
   worker: { format: "es" },
-  build: { outDir: "dist", emptyOutDir: true, license: { fileName: "licenses.md" } },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    license: { fileName: "licenses.md" },
+    // Cache the schema library separately from the editor, which changes more often.
+    rolldownOptions: {
+      output: { codeSplitting: { groups: [{ name: "effect", test: /[\\/]node_modules[\\/]effect[\\/]/ }] } },
+    },
+  },
   test: { include: ["src/**/*.test.ts"], environment: "node" },
 });

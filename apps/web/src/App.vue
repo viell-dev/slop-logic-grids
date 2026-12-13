@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from "vue";
 import {
   MAX_CHAINS,
   MAX_COUNTS,
@@ -7,11 +7,13 @@ import {
   type ChainClue,
   type CountClue,
   type Puzzle,
+  type PuzzleDocument,
   type RegionShape,
   type TileLine,
   type TileRuns,
 } from "./engine";
 import AnalysisPanel from "./components/AnalysisPanel.vue";
+import AppHeader from "./components/AppHeader.vue";
 import AppIcon from "./components/AppIcon.vue";
 import AreaClueDialog from "./components/AreaClueDialog.vue";
 import BoardLegend from "./components/BoardLegend.vue";
@@ -58,7 +60,7 @@ import {
   type Attempt,
 } from "./model/answers";
 import { workedExample } from "./model/example";
-import { downloadPuzzle, readPuzzleFile } from "./model/files";
+import { downloadPuzzle } from "./model/files";
 import {
   MAX_TITLE_LENGTH,
   cellName,
@@ -145,6 +147,8 @@ import {
 import { loadDraft, saveDraft, type Mode, type SaveResult } from "./model/storage";
 import { allTileRunsSatisfied, applyTileStroke, tileClueText, tileLineClue, type TileStroke } from "./model/tileLines";
 
+const emit = defineEmits<{ switch: []; open: [puzzle: PuzzleDocument] }>();
+
 interface Notice {
   id: number;
   tone: "error" | "info";
@@ -171,7 +175,10 @@ if (loaded.kind === "unreadable") {
   );
 }
 
-const history = useHistory(loaded.kind === "loaded" ? loaded.draft.puzzle : workedExample());
+const history = useHistory(
+  loaded.kind === "loaded" ? loaded.draft.puzzle : workedExample(),
+  (a, b) => puzzleKey(a) === puzzleKey(b),
+);
 const puzzle = history.present;
 const key = computed(() => puzzleKey(puzzle.value));
 const mode = ref<Mode>(loaded.kind === "loaded" ? loaded.draft.mode : "design");
@@ -257,7 +264,6 @@ const stroking = ref(false);
 const solved = computed(() => autoPlay.value && !stroking.value && solvedAttempt.value === attempt.value);
 const announcement = ref("");
 const board = ref<InstanceType<typeof BoardView> | null>(null);
-const fileInput = ref<HTMLInputElement | null>(null);
 
 function announce(message: string): void {
   // Clearing first makes repeated identical messages audible.
@@ -1612,28 +1618,19 @@ function exportFile(): void {
   }
 }
 
-function chooseFile(): void {
-  fileInput.value?.click();
+function openPuzzle(opened: Puzzle): void {
+  replaceBoard(opened, `Open “${opened.title}”`);
+  checking.clear();
+  setMode("play");
+  notices.value = notices.value.filter((notice) => notice.tone === "error" && !notice.title.startsWith("Could not open"));
+  notify("info", `Opened “${opened.title}”.`, "You are in play mode. Switch to Design to edit or undo the import.");
 }
 
-async function onFileChosen(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = "";
-  if (file === undefined) return;
-  try {
-    const opened = await readPuzzleFile(file);
-    replaceBoard(opened, `Open “${opened.title}”`);
-    // Opening from Play keeps the mode, but this is a fresh attempt, not an edit to the last answer.
-    checking.clear();
-    setMode("play");
-    notices.value = notices.value.filter((notice) => notice.tone === "error" && !notice.title.startsWith("Could not open"));
-    notify("info", `Opened “${opened.title}”.`, "You are in play mode. Switch to Design to edit or undo the import.");
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    notify("error", `Could not open “${file.name}”.`, `${detail} Your current puzzle is unchanged.`);
-  }
+function openError(message: string, name: string): void {
+  notify("error", `Could not open “${name}”.`, message);
 }
+
+defineExpose({ openPuzzle });
 
 // ----- Global shortcuts -----
 function isTyping(target: EventTarget | null): boolean {
@@ -1747,8 +1744,6 @@ function onGlobalKeydown(event: KeyboardEvent): void {
     announce(`${chosen.group === "cell" ? "Cell" : "Side"} tool: ${chosen.tool.label}`);
   }
 }
-onMounted(() => window.addEventListener("keydown", onGlobalKeydown));
-onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKeydown));
 
 // ----- Layout -----
 // Matches the single-column breakpoint in styles.css. Wide screens show the controls atop the side panel.
@@ -1770,8 +1765,22 @@ function onLayoutChange(event: MediaQueryListEvent): void {
     });
   }
 }
-wideQuery.addEventListener("change", onLayoutChange);
-onBeforeUnmount(() => wideQuery.removeEventListener("change", onLayoutChange));
+onActivated(() => {
+  wideLayout.value = wideQuery.matches;
+  wideQuery.addEventListener("change", onLayoutChange);
+  window.addEventListener("keydown", onGlobalKeydown);
+});
+function detach(): void {
+  wideQuery.removeEventListener("change", onLayoutChange);
+  window.removeEventListener("keydown", onGlobalKeydown);
+}
+onBeforeUnmount(detach);
+onDeactivated(() => {
+  detach();
+  for (const task of [analysis, checking, autoChecking]) {
+    if (task.state.value.phase === "running") task.cancel();
+  }
+});
 
 /** Follows the link below the controls to the rules or settings, and moves focus there for keyboard users. */
 function showDetails(event: MouseEvent): void {
@@ -1801,49 +1810,16 @@ const boardLabel = computed(
 <template>
   <a class="skip-link" href="#board" @click.prevent="board?.focus()">Skip to the board</a>
   <div class="app" :data-mode="mode">
-    <header class="topbar">
-      <div class="brand">
-        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
-          <rect x="2" y="2" width="28" height="28" rx="6" class="brand__tile" />
-          <rect x="6" y="6" width="10" height="10" rx="1.5" class="brand__blue" />
-          <rect x="16" y="16" width="10" height="10" rx="1.5" class="brand__blue" />
-          <rect x="16" y="6" width="10" height="10" rx="1.5" class="brand__yellow" />
-          <rect x="6" y="16" width="10" height="10" rx="1.5" class="brand__yellow" />
-          <path d="M16 5v11h11" class="brand__line" />
-        </svg>
-        <span class="brand__name">Logic Grids</span>
-        <span class="brand__tag">prototype</span>
-      </div>
-
-      <div class="mode-switch" role="group" aria-label="Mode">
-        <button type="button" :aria-pressed="mode === 'design'" @click="setMode('design')">Design</button>
-        <button type="button" :aria-pressed="mode === 'play'" @click="setMode('play')">Play</button>
-      </div>
-
-      <div class="file-actions">
-        <button type="button" class="button button--quiet" @click="chooseFile">
-          <AppIcon name="open-file" /> <span>Open file</span>
-        </button>
-        <button type="button" class="button button--quiet" data-testid="export" @click="exportFile">
-          <AppIcon name="save-file" /> <span>Save file</span>
-        </button>
-        <input
-          ref="fileInput"
-          class="visually-hidden"
-          type="file"
-          accept=".json,application/json"
-          tabindex="-1"
-          aria-hidden="true"
-          data-testid="file-input"
-          @change="onFileChosen"
-        />
-      </div>
-
-      <p class="save-state" :class="{ 'is-failed': !saveState.ok }" data-testid="save-state">
-        <AppIcon :name="saveState.ok ? 'check' : 'alert'" />
-        {{ saveState.ok ? "Draft saved in this browser" : "Draft not saved" }}
-      </p>
-    </header>
+    <AppHeader
+      family="grid"
+      :mode="mode"
+      :save-state="saveState"
+      @mode="setMode"
+      @switch="emit('switch')"
+      @open="emit('open', $event)"
+      @open-error="openError"
+      @save="exportFile"
+    />
 
     <div class="notices" aria-live="polite">
       <div v-if="!saveState.ok" class="notice notice--error" role="alert" data-testid="save-error">

@@ -1,0 +1,245 @@
+/* Digit board: ink box lines over paper cells. Givens are set in the book's serif, player entries
+   in blue sans, and duplicates in red with a wavy underline. Highlights stack as selected > conflict > same digit > peer, and each also has a cue
+   that does not rely on color (ring, wavy underline, weight) for forced colors. */
+
+.digit-board {
+  --cell: calc(100cqi / var(--n));
+  --line-thin: var(--grid);
+  --line-box: var(--ink);
+  --entry: var(--blue);
+  --peer: color-mix(in srgb, var(--paper-sunk) 70%, var(--paper-raised));
+  --same: color-mix(in srgb, var(--yellow) 30%, var(--paper-raised));
+  --selected: var(--blue-soft);
+  --ring: var(--blue);
+
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--n), minmax(0, 1fr));
+  inline-size: 100%;
+  max-inline-size: var(--digit-board-max, 600px);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  border: 3px solid var(--line-box);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--paper-raised);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.digit-board--view {
+  --digit-board-max: 260px;
+
+  border-width: 2px;
+  background: var(--paper);
+}
+
+.digit-board__row {
+  display: contents;
+}
+
+.digit-board__cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  min-block-size: 0;
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 120ms ease;
+}
+
+.digit-board--view .digit-board__cell {
+  background: transparent;
+  cursor: default;
+}
+
+.digit-board__cell.is-peer {
+  background: var(--peer);
+}
+
+.digit-board__cell.is-same {
+  background: var(--same);
+}
+
+.digit-board__cell.is-conflict {
+  background: var(--bad-soft);
+}
+
+.digit-board__cell.is-selected {
+  background: var(--selected);
+}
+
+.digit-board__cell.is-different {
+  background: color-mix(in srgb, var(--diff) 16%, transparent);
+}
+
+/* Rings sit above the grid lines so they are never cut. */
+.digit-board__cell::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.digit-board__cell.is-selected::after {
+  box-shadow: inset 0 0 0 3px var(--ring);
+}
+
+.digit-board.is-noting .digit-board__cell.is-selected::after {
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--ring) 14%, transparent) 5px 7px);
+  box-shadow: inset 0 0 0 3px var(--ring);
+  outline: 2px dashed var(--paper-raised);
+  outline-offset: -3px;
+}
+
+.digit-board__cell:focus-visible::after {
+  box-shadow:
+    inset 0 0 0 3px var(--focus),
+    inset 0 0 0 5px var(--focus-halo);
+}
+
+.digit-board__cell.is-different::after {
+  box-shadow: inset 0 0 0 2px var(--diff);
+}
+
+.digit-board__value {
+  font-size: calc(var(--cell) * 0.6);
+  transform: translateY(0.02em);
+}
+
+.is-given .digit-board__value {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.is-entry .digit-board__value {
+  color: var(--entry);
+  font-family: var(--font-ui);
+  font-weight: 500;
+}
+
+.digit-board--design .is-given .digit-board__value {
+  color: var(--ink);
+}
+
+.is-different .digit-board__value {
+  color: var(--diff);
+}
+
+.is-conflict .digit-board__value {
+  color: var(--bad);
+  text-decoration: underline wavy;
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.12em;
+}
+
+.digit-board__notes {
+  display: grid;
+  grid-template-columns: repeat(var(--note-columns), 1fr);
+  grid-auto-rows: 1fr;
+  place-self: stretch;
+  padding: calc(var(--cell) * 0.04);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  /* Pencil-sized on every board: a 4×4 cell has room for larger notes, but they should not read as values. */
+  font-size: clamp(9px, calc(var(--cell) * 0.235), 18px);
+  font-weight: 600;
+}
+
+.digit-board__note {
+  display: grid;
+  place-items: center;
+}
+
+.digit-board__note.is-match {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.digit-board__lines {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.digit-board__thin line {
+  stroke: var(--line-thin);
+  stroke-width: 1px;
+}
+
+.digit-board__heavy line {
+  stroke: var(--line-box);
+  stroke-width: 2.5px;
+}
+
+.digit-board--view .digit-board__heavy line {
+  stroke-width: 1.75px;
+}
+
+@media (hover: hover) {
+  .digit-board:not(.digit-board--view) .digit-board__cell:not(.is-selected):hover {
+    background: color-mix(in srgb, var(--selected) 55%, var(--paper-raised));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .digit-board__cell {
+    transition: none;
+  }
+}
+
+/* Forced colors drop backgrounds and box shadows, so rings become borders and the remaining
+   states lean on weight and underlines. */
+@media (forced-colors: active) {
+  .digit-board {
+    --line-thin: GrayText;
+    --line-box: CanvasText;
+
+    border-color: CanvasText;
+  }
+
+  .digit-board__cell.is-selected::after,
+  .digit-board.is-noting .digit-board__cell.is-selected::after {
+    border: 3px solid Highlight;
+    background-image: none;
+  }
+
+  .digit-board.is-noting .digit-board__cell.is-selected::after {
+    border-style: dashed;
+    outline: none;
+  }
+
+  .digit-board__cell:focus-visible::after {
+    border: 4px double Highlight;
+  }
+
+  .digit-board__cell.is-different::after {
+    border: 2px dashed CanvasText;
+  }
+
+  .is-same .digit-board__value {
+    text-decoration: underline;
+    text-decoration-thickness: 0.08em;
+  }
+
+  .is-conflict .digit-board__value {
+    text-decoration: underline wavy;
+    text-decoration-thickness: 0.08em;
+  }
+}
