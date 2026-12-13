@@ -1,0 +1,527 @@
+//! Decoding and encoding of the puzzle and answer documents.
+//!
+//! Every check that decides whether a document is usable lives here, so a
+//! [`Puzzle`] that exists is one the checker and solver can interpret. Errors
+//! name the place in the document and say what was expected there.
+
+use std::fmt;
+
+use serde_json::{Map, Value, json};
+
+use crate::puzzle::{
+    Answer, CellId, Color, EdgeState, Grid, MAX_SIDE, MAX_TITLE_CHARS, Puzzle, Rules,
+};
+
+/// The document version this engine reads.
+const VERSION: u64 = 1;
+
+/// The largest region size a rule can ask for: every cell of the largest
+/// board, [`MAX_CELLS`](crate::MAX_CELLS).
+const MAX_REGION_SIZE: u8 = 64;
+
+/// The largest whole number a JSON document can carry exactly through a
+/// JavaScript host, `Number.MAX_SAFE_INTEGER`.
+pub(crate) const MAX_INTEGER: u64 = (1 << 53) - 1;
+
+/// A document or request the engine cannot interpret.
+///
+/// Displayed as the place in the input followed by the problem found there,
+/// for example `puzzle.holes[1]: cell 9 is outside the 3x2 grid`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InputError {
+    path: String,
+    problem: String,
+}
+
+impl InputError {
+    pub(crate) fn new(path: &str, problem: impl Into<String>) -> Self {
+        Self {
+            path: path.to_owned(),
+            problem: problem.into(),
+        }
+    }
+
+    /// The place in the input where the problem was found, such as
+    /// `puzzle.edges[2]`.
+    #[must_use]
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// What is wrong at that place.
+    #[must_use]
+    pub fn problem(&self) -> &str {
+        &self.problem
+    }
+}
+
+impl fmt::Display for InputError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}: {}", self.path, self.problem)
+    }
+}
+
+impl std::error::Error for InputError {}
+
+type Decoded<T> = Result<T, InputError>;
+
+fn fail<T>(path: &str, problem: impl Into<String>) -> Decoded<T> {
+    Err(InputError::new(path, problem))
+}
+
+fn kind(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "a boolean",
+        Value::Number(_) => "a number",
+        Value::String(_) => "a string",
+        Value::Array(_) => "an array",
+        Value::Object(_) => "an object",
+    }
+}
+
+pub(crate) fn object<'a>(value: &'a Value, path: &str) -> Decoded<&'a Map<String, Value>> {
+    match value {
+        Value::Object(fields) => Ok(fields),
+        other => fail(path, format!("expected an object, found {}", kind(other))),
+    }
+}
+
+/// Rejects any field of `fields` that is not in `allowed`.
+pub(crate) fn only_fields(
+    fields: &Map<String, Value>,
+    path: &str,
+    allowed: &[&str],
+) -> Decoded<()> {
+    match fields.keys().find(|name| !allowed.contains(&name.as_str())) {
+        Some(unknown) => fail(path, format!("unknown field {unknown:?}")),
+        None => Ok(()),
+    }
+}
+
+/// Finds a required field, returning its value and its path.
+pub(crate) fn field<'a>(
+    fields: &'a Map<String, Value>,
+    path: &str,
+    name: &str,
+) -> Decoded<(&'a Value, String)> {
+    match fields.get(name) {
+        Some(value) => Ok((value, format!("{path}.{name}"))),
+        None => fail(path, format!("missing field {name:?}")),
+    }
+}
+
+pub(crate) fn string<'a>(value: &'a Value, path: &str) -> Decoded<&'a str> {
+    match value {
+        Value::String(text) => Ok(text),
+        other => fail(path, format!("expected a string, found {}", kind(other))),
+    }
+}
+
+fn boolean(value: &Value, path: &str) -> Decoded<bool> {
+    match value {
+        Value::Bool(flag) => Ok(*flag),
+        other => fail(
+            path,
+            format!("expected true or false, found {}", kind(other)),
+        ),
+    }
+}
+
+fn array<'a>(value: &'a Value, path: &str) -> Decoded<&'a [Value]> {
+    match value {
+        Value::Array(items) => Ok(items),
+        other => fail(path, format!("expected an array, found {}", kind(other))),
+    }
+}
+
+fn tuple<'a, const N: usize>(value: &'a Value, path: &str) -> Decoded<&'a [Value; N]> {
+    let items = array(value, path)?;
+    items.try_into().or_else(|_| {
+        fail(
+            path,
+            format!("expected an array of {N} items, found {}", items.len()),
+        )
+    })
+}
+
+/// Reads a whole number. A number written with a zero fraction, such as `3.0`,
+/// counts, so that this decoder accepts what a JavaScript host accepts.
+pub(crate) fn integer(value: &Value, path: &str) -> Decoded<u64> {
+    let Value::Number(number) = value else {
+        return fail(
+            path,
+            format!("expected a whole number, found {}", kind(value)),
+        );
+    };
+    #[expect(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the range check keeps the conversions exact"
+    )]
+    let exact = number.as_u64().or_else(|| {
+        number
+            .as_f64()
+            .filter(|float| float.fract() == 0.0 && (0.0..=MAX_INTEGER as f64).contains(float))
+            .map(|float| float as u64)
+    });
+    match exact {
+        Some(whole) if whole <= MAX_INTEGER => Ok(whole),
+        _ => fail(
+            path,
+            format!("expected a whole number from 0 to {MAX_INTEGER}, found {number}"),
+        ),
+    }
+}
+
+/// Reads a whole number that must lie between `low` and `high`.
+fn bounded(value: &Value, path: &str, low: u8, high: u8) -> Decoded<u8> {
+    let whole = integer(value, path)?;
+    match u8::try_from(whole) {
+        Ok(small) if (low..=high).contains(&small) => Ok(small),
+        _ => fail(
+            path,
+            format!("expected a whole number from {low} to {high}, found {whole}"),
+        ),
+    }
+}
+
+/// Reads a cell ID that lies on the board, hole or not.
+fn cell(value: &Value, path: &str, grid: &Grid) -> Decoded<CellId> {
+    let whole = integer(value, path)?;
+    match u8::try_from(whole) {
+        Ok(id) if id < grid.cell_count() => Ok(id),
+        _ => fail(
+            path,
+            format!(
+                "cell {whole} is outside the {}x{} grid, whose cell IDs run from 0 to {}",
+                grid.width(),
+                grid.height(),
+                grid.cell_count() - 1,
+            ),
+        ),
+    }
+}
+
+/// Reads the ID of a cell that is not a hole.
+fn active_cell(value: &Value, path: &str, grid: &Grid) -> Decoded<CellId> {
+    let id = cell(value, path, grid)?;
+    if grid.is_active(id) {
+        Ok(id)
+    } else {
+        fail(path, format!("cell {id} is a hole"))
+    }
+}
+
+/// Reads one `[cell, color]` entry.
+fn colored_cell(value: &Value, path: &str, grid: &Grid) -> Decoded<(CellId, Color)> {
+    let [id, color] = tuple(value, path)?;
+    let id = active_cell(id, &format!("{path}[0]"), grid)?;
+    let color_path = format!("{path}[1]");
+    let name = string(color, &color_path)?;
+    match Color::from_name(name) {
+        Some(color) => Ok((id, color)),
+        None => fail(
+            &color_path,
+            format!("expected \"blue\" or \"yellow\", found {name:?}"),
+        ),
+    }
+}
+
+/// Reads one `[low, high, state]` entry. Requiring the lower ID first gives
+/// every shared edge a single spelling, so two entries cannot describe one
+/// edge differently without being recognized as the same edge.
+fn edge(value: &Value, path: &str, grid: &Grid) -> Decoded<(CellId, CellId, EdgeState)> {
+    let [low, high, state] = tuple(value, path)?;
+    let low = active_cell(low, &format!("{path}[0]"), grid)?;
+    let high = active_cell(high, &format!("{path}[1]"), grid)?;
+    if low == high {
+        return fail(
+            path,
+            format!("an edge joins two cells, not cell {low} twice"),
+        );
+    }
+    if low > high {
+        return fail(
+            path,
+            format!("write the lower cell ID first: [{high}, {low}, ...]"),
+        );
+    }
+    if !grid.are_adjacent(low, high) {
+        return fail(path, format!("cells {low} and {high} do not share a side"));
+    }
+    let state_path = format!("{path}[2]");
+    let name = string(state, &state_path)?;
+    match EdgeState::from_name(name) {
+        Some(state) => Ok((low, high, state)),
+        None => fail(
+            &state_path,
+            format!("expected \"open\" or \"border\", found {name:?}"),
+        ),
+    }
+}
+
+fn items<'a>(
+    fields: &'a Map<String, Value>,
+    path: &str,
+    name: &str,
+) -> Decoded<impl Iterator<Item = (&'a Value, String)>> {
+    let (value, path) = field(fields, path, name)?;
+    let entries = array(value, &path)?;
+    Ok(entries
+        .iter()
+        .enumerate()
+        .map(move |(index, entry)| (entry, format!("{path}[{index}]"))))
+}
+
+/// Decodes a puzzle document found at `path` in the input.
+pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<Puzzle> {
+    let fields = object(value, path)?;
+
+    // The version comes first: a later format may rename everything else.
+    let (version, version_path) = field(fields, path, "version")?;
+    let version = integer(version, &version_path)?;
+    if version != VERSION {
+        return fail(
+            &version_path,
+            format!("unsupported puzzle version {version}; this engine reads version {VERSION}"),
+        );
+    }
+    only_fields(
+        fields,
+        path,
+        &[
+            "version", "title", "width", "height", "holes", "colors", "edges", "rules",
+        ],
+    )?;
+
+    let (title, title_path) = field(fields, path, "title")?;
+    let title = string(title, &title_path)?;
+    let length = title.chars().count();
+    if length > MAX_TITLE_CHARS {
+        return fail(
+            &title_path,
+            format!("the title has {length} characters; the limit is {MAX_TITLE_CHARS}"),
+        );
+    }
+
+    let (width, width_path) = field(fields, path, "width")?;
+    let width = bounded(width, &width_path, 1, MAX_SIDE)?;
+    let (height, height_path) = field(fields, path, "height")?;
+    let height = bounded(height, &height_path, 1, MAX_SIDE)?;
+
+    let board = Grid::new(width, height, u64::MAX);
+    let mut holes = 0_u64;
+    for (entry, entry_path) in items(fields, path, "holes")? {
+        let id = cell(entry, &entry_path, &board)?;
+        if holes & (1 << id) != 0 {
+            return fail(&entry_path, format!("cell {id} is listed more than once"));
+        }
+        holes |= 1 << id;
+    }
+    let grid = Grid::new(width, height, !holes);
+    if grid.cells().next().is_none() {
+        return fail(
+            &format!("{path}.holes"),
+            "every cell is a hole; a puzzle needs at least one cell",
+        );
+    }
+
+    let mut color_clues: Vec<(CellId, Color)> = Vec::new();
+    for (entry, entry_path) in items(fields, path, "colors")? {
+        let clue = colored_cell(entry, &entry_path, &grid)?;
+        if color_clues.iter().any(|&(id, _)| id == clue.0) {
+            return fail(
+                &entry_path,
+                format!("cell {} already has a color clue", clue.0),
+            );
+        }
+        color_clues.push(clue);
+    }
+    color_clues.sort_unstable_by_key(|&(id, _)| id);
+
+    let mut edge_clues: Vec<(CellId, CellId, EdgeState)> = Vec::new();
+    for (entry, entry_path) in items(fields, path, "edges")? {
+        let clue = edge(entry, &entry_path, &grid)?;
+        if edge_clues
+            .iter()
+            .any(|&(low, high, _)| (low, high) == (clue.0, clue.1))
+        {
+            return fail(
+                &entry_path,
+                format!(
+                    "the edge between cells {} and {} already has a clue",
+                    clue.0, clue.1
+                ),
+            );
+        }
+        edge_clues.push(clue);
+    }
+    edge_clues.sort_unstable_by_key(|&(low, high, _)| (low, high));
+
+    let (rules, rules_path) = field(fields, path, "rules")?;
+    let rules = rules_at(rules, &rules_path)?;
+
+    Ok(Puzzle {
+        title: title.to_owned(),
+        grid,
+        color_clues,
+        edge_clues,
+        rules,
+    })
+}
+
+fn rules_at(value: &Value, path: &str) -> Decoded<Rules> {
+    let fields = object(value, path)?;
+    only_fields(fields, path, &["alternate", "regionSize"])?;
+    let (alternate, alternate_path) = field(fields, path, "alternate")?;
+    let alternate = boolean(alternate, &alternate_path)?;
+    let (size, size_path) = field(fields, path, "regionSize")?;
+    let region_size = match size {
+        Value::Null => None,
+        size => Some(bounded(size, &size_path, 1, MAX_REGION_SIZE)?),
+    };
+    Ok(Rules {
+        alternate,
+        region_size,
+    })
+}
+
+/// Decodes an answer document found at `path`, for the given puzzle.
+///
+/// This enforces the answer format: every cell and every shared edge of the
+/// puzzle, each listed once, in ascending order. Whether the answer is correct
+/// is for [`check`](crate::check) to say.
+pub(crate) fn answer(value: &Value, path: &str, puzzle: &Puzzle) -> Decoded<Answer> {
+    let fields = object(value, path)?;
+    only_fields(fields, path, &["colors", "edges"])?;
+    let grid = puzzle.grid();
+
+    let mut colors: Vec<(CellId, Color)> = Vec::new();
+    for (entry, entry_path) in items(fields, path, "colors")? {
+        let color = colored_cell(entry, &entry_path, grid)?;
+        if let Some(&(previous, _)) = colors.last()
+            && previous >= color.0
+        {
+            return fail(
+                &entry_path,
+                format!(
+                    "list each cell once in ascending order; cell {} follows cell {previous}",
+                    color.0
+                ),
+            );
+        }
+        colors.push(color);
+    }
+
+    let mut edges: Vec<(CellId, CellId, EdgeState)> = Vec::new();
+    for (entry, entry_path) in items(fields, path, "edges")? {
+        let state = edge(entry, &entry_path, grid)?;
+        if let Some(&(low, high, _)) = edges.last()
+            && (low, high) >= (state.0, state.1)
+        {
+            return fail(
+                &entry_path,
+                format!(
+                    "list each edge once in ascending order; [{}, {}] follows [{low}, {high}]",
+                    state.0, state.1
+                ),
+            );
+        }
+        edges.push(state);
+    }
+
+    // Both lists are sorted and name only things the puzzle has, so all that
+    // can still be wrong with them is an omission.
+    if let Some(cell) = grid.cells().find(|cell| {
+        colors
+            .binary_search_by_key(cell, |&(listed, _)| listed)
+            .is_err()
+    }) {
+        return fail(
+            &format!("{path}.colors"),
+            format!("cell {cell} is missing; an answer colors every cell"),
+        );
+    }
+    if let Some((low, high)) = grid.adjacencies().into_iter().find(|edge| {
+        edges
+            .binary_search_by_key(edge, |&(low, high, _)| (low, high))
+            .is_err()
+    }) {
+        return fail(
+            &format!("{path}.edges"),
+            format!(
+                "the edge between cells {low} and {high} is missing; an answer gives every \
+                 shared edge a state"
+            ),
+        );
+    }
+
+    Ok(Answer { colors, edges })
+}
+
+fn parse(text: &str, path: &str) -> Decoded<Value> {
+    serde_json::from_str(text)
+        .map_err(|error| InputError::new(path, format!("not valid JSON: {error}")))
+}
+
+impl Puzzle {
+    /// Decodes a puzzle document from JSON text.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first problem found when the text is not JSON, has an
+    /// unsupported version, has unknown or missing fields, or describes a board
+    /// or clue this engine cannot interpret.
+    pub fn from_json(text: &str) -> Result<Self, InputError> {
+        Self::from_value(&parse(text, "puzzle")?)
+    }
+
+    /// Decodes a puzzle document from parsed JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first problem found, as [`Puzzle::from_json`] does.
+    pub fn from_value(value: &Value) -> Result<Self, InputError> {
+        puzzle(value, "puzzle")
+    }
+}
+
+impl Answer {
+    /// Decodes an answer to `puzzle` from JSON text.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first problem found when the text is not JSON or does not
+    /// follow the answer format: known fields, and every cell and shared edge
+    /// of the puzzle listed once in ascending order.
+    pub fn from_json(text: &str, puzzle: &Puzzle) -> Result<Self, InputError> {
+        Self::from_value(&parse(text, "answer")?, puzzle)
+    }
+
+    /// Decodes an answer to `puzzle` from parsed JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first problem found, as [`Answer::from_json`] does.
+    pub fn from_value(value: &Value, puzzle: &Puzzle) -> Result<Self, InputError> {
+        answer(value, "answer", puzzle)
+    }
+
+    /// Encodes the answer in the document format.
+    #[must_use]
+    pub fn to_value(&self) -> Value {
+        let colors: Vec<Value> = self
+            .colors
+            .iter()
+            .map(|&(cell, color)| json!([cell, color.name()]))
+            .collect();
+        let edges: Vec<Value> = self
+            .edges
+            .iter()
+            .map(|&(low, high, state)| json!([low, high, state.name()]))
+            .collect();
+        json!({ "colors": colors, "edges": edges })
+    }
+}

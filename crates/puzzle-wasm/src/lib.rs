@@ -1,0 +1,198 @@
+//! WebAssembly interface to the Logic Grids puzzle engine.
+//!
+//! The module imports nothing and exports its `memory` and three functions.
+//! A host exchanges one JSON request for one JSON response, both UTF-8, in the
+//! format described by [`puzzle_engine::protocol`]:
+//!
+//! 1. `alloc(len)` reserves `len` bytes for a request and returns their
+//!    address. It returns 0 when `len` is 0 or more than
+//!    [`MAX_REQUEST_BYTES`]; nothing is reserved then.
+//! 2. The host writes the request into `memory` at that address.
+//! 3. `run(ptr, len)` takes the address and length from step 1, releases the
+//!    request, and returns the address of the response.
+//! 4. `result_len()` returns the length of that response in bytes. The
+//!    response stays where it is until the next `run`.
+//!
+//! `memory` can grow during `alloc` and `run`, which replaces its buffer in a
+//! JavaScript host, so views of it must be made after the call they follow.
+//!
+//! The module keeps one request and one response and frees the previous ones
+//! as it goes, so a host can repeat the exchange indefinitely. Misuse is
+//! reported, not trusted: `run` only ever reads the buffer `alloc` handed out,
+//! and answers a pointer or length that does not match it with an error
+//! response. The search has no way to be interrupted from outside; a host
+//! that needs to cancel one runs the module in a worker and ends the worker.
+
+use std::ptr;
+use std::sync::{Mutex, PoisonError};
+
+use puzzle_engine::protocol::{self, MAX_REQUEST_BYTES};
+
+/// The request being written by the host and the latest response.
+struct Exchange {
+    request: Vec<u8>,
+    response: Vec<u8>,
+}
+
+impl Exchange {
+    const fn new() -> Self {
+        Self {
+            request: Vec::new(),
+            response: Vec::new(),
+        }
+    }
+
+    fn alloc(&mut self, len: usize) -> *mut u8 {
+        if len == 0 || len > MAX_REQUEST_BYTES {
+            self.request = Vec::new();
+            return ptr::null_mut();
+        }
+        self.request = vec![0; len];
+        self.request.as_mut_ptr()
+    }
+
+    fn run(&mut self, ptr: *const u8, len: usize) -> *const u8 {
+        let request = std::mem::take(&mut self.request);
+        self.response = if request.is_empty() {
+            protocol::error_response("run was called without a request; call alloc first")
+        } else if !ptr::eq(ptr, request.as_ptr()) || len != request.len() {
+            protocol::error_response(
+                "run was called with a different address or length than alloc gave",
+            )
+        } else {
+            protocol::respond(&request)
+        };
+        self.response.as_ptr()
+    }
+
+    fn result_len(&self) -> usize {
+        self.response.len()
+    }
+}
+
+static EXCHANGE: Mutex<Exchange> = Mutex::new(Exchange::new());
+
+fn with_exchange<T>(action: impl FnOnce(&mut Exchange) -> T) -> T {
+    // A panic cannot leave the exchange half-updated in a way that matters:
+    // both buffers are replaced whole.
+    action(&mut EXCHANGE.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+/// Reserves `len` bytes for a request and returns their address, or 0 when
+/// `len` is 0 or more than [`MAX_REQUEST_BYTES`].
+#[expect(unsafe_code, reason = "the host finds this export by its name")]
+#[unsafe(no_mangle)]
+pub extern "C" fn alloc(len: usize) -> *mut u8 {
+    with_exchange(|exchange| exchange.alloc(len))
+}
+
+/// Answers the request at `ptr`, which must be the address and length from the
+/// latest [`alloc`], and returns the address of the response.
+#[expect(unsafe_code, reason = "the host finds this export by its name")]
+#[unsafe(no_mangle)]
+pub extern "C" fn run(ptr: *const u8, len: usize) -> *const u8 {
+    with_exchange(|exchange| exchange.run(ptr, len))
+}
+
+/// The length in bytes of the response from the latest [`run`].
+#[expect(unsafe_code, reason = "the host finds this export by its name")]
+#[unsafe(no_mangle)]
+pub extern "C" fn result_len() -> usize {
+    with_exchange(|exchange| exchange.result_len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOLVE: &[u8] = br#"{"op":"solve","puzzle":{"version":1,"title":"","width":1,"height":1,"holes":[],"colors":[[0,"blue"]],"edges":[],"rules":{"alternate":false,"regionSize":null}}}"#;
+
+    /// Performs one exchange the way a host does, except that the request is
+    /// copied in through the buffer's owner instead of the raw address.
+    fn exchange(state: &mut Exchange, request: &[u8]) -> String {
+        let address = state.alloc(request.len());
+        assert!(!address.is_null());
+        state.request.copy_from_slice(request);
+        let response = state.run(address, request.len());
+        assert!(ptr::eq(response, state.response.as_ptr()));
+        assert_eq!(state.result_len(), state.response.len());
+        String::from_utf8(state.response.clone()).expect("responses are UTF-8")
+    }
+
+    #[test]
+    fn answers_a_request() {
+        let mut state = Exchange::new();
+        assert_eq!(
+            exchange(&mut state, SOLVE),
+            r#"{"solutions":[{"colors":[[0,"blue"]],"edges":[]}],"status":"unique"}"#
+        );
+    }
+
+    #[test]
+    fn can_be_reused_and_releases_each_request() {
+        let mut state = Exchange::new();
+        let first = exchange(&mut state, SOLVE);
+        for _ in 0..100 {
+            assert_eq!(exchange(&mut state, SOLVE), first);
+            assert_eq!(state.request.len(), 0);
+        }
+        assert!(exchange(&mut state, b"{").contains(r#""status":"error""#));
+        assert_eq!(exchange(&mut state, SOLVE), first);
+    }
+
+    #[test]
+    fn refuses_to_reserve_nothing_or_too_much() {
+        let mut state = Exchange::new();
+        assert!(state.alloc(0).is_null());
+        assert!(state.alloc(MAX_REQUEST_BYTES + 1).is_null());
+        assert!(!state.alloc(MAX_REQUEST_BYTES).is_null());
+    }
+
+    #[test]
+    fn reports_a_run_without_a_request() {
+        let mut state = Exchange::new();
+        state.run(ptr::null(), 0);
+        let response = String::from_utf8(state.response.clone()).expect("responses are UTF-8");
+        assert!(response.contains(r#""status":"error""#), "{response}");
+        assert!(response.contains("call alloc first"), "{response}");
+    }
+
+    #[test]
+    fn reports_a_mismatched_address_or_length() {
+        let mut state = Exchange::new();
+        for wrong_length in [false, true] {
+            let address = state.alloc(SOLVE.len());
+            state.request.copy_from_slice(SOLVE);
+            if wrong_length {
+                state.run(address, SOLVE.len() - 1);
+            } else {
+                state.run(ptr::null(), SOLVE.len());
+            }
+            let response = String::from_utf8(state.response.clone()).expect("responses are UTF-8");
+            assert!(response.contains(r#""status":"error""#), "{response}");
+            // The request was consumed, so a retry needs a new one.
+            assert_eq!(state.request.len(), 0);
+        }
+    }
+
+    #[test]
+    fn a_second_alloc_replaces_the_first() {
+        let mut state = Exchange::new();
+        let earlier = state.alloc(SOLVE.len());
+        state.alloc(SOLVE.len() * 2);
+        assert_eq!(state.request.len(), SOLVE.len() * 2);
+        state.run(earlier, SOLVE.len());
+        let response = String::from_utf8(state.response.clone()).expect("responses are UTF-8");
+        assert!(response.contains(r#""status":"error""#), "{response}");
+    }
+
+    #[test]
+    fn exports_use_the_shared_exchange() {
+        // The exports share one static, so this is the only test that calls
+        // them.
+        assert!(alloc(0).is_null());
+        let response = run(ptr::null(), 0);
+        assert!(!response.is_null());
+        assert!(result_len() > 0);
+    }
+}

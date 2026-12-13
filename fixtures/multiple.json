@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "title": "Two answers: A-D open",
+  "width": 3,
+  "height": 2,
+  "holes": [],
+  "colors": [
+    [0, "blue"]
+  ],
+  "edges": [
+    [0, 3, "open"]
+  ],
+  "rules": { "alternate": true, "regionSize": 3 }
+}

@@ -5,20 +5,41 @@ features outside the milestone and major dependencies in an issue before impleme
 
 ## Repository setup
 
-Use the Node.js version in [.nvmrc](./.nvmrc) and run the checks from the repository root.
+Use the Node.js version in [.nvmrc](./.nvmrc) and Rust through rustup. Run commands from the
+repository root. The [toolchain file](./rust-toolchain.toml) selects the compiler, components, and
+WebAssembly target.
 
 ```sh
 npm ci --ignore-scripts
-npm run check:md
+npm run dev
 ```
 
-Run `npm run format:md` to format the root Markdown files. Review the resulting diff. The repository
-currently contains project guidance and these checks. There is no application to run yet.
+## Verification
 
-The npm workspace reserves `apps/` for the Vue, TypeScript, and Vite application and `packages/` for
-shared modules such as the Effect Schema document decoder. Add the Cargo workspace with the first
-Rust engine crate under `crates/`. Run WebAssembly in a worker. Keep shared example files in
-`fixtures/` so changes to a rule can be checked in both runtimes in one pull request.
+The editor and the Rust engine share puzzle files in `fixtures/`. When changing a rule, cover its
+behavior in both runtimes. Run the production build before testing the browser workflow.
+
+```sh
+npm run check:md
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+npm run typecheck
+npm run build
+npm exec -- playwright install chromium
+npm test
+npm run test:e2e
+```
+
+Run `npm run format:md` to format the root, package, and fixture Markdown files. Review the
+resulting diff.
+
+## Packages
+
+Package names are provisional. Keep `"private": true` in the root and every npm workspace package.
+Use `publish = false` for every Cargo package. The MIT source is public and the site is distributed
+as static files. No registry publication is part of the prototype. Check name availability on npm
+and crates.io before choosing public package names. The site's branding can be decided separately.
 
 ## Pull requests
 

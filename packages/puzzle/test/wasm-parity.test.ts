@@ -1,0 +1,115 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { decodePuzzle, decodeResponse, type Request, type Response } from "../src/index.ts";
+import { instantiateEngine, type WasmEngine } from "../src/wasm.ts";
+import {
+  accepted,
+  checkPuzzle,
+  checks,
+  expected,
+  malformed,
+  puzzleFiles,
+  readFixture,
+  repoRoot,
+  sortSolutions,
+} from "./fixtures.ts";
+
+const wasmPath = join(
+  repoRoot,
+  "target",
+  "wasm32-unknown-unknown",
+  "release",
+  "puzzle_wasm.wasm",
+);
+
+let engine: WasmEngine;
+
+beforeAll(async () => {
+  if (!existsSync(wasmPath)) {
+    throw new Error(`${wasmPath} is missing. Build it with "npm run build:wasm".`);
+  }
+  engine = await instantiateEngine(readFileSync(wasmPath));
+});
+
+/** Sends raw JSON text and checks that the reply follows the response contract. */
+const callText = (json: string): Response => decodeResponse(JSON.parse(engine.call(json)));
+const call = (request: Request | Record<string, unknown>): Response =>
+  callText(JSON.stringify(request));
+
+describe("WebAssembly engine against the shared fixtures", () => {
+  it.each(puzzleFiles)("solves %s as expected", (name) => {
+    const response = call({ op: "solve", puzzle: decodePuzzle(readFixture(name)) });
+    const want = expected[name];
+    expect(response.status).toBe(want.status);
+    if ("solutions" in response) {
+      expect(sortSolutions(response.solutions)).toEqual(sortSolutions(want.solutions));
+    }
+  });
+
+  it.each(puzzleFiles)("accepts every answer it returns for %s", (name) => {
+    const puzzle = decodePuzzle(readFixture(name));
+    const response = call({ op: "solve", puzzle });
+    if (!("solutions" in response)) throw new Error(`Unexpected response ${JSON.stringify(response)}`);
+    for (const answer of response.solutions) {
+      expect(call({ op: "check", puzzle, answer })).toEqual({ status: "valid" });
+    }
+  });
+
+  it("reports a search that runs out of budget as inconclusive", () => {
+    const puzzle = decodePuzzle(readFixture("multiple.json"));
+    const response = call({ op: "solve", puzzle, limit: 1 });
+    expect(response.status).toBe("inconclusive");
+  });
+
+  it.each(checks.map((entry) => [entry.name, entry] as const))("checks %s", (_name, entry) => {
+    const response = call({ op: "check", puzzle: checkPuzzle(entry), answer: entry.answer });
+    expect(response.status).toBe(entry.status);
+    if (response.status !== "valid") {
+      expect((response as { message: string }).message.length).toBeGreaterThan(0);
+    }
+  });
+
+  it.each(accepted.map((entry) => [entry.name, entry.input] as const))(
+    "agrees that %s is a valid puzzle",
+    (_name, input) => {
+      expect(call({ op: "solve", puzzle: input as Record<string, unknown>, limit: 1000 }).status).not.toBe(
+        "error",
+      );
+    },
+  );
+
+  it.each(malformed.map((entry) => [entry.name, entry.input] as const))(
+    "agrees that %s is malformed",
+    (_name, input) => {
+      expect(() => decodePuzzle(input)).toThrow();
+      const solve = call({ op: "solve", puzzle: input as Record<string, unknown> });
+      expect(solve.status).toBe("error");
+      expect((solve as { message: string }).message.length).toBeGreaterThan(0);
+    },
+  );
+
+  it.each([
+    ["text that is not JSON", "{"],
+    ["an unknown operation", JSON.stringify({ op: "explain", puzzle: readFixture("unique.json") })],
+    ["a zero budget", JSON.stringify({ op: "solve", puzzle: readFixture("unique.json"), limit: 0 })],
+    ["a check without an answer", JSON.stringify({ op: "check", puzzle: readFixture("unique.json") })],
+    ["an unknown request field", JSON.stringify({ op: "solve", puzzle: readFixture("unique.json"), seed: 1 })],
+  ])("reports %s as an error", (_name, json) => {
+    expect(callText(json).status).toBe("error");
+  });
+
+  it("keeps working after an error and across many calls", () => {
+    const puzzle = decodePuzzle(readFixture("unique.json"));
+    for (let index = 0; index < 50; index += 1) {
+      expect(callText("not json").status).toBe("error");
+      expect(call({ op: "solve", puzzle }).status).toBe("unique");
+    }
+  });
+
+  it.each([200_000, 3_000_000])("answers a %i-character title with an error", (length) => {
+    const puzzle = { ...decodePuzzle(readFixture("unique.json")), title: "x".repeat(length) };
+    expect(call({ op: "solve", puzzle }).status).toBe("error");
+    expect(call({ op: "solve", puzzle: decodePuzzle(readFixture("unique.json")) }).status).toBe("unique");
+  });
+});
