@@ -10,6 +10,8 @@ import four from "../../../examples/four-from-the-top.logic-grid.json";
 import hooks from "../../../examples/four-hooks.logic-grid.json";
 import littleKey from "../../../examples/little-key.logic-grid.json";
 import morning from "../../../examples/morning-squares.logic-grid.json";
+import evenPicture from "../../../examples/even-picture.logic-grid.json";
+import primeTime from "../../../examples/prime-time.logic-grid.json";
 import crossing from "../../../examples/one-crossing.logic-grid.json";
 import onePlace from "../../../examples/one-place.logic-grid.json";
 import repeat from "../../../examples/one-repeat.logic-grid.json";
@@ -78,6 +80,8 @@ const harness = {
     "four-hooks.logic-grid.json": engine.decodeDigitPuzzle(hooks),
     "little-key.logic-grid.json": engine.decodePuzzle(littleKey),
     "morning-squares.logic-grid.json": engine.decodeDigitPuzzle(morning),
+    "even-picture.logic-grid.json": engine.decodeDigitPuzzle(evenPicture),
+    "prime-time.logic-grid.json": engine.decodeDigitPuzzle(primeTime),
     "one-crossing.logic-grid.json": engine.decodePuzzle(crossing),
     "one-place.logic-grid.json": engine.decodeDigitPuzzle(onePlace),
     "one-repeat.logic-grid.json": engine.decodePuzzle(repeat),

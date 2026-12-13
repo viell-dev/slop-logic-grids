@@ -699,7 +699,8 @@ mod tests {
         assert!(response.contains(r#""status":"multiple""#), "{response}");
 
         // A cell listed twice, a group of one, and a missing list are
-        // malformed; version 11 has no such field and version 13 no reader.
+        // malformed; version 11 has no such field, version 13 needs its
+        // shading too, and version 14 has no reader.
         for (from, to) in [
             ("[5,10]", "[5,5]"),
             ("[5,10]", "[5]"),
@@ -713,10 +714,112 @@ mod tests {
             exchange(&mut state, older.as_bytes()),
             r#"{"message":"puzzle.rules: unknown field \"groups\"","status":"error"}"#
         );
-        let newer = request.replace(r#""version":12"#, r#""version":13"#);
+        let next = request.replace(r#""version":12"#, r#""version":13"#);
+        assert_eq!(
+            exchange(&mut state, next.as_bytes()),
+            r#"{"message":"puzzle.rules: missing field \"shading\"","status":"error"}"#
+        );
+        let newer = request.replace(r#""version":12"#, r#""version":14"#);
         assert_eq!(
             exchange(&mut state, newer.as_bytes()),
-            r#"{"message":"puzzle.version: unsupported puzzle version 13; this engine reads versions 1 to 10 for colors and regions and 11 and 12 for digits","status":"error"}"#
+            r#"{"message":"puzzle.version: unsupported puzzle version 14; this engine reads versions 1 to 10 for colors and regions and 11 to 13 for digits","status":"error"}"#
+        );
+    }
+
+    #[test]
+    fn answers_a_version_13_request_about_run_clues_on_digits() {
+        // Four by four with boxes and three givens. Two rows and a column
+        // have run clues read against the even digits, which leave one of
+        // the twelve boards the givens allow.
+        const LINKED: &str = r#"{"op":"solve","puzzle":{"version":13,"title":"Even picture","width":4,"height":4,"givens":[[0,1],[2,4],[6,1]],"rules":{"boxes":{"width":2,"height":2},"groups":[],"shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}}}}"#;
+        const DIGITS: &str = r#""digits":[[0,1],[1,2],[2,4],[3,3],[4,4],[5,3],[6,1],[7,2],[8,2],[9,1],[10,3],[11,4],[12,3],[13,4],[14,2],[15,1]]"#;
+        let mut state = Exchange::new();
+        assert_eq!(
+            exchange(&mut state, LINKED.as_bytes()),
+            format!(r#"{{"solutions":[{{"colors":[],{DIGITS},"edges":[]}}],"status":"unique"}}"#)
+        );
+        let check = |answer: &str, puzzle: &str| {
+            puzzle
+                .replace(r#""op":"solve""#, r#""op":"check""#)
+                .replacen('{', &format!(r#"{{"answer":{answer},"#), 1)
+        };
+        let plain = format!(r#"{{"colors":[],{DIGITS},"edges":[]}}"#);
+        let shaded = format!(r#"{{"colors":[],{DIGITS},"edges":[],"shaded":[8,11,14,15]}}"#);
+        assert_eq!(
+            exchange(&mut state, check(&plain, LINKED).as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        assert_eq!(
+            exchange(&mut state, check(&shaded, LINKED).as_bytes()),
+            r#"{"message":"answer: unknown field \"shaded\"","status":"error"}"#
+        );
+
+        // Without the clue of the last column a second board is left, which
+        // the full puzzle rejects by the line it breaks.
+        let fewer = LINKED.replace(
+            r#""columns":[null,null,null,[2]]"#,
+            r#""columns":[null,null,null,null]"#,
+        );
+        let response = exchange(&mut state, fewer.as_bytes());
+        assert!(response.ends_with(r#""status":"multiple"}"#), "{response}");
+        assert!(response.contains(&plain), "{response}");
+        let other = response
+            .replace(&plain, "")
+            .replace(r#"{"solutions":["#, "")
+            .replace(r#"],"status":"multiple"}"#, "");
+        let other = other.trim_matches(',');
+        assert_eq!(
+            exchange(&mut state, check(other, LINKED).as_bytes()),
+            r#"{"message":"Column D has shaded runs of 1, 1. The clue calls for 2.","status":"invalid"}"#
+        );
+
+        // With no digits to decide it, the shading is part of the answer:
+        // required there, and a second way of shading makes a second answer.
+        let independent = LINKED.replace(r#""digits":[2,4]"#, r#""digits":null"#);
+        let response = exchange(&mut state, independent.as_bytes());
+        assert!(response.ends_with(r#""status":"multiple"}"#), "{response}");
+        assert_eq!(response.matches(r#""shaded":["#).count(), 2, "{response}");
+        assert_eq!(
+            exchange(&mut state, check(&shaded, &independent).as_bytes()),
+            r#"{"status":"valid"}"#
+        );
+        assert_eq!(
+            exchange(&mut state, check(&plain, &independent).as_bytes()),
+            r#"{"message":"answer: missing field \"shaded\"","status":"error"}"#
+        );
+        let unsorted = shaded.replace("[8,11,14,15]", "[11,8,14,15]");
+        let response = exchange(&mut state, check(&unsorted, &independent).as_bytes());
+        assert!(response.contains(r#""status":"error""#), "{response}");
+
+        // No hint reads a run clue, so shading rules hints out. Without
+        // shading a version 13 puzzle is a version 12 puzzle.
+        let hint = |puzzle: &str| puzzle.replace(r#""op":"solve""#, r#""op":"hint","entries":[]"#);
+        for puzzle in [LINKED, independent.as_str()] {
+            assert_eq!(
+                exchange(&mut state, hint(puzzle).as_bytes()),
+                r#"{"message":"Hints are unavailable on grids with run clues.","status":"error"}"#
+            );
+        }
+        let unshaded = LINKED.replace(
+            r#""shading":{"rows":[null,null,[1,1],[2]],"columns":[null,null,null,[2]],"digits":[2,4]}"#,
+            r#""shading":null"#,
+        );
+        let twelve = unshaded
+            .replace(r#""version":13"#, r#""version":12"#)
+            .replace(r#","shading":null"#, "");
+        let response = exchange(&mut state, hint(&unshaded).as_bytes());
+        assert!(response.contains(r#""status":"no-hint""#), "{response}");
+        assert!(!response.contains("unavailable"), "{response}");
+        assert_eq!(exchange(&mut state, hint(&twelve).as_bytes()), response);
+        let response = exchange(&mut state, unshaded.as_bytes());
+        assert!(response.ends_with(r#""status":"multiple"}"#), "{response}");
+        assert_eq!(exchange(&mut state, twelve.as_bytes()), response);
+
+        // The earlier versions have no such field.
+        let earlier = LINKED.replace(r#""version":13"#, r#""version":12"#);
+        assert_eq!(
+            exchange(&mut state, earlier.as_bytes()),
+            r#"{"message":"puzzle.rules: unknown field \"shading\"","status":"error"}"#
         );
     }
 

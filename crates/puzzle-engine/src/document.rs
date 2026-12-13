@@ -352,9 +352,9 @@ fn grid_version(fields: &Map<String, Value>, path: &str) -> Decoded<u64> {
             &version_path,
             format!(
                 "unsupported puzzle version {other}; this engine reads versions 1 to 10 for \
-                 colors and regions and {} and {} for digits",
+                 colors and regions and {} to {} for digits",
                 crate::DIGIT_VERSION,
-                crate::DIGIT_GROUPS_VERSION
+                crate::DIGIT_SHADING_VERSION
             ),
         ),
     }

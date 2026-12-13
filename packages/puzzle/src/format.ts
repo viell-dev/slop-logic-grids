@@ -12,6 +12,7 @@ import type {
   ChainClue,
   CountClue,
   DigitPuzzle,
+  DigitShading,
   Puzzle,
   PuzzleDocument,
   RegionShape,
@@ -191,10 +192,24 @@ const formatGroups = (groups: readonly (readonly number[])[]): string =>
     "    ",
   );
 
+/** Shading clues: the row clues, the column clues and the shaded digits, each on its own line. */
+function formatShading(shading: DigitShading | null): string {
+  if (shading === null) return "null";
+  const digits =
+    shading.digits === null
+      ? "null"
+      : `[${shading.digits.map((digit) => JSON.stringify(digit)).join(", ")}]`;
+  return `{
+      "rows": ${formatLines(shading.rows)},
+      "columns": ${formatLines(shading.columns)},
+      "digits": ${digits}
+    }`;
+}
+
 /**
  * Serializes a digit puzzle as the canonical file text of its own version: fields in a fixed order,
- * one given per line in file order, the boxes on their own line, then for version 12 one group per
- * line in file order, and a trailing newline.
+ * one given per line in file order, the boxes on their own line, then from version 12 one group per
+ * line in file order, from version 13 the shading, and a trailing newline.
  */
 export function formatDigitPuzzle(puzzle: DigitPuzzle): string {
   const { boxes } = puzzle.rules;
@@ -202,7 +217,10 @@ export function formatDigitPuzzle(puzzle: DigitPuzzle): string {
     boxes === null
       ? "null"
       : `{ "width": ${JSON.stringify(boxes.width)}, "height": ${JSON.stringify(boxes.height)} }`;
-  const groups = puzzle.version === 12 ? `,\n    "groups": ${formatGroups(puzzle.rules.groups)}` : "";
+  const groups =
+    puzzle.version === 11 ? "" : `,\n    "groups": ${formatGroups(puzzle.rules.groups)}`;
+  const shading =
+    puzzle.version === 13 ? `,\n    "shading": ${formatShading(puzzle.rules.shading)}` : "";
   return `{
   "version": ${JSON.stringify(puzzle.version)},
   "title": ${JSON.stringify(puzzle.title)},
@@ -210,7 +228,7 @@ export function formatDigitPuzzle(puzzle: DigitPuzzle): string {
   "height": ${JSON.stringify(puzzle.height)},
   "givens": ${tupleList(puzzle.givens, "  ")},
   "rules": {
-    "boxes": ${box}${groups}
+    "boxes": ${box}${groups}${shading}
   }
 }
 `;
@@ -223,13 +241,18 @@ export function formatDocument(document: PuzzleDocument): string {
 
 /**
  * Serializes an answer in the same layout as {@link formatPuzzle}. An answer to a tile puzzle lists
- * its tiles after the edges, and an answer to a digit puzzle its digits.
+ * its tiles after the edges, and an answer to a digit puzzle its digits, then any shaded cells on one
+ * line.
  */
 export function formatAnswer(answer: Answer, indent = ""): string {
   const list = (field: string, items: ReadonlyArray<ReadonlyArray<unknown>> | undefined): string =>
     items === undefined ? "" : `,\n${indent}  "${field}": ${tupleList(items, `${indent}  `)}`;
+  const shaded =
+    answer.shaded === undefined
+      ? ""
+      : `,\n${indent}  "shaded": [${answer.shaded.map((cell) => JSON.stringify(cell)).join(", ")}]`;
   return `{
 ${indent}  "colors": ${tupleList(answer.colors, `${indent}  `)},
-${indent}  "edges": ${tupleList(answer.edges, `${indent}  `)}${list("tiles", answer.tiles)}${list("digits", answer.digits)}
+${indent}  "edges": ${tupleList(answer.edges, `${indent}  `)}${list("tiles", answer.tiles)}${list("digits", answer.digits)}${shaded}
 ${indent}}`;
 }

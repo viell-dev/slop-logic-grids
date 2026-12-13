@@ -5,6 +5,7 @@ import type {
   CountClue,
   DifferenceClue,
   DigitPuzzle,
+  DigitShading,
   Puzzle,
   PuzzleDocument,
   RegionShape,
@@ -66,9 +67,9 @@ export function tileRunsOf(puzzle: Puzzle): TileRuns | null {
   return puzzle.version === 10 ? puzzle.tileRuns : null;
 }
 
-/** Whether a document is a version 11 or 12 digit puzzle rather than a color and region puzzle. */
+/** Whether a document is a digit puzzle, version 11 to 13, rather than a color and region puzzle. */
 export function isDigitPuzzle(document: PuzzleDocument): document is DigitPuzzle {
-  return document.version === 11 || document.version === 12;
+  return document.version === 11 || document.version === 12 || document.version === 13;
 }
 
 /**
@@ -76,5 +77,13 @@ export function isDigitPuzzle(document: PuzzleDocument): document is DigitPuzzle
  * have none. The lists are the puzzle's own arrays, not copies.
  */
 export function digitGroupsOf(puzzle: DigitPuzzle): number[][] {
-  return puzzle.version === 12 ? puzzle.rules.groups : [];
+  return puzzle.version === 11 ? [] : puzzle.rules.groups;
+}
+
+/**
+ * The puzzle's shading run clues, or `null`. Puzzles before version 13 have none. The object is the
+ * puzzle's own, not a copy.
+ */
+export function digitShadingOf(puzzle: DigitPuzzle): DigitShading | null {
+  return puzzle.version === 13 ? puzzle.rules.shading : null;
 }

@@ -106,12 +106,12 @@ const malformedInput = (name: string): unknown => {
 };
 
 describe("digit puzzle documents", () => {
-  it("keeps the color and region family at version 10 and adds versions 11 and 12 beside it", () => {
+  it("keeps the color and region family at version 10 and adds versions 11 to 13 beside it", () => {
     expect(PUZZLE_VERSIONS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(PUZZLE_VERSION).toBe(10);
-    expect(DIGIT_PUZZLE_VERSIONS).toEqual([11, 12]);
-    expect(DIGIT_PUZZLE_VERSION).toBe(12);
-    expect(DOCUMENT_VERSIONS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(DIGIT_PUZZLE_VERSIONS).toEqual([11, 12, 13]);
+    expect(DIGIT_PUZZLE_VERSION).toBe(13);
+    expect(DOCUMENT_VERSIONS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     expect(DIGIT_SIZES).toEqual([4, 9]);
     expect(DIGIT_BOXES).toEqual({ 4: { width: 2, height: 2 }, 9: { width: 3, height: 3 } });
     expect(MAX_DIGIT).toBe(9);
@@ -234,23 +234,23 @@ describe("digit puzzle documents", () => {
 
   it("tells the digit decoder that versions 1 to 10 belong to the other family", () => {
     expect(messageOf(decodeDigitPuzzle, readFixture("unique.json"))).toBe(
-      "Puzzle version 1 is a color and region puzzle, not a digit puzzle (versions 11 and 12); read it with decodeDocument or decodePuzzle",
+      "Puzzle version 1 is a color and region puzzle, not a digit puzzle (versions 11, 12 and 13); read it with decodeDocument or decodePuzzle",
     );
   });
 
   it("names every supported document version for an unknown one", () => {
-    expect(messageOf(decodeDocument, malformedInput("version 13"))).toBe(
-      "Unsupported puzzle version 13: this version of Logic Grids reads puzzle versions 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 12",
+    expect(messageOf(decodeDocument, malformedInput("version 14"))).toBe(
+      "Unsupported puzzle version 14: this version of Logic Grids reads puzzle versions 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 and 13",
     );
-    expect(messageOf(decodeDigitPuzzle, malformedInput("version 13"))).toBe(
-      "Unsupported puzzle version 13: this version of Logic Grids reads puzzle versions 11 and 12",
+    expect(messageOf(decodeDigitPuzzle, malformedInput("version 14"))).toBe(
+      "Unsupported puzzle version 14: this version of Logic Grids reads puzzle versions 11, 12 and 13",
     );
     expect(messageOf(decodeDocument, malformedInput("version 11 written as a string"))).toMatch(
       /^Unsupported puzzle version "11"/,
     );
     // The color and region decoder still lists only its own versions.
-    expect(messageOf(decodePuzzle, malformedInput("version 13"))).toBe(
-      "Unsupported puzzle version 13: this version of Logic Grids reads puzzle versions 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10",
+    expect(messageOf(decodePuzzle, malformedInput("version 14"))).toBe(
+      "Unsupported puzzle version 14: this version of Logic Grids reads puzzle versions 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10",
     );
   });
 
@@ -519,7 +519,12 @@ describe("digit puzzle answers, counted independently of the engine", () => {
     }
   });
 
-  it.each(digitChecks.filter((entry) => entry.status !== "error").map((entry) => [entry.name, entry] as const))(
+  // Version 13 verdicts depend on shading too; digit-runs.test.ts confirms them.
+  it.each(
+    digitChecks
+      .filter((entry) => entry.status !== "error" && entry.puzzle.version !== 13)
+      .map((entry) => [entry.name, entry] as const),
+  )(
     "confirms the %s verdict independently",
     (_name, entry) => {
       const puzzle = decodeDigitPuzzle(entry.puzzle);
@@ -531,7 +536,10 @@ describe("digit puzzle answers, counted independently of the engine", () => {
   );
 
   it("marks each malformed check answer as malformed for its puzzle", () => {
-    for (const entry of digitChecks.filter((candidate) => candidate.status === "error")) {
+    // Version 13 answers may also need shaded cells; digit-runs.test.ts covers them.
+    for (const entry of digitChecks.filter(
+      (candidate) => candidate.status === "error" && candidate.puzzle.version !== 13,
+    )) {
       const answer = entry.answer as Partial<Answer> & Record<string, unknown>;
       const document = decodeDocument(entry.puzzle);
       const n = isDigitPuzzle(document) ? document.width : 0;

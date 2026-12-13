@@ -2,6 +2,12 @@ import { allDigitGroups } from "./topology.ts";
 import type { HintRequest, HintStepResponse } from "./types.ts";
 
 /**
+ * Why a version 13 puzzle with shading gets no hint: the hint search reasons about digits only. The
+ * engine answers such a request with an error carrying this message, and `decodeRequest` refuses it.
+ */
+export const HINTS_UNAVAILABLE_WITH_SHADING = "Hints are unavailable on grids with run clues.";
+
+/**
  * Explains why a hint cannot apply to the board it was requested for, or returns `undefined` when
  * it can: its cell must be on the board and empty, holding neither a given nor an entry, and its
  * digit must fit the board without repeating a placed digit in any row, column, box or group the

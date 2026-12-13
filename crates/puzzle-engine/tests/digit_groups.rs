@@ -79,7 +79,10 @@ fn board(answer: &DigitAnswer) -> Vec<u8> {
 
 fn answer_of(board: &[u8]) -> DigitAnswer {
     let digits = (0..).zip(board.iter().copied()).collect();
-    DigitAnswer { digits }
+    DigitAnswer {
+        digits,
+        shaded: None,
+    }
 }
 
 fn status_name(status: Status) -> &'static str {
@@ -483,11 +486,13 @@ fn malformed_groups_are_refused_with_the_place_of_the_problem() {
     for value in rules {
         changes.push((4, "/rules".to_owned(), value, "puzzle.rules".to_owned()));
     }
-    // Version 11 has no such field, and no other version reads it.
+    // Version 11 has no such field, version 13 needs its shading beside
+    // it, and no other version reads it.
     let versions = [
         (json!(11), "puzzle.rules"),
         (json!(10), "puzzle.version"),
-        (json!(13), "puzzle.version"),
+        (json!(13), "puzzle.rules"),
+        (json!(14), "puzzle.version"),
         (json!("12"), "puzzle.version"),
         (json!(12.5), "puzzle.version"),
     ];
@@ -588,12 +593,12 @@ fn every_version_gets_an_accurate_explanation() {
 
     // No version after them is read, and the explanation lists those that
     // are.
-    for version in [0_u64, 13, 14, 99] {
+    for version in [0_u64, 14, 15, 99] {
         let mut unknown = twelve.clone();
         unknown["version"] = json!(version);
         let expected = format!(
             "puzzle.version: unsupported puzzle version {version}; this engine reads versions 1 \
-             to 10 for colors and regions and 11 and 12 for digits"
+             to 10 for colors and regions and 11 to 13 for digits"
         );
         assert_eq!(
             Puzzle::from_value(&unknown)
@@ -616,7 +621,8 @@ fn every_version_gets_an_accurate_explanation() {
                 .expect_err("unknown")
                 .to_string(),
             format!(
-                "puzzle.version: expected version 11 or 12 for a digit puzzle, found {version}"
+                "puzzle.version: expected version 11, 12 or 13 for a digit puzzle, found \
+                 {version}"
             )
         );
     }

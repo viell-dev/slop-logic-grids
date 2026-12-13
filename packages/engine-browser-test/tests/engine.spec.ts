@@ -43,6 +43,40 @@ for (const name of ["multiple.json", "unique.json", "none.json"] as const) {
   });
 }
 
+for (const [file, solution] of [
+  ["even-picture.logic-grid.json", "1243431221343421"],
+  ["prime-time.logic-grid.json", "346857912215964873879231654638179425752348196194625387487596231521483769963712548"],
+] as const) {
+  test(`${file} has one linked answer but many independent ones`, async ({ page }) => {
+    const result = await page.evaluate(async (file) => {
+      const { engine, fixtures } = window.harness;
+      const puzzle = fixtures[file];
+      if (puzzle.version !== 13 || !puzzle.rules.shading) throw new Error("Missing shading rule");
+      const independent = {
+        ...puzzle,
+        rules: { ...puzzle.rules, shading: { ...puzzle.rules.shading, digits: null } },
+      };
+      const linked = await engine.runEngine({ op: "solve", puzzle });
+      if (linked.status !== "unique") throw new Error(linked.status);
+      const answer = linked.solutions[0]!;
+      const checked = await engine.runEngine({ op: "check", puzzle, answer });
+      const pairs = await engine.runEngine({ op: "solve", puzzle: independent });
+      if (pairs.status !== "multiple") throw new Error(pairs.status);
+      const verdicts = [];
+      for (const pair of pairs.solutions) {
+        const reply = await engine.runEngine({ op: "check", puzzle: independent, answer: pair });
+        verdicts.push(reply.status);
+      }
+      return { answer, checked, pairs, verdicts };
+    }, file);
+    expect(result.answer).toEqual({ colors: [], edges: [], digits: [...solution].map((d, cell) => [cell, Number(d)]) });
+    expect(result.checked.status).toBe("valid");
+    expect(result.verdicts).toEqual(["valid", "valid"]);
+    expect(result.pairs.solutions[0]).not.toEqual(result.pairs.solutions[1]);
+    for (const pair of result.pairs.solutions) expect(pair.shaded).toBeDefined();
+  });
+}
+
 test("Morning squares needs C1 for uniqueness and a wrong F1 fails without a duplicate", async ({ page }) => {
   const result = await page.evaluate(async () => {
     const { engine, fixtures } = window.harness;

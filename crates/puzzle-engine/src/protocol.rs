@@ -23,8 +23,9 @@
 //! ...]`, a tile ID or `"."` for every cell in ascending order, and its
 //! `colors` list is empty. No other answer has a `tiles` field.
 //!
-//! A puzzle of version 11 or 12 is a [`DigitPuzzle`](crate::DigitPuzzle) and
-//! takes the same two requests with the same statuses and the same `limit`.
+//! A puzzle of version 11, 12 or 13 is a [`DigitPuzzle`](crate::DigitPuzzle)
+//! and takes the same two requests with the same statuses and the same
+//! `limit`.
 //! Version 12 adds the custom groups of `rules.groups`, and an answer that
 //! repeats a digit in one is `invalid` with a message naming the group by
 //! its number and the two cells. Its answers are
@@ -32,14 +33,27 @@
 //! every cell in ascending order, givens included, and no `tiles` field. No
 //! answer to a puzzle of an earlier version has a `digits` field.
 //!
+//! Version 13 adds `rules.shading`, `null` or run clues for the rows and
+//! columns. With `shading.digits` a list of digits, a cell is shaded exactly
+//! when it holds one of them, and the answers are those of version 12. With
+//! `shading.digits` `null` the shading is a second value of every cell, and
+//! an answer has one more field, which it must have:
+//! `"shaded":[cell, ...]`, the shaded cells in ascending order, every other
+//! cell being unshaded. No other answer has a `shaded` field. An answer
+//! whose line does not hold the runs of its clue is `invalid` with a message
+//! naming the line, its runs, and those the clue calls for.
+//!
 //! A digit puzzle also takes
 //! `{"op":"hint","puzzle":DigitPuzzle,"entries":[[cell, digit], ...],"limit":n}`,
 //! which asks for one digit that follows from the givens and from `entries`,
 //! the digits a player has put in other cells. `entries` is required and may
 //! be empty or in any order; an entry for a cell or a digit the board does
 //! not have, for a cell listed before, or for the cell of a given makes the
-//! request an `error`, and so does a puzzle of another version. `limit` is
-//! the same optional budget as for `solve`. The response is one of
+//! request an `error`, and so does a puzzle of another version. A version
+//! 13 puzzle whose `rules.shading` is not `null` gets the `error`
+//! `Hints are unavailable on grids with run clues.`, since no hint reads a
+//! run clue. `limit` is the same optional budget as for `solve`. The
+//! response is one of
 //!
 //! - `{"status":"hint","cell":C,"digit":D,"technique":T,"message":M}`, where
 //!   `T` is `"naked-single"`, `"hidden-single"`, or `"contradiction"` and `M`
@@ -153,6 +167,11 @@ fn handle(request: &[u8]) -> Result<Value, InputError> {
             let limit = limit_in(fields)?;
             // Only a digit puzzle has hints, and its decoder says so.
             let puzzle = digits::puzzle(field("puzzle")?, "puzzle")?;
+            // No proof of a hint reads a run clue, so shading rules hints
+            // out whatever the entries are.
+            if puzzle.shading().is_some() {
+                return Ok(failure(digits::NO_HINTS_WITH_RUN_CLUES));
+            }
             let entries = digits::entries(field("entries")?, "entries", &puzzle)?;
             Ok(hint_digits(&puzzle, &entries, limit)?.to_value())
         }

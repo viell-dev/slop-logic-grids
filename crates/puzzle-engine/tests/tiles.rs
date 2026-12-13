@@ -1768,14 +1768,14 @@ fn tile_runs_replace_the_two_color_layer_and_need_cells_to_fill() {
 fn the_version_decides_whether_a_puzzle_has_tile_runs() {
     refused("/version", json!(9), "puzzle: unknown field \"tileRuns\"");
     refused("/version", json!(1), "puzzle: unknown field \"answerMode\"");
-    // Versions 11 and 12 are digit puzzles, documents of their own that a
+    // Versions 11 to 13 are digit puzzles, documents of their own that a
     // request reads with their own decoder, so the next unknown version
     // stands in.
     refused(
         "/version",
-        json!(13),
-        "puzzle.version: unsupported puzzle version 13; this engine reads versions 1 to 10 for \
-         colors and regions and 11 and 12 for digits",
+        json!(14),
+        "puzzle.version: unsupported puzzle version 14; this engine reads versions 1 to 10 for \
+         colors and regions and 11 to 13 for digits",
     );
     for version in [11, 12] {
         let mut digits = tiled(3, 2, &[4], &["1W 1W", "1A 1B"], &["1W 1A", "-", ""]);

@@ -856,7 +856,7 @@ fn malformed_hint_requests_are_errors_that_name_the_problem() {
         "colors": [], "edges": [], "rules": { "alternate": false, "regionSize": null },
     });
     let mut later = puzzle.clone();
-    later["version"] = json!(13);
+    later["version"] = json!(14);
     let hint = |puzzle: &Value, entries: Value| json!({ "op": "hint", "puzzle": puzzle, "entries": entries });
     let with = |field: &str, value: Value| {
         let mut sent = hint(&puzzle, json!([]));
@@ -910,8 +910,8 @@ fn malformed_hint_requests_are_errors_that_name_the_problem() {
         (with("limit", json!(9_007_199_254_740_992_u64)), "limit", ""),
         (with("notes", json!([])), "request", "notes"),
         (with("answer", json!({})), "request", "answer"),
-        (hint(&color, json!([])), "puzzle.version", "11 or 12"),
-        (hint(&later, json!([])), "puzzle.version", "11 or 12"),
+        (hint(&color, json!([])), "puzzle.version", "11, 12 or 13"),
+        (hint(&later, json!([])), "puzzle.version", "11, 12 or 13"),
         (hint(&json!(null), json!([])), "puzzle", ""),
     ];
     for (sent, path, word) in cases {

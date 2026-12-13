@@ -1,7 +1,7 @@
 //! Digit puzzles: square boards whose cells hold digits, with groups of
 //! cells that must all hold different digits.
 //!
-//! A [`DigitPuzzle`] is a document of its own, version 11 or 12, beside the
+//! A [`DigitPuzzle`] is a document of its own, version 11, 12 or 13, beside the
 //! color and region [`Puzzle`](crate::Puzzle) of versions 1 to 10. Nothing
 //! here reads or changes that puzzle, whose boards stay within 64 cells; a
 //! digit board has up to 81.
@@ -22,13 +22,22 @@
 //! another order, listing a group twice, or listing a row, column or box
 //! again changes no answer.
 //!
-//! [`check_digits`] validates one answer by reading the groups directly, and
-//! [`solve_digits`] searches for answers. The two share the puzzle and
-//! nothing else. [`hint_digits`] explains one digit that follows from the
-//! givens and the digits a player has entered.
+//! Version 13 adds a [`DigitShading`]: run clues for the rows and columns,
+//! read against cells that are shaded or not. Either a set of digits decides
+//! the shading, so that a cell is shaded exactly when it holds one of them
+//! and the clues bear on the digits, or the shading is a second answer value
+//! of every cell. A version 13 puzzle without shading is a version 12 puzzle
+//! in all but its number.
+//!
+//! [`check_digits`] validates one answer by reading the groups and the run
+//! clues directly, and [`solve_digits`] searches for answers. The two share
+//! the puzzle and nothing else. [`hint_digits`] explains one digit that
+//! follows from the givens and the digits a player has entered, on a puzzle
+//! without shading.
 
 mod check;
 mod hint;
+mod shading;
 mod solve;
 
 use serde_json::{Map, Value, json};
@@ -38,6 +47,7 @@ use crate::puzzle::CellId;
 
 pub use check::check_digits;
 pub use hint::{DigitHint, DigitTechnique, MAX_HINT_FORCED_STEPS, NoHintReason, hint_digits};
+pub use shading::{DigitShading, RunLine};
 pub use solve::{DigitAnalysis, solve_digits};
 
 /// The first document version of a digit puzzle, whose groups are its rows,
@@ -47,6 +57,13 @@ pub const DIGIT_VERSION: u64 = 11;
 /// The document version of a digit puzzle that lists groups of its own in
 /// `rules.groups`.
 pub const DIGIT_GROUPS_VERSION: u64 = 12;
+
+/// The document version of a digit puzzle that says in `rules.shading`
+/// whether its rows and columns have run clues.
+pub const DIGIT_SHADING_VERSION: u64 = 13;
+
+/// What a hint request about a puzzle with shading is told.
+pub(crate) const NO_HINTS_WITH_RUN_CLUES: &str = "Hints are unavailable on grids with run clues.";
 
 /// The most groups a document can list in `rules.groups`.
 pub const MAX_DIGIT_GROUPS: usize = 64;
@@ -113,7 +130,7 @@ impl DigitGroup {
     }
 }
 
-/// A digit puzzle: a square board, its givens, and its groups.
+/// A digit puzzle: a square board, its givens, its groups, and its shading.
 ///
 /// # The document
 ///
@@ -142,12 +159,28 @@ impl DigitGroup {
 /// "rules": { "boxes": null, "groups": [[0, 5, 10, 15], [3, 6]] }
 /// ```
 ///
+/// A version 13 document has the fields of version 12 and one more, which it
+/// must have: `rules.shading`, `null` or the run clues of a [`DigitShading`].
+///
+/// ```json
+/// "rules": {
+///   "boxes": { "width": 2, "height": 2 },
+///   "groups": [],
+///   "shading": {
+///     "rows": [null, null, [1, 1], [2]],
+///     "columns": [null, null, null, [2]],
+///     "digits": [2, 4]
+///   }
+/// }
+/// ```
+///
 /// A version 11 document with `rules.groups` is malformed, and so is a
-/// version 12 document without it, a cell listed twice in one group, and any
-/// unknown field. A decoded puzzle keeps its version, the order of its
-/// groups, and the order of the cells in each, and encodes back to the
-/// document it was read from. Groups are numbered from 1 in the order of the
-/// document.
+/// version 12 document without it, a version 11 or 12 document with
+/// `rules.shading`, a version 13 document without it, a cell listed twice in
+/// one group, and any unknown field. A decoded puzzle keeps its version, the
+/// order of its groups, the order of the cells in each, and the order of the
+/// digits that shade, and encodes back to the document it was read from.
+/// Groups are numbered from 1 in the order of the document.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DigitPuzzle {
     version: u64,
@@ -159,11 +192,13 @@ pub struct DigitPuzzle {
     /// How many of the groups are rows, columns, and boxes. The custom
     /// groups follow them.
     built_in: usize,
+    shading: Option<DigitShading>,
 }
 
 impl DigitPuzzle {
-    /// The version of the document the puzzle was read from, 11 or 12. Only
-    /// version 12 lists custom groups, and it stays version 12 with none.
+    /// The version of the document the puzzle was read from: 11, 12 or 13.
+    /// Versions 12 and 13 list custom groups and keep their number with
+    /// none, and version 13 keeps its number without shading.
     #[must_use]
     pub fn version(&self) -> u64 {
         self.version
@@ -217,6 +252,22 @@ impl DigitPuzzle {
         &self.groups[self.built_in..]
     }
 
+    /// The run clues and what decides the shading, or nothing for a puzzle
+    /// of digits alone. Only a version 13 puzzle can have them.
+    #[must_use]
+    pub fn shading(&self) -> Option<&DigitShading> {
+        self.shading.as_ref()
+    }
+
+    /// Whether an answer lists shaded cells of its own beside the digits:
+    /// the puzzle has shading and no set of digits decides it.
+    #[must_use]
+    pub fn has_independent_shading(&self) -> bool {
+        self.shading
+            .as_ref()
+            .is_some_and(DigitShading::is_independent)
+    }
+
     /// Whether a group has as many cells as the puzzle has digits, and so
     /// holds every digit once. Every row, column, and box does.
     #[must_use]
@@ -238,8 +289,9 @@ impl DigitPuzzle {
     /// # Errors
     ///
     /// Returns the first problem found when the text is not JSON, is not
-    /// version 11 or 12, has unknown or missing fields, or describes a board,
-    /// box size, given, or group this engine cannot interpret.
+    /// version 11, 12 or 13, has unknown or missing fields, or describes a
+    /// board, box size, given, group, or shading this engine cannot
+    /// interpret.
     pub fn from_json(text: &str) -> Result<Self, InputError> {
         Self::from_value(&document::parse(text, "puzzle")?)
     }
@@ -270,6 +322,12 @@ impl DigitPuzzle {
             let groups: Vec<&[CellId]> =
                 self.custom_groups().iter().map(DigitGroup::cells).collect();
             rules["groups"] = json!(groups);
+        }
+        if self.version >= DIGIT_SHADING_VERSION {
+            rules["shading"] = self
+                .shading
+                .as_ref()
+                .map_or(Value::Null, DigitShading::to_value);
         }
         json!({
             "version": self.version,
@@ -338,7 +396,7 @@ pub(crate) fn is_digit_document(value: &Value) -> bool {
 
 /// Whether a document version is one of the digit puzzle's.
 pub(crate) fn is_digit_version(version: u64) -> bool {
-    (DIGIT_VERSION..=DIGIT_GROUPS_VERSION).contains(&version)
+    (DIGIT_VERSION..=DIGIT_SHADING_VERSION).contains(&version)
 }
 
 /// Decodes a digit puzzle document found at `path` in the input.
@@ -350,8 +408,8 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<DigitPuzzle> {
         return fail(
             &version_path,
             format!(
-                "expected version {DIGIT_VERSION} or {DIGIT_GROUPS_VERSION} for a digit puzzle, \
-                 found {version}"
+                "expected version {DIGIT_VERSION}, {DIGIT_GROUPS_VERSION} or \
+                 {DIGIT_SHADING_VERSION} for a digit puzzle, found {version}"
             ),
         );
     }
@@ -382,12 +440,14 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<DigitPuzzle> {
     let givens = givens_in(fields, path, side)?;
     let (rules, rules_path) = document::field(fields, path, "rules")?;
     let rules = document::object(rules, &rules_path)?;
-    // Only version 12 has the list of custom groups, and it must have it.
+    // Version 12 added the list of custom groups and version 13 the
+    // shading. A version that has a field must have it.
     let grouped = version >= DIGIT_GROUPS_VERSION;
-    let known: &[&str] = if grouped {
-        &["boxes", "groups"]
-    } else {
-        &["boxes"]
+    let shaded = version >= DIGIT_SHADING_VERSION;
+    let known: &[&str] = match (grouped, shaded) {
+        (_, true) => &["boxes", "groups", "shading"],
+        (true, false) => &["boxes", "groups"],
+        (false, false) => &["boxes"],
     };
     document::only_fields(rules, &rules_path, known)?;
     let (boxes, boxes_path) = document::field(rules, &rules_path, "boxes")?;
@@ -396,6 +456,11 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<DigitPuzzle> {
         groups_in(rules, &rules_path, side)?
     } else {
         Vec::new()
+    };
+    let shading = if shaded {
+        shading::shading_in(rules, &rules_path, side)?
+    } else {
+        None
     };
 
     let mut groups = groups_of(side, boxes);
@@ -409,6 +474,7 @@ pub(crate) fn puzzle(value: &Value, path: &str) -> Decoded<DigitPuzzle> {
         givens,
         groups,
         built_in,
+        shading,
     })
 }
 
@@ -536,15 +602,22 @@ fn boxes_at(boxes: &Value, boxes_path: &str, side: u8, box_side: u8) -> Decoded<
     Ok(Some((box_side, box_side)))
 }
 
-/// A complete assignment of digits to the cells of a digit puzzle.
+/// A complete assignment of digits to the cells of a digit puzzle, with the
+/// shaded cells where the shading is an answer value of its own.
 ///
 /// An answer from [`solve_digits`] lists every cell once in ascending order,
-/// givens included. [`check_digits`] accepts any value and rejects one that
-/// is incomplete or refers to a cell or digit the puzzle does not have.
+/// givens included, and the shaded cells in ascending order. [`check_digits`]
+/// accepts any value and rejects one that is incomplete or refers to a cell
+/// or digit the puzzle does not have.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct DigitAnswer {
     /// The digit of each cell as `(cell, digit)`.
     pub digits: Vec<(CellId, u8)>,
+    /// The shaded cells, every other cell being unshaded, for a puzzle whose
+    /// shading no set of digits decides
+    /// ([`DigitPuzzle::has_independent_shading`]). Nothing for any other
+    /// puzzle, where the digits are the whole answer.
+    pub shaded: Option<Vec<CellId>>,
 }
 
 impl DigitAnswer {
@@ -555,7 +628,10 @@ impl DigitAnswer {
     /// Returns the first problem found when the text is not JSON or does not
     /// follow the answer format: exactly the fields `colors`, `edges`, and
     /// `digits`, the first two empty, and every cell of the board listed once
-    /// in ascending order with a digit the board has.
+    /// in ascending order with a digit the board has. An answer to a puzzle
+    /// with independent shading has one more field, which it must have:
+    /// `shaded`, the shaded cells in ascending order, each once. No other
+    /// answer may have it.
     pub fn from_json(text: &str, puzzle: &DigitPuzzle) -> Result<Self, InputError> {
         Self::from_value(&document::parse(text, "answer")?, puzzle)
     }
@@ -577,7 +653,11 @@ impl DigitAnswer {
             .iter()
             .map(|&(cell, digit)| json!([cell, digit]))
             .collect();
-        json!({ "colors": [], "edges": [], "digits": digits })
+        let mut answer = json!({ "colors": [], "edges": [], "digits": digits });
+        if let Some(shaded) = &self.shaded {
+            answer["shaded"] = json!(shaded);
+        }
+        answer
     }
 }
 
@@ -587,7 +667,14 @@ impl DigitAnswer {
 /// [`check_digits`] to say.
 pub(crate) fn answer(value: &Value, path: &str, puzzle: &DigitPuzzle) -> Decoded<DigitAnswer> {
     let fields = document::object(value, path)?;
-    document::only_fields(fields, path, &["colors", "edges", "digits"])?;
+    // Only shading that no digit decides is part of an answer.
+    let independent = puzzle.has_independent_shading();
+    let known: &[&str] = if independent {
+        &["colors", "edges", "digits", "shaded"]
+    } else {
+        &["colors", "edges", "digits"]
+    };
+    document::only_fields(fields, path, known)?;
     for name in ["colors", "edges"] {
         let (list, list_path) = document::field(fields, path, name)?;
         let count = document::array(list, &list_path)?.len();
@@ -628,5 +715,31 @@ pub(crate) fn answer(value: &Value, path: &str, puzzle: &DigitPuzzle) -> Decoded
             format!("cell {cell} is missing; an answer gives every cell a digit"),
         );
     }
-    Ok(DigitAnswer { digits })
+    let shaded = if independent {
+        Some(shaded_in(fields, path, puzzle.side())?)
+    } else {
+        None
+    };
+    Ok(DigitAnswer { digits, shaded })
+}
+
+/// Reads the shaded cells of an answer, each once in ascending order.
+fn shaded_in(fields: &Map<String, Value>, path: &str, side: u8) -> Decoded<Vec<CellId>> {
+    let mut shaded: Vec<CellId> = Vec::new();
+    for (entry, entry_path) in document::items(fields, path, "shaded")? {
+        let cell = cell_at(entry, &entry_path, side)?;
+        if let Some(&previous) = shaded.last()
+            && previous >= cell
+        {
+            return fail(
+                &entry_path,
+                format!(
+                    "list each shaded cell once in ascending order; cell {cell} follows cell \
+                     {previous}"
+                ),
+            );
+        }
+        shaded.push(cell);
+    }
+    Ok(shaded)
 }

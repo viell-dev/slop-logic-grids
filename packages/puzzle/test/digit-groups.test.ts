@@ -18,9 +18,11 @@ import type {
   DigitPuzzle,
   DigitPuzzleV11,
   DigitPuzzleV12,
+  DigitPuzzleV13,
   DigitRules,
   DigitRulesV11,
   DigitRulesV12,
+  DigitRulesV13,
 } from "../src/index.ts";
 import {
   answerOf,
@@ -100,12 +102,12 @@ describe("version 12 digit documents", () => {
   it("exposes the group limits and both digit versions in the types", () => {
     expect(MAX_DIGIT_GROUPS).toBe(64);
     expect(MIN_DIGIT_GROUP_CELLS).toBe(2);
-    expect(DIGIT_PUZZLE_VERSION).toBe(12);
-    expectTypeOf<DigitPuzzle>().toEqualTypeOf<DigitPuzzleV11 | DigitPuzzleV12>();
-    expectTypeOf<DigitRules>().toEqualTypeOf<DigitRulesV11 | DigitRulesV12>();
+    expect(DIGIT_PUZZLE_VERSION).toBe(13);
+    expectTypeOf<DigitPuzzle>().toEqualTypeOf<DigitPuzzleV11 | DigitPuzzleV12 | DigitPuzzleV13>();
+    expectTypeOf<DigitRules>().toEqualTypeOf<DigitRulesV11 | DigitRulesV12 | DigitRulesV13>();
     expectTypeOf<DigitPuzzleV12["rules"]["groups"]>().toEqualTypeOf<number[][]>();
     expectTypeOf<DigitPuzzleV11["rules"]["groups"]>().toEqualTypeOf<undefined>();
-    expectTypeOf<DigitPuzzle["version"]>().toEqualTypeOf<11 | 12>();
+    expectTypeOf<DigitPuzzle["version"]>().toEqualTypeOf<11 | 12 | 13>();
   });
 
   it("puts the three acceptance examples first in the shared fixture", () => {
@@ -230,7 +232,7 @@ describe("malformed version 12 groups", () => {
     );
     expect(problem("rules with groups but no boxes")).toContain("- rules.boxes: Missing key");
     expect(problem("version 12 written as a string")).toMatch(/^Unsupported puzzle version "12"/);
-    expect(problem("version 13")).toMatch(/^Unsupported puzzle version 13/);
+    expect(problem("version 14")).toMatch(/^Unsupported puzzle version 14/);
   });
 
   it("locates problems with the list and its groups, numbering groups from 1", () => {

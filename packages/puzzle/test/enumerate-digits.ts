@@ -13,7 +13,7 @@ export type Grid = number[];
 
 /**
  * Every group of cells whose digits must differ: rows, columns, boxes when enabled, then the
- * version 12 custom groups as the file lists them, repeats included.
+ * custom groups of version 12 and later as the file lists them, repeats included.
  */
 export function digitGroups(puzzle: DigitPuzzle): number[][] {
   const n = puzzle.width;
@@ -33,7 +33,7 @@ export function digitGroups(puzzle: DigitPuzzle): number[][] {
     }
   }
   // Read the file's field directly rather than through the package's helper.
-  if (puzzle.version === 12) for (const group of puzzle.rules.groups) groups.push([...group]);
+  if (puzzle.version !== 11) for (const group of puzzle.rules.groups) groups.push([...group]);
   return groups;
 }
 
