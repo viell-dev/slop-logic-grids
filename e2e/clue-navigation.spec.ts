@@ -120,7 +120,8 @@ test("returning to a path longer than the screen keeps its focused Show button v
   await expect(shownEntry(page, "chain")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(show).toBeFocused();
-  await expect(show).toBeInViewport({ ratio: 0.99 });
+  await expect(show).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("entry-to-board")).toBeInViewport({ ratio: 1 });
 });
 
 test("the last of 64 counts is shown from its entry and returned to by keyboard", async ({ page, isMobile }) => {
