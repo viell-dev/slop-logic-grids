@@ -15,9 +15,10 @@ need an owner decision recorded in an issue.
 - A puzzle can use mechanics the application has never seen. Give authors control of placement,
   appearance, written instructions and the start and end drawings. Never require a particular
   alphabet, puzzle type or rule interpretation. Opening a document must never execute its contents.
-- Use grid geometry to help authors draw. Keep marks separately editable when they overlap. Let
-  continuous drawing tools retrace the active stroke, preserving the work underneath. Respect normal
-  text editing and input method composition.
+- Use grid geometry to help authors draw. Keep marks separately editable when they overlap. The
+  first cell or traced edge determines whether a drag paints or erases. Retracing a border erases
+  those edges. Backing up while painting cells restores the previous fills. Respect normal text
+  editing and input method composition.
 - The designer works locally with no private dependencies, solver or hosted service. Prioritize
   desktop use. The previous application in `apps/web/`, its engine, formats and tests are
   references. Evaluate ideas on their merits. There is no parity or migration requirement.

@@ -32,7 +32,7 @@ import {
   type View,
 } from "./canvasView";
 import { parseEdge, parseFace, type Drawing, type Label, type Paint, type Tool } from "./document";
-import { createStroke, targetKey } from "./strokes";
+import { createStroke, fillTarget } from "./strokes";
 
 const props = defineProps<{
   drawing: Drawing;
@@ -43,7 +43,6 @@ const props = defineProps<{
   size: number;
   weight: number;
   selected: string | null;
-  erase: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -429,8 +428,7 @@ watch(
 // ---- Hover and snap ----------------------------------------------------------------------------------------
 
 type Hover =
-  | { kind: "fill"; key: string }
-  | { kind: "border"; key: string }
+  | { kind: "fill"; cell: Point; key: string }
   | { kind: "point"; x: number; y: number; free: boolean; label: string | null }
   | { kind: "label"; label: string };
 
@@ -461,14 +459,15 @@ function refreshHover(): void {
     hover.value = place ? { kind: "point", x: place.x, y: place.y, free: at?.alt ?? false, label: null } : null;
     return;
   }
-  if (!at || !ready.value || kind === "pan" || kind === "stroke" || spaceHeld.value || props.tool === "hand") {
+  if (!at || !ready.value || kind === "pan" || kind === "stroke" || spaceHeld.value ||
+      props.tool === "hand" || props.tool === "border") {
     hover.value = null;
     return;
   }
   const cell = cellAt(at);
-  if (props.tool === "fill" || props.tool === "border") {
-    const key = targetKey(cell, props.cols, props.rows, props.tool);
-    hover.value = key === null ? null : { kind: props.tool, key };
+  if (props.tool === "fill") {
+    const target = fillTarget(cell, props.cols, props.rows);
+    hover.value = target ? { kind: "fill", cell: target, key: `${target.x},${target.y}` } : null;
   } else if (props.tool === "text") {
     hover.value = textTarget(cell, at.alt, at.label);
   } else {
@@ -479,7 +478,7 @@ function refreshHover(): void {
 const description = computed(() => {
   const at = hover.value;
   if (!at) return "";
-  if (at.kind === "fill" || at.kind === "border") return describeKey(at.key, props.cols, props.rows);
+  if (at.kind === "fill") return describeKey(at.key, props.cols, props.rows);
   const label = at.label === null ? undefined : props.drawing.labels.find((item) => item.id === at.label);
   if (label) return `Label “${label.text}”`;
   return at.kind === "point" ? describePoint(at, props.cols, props.rows, at.free) : "";
@@ -488,32 +487,17 @@ watch(description, (text) => emit("target", text));
 
 const hoverShape = computed(() => {
   const at = hover.value;
-  if (!at) return null;
+  if (!at || editor.value || moved.value) return null;
   if (at.kind === "fill") {
-    const cell = parseFace(at.key, props.cols, props.rows);
-    if (!cell) return null;
+    const cell = at.cell;
     const x = px(cell.x);
     const y = px(cell.y);
-    return { kind: "fill" as const, key: at.key, x: x + 1.5, y: y + 1.5, width: px(cell.x + 1) - x - 2, height: px(cell.y + 1) - y - 2 };
+    return { kind: "fill" as const, key: at.key, x: x + 1, y: y + 1, width: px(cell.x + 1) - x - 1, height: px(cell.y + 1) - y - 1 };
   }
-  if (at.kind === "border") {
-    const edge = parseEdge(at.key, props.cols, props.rows);
-    if (!edge) return null;
-    const { width, nudge } = strokeOf(props.weight);
-    return {
-      kind: "border" as const,
-      key: at.key,
-      width: Math.max(width + 2, 4),
-      x1: px(edge.x1) + nudge,
-      y1: px(edge.y1) + nudge,
-      x2: px(edge.x2) + nudge,
-      y2: px(edge.y2) + nudge,
-    };
-  }
-  const over = at.label === null ? undefined : labels.value.find((item) => item.label.id === at.label);
-  if (over) return { kind: "label" as const, key: over.label.id, ...over.box };
-  if (at.kind !== "point") return null;
-  return { kind: "point" as const, key: `${at.x},${at.y}`, x: at.x * scale.value, y: at.y * scale.value };
+  // The text cursor already marks the exact pointer position during free placement.
+  if (at.kind !== "point" || at.label !== null || at.free) return null;
+  const half = Math.min(7, scale.value * 0.15);
+  return { kind: "point" as const, key: `${at.x},${at.y}`, x: at.x * scale.value, y: at.y * scale.value, half };
 });
 
 const selection = computed(() => labels.value.find((item) => item.selected && item.label.id !== editor.value?.id));
@@ -587,7 +571,7 @@ function onPointerDown(event: PointerEvent): void {
     begin({ kind: "pan", pointer: event.pointerId, from, view: view.value });
   } else if (props.tool === "fill" || props.tool === "border") {
     const edited = copyPaint(props.drawing);
-    const style = props.erase || event.altKey ? null : { color: props.color, width: props.weight };
+    const style = { color: props.color, width: props.weight };
     const stroke = createStroke(edited, props.cols, props.rows, props.tool, style);
     stroke.move(cellAt(event));
     strokePaint.value = edited;
@@ -644,6 +628,8 @@ function onPointerUp(event: PointerEvent): void {
   const place = moved.value;
   endGesture();
   if (active.kind === "stroke") {
+    // A quick release can land beyond the last pointermove.
+    active.stroke.move(cellAt(event));
     if (!samePaint(active.paint, drawing)) emit("change", { ...drawing, ...active.paint });
   } else if (active.kind === "move") {
     if (!active.dragged) {
@@ -708,6 +694,7 @@ function isTextEntry(target: EventTarget | null): boolean {
 }
 
 function onKeyDown(event: KeyboardEvent): void {
+  if (event.target instanceof Element && event.target.closest("dialog")) return;
   if (event.key === "Escape") {
     if (gesture && gesture.kind !== "idle") {
       endGesture();
@@ -900,31 +887,15 @@ defineExpose({ fit, zoomBy, cancel, pendingText });
               :height="Math.max(hoverShape.height, 1)"
             />
             <line
-              v-else-if="hoverShape.kind === 'border'"
-              class="hover-edge"
-              data-hover="border"
+              v-else
+              class="hover-caret"
+              data-hover="point"
               :data-key="hoverShape.key"
-              :x1="hoverShape.x1"
-              :y1="hoverShape.y1"
-              :x2="hoverShape.x2"
-              :y2="hoverShape.y2"
-              :stroke-width="hoverShape.width"
+              :x1="hoverShape.x"
+              :x2="hoverShape.x"
+              :y1="hoverShape.y - hoverShape.half"
+              :y2="hoverShape.y + hoverShape.half"
             />
-            <rect
-              v-else-if="hoverShape.kind === 'label'"
-              class="hover-label"
-              data-hover="label"
-              :data-key="hoverShape.key"
-              :x="hoverShape.x"
-              :y="hoverShape.y"
-              :width="hoverShape.width"
-              :height="hoverShape.height"
-              rx="3"
-            />
-            <g v-else class="hover-point" data-hover="point" :data-key="hoverShape.key">
-              <circle :cx="hoverShape.x" :cy="hoverShape.y" r="5.5" />
-              <path :d="`M${hoverShape.x - 9} ${hoverShape.y}h18M${hoverShape.x} ${hoverShape.y - 9}v18`" />
-            </g>
           </template>
         </g>
       </g>
@@ -1024,31 +995,12 @@ defineExpose({ fit, zoomBy, cancel, pendingText });
 }
 
 .hover-cell {
-  fill: rgb(255 188 81 / 0.3);
-  stroke: #ffbc51;
-  stroke-width: 3;
+  fill: rgb(35 43 56 / 0.06);
 }
 
-.hover-edge {
-  stroke: #ffbc51;
-  stroke-linecap: round;
-  opacity: 0.9;
-}
-
-.hover-label {
-  stroke: #ffbc51;
-  stroke-width: 2.5;
-}
-
-.hover-point circle {
-  fill: #ffbc51;
-  stroke: #232b38;
-  stroke-width: 1.25;
-}
-
-.hover-point path {
-  stroke: #ffbc51;
-  stroke-width: 1.5;
+.hover-caret {
+  stroke: rgb(35 43 56 / 0.48);
+  stroke-width: 1;
 }
 
 .editor {

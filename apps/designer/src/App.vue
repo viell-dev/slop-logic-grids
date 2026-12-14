@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useTemplateRef, watch } from "vue";
+import ColourPicker from "./ColourPicker.vue";
 import DrawingCanvas from "./DrawingCanvas.vue";
 import Icon, { type IconName } from "./Icon.vue";
 import {
@@ -122,8 +123,8 @@ const tools: { id: Tool; label: string; key: string; icon: IconName }[] = [
 const hints: Record<Tool, string> = {
   select: "Drag a label to move it · Delete removes it · Esc clears the selection",
   text: "Click inside or outside the grid to type · Alt places freely · double-click to edit · Enter finishes · Esc cancels",
-  fill: "Drag across cells to fill · retrace to take cells back · hold Alt to erase · Esc cancels",
-  border: "Drag along grid lines · retrace to take edges back · hold Alt to erase · Esc cancels",
+  fill: "Start on an empty cell to paint or a filled cell to erase · click or drag · Esc cancels",
+  border: "Trace grid lines to draw · start on a border to erase · retrace to remove edges · Esc cancels",
   hand: "Drag to pan · hold Space to pan from any tool · wheel zooms",
 };
 
@@ -139,7 +140,6 @@ const colors = reactive<Record<"text" | "fill" | "border", string>>({
 });
 const size = ref(0.55);
 const weight = ref(0.075);
-const erase = ref(false);
 const selected = ref<string | null>(null);
 const zoom = ref(100);
 const target = ref("");
@@ -155,12 +155,12 @@ const strokeColor = computed(() => {
   return tool.value === "fill" ? colors.fill : tool.value === "border" ? colors.border : colors.text;
 });
 const swatches = computed(() => (tool.value === "fill" && !editsLabel.value ? palettes.fill : palettes.ink));
+const activeSwatch = computed(() => swatches.value.find((swatch) => swatch === strokeColor.value.toUpperCase()));
 
 function setTool(next: Tool): void {
   if (next === tool.value) return;
   canvas.value?.cancel();
   tool.value = next;
-  erase.value = false;
   if (next !== "select" && next !== "text") selected.value = null;
 }
 
@@ -172,8 +172,9 @@ function setColor(color: string): void {
 }
 
 function setSize(value: number): void {
+  // Only an explicit size choice changes the default. Selecting a label just inspects its size.
+  size.value = value;
   if (editsLabel.value) updateLabel({ size: value }, "size");
-  else size.value = value;
 }
 
 function updateLabel(patch: Partial<Omit<Label, "id">>, prop: string): void {
@@ -410,7 +411,7 @@ const toolKeys: Record<string, Tool> = { v: "select", t: "text", f: "fill", b: "
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.isComposing || event.key === "Process" || event.defaultPrevented) return;
-  if (newDialog.value?.open) return;
+  if (event.target instanceof Element && event.target.closest("dialog")) return;
   const command = event.ctrlKey || event.metaKey;
   const key = event.key.toLowerCase();
 
@@ -557,7 +558,6 @@ const formatCells = (value: number) => `${value.toFixed(value < 0.1 ? 3 : 2)} ce
           :size="editsLabel && selectedLabel ? selectedLabel.size : size"
           :weight="weight"
           :selected="selected"
-          :erase="erase"
           @change="onCanvasChange"
           @select="selected = $event"
           @zoom="zoom = $event"
@@ -592,22 +592,22 @@ const formatCells = (value: number) => `${value.toFixed(value < 0.1 ? 3 : 2)} ce
           <template v-else>
             <div class="field">
               <span class="field-name">Colour</span>
-              <div class="swatches" role="radiogroup" aria-label="Colour">
-                <button
-                  v-for="swatch in swatches"
-                  :key="swatch"
-                  type="button"
-                  role="radio"
-                  class="swatch"
-                  :class="{ on: swatch.toLowerCase() === strokeColor.toLowerCase() }"
-                  :aria-checked="swatch.toLowerCase() === strokeColor.toLowerCase()"
-                  :aria-label="swatch"
-                  :style="{ background: swatch }"
-                  @click="setColor(swatch)"
-                />
-                <label class="swatch custom" title="Custom colour">
-                  <input type="color" :value="strokeColor" aria-label="Custom colour" @input="setColor(($event.target as HTMLInputElement).value)" @change="endCoalescing" />
-                </label>
+              <div class="swatches">
+                <div class="presets" role="radiogroup" aria-label="Colour">
+                  <button
+                    v-for="swatch in swatches"
+                    :key="swatch"
+                    type="button"
+                    role="radio"
+                    class="swatch"
+                    :class="{ on: swatch === activeSwatch }"
+                    :aria-checked="swatch === activeSwatch"
+                    :aria-label="swatch"
+                    :style="{ background: swatch }"
+                    @click="setColor(swatch)"
+                  />
+                </div>
+                <ColourPicker :color="strokeColor" :active="!activeSwatch" @change="setColor" @finish="endCoalescing" />
               </div>
             </div>
 
@@ -628,13 +628,6 @@ const formatCells = (value: number) => `${value.toFixed(value < 0.1 ? 3 : 2)} ce
             <div v-if="tool === 'border' && !editsLabel" class="field">
               <label class="field-name" for="weight">Width <output>{{ formatCells(weight) }}</output></label>
               <input id="weight" v-model.number="weight" type="range" min="0.025" max="0.25" step="0.025" />
-            </div>
-
-            <div v-if="(tool === 'fill' || tool === 'border') && !editsLabel" class="field">
-              <button class="toggle" type="button" :aria-pressed="erase" :class="{ on: erase }" @click="erase = !erase">
-                <Icon name="erase" />Erase {{ tool === "fill" ? "fills" : "borders" }}
-              </button>
-              <p class="note">Or hold Alt while dragging.</p>
             </div>
 
             <div v-if="editsLabel" class="field">
