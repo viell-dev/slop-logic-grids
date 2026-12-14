@@ -6,21 +6,24 @@ deployments, and releases; no person reviews the code. Read [README.md](./README
 
 ## Scope
 
-Support authoring, checking, sharing, and playing custom grid-based logic puzzles. Authors should be
-able to combine rules without editing application code. The [project
-milestones](https://github.com/viell-dev/slop-logic-grids/milestones) group the issues that define
-each prototype and its acceptance cases. Record material design decisions in the relevant issue or
-pull request. Features outside the project scope need a scope decision recorded in an issue.
+[Prototype 21](https://github.com/viell-dev/slop-logic-grids/milestone/21) starts over with a
+desktop drawing application in `apps/designer/`. Make inventing and revising a grid puzzle
+comfortable. Use [the editing evaluation](https://github.com/viell-dev/slop-logic-grids/issues/66)
+to judge progress. Record material decisions on the relevant issue or pull request. Changes to scope
+need an owner decision recorded in an issue.
 
-- Keep puzzle definitions portable and distinct from play state. Loading a puzzle must never execute
-  author-supplied code.
-- Give shared boundaries a single identity. Keep adjacency and membership independent of rendering
-  coordinates. Fixed clues, submitted answers, and scratch marks have different roles even when
-  attached to the same element.
-- Count distinct answers using the puzzle's answer variables, including borders where applicable.
-  Ignore internal solver labels. Report incomplete searches as inconclusive.
-- Keep one Rust implementation of rule semantics for native and browser use. Test both against
-  shared files. The editor and player must work without private dependencies or a hosted API.
+- A puzzle can use mechanics the application has never seen. Give authors control of placement,
+  appearance, written instructions and the start and end drawings. Never require a particular
+  alphabet, puzzle type or rule interpretation. Opening a document must never execute its contents.
+- Use grid geometry to help authors draw. Keep marks separately editable when they overlap. Let
+  continuous drawing tools retrace the active stroke, preserving the work underneath. Respect normal
+  text editing and input method composition.
+- The designer works locally with no private dependencies, solver or hosted service. Prioritize
+  desktop use. The previous application in `apps/web/`, its engine, formats and tests are
+  references. Evaluate ideas on their merits. There is no parity or migration requirement.
+- Develop the player after the editing workflow is satisfactory. Begin with the written rules and
+  compare a submission to the author's supplied solution. Visual rule building, lightweight coding,
+  automated solving and uniqueness checks are later, optional work.
 
 ## Repository workflow
 
