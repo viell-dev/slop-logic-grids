@@ -4,17 +4,19 @@
 export type Tool = "select" | "text" | "fill" | "border" | "hand";
 
 export type Label = { id: string; x: number; y: number; text: string; color: string; size: number };
+export type Border = { color: string; width: number };
 
-export type Drawing = {
+export type Paint = {
   /** Cell fills keyed `x,y` (zero-based column and row). */
   fills: Record<string, string>;
   /**
    * Borders keyed `h,x,y` (from lattice point x,y to x+1,y) or `v,x,y` (from x,y to x,y+1),
    * perimeter included.
    */
-  borders: Record<string, { color: string; width: number }>;
-  labels: Label[];
+  borders: Record<string, Border>;
 };
+
+export type Drawing = Paint & { labels: Label[] };
 
 export type Design = {
   title: string;
@@ -42,6 +44,26 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 const INDEX = "(0|[1-9][0-9]*)";
 const FILL_KEY = new RegExp(`^${INDEX},${INDEX}$`);
 const BORDER_KEY = new RegExp(`^([hv]),${INDEX},${INDEX}$`);
+
+/** File validation and drawing share the same bounds, including the perimeter. */
+export function parseFace(key: string, cols: number, rows: number): { x: number; y: number } | null {
+  const match = FILL_KEY.exec(key);
+  if (!match) return null;
+  const x = Number(match[1]);
+  const y = Number(match[2]);
+  return x < cols && y < rows ? { x, y } : null;
+}
+
+export type Edge = { x1: number; y1: number; x2: number; y2: number };
+
+export function parseEdge(key: string, cols: number, rows: number): Edge | null {
+  const match = BORDER_KEY.exec(key);
+  if (!match) return null;
+  const x = Number(match[2]);
+  const y = Number(match[3]);
+  if (match[1] === "h") return x < cols && y <= rows ? { x1: x, y1: y, x2: x + 1, y2: y } : null;
+  return x <= cols && y < rows ? { x1: x, y1: y, x2: x, y2: y + 1 } : null;
+}
 
 export function emptyDrawing(): Drawing {
   return { fills: {}, borders: {}, labels: [] };
@@ -97,23 +119,17 @@ function readDrawing(value: unknown, cols: number, rows: number, name: string): 
 
   const fills: Record<string, string> = {};
   for (const [key, color] of Object.entries(asObject(field(source, "fills"), `${name}.fills`))) {
-    const match = FILL_KEY.exec(key);
-    if (!match || Number(match[1]) >= cols || Number(match[2]) >= rows) {
+    if (!parseFace(key, cols, rows)) {
       throw new Error(`${name}.fills has an invalid cell "${key}".`);
     }
     fills[key] = readColor(color, `${name}.fills["${key}"]`);
   }
 
-  const borders: Record<string, { color: string; width: number }> = {};
+  const borders: Record<string, Border> = {};
   for (const [key, border] of Object.entries(
     asObject(field(source, "borders"), `${name}.borders`),
   )) {
-    const match = BORDER_KEY.exec(key);
-    const x = Number(match?.[2]);
-    const y = Number(match?.[3]);
-    const valid =
-      match?.[1] === "h" ? x < cols && y <= rows : match?.[1] === "v" && x <= cols && y < rows;
-    if (!valid) {
+    if (!parseEdge(key, cols, rows)) {
       throw new Error(`${name}.borders has an invalid edge "${key}".`);
     }
     const where = `${name}.borders["${key}"]`;

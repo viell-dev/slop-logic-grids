@@ -6,9 +6,8 @@ them.
 
 ## Repository setup
 
-Use the Node.js version in [.nvmrc](./.nvmrc) and Rust through rustup. Run commands from the
-repository root. The [toolchain file](./rust-toolchain.toml) selects the compiler, components, and
-WebAssembly target.
+Use the Node.js version in [.nvmrc](./.nvmrc). Run commands from the repository root. The [desktop
+designer](./apps/designer/) is the active application.
 
 ```sh
 npm ci --ignore-scripts
@@ -17,14 +16,13 @@ npm run dev
 
 ## Verification
 
-The editor and the Rust engine share puzzle files in `fixtures/`. When changing a rule, cover its
-behavior in both runtimes. Run the production build before testing the browser workflow.
+Run the production build before testing the browser workflow. Exercise drawing with actual pointer
+gestures. Check the result of correcting a stroke and the contents of the reopened file. Record
+editing friction separately from automated results in the [evaluation
+issue](https://github.com/viell-dev/slop-logic-grids/issues/66).
 
 ```sh
 npm run check:md
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
 npm run typecheck
 npm run build
 npm exec -- playwright install chromium
@@ -34,6 +32,21 @@ npm run test:e2e
 
 Run `npm run format:md` to format the root, package, and fixture Markdown files. Review the
 resulting diff.
+
+### Earlier prototypes
+
+The [Prototype 20
+guide](https://github.com/viell-dev/slop-logic-grids/blob/c54848e050360df7c17ebfe58a7b57393b3bd506/README.md)
+describes the separate reference app in `apps/web/`. To work on that app, install Rust through
+rustup and use `npm run reference:dev` in this checkout. Its browser checks use the same commands as
+above with the `reference:` prefix on `typecheck`, `build`, `test` and `test:e2e`. Its native checks
+run separately.
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
 
 ## Packages
 
