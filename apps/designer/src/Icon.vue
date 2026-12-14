@@ -14,8 +14,7 @@ export type IconName =
   | "plus"
   | "fit"
   | "copy"
-  | "trash"
-  | "erase";
+  | "trash";
 
 withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 18 });
 
@@ -40,7 +39,6 @@ const paths: Record<IconName, string[]> = {
   fit: ["M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4"],
   copy: ["M7.25 7.25h9v9h-9z", "M12.75 7.25v-3.5h-9v9h3.5"],
   trash: ["M3.75 5.5h12.5", "M8 5.5V3.75h4V5.5", "M5.25 5.5l.75 10.75h8l.75-10.75", "M8.5 8.5v5M11.5 8.5v5"],
-  erase: ["M8.5 16.25 3.6 11.4a1.5 1.5 0 0 1 0-2.1l5.7-5.7a1.5 1.5 0 0 1 2.1 0l4.9 4.9a1.5 1.5 0 0 1 0 2.1l-5.9 5.65", "M6.25 8.75l5 5", "M8.5 16.25h8"],
 };
 </script>
 

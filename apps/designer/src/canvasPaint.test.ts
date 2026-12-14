@@ -66,22 +66,27 @@ describe("paint", () => {
     const before = structuredClone(drawing);
     const fill = copyPaint(drawing);
     const stroke = createStroke(fill, COLS, ROWS, "fill", { color: "#fbe3b9", width: 0.075 });
-    stroke.move({ x: 0.5, y: 0.5 });
+    stroke.move({ x: 1.5, y: 0.5 });
     stroke.move({ x: 2.5, y: 0.5 });
     expect(Object.keys(fill.fills).sort()).toEqual(["0,0", "1,0", "2,0"]);
     expect(samePaint(fill, drawing)).toBe(false);
     expect(drawing).toEqual(before);
 
     const erased = copyPaint(drawing);
-    createStroke(erased, COLS, ROWS, "border", null).move({ x: 0.5, y: 0 });
+    const border = createStroke(erased, COLS, ROWS, "border", { color: "#fbe3b9", width: 0.1 });
+    border.move({ x: 0, y: 0 });
+    border.move({ x: 1, y: 0 });
     expect(erased.borders).toEqual({});
     expect(drawing).toEqual(before);
   });
 
-  it("sees a stroke that repaints what is already there as no change", () => {
+  it("detects no net change when a border is erased and redrawn in the same style", () => {
     const again = copyPaint(drawing);
-    createStroke(again, COLS, ROWS, "border", { color: "#232b38", width: 0.075 }).move({ x: 0.5, y: 0 });
-    createStroke(again, COLS, ROWS, "fill", { color: "#cfe2f6", width: 0.075 }).move({ x: 0.5, y: 0.5 });
+    for (let pass = 0; pass < 2; pass++) {
+      const stroke = createStroke(again, COLS, ROWS, "border", { color: "#232b38", width: 0.075 });
+      stroke.move({ x: 0, y: 0 });
+      stroke.move({ x: 1, y: 0 });
+    }
     expect(again.borders["h,0,0"]).not.toBe(drawing.borders["h,0,0"]);
     expect(samePaint(again, drawing)).toBe(true);
   });
