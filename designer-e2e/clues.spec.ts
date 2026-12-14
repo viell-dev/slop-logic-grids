@@ -166,3 +166,16 @@ test("stacked and long clues outside the default paper keep exact positions thro
   expect(positions(final.design.end)).toEqual(sorted(CLUES));
   expect(final.design.end?.labels).toEqual(placed.design.start.labels);
 });
+
+test("Fit includes the outline of an outside clue that overlaps the grid", async ({ page }) => {
+  await openDesigner(page);
+  await newDesign(page, COLS, ROWS);
+  const grid = await waitForStableGrid(page, COLS, ROWS);
+  // Keep the anchor close enough that even a narrow system font crosses the perimeter.
+  await placeClue(page, grid, { x: -1, y: 1.5, text: ROW.text });
+  const text = labelGroup(page, ROW.text).locator("text");
+  await expect(text).toHaveAttribute("stroke", /^#[0-9a-f]{6}$/i);
+  await page.getByRole("button", { name: "Fit", exact: true }).click();
+  await expectInside(text, stage(page).getByTestId("paper"), "row clue on paper");
+  await expectInside(text, canvas(page), "row clue on canvas");
+});

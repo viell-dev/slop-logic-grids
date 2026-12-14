@@ -95,20 +95,8 @@ export function labelsAt<T extends Point>(labels: readonly T[], point: Point): T
   return labels.filter((label) => near(label.x, point.x) && near(label.y, point.y)).reverse();
 }
 
-/**
- * Decides whether a label needs a knockout: a small halo that clears the grid line or border running behind its
- * text. A label that stays inside one cell, or outside the grid, has nothing behind it but a flat colour and gets
- * null. Otherwise the result is the colour to clear with: the fill shared by every cell around the label's position,
- * or the paper where those cells differ, are unfilled, or lie outside the grid.
- */
-export function knockoutColor(
-  box: Rect,
-  anchor: Point,
-  fills: Readonly<Record<string, string>>,
-  cols: number,
-  rows: number,
-  paper: string,
-): string | null {
+/** A label needs a knockout halo when its text crosses any grid line, including the perimeter. */
+export function crossesGridLine(box: Rect, cols: number, rows: number): boolean {
   const right = box.x + box.width;
   const bottom = box.y + box.height;
   const crosses = (from: number, to: number, count: number): boolean => {
@@ -117,9 +105,19 @@ export function knockoutColor(
   };
   const overColumns = right > 0 && box.x < cols;
   const overRows = bottom > 0 && box.y < rows;
-  const crossesLine = (crosses(box.x, right, cols) && overRows) || (crosses(box.y, bottom, rows) && overColumns);
-  if (!crossesLine) return null;
+  return (crosses(box.x, right, cols) && overRows) || (crosses(box.y, bottom, rows) && overColumns);
+}
 
+/** Clear lines behind text with the shared fill around its anchor, or paper where the fills differ. */
+export function knockoutColor(
+  box: Rect,
+  anchor: Point,
+  fills: Readonly<Record<string, string>>,
+  cols: number,
+  rows: number,
+  paper: string,
+): string | null {
+  if (!crossesGridLine(box, cols, rows)) return null;
   const around = (value: number): number[] => {
     const nearest = Math.round(value);
     return Math.abs(value - nearest) < 1e-6 ? [nearest - 1, nearest] : [Math.floor(value)];

@@ -7,6 +7,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import {
   cleanText,
+  crossesGridLine,
   describePoint,
   estimateWidth,
   freePoint,
@@ -26,6 +27,7 @@ import {
   zoomLimits,
   zoomPercent,
   type Point,
+  type Rect,
   type Size,
   type View,
 } from "./canvasView";
@@ -89,11 +91,22 @@ function widthEm(text: string): number {
   return width;
 }
 
+/**
+ * SVG text bounds can extend a full stroke width past the glyph box. Keep that outline on paper
+ * without making the hit target larger or changing which grid lines the text crosses.
+ */
+function outlinedBounds(box: Rect, size: number): Rect {
+  if (!crossesGridLine(box, props.cols, props.rows)) return box;
+  const pad = size * HALO;
+  return { x: box.x - pad, y: box.y - pad, width: box.width + 2 * pad, height: box.height + 2 * pad };
+}
+
 /** Every label where it is shown, a dragged one at its preview, with the room its text takes in cells. */
 const placed = computed(() =>
   props.drawing.labels.map((source) => {
     const label = moved.value?.id === source.id ? { ...source, x: moved.value.x, y: moved.value.y } : source;
-    return { label, box: labelBox(label, widthEm(label.text)) };
+    const box = labelBox(label, widthEm(label.text));
+    return { label, box, bounds: outlinedBounds(box, label.size) };
   }),
 );
 
@@ -102,7 +115,8 @@ const draft = computed(() => {
   const open = editor.value;
   if (!open) return null;
   const size = props.drawing.labels.find((item) => item.id === open.id)?.size ?? props.size;
-  return labelBox({ x: open.x, y: open.y, size }, widthEm(cleanText(open.value)));
+  const box = labelBox({ x: open.x, y: open.y, size }, widthEm(cleanText(open.value)));
+  return outlinedBounds(box, size);
 });
 
 // ---- View --------------------------------------------------------------------------------------------------
@@ -119,7 +133,7 @@ const ready = computed(() => room.value.width > 0 && room.value.height > 0);
  * new extent when asked.
  */
 const paper = computed(() =>
-  paperRect(props.cols, props.rows, [...placed.value.map((item) => item.box), ...(draft.value ? [draft.value] : [])]),
+  paperRect(props.cols, props.rows, [...placed.value.map((item) => item.bounds), ...(draft.value ? [draft.value] : [])]),
 );
 // A 100% grid keeps the same cell size while outside clues extend the paper.
 const gridScale = computed(() => fitView(paperRect(props.cols, props.rows), room.value).scale);
