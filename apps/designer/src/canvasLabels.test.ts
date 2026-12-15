@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cleanText,
+  cornerPoint,
   describePoint,
   estimateWidth,
   freePoint,
@@ -17,6 +18,12 @@ const ROWS = 5;
 const PAPER = "#FFFEFA";
 
 describe("snapPoint", () => {
+  it("can put a clue in either triangle of a split cell without snapping to its vertex", () => {
+    expect(cornerPoint({ x: 1.1, y: 1.92 })).toEqual({ x: 1.25, y: 1.75 });
+    expect(cornerPoint({ x: 1.7, y: 1.35 })).toEqual({ x: 1.75, y: 1.25 });
+    expect(cornerPoint({ x: -0.1, y: -2.6 })).toEqual({ x: -0.25, y: -2.75 });
+  });
+
   it("snaps to cell centres, edge midpoints and corners", () => {
     expect(snapPoint({ x: 2.4, y: 1.6 })).toEqual({ x: 2.5, y: 1.5 });
     expect(snapPoint({ x: 2.1, y: 1.6 })).toEqual({ x: 2, y: 1.5 });
@@ -140,6 +147,17 @@ describe("knockoutColor", () => {
   const box = (x: number, y: number, size = 0.5, widthEm = 0.7) => labelBox({ x, y, size }, widthEm);
   const knockout = (x: number, y: number, fills: Record<string, string> = {}, size?: number, widthEm?: number) =>
     knockoutColor(box(x, y, size, widthEm), { x, y }, fills, COLS, ROWS, PAPER);
+
+  it("follows actual cell outlines through additions, gaps and holes", () => {
+    const layout = { gap: 0, added: ["-2,1", "-1,1"], removed: ["1,1", "2,1"] };
+    const fills = { "-2,1": "#232b38", "-1,1": "#232b38" };
+    const at = (x: number) => knockoutColor(box(x, 1.5), { x, y: 1.5 }, fills, COLS, ROWS, PAPER, layout);
+    expect(at(-1)).toBe("#232b38");
+    expect(at(2)).toBeNull();
+    expect(at(3)).toBe(PAPER);
+    layout.gap = 0.2;
+    expect(at(-1)).toBe(PAPER);
+  });
 
   it("is not needed for a label that stays inside one cell", () => {
     expect(knockout(2.5, 1.5)).toBeNull();

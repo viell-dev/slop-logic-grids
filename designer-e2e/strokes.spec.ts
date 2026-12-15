@@ -1,8 +1,25 @@
 import { expect, test, type Page } from "@playwright/test";
-import { at, chooseTool, drag, newDesign, openDesigner, save, stage, waitForStableGrid, type Grid } from "./helpers";
+import {
+  at,
+  chooseTool,
+  drag,
+  newDesign,
+  open,
+  openDesigner,
+  save,
+  stage,
+  waitForStableGrid,
+  type Grid,
+} from "./helpers";
 
 const COLS = 7;
 const ROWS = 5;
+/** Swatches as the palette names them; files store them in lower case. Fill and Border start on BLUE and INK. */
+const BLUE = "#CFE2F6";
+const SAND = "#FBE3B9";
+const INK = "#232B38";
+const RED = "#C2412D";
+const stored = (colour: string) => colour.toLowerCase();
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 
@@ -14,8 +31,18 @@ async function setup(page: Page): Promise<Grid> {
 
 const keys = (record: Record<string, unknown>) => Object.keys(record).sort();
 
-const chooseColour = (page: Page, name: string) =>
-  page.getByRole("radiogroup", { name: "Colour" }).getByRole("radio", { name }).click();
+async function chooseColour(page: Page, name: string): Promise<void> {
+  const swatch = page.getByRole("radiogroup", { name: "Colour" }).getByRole("radio", { name });
+  await swatch.click();
+  await expect(swatch).toHaveAttribute("aria-checked", "true");
+}
+
+/** Moves the Border width slider to its thinnest or thickest end. */
+async function chooseWidth(page: Page, end: "thinnest" | "thickest"): Promise<void> {
+  const slider = page.locator("#weight");
+  await slider.press(end === "thinnest" ? "Home" : "End");
+  await expect(slider).toHaveValue(end === "thinnest" ? "0.025" : "0.25");
+}
 
 test("a fill drag marks the cells it crosses, retracing takes some back, and undo/redo treat it as one step", async ({ page }, info) => {
   const grid = await setup(page);
@@ -29,11 +56,11 @@ test("a fill drag marks the cells it crosses, retracing takes some back, and und
   const fillColor = before.design.start.fills["2,1"];
 
   // Change colour, then drag right across five cells over the filled one, back two cells, and release.
-  await chooseColour(page, "#FBE3B9");
+  await chooseColour(page, SAND);
   await drag(page, [at(grid, 0.5, 1.5), at(grid, 4.5, 1.5), at(grid, 2.5, 1.5)]);
   const after = await save(page, info.outputPath("after.json"));
   expect(keys(after.design.start.fills)).toEqual(["0,1", "1,1", "2,1"]);
-  expect(after.design.start.fills["2,1"]).toBe("#fbe3b9");
+  expect(after.design.start.fills["2,1"]).toBe(stored(SAND));
 
   // One undo restores exactly the state before the drag, including the earlier fill's colour.
   await page.getByRole("button", { name: "Undo" }).click();
@@ -50,27 +77,29 @@ test("a fill drag marks the cells it crosses, retracing takes some back, and und
   expect((await save(page, info.outputPath("keys.json"))).design.start).toEqual(after.design.start);
 });
 
-test("a fill click toggles the cell, whatever colour it has, and each click is one undo step", async ({ page }, info) => {
+test("a fill click clears a cell of the active colour, recolours any other, and is one undo step", async ({ page }, info) => {
   const grid = await setup(page);
   await chooseTool(page, "Fill");
   const cell = at(grid, 3.5, 2.5);
 
   await page.mouse.click(cell.x, cell.y);
-  const filled = await save(page, info.outputPath("filled.json"));
-  expect(keys(filled.design.start.fills)).toEqual(["3,2"]);
-
+  expect((await save(page, info.outputPath("filled.json"))).design.start.fills).toEqual({ "3,2": stored(BLUE) });
   await page.mouse.click(cell.x, cell.y);
   expect((await save(page, info.outputPath("cleared.json"))).design.start.fills).toEqual({});
 
-  // A click on a fill of another colour clears it rather than recolouring it.
+  // Under another active colour the first click recolours the cell, and only the second clears it.
   await page.mouse.click(cell.x, cell.y);
-  await chooseColour(page, "#FBE3B9");
-  expect((await save(page, info.outputPath("refilled.json"))).design.start.fills).toEqual(filled.design.start.fills);
+  await chooseColour(page, SAND);
+  await page.mouse.click(cell.x, cell.y);
+  expect((await save(page, info.outputPath("recoloured.json"))).design.start.fills).toEqual({ "3,2": stored(SAND) });
   await page.mouse.click(cell.x, cell.y);
   expect((await save(page, info.outputPath("cleared-other.json"))).design.start.fills).toEqual({});
 
-  await page.getByRole("button", { name: "Undo" }).click();
-  expect((await save(page, info.outputPath("undone.json"))).design.start.fills).toEqual(filled.design.start.fills);
+  const undo = page.getByRole("button", { name: "Undo" });
+  await undo.click();
+  expect((await save(page, info.outputPath("undone-clear.json"))).design.start.fills).toEqual({ "3,2": stored(SAND) });
+  await undo.click();
+  expect((await save(page, info.outputPath("undone.json"))).design.start.fills).toEqual({ "3,2": stored(BLUE) });
 });
 
 test("a fill drag from an empty cell paints over fills, and backtracking restores their old colours", async ({ page }, info) => {
@@ -81,21 +110,67 @@ test("a fill drag from an empty cell paints over fills, and backtracking restore
   const before = await save(page, info.outputPath("before.json"));
   const oldColor = before.design.start.fills["2,1"];
 
-  await chooseColour(page, "#FBE3B9");
+  await chooseColour(page, SAND);
   // Right across five cells, then back to the second, beyond the earlier fill.
   await drag(page, [at(grid, 0.5, 1.5), at(grid, 4.5, 1.5), at(grid, 1.5, 1.5)]);
   const after = await save(page, info.outputPath("after.json"));
-  expect(after.design.start.fills).toEqual({ "0,1": "#fbe3b9", "1,1": "#fbe3b9", "2,1": oldColor });
+  expect(after.design.start.fills).toEqual({ "0,1": stored(SAND), "1,1": stored(SAND), "2,1": oldColor });
 
   await page.getByRole("button", { name: "Undo" }).click();
   expect((await save(page, info.outputPath("undone.json"))).design.start.fills).toEqual(before.design.start.fills);
 });
 
-test("a fill drag from a filled cell erases across gaps, other colours and a turn, and reversing never paints", async ({ page }, info) => {
+test("a fill drag from a cell of another colour paints across mixed colours and gaps, and backtracking restores them", async ({ page }, info) => {
   const grid = await setup(page);
   await chooseTool(page, "Fill");
 
-  // Row 1: cells 0, 1 and 3 in the default colour, 5 in another; 5,2 lies past the turn; 6,4 is off the path.
+  // Row 1 holds sand, blue, a gap, sand, blue, then empty cells.
+  await chooseColour(page, SAND);
+  for (const x of [0.5, 3.5]) {
+    const point = at(grid, x, 1.5);
+    await page.mouse.click(point.x, point.y);
+  }
+  await chooseColour(page, BLUE);
+  for (const x of [1.5, 4.5]) {
+    const point = at(grid, x, 1.5);
+    await page.mouse.click(point.x, point.y);
+  }
+  const before = await save(page, info.outputPath("before.json"));
+  expect(before.design.start.fills).toEqual({
+    "0,1": stored(SAND),
+    "1,1": stored(BLUE),
+    "3,1": stored(SAND),
+    "4,1": stored(BLUE),
+  });
+
+  // Blue is active and the first cell is sand, so crossing cells that are already blue must not start erasing.
+  await drag(page, [at(grid, 0.5, 1.5), at(grid, 5.5, 1.5)]);
+  const across = await save(page, info.outputPath("across.json"));
+  expect(across.design.start.fills).toEqual(
+    Object.fromEntries(["0,1", "1,1", "2,1", "3,1", "4,1", "5,1"].map((key) => [key, stored(BLUE)])),
+  );
+  await page.getByRole("button", { name: "Undo" }).click();
+
+  // Backing up to the third cell gives the cells after it what they held before.
+  await drag(page, [at(grid, 0.5, 1.5), at(grid, 5.5, 1.5), at(grid, 2.5, 1.5)]);
+  const after = await save(page, info.outputPath("after.json"));
+  expect(after.design.start.fills).toEqual({
+    "0,1": stored(BLUE),
+    "1,1": stored(BLUE),
+    "2,1": stored(BLUE),
+    "3,1": stored(SAND),
+    "4,1": stored(BLUE),
+  });
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect((await save(page, info.outputPath("undone.json"))).design.start).toEqual(before.design.start);
+});
+
+test("a fill drag from a cell of the active colour erases across gaps, other colours and a turn, and reversing never paints", async ({ page }, info) => {
+  const grid = await setup(page);
+  await chooseTool(page, "Fill");
+
+  // Row 1: cells 0, 1 and 3 in blue, 5 in sand; 5,2 lies past the turn; 6,4 is off the path.
   for (const [x, y] of [
     [0.5, 1.5],
     [1.5, 1.5],
@@ -106,14 +181,16 @@ test("a fill drag from a filled cell erases across gaps, other colours and a tur
     const point = at(grid, x, y);
     await page.mouse.click(point.x, point.y);
   }
-  await chooseColour(page, "#FBE3B9");
+  await chooseColour(page, SAND);
   const other = at(grid, 5.5, 1.5);
   await page.mouse.click(other.x, other.y);
   const before = await save(page, info.outputPath("before.json"));
   expect(keys(before.design.start.fills)).toEqual(["0,1", "1,1", "3,1", "5,1", "5,2", "6,4"]);
-  expect(before.design.start.fills["5,1"]).not.toBe(before.design.start.fills["0,1"]);
+  expect(before.design.start.fills["0,1"]).toBe(stored(BLUE));
+  expect(before.design.start.fills["5,1"]).toBe(stored(SAND));
 
-  // From a filled cell right along the row, down a cell, then back over everything to the start.
+  // Blue again, the first cell's colour: right along the row, down a cell, then back over everything to the start.
+  await chooseColour(page, BLUE);
   await drag(page, [at(grid, 0.5, 1.5), at(grid, 5.5, 1.5), at(grid, 5.5, 2.5), at(grid, 5.5, 1.5), at(grid, 0.5, 1.5)]);
   const after = await save(page, info.outputPath("after.json"));
   expect(after.design.start.fills).toEqual({ "6,4": before.design.start.fills["6,4"] });
@@ -144,12 +221,38 @@ test("a border drag follows grid lines round a corner, partial reversal shortens
     ["h,0,0", "h,1,0", "h,1,1", "h,2,1", "h,3,1", "v,0,0", "v,0,1", "v,4,1"].sort(),
   );
 
-  // A drag whose first edge is already drawn erases along the line, and is also one step.
+  // A drag whose first edge already has the active colour erases along the line, and is also one step.
   await drag(page, [at(grid, 1, 1), at(grid, 4, 1)]);
   const erased = await save(page, info.outputPath("erased.json"));
   expect(keys(erased.design.start.borders)).toEqual(["h,0,0", "h,1,0", "v,0,0", "v,0,1", "v,4,1"].sort());
   await page.getByRole("button", { name: "Undo" }).click();
   expect((await save(page, info.outputPath("restored.json"))).design.start).toEqual(perimeter.design.start);
+});
+
+test("a perimeter drag from outside the grid replaces another colour and erases its own, whatever the width", async ({ page }, info) => {
+  const grid = await setup(page);
+  await chooseTool(page, "Border");
+  const perimeter = ["h,0,0", "h,1,0", "v,0,0", "v,0,1"];
+  const all = (color: string, width: number) =>
+    Object.fromEntries(perimeter.map((key) => [key, { color: stored(color), width }]));
+  const trace = () => drag(page, [at(grid, 1.9, -0.2), at(grid, -0.2, -0.2), at(grid, -0.2, 2)]);
+
+  await chooseColour(page, INK);
+  await chooseWidth(page, "thinnest");
+  await trace();
+  expect((await save(page, info.outputPath("ink.json"))).design.start.borders).toEqual(all(INK, 0.025));
+
+  await chooseColour(page, RED);
+  await trace();
+  const red = await save(page, info.outputPath("red.json"));
+  expect(red.design.start.borders).toEqual(all(RED, 0.025));
+
+  // The same colour at another width erases instead of thickening.
+  await chooseWidth(page, "thickest");
+  await trace();
+  expect((await save(page, info.outputPath("erased.json"))).design.start.borders).toEqual({});
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect((await save(page, info.outputPath("undone.json"))).design.start).toEqual(red.design.start);
 });
 
 test("the border tool shows no hover edge, and neither clicks nor jitter mark or erase an edge", async ({ page }, info) => {
@@ -224,22 +327,26 @@ test("the direction a border drag leaves a lattice point picks the edge, and the
   expect(along).toEqual(["h,4,4", "h,5,4"]);
 });
 
-test("a border drag from a drawn edge erases every style across gaps and turns, and retracing never restores", async ({ page }, info) => {
+test("a border drag from an edge of the active colour erases every style across gaps and turns, and retracing never restores", async ({ page }, info) => {
   const grid = await setup(page);
   await chooseTool(page, "Border");
 
-  // Row 1 has edges 0-2 and a gap; 3-4 is drawn in another colour; (5,2)-(5,3) lies past the turn; (2,3)-(3,3) is
+  // Row 1 has ink edges 0-2 and a gap; 3-4 is drawn thicker in red; (5,2)-(5,3) lies past the turn; (2,3)-(3,3) is
   // off the path.
   await drag(page, [at(grid, 0, 1), at(grid, 2, 1)]);
   await drag(page, [at(grid, 5, 2), at(grid, 5, 3)]);
   await drag(page, [at(grid, 2, 3), at(grid, 3, 3)]);
-  await chooseColour(page, "#C2412D");
+  await chooseColour(page, RED);
+  await chooseWidth(page, "thickest");
   await drag(page, [at(grid, 3, 1), at(grid, 4, 1)]);
   const before = await save(page, info.outputPath("before.json"));
   const borders = before.design.start.borders;
   expect(keys(borders)).toEqual(["h,0,1", "h,1,1", "h,2,3", "h,3,1", "v,5,2"]);
-  expect(borders["h,3,1"]!.color).not.toBe(borders["h,0,1"]!.color);
+  expect(borders["h,0,1"]).toEqual({ color: stored(INK), width: 0.075 });
+  expect(borders["h,3,1"]).toEqual({ color: stored(RED), width: 0.25 });
 
+  // Ink is the first edge's colour again, while the active width stays thicker than that edge.
+  await chooseColour(page, INK);
   // From (0,1) right to (5,1), down to (5,3), then back up and along the row to (1,1).
   await drag(page, [at(grid, 0, 1), at(grid, 5, 1), at(grid, 5, 3), at(grid, 5, 1), at(grid, 1, 1)]);
   const after = await save(page, info.outputPath("after.json"));
@@ -247,6 +354,69 @@ test("a border drag from a drawn edge erases every style across gaps and turns, 
 
   await page.getByRole("button", { name: "Undo" }).click();
   expect((await save(page, info.outputPath("undone.json"))).design.start).toEqual(before.design.start);
+});
+
+test("a border drag from an edge of another colour draws across mixed colours and gaps, and retracing still removes", async ({ page }, info) => {
+  const grid = await setup(page);
+  await chooseTool(page, "Border");
+
+  // Row 1 has an ink edge, a red one, a gap, and another ink edge.
+  await drag(page, [at(grid, 0, 1), at(grid, 1, 1)]);
+  await drag(page, [at(grid, 3, 1), at(grid, 4, 1)]);
+  await chooseColour(page, RED);
+  await drag(page, [at(grid, 1, 1), at(grid, 2, 1)]);
+  const before = await save(page, info.outputPath("before.json"));
+  const ink = { color: stored(INK), width: 0.075 };
+  expect(before.design.start.borders).toEqual({
+    "h,0,1": ink,
+    "h,1,1": { color: stored(RED), width: 0.075 },
+    "h,3,1": ink,
+  });
+
+  // Red is active and the first edge is ink, so crossing the edge that is already red must not start erasing.
+  await chooseWidth(page, "thickest");
+  const red = { color: stored(RED), width: 0.25 };
+  await drag(page, [at(grid, 0, 1), at(grid, 5, 1), at(grid, 5, 3)]);
+  expect((await save(page, info.outputPath("across.json"))).design.start.borders).toEqual(
+    Object.fromEntries(["h,0,1", "h,1,1", "h,2,1", "h,3,1", "h,4,1", "v,5,1", "v,5,2"].map((key) => [key, red])),
+  );
+  await page.getByRole("button", { name: "Undo" }).click();
+
+  // Retracing round the turn to (3,1) removes every edge it goes back over, the replaced ink one included.
+  await drag(page, [at(grid, 0, 1), at(grid, 5, 1), at(grid, 5, 3), at(grid, 5, 1), at(grid, 3, 1)]);
+  const after = await save(page, info.outputPath("after.json"));
+  expect(after.design.start.borders).toEqual({ "h,0,1": red, "h,1,1": red, "h,2,1": red });
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect((await save(page, info.outputPath("undone.json"))).design.start).toEqual(before.design.start);
+});
+
+test("marks reopened from a file still match their swatch, so a stroke from one erases", async ({ page }, info) => {
+  let grid = await setup(page);
+  await chooseTool(page, "Fill");
+  await chooseColour(page, BLUE);
+  await drag(page, [at(grid, 1.5, 1.5), at(grid, 3.5, 1.5)]);
+  await chooseTool(page, "Border");
+  await chooseColour(page, INK);
+  await drag(page, [at(grid, 1, 3), at(grid, 4, 3)]);
+  const path = info.outputPath("marks.json");
+  const { design } = await save(page, path);
+  expect(keys(design.start.fills)).toEqual(["1,1", "2,1", "3,1"]);
+  expect(keys(design.start.borders)).toEqual(["h,1,3", "h,2,3", "h,3,3"]);
+
+  await page.reload();
+  await open(page, path);
+  await expect(stage(page).locator("[data-layer='fill']")).toHaveCount(3);
+  grid = await waitForStableGrid(page, COLS, ROWS);
+  await chooseTool(page, "Fill");
+  await chooseColour(page, BLUE);
+  await drag(page, [at(grid, 1.5, 1.5), at(grid, 3.5, 1.5)]);
+  await chooseTool(page, "Border");
+  await chooseColour(page, INK);
+  await drag(page, [at(grid, 1, 3), at(grid, 4, 3)]);
+  const erased = await save(page, info.outputPath("erased.json"));
+  expect(erased.design.start.fills).toEqual({});
+  expect(erased.design.start.borders).toEqual({});
 });
 
 test("a border drag from an empty edge draws across drawn edges and turns, and retracing erases what it drew", async ({ page }, info) => {

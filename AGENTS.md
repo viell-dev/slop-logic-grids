@@ -16,9 +16,12 @@ need an owner decision recorded in an issue.
   appearance, written instructions and the start and end drawings. Never require a particular
   alphabet, puzzle type or rule interpretation. Opening a document must never execute its contents.
 - Use grid geometry to help authors draw. Keep marks separately editable when they overlap. The
-  first cell or traced edge determines whether a drag paints or erases. Retracing a border erases
-  those edges. Backing up while painting cells restores the previous fills. Respect normal text
-  editing and input method composition.
+  first cell or traced edge starts an eraser only if its color matches the chosen ink. Retracing a
+  border erases those edges. Backing up while painting cells restores the previous fills. Respect
+  normal text editing and input method composition. Select moves labels. Leaving a text field
+  finishes the edit without starting another one.
+- Keep the alignment lattice independent of the visible cells. Grid shape and spacing are shared
+  across both drawings. Keep their marks independent and preserve coordinates when the grid changes.
 - The designer works locally with no private dependencies, solver or hosted service. Prioritize
   desktop use. The previous application in `apps/web/`, its engine, formats and tests are
   references. Evaluate ideas on their merits. There is no parity or migration requirement.
