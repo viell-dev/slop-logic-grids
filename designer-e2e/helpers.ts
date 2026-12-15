@@ -58,8 +58,8 @@ export async function newDesign(page: Page, cols: number, rows: number): Promise
   await dialog.getByRole("button", { name: "Create" }).click();
   await expect(dialog).toBeHidden();
   const facts = page.getByRole("complementary", { name: "Inspector" });
-  await expect(facts.locator("dt", { hasText: "Columns" }).locator("+ dd")).toHaveText(String(cols));
-  await expect(facts.locator("dt", { hasText: "Rows" }).locator("+ dd")).toHaveText(String(rows));
+  await expect(facts.locator("dt", { hasText: "Base width" }).locator("+ dd")).toHaveText(String(cols));
+  await expect(facts.locator("dt", { hasText: "Base height" }).locator("+ dd")).toHaveText(String(rows));
   await waitForStableGrid(page, cols, rows);
 }
 

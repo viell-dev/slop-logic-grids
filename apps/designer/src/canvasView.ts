@@ -1,7 +1,7 @@
 /**
  * Arithmetic for the drawing canvas viewport. The drawing is measured in cell units from the grid's top-left corner;
  * a view places it on screen with a scale in CSS pixels per cell and the pixel position of that corner within the
- * canvas. Nothing here touches the DOM.
+ * canvas. The sheet has no edges, so a view may lie anywhere. Nothing here touches the DOM.
  */
 
 export type Point = { x: number; y: number };
@@ -9,26 +9,26 @@ export type Size = { width: number; height: number };
 export type Rect = { x: number; y: number; width: number; height: number };
 export type View = { scale: number; x: number; y: number };
 
-/** Paper kept clear around the grid for clues written outside it, in cells. */
+/** Room a fit keeps around the grid for clues written outside it, in cells. */
 export const MARGIN = 1.5;
 /**
- * Paper kept clear around text that stretches the paper, in cells. Small enough that a clue of the usual size on the
- * second half-cell step outside the grid still fits the margin and leaves the paper alone.
+ * Room a fit keeps around text that reaches past the margin, in cells. Small enough that a clue of the usual size on
+ * the second half-cell step outside the grid still fits the margin and leaves the bounds alone.
  */
 export const PAPER_PAD = 0.15;
-/** Pasteboard kept visible around a fitted paper, in pixels. */
+/** Space a fit leaves between its bounds and the edges of the canvas, in pixels. */
 export const GUTTER = 32;
-/** The smallest scale a fit settles on when the canvas has almost no room. */
-const MIN_FIT_SCALE = 4;
-/** How much of the paper stays on screen however far the view is panned, in pixels. */
-const KEEP_VISIBLE = 48;
+/**
+ * The smallest scale a fit settles on, which keeps the view usable when the canvas has no room. Labels may sit 1000
+ * cells from the grid in every direction, so this stays well below the scale that frames all of them in a short window.
+ */
+const MIN_FIT_SCALE = 0.01;
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 /**
- * The paper: the grid with its margin on every side. Text written further out, such as clues stacked several deep
- * or a long instruction, stretches the paper so the whole of its box, with a little padding, stays on it and inside
- * a fit.
+ * The part of the endless sheet that a fit frames: the grid with its margin on every side, stretched to hold the whole
+ * box, with a little padding, of any text written further out. It is never drawn and never limits where the view goes.
  */
 export function paperRect(cols: number, rows: number, boxes: readonly Rect[] = []): Rect {
   let left = -MARGIN;
@@ -67,21 +67,6 @@ export function zoomAbout(view: View, anchor: Point, factor: number, limits: { m
   if (!Number.isFinite(scale) || scale <= 0) return view;
   const ratio = scale / view.scale;
   return { scale, x: anchor.x - (anchor.x - view.x) * ratio, y: anchor.y - (anchor.y - view.y) * ratio };
-}
-
-/** Moves the view no further than keeps a strip of the bounds on screen, so the paper cannot be lost. */
-export function clampView(view: View, bounds: Rect, room: Size): View {
-  const axis = (origin: number, start: number, length: number, space: number): number => {
-    const keep = Math.min(KEEP_VISIBLE, space / 2, (length * view.scale) / 2);
-    const min = keep - (start + length) * view.scale;
-    const max = space - keep - start * view.scale;
-    return min <= max ? clamp(origin, min, max) : (min + max) / 2;
-  };
-  return {
-    scale: view.scale,
-    x: axis(view.x, bounds.x, bounds.width, room.width),
-    y: axis(view.y, bounds.y, bounds.height, room.height),
-  };
 }
 
 /** The drawing position under a canvas pixel. */

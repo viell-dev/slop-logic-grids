@@ -1,16 +1,21 @@
 <script setup lang="ts">
 /**
- * The drawing surface: paper on a pasteboard, with fills under the grid, then borders, then labels. It owns the view
+ * The drawing surface: a continuous sheet, with fills under the grid, then borders, then labels. It owns the view
  * (zoom and pan), pointer gestures and inline text entry; the parent owns the drawing, tools, styles and history.
- * Every edit, a whole drag included, reaches the parent as one new drawing through `change`.
+ * Each drag commits one drawing or shared grid layout on release. The view and previews stay local.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import GridArtwork from "./GridArtwork.vue";
+import { createBrush, trimDrawing, type BrushPreview } from "./brush";
+import { gridBounds } from "./grid";
 import {
   cleanText,
+  cornerPoint,
   crossesGridLine,
   describePoint,
   estimateWidth,
   freePoint,
+  isCornerPoint,
   knockoutColor,
   labelBox,
   labelsAt,
@@ -19,7 +24,6 @@ import {
 } from "./canvasLabels";
 import { copyPaint, describeKey, samePaint } from "./canvasPaint";
 import {
-  clampView,
   fitView,
   paperRect,
   wheelFactor,
@@ -31,11 +35,15 @@ import {
   type Size,
   type View,
 } from "./canvasView";
-import { parseEdge, parseFace, type Drawing, type Label, type Paint, type Tool } from "./document";
+import { MAX_LABEL_OFFSET, type Diagonal, type Drawing, type Label, type Layout, type Paint, type Tool } from "./document";
 import { createStroke, fillTarget } from "./strokes";
 
 const props = defineProps<{
   drawing: Drawing;
+  layout: Layout;
+  corners: boolean;
+  direction: Diagonal["direction"];
+  selectedRegion: number | null;
   cols: number;
   rows: number;
   tool: Tool;
@@ -47,6 +55,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   change: [drawing: Drawing];
+  layout: [layout: Layout];
+  region: [index: number | null];
+  error: [message: string];
   select: [id: string | null];
   zoom: [percent: number];
   target: [description: string];
@@ -90,12 +101,9 @@ function widthEm(text: string): number {
   return width;
 }
 
-/**
- * SVG text bounds can extend a full stroke width past the glyph box. Keep that outline on paper
- * without making the hit target larger or changing which grid lines the text crosses.
- */
+/** Include the outline in Fit without enlarging the hit target. */
 function outlinedBounds(box: Rect, size: number): Rect {
-  if (!crossesGridLine(box, props.cols, props.rows)) return box;
+  if (!crossesGridLine(box, props.cols, props.rows, props.layout)) return box;
   const pad = size * HALO;
   return { x: box.x - pad, y: box.y - pad, width: box.width + 2 * pad, height: box.height + 2 * pad };
 }
@@ -109,33 +117,20 @@ const placed = computed(() =>
   }),
 );
 
-/** The room the text in the open field will take, so the paper already reaches under a label still being typed. */
-const draft = computed(() => {
-  const open = editor.value;
-  if (!open) return null;
-  const size = props.drawing.labels.find((item) => item.id === open.id)?.size ?? props.size;
-  const box = labelBox({ x: open.x, y: open.y, size }, widthEm(cleanText(open.value)));
-  return outlinedBounds(box, size);
-});
-
 // ---- View --------------------------------------------------------------------------------------------------
 
 const room = ref<Size>({ width: 0, height: 0 });
 const view = ref<View>({ scale: 1, x: 0, y: 0 });
-/** While the view is as Fit left it, resizing the canvas refits it; any zoom or pan ends that. */
-const fitted = ref(true);
-
+// Resizing follows the last frame command until a manual pan or zoom.
+let frame: "home" | "all" | null = "all";
 const ready = computed(() => room.value.width > 0 && room.value.height > 0);
-/**
- * The paper reaches every label, wherever on the surface it was written. Stretching it never moves the view: the
- * drawing stays under the author's hands while they type, drag or switch between Start and End, and Fit shows the
- * new extent when asked.
- */
-const paper = computed(() =>
-  paperRect(props.cols, props.rows, [...placed.value.map((item) => item.bounds), ...(draft.value ? [draft.value] : [])]),
-);
-// A 100% grid keeps the same cell size while outside clues extend the paper.
-const gridScale = computed(() => fitView(paperRect(props.cols, props.rows), room.value).scale);
+const coreView = computed(() => fitView(paperRect(props.cols, props.rows), room.value));
+const gridScale = computed(() => coreView.value.scale);
+const allView = computed(() => {
+  const extent = gridBounds(props.cols, props.rows, props.layout);
+  const boxes = [extent, ...placed.value.map((item) => item.bounds)];
+  return fitView(paperRect(props.cols, props.rows, boxes), room.value);
+});
 const percent = computed(() => zoomPercent(view.value.scale, gridScale.value));
 const scale = computed(() => view.value.scale);
 /** The grid corner on whole pixels, so grid lines stay crisp wherever the view is panned. */
@@ -146,19 +141,25 @@ const px = (cells: number): number => Math.round(cells * scale.value);
 
 function fit(): void {
   if (!ready.value) return;
-  view.value = fitView(paper.value, room.value);
-  fitted.value = true;
+  view.value = allView.value;
+  frame = "all";
+}
+
+function home(): void {
+  if (!ready.value) return;
+  view.value = coreView.value;
+  frame = "home";
 }
 
 function setView(next: View): void {
-  view.value = clampView(next, paper.value, room.value);
-  fitted.value = false;
+  view.value = next;
+  frame = null;
 }
 
 function zoomAt(anchor: Point, factor: number): void {
   if (!ready.value || !Number.isFinite(factor) || factor <= 0) return;
   const limits = zoomLimits(gridScale.value);
-  limits.min = Math.min(limits.min, fitView(paper.value, room.value).scale);
+  limits.min = Math.min(limits.min, allView.value.scale);
   setView(zoomAbout(view.value, anchor, factor, limits));
 }
 
@@ -183,17 +184,13 @@ function resize(): void {
   if (next.width === previous.width && next.height === previous.height) return;
   room.value = next;
   if (next.width <= 0 || next.height <= 0) return;
-  if (fitted.value || previous.width <= 0 || previous.height <= 0) return fit();
-  // Keep the drawing at the centre of the canvas where it was.
-  view.value = clampView(
-    {
-      scale: view.value.scale,
-      x: view.value.x + (next.width - previous.width) / 2,
-      y: view.value.y + (next.height - previous.height) / 2,
-    },
-    paper.value,
-    next,
-  );
+  if (frame === "home") return home();
+  if (frame === "all" || previous.width <= 0 || previous.height <= 0) return fit();
+  setView({
+    scale: view.value.scale,
+    x: view.value.x + (next.width - previous.width) / 2,
+    y: view.value.y + (next.height - previous.height) / 2,
+  });
 }
 
 /** The drawing position under a pointer event, measured with the same whole-pixel origin the drawing uses. */
@@ -207,66 +204,27 @@ function cellAt(event: { clientX: number; clientY: number }): Point {
 
 // ---- Drawing layers ----------------------------------------------------------------------------------------
 
-/** The paint a stroke is editing, shown in place of the drawing's until the stroke ends. */
 const strokePaint = shallowRef<Paint | null>(null);
-const paint = computed<Paint>(() => strokePaint.value ?? props.drawing);
-
-const paperBox = computed(() => {
-  const x = px(paper.value.x);
-  const y = px(paper.value.y);
-  return {
-    x,
-    y,
-    width: px(paper.value.x + paper.value.width) - x,
-    height: px(paper.value.y + paper.value.height) - y,
-  };
+const preview = shallowRef<BrushPreview | null>(null);
+const layout = computed(() => preview.value?.layout ?? props.layout);
+const artwork = computed(() => {
+  if (strokePaint.value) return { ...props.drawing, ...strokePaint.value };
+  if (!preview.value) return props.drawing;
+  if (layout.value === props.layout) return preview.value.drawing;
+  return trimDrawing(props.drawing, props.cols, props.rows, layout.value);
 });
 
-const gridLines = computed(() => {
-  const right = px(props.cols) + 1;
-  const bottom = px(props.rows) + 1;
+// Grid editing is the only time the empty sheet shows the alignment lattice.
+const guides = computed(() => {
+  const step = scale.value;
+  if (props.tool !== "grid" || step < 8) return "";
+  const { x, y } = origin.value;
+  const { width, height } = room.value;
   let path = "";
-  for (let x = 0; x <= props.cols; x++) path += `M${px(x) + 0.5} 0V${bottom}`;
-  for (let y = 0; y <= props.rows; y++) path += `M0 ${px(y) + 0.5}H${right}`;
+  for (let i = Math.ceil(-x / step); i * step <= width - x; i++) path += `M${px(i) + 0.5} ${-y}v${height}`;
+  for (let j = Math.ceil(-y / step); j * step <= height - y; j++) path += `M${-x} ${px(j) + 0.5}h${width}`;
   return path;
 });
-
-const fills = computed(() =>
-  Object.entries(paint.value.fills).flatMap(([key, color]) => {
-    const cell = parseFace(key, props.cols, props.rows);
-    if (!cell) return [];
-    // One pixel past the far lines, so a fill reaches under the grid on every side at any zoom.
-    const x = px(cell.x);
-    const y = px(cell.y);
-    return [{ key, color, x, y, width: px(cell.x + 1) - x + 1, height: px(cell.y + 1) - y + 1 }];
-  }),
-);
-
-/** A border's whole-pixel width, and the half pixel that centres an odd width on its grid line. */
-function strokeOf(width: number): { width: number; nudge: number } {
-  const whole = Math.max(1, Math.round(width * scale.value));
-  return { width: whole, nudge: whole % 2 === 1 ? 0.5 : 0 };
-}
-
-const borders = computed(() =>
-  Object.entries(paint.value.borders).flatMap(([key, border]) => {
-    const edge = parseEdge(key, props.cols, props.rows);
-    if (!edge) return [];
-    const { width, nudge } = strokeOf(border.width);
-    return [
-      {
-        key,
-        color: border.color,
-        cells: border.width,
-        width,
-        x1: px(edge.x1) + nudge,
-        y1: px(edge.y1) + nudge,
-        x2: px(edge.x2) + nudge,
-        y2: px(edge.y2) + nudge,
-      },
-    ];
-  }),
-);
 
 /** A cell-unit box as pixels from the grid corner, grown by a few pixels of padding. */
 function pixelBox(box: { x: number; y: number; width: number; height: number }, pad: number) {
@@ -285,7 +243,7 @@ const labels = computed(() =>
     y: label.y * scale.value,
     fontSize: label.size * scale.value,
     box: pixelBox(box, 3),
-    knockout: knockoutColor(box, label, paint.value.fills, props.cols, props.rows, PAPER),
+    knockout: knockoutColor(box, label, artwork.value.fills, props.cols, props.rows, PAPER, layout.value),
     halo: label.size * scale.value * HALO,
     selected: label.id === props.selected,
   })),
@@ -295,8 +253,10 @@ const summary = computed(() => {
   const count = (items: number, word: string): string => `${items} ${word}${items === 1 ? "" : "s"}`;
   return [
     `${props.cols} by ${props.rows} grid`,
-    count(fills.value.length, "fill"),
-    count(borders.value.length, "border"),
+    count(Object.keys(artwork.value.fills).length, "fill"),
+    count(Object.keys(artwork.value.borders).length, "border"),
+    count(artwork.value.regions.length, "region"),
+    count(Object.keys(artwork.value.diagonals).length, "diagonal"),
     count(labels.value.length, "label"),
   ].join(", ");
 });
@@ -310,20 +270,26 @@ const pendingText = computed(() => {
   return open.value !== original;
 });
 
+// A pale clue over a dark cell should still be legible while the input covers its background.
+function editorBackground(color: string): string {
+  const channel = (offset: number) => Number.parseInt(color.slice(offset, offset + 2), 16);
+  return 0.299 * channel(1) + 0.587 * channel(3) + 0.114 * channel(5) > 140 ? "#17191e" : PAPER;
+}
+
 const editing = computed(() => {
   const open = editor.value;
   if (!open) return null;
   const label = open.id === null ? null : props.drawing.labels.find((item) => item.id === open.id);
   const size = label?.size ?? props.size;
+  const color = label?.color ?? props.color;
   return {
-    color: label?.color ?? props.color,
-    size,
     style: {
       left: `${origin.value.x + open.x * scale.value}px`,
       top: `${origin.value.y + open.y * scale.value}px`,
       // Readable while typing even when the view is zoomed far out.
       fontSize: `${Math.max(size * scale.value, 11)}px`,
-      color: label?.color ?? props.color,
+      color,
+      backgroundColor: editorBackground(color),
     },
   };
 });
@@ -441,13 +407,10 @@ function labelUnder(target: EventTarget | null): string | null {
   return target instanceof Element ? (target.closest("[data-label-id]")?.getAttribute("data-label-id") ?? null) : null;
 }
 
-/**
- * Where a click with the Text tool would write. Anywhere on the surface will do, the pasteboard included: the paper
- * stretches to hold what is written there.
- */
+/** Ordinary snapping reaches edges and intersections. Corners are positions inside a cell. */
 function textTarget(cell: Point, free: boolean, under: string | null): Extract<Hover, { kind: "point" }> {
   if (free) return { kind: "point", ...freePoint(cell), free, label: under };
-  const point = snapPoint(cell);
+  const point = props.corners ? cornerPoint(cell) : snapPoint(cell);
   return { kind: "point", ...point, free, label: labelsAt(props.drawing.labels, point)[0]?.id ?? null };
 }
 
@@ -459,14 +422,16 @@ function refreshHover(): void {
     hover.value = place ? { kind: "point", x: place.x, y: place.y, free: at?.alt ?? false, label: null } : null;
     return;
   }
-  if (!at || !ready.value || kind === "pan" || kind === "stroke" || spaceHeld.value ||
+  if (!at || !ready.value || kind === "pan" || kind === "stroke" || kind === "brush" || spaceHeld.value ||
       props.tool === "hand" || props.tool === "border") {
     hover.value = null;
     return;
   }
   const cell = cellAt(at);
-  if (props.tool === "fill") {
-    const target = fillTarget(cell, props.cols, props.rows);
+  if (props.tool === "fill" || props.tool === "grid" || props.tool === "region" || props.tool === "diagonal") {
+    const target = props.tool === "grid"
+      ? { x: Math.floor(cell.x), y: Math.floor(cell.y) }
+      : fillTarget(cell, props.cols, props.rows, props.layout);
     hover.value = target ? { kind: "fill", cell: target, key: `${target.x},${target.y}` } : null;
   } else if (props.tool === "text") {
     hover.value = textTarget(cell, at.alt, at.label);
@@ -478,7 +443,7 @@ function refreshHover(): void {
 const description = computed(() => {
   const at = hover.value;
   if (!at) return "";
-  if (at.kind === "fill") return describeKey(at.key, props.cols, props.rows);
+  if (at.kind === "fill") return describeKey(at.key, props.cols, props.rows) || `Cell at ${at.key}`;
   const label = at.label === null ? undefined : props.drawing.labels.find((item) => item.id === at.label);
   if (label) return `Label “${label.text}”`;
   return at.kind === "point" ? describePoint(at, props.cols, props.rows, at.free) : "";
@@ -490,9 +455,13 @@ const hoverShape = computed(() => {
   if (!at || editor.value || moved.value) return null;
   if (at.kind === "fill") {
     const cell = at.cell;
-    const x = px(cell.x);
-    const y = px(cell.y);
-    return { kind: "fill" as const, key: at.key, x: x + 1, y: y + 1, width: px(cell.x + 1) - x - 1, height: px(cell.y + 1) - y - 1 };
+    const inset = props.layout.gap / 2;
+    const x = px(cell.x + inset) + 1;
+    const y = px(cell.y + inset) + 1;
+    return {
+      kind: "fill" as const, key: at.key, x, y,
+      width: px(cell.x + 1 - inset) - x, height: px(cell.y + 1 - inset) - y,
+    };
   }
   // The text cursor already marks the exact pointer position during free placement.
   if (at.kind !== "point" || at.label !== null || at.free) return null;
@@ -507,7 +476,8 @@ const selection = computed(() => labels.value.find((item) => item.selected && it
 type Gesture =
   | { kind: "pan"; pointer: number; from: Point; view: View }
   | { kind: "stroke"; pointer: number; stroke: { move(point: Point): void }; paint: Paint }
-  | { kind: "place"; pointer: number; from: Point; dragged: boolean }
+  | { kind: "brush"; pointer: number; stroke: ReturnType<typeof createBrush> }
+  | { kind: "place"; pointer: number; from: Point; under: string | null; dragged: boolean }
   | { kind: "move"; pointer: number; from: Point; label: Label; dragged: boolean }
   | { kind: "idle"; pointer: number };
 
@@ -525,6 +495,7 @@ function endGesture(): void {
   gesture = null;
   gestureKind.value = "none";
   strokePaint.value = null;
+  preview.value = null;
   moved.value = null;
   if (ended && surface.value?.hasPointerCapture(ended.pointer)) surface.value.releasePointerCapture(ended.pointer);
   refreshHover();
@@ -554,8 +525,12 @@ function onPointerDown(event: PointerEvent): void {
   chosen = props.selected;
   const pan = event.button === 1 || (event.button === 0 && (props.tool === "hand" || spaceHeld.value));
   if (!pan && event.button !== 0) return;
-  // Clicking away from an open label accepts it; the same click then acts as usual.
-  commitEditor();
+  // Finishing a label takes the entire click, including when another label is underneath.
+  if (editor.value) {
+    commitEditor();
+    root.value?.focus({ preventScroll: true });
+    if (!pan) return;
+  }
   root.value?.focus({ preventScroll: true });
   try {
     surface.value?.setPointerCapture(event.pointerId);
@@ -572,16 +547,24 @@ function onPointerDown(event: PointerEvent): void {
   } else if (props.tool === "fill" || props.tool === "border") {
     const edited = copyPaint(props.drawing);
     const style = { color: props.color, width: props.weight };
-    const stroke = createStroke(edited, props.cols, props.rows, props.tool, style);
+    const stroke = createStroke(edited, props.cols, props.rows, props.tool, style, props.layout);
     stroke.move(cellAt(event));
     strokePaint.value = edited;
     begin({ kind: "stroke", pointer: event.pointerId, stroke, paint: edited });
-  } else if (label) {
-    // Select and Text both drag a label; a press that does not travel is a click for the tool to read.
-    if (props.tool === "select") choose(label.id);
-    begin({ kind: "move", pointer: event.pointerId, from, label, dragged: false });
+  } else if (props.tool === "grid" || props.tool === "region" || props.tool === "diagonal") {
+    const stroke = createBrush({
+      tool: props.tool, cols: props.cols, rows: props.rows, layout: props.layout, drawing: props.drawing,
+      color: props.color, width: props.weight, direction: props.direction,
+      shift: event.shiftKey, selectedRegion: props.selectedRegion,
+    });
+    stroke.move(cellAt(event));
+    preview.value = stroke.preview();
+    begin({ kind: "brush", pointer: event.pointerId, stroke });
   } else if (props.tool === "text") {
-    begin({ kind: "place", pointer: event.pointerId, from, dragged: false });
+    begin({ kind: "place", pointer: event.pointerId, from, under, dragged: false });
+  } else if (label) {
+    choose(label.id);
+    begin({ kind: "move", pointer: event.pointerId, from, label, dragged: false });
   } else {
     choose(null);
     begin({ kind: "idle", pointer: event.pointerId });
@@ -599,12 +582,13 @@ function onPointerMove(event: PointerEvent): void {
       x: active.view.x + event.clientX - active.from.x,
       y: active.view.y + event.clientY - active.from.y,
     });
-  } else if (active?.kind === "stroke") {
+  } else if (active?.kind === "stroke" || active?.kind === "brush") {
     // Browsers merge fast movements into one event; the positions in between keep the stroke on its path.
     const merged = typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [];
     for (const each of merged.length > 0 ? merged : [event]) active.stroke.move(cellAt(each));
     // The stroke mutates its maps in place. Invalidate the computed paint without copying those maps.
-    strokePaint.value = { ...active.paint };
+    if (active.kind === "stroke") strokePaint.value = { ...active.paint };
+    else preview.value = active.stroke.preview();
   } else if (active?.kind === "place") {
     active.dragged ||= draggedFrom(active.from, event);
   } else if (active?.kind === "move") {
@@ -614,7 +598,7 @@ function onPointerMove(event: PointerEvent): void {
         x: active.label.x + (event.clientX - active.from.x) / scale.value,
         y: active.label.y + (event.clientY - active.from.y) / scale.value,
       };
-      const place = event.altKey ? freePoint(raw) : snapPoint(raw);
+      const place = event.altKey ? freePoint(raw) : isCornerPoint(active.label) ? cornerPoint(raw) : snapPoint(raw);
       moved.value = { id: active.label.id, ...place };
     }
   }
@@ -631,15 +615,20 @@ function onPointerUp(event: PointerEvent): void {
     // A quick release can land beyond the last pointermove.
     active.stroke.move(cellAt(event));
     if (!samePaint(active.paint, drawing)) emit("change", { ...drawing, ...active.paint });
+  } else if (active.kind === "brush") {
+    active.stroke.move(cellAt(event));
+    const result = active.stroke.preview();
+    if (result.error) return emit("error", result.error);
+    if (result.layout !== props.layout) emit("layout", result.layout);
+    if (result.drawing !== drawing) emit("change", result.drawing);
+    if (props.tool === "region") emit("region", result.selectedRegion);
   } else if (active.kind === "move") {
-    if (!active.dragged) {
-      if (props.tool === "text") clickText(event, active.label.id);
-    } else if (place && (place.x !== active.label.x || place.y !== active.label.y)) {
+    if (place && (place.x !== active.label.x || place.y !== active.label.y)) {
       const next = drawing.labels.map((item) => (item.id === place.id ? { ...item, x: place.x, y: place.y } : item));
       emit("change", { ...drawing, labels: next });
     }
   } else if (active.kind === "place" && !active.dragged) {
-    clickText(event, null);
+    clickText(event, active.under);
   }
 }
 
@@ -649,7 +638,12 @@ function onPointerUp(event: PointerEvent): void {
  * lattice has no point of its own and is found by what lies under the pointer, as every label is on a free click.
  */
 function clickText(event: PointerEvent, under: string | null): void {
-  const target = textTarget(cellAt(event), event.altKey, under);
+  const point = cellAt(event);
+  if (Math.max(Math.abs(point.x), Math.abs(point.y)) > MAX_LABEL_OFFSET) {
+    emit("error", `Text is limited to ±${MAX_LABEL_OFFSET} cells. Use Home to return to the grid.`);
+    return;
+  }
+  const target = textTarget(point, event.altKey, under);
   const existing = target.label ?? (under !== null && offLattice(under) ? under : null);
   if (existing !== null) editLabel(existing);
   else openEditor({ id: null, x: target.x, y: target.y, value: "" });
@@ -657,7 +651,7 @@ function clickText(event: PointerEvent, under: string | null): void {
 
 function offLattice(id: string): boolean {
   const label = props.drawing.labels.find((item) => item.id === id);
-  if (!label) return false;
+  if (!label || isCornerPoint(label)) return false;
   const snapped = snapPoint(label);
   return snapped.x !== label.x || snapped.y !== label.y;
 }
@@ -739,7 +733,7 @@ function onWindowBlur(): void {
 }
 
 watch(
-  () => [props.tool, props.cols, props.rows, props.drawing.labels, scale.value, origin.value] as const,
+  () => [props.tool, props.cols, props.rows, props.layout, props.corners, props.drawing.labels, scale.value, origin.value] as const,
   () => refreshHover(),
 );
 
@@ -769,7 +763,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("blur", onWindowBlur);
 });
 
-defineExpose({ fit, zoomBy, cancel, pendingText });
+defineExpose({ fit, home, zoomBy, cancel, pendingText });
 </script>
 
 <template>
@@ -806,44 +800,11 @@ defineExpose({ fit, zoomBy, cancel, pendingText });
       @wheel.prevent="onWheel"
     >
       <g v-if="ready" :transform="`translate(${origin.x} ${origin.y})`">
-        <rect class="shadow" :x="paperBox.x" :y="paperBox.y + 2" :width="paperBox.width" :height="paperBox.height" />
-        <rect data-testid="paper" :fill="PAPER" v-bind="paperBox" />
-
-        <g data-layer="fills" shape-rendering="crispEdges">
-          <rect
-            v-for="fill in fills"
-            :key="fill.key"
-            data-layer="fill"
-            :data-key="fill.key"
-            :data-color="fill.color"
-            :x="fill.x"
-            :y="fill.y"
-            :width="fill.width"
-            :height="fill.height"
-            :fill="fill.color"
-          />
-        </g>
-
-        <path class="grid-lines" data-layer="grid" :d="gridLines" />
-        <!-- The grid's exact extent, unrounded: tests and tools measure cells from this box. -->
-        <rect data-testid="grid" :data-cols="cols" :data-rows="rows" x="0" y="0" :width="cols * scale" :height="rows * scale" fill="none" />
-
-        <g data-layer="borders" shape-rendering="crispEdges" stroke-linecap="square">
-          <line
-            v-for="border in borders"
-            :key="border.key"
-            data-layer="border"
-            :data-key="border.key"
-            :data-color="border.color"
-            :data-width="border.cells"
-            :x1="border.x1"
-            :y1="border.y1"
-            :x2="border.x2"
-            :y2="border.y2"
-            :stroke="border.color"
-            :stroke-width="border.width"
-          />
-        </g>
+        <path v-if="guides" class="guides" :d="guides" />
+        <GridArtwork
+          :cols="cols" :rows="rows" :layout="layout" :drawing="artwork" :scale="scale"
+          :selected-region="preview ? preview.selectedRegion : selectedRegion"
+        />
 
         <g data-layer="labels">
           <g
@@ -931,7 +892,7 @@ defineExpose({ fit, zoomBy, cancel, pendingText });
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: #30353d;
+  background: #fffefa;
   outline: none;
   user-select: none;
   -webkit-user-select: none;
@@ -948,16 +909,12 @@ defineExpose({ fit, zoomBy, cancel, pendingText });
   width: 100%;
   height: 100%;
   touch-action: none;
+  background: #fffefa;
 }
 
-.shadow {
-  fill: rgb(0 0 0 / 0.28);
-}
-
-.grid-lines {
+.guides {
   fill: none;
-  stroke: #97a0ae;
-  stroke-width: 1;
+  stroke: rgb(35 43 56 / 0.1);
   shape-rendering: crispEdges;
   pointer-events: none;
 }
@@ -1009,7 +966,6 @@ defineExpose({ fit, zoomBy, cancel, pendingText });
   transform: translate(-50%, -50%);
   padding: 0.12em 0.35em;
   border-radius: 3px;
-  background: rgb(255 254 250 / 0.92);
   outline: 2px solid #ffbc51;
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.3);
   line-height: 1.2;
@@ -1039,7 +995,7 @@ defineExpose({ fit, zoomBy, cancel, pendingText });
   outline: 0;
   background: none;
   color: inherit;
-  caret-color: #232b38;
+  caret-color: currentColor;
   user-select: text;
   -webkit-user-select: text;
 }

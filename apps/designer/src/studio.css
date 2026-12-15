@@ -90,7 +90,8 @@ kbd {
 
 .workspace {
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr) 276px;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: 58px minmax(0, 1fr) 276px;
   min-height: 0;
 }
 
@@ -111,7 +112,7 @@ kbd {
   gap: 10px;
   flex: none;
   height: 100%;
-  padding: 0 14px 0 17px; /* centres the mark over the 54px tool rail */
+  padding: 0 12px 0 19px; /* centres the mark over the 58px tool rail */
 }
 
 .logo {
@@ -260,6 +261,7 @@ kbd {
   flex-direction: column;
   align-items: center;
   gap: 4px;
+  min-height: 0;
   padding: 10px 0;
   border-right: 1px solid var(--divider);
   position: relative;
@@ -269,11 +271,12 @@ kbd {
 .tool {
   position: relative;
   display: grid;
+  flex: 0 1 50px;
   place-items: center;
   align-content: center;
   gap: 2px;
-  width: 46px;
-  height: 50px;
+  width: 52px;
+  min-height: 24px;
   padding: 0;
   border: 0;
   border-radius: var(--radius);
@@ -431,6 +434,10 @@ kbd {
   margin: 0;
 }
 
+.facts.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .facts div {
   display: flex;
   flex-direction: column;
@@ -451,6 +458,27 @@ kbd {
   margin: 0;
   font-size: 12px;
   color: var(--text-faint);
+}
+
+.steps {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0 0 0 14px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.steps li::marker {
+  color: var(--accent);
+}
+
+.dock .segmented button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .dock .field {
@@ -724,6 +752,39 @@ kbd {
   }
 
   .workspace {
-    grid-template-columns: 54px minmax(0, 1fr) 248px;
+    grid-template-columns: 58px minmax(0, 1fr) 248px;
+  }
+}
+
+/* Laptop heights: tighten the inspector so the rules stay in view. */
+@media (max-height: 760px) {
+  .panel {
+    gap: 8px;
+    padding: 10px 16px 12px;
+  }
+
+  .rules {
+    min-height: 96px;
+  }
+}
+
+/* Very short windows: an icon-only rail keeps every tool in reach; names stay in the tooltips. */
+@media (max-height: 560px) {
+  .studio {
+    grid-template-rows: 42px minmax(0, 1fr) 24px;
+  }
+
+  .rail {
+    gap: 3px;
+    padding: 6px 0;
+  }
+
+  .tool {
+    flex-basis: 38px;
+    width: 44px;
+  }
+
+  .tool-name {
+    display: none;
   }
 }

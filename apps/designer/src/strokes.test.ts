@@ -1,20 +1,34 @@
 import { describe, expect, it } from "vitest";
 import type { Point } from "./canvasView";
-import type { Border, Paint } from "./document";
+import type { Border, Layout, Paint } from "./document";
 import { createStroke, fillTarget } from "./strokes";
 
 const COLS = 5;
 const ROWS = 4;
 const blue: Border = { color: "blue", width: 0.1 };
 const red: Border = { color: "red", width: 0.25 };
+/** A clue column on the left and a clue row above, with no cell in the corner between them. */
+const margins: Layout = {
+  gap: 0,
+  added: ["-1,0", "-1,1", "-1,2", "-1,3", "0,-1", "1,-1", "2,-1", "3,-1", "4,-1"],
+  removed: [],
+};
+/** Two holes side by side in the second row. */
+const holes: Layout = { gap: 0, added: [], removed: ["2,1", "3,1"] };
 
 function paintOf(fills: Record<string, string> = {}, borders: Record<string, Border> = {}): Paint {
   return { fills, borders };
 }
 
 /** Runs one stroke through the points, the first being the press. */
-function drag(paint: Paint, tool: "fill" | "border", style: Border, points: [number, number][]): void {
-  const stroke = createStroke(paint, COLS, ROWS, tool, style);
+function drag(
+  paint: Paint,
+  tool: "fill" | "border",
+  style: Border,
+  points: [number, number][],
+  layout?: Layout,
+): void {
+  const stroke = createStroke(paint, COLS, ROWS, tool, style, layout);
   for (const [x, y] of points) stroke.move({ x, y });
 }
 
@@ -33,6 +47,30 @@ describe("fillTarget", () => {
     expect(fillTarget(at(Number.NaN, 1), COLS, ROWS)).toBeNull();
     expect(fillTarget(at(0.5, 0.5), 0, ROWS)).toBeNull();
   });
+
+  it("finds cells added outside the base rectangle, but not the corner the layout leaves out", () => {
+    expect(fillTarget(at(-0.5, 1.5), COLS, ROWS, margins)).toEqual(at(-1, 1));
+    expect(fillTarget(at(2.5, -0.5), COLS, ROWS, margins)).toEqual(at(2, -1));
+    expect(fillTarget(at(-1, 3.5), COLS, ROWS, margins)).toEqual(at(-1, 3));
+    expect(fillTarget(at(2.3, 1.9), COLS, ROWS, margins)).toEqual(at(2, 1));
+    expect(fillTarget(at(COLS, ROWS), COLS, ROWS, margins)).toEqual(at(4, 3));
+    expect(fillTarget(at(-0.5, -0.5), COLS, ROWS, margins)).toBeNull();
+    expect(fillTarget(at(-1.01, 1.5), COLS, ROWS, margins)).toBeNull();
+    // Without the layout the same points lie off the grid.
+    expect(fillTarget(at(-0.5, 1.5), COLS, ROWS)).toBeNull();
+    expect(fillTarget(at(2.5, -0.5), COLS, ROWS)).toBeNull();
+  });
+
+  it("misses a hole, and gives the lines round it to the cells beside it", () => {
+    expect(fillTarget(at(2.5, 1.5), COLS, ROWS, holes)).toBeNull();
+    expect(fillTarget(at(3.5, 1.5), COLS, ROWS, holes)).toBeNull();
+    expect(fillTarget(at(3, 1.5), COLS, ROWS, holes)).toBeNull();
+    expect(fillTarget(at(2, 1.5), COLS, ROWS, holes)).toEqual(at(1, 1));
+    expect(fillTarget(at(4, 1.5), COLS, ROWS, holes)).toEqual(at(4, 1));
+    expect(fillTarget(at(2.5, 1), COLS, ROWS, holes)).toEqual(at(2, 0));
+    expect(fillTarget(at(2.5, 2), COLS, ROWS, holes)).toEqual(at(2, 2));
+    expect(fillTarget(at(1.5, 1.5), COLS, ROWS, holes)).toEqual(at(1, 1));
+  });
 });
 
 describe("fill strokes", () => {
@@ -43,15 +81,33 @@ describe("fill strokes", () => {
     expect(paint.borders).toEqual({});
   });
 
-  it("toggles the pressed cell on a click, emptying a filled one whatever its colour", () => {
+  it("toggles the pressed cell on a click when it holds the style's colour, and paints over any other", () => {
     const paint = paintOf({ "1,0": "red", "2,0": "blue" }, { "h,0,0": red });
     drag(paint, "fill", blue, [[0.5, 0.5]]);
     expect(paint.fills).toEqual({ "0,0": "blue", "1,0": "red", "2,0": "blue" });
     drag(paint, "fill", blue, [[0.5, 0.5]]);
     drag(paint, "fill", blue, [[1.5, 0.5]]);
     drag(paint, "fill", blue, [[2.5, 0.5]]);
+    // The red cell was painted over, not emptied; a second click on it now finds the style's colour.
+    expect(paint.fills).toEqual({ "1,0": "blue" });
+    drag(paint, "fill", blue, [[1.5, 0.5]]);
     expect(paint.fills).toEqual({});
     expect(paint.borders).toEqual({ "h,0,0": red });
+  });
+
+  it("compares the pressed cell's colour whatever its letter case", () => {
+    const upper = paintOf({ "0,0": "#AABBCC", "1,0": "#aabbcc" });
+    drag(upper, "fill", { color: "#aabbcc", width: 0.1 }, [
+      [0.5, 0.5],
+      [1.5, 0.5],
+    ]);
+    expect(upper.fills).toEqual({});
+    const lower = paintOf({ "0,0": "#aabbcc" });
+    drag(lower, "fill", { color: "#AaBbCc", width: 0.1 }, [[0.5, 0.5]]);
+    expect(lower.fills).toEqual({});
+    const other = paintOf({ "0,0": "#aabbcd" });
+    drag(other, "fill", { color: "#AABBCC", width: 0.1 }, [[0.5, 0.5]]);
+    expect(other.fills).toEqual({ "0,0": "#AABBCC" });
   });
 
   it("fills every cell crossed by one fast movement", () => {
@@ -88,8 +144,20 @@ describe("fill strokes", () => {
     expect(paint.fills).toEqual({ "0,0": "blue", "1,0": "blue", "3,0": "green" });
   });
 
-  it("erases every cell a drag from a filled cell touches and never refills, even when taken back", () => {
-    const paint = paintOf({ "0,0": "red", "1,0": "green", "3,0": "blue", "1,1": "red" }, { "h,0,0": red });
+  it("paints for the whole drag from a cell of another colour, over cells of the style's colour too", () => {
+    const paint = paintOf({ "0,0": "red", "1,0": "blue", "3,0": "green" });
+    const stroke = createStroke(paint, COLS, ROWS, "fill", blue);
+    stroke.move(at(0.5, 0.5));
+    expect(paint.fills).toEqual({ "0,0": "blue", "1,0": "blue", "3,0": "green" });
+    stroke.move(at(4.5, 0.5));
+    expect(paint.fills).toEqual({ "0,0": "blue", "1,0": "blue", "2,0": "blue", "3,0": "blue", "4,0": "blue" });
+    // Taking the drag back restores what it painted over, and the pressed cell stays painted.
+    stroke.move(at(0.5, 0.5));
+    expect(paint.fills).toEqual({ "0,0": "blue", "1,0": "blue", "3,0": "green" });
+  });
+
+  it("erases every cell a drag from a cell of its colour touches and never refills, even when taken back", () => {
+    const paint = paintOf({ "0,0": "blue", "1,0": "green", "3,0": "blue", "1,1": "red" }, { "h,0,0": red });
     const stroke = createStroke(paint, COLS, ROWS, "fill", blue);
     stroke.move(at(0.5, 0.5));
     expect(paint.fills).toEqual({ "1,0": "green", "3,0": "blue", "1,1": "red" });
@@ -160,6 +228,85 @@ describe("fill strokes", () => {
       [9, -3],
     ]);
     expect(Object.keys(paint.fills).sort()).toEqual(["0,3", "1,3", "2,3", "3,3", "4,0", "4,1", "4,2", "4,3"]);
+  });
+
+  it("fills added cells at negative coordinates, on from a margin into the base rectangle", () => {
+    const paint = paintOf();
+    drag(
+      paint,
+      "fill",
+      blue,
+      [
+        [-0.5, 1.5],
+        [2.5, 1.5],
+      ],
+      margins,
+    );
+    expect(paint.fills).toEqual({ "-1,1": "blue", "0,1": "blue", "1,1": "blue", "2,1": "blue" });
+    // The margin toggles like any other cell.
+    drag(paint, "fill", blue, [[-0.5, 1.5]], margins);
+    expect(paint.fills).toEqual({ "0,1": "blue", "1,1": "blue", "2,1": "blue" });
+  });
+
+  it("follows the bounds of a shaped grid when the pointer leaves them, passing over the missing corner", () => {
+    const paint = paintOf();
+    drag(
+      paint,
+      "fill",
+      blue,
+      [
+        [0.5, 3.5],
+        [-5, 3.5],
+        [-5, -5],
+        [2.5, -5],
+      ],
+      margins,
+    );
+    expect(Object.keys(paint.fills).sort()).toEqual(["-1,0", "-1,1", "-1,2", "-1,3", "0,-1", "0,3", "1,-1", "2,-1"]);
+  });
+
+  it("skips holes and carries on beyond them, taking cells back across the gap", () => {
+    const paint = paintOf({ "4,1": "red" });
+    const stroke = createStroke(paint, COLS, ROWS, "fill", blue, holes);
+    stroke.move(at(0.5, 1.5));
+    stroke.move(at(4.5, 1.5));
+    expect(paint.fills).toEqual({ "0,1": "blue", "1,1": "blue", "4,1": "blue" });
+    stroke.move(at(1.5, 1.5));
+    expect(paint.fills).toEqual({ "0,1": "blue", "1,1": "blue", "4,1": "red" });
+    // Dipping into the hole and back is not a step back.
+    stroke.move(at(2.5, 1.5));
+    stroke.move(at(1.5, 1.5));
+    expect(paint.fills).toEqual({ "0,1": "blue", "1,1": "blue", "4,1": "red" });
+    stroke.move(at(0.5, 1.5));
+    expect(paint.fills).toEqual({ "0,1": "blue", "4,1": "red" });
+  });
+
+  it("takes its mode from the first cell it reaches, not from a hole, and leaves holes untouched", () => {
+    // A fill left where the layout now has a hole is not the stroke's to change.
+    const paint = paintOf({ "0,1": "green", "2,1": "red", "4,1": "blue", "4,2": "red" });
+    const stroke = createStroke(paint, COLS, ROWS, "fill", blue, holes);
+    stroke.move(at(2.5, 1.5));
+    stroke.move(at(3.5, 1.5));
+    expect(paint.fills).toEqual({ "0,1": "green", "2,1": "red", "4,1": "blue", "4,2": "red" });
+    stroke.move(at(4.5, 1.5));
+    expect(paint.fills).toEqual({ "0,1": "green", "2,1": "red", "4,2": "red" });
+    stroke.move(at(0.5, 1.5));
+    expect(paint.fills).toEqual({ "2,1": "red", "4,2": "red" });
+
+    const painted = paintOf({ "2,1": "blue" });
+    drag(
+      painted,
+      "fill",
+      blue,
+      [
+        [2.5, 1.5],
+        [2.5, 2.5],
+        [2.5, 1.5],
+        [2.5, 0.5],
+      ],
+      holes,
+    );
+    expect(painted.fills).toEqual({ "2,0": "blue", "2,1": "blue", "2,2": "blue" });
   });
 });
 
@@ -401,8 +548,22 @@ describe("border strokes", () => {
     expect(paint.fills).toEqual({ "0,1": "green" });
   });
 
-  it("erases for the whole drag when the first edge traced has a border, whatever its style", () => {
-    for (const first of [red, { ...blue }]) {
+  it("draws for the whole drag when the first edge traced has a border of another colour", () => {
+    const wide: Border = { color: "blue", width: 0.5 };
+    const paint = paintOf({ "0,1": "green" }, { "h,0,1": red, "h,1,1": { ...blue }, "v,2,1": wide });
+    const stroke = createStroke(paint, COLS, ROWS, "border", blue);
+    stroke.move(at(0, 1));
+    stroke.move(at(1, 1));
+    expect(paint.borders).toEqual({ "h,0,1": blue, "h,1,1": blue, "v,2,1": wide });
+    // Borders of the style's colour further along are redrawn in the style, not erased.
+    stroke.move(at(2, 1));
+    stroke.move(at(2, 2));
+    expect(paint.borders).toEqual({ "h,0,1": blue, "h,1,1": blue, "v,2,1": blue });
+    expect(paint.fills).toEqual({ "0,1": "green" });
+  });
+
+  it("erases for the whole drag when the first edge traced has its colour, whatever the width or letter case", () => {
+    for (const first of [{ ...blue }, { color: "blue", width: 0.5 }, { color: "BLUE", width: 0.25 }]) {
       const paint = paintOf({ "0,1": "green" }, { "h,0,1": first, "h,1,1": red, "v,2,2": blue, "v,3,1": red });
       const stroke = createStroke(paint, COLS, ROWS, "border", blue);
       stroke.move(at(0, 1));
@@ -422,7 +583,7 @@ describe("border strokes", () => {
       [1, 2],
     ] as [number, number][]) {
       const paint = paintOf({}, { "h,1,2": red, "h,2,2": red });
-      drag(paint, "border", blue, [[1.5, 2], to]);
+      drag(paint, "border", { color: "red", width: 0.1 }, [[1.5, 2], to]);
       expect(paint.borders).toEqual({ "h,2,2": red });
     }
   });
@@ -456,7 +617,8 @@ describe("border strokes", () => {
 
   it("keeps erased edges erased when the drag is taken back", () => {
     const paint = paintOf({ "0,1": "green" }, { "h,0,1": red, "h,1,1": blue, "v,2,1": blue });
-    const stroke = createStroke(paint, COLS, ROWS, "border", blue);
+    // The first edge is red, so a red stroke erases, and it erases the blue borders after it too.
+    const stroke = createStroke(paint, COLS, ROWS, "border", red);
     stroke.move(at(0.4, 1));
     stroke.move(at(2, 1));
     expect(paint.borders).toEqual({ "v,2,1": blue });
@@ -534,5 +696,117 @@ describe("border strokes", () => {
     expect(Object.keys(paint.borders).sort()).toEqual(["h,0,1", "h,1,1", "v,2,1"]);
     stroke.move(at(1, 1));
     expect(Object.keys(paint.borders)).toEqual(["h,0,1"]);
+  });
+
+  it("outlines added cells at negative coordinates, from a press just outside the grid's bounds", () => {
+    const press: [number, number][] = [
+      [-1.4, 0.5],
+      [-1.4, 3],
+    ];
+    const paint = paintOf();
+    drag(paint, "border", blue, press, margins);
+    expect(Object.keys(paint.borders).sort()).toEqual(["v,-1,0", "v,-1,1", "v,-1,2"]);
+    // Without the layout that press is out of reach of the grid.
+    const missed = paintOf();
+    drag(missed, "border", blue, press);
+    expect(missed.borders).toEqual({});
+  });
+
+  it("draws the edges a missing corner shares with the cells beside it", () => {
+    const paint = paintOf();
+    drag(
+      paint,
+      "border",
+      blue,
+      [
+        [-1, 0],
+        [0, 0],
+        [0, -1],
+      ],
+      margins,
+    );
+    expect(Object.keys(paint.borders).sort()).toEqual(["h,-1,0", "v,0,-1"]);
+  });
+
+  it("follows the bounds round a missing corner without marking the edges no cell lies beside", () => {
+    const paint = paintOf();
+    const stroke = createStroke(paint, COLS, ROWS, "border", blue, margins);
+    stroke.move(at(-1, 1));
+    stroke.move(at(-5, -5));
+    expect(Object.keys(paint.borders)).toEqual(["v,-1,0"]);
+    stroke.move(at(1, -5));
+    expect(Object.keys(paint.borders).sort()).toEqual(["h,0,-1", "v,-1,0"]);
+    // Taking the drag back round the corner retraces it as one path.
+    stroke.move(at(-5, -5));
+    stroke.move(at(-1, 1));
+    expect(paint.borders).toEqual({});
+  });
+
+  it("draws the edges round a hole but not the one between two holes, carrying on beyond the gap", () => {
+    const through = paintOf();
+    drag(
+      through,
+      "border",
+      blue,
+      [
+        [3, 0],
+        [3, 3],
+      ],
+      holes,
+    );
+    expect(Object.keys(through.borders).sort()).toEqual(["v,3,0", "v,3,2"]);
+    const round = paintOf();
+    drag(
+      round,
+      "border",
+      blue,
+      [
+        [2, 1],
+        [4, 1],
+        [4, 2],
+        [2, 2],
+        [2, 1],
+      ],
+      holes,
+    );
+    expect(Object.keys(round.borders).sort()).toEqual(["h,2,1", "h,2,2", "h,3,1", "h,3,2", "v,2,1", "v,4,1"]);
+  });
+
+  it("retraces across a gap, leaving alone a border where no cell remains", () => {
+    const paint = paintOf({}, { "v,3,1": red });
+    const stroke = createStroke(paint, COLS, ROWS, "border", blue, holes);
+    stroke.move(at(3, 0));
+    stroke.move(at(3, 3));
+    expect(paint.borders).toEqual({ "v,3,0": blue, "v,3,1": red, "v,3,2": blue });
+    expect(paint.borders["v,3,1"]).toBe(red);
+    stroke.move(at(3, 2));
+    expect(paint.borders).toEqual({ "v,3,0": blue, "v,3,1": red });
+    stroke.move(at(3, 0));
+    expect(paint.borders).toEqual({ "v,3,1": red });
+    expect(paint.borders["v,3,1"]).toBe(red);
+  });
+
+  it("takes its mode from the first edge beside a cell, not from an edge in a gap", () => {
+    const erased = paintOf({}, { "v,3,1": { ...blue }, "v,3,2": { color: "BLUE", width: 0.5 }, "v,3,3": red });
+    const erasing = createStroke(erased, COLS, ROWS, "border", blue, holes);
+    erasing.move(at(3, 1));
+    erasing.move(at(3, 2));
+    expect(erased.borders).toEqual({ "v,3,1": blue, "v,3,2": { color: "BLUE", width: 0.5 }, "v,3,3": red });
+    erasing.move(at(3, 4));
+    expect(erased.borders).toEqual({ "v,3,1": blue });
+
+    // A border of the style's colour in the gap does not make the drag erase.
+    const drawn = paintOf({}, { "v,3,1": { ...blue }, "v,3,3": red });
+    drag(
+      drawn,
+      "border",
+      blue,
+      [
+        [3, 1],
+        [3, 4],
+      ],
+      holes,
+    );
+    expect(drawn.borders).toEqual({ "v,3,1": blue, "v,3,2": blue, "v,3,3": blue });
   });
 });

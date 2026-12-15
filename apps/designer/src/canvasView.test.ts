@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { labelBox } from "./canvasLabels";
 import {
-  clampView,
   fitView,
   GUTTER,
   MARGIN,
@@ -13,6 +12,9 @@ import {
   zoomAbout,
   zoomLimits,
   zoomPercent,
+  type Rect,
+  type Size,
+  type View,
 } from "./canvasView";
 
 describe("paperRect", () => {
@@ -37,16 +39,27 @@ describe("paperRect", () => {
   it("holds clues stacked several deep and the whole width of a long line of text", () => {
     const stack = [-1, -1.5, -2, -2.5, -3].map((y) => labelBox({ x: 2.5, y, size: 0.55 }, 0.6));
     const long = labelBox({ x: 9, y: 2, size: 0.55 }, 14);
-    const paper = paperRect(4, 4, [...stack, long]);
+    const bounds = paperRect(4, 4, [...stack, long]);
     for (const box of [...stack, long]) {
-      expect(box.x).toBeGreaterThan(paper.x);
-      expect(box.y).toBeGreaterThan(paper.y);
-      expect(box.x + box.width).toBeLessThan(paper.x + paper.width);
-      expect(box.y + box.height).toBeLessThan(paper.y + paper.height);
+      expect(box.x).toBeGreaterThan(bounds.x);
+      expect(box.y).toBeGreaterThan(bounds.y);
+      expect(box.x + box.width).toBeLessThan(bounds.x + bounds.width);
+      expect(box.y + box.height).toBeLessThan(bounds.y + bounds.height);
     }
-    expect(paper.y).toBeLessThan(-3);
+    expect(bounds.y).toBeLessThan(-3);
     // The side nothing was written on keeps the plain margin.
-    expect(paper.y + paper.height).toBe(4 + MARGIN);
+    expect(bounds.y + bounds.height).toBe(4 + MARGIN);
+  });
+
+  it("reaches text at the furthest positions a label can have", () => {
+    const bounds = paperRect(4, 4, [
+      { x: -1000.5, y: -1000.5, width: 1, height: 1 },
+      { x: 999.5, y: 999.5, width: 1, height: 1 },
+    ]);
+    expect(bounds.x).toBeCloseTo(-1000.5 - PAPER_PAD);
+    expect(bounds.y).toBeCloseTo(-1000.5 - PAPER_PAD);
+    expect(bounds.x + bounds.width).toBeCloseTo(1000.5 + PAPER_PAD);
+    expect(bounds.y + bounds.height).toBeCloseTo(1000.5 + PAPER_PAD);
   });
 
   it("ignores boxes with unusable numbers", () => {
@@ -56,14 +69,24 @@ describe("paperRect", () => {
 });
 
 describe("fitView", () => {
-  it("centres the paper and leaves the gutter on the tighter axis", () => {
-    const paper = paperRect(7, 5);
+  /** Checks that a view shows the whole of the bounds with the gutter clear on every side. */
+  function expectFramed(view: View, bounds: Rect, room: Size): void {
+    const topLeft = toPixel(view, { x: bounds.x, y: bounds.y });
+    const bottomRight = toPixel(view, { x: bounds.x + bounds.width, y: bounds.y + bounds.height });
+    expect(topLeft.x).toBeGreaterThanOrEqual(GUTTER - 1e-9);
+    expect(topLeft.y).toBeGreaterThanOrEqual(GUTTER - 1e-9);
+    expect(bottomRight.x).toBeLessThanOrEqual(room.width - GUTTER + 1e-9);
+    expect(bottomRight.y).toBeLessThanOrEqual(room.height - GUTTER + 1e-9);
+  }
+
+  it("centres the bounds and leaves the gutter on the tighter axis", () => {
+    const bounds = paperRect(7, 5);
     const room = { width: 1200, height: 700 };
-    const view = fitView(paper, room);
+    const view = fitView(bounds, room);
     // Height is the tighter axis: 8 cells in 700 - 64 pixels.
     expect(view.scale).toBeCloseTo((700 - 2 * GUTTER) / 8);
-    const topLeft = toPixel(view, { x: paper.x, y: paper.y });
-    const bottomRight = toPixel(view, { x: paper.x + paper.width, y: paper.y + paper.height });
+    const topLeft = toPixel(view, { x: bounds.x, y: bounds.y });
+    const bottomRight = toPixel(view, { x: bounds.x + bounds.width, y: bounds.y + bounds.height });
     expect(topLeft.y).toBeCloseTo(GUTTER);
     expect(bottomRight.y).toBeCloseTo(700 - GUTTER);
     expect(topLeft.x).toBeCloseTo(1200 - bottomRight.x);
@@ -75,16 +98,22 @@ describe("fitView", () => {
     expect(view.scale).toBeCloseTo(Math.min((3200 - 64) / 10, (1900 - 64) / 7));
   });
 
-  it("shows the whole of a paper stretched by text far outside the grid", () => {
-    const paper = paperRect(7, 5, [labelBox({ x: -9, y: -4, size: 0.55 }, 20)]);
+  it("shows the whole of the bounds stretched by text outside the grid", () => {
+    const bounds = paperRect(7, 5, [labelBox({ x: -9, y: -4, size: 0.55 }, 20)]);
     const room = { width: 1200, height: 700 };
-    const view = fitView(paper, room);
-    const topLeft = toPixel(view, { x: paper.x, y: paper.y });
-    const bottomRight = toPixel(view, { x: paper.x + paper.width, y: paper.y + paper.height });
-    expect(topLeft.x).toBeGreaterThanOrEqual(GUTTER - 1e-9);
-    expect(topLeft.y).toBeGreaterThanOrEqual(GUTTER - 1e-9);
-    expect(bottomRight.x).toBeLessThanOrEqual(room.width - GUTTER + 1e-9);
-    expect(bottomRight.y).toBeLessThanOrEqual(room.height - GUTTER + 1e-9);
+    expectFramed(fitView(bounds, room), bounds, room);
+  });
+
+  it("frames the largest labels at the furthest positions on both sides, even in a short window", () => {
+    const corners = [-1000, 1000].flatMap((x) => [-1000, 1000].map((y) => labelBox({ x, y, size: 10 }, 12)));
+    const bounds = paperRect(4, 4, corners);
+    for (const room of [
+      { width: 2500, height: 1300 },
+      { width: 694, height: 626 },
+      { width: 694, height: 200 },
+    ]) {
+      expectFramed(fitView(bounds, room), bounds, room);
+    }
   });
 
   it("still gives a usable view when there is no room at all", () => {
@@ -152,35 +181,5 @@ describe("wheelFactor", () => {
     expect(wheelFactor(-10, 0, true, 800)).toBeGreaterThan(wheelFactor(-10, 0, false, 800));
     expect(wheelFactor(-1e9, 0, false, 800)).toBe(wheelFactor(-480, 0, false, 800));
     expect(wheelFactor(Number.NaN, 0, false, 800)).toBe(1);
-  });
-});
-
-describe("clampView", () => {
-  const paper = paperRect(5, 5);
-  const room = { width: 800, height: 600 };
-
-  it("leaves a view alone while the paper is comfortably on screen", () => {
-    const view = fitView(paper, room);
-    expect(clampView(view, paper, room)).toEqual(view);
-    const panned = { ...view, x: view.x + 213.7, y: view.y - 97.3 };
-    expect(clampView(panned, paper, room)).toEqual(panned);
-  });
-
-  it("keeps a strip of the paper on screen however far it is dragged", () => {
-    const view = fitView(paper, room);
-    for (const [dx, dy] of [
-      [1e5, 0],
-      [-1e5, 0],
-      [0, 1e5],
-      [0, -1e5],
-    ] as const) {
-      const clamped = clampView({ ...view, x: view.x + dx, y: view.y + dy }, paper, room);
-      const left = toPixel(clamped, { x: paper.x, y: paper.y });
-      const right = toPixel(clamped, { x: paper.x + paper.width, y: paper.y + paper.height });
-      expect(right.x).toBeGreaterThanOrEqual(48 - 1e-9);
-      expect(left.x).toBeLessThanOrEqual(room.width - 48 + 1e-9);
-      expect(right.y).toBeGreaterThanOrEqual(48 - 1e-9);
-      expect(left.y).toBeLessThanOrEqual(room.height - 48 + 1e-9);
-    }
   });
 });

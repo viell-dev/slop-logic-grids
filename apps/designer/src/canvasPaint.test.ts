@@ -73,7 +73,7 @@ describe("paint", () => {
     expect(drawing).toEqual(before);
 
     const erased = copyPaint(drawing);
-    const border = createStroke(erased, COLS, ROWS, "border", { color: "#fbe3b9", width: 0.1 });
+    const border = createStroke(erased, COLS, ROWS, "border", { color: "#232B38", width: 0.1 });
     border.move({ x: 0, y: 0 });
     border.move({ x: 1, y: 0 });
     expect(erased.borders).toEqual({});

@@ -4,6 +4,10 @@ export type IconName =
   | "text"
   | "fill"
   | "border"
+  | "region"
+  | "falling"
+  | "rising"
+  | "grid"
   | "hand"
   | "new"
   | "open"
@@ -13,6 +17,7 @@ export type IconName =
   | "minus"
   | "plus"
   | "fit"
+  | "home"
   | "copy"
   | "trash";
 
@@ -24,6 +29,10 @@ const paths: Record<IconName, string[]> = {
   text: ["M4.5 5V3.75h11V5", "M10 3.75v12.5", "M7.5 16.25h5"],
   fill: ["M3.5 3.5h13v13h-13z", "M3.5 10h13M10 3.5v13"],
   border: ["M3.5 3.5h13v13h-13z", "M10 3.5v13"],
+  region: ["M3.5 3.5H10V10h6.5v6.5h-13z"],
+  falling: ["M3.5 3.5h13v13h-13z", "M3.5 3.5l13 13"],
+  rising: ["M3.5 3.5h13v13h-13z", "M3.5 16.5l13-13"],
+  grid: ["M3.5 3.5H10V10h6.5v6.5h-13z", "M3.5 10H10v6.5", "M14 3.5v5M11.5 6h5"],
   hand: [
     "M7 10.5V5a1.25 1.25 0 0 1 2.5 0v4.5",
     "M9.5 9V3.75a1.25 1.25 0 0 1 2.5 0V9",
@@ -37,6 +46,7 @@ const paths: Record<IconName, string[]> = {
   minus: ["M5 10h10"],
   plus: ["M5 10h10M10 5v10"],
   fit: ["M3.5 7.5v-4h4M12.5 3.5h4v4M16.5 12.5v4h-4M7.5 16.5h-4v-4"],
+  home: ["M3 9.75 10 3.5l7 6.25", "M5 8.25v8h10v-8", "M8.5 16.25v-4h3v4"],
   copy: ["M7.25 7.25h9v9h-9z", "M12.75 7.25v-3.5h-9v9h3.5"],
   trash: ["M3.75 5.5h12.5", "M8 5.5V3.75h4V5.5", "M5.25 5.5l.75 10.75h8l.75-10.75", "M8.5 8.5v5M11.5 8.5v5"],
 };
@@ -56,7 +66,14 @@ const paths: Record<IconName, string[]> = {
     aria-hidden="true"
     focusable="false"
   >
-    <path v-for="(d, i) in paths[name]" :key="i" :d="d" />
+    <!-- The region outline is dashed like a region on the paper, with a dash centred on every corner. -->
+    <path
+      v-for="(d, i) in paths[name]"
+      :key="i"
+      :d="d"
+      :stroke-dasharray="name === 'region' ? '3 3.5' : undefined"
+      :stroke-dashoffset="name === 'region' ? 1.5 : undefined"
+    />
     <rect v-if="name === 'border'" x="8.5" y="3.5" width="3" height="13" fill="currentColor" stroke="none" />
     <path v-if="name === 'fill'" d="M3.5 3.5H10V10H3.5z" fill="currentColor" stroke="none" />
   </svg>

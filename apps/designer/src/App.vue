@@ -3,16 +3,23 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useTem
 import ColourPicker from "./ColourPicker.vue";
 import DrawingCanvas from "./DrawingCanvas.vue";
 import Icon, { type IconName } from "./Icon.vue";
+import { trimDrawing } from "./brush";
+import { isCornerPoint } from "./canvasLabels";
 import {
   DEFAULT_TITLE,
+  emptyDrawing,
   MAX_DIMENSION,
+  MAX_GAP,
   MIN_DIMENSION,
   newDesign,
   parseDesign,
   serializeDesign,
   type Design,
+  type Diagonal,
   type Drawing,
   type Label,
+  type Layout,
+  type Region,
   type Tool,
 } from "./document";
 
@@ -24,6 +31,7 @@ interface Snapshot {
 interface CanvasApi {
   readonly pendingText: boolean;
   fit(): void;
+  home(): void;
   zoomBy(factor: number): void;
   cancel(): void;
 }
@@ -85,6 +93,7 @@ function travel(from: typeof undoStack, to: typeof redoStack): void {
   to.value = [...to.value, { doc: doc.value, side: side.value }];
   doc.value = snapshot.doc;
   side.value = snapshot.side;
+  selectedRegion.value = null;
 }
 const undo = () => travel(undoStack, redoStack);
 const redo = () => travel(redoStack, undoStack);
@@ -99,7 +108,7 @@ function replaceDocument(next: Design, name: string | null, handle: FileHandle |
   cleanDoc.value = next;
   fileName.value = name;
   fileHandle = handle;
-  selected.value = null;
+  clearSelection();
   requestAnimationFrame(() => canvas.value?.fit());
 }
 
@@ -118,13 +127,19 @@ const tools: { id: Tool; label: string; key: string; icon: IconName }[] = [
   { id: "text", label: "Text", key: "T", icon: "text" },
   { id: "fill", label: "Fill", key: "F", icon: "fill" },
   { id: "border", label: "Border", key: "B", icon: "border" },
+  { id: "region", label: "Region", key: "R", icon: "region" },
+  { id: "diagonal", label: "Diagonal", key: "D", icon: "falling" },
+  { id: "grid", label: "Grid", key: "G", icon: "grid" },
   { id: "hand", label: "Hand", key: "H", icon: "hand" },
 ];
 const hints: Record<Tool, string> = {
-  select: "Drag a label to move it · Delete removes it · Esc clears the selection",
-  text: "Click inside or outside the grid to type · Alt places freely · double-click to edit · Enter finishes · Esc cancels",
-  fill: "Start on an empty cell to paint or a filled cell to erase · click or drag · Esc cancels",
-  border: "Trace grid lines to draw · start on a border to erase · retrace to remove edges · Esc cancels",
+  select: "Drag a label to move it · Alt moves freely · double-click to edit · Delete removes it · Esc deselects",
+  text: "Click anywhere to type or on a label to edit · Alt places freely · Enter or a click away finishes · Esc cancels",
+  fill: "Click or drag to paint · start on the selected colour to erase · Esc cancels",
+  border: "Trace grid lines to draw · start on the selected colour to erase · retrace to remove edges · Esc cancels",
+  region: "Drag to outline cells · drag from a region to extend it · click to select · Shift adds to it or removes cells",
+  diagonal: "Click or drag across cells to draw · start on the same direction and colour to erase · Esc cancels",
+  grid: "Drag from blank space to add cells · start on a cell to cut · Shift+drag for a rectangle · Esc cancels",
   hand: "Drag to pan · hold Space to pan from any tool · wheel zooms",
 };
 
@@ -133,14 +148,31 @@ const palettes = {
   ink: ["#232B38", "#5B6472", "#C2412D", "#D9822B", "#2F8A4E", "#2D6CB9", "#7A4FB5", "#FFFFFF"],
   fill: ["#E4E7EC", "#F6D4CC", "#FBE3B9", "#FFF2A8", "#D3EBD6", "#CFE2F6", "#E3D7F2", "#232B38"],
 };
-const colors = reactive<Record<"text" | "fill" | "border", string>>({
+/** The tools that draw in a colour, each with its own. */
+const colors = reactive({
   text: "#232B38",
   fill: "#CFE2F6",
   border: "#232B38",
+  region: "#232B38",
+  diagonal: "#232B38",
 });
-const size = ref(0.55);
+const textModes = [
+  { id: "standard", label: "Standard", title: "Snap to cell centres, edges and intersections" },
+  { id: "corners", label: "Corners", title: "Snap to the four corners inside a cell" },
+] as const;
+type TextMode = (typeof textModes)[number]["id"];
+const textMode = ref<TextMode>("standard");
+const sizes = reactive<Record<TextMode, number>>({ standard: 0.55, corners: 0.25 });
 const weight = ref(0.075);
+const directions: { id: Diagonal["direction"]; label: string; icon: IconName }[] = [
+  { id: "\\", label: "Falling", icon: "falling" },
+  { id: "/", label: "Rising", icon: "rising" },
+];
+const direction = ref<Diagonal["direction"]>("\\");
+const diagonalWidth = ref(0.035);
 const selected = ref<string | null>(null);
+/** Index of the selected region in the shown drawing. */
+const selectedRegion = ref<number | null>(null);
 const zoom = ref(100);
 const target = ref("");
 
@@ -150,30 +182,55 @@ const selectedLabel = computed<Label | null>(
   () => drawing.value?.labels.find((label) => label.id === selected.value) ?? null,
 );
 const editsLabel = computed(() => selectedLabel.value !== null && (tool.value === "select" || tool.value === "text"));
+const editedRegion = computed<Region | null>(() =>
+  tool.value === "region" && selectedRegion.value !== null
+    ? (drawing.value?.regions[selectedRegion.value] ?? null)
+    : null,
+);
+const colorTool = computed(() => (tool.value in colors ? (tool.value as keyof typeof colors) : "text"));
+/** The colour the inspector shows: the selected item's, otherwise the tool's. */
 const strokeColor = computed(() => {
   if (editsLabel.value && selectedLabel.value) return selectedLabel.value.color;
-  return tool.value === "fill" ? colors.fill : tool.value === "border" ? colors.border : colors.text;
+  return editedRegion.value?.color ?? colors[colorTool.value];
 });
+/** A new region takes the tool's colour even while another region is selected. */
+const canvasColor = computed(() => (tool.value === "region" ? colors.region : strokeColor.value));
+const shownSize = computed(() =>
+  editsLabel.value && selectedLabel.value ? selectedLabel.value.size : sizes[textMode.value],
+);
 const swatches = computed(() => (tool.value === "fill" && !editsLabel.value ? palettes.fill : palettes.ink));
 const activeSwatch = computed(() => swatches.value.find((swatch) => swatch === strokeColor.value.toUpperCase()));
+
+function clearSelection(): void {
+  selected.value = null;
+  selectedRegion.value = null;
+}
 
 function setTool(next: Tool): void {
   if (next === tool.value) return;
   canvas.value?.cancel();
   tool.value = next;
+  selectedRegion.value = null;
   if (next !== "select" && next !== "text") selected.value = null;
 }
 
 function setColor(color: string): void {
+  // Explicit choices carry over to the next mark. Merely inspecting a mark leaves the tool alone.
+  if (tool.value !== "select") colors[colorTool.value] = color;
   if (editsLabel.value) return updateLabel({ color }, "color");
-  if (tool.value === "fill") colors.fill = color;
-  else if (tool.value === "border") colors.border = color;
-  else colors.text = color;
+  if (editedRegion.value) return colorRegion(color);
+}
+
+function setTextMode(next: TextMode): void {
+  if (next === textMode.value) return;
+  textMode.value = next;
+  selected.value = null;
 }
 
 function setSize(value: number): void {
-  // Only an explicit size choice changes the default. Selecting a label just inspects its size.
-  size.value = value;
+  const label = selectedLabel.value;
+  const mode = tool.value === "select" && label ? (isCornerPoint(label) ? "corners" : "standard") : textMode.value;
+  sizes[mode] = value;
   if (editsLabel.value) updateLabel({ size: value }, "size");
 }
 
@@ -185,7 +242,25 @@ function updateLabel(patch: Partial<Omit<Label, "id">>, prop: string): void {
   setDrawing({ ...current, labels }, `label:${label.id}:${prop}`);
 }
 
-function deleteSelected(): void {
+function colorRegion(color: string): void {
+  const current = drawing.value;
+  const index = selectedRegion.value;
+  if (!current || index === null) return;
+  const regions = current.regions.map((region, i) => (i === index ? { ...region, color } : region));
+  setDrawing({ ...current, regions }, `region:${index}:color`);
+}
+
+function deleteRegion(): void {
+  const current = drawing.value;
+  if (!current || !editedRegion.value) return;
+  const index = selectedRegion.value;
+  canvas.value?.cancel();
+  endCoalescing();
+  setDrawing({ ...current, regions: current.regions.filter((_, i) => i !== index) });
+  selectedRegion.value = null;
+}
+
+function deleteLabel(): void {
   const current = drawing.value;
   const label = selectedLabel.value;
   if (!current || !label) return;
@@ -204,13 +279,42 @@ function onCanvasChange(next: Drawing): void {
   setDrawing(next);
 }
 
+// ---- Grid, shared by Start and End -------------------------------------------
+
+const activeCells = computed(() => {
+  const { cols, rows, layout } = doc.value;
+  return cols * rows + layout.added.length - layout.removed.length;
+});
+/** How the shape differs from the original rectangle, or null while it does not. */
+const shapeChange = computed(() => {
+  const { added, removed } = doc.value.layout;
+  const parts = [added.length && `${added.length} added`, removed.length && `${removed.length} cut`].filter(Boolean);
+  return parts.length ? `Original rectangle with ${parts.join(", ")}.` : null;
+});
+
+function setGap(gap: number): void {
+  if (gap !== doc.value.layout.gap) commit({ ...doc.value, layout: { ...doc.value.layout, gap } }, "gap");
+}
+
+/** Applies a new shape to both drawings as one step, asking first when that removes marks from either. */
+function onLayout(layout: Layout): void {
+  const { cols, rows, start, end } = doc.value;
+  const nextStart = trimDrawing(start, cols, rows, layout);
+  const nextEnd = end && trimDrawing(end, cols, rows, layout);
+  const trimmed = [nextStart !== start && "Start", nextEnd !== end && "End"].filter(Boolean).join(" and ");
+  const question = `Cutting these cells removes the fills, borders, regions or diagonals on them in ${trimmed}. Text stays. Cut the cells?`;
+  if (trimmed && !window.confirm(question)) return;
+  endCoalescing();
+  commit({ ...doc.value, layout, start: nextStart, end: nextEnd });
+}
+
 // ---- Start and End ----------------------------------------------------------
 
 function showSide(next: Side): void {
   if (next === side.value) return;
   canvas.value?.cancel();
   endCoalescing();
-  selected.value = null;
+  clearSelection();
   side.value = next;
 }
 
@@ -218,12 +322,13 @@ function copyStartToEnd(): void {
   if (doc.value.end && !window.confirm("Replace the current End drawing with a copy of Start?")) return;
   endCoalescing();
   commit({ ...doc.value, end: structuredClone(doc.value.start) });
+  selectedRegion.value = null;
   side.value = "end";
 }
 
 function startBlankEnd(): void {
   endCoalescing();
-  commit({ ...doc.value, end: { fills: {}, borders: {}, labels: [] } });
+  commit({ ...doc.value, end: emptyDrawing() });
   side.value = "end";
 }
 
@@ -231,7 +336,7 @@ function removeEnd(): void {
   if (!doc.value.end || !window.confirm("Remove the End drawing? You can undo this.")) return;
   endCoalescing();
   commit({ ...doc.value, end: null });
-  selected.value = null;
+  clearSelection();
 }
 
 // ---- Title and rules -------------------------------------------------------
@@ -407,7 +512,11 @@ function isTextEntry(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && !["button", "checkbox", "radio", "range", "color"].includes(target.type);
 }
 
-const toolKeys: Record<string, Tool> = { v: "select", t: "text", f: "fill", b: "border", h: "hand" };
+/** Controls where Home already has a meaning: the start of the text, or the lowest value. */
+const usesHome = (target: EventTarget | null) =>
+  isTextEntry(target) || (target instanceof Element && target.matches("input, [role='slider']"));
+
+const toolKeys = new Map(tools.map(({ id, key }) => [key.toLowerCase(), id]));
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.isComposing || event.key === "Process" || event.defaultPrevented) return;
@@ -427,9 +536,15 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
   if (event.altKey || command || isTextEntry(event.target)) return;
-  const next = toolKeys[key];
+  const next = toolKeys.get(key);
   if (next && !event.shiftKey) return run(event, () => setTool(next));
-  if ((event.key === "Delete" || event.key === "Backspace") && editsLabel.value) return run(event, deleteSelected);
+  if (event.key === "Home" && !event.shiftKey && !usesHome(event.target)) return run(event, () => canvas.value?.home());
+  // The canvas takes the Escape that cancels a drag, so one that arrives here only clears the selection.
+  if (event.key === "Escape") selectedRegion.value = null;
+  if (event.key === "Delete" || event.key === "Backspace") {
+    if (editsLabel.value) return run(event, deleteLabel);
+    if (editedRegion.value) return run(event, deleteRegion);
+  }
 }
 
 /** Commits pending title, rules or label text the way clicking a toolbar button would. */
@@ -458,7 +573,8 @@ onBeforeUnmount(() => {
   window.removeEventListener("beforeunload", onBeforeUnload);
 });
 
-const formatCells = (value: number) => `${value.toFixed(value < 0.1 ? 3 : 2)} cell`;
+/** Two decimals, or three when the value needs them. */
+const formatCells = (value: number) => `${value.toFixed(3).replace(/0$/, "")} cell`;
 </script>
 
 <template>
@@ -520,9 +636,10 @@ const formatCells = (value: number) => `${value.toFixed(value < 0.1 ? 3 : 2)} ce
       <div class="sep" />
       <div class="group zoom" role="group" aria-label="Zoom">
         <button class="icon-btn" type="button" title="Zoom out (Ctrl+−)" aria-label="Zoom out" @click="canvas?.zoomBy(0.8)"><Icon name="minus" /></button>
-        <output class="zoom-value" aria-label="Zoom level">{{ Math.round(zoom) }}%</output>
+        <output class="zoom-value" aria-label="Zoom level">{{ zoom < 1 ? "<1" : Math.round(zoom) }}%</output>
         <button class="icon-btn" type="button" title="Zoom in (Ctrl+=)" aria-label="Zoom in" @click="canvas?.zoomBy(1.25)"><Icon name="plus" /></button>
         <button class="cmd" type="button" title="Fit to window (Ctrl+0)" aria-label="Fit" @click="canvas?.fit()"><Icon name="fit" /><span>Fit</span></button>
+        <button class="cmd" type="button" title="Back to the original grid (Home)" aria-label="Home" @click="canvas?.home()"><Icon name="home" /><span>Home</span></button>
       </div>
     </header>
 
@@ -551,14 +668,21 @@ const formatCells = (value: number) => `${value.toFixed(value < 0.1 ? 3 : 2)} ce
           v-if="drawing"
           ref="canvas"
           :drawing="drawing"
+          :layout="doc.layout"
           :cols="doc.cols"
           :rows="doc.rows"
           :tool="tool"
-          :color="strokeColor"
-          :size="editsLabel && selectedLabel ? selectedLabel.size : size"
-          :weight="weight"
+          :corners="tool === 'text' && textMode === 'corners'"
+          :direction="direction"
+          :color="canvasColor"
+          :size="shownSize"
+          :weight="tool === 'diagonal' ? diagonalWidth : weight"
           :selected="selected"
+          :selected-region="selectedRegion"
           @change="onCanvasChange"
+          @layout="onLayout"
+          @region="selectedRegion = $event"
+          @error="announce($event, true)"
           @select="selected = $event"
           @zoom="zoom = $event"
           @target="target = $event"
@@ -577,19 +701,67 @@ const formatCells = (value: number) => `${value.toFixed(value < 0.1 ? 3 : 2)} ce
       <aside class="dock" aria-label="Inspector">
         <section class="panel">
           <h2 class="label">Grid</h2>
-          <dl class="facts">
-            <div><dt>Columns</dt><dd>{{ doc.cols }}</dd></div>
-            <div><dt>Rows</dt><dd>{{ doc.rows }}</dd></div>
+          <dl class="facts three">
+            <div><dt>Base width</dt><dd>{{ doc.cols }}</dd></div>
+            <div><dt>Base height</dt><dd>{{ doc.rows }}</dd></div>
+            <div><dt>Active cells</dt><dd>{{ activeCells }}</dd></div>
           </dl>
-          <p class="note">Set when you create a new design.</p>
+          <div class="field">
+            <label class="field-name" for="gap">Gap <output>{{ doc.layout.gap ? formatCells(doc.layout.gap) : "None" }}</output></label>
+            <input
+              id="gap"
+              type="range"
+              min="0"
+              :max="MAX_GAP"
+              step="0.05"
+              :value="doc.layout.gap"
+              @input="setGap(Number(($event.target as HTMLInputElement).value))"
+              @change="endCoalescing"
+            />
+          </div>
+          <ul v-if="tool === 'grid'" class="steps">
+            <li>Drag from blank space to add cells.</li>
+            <li>Start on a cell to cut cells away.</li>
+            <li>Hold Shift to drag a rectangle.</li>
+            <li>Start and End share this grid.</li>
+          </ul>
+          <p v-if="shapeChange" class="note">{{ shapeChange }}</p>
+          <p v-else-if="tool !== 'grid'" class="note">Add or cut cells with Grid (G).</p>
         </section>
 
-        <section v-if="tool !== 'hand'" class="panel">
-          <h2 class="label">{{ editsLabel ? "Selected label" : tools.find((t) => t.id === tool)?.label }}</h2>
+        <section v-if="tool !== 'hand' && tool !== 'grid'" class="panel">
+          <h2 class="label">{{ editsLabel ? "Selected label" : editedRegion ? "Selected region" : tools.find((t) => t.id === tool)?.label }}</h2>
 
-          <p v-if="tool === 'select' && !selectedLabel" class="note">Select a label on the paper to change its colour and size.</p>
+          <p v-if="tool === 'select' && !selectedLabel" class="note">Select a label to move it or change its colour and size.</p>
 
           <template v-else>
+            <div v-if="tool === 'text'" class="segmented" role="group" aria-label="Text placement">
+              <button
+                v-for="mode in textModes"
+                :key="mode.id"
+                type="button"
+                :title="mode.title"
+                :aria-pressed="textMode === mode.id"
+                :class="{ on: textMode === mode.id }"
+                @click="setTextMode(mode.id)"
+              >
+                {{ mode.label }}
+              </button>
+            </div>
+
+            <div v-if="tool === 'diagonal'" class="segmented" role="group" aria-label="Direction">
+              <button
+                v-for="option in directions"
+                :key="option.id"
+                type="button"
+                :aria-pressed="direction === option.id"
+                :class="{ on: direction === option.id }"
+                @click="direction = option.id"
+              >
+                <Icon :name="option.icon" :size="14" />{{ option.label }}
+              </button>
+            </div>
+
             <div class="field">
               <span class="field-name">Colour</span>
               <div class="swatches">
@@ -612,26 +784,36 @@ const formatCells = (value: number) => `${value.toFixed(value < 0.1 ? 3 : 2)} ce
             </div>
 
             <div v-if="tool === 'text' || editsLabel" class="field">
-              <label class="field-name" for="size">Size <output>{{ formatCells(editsLabel && selectedLabel ? selectedLabel.size : size) }}</output></label>
+              <label class="field-name" for="size">Size <output>{{ formatCells(shownSize) }}</output></label>
               <input
                 id="size"
                 type="range"
                 min="0.2"
                 max="1"
                 step="0.05"
-                :value="editsLabel && selectedLabel ? selectedLabel.size : size"
+                :value="shownSize"
                 @input="setSize(Number(($event.target as HTMLInputElement).value))"
                 @change="endCoalescing"
               />
             </div>
 
-            <div v-if="tool === 'border' && !editsLabel" class="field">
+            <div v-if="tool === 'border'" class="field">
               <label class="field-name" for="weight">Width <output>{{ formatCells(weight) }}</output></label>
               <input id="weight" v-model.number="weight" type="range" min="0.025" max="0.25" step="0.025" />
             </div>
 
+            <div v-if="tool === 'diagonal'" class="field">
+              <label class="field-name" for="diagonal-width">Width <output>{{ formatCells(diagonalWidth) }}</output></label>
+              <input id="diagonal-width" v-model.number="diagonalWidth" type="range" min="0.015" max="0.15" step="0.005" />
+            </div>
+
             <div v-if="editsLabel" class="field">
-              <button class="btn danger" type="button" @click="deleteSelected"><Icon name="trash" />Delete label</button>
+              <button class="btn danger" type="button" @click="deleteLabel"><Icon name="trash" />Delete label</button>
+            </div>
+
+            <div v-if="editedRegion" class="field">
+              <p class="note">Drag from inside to extend. Hold Shift to cut cells from this region or add separate cells from outside it.</p>
+              <button class="btn danger" type="button" @click="deleteRegion"><Icon name="trash" />Delete region</button>
             </div>
           </template>
         </section>
