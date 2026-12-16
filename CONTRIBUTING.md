@@ -30,7 +30,7 @@ npm test
 npm run test:e2e
 ```
 
-Run `npm run format:md` to format the root, package, and fixture Markdown files. Review the
+Run `npm run format:md` to format the root, package, fixture, and `docs/` Markdown files. Review the
 resulting diff.
 
 ### Earlier prototypes

@@ -1,0 +1,78 @@
+{
+  "format": "logic-grids",
+  "version": 4,
+  "id": "example-all-marks",
+  "title": "All kinds of marks",
+  "rules": "Not a puzzle. It holds all six kinds of mark on every kind of place, and some places hold several.",
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 4], [1, 0, 1], [1, 3, 4], [2, 0, 4], [3, 0, 4], [4, 0, 4]],
+      "gaps": [{ "axis": "y", "before": 3, "size": 0.4 }],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy", "paper": "#fffefa" }
+    },
+    "g1.top": {
+      "kind": "clues", "name": "Above", "of": "g1", "axis": "y", "end": "start",
+      "depth": 2, "slot": 1, "gap": 0.12, "together": true, "look": { "boxes": "box" }
+    },
+    "g2": {
+      "kind": "triangle", "name": "Example", "at": [7, 1], "unit": 1.2,
+      "cells": [[0, 1, 3], [1, 0, 2]], "gaps": [],
+      "look": { "dots": true, "lines": "dotted", "frame": "thin" }
+    }
+  },
+  "looks": {
+    "l1": { "outline": "dashes", "ink": "auto", "width": 0.04 },
+    "l2": { "ink": "#1b2030", "width": 0.09, "dash": "solid" },
+    "l3": { "ink": "#f5f1e6", "width": 0.04, "dash": "solid" },
+    "l4": { "paint": "#1b2030" },
+    "l5": { "paint": { "split": ["#22335c", "#e0a43a"] } },
+    "l6": { "paint": { "pattern": "hatch", "ink": "#6f7a86" } },
+    "l7": { "ink": "#cdc6b8", "width": 0.26, "dash": "solid", "ends": ["bulb", "none"] },
+    "l8": { "ink": "#1b2030", "width": 0.09, "dash": "solid", "ends": ["none", "arrow"] },
+    "l9": { "ink": "#e8c35a", "width": 0.5, "dash": "solid", "ends": ["none", "none"], "apart": true },
+    "l10": { "shape": "dot", "ink": "#1b2030", "size": 0.24, "open": true },
+    "l11": { "shape": "chevron", "ink": "auto", "size": 0.4, "line": "join" },
+    "l12": { "shape": { "cells": [[0, 0], [0, 1], [1, 1]] }, "ink": "#7a3b2e", "size": 0.6 },
+    "l13": { "ink": "auto", "size": 0.32, "weight": 400, "face": "book" },
+    "l14": { "ink": "auto", "size": 0.5, "weight": 700, "face": "sans", "backing": "place", "backingInk": "#22335c" },
+    "l15": { "ink": "#1f7a74", "size": 0.6, "weight": 400, "face": "sans" }
+  },
+  "tools": { "t1": { "name": "Navy clue" }, "t2": { "name": "Answer digit" } },
+  "start": {
+    "area|#1": { "look": "l1", "cells": ["g1/f:0,3", "g1/f:0,4", "g1/f:1,4"] },
+    "border|g1.top/e:3;0,A": { "look": "l2" },
+    "border|g1.top/e:3;0,L": { "look": "l2" },
+    "border|g1.top/e:4;0,H": { "look": "l2" },
+    "border|g1/e:2,0,W": { "look": "l2" },
+    "border|g1/r:4,0,0": { "look": "l3" },
+    "border|g1/r:4,0,4": { "look": "l3" },
+    "border|g2/e:0,1,E": { "look": "l2" },
+    "border|g2/r:1,0,L,0": { "look": "l3" },
+    "border|g2/r:1,0,L,3": { "look": "l3" },
+    "fill|g1/f:4,0": { "look": "l4" },
+    "fill|g1/f:4,4": { "look": "l5", "from": 2 },
+    "fill|g2/f:0,0,R": { "look": "l6" },
+    "fill|g2/p:1,0,L,0-2": { "look": "l4" },
+    "line|#2": { "look": "l7", "runs": [["g1/f:0,1", "g1/f:1,2", "g1/f:2,2"]] },
+    "line|#3": { "look": "l8", "runs": [["g1/f:4,2", "g2/f:0,1,L"]] },
+    "line|#4": { "look": "l9", "runs": [["g1/f:1,3", "g1/f:2,4"]] },
+    "symbol|g1.top/v:4;0": { "look": "l10" },
+    "symbol|g1/e:3,3,N": { "look": "l11", "turn": 90 },
+    "symbol|g1/e:3,3,N~1": { "look": "l10" },
+    "symbol|g1/f:3,1": { "look": "l12" },
+    "symbol|g1/v:1,1": { "look": "l10" },
+    "symbol|g2/v:1,1": { "look": "l10" },
+    "text|#5": { "look": "l13", "text": "A free caption", "at": "@7,4.2" },
+    "text|g1.top/f:0;0": { "look": "l14", "text": "2", "by": "t1" },
+    "text|g1.top/f:0;1": { "look": "l14", "text": "1", "by": "t1" },
+    "text|g1.top/f:1;0#0": { "look": "l13", "text": "a" },
+    "text|g1/f:0,3#0": { "look": "l13", "text": "9" },
+    "text|g1/p:4,0,0-3": { "look": "l13", "text": "17" },
+    "text|g1/p:4,0,4-7": { "look": "l13", "text": "6" },
+    "text|g2/f:0,1,R#2": { "look": "l13", "text": "3" }
+  },
+  "end": {
+    "text|g1/f:1,1": { "look": "l15", "text": "5", "by": "t2" }
+  }
+}

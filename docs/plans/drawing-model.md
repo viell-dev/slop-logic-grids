@@ -1,0 +1,451 @@
+# The drawing model
+
+What a design consists of, how places are named, what the file looks like, and what each kind of
+grid has to supply. [Prototype 22](./prototype-22.md) and [Prototype 23](./prototype-23.md) build on
+it. Authors never see any of these names.
+
+Change this document in the same pull request as the code. [The example file](./example-design.json)
+holds all six kinds of mark and every kind of place, some of them several times, and is the first
+test fixture.
+
+## 1. The design
+
+```ts
+interface Design {
+  format: "logic-grids";
+  version: 4;
+  id: string;                           // random, made once, kept through every save
+  title: string;
+  rules: string;                        // plain text, never interpreted
+  grids: Record<string, Grid | ClueBlock>;
+  looks: Record<string, Look>;          // only in the file: equal looks are written once
+  tools: Record<string, { name: string }>; // only in the file: the ready-made tools that marks name in `by`
+  start: Record<Key, Mark>;
+  end: Record<Key, Mark>;
+}
+```
+
+In memory every mark holds its look as a value that is never changed in place. Restyling gives the
+mark a new value. **Select same look** compares values. Sharing happens only when a file is written,
+so no look can be left over or missing.
+
+An End without marks counts as no End.
+
+## 2. Places
+
+Every place has a short name that a person can read. `g1/` in front says which grid it belongs to.
+
+| Place                           | Square               | Triangle                        | Clue block                      |
+| ------------------------------- | -------------------- | ------------------------------- | ------------------------------- |
+| Cell                            | `f:3,4`              | `f:2,1,L`, `f:2,1,R`            | `f:3;0`                         |
+| Side                            | `e:3,4,N`, `e:3,4,W` | `e:2,1,N`, `e:2,1,W`, `e:2,1,E` | `e:3;0,A`, `e:3;0,L`, `e:3;0,H` |
+| Corner                          | `v:3,4`              | `v:2,1`                         | `v:3;0`, `v:3;0,H`              |
+| Spoke 2 of that cell            | `r:3,4,2`            | `r:2,1,L,2`                     | `r:3;0,2`                       |
+| Part: slices 0 to 3             | `p:3,4,0-3`          | `p:2,1,L,0-3`                   | `p:3;0,0-3`                     |
+| Spot in the cell toward spoke 2 | `f:3,4#2`            | `f:2,1,L#2`                     | `f:3;0#2`                       |
+
+- **Square** cells are `column,row`. `N` is the side above a cell, `W` the side to its left. The
+  side below `f:3,4` is `e:3,5,N`, so a shared side has one name whichever cell you ask from.
+  Direction `x` runs along a row and `y` down a column.
+- **Triangle** cells come in pairs: `L` has its flat side up, `R` has it down. `N` is the flat side
+  of `L`, `W` its left side, `E` the side between the pair. Direction `r` runs to the right, `q`
+  down to the right and `s` up to the right.
+- **Clue block** cells are `line;slot`. Slot 0 touches the grid and slots count outward. `A` is the
+  outer side of a slot, `L` its side toward the line before and `H` its side toward the line after.
+  `v:3;0` is the outer corner on the `L` side, `v:3;0,H` the one on the other. No name mentions a
+  corner of the grid, so a border between two stacks stays there when the grid grows.
+- **One line on the sheet has one name.** Where sides or corners lie on each other, the grid's name
+  counts, so the rim under a clue block is always the grid's. Then comes the clue block listed
+  first, and inside a block `A` and `L` come before `H`. Two stacks that stand level therefore share
+  the `L` of the later one, and at a step in the outline each keeps its own. Lines that overlap only
+  in part stay two. With two names a border drawn from one side could not be erased from the other.
+  The names follow from the positions, so work them out once per change of the grid.
+- Coordinates may be negative. Cells are named by position on an endless lattice, so a place outside
+  the grid already has a name, and adding lines on any side renames nothing.
+- **Spokes** run from the centre of a cell. Even numbers go to corners, clockwise from the first
+  corner: the top left one of a square, the left end of the flat side of `L`, the tip of `R`. Odd
+  numbers go to the middles of sides. A square has eight, a triangle six.
+- **Slice** _i_ lies between spokes _i_ and _i_ + 1. A part lists its first and last slice,
+  clockwise, and may run past zero: `6-1` is slices 6, 7, 0 and 1. Texts and symbols sit on a part
+  between two drawn spokes. A fill may cover any run of slices, also when the cut beside it has
+  gone. What is left of it in two runs is two fills, and a whole cell is always `f:`. The exact
+  centre counts as slice 0.
+- A **free point** has no grid: `@4.25,-1.5`, in sheet units. One sheet unit is one cell of a grid
+  whose `unit` is 1.
+
+## 3. Marks
+
+A mark that sits on one place is stored under the name of its kind and place. Lines, areas and free
+marks use a running number. It is not reused while a design is open, so undo can rely on it.
+
+```ts
+type Place = string;
+type Key = string;                      // "fill|g1/f:3,0", "border|g1/e:4,2,W", "line|#12"
+type Ink = "auto" | `#${string}`;       // six or eight hex digits
+
+interface Common { look: string; z?: number; by?: string; share?: "beside" | "over" }  // `look` is a value in memory, an id in the file
+
+interface TextMark extends Common { text: string; turn?: number; at?: Place }   // `at` only for a free mark
+interface SymbolMark extends Common { turn?: number; at?: Place }
+interface FillMark extends Common { from?: number }                             // the spoke where a split starts
+type BorderMark = Common;
+interface LineMark extends Common { runs: Place[][] }
+interface AreaMark extends Common { cells: Place[] }
+type Mark = TextMark | SymbolMark | FillMark | BorderMark | LineMark | AreaMark;
+type LineEnd = "none" | "bulb" | "ring" | "arrow" | "bar";
+```
+
+| Kind     | Key                        | Sits on                                                        |
+| -------- | -------------------------- | -------------------------------------------------------------- |
+| `fill`   | place                      | Cells and parts                                                |
+| `border` | place                      | Sides and spokes                                               |
+| `symbol` | place, or number when free | Cells, sides, corners, parts, spots                            |
+| `text`   | place, or number when free | Cells, sides, corners, parts, spots                            |
+| `line`   | number                     | Runs of cells, corners, middles of sides, parts or free points |
+| `area`   | number                     | Whole cells                                                    |
+
+- `~1`, `~2` after a key holds further marks of that kind at the same place. Which number a mark has
+  means nothing except its order in the row.
+- **Lines.** The first run goes from the first end to the second. Further runs are branches and
+  start on a stop of an earlier run. A closed line has the same first and last stop. Two stops may
+  be on different grids. Cutting a line in two gives the cut sides the end `none`, so each piece
+  gets a look of its own.
+- **Areas** may fall into separate pieces and stay one area. An area without cells is gone.
+- **A label on an area is an ordinary text mark** in the corner spot of its first cell in reading
+  order. It is selected, moved and restyled on its own.
+- `turn` is in degrees, clockwise. It is not part of the look, so **Select same look** finds all
+  arrows of one style whichever way they point. Where a drag starts the direction does count, and
+  `from` too: another direction replaces, and only the same one erases. A shape says after how many
+  degrees it looks the same again, and `turn` is stored below that: a bar turned half way round is
+  the same bar, and a dot has no turn.
+- `by` names the ready-made tool a mark was drawn with. It is only a hint for names. Nothing may
+  depend on it being there.
+
+### What replaces what
+
+Marks of different kinds never replace each other. Two marks of the same kind at the same place do,
+but only when they are the **same sort**:
+
+| Kind     | Same sort                                                                                  | Not the same sort, so both stay     |
+| -------- | ------------------------------------------------------------------------------------------ | ----------------------------------- |
+| `fill`   | Always. A new fill takes the slices it covers, and what is left of an older one stays      |                                     |
+| `border` | Always. A side has one line                                                                |                                     |
+| `text`   | Always. Typing on a text replaces it                                                       |                                     |
+| `symbol` | In a cell always. On a side or corner when the shape is the same                           | A dot and a chevron on one side     |
+| `line`   | The same ends and dash, on the stretch they share. With `apart` only exactly the same line | A thermometer and a plain route     |
+| `area`   | The same outline, in the cells they share                                                  | A dashed cage across a solid region |
+
+Ink, size, width and direction never make another sort, so a black dot replaces a white one and `<`
+replaces `>`. Ctrl adds the mark in any case, except for fills and borders, where a second one could
+never be seen. One function, `sameSort(a, b, place)`, answers this for drawing, moving, pasting and
+the player.
+
+### Several marks on one place
+
+On a **side or corner**, texts and symbols that share the place stand side by side. The row follows
+the side, or runs left to right on a corner, centred on the place. Symbols come first, then texts,
+each in the order they were added: a new mark takes the number after the highest one there. A row
+longer than 0.9 of the side shrinks to fit. In a **cell** they lie over each other, because a digit
+on a shape is the common case, and spots offer smaller places. `share` is set only on a mark that
+does it the other way.
+
+### Looks
+
+```ts
+interface TextLook {
+  ink: Ink; size: number; weight: 400 | 700; face: "sans" | "book" | "mono";
+  backing?: "halo" | "disc" | "ring" | "box" | "place"; backingInk?: Ink;
+}
+interface SymbolLook {
+  shape: string | { character: string } | { cells: [x: number, y: number][] };
+  ink: Ink; size: number; open?: true;  // open shapes are filled with the paper behind them
+  line?: "cut" | "join" | "keep";       // on a side: interrupt the line there, bend it into the shape, or leave it
+}
+interface FillLook { paint: Ink | { pattern: "hatch" | "cross" | "dots"; ink: Ink } | { split: [Ink, Ink] } }
+interface BorderLook { ink: Ink; width: number; dash: Dash | "blank" }
+interface LineLook { ink: Ink; width: number; dash: Dash; ends: [LineEnd, LineEnd]; apart?: true }   // apart: every drag stays a line of its own
+interface AreaLook { outline: "dashes" | "line" | "sides" | "none"; ink: Ink; width: number; round?: true; wash?: Ink }
+type Dash = "solid" | "dashed" | "dotted";
+type Look = TextLook | SymbolLook | FillLook | BorderLook | LineLook | AreaLook;
+```
+
+Lengths are in cells of the grid the mark belongs to, and in sheet units for free marks. A line that
+joins two grids uses the unit of the grid it starts on. A split fill gives the first ink to the half
+of the slices that start at `from`.
+
+## 4. Grids
+
+```ts
+interface Grid {
+  kind: "square" | "triangle"; name: string;
+  at: [x: number, y: number]; unit: number;                  // where its origin sits, and the size of a cell
+  cells: [line: number, first: number, last: number][];      // both ends included; a hole is a missing stretch
+  gaps: { axis: string; before: number; size: number }[];    // extra space before that line of the axis
+  look: GridLook;
+}
+interface GridLook {
+  dots: boolean; lines: "none" | "dotted" | "solid"; heavyEvery?: number;
+  frame: "none" | "thin" | "heavy" | "corners"; paper?: Ink;
+}
+interface ClueBlock {
+  kind: "clues"; name: string; of: string;
+  axis: string; end: "start" | "end";                        // which lines, and at which end of them
+  depth: number; slot: number; gap: number;                  // slots per line, length of one slot, space to the grid
+  together: boolean;                                         // clues stay packed against the grid
+  look: { boxes: "none" | "tray" | "box"; paper?: Ink };
+}
+```
+
+- A stretch of cells lies on a row of squares, from column to column. On triangles the line is `r`,
+  and the position is 2`q` for `L` and 2`q` + 1 for `R`.
+- The bounds of a grid are the lowest and highest line it has cells on. They are not stored. Cutting
+  out a whole last column and pushing that side in give the same design.
+- A clue block has one stack per line, beyond the outermost cell of that line. Holes inside the grid
+  make no extra stacks.
+- The axis and end of a clue block never change. `depth` cannot go below the slots in use.
+
+## 5. What each kind of grid supplies
+
+**Only `geometry/<kind>.ts` may look inside the name of a cell, side or corner.** Tools, panels, the
+renderer, the keyboard and files pass names around and ask the grid. Spokes, parts and spots are
+written the same way for every kind, as the cell's name with another letter in front and numbers
+behind. One shared pair of functions puts them together and takes them apart.
+
+```ts
+type Cell = string; type Side = string; type Corner = string;
+type Point = readonly [x: number, y: number];                  // in cells of this grid
+
+/** Squares and triangles take about forty lines each. */
+interface Lattice {
+  /** The directions a line of cells can run: 2 on squares, 3 on triangles, one more per extra dimension. */
+  readonly axes: readonly string[];
+  corners(cell: Cell): Corner[];                                // clockwise
+  cells(corner: Corner): Cell[];                                // every cell that touches it
+  /** Where this cell shows that corner. Two cells may show one corner in two places: at a gap or a fold. */
+  point(corner: Corner, from: Cell): Point;
+  /** Null where there are no cells at all. `near` keeps a drag on the layer it started on. */
+  cellAt(p: Point, near?: Cell): Cell | null;
+  side(a: Corner, b: Corner): Side | null;                      // one name for a shared side
+  ends(side: Side): [Corner, Corner];
+  beside(side: Side): Cell[];                                   // the two cells that share it, or one at a closed rim
+  /** Straight on from a cell, with the direction to keep going in, which may turn at a fold. */
+  step(cell: Cell, axis: string, dir: 1 | -1): { cell: Cell; axis: string; dir: 1 | -1 } | null;
+  /** Which line of cells it lies on. Neighbouring lines have neighbouring numbers. */
+  lane(cell: Cell, axis: string): number;
+  heading(axis: string): Point;                                 // that direction on the sheet
+  /** The same place, moved as `from` moves to `to`. Null when the shape cannot land there. */
+  shift(place: Place, from: Cell, to: Cell): Place | null;
+  /** The order in which the file lists cells. */
+  position(cell: Cell): { line: number; at: number };
+  cell(line: number, at: number): Cell;
+  /** Whether this is exactly how the kind would spell one of its places. `f:02,1` is not. For reading files. */
+  valid(place: Place): boolean;
+}
+```
+
+Three things are kept apart: the **lattice** is endless and knows shapes, the **printed cells** are
+a set kept in the grid, and **finding the place under the pointer** belongs to the sheet.
+
+Written once on top, with no knowledge of any kind:
+
+| Function            | How                                                                                                                                     |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Paint and trace     | Two stroke machines, see section 7                                                                                                      |
+| Cuts and parts      | Spokes to each corner and each side's middle; a part is a run of slices between drawn spokes                                            |
+| Outline of a group  | Every side with the group on exactly one side, walked corner to corner, inset by the same distance                                      |
+| Frame, holes        | The outline of the printed cells                                                                                                        |
+| Lines of cells      | Walk `step` through printed cells, carrying on in the direction it hands back, and stop when back at the start                          |
+| Arrow keys          | Follow a line of cells where one runs that way, otherwise take the touching cell most nearly that way. On a tie the cell just left wins |
+| Heavier every _n_   | Compare the `lane` of the two cells beside a side                                                                                       |
+| Resize grips        | Move the lowest or highest lane of one axis and add the cells that touch the grid and fit all bounds                                    |
+| Gaps                | One wrapper that gives back a `Lattice`: push each cell by the gaps its lanes have passed, square to those lines                        |
+| Clue block          | One more `Lattice`: the sides where a grid's lines end, pulled outward along the line                                                   |
+| Width of a cell     | Twice the distance from its centre to its nearest side. All distances of the tools are fractions of it                                  |
+| Stacks that collide | A stack whose slots share area with a printed cell or an earlier stack is not placed                                                    |
+
+A mark on a side or corner that shows in several places, because of a gap, is drawn in the middle
+between them. A border there is drawn on each.
+
+**What a third dimension would still need.** `lane` gives one number, and so do `line` in the file
+and `before` in a gap. That is enough while the lines of one direction lie side by side. In a stack
+of layers they form a plane, so a line needs two numbers, and a gap between layers is counted across
+them. On two stacked layers the drawing tools worked as they are. Clue blocks and gaps did not. The
+change stays inside `geometry/` and the file entry of that new kind. Do not copy a line number into
+a tool, or it will not.
+
+## 6. Finding the place
+
+By arithmetic, never by asking the browser what is under the pointer. Browser hit testing is fine
+for Select.
+
+1. Take the grid or clue block with a printed cell under the pointer. The one drawn last wins.
+2. Otherwise the nearest grid within one cell.
+3. Otherwise the grid last used, continued beyond its rim.
+
+A drag keeps the grid it started on until it ends. A clue block reaches one slot beyond its depth.
+Between the two edges of a gap the pointer is **on the side**: Text and Symbol land there, Border
+traces it, Fill and Area pass over it. This comes before any distance. Wherever the pointer is
+across the gap, it counts as on the line, at the same point along it, and where two gaps cross it
+counts as on the corner. On the rim between a grid and its clue block the grid wins.
+
+Every cut in sight counts for finding a piece of a cell, also one from Start while End or the player
+draws.
+
+## 7. Strokes and changes
+
+Two machines, configured by the tools:
+
+- **Paint** visits the places the pointer passes, one step for each: cells for Fill and Area, and
+  whatever they land on for Symbol and Text.
+- **Trace** walks from stop to stop. The stop is a function of the pointer's position and nothing
+  else, or none at all, and then the trace waits. Each step may draw one thing:
+  - **Border** has corners and the middles of sides as stops. Arriving at a corner from a middle
+    draws that side. Going from one middle to that of a neighbouring side passes their corner.
+  - **Border with Shift** also has the centre. Close to a side its stops are the ones without Shift,
+    so a trace along a side never strays inward. Going between the centre and a corner or a middle
+    draws that spoke. From corner to middle nothing is drawn yet.
+  - **Line** has cells, corners or middles. Two that touch are joined.
+  - Two stops in a row with no link draw nothing, and the trace goes on from the second.
+
+Both keep a stack of visited positions with the value each step replaced. Arriving at the position
+before the last one pops the stack and puts that value back. Arriving anywhere else pushes. Because
+stops depend only on the position, the way back always meets the same ones, as long as none is
+missed. Looking at points along the path misses short stretches, and which ones depends on when the
+pointer events came. So **work out where the path crosses from one stop to the next.** The
+boundaries are straight lines, or circles around the corners for Line, and three values along a
+straight piece of path give each crossing. The middle of the stretch between two crossings then
+decides its stop. On an exact tie the name that sorts first wins.
+
+Shift counts from the moment it is pressed until the drag ends. Alt and Ctrl count from the press.
+
+```ts
+interface Change { map: "grids" | "start" | "end" | "play" | "about"; key: string; before: unknown; after: unknown }
+```
+
+Every edit is one list of changes. There is no second way to change a design. A drag keeps its list
+as a draft, shows it while the pointer is down and commits it once. On commit each key appears once,
+with the value before the first and after the last step, and entries that change nothing are
+dropped. The list applies as a whole or not at all. Undo writes the `before` values, redo the
+`after` values.
+
+What happens to marks that depend on something else:
+
+| Edit                                | Result                                                                                                                                                                                                                                                                  |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A grid loses cells                  | Their marks keep their names and stay visible as marks off the grid                                                                                                                                                                                                     |
+| A line of cells disappears entirely | Its clues are hidden and come back with the line. The status bar says how many                                                                                                                                                                                          |
+| A cell's cuts change                | Texts and symbols on its parts move to the part that now holds their first slice, or to the cell when no cut is left. Two that meet both stay. Fills keep the slices they cover. All in the same change. A cut in End moves only End's marks, a cut in Start moves both |
+| Part of an area is taken by another | The rest stays one area with its label                                                                                                                                                                                                                                  |
+| A selection is moved                | One list that removes and inserts. What it lands on is replaced. One undo brings everything back                                                                                                                                                                        |
+| A selection cannot take a step      | It takes the nearest step that works for all of it, such as an upright triangle that cannot become a hanging one                                                                                                                                                        |
+| A side or corner gets another name  | Its marks move along. This happens when the outline changes at a clue block                                                                                                                                                                                             |
+| A grid is deleted                   | Its clue blocks go with it, and every mark in Start and End that touches one of them, also a line to another grid                                                                                                                                                       |
+| A ready-made tool is deleted        | Nothing happens to marks. A file keeps the names it uses                                                                                                                                                                                                                |
+
+## 8. Drawing
+
+### What lies above what
+
+1. Paper
+2. Fills and the wash of areas: Start's, then End's
+3. Printed dots, lines and frame
+4. Start's outlines of areas, lines, borders, symbols
+5. End's outlines of areas, lines, borders, symbols
+6. Text: Start's, then End's
+
+So a shaded cell in End never hides a clue, and a loop drawn in End is visible across the discs it
+passes. A mark's `z` outranks this list. It is 0 unless the author brought the mark forward or sent
+it back. Within a group the kinds go in the order given, then numbered marks by number, then places
+by name. Select uses the same order from the top.
+
+A symbol on a side interrupts the printed line or border beneath it, unless its look says `join` or
+`keep`. With `join` the line itself bends into the shape, as a notch does. Only shapes that are
+drawn as one stroke, such as the chevron, can join. A `blank` border hides the printed line.
+
+### Updating
+
+SVG, one element per mark, updated by key. Inside each group, marks that sit on one place are
+divided into blocks of 10 × 10 cells so that a change repaints little. Lines, areas, free marks and
+marks with a `z` are not divided. Panning and zooming set one CSS transform on the wrapper.
+
+Redraw the changed keys, and with them whatever takes its colour or visibility from the same cells:
+text in **Auto** ink, lines under symbols and blank borders, and the row a mark stands in. A change
+to a grid redraws that grid. It is rare and need not be clever.
+
+Keep the drawing module behind four calls (`apply changes`, `set view`, `mark at a point`,
+`dispose`) so that it can be replaced without touching tools.
+
+### Measuring
+
+Use a production build in Chromium at 1600 × 1000 with a synthetic pointer, one browser at a time.
+Drag through 100 cells of a generated 50 × 50 grid where every cell has a fill, a number in **Auto**
+ink and borders, with 50 areas across it. Count main-thread time for each move: the handler, plus
+style, layout and paint of the next frame, without the wait for the frame to begin. Report the
+median and the 95th percentile. The limits in Prototype 22 are for the median, and the 95th
+percentile may be twice as long. The generator and the script live in the repository, so that a
+later change can be compared.
+
+A trial before this plan used another scene with 15,000 marks on an older laptop processor (Core
+i7-8750H). Painting took 4.8 ms per move at the median and 11.6 ms at the 95th percentile this way,
+against 26.8 and 28.8 ms when Vue draws the marks, as in Prototype 21. While zooming, one frame
+followed the other after 7.5 ms against 210 ms.
+
+## 9. Reading and writing files
+
+- Text is stored exactly as typed. Keys are written in a stable order, numbers inside names compared
+  as numbers. Running numbers and the numbers after `~` are written as 1, 2, 3 in that order, and
+  looks and tools are numbered by first use. So a file does not show what was deleted or redrawn on
+  the way, and saving twice gives the same bytes.
+- Refuse a file, with the reason, when the format or version is unknown, a grid kind is unknown, a
+  name is not a place of its grid, a reference has no target, or a number, also one inside a name,
+  is not finite or beyond 1,000,000. Two spellings of one place would put two marks on it, so a name
+  counts only in the one spelling the grid itself would give. Expand at most 250,000 cells. Refusing
+  leaves the open design untouched.
+- Nothing in a file is ever run, loaded from elsewhere or inserted as markup.
+- Every design has an entry in this browser under its `id`, with a counter that goes up at every
+  save. A tab whose counter is behind, because another tab has saved since, goes on under a new `id`
+  as a copy and says so. Nothing is overwritten and nothing is lost.
+- Opening a file whose `id` is already here shows the file. If the version in this browser is
+  different, it stays in the list as a copy.
+
+## 10. What has been tried
+
+A throwaway test of about 400 lines put one implementation of the shared functions on squares, a
+triangle hexagon with clues in three directions, a 2 × 2 × 2 block shown as two layers, and the
+unfolded surface of a cube.
+
+![The same strokes on four kinds of grid](./images/geometry.png)
+
+| On                    | What ran                                                                                                                                                       |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| All four kinds        | Shared sides and neighbours, fill, border with backing up, outline of a group, straight lines of cells                                                         |
+| Squares and triangles | Gaps, clue blocks with fill and border in them, a cut and its parts, diagonal lines, arrow keys, listing cells, pulling a side, moving places, comparing areas |
+| Not tried             | Text, areas and lines as stored marks, real pointer events, rendering speed of this model, hexagons, merged cells                                              |
+
+Then a reviewer tried to break it, with 147 further checks and 250,000 random pointer paths on
+eleven kinds of grid and block. Hexagons went in with forty lines and no change to anything else.
+The tracing rule, the names in clue blocks and the writing of files did not survive, and this
+document has the repaired versions:
+
+| Repaired                         | Evidence                                                                                                                                                                                                                                                               |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Trace by position only           | 66,000 random paths on eight kinds of grid and three of clue block, half of them with Shift. Out and back they leave nothing, and split into other pointer events they give the same borders. 25 border routes from Prototype 21's tests give the same result as there |
+| Clue blocks by line and slot     | On 150 squares, triangles and hexagons with random notches every line has one name from either side. A border between two stacks stays there when rows are added                                                                                                       |
+| Stacks that collide are left out | 120 random notched outlines                                                                                                                                                                                                                                            |
+
+None of this replaces the tests of the application. What it all taught:
+
+1. Judge backing up on **positions, not on marks**. Going along a side one way and back marks the
+   same side twice, and comparing marks leaves the last piece behind.
+2. A corner's position depends on the cell it is seen from. Gaps need this, and so would a fold.
+3. A drag may begin on or just outside the rim, where there is no cell. Look 0.2 cell around.
+4. A trace that remembers where it was cannot be walked back, because reaching a corner and leaving
+   it happen at different distances. The middle of a side has to be a stop of its own.
+5. Looking at points along a path misses short stretches, so the way back can differ from the way
+   out. Work the crossings out.
+6. Near a corner a line must belong to no cell, or every diagonal also catches a neighbour.
+7. Clue blocks for three directions collide unless each gets its own sides of the outline.
+8. On triangles "the next cell to the right" must follow the line, or half the cells are skipped.
+9. An upright triangle cannot move onto a hanging one.
+10. At the exact centre of a cell no slice contains the pointer. Decide it, or the search never
+    ends.
