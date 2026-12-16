@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Point } from "./canvasView";
-import type { Border, Layout, Paint } from "./document";
+import type { Border, Drawing, Layout, Paint } from "./document";
 import { createStroke, fillTarget } from "./strokes";
 
 const COLS = 5;
@@ -34,6 +34,108 @@ function drag(
 }
 
 const at = (x: number, y: number): Point => ({ x, y });
+
+describe("connected border gestures", () => {
+  function sheet(diagonals: Drawing["diagonals"] = {}) {
+    return { ...paintOf(), diagonals };
+  }
+
+  it("can mix ordinary edges and both slopes, even on an imprecise fast stroke", () => {
+    const paint = sheet();
+    const pen = createStroke(paint, COLS, ROWS, "border", blue, undefined, true);
+    pen.move(at(1.05, 0.1));
+    pen.move(at(1.12, 0.19));
+    expect(pen.traced).toBe(false);
+    pen.move(at(2.03, 0.04));
+    pen.move(at(4.01, 2.08), true);
+    pen.move(at(5.1, 0.93), true);
+    pen.move(at(5.04, 3));
+    expect(pen.traced).toBe(true);
+    expect(paint.borders).toEqual({ "h,1,0": blue, "v,5,1": blue, "v,5,2": blue });
+    expect(paint.diagonals).toEqual({
+      "2,0": { ...blue, direction: "\\" },
+      "3,1": { ...blue, direction: "\\" },
+      "4,1": { ...blue, direction: "/" },
+    });
+  });
+
+  it("follows a parallel diagonal from a slightly missed intersection in both trace modes", () => {
+    for (const splitOnly of [false, true]) {
+      for (const offset of [-0.28, -0.2, 0.15, 0.2, 0.28]) {
+        const paint = sheet();
+        const pen = createStroke(paint, COLS, ROWS, "border", blue, undefined, true, splitOnly);
+        const start = at(1 + offset, 1 - offset);
+        pen.move(start);
+        pen.move(at(4 + offset, 4 - offset), !splitOnly);
+        expect(Object.keys(paint.diagonals)).toEqual(["1,1", "2,2", "3,3"]);
+        expect(paint.borders).toEqual({});
+        pen.move(start);
+        expect(paint).toEqual(sheet());
+      }
+    }
+  });
+
+  it("resolves a slightly short straight step on release while Shift is held", () => {
+    const paint = sheet();
+    const pen = createStroke(paint, COLS, ROWS, "border", blue);
+    pen.move(at(1, 1));
+    pen.move(at(1.74, 1.24), true);
+    pen.finish?.();
+    expect(paint.borders).toEqual({ "h,1,1": blue });
+    expect(paint.diagonals).toEqual({});
+  });
+
+  it("allows releasing Shift to retrace and keeps a fully reversed drag distinct from a click", () => {
+    const paint = sheet();
+    const pen = createStroke(paint, COLS, ROWS, "border", blue);
+    pen.move(at(0, 0));
+    pen.move(at(3, 3), true);
+    pen.move(at(0, 0));
+    expect(paint).toEqual(sheet());
+    expect(pen.traced).toBe(true);
+  });
+
+  it("replaces another slope and ignores width when starting the eraser", () => {
+    const paint = sheet({ "0,0": { ...blue, direction: "/" } });
+    const draw = createStroke(paint, COLS, ROWS, "border", blue);
+    draw.move(at(0, 0));
+    draw.move(at(1, 1), true);
+    draw.move(at(2, 1));
+    expect(paint.diagonals).toEqual({ "0,0": { ...blue, direction: "\\" } });
+    expect(paint.borders).toEqual({ "h,1,1": blue });
+    const clear = createStroke(paint, COLS, ROWS, "border", { color: "BLUE", width: 0.2 });
+    clear.move(at(0, 0));
+    clear.move(at(1, 1), true);
+    clear.move(at(2, 1));
+    expect(paint).toEqual(sheet());
+  });
+
+  it("a split-only stroke skips holes and straight steps, and draws outside cells", () => {
+    const paint = sheet();
+    const pen = createStroke(paint, COLS, ROWS, "border", blue, holes, true, true);
+    pen.move(at(1, 0));
+    pen.move(at(4, 3));
+    pen.move(at(5, 3));
+    pen.move(at(6, 2));
+    expect(paint.borders).toEqual({});
+    expect(paint.diagonals).toEqual({
+      "1,0": { ...blue, direction: "\\" },
+      "3,2": { ...blue, direction: "\\" },
+      "5,2": { ...blue, direction: "/" },
+    });
+  });
+
+  it("notches replace straight edges and the opposite direction in the same colour", () => {
+    const positive = { ...blue, notch: "positive" } as const;
+    for (const before of [blue, { ...blue, notch: "negative" } as const]) {
+      const paint = paintOf({}, { "v,1,1": before });
+      drag(paint, "border", positive, [[1, 1], [1, 3]]);
+      expect(paint.borders).toEqual({ "v,1,1": positive, "v,1,2": positive });
+      drag(paint, "border", positive, [[1, 3], [1, 1]]);
+      expect(paint.borders).toEqual({});
+    }
+  });
+});
 
 describe("fillTarget", () => {
   it("finds the cell under the point, including the perimeter", () => {

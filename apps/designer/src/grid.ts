@@ -7,6 +7,7 @@
  */
 
 import type { Layout } from "./document";
+import type { Point } from "./canvasView";
 import { type Axis, NO_SPACING, spacing } from "./spacing";
 
 export type Bounds = { x: number; y: number; width: number; height: number };
@@ -117,8 +118,17 @@ function eachCell(cols: number, rows: number, layout: Layout, visit: (x: number,
  * cells it passes. With a gap, each cell is a closed box drawn half the gap inside its lattice square on every side.
  * Space inserted at a boundary moves the cells beyond it and is left empty: the cells on each side keep their own
  * line along it, and no line crosses it.
+ *
+ * Edges named in `omitted`, by border key, are left out from corner to corner, for a mark that draws them itself. The
+ * lines that meet them still fill their corners. Either side of a gap or inserted space counts as the same edge.
  */
-export function gridPath(cols: number, rows: number, layout: Layout, scale: number): string {
+export function gridPath(
+  cols: number,
+  rows: number,
+  layout: Layout,
+  scale: number,
+  omitted: ReadonlySet<string> = NO_EDGES,
+): string {
   const px = (cells: number): number => Math.round(cells * scale);
   const half = gapOf(layout.gap) / 2;
   const sheet = spacing(layout);
@@ -130,16 +140,91 @@ export function gridPath(cols: number, rows: number, layout: Layout, scale: numb
       const top = px(sheet.y.start(y) + half);
       const width = px(sheet.x.end(x) - half) - left;
       const height = px(sheet.y.end(y) - half) - top;
-      path += `M${left + 0.5} ${top + 0.5}h${width}v${height}h${-width}z`;
+      const sides = omitted.size > 0 ? [`h,${x},${y}`, `v,${x + 1},${y}`, `h,${x},${y + 1}`, `v,${x},${y}`] : [];
+      if (!sides.some((side) => omitted.has(side))) {
+        path += `M${left + 0.5} ${top + 0.5}h${width}v${height}h${-width}z`;
+        return;
+      }
+      // Drawn apart, each side covers the corner pixel at both of its ends, as it does in the closed box.
+      const strokes = [
+        `M${left} ${top + 0.5}h${width + 1}`,
+        `M${left + width + 0.5} ${top}v${height + 1}`,
+        `M${left} ${top + height + 0.5}h${width + 1}`,
+        `M${left + 0.5} ${top}v${height + 1}`,
+      ];
+      path += strokes.filter((_, index) => !omitted.has(sides[index] ?? "")).join("");
     });
     return path;
   }
 
-  // Each lattice line collects where its unit edges start; a cell contributes the four around it. A boundary with
-  // space inserted is two lines: the cells after it start on the whole number, the cells before it end half a step
-  // earlier, which keeps the lines in the order they are drawn.
-  const far = (axis: Axis, index: number): number => (axis.gap(index + 1) > 0 ? index + 0.5 : index + 1);
   const place = (axis: Axis, line: number): number => (Number.isInteger(line) ? axis.start(line) : axis.end(line - 0.5));
+  const { down, across } = gridRuns(cols, rows, layout);
+  const cuts = cutsOf(omitted);
+  // A line covers the pixel at its far end as well, so lines meet in a filled corner.
+  eachPiece(down, cuts.down, (x, from, to) => {
+    path += `M${px(place(sheet.x, x)) + 0.5} ${px(sheet.y.start(from))}V${px(sheet.y.end(to - 1)) + 1}`;
+  });
+  eachPiece(across, cuts.across, (y, from, to) => {
+    path += `M${px(sheet.x.start(from))} ${px(place(sheet.y, y)) + 0.5}H${px(sheet.x.end(to - 1)) + 1}`;
+  });
+  return path;
+}
+
+/**
+ * Whether a mark drawn along an edge lies on the grid's own line there. A gap or inserted space at the edge gives the
+ * cells on each side an outline of their own, beside the mark. Where rounding leaves no clear pixel between those
+ * outlines, as when zoomed far out, they are one line again and the mark lies on it.
+ */
+export function onGridLine(key: string, layout: Layout, scale: number): boolean {
+  const [direction, x, y] = key.split(",");
+  const sheet = spacing(layout);
+  const [axis, line] = direction === "h" ? [sheet.y, Number(y)] : [sheet.x, Number(x)];
+  const half = gapOf(layout.gap) / 2;
+  return Math.round((axis.start(line) + half) * scale) - Math.round((axis.end(line - 1) - half) * scale) <= 1;
+}
+
+const NO_EDGES: ReadonlySet<string> = new Set();
+
+/** The Grid tool's faint alignment guides share the same breaks as the notched artwork. */
+export function guidePath(layout: Layout, scale: number, view: Bounds, omitted: ReadonlySet<string>): string {
+  const { x, y } = spacing(layout);
+  const left = Math.floor(x.inverse(view.x / scale));
+  const top = Math.floor(y.inverse(view.y / scale));
+  const right = Math.ceil(x.inverse((view.x + view.width) / scale));
+  const bottom = Math.ceil(y.inverse((view.y + view.height) / scale));
+  const cuts = cutsOf(omitted);
+  const vertical: Run[] = [];
+  const horizontal: Run[] = [];
+  for (let line = left; line <= right; line++) vertical.push({ line, from: top - 1, to: bottom + 1 });
+  for (let line = top; line <= bottom; line++) horizontal.push({ line, from: left - 1, to: right + 1 });
+  const px = (value: number) => Math.round(value * scale) + 0.5;
+  let path = "";
+  eachPiece(vertical, cuts.down, (line, from, to) => {
+    path += `M${px(x.at(line))} ${px(y.start(from))}V${px(y.end(to - 1))}`;
+  });
+  eachPiece(horizontal, cuts.across, (line, from, to) => {
+    path += `M${px(x.start(from))} ${px(y.at(line))}H${px(x.end(to - 1))}`;
+  });
+  return path;
+}
+
+/** A straight stretch of grid line. `from` and `to` name the first cell it passes and the one after the last. */
+type Run = { line: number; from: number; to: number };
+type Runs = { cols: number; rows: number; down: Run[]; across: Run[] };
+
+/** The latest runs of each layout, so that zooming or leaving out an edge does not visit every cell again. */
+const runCache = new WeakMap<Layout, Runs>();
+
+/**
+ * The lines of a grid without a gap. A boundary with space inserted is two lines: the cells after it start on the
+ * whole number, the cells before it end half a step earlier, which keeps the lines in the order they are drawn.
+ */
+function gridRuns(cols: number, rows: number, layout: Layout): Runs {
+  const known = runCache.get(layout);
+  if (known && known.cols === cols && known.rows === rows) return known;
+  // Each lattice line collects where its unit edges start; a cell contributes the four around it.
+  const sheet = spacing(layout);
+  const far = (axis: Axis, index: number): number => (axis.gap(index + 1) > 0 ? index + 0.5 : index + 1);
   const down = new Map<number, number[]>();
   const across = new Map<number, number[]>();
   eachCell(cols, rows, layout, (x, y) => {
@@ -148,15 +233,43 @@ export function gridPath(cols: number, rows: number, layout: Layout, scale: numb
     collect(across, y, x);
     collect(across, far(sheet.y, y), x);
   });
-  // A line covers the pixel at its far end as well, so lines meet in a filled corner.
-  eachRun(down, sheet.y, (x, from, to) => {
-    path += `M${px(place(sheet.x, x)) + 0.5} ${px(sheet.y.start(from))}V${px(sheet.y.end(to - 1)) + 1}`;
-  });
-  eachRun(across, sheet.x, (y, from, to) => {
-    path += `M${px(sheet.x.start(from))} ${px(place(sheet.y, y)) + 0.5}H${px(sheet.x.end(to - 1)) + 1}`;
-  });
-  return path;
+  const runs = { cols, rows, down: joinRuns(down, sheet.y), across: joinRuns(across, sheet.x) };
+  runCache.set(layout, runs);
+  return runs;
 }
+
+/** The edges to leave out, by the line they lie on, as the ascending cells they pass. */
+function cutsOf(omitted: ReadonlySet<string>): { down: Map<number, number[]>; across: Map<number, number[]> } {
+  const down = new Map<number, number[]>();
+  const across = new Map<number, number[]>();
+  for (const key of omitted) {
+    const [direction, x, y] = key.split(",");
+    if (direction === "h") collect(across, Number(y), Number(x));
+    else collect(down, Number(x), Number(y));
+  }
+  for (const lines of [down, across]) for (const cells of lines.values()) cells.sort(ascending);
+  return { down, across };
+}
+
+/** Visits what is left of each run once the cuts on its line are taken out of it. */
+function eachPiece(
+  runs: readonly Run[],
+  cuts: ReadonlyMap<number, readonly number[]>,
+  visit: (line: number, from: number, to: number) => void,
+): void {
+  for (const { line, from, to } of runs) {
+    let start = from;
+    // Both lines along inserted space belong to the boundary after them.
+    for (const cut of cuts.get(Math.ceil(line)) ?? []) {
+      if (cut < start || cut >= to) continue;
+      if (cut > start) visit(line, start, cut);
+      start = cut + 1;
+    }
+    if (to > start) visit(line, start, to);
+  }
+}
+
+const ascending = (a: number, b: number): number => a - b;
 
 function collect(lines: Map<number, number[]>, line: number, start: number): void {
   const starts = lines.get(line);
@@ -166,14 +279,10 @@ function collect(lines: Map<number, number[]>, line: number, start: number): voi
 
 /**
  * Joins each line's unit edges into the longest unbroken runs, lines and runs in ascending order. A run stops where
- * space is inserted across the line, so `from` and `to` name the first cell it passes and the one after the last.
+ * space is inserted across the line.
  */
-function eachRun(
-  lines: Map<number, number[]>,
-  along: Axis,
-  visit: (line: number, from: number, to: number) => void,
-): void {
-  const ascending = (a: number, b: number): number => a - b;
+function joinRuns(lines: Map<number, number[]>, along: Axis): Run[] {
+  const runs: Run[] = [];
   for (const line of [...lines.keys()].sort(ascending)) {
     let from = Number.NaN;
     let to = Number.NaN;
@@ -182,12 +291,13 @@ function eachRun(
         to = Math.max(to, start + 1);
         continue;
       }
-      if (to > from) visit(line, from, to);
+      if (to > from) runs.push({ line, from, to });
       from = start;
       to = start + 1;
     }
-    if (to > from) visit(line, from, to);
+    if (to > from) runs.push({ line, from, to });
   }
+  return runs;
 }
 
 // Directions of travel along a region's boundary, clockwise on screen: 0 east, 1 south, 2 west, 3 north.
@@ -205,10 +315,16 @@ const clockwise = (direction: number): number => (direction + 1) % 4;
  * on opposite sides of it count as not sharing a side, so each side gets its own loops.
  */
 export function regionPath(cells: readonly string[], scale: number, gap: number, layout?: Layout): string {
+  return regionGeometry(cells, scale, gap, layout).path;
+}
+
+/** Selection follows the same turns as the SVG, including holes and disconnected pieces. */
+export function regionGeometry(cells: readonly string[], scale: number, gap: number, layout?: Layout) {
+  const loops: Point[][] = [];
   // Reading order makes the result independent of the order of the keys, and starts it at a top-left corner.
   const list = parseCells(new Set(cells)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
   const first = list[0];
-  if (!first) return "";
+  if (!first) return { path: "", loops };
 
   let minX = first[0];
   let maxX = first[0];
@@ -247,6 +363,7 @@ export function regionPath(cells: readonly string[], scale: number, gap: number,
 
   let path = "";
   for (const start of edges) {
+    const loop: Point[] = [];
     let edge = start;
     let heading = -1;
     let corners = 0;
@@ -272,6 +389,7 @@ export function regionPath(cells: readonly string[], scale: number, gap: number,
         const row = Math.floor(end / span) + minY;
         const x = place(sheet.x, column, dx(clockwise(direction)) + dx(clockwise(turned)));
         const y = place(sheet.y, row, dy(clockwise(direction)) + dy(clockwise(turned)));
+        loop.push({ x, y });
         if (corners === 0) path += `M${x} ${y}`;
         else path += heading % 2 === 0 ? `H${x}` : `V${y}`;
         heading = turned;
@@ -280,7 +398,11 @@ export function regionPath(cells: readonly string[], scale: number, gap: number,
       if (next < 0 || next === start) break;
       edge = next;
     }
-    if (corners > 0) path += "Z";
+    if (loop[0]) {
+      loop.push(loop[0]);
+      loops.push(loop);
+      path += "Z";
+    }
   }
-  return path;
+  return { path, loops };
 }

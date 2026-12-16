@@ -6,10 +6,14 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import GridArtwork from "./GridArtwork.vue";
-import { createBrush, trimDrawing, type BrushPreview } from "./brush";
+import { faceBox, splitEnds } from "./artworkGeometry";
+import { guidePath } from "./grid";
+import { createBrush, trimDrawing, type BrushOptions, type BrushPreview } from "./brush";
 import { spacing } from "./spacing";
 import { autoInk } from "./contrast";
-import { drawLine, linePoint, notchKey, stampNotch } from "./marks";
+import { holds, markId, type Mark } from "./selection";
+import { useMarkSelection } from "./useMarkSelection";
+import { drawLine, linePoint, matchesNotch, notchKey, stampNotch, sweepNotches } from "./marks";
 import { cluePoint, labelCenter, lineAt, nearestSeam, project, sheetBounds, textPoint, type Seam } from "./sheet";
 import {
   cleanText,
@@ -25,7 +29,7 @@ import {
   nextLabelId,
   snapPoint,
 } from "./canvasLabels";
-import { copyPaint, describeKey, samePaint } from "./canvasPaint";
+import { copyPaint, describeKey, sameStroke, type StrokePaint } from "./canvasPaint";
 import {
   fitView,
   paperRect,
@@ -38,8 +42,8 @@ import {
   type Size,
   type View,
 } from "./canvasView";
-import { parseSheetEdge, MAX_LABEL_OFFSET, type Diagonal, type Drawing, type Label, type Layout, type Paint, type Tool } from "./document";
-import { createStroke, fillTarget } from "./strokes";
+import { parseSheetEdge, MAX_LABEL_OFFSET, type Diagonal, type Drawing, type Label, type Layout, type Tool } from "./document";
+import { CORNER_REACH, createStroke, fillTarget } from "./strokes";
 
 const props = defineProps<{
   drawing: Drawing;
@@ -60,6 +64,7 @@ const props = defineProps<{
   size: number;
   weight: number;
   selected: string | null;
+  marks: Mark[];
 }>();
 
 const emit = defineEmits<{
@@ -68,6 +73,7 @@ const emit = defineEmits<{
   region: [index: number | null];
   error: [message: string];
   select: [id: string | null];
+  marks: [marks: Mark[]];
   zoom: [percent: number];
   target: [description: string];
   seam: [seam: Seam];
@@ -216,10 +222,15 @@ function resize(): void {
 
 /** The drawing position under a pointer event, measured with the same whole-pixel origin the drawing uses. */
 function sheetPoint(event: { clientX: number; clientY: number }): Point {
+  const { x, y } = drawingPixel(event);
+  return { x: x / scale.value, y: y / scale.value };
+}
+
+function drawingPixel(event: { clientX: number; clientY: number }): Point {
   const box = surface.value?.getBoundingClientRect();
   return {
-    x: (event.clientX - (box?.left ?? 0) - origin.value.x) / scale.value,
-    y: (event.clientY - (box?.top ?? 0) - origin.value.y) / scale.value,
+    x: event.clientX - (box?.left ?? 0) - origin.value.x,
+    y: event.clientY - (box?.top ?? 0) - origin.value.y,
   };
 }
 
@@ -235,7 +246,7 @@ function inExtraSpace(point: Point): boolean {
 
 // ---- Drawing layers ----------------------------------------------------------------------------------------
 
-const strokePaint = shallowRef<Paint | null>(null);
+const strokePaint = shallowRef<StrokePaint | null>(null);
 const linePreview = shallowRef<Drawing | null>(null);
 const preview = shallowRef<BrushPreview | null>(null);
 const layout = computed(() => preview.value?.layout ?? props.layout);
@@ -253,15 +264,8 @@ const guides = computed(() => {
   if (props.tool !== "grid" || step < 8) return "";
   const { x, y } = origin.value;
   const { width, height } = room.value;
-  let path = "";
-  const axesHere = axes.value;
-  for (let i = Math.floor(axesHere.x.inverse(-x / step)); i <= Math.ceil(axesHere.x.inverse((width - x) / step)); i++) {
-    path += `M${px(axesHere.x.at(i)) + 0.5} ${-y}v${height}`;
-  }
-  for (let j = Math.floor(axesHere.y.inverse(-y / step)); j <= Math.ceil(axesHere.y.inverse((height - y) / step)); j++) {
-    path += `M${-x} ${px(axesHere.y.at(j)) + 0.5}h${width}`;
-  }
-  return path;
+  const omitted = new Set(Object.keys(artwork.value.borders).filter((key) => artwork.value.borders[key]?.notch));
+  return guidePath(layout.value, step, { x: -x, y: -y, width, height }, omitted);
 });
 
 const seamGuide = computed(() => {
@@ -290,6 +294,14 @@ function background(point: Point): string {
   return artwork.value.fills[`${Math.floor(point.x)},${Math.floor(point.y)}`] ?? PAPER;
 }
 
+const markSelection = useMarkSelection(
+  props,
+  () => scale.value,
+  () => placed.value.map(({ label, box }) => ({ id: label.id, box: pixelBox(box, 3) })),
+  (marks) => emit("marks", marks),
+);
+const { marquee, selectedIds, outlines } = markSelection;
+
 const labels = computed(() =>
   placed.value.map(({ label, centre, box, raw }) => {
     const backing = label.placement === "clue" ? background(label) : null;
@@ -305,7 +317,7 @@ const labels = computed(() =>
       box: pixelBox(box, 3),
       patch: pixelBox(box, scale.value * 0.025),
       halo: backing ? 0 : label.size * scale.value * HALO,
-      selected: label.id === props.selected,
+      selected: selectedIds.value.has(markId({ kind: "label", key: label.id })),
     };
   }),
 );
@@ -373,7 +385,7 @@ watch(
 );
 
 function choose(id: string | null): void {
-  if (id === chosen) return;
+  if (id === chosen && (id !== null || !props.marks.length)) return;
   chosen = id;
   emit("select", id);
 }
@@ -464,6 +476,7 @@ watch(
 
 type Hover =
   | { kind: "fill"; cell: Point; key: string }
+  | { kind: "notch"; key: string }
   | { kind: "point"; placement?: Label["placement"]; x: number; y: number; free: boolean; label: string | null }
   | { kind: "label"; label: string };
 
@@ -471,6 +484,34 @@ type Hover =
 let pointer: { clientX: number; clientY: number; alt: boolean; label: string | null } | null = null;
 const hover = shallowRef<Hover | null>(null);
 const spaceHeld = ref(false);
+
+function nearVertex({ x, y }: Point): boolean {
+  return Math.max(Math.abs(x - Math.round(x)), Math.abs(y - Math.round(y))) <= CORNER_REACH;
+}
+
+/** A click squarely on a grid intersection has no unique cell to split. */
+function canStampSplit({ x, y }: Point): boolean {
+  return !inExtraSpace({ x, y }) && Math.max(Math.abs(x - Math.round(x)), Math.abs(y - Math.round(y))) * scale.value > 2;
+}
+
+/** A click in the middle of a cell should never choose one of four distant edges. */
+function notchAt(cell: Point): string | null {
+  const distance = Math.min(Math.abs(cell.x - Math.round(cell.x)), Math.abs(cell.y - Math.round(cell.y)));
+  if (distance > CORNER_REACH) return null;
+  const key = notchKey(cell);
+  return parseSheetEdge(key, props.cols, props.rows, props.layout) ? key : null;
+}
+
+// Keep a newly committed mark at full strength until the pointer leaves its edge.
+let justStamped: string | null = null;
+const notchStyle = computed(() => ({ color: props.color, width: props.weight, notch: props.notch }));
+const notchPreview = computed(() => {
+  if (hover.value?.kind !== "notch") return null;
+  const key = hover.value.key;
+  const held = props.drawing.borders[key];
+  const erase = matchesNotch(held, notchStyle.value);
+  return { key, style: notchStyle.value, erase };
+});
 
 function labelUnder(target: EventTarget | null): string | null {
   return target instanceof Element ? (target.closest("[data-label-id]")?.getAttribute("data-label-id") ?? null) : null;
@@ -493,13 +534,19 @@ function refreshHover(): void {
     hover.value = place ? { kind: "point", x: place.x, y: place.y, free: at?.alt ?? false, label: null } : null;
     return;
   }
-  if (!at || !ready.value || kind === "pan" || kind === "stroke" || kind === "brush" || kind === "line" || spaceHeld.value ||
-      props.tool === "hand" || props.tool === "border" || props.tool === "line" || props.tool === "notch" || props.spacingMode && props.tool === "grid") {
+  if (!at || !ready.value || kind || spaceHeld.value ||
+      props.tool === "hand" || props.tool === "border" || props.tool === "line" || props.spacingMode && props.tool === "grid") {
+    if (!at || props.tool !== "notch") justStamped = null;
     hover.value = null;
     return;
   }
   const cell = cellAt(at);
-  if (props.tool === "fill" || props.tool === "grid" || props.tool === "region" || props.tool === "diagonal") {
+  if (props.tool === "notch") {
+    const key = notchAt(cell);
+    if (key !== justStamped) justStamped = null;
+    if (key === null || key === justStamped) hover.value = null;
+    else if (hover.value?.kind !== "notch" || hover.value.key !== key) hover.value = { kind: "notch", key };
+  } else if (props.tool === "fill" || props.tool === "grid" || props.tool === "region" || props.tool === "diagonal") {
     const target = inExtraSpace(cell) ? null : props.tool === "grid"
       ? { x: Math.floor(cell.x), y: Math.floor(cell.y) }
       : fillTarget(cell, props.cols, props.rows, props.layout, true);
@@ -514,6 +561,7 @@ function refreshHover(): void {
 const description = computed(() => {
   const at = hover.value;
   if (!at) return "";
+  if (at.kind === "notch") return notchPreview.value?.erase ? "Remove notch" : "Place notch";
   if (at.kind === "fill") return describeKey(at.key, props.cols, props.rows) || `Cell at ${at.key}`;
   const label = at.label === null ? undefined : props.drawing.labels.find((item) => item.id === at.label);
   if (label) return `Label “${label.text}”`;
@@ -526,12 +574,15 @@ const hoverShape = computed(() => {
   if (!at || editor.value || moved.value) return null;
   if (at.kind === "fill") {
     const cell = at.cell;
-    const inset = props.layout.gap / 2;
-    const x = px(axes.value.x.start(cell.x) + inset) + 1;
-    const y = px(axes.value.y.start(cell.y) + inset) + 1;
+    const box = faceBox(cell, axes.value, scale.value, props.layout.gap);
+    if (props.tool === "diagonal") {
+      if (props.drawing.diagonals[at.key] || (pointer && !canStampSplit(cellAt(pointer)))) return null;
+      const [a, b] = splitEnds(box, props.direction);
+      return { kind: "split" as const, key: at.key, x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+    }
     return {
-      kind: "fill" as const, key: at.key, x, y,
-      width: px(axes.value.x.end(cell.x) - inset) - x, height: px(axes.value.y.end(cell.y) - inset) - y,
+      kind: "fill" as const, key: at.key, x: box.left + 1, y: box.top + 1,
+      width: box.right - box.left - 1, height: box.bottom - box.top - 1,
     };
   }
   // The text cursor already marks the exact pointer position during free placement.
@@ -540,16 +591,20 @@ const hoverShape = computed(() => {
   return { kind: "point" as const, key: `${at.x},${at.y}`, x: axes.value.x.at(at.x) * scale.value, y: axes.value.y.at(at.y) * scale.value, half };
 });
 
-const selection = computed(() => labels.value.find((item) => item.selected && item.label.id !== editor.value?.id));
+const selection = computed(() => !marquee.value && props.selected !== null
+  ? labels.value.find((item) => item.selected && item.label.id !== editor.value?.id)
+  : null);
 
 // ---- Gestures ----------------------------------------------------------------------------------------------
 
 type Gesture =
   | { kind: "line"; pointer: number; from: Point; press: Point; dragged: boolean }
   | { kind: "pan"; pointer: number; from: Point; view: View }
-  | { kind: "stroke"; pointer: number; stroke: { move(point: Point): void }; paint: Paint }
+  | { kind: "stroke"; pointer: number; stroke: ReturnType<typeof createStroke>; paint: StrokePaint;
+      from: Point; dragged: boolean; notch: string | null; split: boolean }
   | { kind: "brush"; pointer: number; stroke: ReturnType<typeof createBrush> }
   | { kind: "place"; pointer: number; from: Point; under: string | null; dragged: boolean }
+  | { kind: "select"; pointer: number; from: Point; add: boolean }
   | { kind: "move"; pointer: number; from: Point; label: Label; dragged: boolean }
   | { kind: "idle"; pointer: number };
 
@@ -566,6 +621,7 @@ function endGesture(): void {
   const ended = gesture;
   gesture = null;
   gestureKind.value = "none";
+  markSelection.cancel();
   strokePaint.value = null;
   linePreview.value = null;
   preview.value = null;
@@ -603,6 +659,69 @@ function lineDrawing(from: Point, event: PointerEvent): Drawing {
   return { ...props.drawing, lines };
 }
 
+/** A Split press inside a corner can still turn into a sweep along the row or column of the previewed cell. */
+function splitGesture(paint: StrokePaint, start: Point, trace: ReturnType<typeof createStroke>) {
+  let sweep: ReturnType<typeof createBrush> | null = null;
+  return {
+    get traced() {
+      return !!sweep || trace.traced;
+    },
+    move(point: Point) {
+      if (!sweep) {
+        trace.move(point);
+        const dx = Math.abs(point.x - start.x);
+        const dy = Math.abs(point.y - start.y);
+        if (trace.traced || Math.max(dx, dy) < 0.65 || Math.min(dx, dy) > 0.25) return;
+        sweep = brushAt("diagonal", start, false);
+      }
+      if (!inExtraSpace(point)) sweep.move(point);
+      paint.diagonals = sweep.preview().drawing.diagonals;
+    },
+  };
+}
+
+function beginStroke(event: PointerEvent, from: Point, cell: Point): void {
+  const split = props.tool === "diagonal";
+  const fill = props.tool === "fill";
+  const paint: StrokePaint = {
+    ...copyPaint(props.drawing),
+    diagonals: split || props.tool === "border" ? { ...props.drawing.diagonals } : props.drawing.diagonals,
+  };
+  const style = props.tool === "notch" ? notchStyle.value : { color: props.color, width: props.weight };
+  const notch = props.tool === "notch" ? notchAt(cell) : null;
+  // From a vertex, follow the path like a border. From the middle of an edge, follow the notch previews instead.
+  let stroke = props.tool === "notch" && !nearVertex(cell)
+    ? sweepNotches(paint.borders, style, cell, (at) => nearVertex(at) ? null : notchAt(at))
+    : createStroke(paint, props.cols, props.rows, fill ? "fill" : "border", style, props.layout, true, split);
+  if (split && canStampSplit(cell)) stroke = splitGesture(paint, cell, stroke);
+  stroke.move(cell);
+  strokePaint.value = paint;
+  begin({
+    kind: "stroke", pointer: event.pointerId, stroke, paint, from, dragged: false, split,
+    notch,
+  });
+}
+
+function sampleStroke(active: Extract<Gesture, { kind: "stroke" | "brush" }>, event: PointerEvent): void {
+  const cell = cellAt(event);
+  if (active.kind === "stroke") {
+    active.dragged ||= draggedFrom(active.from, event);
+    if (props.tool !== "fill" || !inExtraSpace(cell)) {
+      active.stroke.move(cell, props.tool === "border" && event.shiftKey);
+    }
+  } else if (!inExtraSpace(cell)) active.stroke.move(cell);
+}
+
+function brushAt(tool: BrushOptions["tool"], cell: Point, shift: boolean) {
+  const stroke = createBrush({
+    tool, cols: props.cols, rows: props.rows, layout: props.layout, drawing: props.drawing,
+    color: props.color, width: props.weight, direction: props.direction,
+    shift, selectedRegion: props.selectedRegion, sheet: true, newRegion: props.newRegion,
+  });
+  stroke.move(cell);
+  return stroke;
+}
+
 function onPointerDown(event: PointerEvent): void {
   if (gesture || !ready.value) return;
   chosen = props.selected;
@@ -623,7 +742,12 @@ function onPointerDown(event: PointerEvent): void {
   track(event);
   const from = { x: event.clientX, y: event.clientY };
   const under = pointer?.label ?? null;
-  const label = under === null ? undefined : props.drawing.labels.find((item) => item.id === under);
+  // After cycling through stacked labels, let the selected one move even if another sits above it.
+  const selected = props.tool === "select" ? selection.value : null;
+  const label = selected && holds(selected.box, drawingPixel(event))
+    ? selected.label
+    : under === null ? undefined : props.drawing.labels.find((item) => item.id === under);
+  const cell = cellAt(event);
 
   if (pan) {
     begin({ kind: "pan", pointer: event.pointerId, from, view: view.value });
@@ -634,40 +758,22 @@ function onPointerDown(event: PointerEvent): void {
     begin({ kind: "idle", pointer: event.pointerId });
   } else if (props.tool === "line") {
     begin({ kind: "line", pointer: event.pointerId, from: linePoint(cellAt(event), event.altKey), press: from, dragged: false });
-  } else if (props.tool === "notch") {
-    const key = notchKey(cellAt(event));
-    if (parseSheetEdge(key, props.cols, props.rows, props.layout)) {
-      const style = { color: props.color, width: props.weight, notch: props.notch };
-      const borders = stampNotch(props.drawing.borders, key, style);
-      emit("change", { ...props.drawing, borders });
-    }
+  } else if (props.tool === "border" || props.tool === "notch" || (props.tool === "diagonal" && nearVertex(cell))) {
+    beginStroke(event, from, cell);
+  } else if (["fill", "grid", "region", "diagonal"].includes(props.tool) && inExtraSpace(cell)) {
     begin({ kind: "idle", pointer: event.pointerId });
-  } else if (["fill", "grid", "region", "diagonal"].includes(props.tool) && inExtraSpace(cellAt(event))) {
-    begin({ kind: "idle", pointer: event.pointerId });
-  } else if (props.tool === "fill" || props.tool === "border") {
-    const edited = copyPaint(props.drawing);
-    const style = { color: props.color, width: props.weight };
-    const stroke = createStroke(edited, props.cols, props.rows, props.tool, style, props.layout, true);
-    stroke.move(cellAt(event));
-    strokePaint.value = edited;
-    begin({ kind: "stroke", pointer: event.pointerId, stroke, paint: edited });
+  } else if (props.tool === "fill") {
+    beginStroke(event, from, cell);
   } else if (props.tool === "grid" || props.tool === "region" || props.tool === "diagonal") {
-    const stroke = createBrush({
-      tool: props.tool, cols: props.cols, rows: props.rows, layout: props.layout, drawing: props.drawing,
-      color: props.color, width: props.weight, direction: props.direction,
-      shift: event.shiftKey, selectedRegion: props.selectedRegion, sheet: true, newRegion: props.newRegion,
-    });
-    stroke.move(cellAt(event));
+    const stroke = brushAt(props.tool, cell, event.shiftKey);
     preview.value = stroke.preview();
     begin({ kind: "brush", pointer: event.pointerId, stroke });
   } else if (props.tool === "text") {
     begin({ kind: "place", pointer: event.pointerId, from, under, dragged: false });
-  } else if (label) {
-    choose(label.id);
+  } else if (label && !event.shiftKey) {
     begin({ kind: "move", pointer: event.pointerId, from, label, dragged: false });
   } else {
-    choose(null);
-    begin({ kind: "idle", pointer: event.pointerId });
+    begin({ kind: "select", pointer: event.pointerId, from, add: event.shiftKey });
   }
   refreshHover();
 }
@@ -688,18 +794,18 @@ function onPointerMove(event: PointerEvent): void {
   } else if (active?.kind === "stroke" || active?.kind === "brush") {
     // Browsers merge fast movements into one event; the positions in between keep the stroke on its path.
     const merged = typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [];
-    for (const each of merged.length > 0 ? merged : [event]) {
-      const cell = cellAt(each);
-      if (props.tool === "border" || !inExtraSpace(cell)) active.stroke.move(cell);
-    }
+    for (const each of merged.length > 0 ? merged : [event]) sampleStroke(active, each);
     // The stroke mutates its maps in place. Invalidate the computed paint without copying those maps.
     if (active.kind === "stroke") strokePaint.value = { ...active.paint };
     else preview.value = active.stroke.preview();
+  } else if (active?.kind === "select") {
+    if (marquee.value || draggedFrom(active.from, event)) updateMarquee(active, event);
   } else if (active?.kind === "place") {
     active.dragged ||= draggedFrom(active.from, event);
   } else if (active?.kind === "move") {
     active.dragged ||= draggedFrom(active.from, event);
     if (active.dragged) {
+      choose(active.label.id);
       const base = project(active.label, axes.value);
       const raw = {
         x: axes.value.x.inverse(base.x + (event.clientX - active.from.x) / scale.value),
@@ -717,11 +823,23 @@ function onPointerMove(event: PointerEvent): void {
   refreshHover();
 }
 
+function updateMarquee(active: Extract<Gesture, { kind: "select" }>, event: PointerEvent): void {
+  const from = drawingPixel({ clientX: active.from.x, clientY: active.from.y });
+  markSelection.boxTo(from, drawingPixel(event), active.add);
+}
+
 function onPointerUp(event: PointerEvent): void {
   const active = gesture;
   if (!active || active.pointer !== event.pointerId) return;
   const drawing = props.drawing;
   const place = moved.value;
+  if (active.kind === "stroke" && props.tool === "notch") justStamped = notchAt(cellAt(event));
+  if (active.kind === "select") {
+    if (marquee.value || draggedFrom(active.from, event)) {
+      updateMarquee(active, event);
+      markSelection.finish();
+    } else markSelection.click(drawingPixel(event), active.add);
+  }
   endGesture();
   if (active.kind === "line") {
     if (!active.dragged && !draggedFrom(active.press, event)) {
@@ -734,18 +852,29 @@ function onPointerUp(event: PointerEvent): void {
     if (next !== drawing) emit("change", next);
   } else if (active.kind === "stroke") {
     // A quick release can land beyond the last pointermove.
-    const cell = cellAt(event);
-    if (props.tool === "border" || !inExtraSpace(cell)) active.stroke.move(cell);
-    if (!samePaint(active.paint, drawing)) emit("change", { ...drawing, ...active.paint });
+    sampleStroke(active, event);
+    active.stroke.finish?.();
+    if (active.notch && !active.stroke.traced && (!active.dragged || active.notch === justStamped)) {
+      active.paint.borders = stampNotch(drawing.borders, active.notch, notchStyle.value);
+    }
+    if (active.split && !active.stroke.traced) {
+      const start = cellAt({ clientX: active.from.x, clientY: active.from.y });
+      const end = cellAt(event);
+      const sameCell = Math.floor(start.x) === Math.floor(end.x) && Math.floor(start.y) === Math.floor(end.y);
+      if (canStampSplit(start) && (!active.dragged || sameCell)) {
+        active.paint.diagonals = brushAt("diagonal", start, false).preview().drawing.diagonals;
+      }
+    }
+    if (!sameStroke(active.paint, drawing)) emit("change", { ...drawing, ...active.paint });
   } else if (active.kind === "brush") {
-    const cell = cellAt(event);
-    if (!inExtraSpace(cell)) active.stroke.move(cell);
+    sampleStroke(active, event);
     const result = active.stroke.preview();
     if (result.error) return emit("error", result.error);
     if (result.layout !== props.layout) emit("layout", result.layout);
     if (result.drawing !== drawing) emit("change", result.drawing);
     if (props.tool === "region") emit("region", result.selectedRegion);
   } else if (active.kind === "move") {
+    if (!active.dragged) markSelection.click(drawingPixel(event), false);
     if (place && (place.x !== active.label.x || place.y !== active.label.y)) {
       const next = drawing.labels.map((item) => (item.id === place.id ? movedLabel(item, place) : item));
       emit("change", { ...drawing, labels: next });
@@ -790,6 +919,7 @@ function onPointerLeave(): void {
 }
 
 function onDoubleClick(event: MouseEvent): void {
+  if (event.shiftKey) return;
   if (props.tool !== "select" && props.tool !== "text") return;
   // Pointer capture sends the double click to the SVG, even when both presses hit a label.
   const under = labelUnder(document.elementFromPoint(event.clientX, event.clientY));
@@ -862,6 +992,7 @@ watch(
 );
 
 const cursor = computed(() => {
+  if (marquee.value) return "crosshair";
   if (gestureKind.value === "pan") return "grabbing";
   if (spaceHeld.value || props.tool === "hand") return "grab";
   if (gestureKind.value === "move" || hover.value?.kind === "label") return "move";
@@ -887,7 +1018,8 @@ onBeforeUnmount(() => {
   window.removeEventListener("blur", onWindowBlur);
 });
 
-defineExpose({ fit, home, zoomBy, cancel, pendingText });
+const selecting = computed(() => gestureKind.value === "select" || gestureKind.value === "move");
+defineExpose({ fit, home, zoomBy, cancel, pendingText, selecting });
 </script>
 
 <template>
@@ -927,6 +1059,7 @@ defineExpose({ fit, home, zoomBy, cancel, pendingText });
         <path v-if="guides" class="guides" :d="guides" />
         <GridArtwork
           :cols="cols" :rows="rows" :layout="layout" :drawing="artwork" :scale="scale"
+          :notch-preview="notchPreview"
           :selected-region="preview ? preview.selectedRegion : selectedRegion"
         />
 
@@ -963,6 +1096,13 @@ defineExpose({ fit, home, zoomBy, cancel, pendingText });
             <rect class="selection-back" v-bind="selection.box" rx="3" />
             <rect class="selection" data-testid="selection" :data-label-id="selection.label.id" v-bind="selection.box" rx="3" />
           </template>
+          <template v-else-if="tool === 'select' && !editor">
+            <g v-for="item in outlines" :key="markId(item)" :data-selected-kind="item.kind" :data-key="item.key">
+              <path class="selection-back" :d="item.path" />
+              <path class="selection selected-mark" :d="item.path" />
+            </g>
+          </template>
+          <rect v-if="marquee" class="marquee" data-testid="marquee" v-bind="marquee" />
           <template v-if="hoverShape">
             <rect
               v-if="hoverShape.kind === 'fill'"
@@ -973,6 +1113,13 @@ defineExpose({ fit, home, zoomBy, cancel, pendingText });
               :y="hoverShape.y"
               :width="Math.max(hoverShape.width, 1)"
               :height="Math.max(hoverShape.height, 1)"
+            />
+            <line
+              v-else-if="hoverShape.kind === 'split'"
+              data-hover="split"
+              :data-key="hoverShape.key"
+              :x1="hoverShape.x1" :y1="hoverShape.y1" :x2="hoverShape.x2" :y2="hoverShape.y2"
+              :stroke="color" :stroke-width="Math.max(1, weight * scale)" opacity="0.35"
             />
             <line
               v-else
@@ -1076,6 +1223,16 @@ defineExpose({ fit, home, zoomBy, cancel, pendingText });
   stroke: #232b38;
   stroke-width: 1.5;
   stroke-dasharray: 4 3;
+}
+
+.selected-mark {
+  stroke: #125797;
+}
+
+.marquee {
+  fill: rgb(51 128 217 / 0.1);
+  stroke: #2466ac;
+  stroke-width: 1;
 }
 
 .hover-cell {
