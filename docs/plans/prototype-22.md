@@ -8,7 +8,7 @@ draw a Start and an End) and replaces the drawing tools, the grid and the file u
 
 **Read this first, then the issue you are working on.** This document owns how the designer behaves.
 [The drawing model](./drawing-model.md) owns the technical side: places, marks, grids and the file.
-The [milestone](https://github.com/viell-dev/slop-logic-grids/milestones) owns progress. When a
+The [milestone](https://github.com/viell-dev/slop-logic-grids/milestone/22) owns progress. When a
 decision changes, change it here in the same pull request. [Prototype 23](./prototype-23.md) adds
 the player.
 
