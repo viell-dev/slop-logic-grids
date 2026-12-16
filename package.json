@@ -19,8 +19,8 @@
     "reference:typecheck": "npm run typecheck -w @logic-grids/web -w @logic-grids/puzzle -w @logic-grids/engine-browser-test && tsc --noEmit -p e2e",
     "reference:test": "npm run build:wasm && npm run test --if-present -w @logic-grids/web -w @logic-grids/puzzle -w @logic-grids/engine-browser-test",
     "reference:test:e2e": "playwright test && npm run test:browser -w @logic-grids/engine-browser-test",
-    "format:md": "mdrefine format --write \"*.md\" \"packages/*/*.md\" \"fixtures/*.md\"",
-    "check:md": "mdrefine format --check \"*.md\" \"packages/*/*.md\" \"fixtures/*.md\""
+    "format:md": "mdrefine format --write \"*.md\" \"packages/*/*.md\" \"fixtures/*.md\" \"docs/**/*.md\"",
+    "check:md": "mdrefine format --check \"*.md\" \"packages/*/*.md\" \"fixtures/*.md\" \"docs/**/*.md\""
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

@@ -12,6 +12,11 @@ comfortable. Use [the editing evaluation](https://github.com/viell-dev/slop-logi
 to judge progress. Record material decisions on the relevant issue or pull request. Changes to scope
 need an owner decision recorded in an issue.
 
+The next work is planned in [Prototype 22](./docs/plans/prototype-22.md), a new designer, and
+[Prototype 23](./docs/plans/prototype-23.md), its player. Read the plan and the issue before
+starting on either. Everything else in this section describes Prototype 21 and is rewritten with the
+first slice of Prototype 22. Where the two differ, the plan counts for new work.
+
 - A puzzle can use mechanics the application has never seen. Give authors control of placement,
   appearance, written instructions and the start and end drawings. Never require a particular
   alphabet, puzzle type or rule interpretation. Opening a document must never execute its contents.
