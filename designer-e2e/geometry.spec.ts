@@ -6,16 +6,19 @@ import {
   freshPage,
   newDesign,
   notice,
+  onCanvas,
   open,
   openDesigner,
   save,
   showSide,
   stage,
   waitForStableGrid,
+  zoomOutTo,
   type Grid,
   type Point,
   type SavedDesign,
   type SavedDrawing,
+  type SavedLayout,
 } from "./helpers";
 
 const COLS = 5;
@@ -24,42 +27,31 @@ const VIEWPORT = { width: 1440, height: 900 };
 
 test.use({ viewport: VIEWPORT });
 
-// ---- Version 2 files -------------------------------------------------------------------------------------------
+// ---- Saved files -----------------------------------------------------------------------------------------------
 
-type Layout = { added: string[]; removed: string[]; gap: number };
-type ShapedDrawing = SavedDrawing & {
-  regions: { cells: string[]; color: string }[];
-  diagonals: Record<string, { direction: "/" | "\\"; color: string; width: number }>;
-};
-type ShapedDesign = Omit<SavedDesign, "start" | "end"> & {
-  layout: Layout;
-  start: ShapedDrawing;
-  end: ShapedDrawing | null;
-};
-
-async function saved(page: Page, info: TestInfo, name: string): Promise<ShapedDesign> {
-  const { design } = await save(page, info.outputPath(`${name}.json`));
-  return design as ShapedDesign;
-}
+const saved = async (page: Page, info: TestInfo, name: string): Promise<SavedDesign> =>
+  (await save(page, info.outputPath(`${name}.json`))).design;
 
 const sorted = (items: readonly string[]): string[] => [...items].sort();
 const keys = (record: Record<string, unknown>): string[] => sorted(Object.keys(record));
 /** The layout without the order its cells were edited in, which the file does not promise. */
-const shape = ({ added, removed, gap }: Layout): Layout => ({ added: sorted(added), removed: sorted(removed), gap });
-const regionCells = (drawing: ShapedDrawing): string[][] =>
+const shape = (layout: SavedLayout): SavedLayout => ({
+  ...layout,
+  added: sorted(layout.added),
+  removed: sorted(layout.removed),
+});
+const regionCells = (drawing: SavedDrawing): string[][] =>
   drawing.regions.map((region) => sorted(region.cells)).sort((a, b) => a.join(" ").localeCompare(b.join(" ")));
 
 // ---- Controls --------------------------------------------------------------------------------------------------
 
-async function chooseShapeTool(page: Page, name: "Grid" | "Region" | "Diagonal"): Promise<void> {
-  const button = page
-    .getByRole("toolbar", { name: "Tools" })
-    .getByRole("button", { name: `${name} (${name.charAt(0)})`, exact: true });
-  await button.click();
-  await expect(button).toHaveAttribute("aria-pressed", "true");
-}
-
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+
+/** Diagonals are drawn with Border, in the mode that splits cells. */
+async function chooseSplit(page: Page): Promise<void> {
+  await chooseTool(page, "Border");
+  await press(page, "Split");
+}
 
 const copyStartToEnd = async (page: Page): Promise<void> => {
   await page.getByRole("complementary", { name: "Inspector" }).getByRole("button", { name: "Copy Start to End" }).click();
@@ -111,32 +103,15 @@ const unprompted = (page: Page, action: () => Promise<void>) => withDialogs(page
 
 // ---- View ------------------------------------------------------------------------------------------------------
 
-async function onCanvas(page: Page, points: Point[]): Promise<boolean> {
-  const box = (await page.getByTestId("drawing-canvas").boundingBox())!;
-  return points.every(({ x, y }) => x >= box.x && y >= box.y && x <= box.x + box.width && y <= box.y + box.height);
-}
-
 async function newSheet(page: Page): Promise<Grid> {
   await openDesigner(page);
   await newDesign(page, COLS, ROWS);
   return waitForStableGrid(page, COLS, ROWS);
 }
 
-/** Zooms out until this many cells beyond every side of the core grid are within reach of the mouse. */
-async function zoomOutTo(page: Page, reach: number): Promise<Grid> {
-  let grid = await waitForStableGrid(page, COLS, ROWS);
-  const corners = () => [at(grid, -reach, -reach), at(grid, COLS + reach, ROWS + reach)];
-  for (let step = 0; step < 8 && !(await onCanvas(page, corners())); step++) {
-    await press(page, "Zoom out");
-    grid = await waitForStableGrid(page, COLS, ROWS);
-  }
-  expect(await onCanvas(page, corners()), `${reach} cells around the grid are on the canvas`).toBe(true);
-  return grid;
-}
-
 async function setup(page: Page): Promise<Grid> {
   await newSheet(page);
-  return zoomOutTo(page, 3.5);
+  return zoomOutTo(page, COLS, ROWS, 3.5);
 }
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -189,7 +164,7 @@ async function expectDiagonalAt(page: Page, middle: Point, slope: "falling" | "r
 
 test("Grid adds cells from empty space, removes cells from the grid, and undoes each drag as one step", async ({ page }, info) => {
   const grid = await setup(page);
-  await chooseShapeTool(page, "Grid");
+  await chooseTool(page, "Grid");
 
   const steps: { name: string; act: () => Promise<void>; added: string[]; removed: string[] }[] = [
     {
@@ -240,8 +215,8 @@ test("Grid adds cells from empty space, removes cells from the grid, and undoes 
   await unprompted(page, async () => {
     for (const [index, step] of steps.entries()) {
       await step.act();
-      const { layout } = await saved(page, info, `step-${index}`);
-      expect(shape(layout), step.name).toEqual({ added: sorted(step.added), removed: sorted(step.removed), gap: 0 });
+      const { grid: after } = await saved(page, info, `step-${index}`);
+      expect(shape(after.layout), step.name).toEqual({ added: sorted(step.added), removed: sorted(step.removed), gap: 0 });
     }
   });
   // The core keeps its size and place whatever happens around it.
@@ -250,8 +225,8 @@ test("Grid adds cells from empty space, removes cells from the grid, and undoes 
   for (let index = steps.length - 1; index >= 0; index--) {
     await press(page, "Undo");
     const before = steps[index - 1] ?? { added: [], removed: [] };
-    const { layout } = await saved(page, info, `undo-${index}`);
-    expect(shape(layout), `undo: ${steps[index]!.name}`).toEqual({
+    const { grid: after } = await saved(page, info, `undo-${index}`);
+    expect(shape(after.layout), `undo: ${steps[index]!.name}`).toEqual({
       added: sorted(before.added),
       removed: sorted(before.removed),
       gap: 0,
@@ -262,35 +237,35 @@ test("Grid adds cells from empty space, removes cells from the grid, and undoes 
 
 test("Shift drags a rectangle of cells in or out, whichever corner it starts from", async ({ page }, info) => {
   const grid = await setup(page);
-  await chooseShapeTool(page, "Grid");
+  await chooseTool(page, "Grid");
 
   // A separate clue block above and to the left of the core.
   await shiftDrag(page, [at(grid, -2.5, -1.5), at(grid, -1.5, -0.5)]);
   const block = ["-3,-2", "-2,-2", "-3,-1", "-2,-1"];
-  expect(shape((await saved(page, info, "block")).layout)).toEqual({ added: sorted(block), removed: [], gap: 0 });
+  expect(shape((await saved(page, info, "block")).grid.layout)).toEqual({ added: sorted(block), removed: [], gap: 0 });
 
   // The middle of the core.
   await shiftDrag(page, [at(grid, 1.5, 1.5), at(grid, 3.5, 3.5)]);
   const middle = ["1,1", "2,1", "3,1", "1,2", "2,2", "3,2", "1,3", "2,3", "3,3"];
   const hollow = await saved(page, info, "hollow");
-  expect(shape(hollow.layout)).toEqual({ added: sorted(block), removed: sorted(middle), gap: 0 });
+  expect(shape(hollow.grid.layout)).toEqual({ added: sorted(block), removed: sorted(middle), gap: 0 });
 
   // Back from outside the right edge: new cells there, the hole's corner put back, and existing cells left as they are.
   await shiftDrag(page, [at(grid, 5.5, 1.5), at(grid, 3.5, 0.5)]);
-  expect(shape((await saved(page, info, "merged")).layout)).toEqual({
+  expect(shape((await saved(page, info, "merged")).grid.layout)).toEqual({
     added: sorted([...block, "5,0", "5,1"]),
     removed: sorted(middle.filter((key) => key !== "3,1")),
     gap: 0,
   });
 
   await press(page, "Undo");
-  expect((await saved(page, info, "undone")).layout).toEqual(hollow.layout);
+  expect((await saved(page, info, "undone")).grid.layout).toEqual(hollow.grid.layout);
 });
 
 test("both drawings share the shape: fills reach negative cells, pass over holes, and undo with it", async ({ page }, info) => {
   const grid = await setup(page);
   await copyStartToEnd(page);
-  await chooseShapeTool(page, "Grid");
+  await chooseTool(page, "Grid");
   await drag(page, [at(grid, -0.5, 1.5), at(grid, -0.5, 2.5)]);
   await click(page, grid, 2.5, 2.5);
 
@@ -309,14 +284,14 @@ test("both drawings share the shape: fills reach negative cells, pass over holes
   expect(Math.abs(centre(filled).y - expected.y)).toBeLessThan(2);
 
   const design = await saved(page, info, "filled");
-  expect(shape(design.layout)).toEqual({ added: ["-1,1", "-1,2"], removed: ["2,2"], gap: 0 });
+  expect(shape(design.grid.layout)).toEqual({ added: ["-1,1", "-1,2"], removed: ["2,2"], gap: 0 });
   expect(keys(design.start.fills)).toEqual(["-1,1"]);
   expect(keys(design.end!.fills)).toEqual(sorted(["-1,2", "0,2", "1,2", "3,2", "4,2"]));
 
   // Start's fill, End's fill, the hole, then the added cells. The click in the hole was never a step.
   for (let step = 0; step < 4; step++) await press(page, "Undo");
   const undone = await saved(page, info, "undone");
-  expect(undone.layout).toEqual({ added: [], removed: [], gap: 0 });
+  expect(undone.grid.layout).toEqual({ added: [], removed: [], gap: 0 });
   expect(undone.start.fills).toEqual({});
   expect(undone.end?.fills).toEqual({});
 
@@ -336,9 +311,9 @@ test("removing drawn-on cells asks first, whichever drawing holds the artwork, a
   grid = await waitForStableGrid(page, COLS, ROWS);
   await chooseTool(page, "Text");
   await placeLabel(page, grid, 3.5, 3.5, "E");
-  await chooseShapeTool(page, "Region");
+  await chooseTool(page, "Region");
   await drag(page, [at(grid, 3.5, 2.5), at(grid, 3.5, 4.5)]);
-  await chooseShapeTool(page, "Diagonal");
+  await chooseSplit(page);
   await click(page, grid, 3.5, 3.5);
   const before = await saved(page, info, "before");
   expect(keys(before.start.fills)).toEqual(["1,1"]);
@@ -348,14 +323,14 @@ test("removing drawn-on cells asks first, whichever drawing holds the artwork, a
   // From Start, a drag over three cells of which only 3,3 holds anything, and only on End.
   await showSide(page, "Start");
   grid = await waitForStableGrid(page, COLS, ROWS);
-  await chooseShapeTool(page, "Grid");
+  await chooseTool(page, "Grid");
   const acrossEnd = () => drag(page, [at(grid, 2.5, 3.5), at(grid, 4.5, 3.5)]);
   await declining(page, acrossEnd);
   expect(await saved(page, info, "declined-end")).toEqual(before);
 
   await accepting(page, acrossEnd);
   const trimmed = await saved(page, info, "trimmed-end");
-  expect(shape(trimmed.layout)).toEqual({ added: [], removed: ["2,3", "3,3", "4,3"], gap: 0 });
+  expect(shape(trimmed.grid.layout)).toEqual({ added: [], removed: ["2,3", "3,3", "4,3"], gap: 0 });
   expect(regionCells(trimmed.end!)).toEqual([["3,2", "3,4"]]);
   expect(trimmed.end!.diagonals).toEqual({});
   expect(trimmed.end!.labels).toEqual(before.end!.labels);
@@ -371,14 +346,14 @@ test("removing drawn-on cells asks first, whichever drawing holds the artwork, a
 
   await accepting(page, onStart);
   const both = await saved(page, info, "trimmed-both");
-  expect(shape(both.layout).removed).toEqual(["1,1", "2,3", "3,3", "4,3"]);
+  expect(shape(both.grid.layout).removed).toEqual(["1,1", "2,3", "3,3", "4,3"]);
   expect(both.start.fills).toEqual({});
   expect(both.start.labels).toEqual(before.start.labels);
   expect(both.end).toEqual(trimmed.end);
 
   // A cell that is empty on both drawings needs no question, even with artwork elsewhere.
   await unprompted(page, () => click(page, grid, 0.5, 4.5));
-  expect((await saved(page, info, "empty-cell")).layout.removed).toContain("0,4");
+  expect((await saved(page, info, "empty-cell")).grid.layout.removed).toContain("0,4");
 
   // Undo brings the cells and their artwork back together.
   for (let step = 0; step < 3; step++) await press(page, "Undo");
@@ -387,7 +362,7 @@ test("removing drawn-on cells asks first, whichever drawing holds the artwork, a
 
 test("Gap spaces the cells of both drawings without moving them or changing what is in them", async ({ page }, info) => {
   const grid = await setup(page);
-  await chooseShapeTool(page, "Grid");
+  await chooseTool(page, "Grid");
   await click(page, grid, -0.5, 1.5);
   await chooseTool(page, "Fill");
   for (const [x, y] of [[1.5, 1.5], [2.5, 1.5], [1.5, 2.5]] as const) await click(page, grid, x, y);
@@ -404,7 +379,10 @@ test("Gap spaces the cells of both drawings without moving them or changing what
   await showSide(page, "Start");
   await expectSpacing(page, grid, 0.25);
   expect(await waitForStableGrid(page, COLS, ROWS)).toEqual(grid);
-  expect(await saved(page, info, "spaced")).toEqual({ ...tight, layout: { ...tight.layout, gap: 0.25 } });
+  expect(await saved(page, info, "spaced")).toEqual({
+    ...tight,
+    grid: { ...tight.grid, layout: { ...tight.grid.layout, gap: 0.25 } },
+  });
 
   await press(page, "Undo");
   await expectSpacing(page, grid, 0);
@@ -420,7 +398,7 @@ test("Gap spaces the cells of both drawings without moving them or changing what
 
   await gap.fill("0.5");
   await expectSpacing(page, grid, 0.5);
-  expect((await saved(page, info, "widest")).layout.gap).toBe(0.5);
+  expect((await saved(page, info, "widest")).grid.layout.gap).toBe(0.5);
 });
 
 test("Home returns to the starting view of the core, and Fit takes in cells added far outside it", async ({ page }) => {
@@ -428,8 +406,8 @@ test("Home returns to the starting view of the core, and Fit takes in cells adde
   const zoom = page.locator("output[aria-label='Zoom level']");
   const initialZoom = await zoom.innerText();
 
-  let grid = await zoomOutTo(page, 4);
-  await chooseShapeTool(page, "Grid");
+  let grid = await zoomOutTo(page, COLS, ROWS, 4);
+  await chooseTool(page, "Grid");
   await click(page, grid, -3.5, -2.5);
   await click(page, grid, 8.5, 7.5);
   await chooseTool(page, "Hand");
@@ -458,7 +436,7 @@ test("Home returns to the starting view of the core, and Fit takes in cells adde
 
 test("Region drags create and select a group, extend it, subtract with Shift, and Delete region removes it", async ({ page }, info) => {
   const grid = await setup(page);
-  await chooseShapeTool(page, "Region");
+  await chooseTool(page, "Region");
   const remove = page.getByRole("button", { name: "Delete region", exact: true });
 
   await drag(page, [at(grid, 0.5, 0.5), at(grid, 2.5, 0.5), at(grid, 2.5, 1.5)]);
@@ -466,7 +444,7 @@ test("Region drags create and select a group, extend it, subtract with Shift, an
   await expect(layer(page, "region")).toHaveCount(1);
   const created = await saved(page, info, "created");
   expect(regionCells(created.start)).toEqual([["0,0", "1,0", "2,0", "2,1"]]);
-  expect(created.start.regions[0]!.color).toMatch(/^#[0-9a-f]{6}$/);
+  expect(created.start.regions[0]!.color).toBe("auto");
 
   // Starting on a member adds to that group.
   await drag(page, [at(grid, 2.5, 1.5), at(grid, 2.5, 3.5)]);
@@ -492,13 +470,15 @@ test("Region drags create and select a group, extend it, subtract with Shift, an
   expect((await saved(page, info, "undone")).start).toEqual(two.start);
 });
 
-test("Diagonal stamps a falling line by default, Rising and Falling switch it, and holes take none", async ({ page }, info) => {
+test("Split in Border stamps a falling line by default, Rising and Falling switch it, and holes take none", async ({ page }, info) => {
   const grid = await setup(page);
-  await chooseShapeTool(page, "Grid");
+  await chooseTool(page, "Grid");
   await click(page, grid, -0.5, 0.5);
   await click(page, grid, 3.5, 3.5);
 
-  await chooseShapeTool(page, "Diagonal");
+  const tools = page.getByRole("toolbar", { name: "Tools" });
+  await expect(tools.getByRole("button", { name: /^Diagonal/ })).toHaveCount(0);
+  await chooseSplit(page);
   await click(page, grid, 1.5, 1.5);
   await press(page, "Rising");
   await click(page, grid, -0.5, 0.5);
@@ -580,16 +560,16 @@ test("corner and centre text keep independent sizes and move on their own lattic
 
 test("a split cell keeps its fill, border, region, diagonal and two labels through spacing, End and reopening", async ({ page, browser }, info) => {
   const grid = await setup(page);
-  await chooseShapeTool(page, "Grid");
+  await chooseTool(page, "Grid");
   await click(page, grid, -0.5, 0.5);
   await click(page, grid, 4.5, 0.5);
   await chooseTool(page, "Fill");
   await click(page, grid, 1.5, 1.5);
   await chooseTool(page, "Border");
   await drag(page, [at(grid, 1, 1), at(grid, 2, 1)]);
-  await chooseShapeTool(page, "Region");
+  await chooseTool(page, "Region");
   await drag(page, [at(grid, 1.5, 1.5), at(grid, 1.5, 2.5)]);
-  await chooseShapeTool(page, "Diagonal");
+  await chooseSplit(page);
   await click(page, grid, 1.5, 1.5);
   await chooseTool(page, "Text");
   await press(page, "Corners");
@@ -620,9 +600,13 @@ test("a split cell keeps its fill, border, region, diagonal and two labels throu
   await expectSplitCell(page, grid);
 
   const path = info.outputPath("split.json");
-  const design = (await save(page, path)).design as ShapedDesign;
-  expect(design).toMatchObject({ format: "logic-grids-design", version: 2, cols: COLS, rows: ROWS });
-  expect(shape(design.layout)).toEqual({ added: ["-1,0"], removed: ["4,0"], gap: 0.25 });
+  const { design } = await save(page, path);
+  expect(design).toMatchObject({
+    format: "logic-grids-design",
+    version: 3,
+    grid: { kind: "square", cols: COLS, rows: ROWS },
+  });
+  expect(shape(design.grid.layout)).toEqual({ added: ["-1,0"], removed: ["4,0"], gap: 0.25 });
   expect(design.end!.regions).toEqual(design.start.regions);
   expect(design.end!.diagonals).toEqual(design.start.diagonals);
   expect(keys(design.end!.fills)).toEqual(["1,1", "3,3"]);

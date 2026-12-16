@@ -19,7 +19,7 @@ export function samePaint(a: Paint, b: Paint): boolean {
   return borders.every((key) => {
     const one = a.borders[key];
     const other = b.borders[key];
-    return one !== undefined && other !== undefined && one.color === other.color && one.width === other.width;
+    return one !== undefined && other !== undefined && one.color === other.color && one.width === other.width && one.notch === other.notch;
   });
 }
 

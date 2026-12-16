@@ -43,49 +43,75 @@ the design in the top bar.
 
 ## Tools and corrections
 
-| Tool     | Key | Use                                                                                                    |
-| -------- | --- | ------------------------------------------------------------------------------------------------------ |
-| Select   | V   | Drag a label to move it. Change its color or size in the inspector. Delete removes the selected label. |
-| Text     | T   | Click to type or edit. Enter or a click away finishes. Only Select moves labels.                       |
-| Fill     | F   | Click or drag to paint. Start on the chosen color to erase.                                            |
-| Border   | B   | Trace along edges. Start on the chosen color to erase. Backtracking always erases retraced edges.      |
-| Grid     | G   | Drag from blank space to add cells or from a cell to cut cells out. Shift-drag for a rectangle.        |
-| Region   | R   | Drag across cells to enclose a group with a dashed outline.                                            |
-| Diagonal | D   | Choose a direction and click or drag across cells. Start on the same direction and color to erase.     |
-| Hand     | H   | Pan the drawing. You can also hold Space while dragging.                                               |
+| Tool   | Key | Use                                                                                                    |
+| ------ | --- | ------------------------------------------------------------------------------------------------------ |
+| Select | V   | Drag a label to move it. Change its color or size in the inspector. Delete removes the selected label. |
+| Text   | T   | Click to type or edit. Enter or a click away finishes. Only Select moves labels.                       |
+| Fill   | F   | Click or drag to paint. Start on the chosen color to erase.                                            |
+| Border | B   | Trace along edges. Start on the chosen color to erase. Backtracking always erases retraced edges.      |
+| Grid   | G   | Drag from blank space to add cells or from a cell to cut cells out. Shift-drag for a rectangle.        |
+| Region | R   | Drag across cells to enclose a group with a dashed outline.                                            |
+| Hand   | H   | Pan the drawing. You can also hold Space while dragging.                                               |
 
 For Fill and Border, only the first cell or traced edge decides what the whole drag does. Green over
 red paints green. Green over green starts an eraser, even if the border widths differ. An erasing
 stroke clears every mark it crosses on that layer, even when the color changes. Use the multicolor
 swatch to pick a custom color or enter a hex value.
 
-Text snaps to centers, edges and intersections, including beyond the grid. Choose **Corners** for
-small clues inside a cell. Each placement mode remembers its last chosen size. Hold Alt for free
-placement. With Select, double-click a label to edit it. Try a word, a Chinese character, an arrow
-or an emoji. The fonts on your system determine which characters you see.
+You can draw on the blank sheet around the grid. A fill, border, region or split there leaves the
+underlying grid unchanged. These tools skip holes you cut inside the starting rectangle. Text and
+lines can cross holes.
 
 Pan in any direction. **Home** centers the original rectangle at its starting zoom. **Fit** (Ctrl+0)
-frames the grid, added cells and all labels in the current drawing.
+frames the grid and all marks in the current drawing.
 
 Escape cancels an active stroke. Use **Undo** and **Redo** in the top bar to step through changes.
 Undo can switch drawings when the edit belongs to the other drawing. The rules are plain text. The
 designer never interprets them or checks that the two drawings agree.
 
+### Place text
+
+**Standard** snaps to centers, edges and intersections. In a split cell, click the half you want to
+label. Click close to a grid line to put text on the edge. **Corners** centers a small label in one
+quarter of a cell. **Clue** puts it just inside a corner or the middle of a side, clearing the
+dashes behind it. Each placement remembers its own size. Hold Alt for free placement.
+
+With **Select**, double-click a label to edit it. Try a word, a Chinese character, an arrow or an
+emoji. The fonts on your system determine which characters you see.
+
+New text and regions use **Auto ink**. A label switches between black and white as its background
+changes. A single region outline can use both colors where it crosses different fills. Choose a
+swatch to keep a fixed color.
+
+### Choose a border
+
+- **Edges** (B) traces ordinary borders, including around the outside of a shape.
+- **Split** (D) divides cells diagonally. Pick the slope and click or drag. Start on the same slope
+  and color to erase. **Label halves** switches to Text.
+- **Notch** puts a chevron in the nearest edge. Choose a direction and click. This replaces any
+  border on that edge. Repeat with the same direction and color to clear it.
+- **Line** draws a translucent stroke behind the grid and text. Drag between cell centers, or hold
+  Alt for free endpoints. Lines can cross. To remove a line, click it in Line mode or retrace it in
+  the same color in either direction.
+
 ## Draw different layouts
 
-- **Picture clues.** With Grid, Shift-drag from above the first column to above the last one to add
-  rows for clues. Repeat to the left for row clues. Leave the top-left corner empty. Separate blocks
-  align to the same grid even when there is space between them.
+- **Picture clues.** With **Grid → Cells**, Shift-drag a rectangle above the grid for clues. Repeat
+  to the left. Choose **Grid → Spacing**, click the boundary between the clues and the puzzle, then
+  adjust **Extra space**. This inserts up to three cells of space at that boundary. The clues stay
+  aligned and the cells keep their size. **Reset** removes the extra space at the chosen boundary.
 - **Irregular word grids.** Cut away cells with Grid and type letters in the remaining cells.
   Removing a cell keeps text and any borders shared with surviving cells. If other marks would be
   lost from either drawing, the editor asks before applying the change.
-- **Futoshiki.** Increase the gap between cells with Grid. Use Text to place inequalities midway
-  between cells.
-- **Killer cages.** Start a region on an ungrouped cell. Drag from an existing region to extend it.
-  Shift-drag from inside to subtract cells or from outside to add to the selected region. A cell
-  belongs to at most one region per drawing. Place the total separately with Text in Corners mode.
-- **Kakuro.** Fill a cell, draw a contrasting diagonal, then put two corner labels on opposite sides
-  of the line.
+- **Futoshiki.** Increase **Gap** to shrink every cell inside its square. Use Text to place
+  inequalities midway between cells.
+- **Killer cages.** Start a region on a free cell or drag from a region to extend it. Cross another
+  region to take cells from it. Back up before releasing to return them. To start inside another
+  region, choose **New region** first. Shift-drag from an occupied cell to subtract, or from a free
+  cell to add to the selection. **Add corner clue** lets you place a total. It stays independently
+  editable when the cage changes.
+- **Kakuro.** Fill a cell, use **Border → Split** to draw a contrasting diagonal, then choose
+  **Label halves**. Click one triangle, type and press Enter. Repeat for the other triangle.
 
 ## Keep your work
 
@@ -93,10 +119,11 @@ Choose **Save** to keep an editable JSON file. Depending on the browser, you can
 or receive a download. **Open** loads a design into the editor. Save before closing the page or
 starting something new. The undo history lasts only for the current editing session.
 
-The editor reads version 1 and 2 designer files and saves version 2. Earlier builds cannot open
-version 2. Keep a copy of the original file if you need to use it with an earlier build. A design
-can add up to 10,000 cells beyond the starting rectangle. The file stores positions up to 1,000
-cells in each direction from its top-left corner.
+The editor opens versions 1, 2 and 3 and always saves version 3. **Keep a copy before saving an
+older design** if you still need it in an earlier build. Save can overwrite the opened file and
+older builds cannot open version 3. The file identifies the grid geometry separately. The designer
+currently edits square cells. A design can add up to 10,000 cells beyond the starting rectangle. The
+file stores positions up to 1,000 cells in each direction from its top-left corner.
 
 **The file includes the solution** if you created an End drawing. Anyone with the file can see it.
 Keep a separate copy of the starting design if you want to share only the puzzle.

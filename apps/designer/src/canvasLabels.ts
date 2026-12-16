@@ -5,7 +5,7 @@
 
 import { describeKey } from "./canvasPaint";
 import type { Point, Rect } from "./canvasView";
-import { MAX_LABEL_OFFSET, type Layout } from "./document";
+import { MAX_LABEL_OFFSET, type Layout, type Paint } from "./document";
 import { hasCell } from "./grid";
 
 /** Labels snap to cell centres, edge midpoints and corners: every half cell. */
@@ -109,10 +109,22 @@ export function labelsAt<T extends Point>(labels: readonly T[], point: Point): T
   return labels.filter((label) => near(label.x, point.x) && near(label.y, point.y)).reverse();
 }
 
-/** A label needs a knockout halo when its text crosses any grid line, including the perimeter. */
-export function crossesGridLine(box: Rect, cols: number, rows: number, layout?: Layout): boolean {
+/** Include author-drawn edges even where there is no printed grid under them. */
+export function crossesGridLine(
+  box: Rect, cols: number, rows: number, layout?: Layout, borders?: Paint["borders"],
+): boolean {
   const right = box.x + box.width;
   const bottom = box.y + box.height;
+  if (borders) {
+    const minX = Math.max(-MAX_LABEL_OFFSET, Math.floor(box.x));
+    const minY = Math.max(-MAX_LABEL_OFFSET, Math.floor(box.y));
+    for (let y = minY; y < Math.min(bottom, MAX_LABEL_OFFSET + 1); y++) {
+      for (let x = minX; x < Math.min(right, MAX_LABEL_OFFSET + 1); x++) {
+        if (x > box.x && borders[`v,${x},${y}`]) return true;
+        if (y > box.y && borders[`h,${x},${y}`]) return true;
+      }
+    }
+  }
   if (layout && (layout.added.length || layout.removed.length || layout.gap)) {
     const inset = layout.gap / 2;
     // Test only faces under the label. Very long text can extend beyond the editable area.
@@ -143,9 +155,11 @@ export function knockoutColor(
   rows: number,
   paper: string,
   layout?: Layout,
+  borders?: Paint["borders"],
 ): string | null {
-  if (!crossesGridLine(box, cols, rows, layout)) return null;
-  if (layout?.gap && (Number.isInteger(anchor.x) || Number.isInteger(anchor.y))) return paper;
+  if (!crossesGridLine(box, cols, rows, layout, borders)) return null;
+  if (Number.isInteger(anchor.x) && (layout?.gap || layout?.columnGaps?.[anchor.x])) return paper;
+  if (Number.isInteger(anchor.y) && (layout?.gap || layout?.rowGaps?.[anchor.y])) return paper;
   const around = (value: number): number[] => {
     const nearest = Math.round(value);
     return Math.abs(value - nearest) < 1e-6 ? [nearest - 1, nearest] : [Math.floor(value)];
@@ -153,7 +167,7 @@ export function knockoutColor(
   let shared: string | undefined;
   for (const x of around(anchor.x)) {
     for (const y of around(anchor.y)) {
-      const fill = hasCell(x, y, cols, rows, layout) ? fills[`${x},${y}`] : undefined;
+      const fill = fills[`${x},${y}`];
       if (fill === undefined || (shared !== undefined && fill !== shared)) return paper;
       shared = fill;
     }

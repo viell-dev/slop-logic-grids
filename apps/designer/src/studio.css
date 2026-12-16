@@ -481,6 +481,15 @@ kbd {
   gap: 6px;
 }
 
+/* Several short choices in one row, down to the narrowest inspector. */
+.dock .segmented.compact button {
+  min-width: 0;
+  padding: 0 4px;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .dock .field {
   display: flex;
   flex-direction: column;
@@ -496,6 +505,54 @@ kbd {
 .field-name output {
   color: var(--text);
   font-variant-numeric: tabular-nums;
+}
+
+.field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.seam-name {
+  font-weight: 600;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius);
+  background: var(--chrome-raised);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.chip:hover:not(:disabled) {
+  background: var(--chrome-hover);
+}
+
+.chip:disabled {
+  color: var(--text-faint);
+  opacity: 0.6;
+}
+
+.chip[aria-pressed="true"],
+.btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.auto-ink::before {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--text-muted);
+  border-radius: 50%;
+  background: linear-gradient(90deg, var(--ink) 50%, var(--paper) 50%);
+  content: "";
 }
 
 .swatches {
@@ -583,6 +640,17 @@ kbd {
 
 .btn.danger {
   color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.actions .btn {
+  flex: 1 1 auto;
+  padding: 0 10px;
 }
 
 .stack {

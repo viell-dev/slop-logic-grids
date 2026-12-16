@@ -10,9 +10,9 @@
  */
 
 import type { Point } from "./canvasView";
-import { MAX_ADDED_CELLS, MAX_LABEL_OFFSET, parseEdge, parseFace } from "./document";
+import { MAX_ADDED_CELLS, MAX_LABEL_OFFSET, parseSheetEdge, parseSheetFace } from "./document";
 import type { Diagonal, Drawing, Layout, Region } from "./document";
-import { hasCell } from "./grid";
+import { hasCell, isDrawable } from "./grid";
 
 export type BrushOptions = {
   tool: "grid" | "region" | "diagonal";
@@ -20,7 +20,7 @@ export type BrushOptions = {
   rows: number;
   layout: Layout;
   drawing: Drawing;
-  /** The colour of a new region or diagonal. */
+  /** The colour of a new region or diagonal. A region's can be `auto` as well as a colour. */
   color: string;
   /** The width of a new diagonal. */
   width: number;
@@ -29,6 +29,13 @@ export type BrushOptions = {
   shift: boolean;
   /** The index of the selected region in `drawing.regions`, if any. */
   selectedRegion: number | null;
+  /**
+   * Whether Region and Diagonal work on the blank sheet around the grid as well as on the grid's cells. Grid strokes
+   * are the same either way.
+   */
+  sheet?: boolean;
+  /** Whether a Region press without Shift begins a new region even on a cell that is already in one. */
+  newRegion?: boolean;
 };
 
 /**
@@ -80,17 +87,24 @@ const inReach = (position: number): boolean => position >= -MAX_LABEL_OFFSET && 
  * rectangle recovers when the pointer comes back, a freehand stroke stays in error. The drawing is left alone, so
  * marks on removed cells remain until `trimDrawing` takes them away.
  *
- * Diagonal stamps the cells the grid has. The stroke starts at the first such cell under the pointer. If that cell
- * already has a diagonal of the options' direction and colour, whatever its width, the whole drag clears the diagonal
- * from every cell it crosses; otherwise the whole drag draws the options' diagonal on every cell it crosses,
- * replacing others.
+ * Diagonal and Region work on the cells the grid has and pass over every other place. With `sheet` they work on
+ * every cell `isDrawable` accepts instead, which adds the blank sheet around the grid, so only a hole cut in the grid
+ * and places out of the sheet's reach are passed over. A cell below means one the stroke works on.
  *
- * Region starts at the first cell under the pointer that the grid has. Without Shift, starting on a cell in no region
- * begins a new region of the options' colour, and starting on a region selects it; either way the drag then takes in
- * every cell it crosses that is in no region. With Shift, starting on a region takes the cells the drag crosses out
- * of that region, and a region left with no cells is removed and deselected; starting on a cell in no region adds the
- * crossed cells to the selected region, which need not touch them, or begins a new region when none is selected. A
- * stroke never touches the cells of any other region, so regions cannot overlap.
+ * Diagonal starts at the first cell under the pointer. If that cell already has a diagonal of the options' direction
+ * and colour, whatever its width, the whole drag clears the diagonal from every cell it crosses; otherwise the whole
+ * drag draws the options' diagonal on every cell it crosses, replacing others.
+ *
+ * Region starts at the first cell under the pointer. Without Shift, starting on a cell in no region begins a new
+ * region of the options' colour, and starting on a region selects it, unless `newRegion` asks for a new region there
+ * too. The drag then gives that region every cell it crosses, taking each out of the region that held it, whatever
+ * the colours. A region that loses cells shrinks and one left with none is removed, which moves the regions after it
+ * down an index; the preview's selection is the dragged region's index after that. Stepping back onto the cell
+ * crossed just before takes the newest cell off the stroke, which returns it to the region it came from, as backing
+ * up a fill does. With Shift, starting on a region takes the cells the drag crosses out of that region, they stay out
+ * when the drag doubles back, and a region left with no cells is removed and deselected. Starting with Shift on a
+ * cell in no region adds to the selected region, which need not touch the pressed cell, or begins a new region when
+ * none is selected; the drag then behaves as one without Shift does. No stroke leaves a cell in two regions.
  */
 export function createBrush(options: BrushOptions): Brush {
   const original: BrushPreview = {
@@ -250,8 +264,13 @@ function gridRectangle({ cols, rows, layout }: BrushOptions, original: BrushPrev
   };
 }
 
+/** Whether Region and Diagonal work on a cell: any the sheet can hold marks on when asked, else only the grid's. */
+function worksOn({ cols, rows, layout, sheet }: BrushOptions, x: number, y: number): boolean {
+  return sheet ? isDrawable(x, y, cols, rows, layout) : hasCell(x, y, cols, rows, layout);
+}
+
 function diagonalStroke(options: BrushOptions, original: BrushPreview): Stroke {
-  const { cols, rows, layout, drawing, color, width, direction } = options;
+  const { drawing, color, width, direction } = options;
   const touched = new Set<string>();
   /** The touched cells whose diagonal the stroke changes. */
   const edited: string[] = [];
@@ -260,7 +279,7 @@ function diagonalStroke(options: BrushOptions, original: BrushPreview): Stroke {
   return {
     visit(x, y) {
       const key = `${x},${y}`;
-      if (!hasCell(x, y, cols, rows, layout) || touched.has(key)) return false;
+      if (!worksOn(options, x, y) || touched.has(key)) return false;
       touched.add(key);
       const held = drawing.diagonals[key];
       const matches = held !== undefined && held.direction === direction && sameColour(held.color, color);
@@ -282,7 +301,7 @@ function diagonalStroke(options: BrushOptions, original: BrushPreview): Stroke {
 }
 
 function regionStroke(options: BrushOptions, original: BrushPreview): Stroke {
-  const { cols, rows, layout, drawing, color, shift, selectedRegion } = options;
+  const { drawing, color, shift, selectedRegion } = options;
   const owners = new Map<string, number>();
   for (const [index, region] of drawing.regions.entries()) {
     for (const key of region.cells) owners.set(key, index);
@@ -290,47 +309,72 @@ function regionStroke(options: BrushOptions, original: BrushPreview): Stroke {
   /** The index of the region the stroke edits, which is one past the last for a new region. */
   let target: number | null = null;
   let subtracting = false;
-  /** The cells the stroke gives the region or takes from it, in the order it reached them. */
-  const cells: string[] = [];
+  /** The cells a subtracting stroke has taken out of its region. */
   const taken = new Set<string>();
+  /** The cells any other stroke runs over, oldest first. A cell is listed again where the stroke crosses itself. */
+  const path: string[] = [];
 
   return {
     visit(x, y) {
-      if (!hasCell(x, y, cols, rows, layout)) return false;
+      if (!worksOn(options, x, y)) return false;
       const key = `${x},${y}`;
       const owner = owners.get(key);
-      const starting = target === null;
       if (target === null) {
-        const selected = selectedRegion !== null && drawing.regions[selectedRegion] !== undefined;
-        if (owner !== undefined) target = owner;
-        else target = shift && selected ? selectedRegion : drawing.regions.length;
-        subtracting = shift && owner !== undefined;
+        const fresh = drawing.regions.length;
+        if (shift) {
+          const selected = selectedRegion !== null && drawing.regions[selectedRegion] !== undefined;
+          target = owner ?? (selected ? selectedRegion : fresh);
+          subtracting = owner !== undefined;
+        } else {
+          target = owner === undefined || options.newRegion ? fresh : owner;
+        }
       }
-      const wanted = subtracting ? owner === target : owner === undefined;
-      // The start alone can change the selection, so it always counts.
-      if (!wanted || taken.has(key)) return starting;
-      taken.add(key);
-      cells.push(key);
+      if (subtracting) {
+        if (owner !== target || taken.has(key)) return false;
+        taken.add(key);
+        return true;
+      }
+      // Coming back to the newest cell, which only crossing a place the stroke passes over allows, changes nothing.
+      if (path.at(-1) === key) return false;
+      // The cell crossed just before is a step back, which takes the newest cell off the stroke.
+      if (path.at(-2) === key) path.pop();
+      else path.push(key);
       return true;
     },
     preview() {
       if (target === null) return original;
-      if (cells.length === 0) return target === selectedRegion ? original : { ...original, selectedRegion: target };
       const region = drawing.regions[target];
-      let regions: Region[];
-      let selected: number | null = target;
-      if (region === undefined) {
-        regions = [...drawing.regions, { cells: [...cells], color }];
-      } else if (!subtracting) {
-        regions = drawing.regions.with(target, { ...region, cells: [...region.cells, ...cells] });
-      } else {
+
+      if (subtracting && region !== undefined) {
         const left = region.cells.filter((key) => !taken.has(key));
-        if (left.length > 0) {
-          regions = drawing.regions.with(target, { ...region, cells: left });
-        } else {
-          regions = drawing.regions.toSpliced(target, 1);
-          selected = null;
+        const regions =
+          left.length > 0
+            ? drawing.regions.with(target, { ...region, cells: left })
+            : drawing.regions.toSpliced(target, 1);
+        return { ...original, drawing: { ...drawing, regions }, selectedRegion: left.length > 0 ? target : null };
+      }
+
+      const crossed = new Set(path);
+      /** The crossed cells the region does not have yet, in the order the stroke first reached them. */
+      const gained = [...crossed].filter((key) => owners.get(key) !== target);
+      if (gained.length === 0) return target === selectedRegion ? original : { ...original, selectedRegion: target };
+
+      // Every other region gives up the cells the stroke crossed. One that keeps all its cells stays the same object.
+      const regions: Region[] = [];
+      let selected = 0;
+      for (const [index, other] of drawing.regions.entries()) {
+        if (index === target) {
+          selected = regions.length;
+          regions.push({ ...other, cells: [...other.cells, ...gained] });
+          continue;
         }
+        const left = other.cells.filter((key) => !crossed.has(key));
+        if (left.length === other.cells.length) regions.push(other);
+        else if (left.length > 0) regions.push({ ...other, cells: left });
+      }
+      if (region === undefined) {
+        selected = regions.length;
+        regions.push({ cells: gained, color });
       }
       return { ...original, drawing: { ...drawing, regions }, selectedRegion: selected };
     },
@@ -345,18 +389,50 @@ function keep<T>(record: Record<string, T>, valid: (key: string) => boolean): Re
 }
 
 /**
- * The drawing without the marks a grid of this shape has no place for: fills, diagonals and region members on cells
- * the grid does not have, regions left with no cells, and borders with no cell on either side. Labels are placed
- * freely, so all of them stay. These are the bounds a file is checked against, so a trimmed drawing can be saved.
+ * The drawing without the marks a grid of this shape leaves no place for. Marks can sit anywhere on the sheet, beside
+ * the grid as well as on it, so reshaping the grid somewhere else leaves them alone. What goes is fills, diagonals and
+ * region members on a hole in the grid or out of the sheet's reach, regions left with no cells, and borders with no
+ * such place on either side. These are the bounds a file is checked against, so a trimmed drawing can be saved.
+ *
+ * `previousLayout` is the layout the same columns and rows had before a change, and with it the marks on the cells
+ * that change cut out of the grid go as well. That matters for an added cell, which becomes blank sheet rather than a
+ * hole and would otherwise keep its marks. A cut cell loses its fill, diagonal and region membership, and each of its
+ * borders unless the grid still has a cell on the other side. Borders that touch no cut cell stay, wherever they are.
+ * Labels and lines are placed freely, so all of them stay.
  *
  * Returns the drawing itself when nothing has to go, which makes comparing the result with the argument the test for
  * whether changing the grid would lose marks. Parts that lose nothing keep their identity too. Removing a region
  * moves the regions after it down one index, so a selected region index does not survive a trim.
  */
-export function trimDrawing(drawing: Drawing, cols: number, rows: number, layout: Layout): Drawing {
-  const face = (key: string): boolean => parseFace(key, cols, rows, layout) !== null;
+export function trimDrawing(
+  drawing: Drawing,
+  cols: number,
+  rows: number,
+  layout: Layout,
+  previousLayout?: Layout,
+): Drawing {
+  const active = (x: number, y: number): boolean => hasCell(x, y, cols, rows, layout);
+  /** Whether the change took this cell out of the grid: the grid had it before and does not now. */
+  const cut = (x: number, y: number): boolean =>
+    previousLayout !== undefined && hasCell(x, y, cols, rows, previousLayout) && !active(x, y);
+
+  const face = (key: string): boolean => {
+    const cell = parseSheetFace(key, cols, rows, layout);
+    return cell !== null && !cut(cell.x, cell.y);
+  };
+  const edge = (key: string): boolean => {
+    const line = parseSheetEdge(key, cols, rows, layout);
+    if (line === null) return false;
+    // An edge runs along the top or the left of the cell it is keyed by, with the other cell above or to the left.
+    const horizontal = line.y1 === line.y2;
+    const otherX = horizontal ? line.x1 : line.x1 - 1;
+    const otherY = horizontal ? line.y1 - 1 : line.y1;
+    if (!cut(line.x1, line.y1) && !cut(otherX, otherY)) return true;
+    return active(line.x1, line.y1) || active(otherX, otherY);
+  };
+
   const fills = keep(drawing.fills, face);
-  const borders = keep(drawing.borders, (key) => parseEdge(key, cols, rows, layout) !== null);
+  const borders = keep(drawing.borders, edge);
   const diagonals = keep(drawing.diagonals, face);
 
   let regions = drawing.regions;
