@@ -14,7 +14,7 @@
  */
 
 import type { Point } from "./canvasView";
-import type { Border, Layout, Paint } from "./document";
+import type { Border, Diagonal, Drawing, Layout, Paint } from "./document";
 import { gridBounds, hasCell, isDrawable, SHEET_REACH } from "./grid";
 
 type Tool = "fill" | "border";
@@ -30,6 +30,8 @@ const STEP = 0.05;
 const REACH = 0.5;
 /** How far, on either axis, the pointer must leave a border press before the stroke takes a starting lattice point. */
 const START = 0.25;
+/** A press this close to an intersection on both axes can begin a corner-to-corner split. */
+export const CORNER_REACH = 0.28;
 /**
  * The part of the sheet a stroke follows the pointer over. It reaches past the last drawable cell on every side, so a
  * stroke leaves the drawable area before it stops following, and what it does beyond that never marks anything.
@@ -125,8 +127,9 @@ function startLine(pressed: number, travel: number, max: number): number {
 
 /**
  * Starts a stroke that marks `paint` as the pointer moves. Call `move` at pointer down and for every later pointer
- * position. Only the tool's own layer changes: fills use the style's colour, and borders take a copy of the style. To
- * cancel a stroke, discard the paint it edited.
+ * position. Include a working copy of the diagonals to let a border stroke split cells too. Pass true on the moves
+ * where Shift is down, or set splitOnly to draw just diagonals. Finish on release to settle any undecided step.
+ * To cancel, discard the paint the stroke edited.
  *
  * A fill starts at the first position on a cell, and a border at the first position within reach of the grid's bounds;
  * later positions outside the bounds are pulled onto them. A fast movement is followed along the straight line from
@@ -143,11 +146,11 @@ function startLine(pressed: number, travel: number, max: number): number {
  * pointer has left the press, the stroke follows the lattice point nearest the pointer, starting from the one nearest
  * the press, and acts on each edge that point travels along, which carries a sweep round corners. A press about
  * halfway along an edge starts from the end the pointer moves away from, so dragging along that edge either way traces
- * it. Cutting diagonally across a cell traces the two edges on the side the pointer passed.
+ * it. Cutting diagonally across a cell normally traces two sides. With Shift the same movement traces one split.
  *
- * The first edge traced decides the whole drag: if it already had a border of the style's colour, whatever its width,
- * the drag erases every edge it traces, and otherwise it draws the style on every edge it traces, replacing other
- * borders in its way. Travelling back along the edge traced just before takes that edge off the stroke and leaves it
+ * The first real step decides the whole drag. A matching colour (and direction for a notch or split) starts an
+ * eraser. Otherwise it draws over any borders in its way.
+ * Travelling back along the edge traced just before takes that edge off the stroke and leaves it
  * without a border, whether the drag draws or erases, even if the stroke crossed the same edge earlier.
  *
  * In a shaped grid the stroke still follows the pointer anywhere within the bounds, so it carries on across a hole or
@@ -159,14 +162,15 @@ function startLine(pressed: number, travel: number, max: number): number {
  * Past the sheet's limit the stroke marks nothing, and it picks up again wherever the pointer comes back.
  */
 export function createStroke(
-  paint: Paint,
+  paint: Paint & Partial<Pick<Drawing, "diagonals">>,
   cols: number,
   rows: number,
   tool: Tool,
   style: Border,
   layout?: Layout,
   sheet: boolean = false,
-): { move(point: Point): void } {
+  splitOnly = false,
+): { move(point: Point, allowDiagonal?: boolean): void; finish?(): void; readonly traced: boolean } {
   const fill = tool === "fill";
   /** Where the stroke follows the pointer. */
   const bounds = sheet ? SHEET : boundsOf(cols, rows, layout);
@@ -176,8 +180,9 @@ export function createStroke(
   const lastY = fill ? bounds.bottom - 1 : bounds.bottom;
   /** The cells a painting fill has covered, oldest first, with what each held before. */
   const covered: { key: string; prior: string | undefined }[] = [];
-  /** The edges a border stroke currently runs along, oldest first, including those no cell lies beside. */
+  /** Connected steps, including passes over holes. A split key includes its slope, so the two ways across a cell differ. */
   const traced: string[] = [];
+  let hasTraced = false;
   /** Whether the drag erases; a border stroke does not know until it traces its first edge beside a cell. */
   let erasing: boolean | null = null;
   /** Where a border stroke was pressed, until the pointer has moved far enough to give it a starting lattice point. */
@@ -211,23 +216,51 @@ export function createStroke(
     else paint.fills[left.key] = left.prior;
   }
 
-  /** Travels one edge. `real` says whether a cell lies beside it; the stroke only passes over the others. */
-  function trace(key: string, real: boolean): void {
-    // The pen rests on an end of the newest edge, so travelling that edge again is a step back.
-    if (traced.at(-1) === key) {
-      traced.pop();
-      if (real) delete paint.borders[key];
-      return;
-    }
-    traced.push(key);
-    if (!real) return;
-    const border = paint.borders[key];
-    erasing ??= border !== undefined && sameColour(border.color, style.color);
-    if (erasing) delete paint.borders[key];
-    else paint.borders[key] = { ...style };
+  /** Returning over the last step always clears it, even in a stroke that draws. */
+  function step(id: string, real: boolean, matches: boolean): "skip" | "erase" | "draw" {
+    hasTraced = true;
+    const reverse = traced.at(-1) === id;
+    if (reverse) traced.pop();
+    else traced.push(id);
+    if (!real) return "skip";
+    erasing ??= matches;
+    return reverse || erasing ? "erase" : "draw";
   }
 
-  function visit(from: Point, at: Point): Point {
+  function trace(key: string, real: boolean): void {
+    const border = paint.borders[key];
+    const matches = border !== undefined && sameColour(border.color, style.color) &&
+      (!style.notch || border.notch === style.notch);
+    const action = step(key, real, matches);
+    if (action === "erase") delete paint.borders[key];
+    if (action === "draw") paint.borders[key] = { ...style };
+  }
+
+  function split(from: Point, dx: number, dy: number, allow: boolean): Point | null {
+    if (!paint.diagonals || style.notch) return null;
+    const to = { x: from.x + Math.sign(dx), y: from.y + Math.sign(dy) };
+    const x = Math.min(from.x, to.x);
+    const y = Math.min(from.y, to.y);
+    const direction: Diagonal["direction"] = dx * dy > 0 ? "\\" : "/";
+    const key = `${x},${y}`;
+    const id = `${direction},${key}`;
+    // Releasing Shift must not strand the last split when the author immediately doubles back.
+    if (!allow && traced.at(-1) !== id) return null;
+    // A diagonal can run parallel to the ideal path but miss every vertex by the same small amount.
+    // Let the trailing axis catch up before committing to a straight edge. The gap between the axes
+    // can be twice the starting tolerance when the press is to one side and above the vertex.
+    const minor = Math.min(Math.abs(dx), Math.abs(dy));
+    const major = Math.max(Math.abs(dx), Math.abs(dy));
+    if (minor < 0.4) return major - minor <= 2 * CORNER_REACH + 1e-9 ? from : null;
+    const held = paint.diagonals[key];
+    const matches = held?.direction === direction && sameColour(held.color, style.color);
+    const action = step(id, exists(x, y), matches);
+    if (action === "erase") delete paint.diagonals[key];
+    if (action === "draw") paint.diagonals[key] = { direction, color: style.color, width: style.width };
+    return to;
+  }
+
+  function visit(from: Point, at: Point, allowDiagonal: boolean): Point {
     const dx = at.x - offset - from.x;
     const dy = at.y - offset - from.y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) <= 0.5 + SLACK) return from;
@@ -236,6 +269,9 @@ export function createStroke(
       if (exists(to.x, to.y)) touch(`${to.x},${to.y}`);
       return to;
     }
+    const acrossCell = split(from, dx, dy, splitOnly || allowDiagonal);
+    if (acrossCell) return acrossCell;
+    if (splitOnly) return to;
     let pen = from;
     while (pen.x !== to.x || pen.y !== to.y) {
       const nextX = pen.x + Math.sign(to.x - pen.x);
@@ -265,7 +301,21 @@ export function createStroke(
   });
 
   return {
-    move(point: Point): void {
+    get traced() {
+      return hasTraced;
+    },
+    finish(): void {
+      if (!node || fill || splitOnly || style.notch) return;
+      // When the pointer stops near the next corner while we are still waiting for the trailing axis,
+      // a release resolves the ambiguity in favour of the straight edge.
+      const dx = Math.abs(last.x - node.x);
+      const dy = Math.abs(last.y - node.y);
+      const distance = Math.max(dx, dy);
+      if (distance > 0.5 + SLACK && distance < 1 && Math.min(dx, dy) < 0.4) {
+        node = visit(node, nearest(last), false);
+      }
+    },
+    move(point: Point, allowDiagonal = false): void {
       if (sheet ? !Number.isFinite(point.x + point.y) : Number.isNaN(point.x + point.y)) return;
       // Pulling a distant pointer onto the sheet's limit would bend its path over cells it never crossed.
       const to = sheet ? { x: point.x, y: point.y } : pulledOnto(point, bounds);
@@ -308,7 +358,7 @@ export function createStroke(
           const steps = Math.ceil((Math.max(Math.abs(dx), Math.abs(dy)) * length) / STEP);
           for (let step = 1; step <= steps; step++) {
             const t = start + length * (step / steps);
-            node = visit(node, { x: last.x + dx * t, y: last.y + dy * t });
+            node = visit(node, { x: last.x + dx * t, y: last.y + dy * t }, allowDiagonal);
           }
         }
       }

@@ -1,14 +1,15 @@
 <script setup lang="ts">
 /**
  * The art drawn on the grid, from back to front: fills, lines, the selected region's tint, grid lines, regions,
- * diagonals and borders. It renders inside an SVG whose origin is the core rectangle's top-left corner on a whole
- * pixel. Marks are drawn wherever the sheet holds them, including beyond the grid's cells. Labels, hover marks and
- * the background belong to the canvas.
+ * diagonals, borders and the notch a click would draw or clear. It renders inside an SVG whose origin is the core
+ * rectangle's top-left corner on a whole pixel. Marks are drawn wherever the sheet holds them, including beyond the
+ * grid's cells. Labels, other hover marks and the background belong to the canvas.
  */
 import { computed, useId } from "vue";
+import { borderGeometry, faceBox, splitEnds, strokePath } from "./artworkGeometry";
 import { autoInk, DARK_INK, LIGHT_INK } from "./contrast";
 import { parseSheetEdge, parseSheetFace, type Border, type Drawing, type Layout } from "./document";
-import { gridPath, regionPath } from "./grid";
+import { gridPath, onGridLine, regionPath } from "./grid";
 import { spacing } from "./spacing";
 
 const props = defineProps<{
@@ -20,6 +21,8 @@ const props = defineProps<{
   scale: number;
   /** Index of the selected region in the drawing's list. */
   selectedRegion: number | null;
+  /** The notch a click would draw, or with `erase` clear, on one edge. It is shown in place of what the edge holds. */
+  notchPreview?: { key: string; style: Border; erase: boolean } | null;
 }>();
 
 /** A region colour that asks for whichever ink is legible on each cell the outline crosses. */
@@ -28,12 +31,14 @@ const AUTO = "auto";
 const AUTO_TINT = "#2f6fed";
 /** How see-through a line is, so the fills under it still read. */
 const LINE_OPACITY = 0.65;
+/** How see-through a notch is while it is only a preview, or about to be cleared. */
+const GHOST_OPACITY = 0.35;
 /** A rectangle that holds any drawing, for clip paths that keep everything except a few holes. */
 const EVERYWHERE = "M-1e7 -1e7H1e7V1e7H-1e7Z";
 
 /** Clip path names that stay unique when several drawings share a page. */
 const id = useId().replace(/[^\w-]/g, "-");
-const clips = { grid: `${id}-grid`, dark: `${id}-dark`, light: `${id}-light` };
+const clips = { dark: `${id}-dark`, light: `${id}-light` };
 const clipUrl = (name: string): string => `url(#${name})`;
 
 /** A cell-unit length as whole pixels from the grid corner: where lines and fill edges are drawn. */
@@ -45,20 +50,6 @@ const thickness = (cells: number, min = 1): number => Math.max(min, px(cells));
 /** Where columns and rows sit once the layout's extra space is inserted. */
 const axes = computed(() => spacing(props.layout));
 
-/** The pixels that hold a cell's outline. A gap insets every side by half its size. */
-function faceBox(cell: { x: number; y: number }) {
-  const inset = props.layout.gap / 2;
-  const { x, y } = axes.value;
-  return {
-    left: px(x.start(cell.x) + inset),
-    top: px(y.start(cell.y) + inset),
-    right: px(x.end(cell.x) - inset),
-    bottom: px(y.end(cell.y) - inset),
-  };
-}
-
-const gridLines = computed(() => gridPath(props.cols, props.rows, props.layout, props.scale));
-
 /** The core rectangle's far corner in pixels, unrounded. */
 const extent = computed(() => ({
   width: axes.value.x.end(props.cols - 1) * props.scale,
@@ -69,7 +60,7 @@ const fills = computed(() =>
   Object.entries(props.drawing.fills).flatMap(([key, color]) => {
     const cell = parseSheetFace(key, props.cols, props.rows, props.layout);
     if (!cell) return [];
-    return [{ key, color, ...faceBox(cell) }];
+    return [{ key, color, ...faceBox(cell, axes.value, props.scale, props.layout.gap) }];
   }),
 );
 
@@ -141,9 +132,7 @@ const diagonals = computed(() =>
   Object.entries(props.drawing.diagonals).flatMap(([key, diagonal]) => {
     const cell = parseSheetFace(key, props.cols, props.rows, props.layout);
     if (!cell) return [];
-    const { left, top, right, bottom } = faceBox(cell);
-    const rising = diagonal.direction === "/";
-    // Half a pixel in, the ends sit on the centres of the grid lines that meet at the corners.
+    const [start, end] = splitEnds(faceBox(cell, axes.value, props.scale, props.layout.gap), diagonal.direction);
     return [
       {
         key,
@@ -151,10 +140,7 @@ const diagonals = computed(() =>
         color: diagonal.color,
         cells: diagonal.width,
         width: Math.max(1, diagonal.width * props.scale),
-        x1: left + 0.5,
-        y1: (rising ? bottom : top) + 0.5,
-        x2: right + 0.5,
-        y2: (rising ? top : bottom) + 0.5,
+        x1: start.x, y1: start.y, x2: end.x, y2: end.y,
       },
     ];
   }),
@@ -168,7 +154,6 @@ type DrawnBorder = {
   width: number;
   notch: Border["notch"];
   path: string;
-  hole: string;
   x1: number;
   y1: number;
   x2: number;
@@ -178,53 +163,58 @@ type DrawnBorder = {
 /**
  * Each border runs along its cell's side, centred on the boundary: in the middle of any space inserted there. A
  * notched border swaps its middle third for a chevron as deep as half that third, a right angle, pointing right or
- * down when positive and left or up when negative. `hole` is the stretch of grid line the chevron stands in for.
+ * down when positive and left or up when negative.
  */
-const borders = computed(() => {
-  const { x, y } = axes.value;
-  return Object.entries(props.drawing.borders).flatMap(([key, border]): DrawnBorder[] => {
-    const edge = parseSheetEdge(key, props.cols, props.rows, props.layout);
-    if (!edge) return [];
-    const width = thickness(border.width);
-    // The half pixel centres an odd width on its grid line.
-    const nudge = width % 2 === 1 ? 0.5 : 0;
-    const horizontal = edge.y1 === edge.y2;
-    const [along, across] = horizontal ? [x, y] : [y, x];
-    const index = horizontal ? edge.x1 : edge.y1;
-    const from = px(along.start(index));
-    const to = px(along.end(index));
-    const line = px(across.at(horizontal ? edge.y1 : edge.x1));
-    /** A point given along the edge and across it, as SVG coordinates. */
-    const point = (s: number, t: number): string => (horizontal ? `${s} ${t}` : `${t} ${s}`);
-    const base = { key, color: border.color, cells: border.width, width };
+function drawBorder(key: string, border: Border): DrawnBorder | null {
+  const edge = parseSheetEdge(key, props.cols, props.rows, props.layout);
+  if (!edge) return null;
+  const { start, end, stroke, width } = borderGeometry(edge, border, axes.value, props.scale);
+  return {
+    key, color: border.color, cells: border.width, width, notch: border.notch,
+    path: border.notch ? strokePath(stroke) : "",
+    x1: start.x, y1: start.y, x2: end.x, y2: end.y,
+  };
+}
 
-    if (!border.notch) {
-      const [x1, y1] = horizontal ? [from, line] : [line, from];
-      const [x2, y2] = horizontal ? [to, line] : [line, to];
-      return [{ ...base, notch: undefined, path: "", hole: "", x1: x1 + nudge, y1: y1 + nudge, x2: x2 + nudge, y2: y2 + nudge }];
-    }
+const borders = computed(() =>
+  Object.entries(props.drawing.borders).flatMap(([key, border]) => drawBorder(key, border) ?? []),
+);
 
-    const third = (to - from) / 3;
-    const tip = line + (border.notch === "positive" ? third / 2 : -third / 2);
-    const path =
-      `M${point(from + nudge, line + nudge)}L${point(from + third + nudge, line + nudge)}` +
-      `L${point((from + to) / 2 + nudge, tip + nudge)}` +
-      `L${point(to - third + nudge, line + nudge)}L${point(to + nudge, line + nudge)}`;
-    // A pixel either side of the grid line's own, so no trace of it is left at any display scaling.
-    const hole =
-      `M${point(from + third, line - 1)}L${point(to - third, line - 1)}` +
-      `L${point(to - third, line + 2)}L${point(from + third, line + 2)}Z`;
-    return [{ ...base, notch: border.notch, path, hole, x1: 0, y1: 0, x2: 0, y2: 0 }];
-  });
+/** The previewed notch. Clearing shows the notch that is there, since its width can differ from the chosen one. */
+const ghost = computed(() => {
+  const preview = props.notchPreview;
+  if (!preview) return null;
+  const held = props.drawing.borders[preview.key];
+  const drawn = drawBorder(preview.key, preview.erase && held?.notch ? held : preview.style);
+  return drawn?.notch ? { ...drawn, erase: preview.erase } : null;
 });
 
-/** Every stretch of grid line that a notch replaces, or nothing when the grid is drawn whole. */
-const notchHoles = computed(() => borders.value.map((border) => border.hole).join(""));
+/** The border the preview stands in for. It stays in the document and in the page, unseen. */
+const concealed = computed(() => {
+  const key = ghost.value?.key;
+  return key !== undefined && props.drawing.borders[key] ? key : null;
+});
+
+/**
+ * The edges a notch draws in place of the grid, shown or previewed. The same set is kept while its members are, so
+ * that other edits and pointer moves leave the grid's path alone.
+ */
+const notched = computed<ReadonlySet<string>>((previous) => {
+  const next = new Set<string>();
+  const add = (border: DrawnBorder): void => {
+    if (border.notch && onGridLine(border.key, props.layout, props.scale)) next.add(border.key);
+  };
+  borders.value.forEach(add);
+  if (ghost.value) add(ghost.value);
+  return previous?.size === next.size && [...next].every((key) => previous.has(key)) ? previous : next;
+});
+const gridLines = computed(() => gridPath(props.cols, props.rows, props.layout, props.scale, notched.value));
 </script>
 
 <template>
   <g>
-    <g data-layer="fills" shape-rendering="crispEdges">
+    <!-- The layers that can hold thousands of marks are memoized, so moving a notch preview does not compare them. -->
+    <g v-memo="[fills]" data-layer="fills" shape-rendering="crispEdges">
       <!-- One pixel past the far lines, so a fill reaches under the grid on every side at any zoom. -->
       <rect
         v-for="fill in fills"
@@ -240,7 +230,7 @@ const notchHoles = computed(() => borders.value.map((border) => border.hole).joi
       />
     </g>
 
-    <g data-layer="lines" fill="none" stroke-linecap="round">
+    <g v-memo="[lineGroups]" data-layer="lines" fill="none" stroke-linecap="round">
       <g v-for="group in lineGroups" :key="group.color" :opacity="LINE_OPACITY">
         <line
           v-for="line in group.lines"
@@ -270,11 +260,8 @@ const notchHoles = computed(() => borders.value.map((border) => border.hole).joi
       :stroke-width="thickness(0.12, 3)"
     />
 
-    <!-- Hiding the grid line under a chevron shows whatever lies beneath it, so nothing has to match the fills. -->
-    <clipPath v-if="notchHoles" :id="clips.grid">
-      <path clip-rule="evenodd" :d="EVERYWHERE + notchHoles" />
-    </clipPath>
-    <path class="grid-lines" data-layer="grid" :d="gridLines" :clip-path="notchHoles ? clipUrl(clips.grid) : undefined" />
+    <!-- Drawn without the edges that are notched, so whatever lies beneath shows through and nothing has to match it. -->
+    <path class="grid-lines" data-layer="grid" :d="gridLines" />
     <!-- The core rectangle's exact extent, unrounded and whatever the layout: tests and tools measure cells from it. -->
     <rect data-testid="grid" :data-cols="cols" :data-rows="rows" x="0" y="0" :width="extent.width" :height="extent.height" fill="none" />
 
@@ -305,7 +292,7 @@ const notchHoles = computed(() => borders.value.map((border) => border.hole).joi
       </template>
     </g>
 
-    <g data-layer="diagonals" stroke-linecap="round">
+    <g v-memo="[diagonals]" data-layer="diagonals" stroke-linecap="round">
       <line
         v-for="diagonal in diagonals"
         :key="diagonal.key"
@@ -324,7 +311,13 @@ const notchHoles = computed(() => borders.value.map((border) => border.hole).joi
     </g>
 
     <!-- A notched border's straight ends stay on whole pixels; only the chevron's slopes need smoothing. -->
-    <g data-layer="borders" shape-rendering="crispEdges" stroke-linecap="square" fill="none">
+    <g
+      v-memo="[borders, concealed]"
+      data-layer="borders"
+      shape-rendering="crispEdges"
+      stroke-linecap="square"
+      fill="none"
+    >
       <template v-for="border in borders" :key="border.key">
         <path
           v-if="border.notch"
@@ -333,6 +326,7 @@ const notchHoles = computed(() => borders.value.map((border) => border.hole).joi
           :data-color="border.color"
           :data-width="border.cells"
           :data-notch="border.notch"
+          :visibility="border.key === concealed ? 'hidden' : undefined"
           :d="border.path"
           :stroke="border.color"
           :stroke-width="border.width"
@@ -345,6 +339,7 @@ const notchHoles = computed(() => borders.value.map((border) => border.hole).joi
           :data-key="border.key"
           :data-color="border.color"
           :data-width="border.cells"
+          :visibility="border.key === concealed ? 'hidden' : undefined"
           :x1="border.x1"
           :y1="border.y1"
           :x2="border.x2"
@@ -354,6 +349,22 @@ const notchHoles = computed(() => borders.value.map((border) => border.hole).joi
         />
       </template>
     </g>
+
+    <path
+      v-if="ghost"
+      class="notch-ghost"
+      data-hover="notch"
+      :data-key="ghost.key"
+      :data-erase="ghost.erase"
+      :d="ghost.path"
+      fill="none"
+      :stroke="ghost.color"
+      :stroke-width="ghost.width"
+      stroke-linecap="square"
+      stroke-linejoin="miter"
+      shape-rendering="geometricPrecision"
+      :opacity="GHOST_OPACITY"
+    />
   </g>
 </template>
 
@@ -363,6 +374,10 @@ const notchHoles = computed(() => borders.value.map((border) => border.hole).joi
   stroke: #97a0ae;
   stroke-width: 1;
   shape-rendering: crispEdges;
+  pointer-events: none;
+}
+
+.notch-ghost {
   pointer-events: none;
 }
 

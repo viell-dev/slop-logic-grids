@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Layout } from "./document";
-import { gridBounds, gridPath, hasCell, isDrawable, REGION_INSET, regionPath, SHEET_REACH } from "./grid";
+import { gridBounds, gridPath, hasCell, isDrawable, onGridLine, REGION_INSET, regionPath, SHEET_REACH } from "./grid";
 import { spacing } from "./spacing";
 
 const layoutOf = (changes: Partial<Layout> = {}): Layout => ({ gap: 0, added: [], removed: [], ...changes });
@@ -301,6 +301,105 @@ describe("gridPath", () => {
       "M0.5 0V11M10.5 0V11M9000000.5 -9000000V-8999989M9000010.5 -9000000V-8999989" +
         "M9000000 -8999999.5H9000011M9000000 -8999989.5H9000011M0 0.5H11M0 10.5H11",
     );
+  });
+});
+
+describe("gridPath without some edges", () => {
+  const without = (...keys: string[]): ReadonlySet<string> => new Set(keys);
+
+  it("leaves an edge out from corner to corner and keeps both corners filled", () => {
+    expect(gridPath(3, 1, layoutOf(), 10, without("h,1,0"))).toBe(
+      "M0.5 0V11M10.5 0V11M20.5 0V11M30.5 0V11M0 0.5H11M20 0.5H31M0 10.5H31",
+    );
+    expect(gridPath(1, 3, layoutOf(), 10, without("v,1,1"))).toBe(
+      "M0.5 0V31M10.5 0V11M10.5 20V31M0 0.5H11M0 10.5H11M0 20.5H11M0 30.5H11",
+    );
+  });
+
+  it("leaves no empty stretch where omitted edges are neighbours or end a line", () => {
+    expect(gridPath(4, 1, layoutOf(), 10, without("h,2,0", "h,1,0", "h,0,1", "h,3,1"))).toBe(
+      "M0.5 0V11M10.5 0V11M20.5 0V11M30.5 0V11M40.5 0V11M0 0.5H11M30 0.5H41M10 10.5H31",
+    );
+    expect(gridPath(1, 1, layoutOf(), 10, without("h,0,0", "h,0,1", "v,0,0", "v,1,0"))).toBe("");
+  });
+
+  it("ends the remaining lines on the same pixels as the whole grid at a fractional scale", () => {
+    const scale = 17.3;
+    const px = (cells: number): number => Math.round(cells * scale);
+    const whole = `M0 ${px(1) + 0.5}H${px(5) + 1}`;
+    const full = gridPath(5, 2, layoutOf(), scale);
+    expect(full).toContain(whole);
+    expect(gridPath(5, 2, layoutOf(), scale, without("h,2,1"))).toBe(
+      full.replace(whole, `M0 ${px(1) + 0.5}H${px(2) + 1}M${px(3)} ${px(1) + 0.5}H${px(5) + 1}`),
+    );
+  });
+
+  it("drops exactly the named edges, whatever the layout, and is whole again without them", () => {
+    const next = random(66);
+    for (let round = 0; round < 60; round++) {
+      const cols = 1 + Math.floor(next() * 6);
+      const rows = 1 + Math.floor(next() * 6);
+      const added: string[] = [];
+      const removed: string[] = [];
+      const omitted = new Set<string>();
+      for (let y = -2; y < rows + 3; y++) {
+        for (let x = -2; x < cols + 3; x++) {
+          const inside = x >= 0 && y >= 0 && x < cols && y < rows;
+          if (next() < 0.3) (inside ? removed : added).push(`${x},${y}`);
+          if (next() < 0.3) omitted.add(`h,${x},${y}`);
+          if (next() < 0.3) omitted.add(`v,${x},${y}`);
+        }
+      }
+      const layout = layoutOf({ added, removed });
+      const full = gridPath(cols, rows, layout, 10);
+      const expected = [...unitEdges(full, 10)].filter((edge) => !omitted.has(edge));
+      const drawn = unitEdges(gridPath(cols, rows, layout, 10, omitted), 10);
+      expect([...drawn].sort()).toEqual(expected.sort());
+      expect(gridPath(cols, rows, layout, 10)).toBe(full);
+    }
+  });
+
+  it("keeps the dimensions of one layout apart", () => {
+    const layout = layoutOf();
+    for (const [cols, rows] of [[2, 1], [1, 2], [2, 1]] as const) {
+      expect(gridPath(cols, rows, layout, 10)).toBe(plainLines(cols, rows, 10));
+    }
+  });
+
+  it("leaves out both outlines of an edge with inserted space", () => {
+    const layout = layoutOf({ columnGaps: { "1": 1 } });
+    expect(gridPath(2, 1, layout, 10, without("v,1,0"))).toBe(
+      "M0.5 0V11M30.5 0V11M0 0.5H11M20 0.5H31M0 10.5H11M20 10.5H31",
+    );
+  });
+
+  it("opens only the boxes beside an omitted edge when the layout has a gap", () => {
+    expect(gridPath(3, 1, layoutOf({ gap: 0.2 }), 10, without("v,1,0"))).toBe(
+      "M1 1.5h9M1 9.5h9M1.5 1v9M11 1.5h9M19.5 1v9M11 9.5h9M21.5 1.5h8v8h-8z",
+    );
+  });
+});
+
+describe("onGridLine", () => {
+  it("is every edge of a grid without space", () => {
+    for (const scale of [4.6, 17.3, 100]) {
+      for (const key of ["h,0,0", "h,2,3", "v,3,1", "v,-1,-2"]) expect(onGridLine(key, layoutOf(), scale)).toBe(true);
+    }
+  });
+
+  it("leaves out edges along inserted space, and only those", () => {
+    const layout = layoutOf({ columnGaps: { "1": 0.5 }, rowGaps: { "-1": 0.5 } });
+    expect(onGridLine("v,1,0", layout, 40)).toBe(false);
+    expect(onGridLine("h,4,-1", layout, 40)).toBe(false);
+    for (const key of ["h,1,0", "v,0,0", "v,2,0", "h,0,1", "v,-1,-1"]) expect(onGridLine(key, layout, 40)).toBe(true);
+  });
+
+  it("leaves out every edge of a gap until its outlines are too close to tell apart", () => {
+    const layout = layoutOf({ gap: 0.1 });
+    for (const key of ["h,0,0", "v,2,1"]) {
+      expect(onGridLine(key, layout, 40)).toBe(false);
+      expect(onGridLine(key, layout, 6)).toBe(true);
+    }
   });
 });
 

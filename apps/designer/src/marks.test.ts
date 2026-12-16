@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Border, DrawingLine } from "./document";
-import { drawLine, linePoint, notchKey, stampNotch } from "./marks";
+import { drawLine, linePoint, notchKey, stampNotch, sweepNotches } from "./marks";
 
 describe("notchKey", () => {
   it("names the nearest edge on each side of a cell", () => {
@@ -47,6 +47,32 @@ describe("stampNotch", () => {
     expect(stampNotch({ "v,1,0": positive }, "v,1,0", red)).toEqual({ "v,1,0": red });
     const plain: Border = { color: positive.color, width: positive.width };
     expect(stampNotch({ "v,1,0": plain }, "v,1,0", positive)).toEqual({ "v,1,0": positive });
+  });
+});
+
+describe("sweepNotches", () => {
+  const style: Border = { color: "#223344", width: 0.05, notch: "positive" };
+  const first = { x: -0.5, y: -2 };
+  const at = (point: typeof first) => Math.abs(point.y - Math.round(point.y)) < 0.2 && Math.round(point.y) !== 0
+    ? notchKey(point) : null;
+
+  it("replaces a different direction, crosses a gap, and removes only the last steps on reversal", () => {
+    const borders: Record<string, Border> = { "h,-1,-2": { ...style, notch: "negative" } };
+    const stroke = sweepNotches(borders, style, first, at);
+    stroke.move({ x: -0.5, y: 3 });
+    expect(borders).toEqual({ "h,-1,-2": style, "h,-1,-1": style, "h,-1,1": style, "h,-1,2": style, "h,-1,3": style });
+    stroke.move({ x: -0.5, y: -1 });
+    expect(borders).toEqual({ "h,-1,-2": style, "h,-1,-1": style });
+  });
+
+  it("starting on matching ink clears the sweep even across gaps and when reversing", () => {
+    const borders = { "h,-1,-2": { ...style, width: 0.2 }, "h,-1,1": { ...style, color: "#112233" } };
+    const stroke = sweepNotches(borders, style, { x: -0.5, y: -2.5 }, at);
+    expect(stroke.traced).toBe(false);
+    stroke.move({ x: -0.5, y: 2 });
+    expect(stroke.traced).toBe(true);
+    stroke.move(first);
+    expect(borders).toEqual({});
   });
 });
 

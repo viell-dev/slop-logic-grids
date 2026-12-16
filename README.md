@@ -43,15 +43,15 @@ the design in the top bar.
 
 ## Tools and corrections
 
-| Tool   | Key | Use                                                                                                    |
-| ------ | --- | ------------------------------------------------------------------------------------------------------ |
-| Select | V   | Drag a label to move it. Change its color or size in the inspector. Delete removes the selected label. |
-| Text   | T   | Click to type or edit. Enter or a click away finishes. Only Select moves labels.                       |
-| Fill   | F   | Click or drag to paint. Start on the chosen color to erase.                                            |
-| Border | B   | Trace along edges. Start on the chosen color to erase. Backtracking always erases retraced edges.      |
-| Grid   | G   | Drag from blank space to add cells or from a cell to cut cells out. Shift-drag for a rectangle.        |
-| Region | R   | Drag across cells to enclose a group with a dashed outline.                                            |
-| Hand   | H   | Pan the drawing. You can also hold Space while dragging.                                               |
+| Tool   | Key | Use                                                                                                        |
+| ------ | --- | ---------------------------------------------------------------------------------------------------------- |
+| Select | V   | Click a mark or drag a box around several. Shift-click adds or removes one. Delete removes selected marks. |
+| Text   | T   | Click to type or edit. Enter or a click away finishes. Only Select moves labels.                           |
+| Fill   | F   | Click or drag to paint. Start on the chosen color to erase.                                                |
+| Border | B   | Trace along edges. Hold Shift to include diagonals. Backtrack to erase.                                    |
+| Grid   | G   | Drag from blank space to add cells or from a cell to cut cells out. Shift-drag for a rectangle.            |
+| Region | R   | Drag across cells to enclose a group with a dashed outline.                                                |
+| Hand   | H   | Pan the drawing. You can also hold Space while dragging.                                                   |
 
 For Fill and Border, only the first cell or traced edge decides what the whole drag does. Green over
 red paints green. Green over green starts an eraser, even if the border widths differ. An erasing
@@ -69,6 +69,20 @@ Escape cancels an active stroke. Use **Undo** and **Redo** in the top bar to ste
 Undo can switch drawings when the edit belongs to the other drawing. The rules are plain text. The
 designer never interprets them or checks that the two drawings agree.
 
+### Select and remove marks
+
+Click a mark with **Select**. Click the same spot again to reach a mark underneath. Shift-click to
+add or remove a mark. You can still drag a label directly to move it and double-click to edit it.
+
+Drag a box to select several marks. Start away from a label, or hold Shift to add a box to your
+selection even when starting over text. The box picks up labels, fills and splits by their centers
+and borders by their midpoints. Both ends of a line or all cell centers of a region must be inside.
+
+Check the highlighted marks and counts in the inspector. To keep all the fills in a mixed selection,
+for example, click the × beside the fill count. Press Delete or Backspace to remove the remaining
+selection from the current drawing. The grid and the other drawing stay intact. One **Undo**
+restores the whole edit. Escape cancels a box in progress or clears a finished selection.
+
 ### Place text
 
 **Standard** snaps to centers, edges and intersections. In a split cell, click the half you want to
@@ -85,11 +99,14 @@ swatch to keep a fixed color.
 
 ### Choose a border
 
-- **Edges** (B) traces ordinary borders, including around the outside of a shape.
-- **Split** (D) divides cells diagonally. Pick the slope and click or drag. Start on the same slope
-  and color to erase. **Label halves** switches to Text.
-- **Notch** puts a chevron in the nearest edge. Choose a direction and click. This replaces any
-  border on that edge. Repeat with the same direction and color to clear it.
+- **Edges** (B) traces ordinary borders. Hold Shift and drag from one intersection to the opposite
+  corner of a cell to split it. Continue along straight edges or diagonals in the same stroke.
+- **Split** (D) traces diagonals from corner to corner in either direction. To repeat one slope,
+  choose **Rising** or **Falling** and click or sweep through cell interiors. Start on the same
+  slope and color to erase. **Label halves** switches to Text.
+- **Notch** replaces a straight edge with a chevron. Point near an edge to preview it. Click once,
+  sweep between edge midpoints or start at a corner to trace a connected path. A matching notch
+  fades under the pointer. Start there to erase. Backtrack to remove the last section.
 - **Line** draws a translucent stroke behind the grid and text. Drag between cell centers, or hold
   Alt for free endpoints. Lines can cross. To remove a line, click it in Line mode or retrace it in
   the same color in either direction.

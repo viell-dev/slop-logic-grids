@@ -3,7 +3,21 @@
  * edit, telling whether a stroke changed anything, and naming a face or edge for the status line.
  */
 
-import { parseEdge, parseFace, type Paint } from "./document";
+import { parseEdge, parseFace, type Drawing, type Paint } from "./document";
+
+/** Shift can mix diagonal and ordinary steps in one border stroke. */
+export type StrokePaint = Paint & Pick<Drawing, "diagonals">;
+
+export function sameStroke(a: StrokePaint, b: StrokePaint): boolean {
+  if (!samePaint(a, b)) return false;
+  if (a.diagonals === b.diagonals) return true;
+  const keys = Object.keys(a.diagonals);
+  return keys.length === Object.keys(b.diagonals).length && keys.every((key) => {
+    const one = a.diagonals[key];
+    const other = b.diagonals[key];
+    return one && other && one.color === other.color && one.width === other.width && one.direction === other.direction;
+  });
+}
 
 /** A copy of the drawing's paint that a stroke may edit freely without touching the drawing. */
 export function copyPaint(drawing: Paint): Paint {

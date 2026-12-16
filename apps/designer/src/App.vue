@@ -23,6 +23,7 @@ import {
   type Region,
   type Tool,
 } from "./document";
+import { removeMarks, type Mark } from "./selection";
 import { MAX_EXTRA_GAP } from "./spacing";
 import type { Seam } from "./sheet";
 
@@ -33,6 +34,7 @@ interface Snapshot {
 }
 interface CanvasApi {
   readonly pendingText: boolean;
+  readonly selecting: boolean;
   fit(): void;
   home(): void;
   zoomBy(factor: number): void;
@@ -94,6 +96,9 @@ function travel(from: typeof undoStack, to: typeof redoStack): void {
   endCoalescing();
   from.value = from.value.slice(0, -1);
   to.value = [...to.value, { doc: doc.value, side: side.value }];
+  // A label keeps its selection while its drawing stays in view. Other marks can be addressed by position, which
+  // the restored drawing may have given to something else.
+  if (selected.value === null || snapshot.side !== side.value) marks.value = [];
   doc.value = snapshot.doc;
   side.value = snapshot.side;
   selectedRegion.value = null;
@@ -137,19 +142,19 @@ const tools: { id: Tool; label: string; key: string; icon: IconName }[] = [
 ];
 /** Everything drawn on or between grid lines shares the Border tool. */
 const borderModes: { id: Tool; label: string; title: string }[] = [
-  { id: "border", label: "Edges", title: "Trace cell edges (B)" },
-  { id: "diagonal", label: "Split", title: "Split cells in half (D)" },
-  { id: "notch", label: "Notch", title: "Point a chevron across a cell edge" },
+  { id: "border", label: "Edges", title: "Trace cell edges, or hold Shift to include diagonals (B)" },
+  { id: "diagonal", label: "Split", title: "Split cells from corner to corner (D)" },
+  { id: "notch", label: "Notch", title: "Point chevrons across cell edges" },
   { id: "line", label: "Line", title: "Join cell centres with a thick line" },
 ];
 const hints: Record<Tool, string> = {
-  select: "Drag a label to move it · Alt moves freely · double-click to edit · Delete removes it · Esc deselects",
+  select: "Click a mark or drag a box around several · Shift+click adds or removes · drag a label to move it · double-click it to edit",
   text: "Click anywhere to type or on a label to edit · Alt places freely · Enter or a click away finishes · Esc cancels",
   fill: "Click or drag to paint · start on the selected colour to erase · Esc cancels",
-  border: "Trace grid lines to draw · start on the selected colour to erase · retrace to remove edges · Esc cancels",
+  border: "Trace grid lines to draw · hold Shift to include diagonals · start on the selected colour to erase · retrace to remove · Esc cancels",
   region: "Drag to outline cells · drag from a region to extend it · click to select · Shift adds to it or removes cells",
-  diagonal: "Click or drag across cells to split them · start on the same direction and colour to erase · Esc cancels",
-  notch: "Click a cell edge to add a chevron that points across it · click again with the same direction and colour to remove it",
+  diagonal: "Drag from a grid intersection for either slope · click or sweep inside cells for the chosen one · start on a matching split to erase · Esc cancels",
+  notch: "Click an edge or drag along several · start on the same direction and colour to erase · retrace to remove · Esc cancels",
   line: "Drag between cell centres to draw · Alt frees the ends · click a line to remove it · Esc cancels",
   grid: "Drag from blank space to add cells · start on a cell to cut · Shift+drag for a rectangle · Esc cancels",
   hand: "Drag to pan · hold Space to pan from any tool · wheel zooms",
@@ -198,7 +203,16 @@ const notches: { id: Notch; label: string; glyphs: string }[] = [
   { id: "negative", label: "Left / up", glyphs: "←↑" },
 ];
 const notch = ref<Notch>("positive");
-const selected = ref<string | null>(null);
+/** Everything selected in the shown drawing. Text only ever selects one label. */
+const marks = shallowRef<Mark[]>([]);
+/** The label that is selected on its own, which is the one the inspector edits. */
+const selected = computed<string | null>({
+  get: () => {
+    const [mark] = marks.value;
+    return marks.value.length === 1 && mark?.kind === "label" ? mark.key : null;
+  },
+  set: (id) => (marks.value = id === null ? [] : [{ kind: "label", key: id }]),
+});
 /** Index of the selected region in the shown drawing. */
 const selectedRegion = ref<number | null>(null);
 /** Makes the next Region stroke start a separate region, even on a cell that is already in one. */
@@ -217,6 +231,27 @@ const editedRegion = computed<Region | null>(() =>
     ? (drawing.value?.regions[selectedRegion.value] ?? null)
     : null,
 );
+/** Whether the inspector describes a selection instead of editing a single label. */
+const showsSelection = computed(() => tool.value === "select" && marks.value.length > 0 && !selectedLabel.value);
+const markNames: { kind: Mark["kind"]; one: string; many: string }[] = [
+  { kind: "label", one: "label", many: "labels" },
+  { kind: "fill", one: "fill", many: "fills" },
+  { kind: "border", one: "border", many: "borders" },
+  { kind: "diagonal", one: "split", many: "splits" },
+  { kind: "line", one: "line", many: "lines" },
+  { kind: "region", one: "region", many: "regions" },
+];
+/** The kinds of mark in the selection, each with its count in words. */
+const selectedKinds = computed(() =>
+  markNames.flatMap(({ kind, one, many }) => {
+    const count = marks.value.filter((mark) => mark.kind === kind).length;
+    return count ? [{ kind, text: `${count} ${count === 1 ? one : many}` }] : [];
+  }),
+);
+const selectionCount = computed(() => {
+  const [only, ...others] = selectedKinds.value;
+  return only && !others.length ? only.text : `${marks.value.length} marks`;
+});
 const colorTool = computed(() => (tool.value in colors ? (tool.value as keyof typeof colors) : "text"));
 const hasSplits = computed(() => Object.keys(drawing.value?.diagonals ?? {}).length > 0);
 const canvasWeight = computed(() => (tool.value in widths ? widths[tool.value as keyof typeof widths] : widths.border));
@@ -242,6 +277,12 @@ const hint = computed(() => {
   if (tool.value === "grid" && gridMode.value === "spacing") {
     return "Click the line between two columns or rows, then set its extra space in the inspector";
   }
+  if (tool.value === "select" && selectedLabel.value) {
+    return "Drag to move · Alt moves freely · double-click to edit · click again for a mark underneath · Shift+click adds or removes";
+  }
+  if (showsSelection.value) {
+    return "Click again for the mark underneath · Shift+click adds or removes · Shift+drag adds more · Delete removes · Esc deselects";
+  }
   if (tool.value === "region" && newRegion.value) return "Drag from any cell to start a separate region · Esc cancels";
   if (tool.value === "text" && textMode.value === "standard" && hasSplits.value) {
     return "Click either half of a split cell to type · click near a grid line for an edge label · Enter or a click away finishes";
@@ -253,7 +294,7 @@ const hint = computed(() => {
 });
 
 function clearSelection(): void {
-  selected.value = null;
+  marks.value = [];
   selectedRegion.value = null;
   newRegion.value = false;
 }
@@ -265,7 +306,8 @@ function setTool(next: Tool): void {
   selectedRegion.value = null;
   newRegion.value = false;
   seam.value = null;
-  if (next !== "select" && next !== "text") selected.value = null;
+  // A single label stays selected between Select and Text, which can both edit it.
+  if (selected.value === null || (next !== "select" && next !== "text")) marks.value = [];
 }
 
 function setColor(color: string): void {
@@ -346,6 +388,21 @@ function deleteLabel(): void {
   endCoalescing();
   setDrawing({ ...current, labels: current.labels.filter((item) => item.id !== label.id) });
   selected.value = null;
+}
+
+function deselectKind(kind: Mark["kind"]): void {
+  marks.value = marks.value.filter((mark) => mark.kind !== kind);
+}
+
+/** Removes everything selected as one undo step. */
+function deleteSelection(): void {
+  const current = drawing.value;
+  if (!current || !showsSelection.value) return;
+  const next = removeMarks(current, marks.value);
+  canvas.value?.cancel();
+  endCoalescing();
+  if (next !== current) setDrawing(next);
+  marks.value = [];
 }
 
 watch(selectedLabel, (label) => {
@@ -450,13 +507,14 @@ function copyStartToEnd(): void {
   if (doc.value.end && !window.confirm("Replace the current End drawing with a copy of Start?")) return;
   endCoalescing();
   commit({ ...doc.value, end: structuredClone(doc.value.start) });
-  selectedRegion.value = null;
+  clearSelection();
   side.value = "end";
 }
 
 function startBlankEnd(): void {
   endCoalescing();
   commit({ ...doc.value, end: emptyDrawing() });
+  clearSelection();
   side.value = "end";
 }
 
@@ -668,7 +726,10 @@ function onKeydown(event: KeyboardEvent): void {
   if (next && !event.shiftKey) return run(event, () => setTool(next));
   if (event.key === "Home" && !event.shiftKey && !usesHome(event.target)) return run(event, () => canvas.value?.home());
   if (event.key === "Delete" || event.key === "Backspace") {
+    // The box is a preview until release. Never delete the old selection hidden behind it.
+    if (canvas.value?.selecting) return event.preventDefault();
     if (editsLabel.value) return run(event, deleteLabel);
+    if (showsSelection.value) return run(event, deleteSelection);
     if (editedRegion.value) return run(event, deleteRegion);
   }
 }
@@ -810,6 +871,7 @@ const formatCells = (value: number) => `${value.toFixed(3).replace(/0$/, "")} ce
           :size="shownSize"
           :weight="canvasWeight"
           :selected="selected"
+          :marks="marks"
           :selected-region="selectedRegion"
           @change="onCanvasChange"
           @layout="onLayout"
@@ -817,6 +879,7 @@ const formatCells = (value: number) => `${value.toFixed(3).replace(/0$/, "")} ce
           @seam="onSeam"
           @error="announce($event, true)"
           @select="selected = $event"
+          @marks="marks = $event"
           @zoom="zoom = $event"
           @target="target = $event"
         />
@@ -900,9 +963,36 @@ const formatCells = (value: number) => `${value.toFixed(3).replace(/0$/, "")} ce
         </section>
 
         <section v-if="tool !== 'hand' && tool !== 'grid'" class="panel">
-          <h2 class="label">{{ editsLabel ? "Selected label" : editedRegion ? "Selected region" : tools.find((t) => t.id === railTool)?.label }}</h2>
+          <h2 class="label">{{ editsLabel ? "Selected label" : editedRegion ? "Selected region" : showsSelection ? "Selection" : tools.find((t) => t.id === railTool)?.label }}</h2>
 
-          <p v-if="tool === 'select' && !selectedLabel" class="note">Select a label to move it or change its colour and size.</p>
+          <template v-if="showsSelection">
+            <div class="field-head">
+              <strong class="selection-count">{{ selectionCount }}</strong>
+              <button class="chip" type="button" title="Deselect everything (Esc)" @click="clearSelection">Deselect</button>
+            </div>
+            <div v-if="selectedKinds.length > 1" class="kinds" role="group" aria-label="Deselect by kind">
+              <button
+                v-for="item in selectedKinds"
+                :key="item.kind"
+                class="chip"
+                type="button"
+                :title="`Deselect ${item.text}`"
+                :aria-label="`Deselect ${item.text}`"
+                @click="deselectKind(item.kind)"
+              >
+                {{ item.text }}<span class="remove" aria-hidden="true">×</span>
+              </button>
+            </div>
+            <div class="field">
+              <button class="btn danger" type="button" title="Delete everything selected (Delete)" @click="deleteSelection">
+                <Icon name="trash" />Delete selection
+              </button>
+            </div>
+          </template>
+
+          <p v-else-if="tool === 'select' && !selectedLabel" class="note">
+            Click a mark, or drag a box around several. Select one label to change its colour and size.
+          </p>
 
           <template v-else>
             <div v-if="drawsBorders" class="segmented compact" role="group" aria-label="Border mode">
@@ -918,6 +1008,9 @@ const formatCells = (value: number) => `${value.toFixed(3).replace(/0$/, "")} ce
                 {{ mode.label }}
               </button>
             </div>
+            <p v-if="tool === 'border'" class="note gesture">Hold <kbd>Shift</kbd> to include diagonals.</p>
+            <p v-else-if="tool === 'diagonal'" class="note gesture">Drag corner to corner for either slope. Click or sweep inside cells to use the slope below.</p>
+            <p v-else-if="tool === 'notch'" class="note gesture">Click an edge, sweep between midpoints or trace from a corner.</p>
 
             <div v-if="tool === 'text'" class="segmented compact" role="group" aria-label="Text placement">
               <button

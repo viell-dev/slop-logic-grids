@@ -1,6 +1,5 @@
 /**
- * Marks placed one at a time rather than stroked: notches on edges, and straight lines between two points. Positions
- * are in cell units, as in `strokes.ts`. Nothing here checks that an edge exists, and nothing is edited in place.
+ * Notches on edges and straight lines between two points. Positions are in cell units, as in `strokes.ts`.
  */
 
 import type { Point } from "./canvasView";
@@ -29,8 +28,57 @@ export function notchKey(point: Point): string {
  */
 export function stampNotch(borders: Record<string, Border>, key: string, style: Border): Record<string, Border> {
   const { [key]: held, ...rest } = borders;
-  if (held !== undefined && held.notch === style.notch && sameColour(held.color, style.color)) return rest;
+  if (matchesNotch(held, style)) return rest;
   return { ...borders, [key]: { ...style } };
+}
+
+export function matchesNotch(held: Border | undefined, style: Border): boolean {
+  return held !== undefined && held.notch === style.notch && sameColour(held.color, style.color);
+}
+
+/**
+ * A drag across edge midpoints paints the notches the pointer passes over, even across a row of parallel
+ * edges. Follow the individual targets rather than snapping a path to the grid lines on either side of the row.
+ * As with a fill, returning to the previous target takes the latest one off the stroke.
+ */
+export function sweepNotches(
+  borders: Record<string, Border>,
+  style: Border,
+  start: Point,
+  target: (point: Point) => string | null,
+) {
+  let erase: boolean | undefined;
+  const path: string[] = [];
+  function visit(point: Point): void {
+    const key = target(point);
+    if (!key || path.at(-1) === key) return;
+    erase ??= matchesNotch(borders[key], style);
+    if (path.at(-2) === key) {
+      const last = path.pop();
+      if (last) delete borders[last];
+      return;
+    }
+    path.push(key);
+    if (erase) delete borders[key];
+    else borders[key] = { ...style };
+  }
+  visit(start);
+  let last = start;
+  return {
+    get traced() {
+      return erase !== undefined;
+    },
+    move(point: Point): void {
+      const dx = point.x - last.x;
+      const dy = point.y - last.y;
+      // Sample fast sweeps between events. Bound the work even at the smallest Fit scale.
+      const steps = Math.ceil(Math.min(MAX_LABEL_OFFSET * 2 + 2, Math.max(Math.abs(dx), Math.abs(dy))) * 10);
+      for (let i = 1; i <= steps; i++) {
+        visit({ x: last.x + dx * (i / steps), y: last.y + dy * (i / steps) });
+      }
+      last = point;
+    },
+  };
 }
 
 /** Where a line's end goes: the centre of the cell under the point, or with `free` the point itself. */
