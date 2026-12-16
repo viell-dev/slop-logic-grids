@@ -36,7 +36,10 @@ export const status = (page: Page) => page.locator("footer.status");
 export const saveState = (page: Page) => page.locator("footer .save");
 export const notice = (page: Page) => page.locator("footer").getByRole("status");
 
-export async function chooseTool(page: Page, name: "Select" | "Text" | "Fill" | "Border" | "Hand"): Promise<void> {
+export async function chooseTool(
+  page: Page,
+  name: "Select" | "Text" | "Fill" | "Border" | "Region" | "Grid" | "Hand",
+): Promise<void> {
   const button = page.getByRole("toolbar", { name: "Tools" }).getByRole("button", { name: new RegExp(`^${name} \\(`) });
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
@@ -112,6 +115,24 @@ export const at = (grid: Grid, x: number, y: number): Point => ({
   y: grid.top + y * grid.cellH,
 });
 
+/** Whether every point lies on the part of the sheet the canvas shows, where the mouse can reach it. */
+export async function onCanvas(page: Page, points: Point[]): Promise<boolean> {
+  const box = (await page.getByTestId("drawing-canvas").boundingBox())!;
+  return points.every(({ x, y }) => x >= box.x && y >= box.y && x <= box.x + box.width && y <= box.y + box.height);
+}
+
+/** Zooms out until this many cells beyond every side of an unspaced grid are within reach of the mouse. */
+export async function zoomOutTo(page: Page, cols: number, rows: number, reach: number): Promise<Grid> {
+  let grid = await waitForStableGrid(page, cols, rows);
+  const corners = () => [at(grid, -reach, -reach), at(grid, cols + reach, rows + reach)];
+  for (let step = 0; step < 8 && !(await onCanvas(page, corners())); step++) {
+    await page.getByRole("button", { name: "Zoom out", exact: true }).click();
+    grid = await waitForStableGrid(page, cols, rows);
+  }
+  expect(await onCanvas(page, corners()), `${reach} cells around the grid are on the canvas`).toBe(true);
+  return grid;
+}
+
 /** Presses at the first point, moves through the rest in small real mouse steps, and releases. */
 export async function drag(page: Page, points: Point[], options: { alt?: boolean } = {}): Promise<void> {
   const [first, ...rest] = points;
@@ -126,20 +147,30 @@ export async function drag(page: Page, points: Point[], options: { alt?: boolean
 
 // ---- Files -----------------------------------------------------------------------------------------------------
 
+/** A version 3 file, the only version Save writes. */
 export type SavedDesign = {
   format: string;
   version: number;
   title: string;
   rules: string;
-  cols: number;
-  rows: number;
+  grid: { kind: "square"; cols: number; rows: number; layout: SavedLayout };
   start: SavedDrawing;
   end: SavedDrawing | null;
+};
+export type SavedLayout = {
+  gap: number;
+  added: string[];
+  removed: string[];
+  /** Extra space at single boundaries, keyed by boundary: 0 lies before the first cell, 1 between it and the second. */
+  columnGaps?: Record<string, number>;
+  rowGaps?: Record<string, number>;
 };
 export type SavedDrawing = {
   fills: Record<string, string>;
   borders: Record<string, { color: string; width: number }>;
   labels: { id: string; x: number; y: number; text: string; color: string; size: number }[];
+  regions: { cells: string[]; color: string }[];
+  diagonals: Record<string, { direction: "/" | "\\"; color: string; width: number }>;
 };
 
 /** Clicks Save and returns the downloaded file's path, text and parsed content. */

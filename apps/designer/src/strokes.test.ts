@@ -27,8 +27,9 @@ function drag(
   style: Border,
   points: [number, number][],
   layout?: Layout,
+  sheet?: boolean,
 ): void {
-  const stroke = createStroke(paint, COLS, ROWS, tool, style, layout);
+  const stroke = createStroke(paint, COLS, ROWS, tool, style, layout, sheet);
   for (const [x, y] of points) stroke.move({ x, y });
 }
 
@@ -808,5 +809,210 @@ describe("border strokes", () => {
       holes,
     );
     expect(drawn.borders).toEqual({ "v,3,1": blue, "v,3,2": blue, "v,3,3": blue });
+  });
+});
+
+describe("sheet mode", () => {
+  /** A stroke over the sheet round a grid without a layout. */
+  const onSheet = (paint: Paint, tool: "fill" | "border", points: [number, number][], layout?: Layout): void =>
+    drag(paint, tool, blue, points, layout, true);
+
+  it("finds any cell of the sheet but a hole in the base rectangle", () => {
+    const target = (x: number, y: number, layout?: Layout): Point | null =>
+      fillTarget(at(x, y), COLS, ROWS, layout, true);
+    expect(target(2.3, 1.9)).toEqual(at(2, 1));
+    expect(target(-3.5, 20.5)).toEqual(at(-4, 20));
+    expect(target(COLS, ROWS)).toEqual(at(5, 4));
+    expect(target(-0.5, -0.5, margins)).toEqual(at(-1, -1));
+    expect(target(2.5, 1.5, holes)).toBeNull();
+    expect(target(2, 1.5, holes)).toEqual(at(1, 1));
+  });
+
+  it("finds nothing past the sheet's limit", () => {
+    const target = (x: number, y: number): Point | null => fillTarget(at(x, y), COLS, ROWS, undefined, true);
+    expect(target(-1000, -1000)).toEqual(at(-1000, -1000));
+    expect(target(1000, 1000)).toEqual(at(999, 999));
+    expect(target(1000.01, 0.5)).toBeNull();
+    expect(target(0.5, -1000.01)).toBeNull();
+    expect(target(Number.NaN, 0.5)).toBeNull();
+    expect(target(Number.POSITIVE_INFINITY, 0.5)).toBeNull();
+  });
+
+  it("does not read the added cells one by one to find the hovered cell", () => {
+    let reads = 0;
+    const added = new Proxy(["-1,0"], {
+      get(list, key, receiver) {
+        reads++;
+        return Reflect.get(list, key, receiver) as unknown;
+      },
+    });
+    const layout: Layout = { gap: 0, added, removed: [] };
+    fillTarget(at(-5.5, 0.5), COLS, ROWS, layout, true);
+    const first = reads;
+    for (let x = 0; x < 100; x++) fillTarget(at(-5.5 - x, 0.5), COLS, ROWS, layout, true);
+    expect(reads - first).toBeLessThanOrEqual(100);
+  });
+
+  it("fills from outside the grid into it, restoring fills when taken back", () => {
+    const paint = paintOf({ "-2,1": "red" });
+    const stroke = createStroke(paint, COLS, ROWS, "fill", blue, undefined, true);
+    stroke.move(at(-2.5, 1.5));
+    stroke.move(at(1.5, 1.5));
+    expect(paint.fills).toEqual({ "-3,1": "blue", "-2,1": "blue", "-1,1": "blue", "0,1": "blue", "1,1": "blue" });
+    stroke.move(at(-2.5, 1.5));
+    expect(paint.fills).toEqual({ "-3,1": "blue", "-2,1": "red" });
+  });
+
+  it("erases outside the grid when started on the chosen colour", () => {
+    const paint = paintOf({ "7,1": "BLUE", "8,1": "red" });
+    onSheet(paint, "fill", [
+      [7.5, 1.5],
+      [9.5, 1.5],
+    ]);
+    expect(paint.fills).toEqual({});
+  });
+
+  it("passes over holes without filling them", () => {
+    const paint = paintOf();
+    onSheet(
+      paint,
+      "fill",
+      [
+        [1.5, 1.5],
+        [5.5, 1.5],
+      ],
+      holes,
+    );
+    expect(Object.keys(paint.fills).sort()).toEqual(["1,1", "4,1", "5,1"]);
+  });
+
+  it("marks no border on a press or click outside the grid", () => {
+    const paint = paintOf();
+    onSheet(paint, "border", [
+      [-4.5, 2],
+      [-4.4, 2.1],
+    ]);
+    expect(paint.borders).toEqual({});
+  });
+
+  it("traces outside the grid, erases edges taken back and toggles on the chosen colour", () => {
+    const paint = paintOf();
+    const path: [number, number][] = [
+      [7, 1],
+      [9, 1],
+      [9, 2],
+    ];
+    onSheet(paint, "border", path);
+    expect(paint.borders).toEqual({ "h,7,1": blue, "h,8,1": blue, "v,9,1": blue });
+    onSheet(paint, "border", path);
+    expect(paint.borders).toEqual({});
+    onSheet(paint, "border", [...path, [9, 1], [8, 1]]);
+    expect(paint.borders).toEqual({ "h,7,1": blue });
+  });
+
+  it("follows the perimeter along it but can trace the first outside edge toward the grid", () => {
+    const along = paintOf();
+    onSheet(along, "border", [
+      [-0.45, 1],
+      [-0.45, 3],
+    ]);
+    expect(Object.keys(along.borders).sort()).toEqual(["v,0,1", "v,0,2"]);
+    const into = paintOf();
+    onSheet(into, "border", [
+      [-0.45, 2],
+      [1, 2],
+    ]);
+    expect(Object.keys(into.borders)).toEqual(["h,-1,2", "h,0,2"]);
+    const out = paintOf();
+    onSheet(out, "border", [
+      [-0.45, 2],
+      [-2, 2],
+    ]);
+    expect(Object.keys(out.borders).sort()).toEqual(["h,-1,2", "h,-2,2"]);
+    const beyond = paintOf();
+    onSheet(beyond, "border", [
+      [-0.8, 2],
+      [1, 2],
+    ]);
+    expect(Object.keys(beyond.borders).sort()).toEqual(["h,-1,2", "h,0,2"]);
+  });
+
+  it("draws the edges round a hole but not the one between two holes", () => {
+    const paint = paintOf();
+    onSheet(
+      paint,
+      "border",
+      [
+        [3, -1],
+        [3, 3],
+      ],
+      holes,
+    );
+    expect(Object.keys(paint.borders).sort()).toEqual(["v,3,-1", "v,3,0", "v,3,2"]);
+  });
+
+  it("marks up to the sheet's limit and nothing along it while the pointer is beyond", () => {
+    const fills = paintOf();
+    onSheet(fills, "fill", [
+      [997.5, 0.5],
+      [900_000, 0.5],
+      [900_000, 800_000],
+      [0.5, 800_000],
+    ]);
+    expect(Object.keys(fills.fills)).toEqual(["997,0", "998,0", "999,0"]);
+    const borders = paintOf();
+    onSheet(borders, "border", [
+      [-998, 1],
+      [-5000, 1],
+      [-5000, -900],
+    ]);
+    expect(Object.keys(borders.borders).sort()).toEqual(["h,-1000,1", "h,-999,1"]);
+  });
+
+  it("keeps to the line of a movement that ends far beyond the limit", () => {
+    const paint = paintOf();
+    // The slope is an eighth, so the pointer leaves the sheet before it reaches the next row.
+    onSheet(paint, "fill", [
+      [996.5, 0.1],
+      [8996.5, 1000.1],
+    ]);
+    expect(Object.keys(paint.fills)).toEqual(["996,0", "997,0", "998,0", "999,0"]);
+  });
+
+  it("resumes where the pointer comes back, without joining the two places", () => {
+    const borders = paintOf();
+    onSheet(borders, "border", [
+      [998, 1],
+      [1500, 1],
+      [1500, 6],
+      [998, 6],
+    ]);
+    expect(Object.keys(borders.borders).sort()).toEqual(["h,998,1", "h,998,6", "h,999,1", "h,999,6"]);
+    const back = paintOf();
+    onSheet(back, "border", [
+      [998, 1],
+      [1500, 1],
+      [998, 1],
+    ]);
+    expect(back.borders).toEqual({});
+  });
+
+  it("ignores a press past the limit and positions that are not finite", () => {
+    const paint = paintOf();
+    onSheet(paint, "border", [
+      [1200, 1],
+      [1205, 1],
+    ]);
+    onSheet(paint, "fill", [
+      [1200.5, 1.5],
+      [1205.5, 1.5],
+    ]);
+    expect(paint).toEqual(paintOf());
+    onSheet(paint, "fill", [
+      [-1.5, 0.5],
+      [Number.POSITIVE_INFINITY, 0.5],
+      [-2.5, 0.5],
+    ]);
+    expect(Object.keys(paint.fills).sort()).toEqual(["-2,0", "-3,0"]);
   });
 });

@@ -6,6 +6,7 @@ import Icon, { type IconName } from "./Icon.vue";
 import { trimDrawing } from "./brush";
 import { isCornerPoint } from "./canvasLabels";
 import {
+  AUTO_COLOR as AUTO_INK,
   DEFAULT_TITLE,
   emptyDrawing,
   MAX_DIMENSION,
@@ -22,6 +23,8 @@ import {
   type Region,
   type Tool,
 } from "./document";
+import { MAX_EXTRA_GAP } from "./spacing";
+import type { Seam } from "./sheet";
 
 type Side = "start" | "end";
 interface Snapshot {
@@ -109,6 +112,7 @@ function replaceDocument(next: Design, name: string | null, handle: FileHandle |
   fileName.value = name;
   fileHandle = handle;
   clearSelection();
+  seam.value = null;
   requestAnimationFrame(() => canvas.value?.fit());
 }
 
@@ -128,9 +132,15 @@ const tools: { id: Tool; label: string; key: string; icon: IconName }[] = [
   { id: "fill", label: "Fill", key: "F", icon: "fill" },
   { id: "border", label: "Border", key: "B", icon: "border" },
   { id: "region", label: "Region", key: "R", icon: "region" },
-  { id: "diagonal", label: "Diagonal", key: "D", icon: "falling" },
   { id: "grid", label: "Grid", key: "G", icon: "grid" },
   { id: "hand", label: "Hand", key: "H", icon: "hand" },
+];
+/** Everything drawn on or between grid lines shares the Border tool. */
+const borderModes: { id: Tool; label: string; title: string }[] = [
+  { id: "border", label: "Edges", title: "Trace cell edges (B)" },
+  { id: "diagonal", label: "Split", title: "Split cells in half (D)" },
+  { id: "notch", label: "Notch", title: "Point a chevron across a cell edge" },
+  { id: "line", label: "Line", title: "Join cell centres with a thick line" },
 ];
 const hints: Record<Tool, string> = {
   select: "Drag a label to move it · Alt moves freely · double-click to edit · Delete removes it · Esc deselects",
@@ -138,41 +148,61 @@ const hints: Record<Tool, string> = {
   fill: "Click or drag to paint · start on the selected colour to erase · Esc cancels",
   border: "Trace grid lines to draw · start on the selected colour to erase · retrace to remove edges · Esc cancels",
   region: "Drag to outline cells · drag from a region to extend it · click to select · Shift adds to it or removes cells",
-  diagonal: "Click or drag across cells to draw · start on the same direction and colour to erase · Esc cancels",
+  diagonal: "Click or drag across cells to split them · start on the same direction and colour to erase · Esc cancels",
+  notch: "Click a cell edge to add a chevron that points across it · click again with the same direction and colour to remove it",
+  line: "Drag between cell centres to draw · Alt frees the ends · click a line to remove it · Esc cancels",
   grid: "Drag from blank space to add cells · start on a cell to cut · Shift+drag for a rectangle · Esc cancels",
   hand: "Drag to pan · hold Space to pan from any tool · wheel zooms",
 };
 
+const DARK_INK = "#232B38";
+
 const tool = ref<Tool>("text");
+const drawsBorders = computed(() => borderModes.some(({ id }) => id === tool.value));
+/** The rail button that is lit: Border stands for all of its modes. */
+const railTool = computed(() => (drawsBorders.value ? "border" : tool.value));
 const palettes = {
   ink: ["#232B38", "#5B6472", "#C2412D", "#D9822B", "#2F8A4E", "#2D6CB9", "#7A4FB5", "#FFFFFF"],
   fill: ["#E4E7EC", "#F6D4CC", "#FBE3B9", "#FFF2A8", "#D3EBD6", "#CFE2F6", "#E3D7F2", "#232B38"],
+  line: ["#B0B0B0", "#5B6472", "#232B38", "#C2412D", "#D9822B", "#2F8A4E", "#2D6CB9", "#7A4FB5"],
 };
-/** The tools that draw in a colour, each with its own. */
+/** The tools that draw in a colour, each with its own. Text and regions can also leave the choice to the fill below. */
 const colors = reactive({
-  text: "#232B38",
+  text: AUTO_INK,
   fill: "#CFE2F6",
-  border: "#232B38",
-  region: "#232B38",
-  diagonal: "#232B38",
+  border: DARK_INK,
+  region: AUTO_INK,
+  diagonal: DARK_INK,
+  notch: DARK_INK,
+  line: "#B0B0B0",
 });
 const textModes = [
   { id: "standard", label: "Standard", title: "Snap to cell centres, edges and intersections" },
   { id: "corners", label: "Corners", title: "Snap to the four corners inside a cell" },
+  { id: "clue", label: "Clue", title: "Place small text just inside a corner or side" },
 ] as const;
 type TextMode = (typeof textModes)[number]["id"];
 const textMode = ref<TextMode>("standard");
-const sizes = reactive<Record<TextMode, number>>({ standard: 0.55, corners: 0.25 });
-const weight = ref(0.075);
+/** Standard text in a split cell sits in one half, so it keeps a size of its own. */
+type Placement = TextMode | "split";
+const sizes = reactive<Record<Placement, number>>({ standard: 0.55, corners: 0.25, clue: 0.25, split: 0.35 });
+const widths = reactive({ border: 0.075, diagonal: 0.035, notch: 0.025, line: 0.22 });
 const directions: { id: Diagonal["direction"]; label: string; icon: IconName }[] = [
   { id: "\\", label: "Falling", icon: "falling" },
   { id: "/", label: "Rising", icon: "rising" },
 ];
 const direction = ref<Diagonal["direction"]>("\\");
-const diagonalWidth = ref(0.035);
+type Notch = "positive" | "negative";
+const notches: { id: Notch; label: string; glyphs: string }[] = [
+  { id: "positive", label: "Right / down", glyphs: "→↓" },
+  { id: "negative", label: "Left / up", glyphs: "←↑" },
+];
+const notch = ref<Notch>("positive");
 const selected = ref<string | null>(null);
 /** Index of the selected region in the shown drawing. */
 const selectedRegion = ref<number | null>(null);
+/** Makes the next Region stroke start a separate region, even on a cell that is already in one. */
+const newRegion = ref(false);
 const zoom = ref(100);
 const target = ref("");
 
@@ -188,6 +218,8 @@ const editedRegion = computed<Region | null>(() =>
     : null,
 );
 const colorTool = computed(() => (tool.value in colors ? (tool.value as keyof typeof colors) : "text"));
+const hasSplits = computed(() => Object.keys(drawing.value?.diagonals ?? {}).length > 0);
+const canvasWeight = computed(() => (tool.value in widths ? widths[tool.value as keyof typeof widths] : widths.border));
 /** The colour the inspector shows: the selected item's, otherwise the tool's. */
 const strokeColor = computed(() => {
   if (editsLabel.value && selectedLabel.value) return selectedLabel.value.color;
@@ -198,12 +230,32 @@ const canvasColor = computed(() => (tool.value === "region" ? colors.region : st
 const shownSize = computed(() =>
   editsLabel.value && selectedLabel.value ? selectedLabel.value.size : sizes[textMode.value],
 );
-const swatches = computed(() => (tool.value === "fill" && !editsLabel.value ? palettes.fill : palettes.ink));
+const swatches = computed(() => {
+  if (tool.value === "fill") return palettes.fill;
+  return tool.value === "line" ? palettes.line : palettes.ink;
+});
+const offersAutoInk = computed(() => editsLabel.value || tool.value === "text" || tool.value === "region");
+const autoInk = computed(() => strokeColor.value === AUTO_INK);
 const activeSwatch = computed(() => swatches.value.find((swatch) => swatch === strokeColor.value.toUpperCase()));
+
+const hint = computed(() => {
+  if (tool.value === "grid" && gridMode.value === "spacing") {
+    return "Click the line between two columns or rows, then set its extra space in the inspector";
+  }
+  if (tool.value === "region" && newRegion.value) return "Drag from any cell to start a separate region · Esc cancels";
+  if (tool.value === "text" && textMode.value === "standard" && hasSplits.value) {
+    return "Click either half of a split cell to type · click near a grid line for an edge label · Enter or a click away finishes";
+  }
+  if (tool.value === "text" && textMode.value === "clue") {
+    return "Click near a corner or the middle of a side to add a clue · Alt places freely · Enter or a click away finishes · Esc cancels";
+  }
+  return hints[tool.value];
+});
 
 function clearSelection(): void {
   selected.value = null;
   selectedRegion.value = null;
+  newRegion.value = false;
 }
 
 function setTool(next: Tool): void {
@@ -211,6 +263,8 @@ function setTool(next: Tool): void {
   canvas.value?.cancel();
   tool.value = next;
   selectedRegion.value = null;
+  newRegion.value = false;
+  seam.value = null;
   if (next !== "select" && next !== "text") selected.value = null;
 }
 
@@ -227,10 +281,21 @@ function setTextMode(next: TextMode): void {
   selected.value = null;
 }
 
+/** Opens Text ready to place labels the given way. */
+function startText(mode: TextMode): void {
+  setTool("text");
+  setTextMode(mode);
+}
+
+/** Which placement a label belongs to, so resizing it also sets the size of the next one placed that way. */
+function placementOf(label: Label): Placement {
+  if (label.placement) return label.placement;
+  if (tool.value === "text") return textMode.value;
+  return isCornerPoint(label) ? "corners" : "standard";
+}
+
 function setSize(value: number): void {
-  const label = selectedLabel.value;
-  const mode = tool.value === "select" && label ? (isCornerPoint(label) ? "corners" : "standard") : textMode.value;
-  sizes[mode] = value;
+  sizes[selectedLabel.value ? placementOf(selectedLabel.value) : textMode.value] = value;
   if (editsLabel.value) updateLabel({ size: value }, "size");
 }
 
@@ -248,6 +313,19 @@ function colorRegion(color: string): void {
   if (!current || index === null) return;
   const regions = current.regions.map((region, i) => (i === index ? { ...region, color } : region));
   setDrawing({ ...current, regions }, `region:${index}:color`);
+}
+
+function toggleNewRegion(): void {
+  const next = !newRegion.value;
+  canvas.value?.cancel();
+  newRegion.value = next;
+  // The colour now belongs to the region about to be drawn, not the one that was selected.
+  if (next) selectedRegion.value = null;
+}
+
+function onRegion(index: number | null): void {
+  selectedRegion.value = index;
+  newRegion.value = false;
 }
 
 function deleteRegion(): void {
@@ -296,13 +374,63 @@ function setGap(gap: number): void {
   if (gap !== doc.value.layout.gap) commit({ ...doc.value, layout: { ...doc.value.layout, gap } }, "gap");
 }
 
+const gridModes = [
+  { id: "cells", label: "Cells", title: "Add and cut cells" },
+  { id: "spacing", label: "Spacing", title: "Add space between chosen columns or rows" },
+] as const;
+type GridMode = (typeof gridModes)[number]["id"];
+const gridMode = ref<GridMode>("cells");
+const editsSpacing = computed(() => tool.value === "grid" && gridMode.value === "spacing");
+
+const seam = ref<Seam | null>(null);
+const gapsKey = (axis: Seam["axis"]) => (axis === "x" ? "columnGaps" : "rowGaps");
+const seamName = computed(() => {
+  if (!seam.value) return "";
+  const { axis, index } = seam.value;
+  const name = axis === "x" ? "column" : "row";
+  const count = axis === "x" ? doc.value.cols : doc.value.rows;
+  return index === count ? `After ${name} ${index}` : `Before ${name} ${index + 1}`;
+});
+const extraGap = computed(() =>
+  seam.value ? (doc.value.layout[gapsKey(seam.value.axis)]?.[String(seam.value.index)] ?? 0) : 0,
+);
+
+function setGridMode(next: GridMode): void {
+  if (next === gridMode.value) return;
+  canvas.value?.cancel();
+  gridMode.value = next;
+}
+
+function onSeam(next: Seam): void {
+  endCoalescing();
+  seam.value = next;
+}
+
+function setExtraGap(value: number): void {
+  if (!seam.value || value === extraGap.value) return;
+  const { axis, index } = seam.value;
+  const key = gapsKey(axis);
+  const gaps = { ...doc.value.layout[key] };
+  if (value > 0) gaps[String(index)] = value;
+  else delete gaps[String(index)];
+  const layout = { ...doc.value.layout, [key]: gaps };
+  if (Object.keys(gaps).length === 0) delete layout[key];
+  commit({ ...doc.value, layout }, `gap:${axis}:${index}`);
+}
+
+function resetExtraGap(): void {
+  endCoalescing();
+  setExtraGap(0);
+  endCoalescing();
+}
+
 /** Applies a new shape to both drawings as one step, asking first when that removes marks from either. */
 function onLayout(layout: Layout): void {
-  const { cols, rows, start, end } = doc.value;
-  const nextStart = trimDrawing(start, cols, rows, layout);
-  const nextEnd = end && trimDrawing(end, cols, rows, layout);
+  const { cols, rows, start, end, layout: previous } = doc.value;
+  const nextStart = trimDrawing(start, cols, rows, layout, previous);
+  const nextEnd = end && trimDrawing(end, cols, rows, layout, previous);
   const trimmed = [nextStart !== start && "Start", nextEnd !== end && "End"].filter(Boolean).join(" and ");
-  const question = `Cutting these cells removes the fills, borders, regions or diagonals on them in ${trimmed}. Text stays. Cut the cells?`;
+  const question = `Cutting these cells removes the marks on them in ${trimmed}. Text stays. Cut the cells?`;
   if (trimmed && !window.confirm(question)) return;
   endCoalescing();
   commit({ ...doc.value, layout, start: nextStart, end: nextEnd });
@@ -516,7 +644,7 @@ function isTextEntry(target: EventTarget | null): boolean {
 const usesHome = (target: EventTarget | null) =>
   isTextEntry(target) || (target instanceof Element && target.matches("input, [role='slider']"));
 
-const toolKeys = new Map(tools.map(({ id, key }) => [key.toLowerCase(), id]));
+const toolKeys = new Map<string, Tool>([...tools.map(({ id, key }) => [key.toLowerCase(), id] as const), ["d", "diagonal"]]);
 
 function onKeydown(event: KeyboardEvent): void {
   if (event.isComposing || event.key === "Process" || event.defaultPrevented) return;
@@ -539,8 +667,6 @@ function onKeydown(event: KeyboardEvent): void {
   const next = toolKeys.get(key);
   if (next && !event.shiftKey) return run(event, () => setTool(next));
   if (event.key === "Home" && !event.shiftKey && !usesHome(event.target)) return run(event, () => canvas.value?.home());
-  // The canvas takes the Escape that cancels a drag, so one that arrives here only clears the selection.
-  if (event.key === "Escape") selectedRegion.value = null;
   if (event.key === "Delete" || event.key === "Backspace") {
     if (editsLabel.value) return run(event, deleteLabel);
     if (editedRegion.value) return run(event, deleteRegion);
@@ -651,8 +777,8 @@ const formatCells = (value: number) => `${value.toFixed(3).replace(/0$/, "")} ce
           :key="item.id"
           type="button"
           class="tool"
-          :class="{ on: tool === item.id }"
-          :aria-pressed="tool === item.id"
+          :class="{ on: railTool === item.id }"
+          :aria-pressed="railTool === item.id"
           :aria-label="`${item.label} (${item.key})`"
           @click="setTool(item.id)"
         >
@@ -673,15 +799,22 @@ const formatCells = (value: number) => `${value.toFixed(3).replace(/0$/, "")} ce
           :rows="doc.rows"
           :tool="tool"
           :corners="tool === 'text' && textMode === 'corners'"
+          :clue="tool === 'text' && textMode === 'clue'"
+          :split-size="sizes.split"
           :direction="direction"
+          :notch="notch"
+          :new-region="newRegion"
+          :spacing-mode="editsSpacing"
+          :seam="editsSpacing ? seam : null"
           :color="canvasColor"
           :size="shownSize"
-          :weight="tool === 'diagonal' ? diagonalWidth : weight"
+          :weight="canvasWeight"
           :selected="selected"
           :selected-region="selectedRegion"
           @change="onCanvasChange"
           @layout="onLayout"
-          @region="selectedRegion = $event"
+          @region="onRegion"
+          @seam="onSeam"
           @error="announce($event, true)"
           @select="selected = $event"
           @zoom="zoom = $event"
@@ -719,7 +852,44 @@ const formatCells = (value: number) => `${value.toFixed(3).replace(/0$/, "")} ce
               @change="endCoalescing"
             />
           </div>
-          <ul v-if="tool === 'grid'" class="steps">
+          <div v-if="tool === 'grid'" class="segmented" role="group" aria-label="Grid editing">
+            <button
+              v-for="mode in gridModes"
+              :key="mode.id"
+              type="button"
+              :title="mode.title"
+              :aria-pressed="gridMode === mode.id"
+              :class="{ on: gridMode === mode.id }"
+              @click="setGridMode(mode.id)"
+            >
+              {{ mode.label }}
+            </button>
+          </div>
+          <template v-if="editsSpacing">
+            <div v-if="seam" class="field">
+              <div class="field-head">
+                <strong class="seam-name">{{ seamName }}</strong>
+                <button class="chip" type="button" :disabled="!extraGap" @click="resetExtraGap">Reset</button>
+              </div>
+              <label class="field-name" for="extra-gap">Extra space <output>{{ extraGap ? formatCells(extraGap) : "None" }}</output></label>
+              <input
+                id="extra-gap"
+                type="range"
+                min="0"
+                :max="MAX_EXTRA_GAP"
+                step="0.05"
+                :value="extraGap"
+                @input="setExtraGap(Number(($event.target as HTMLInputElement).value))"
+                @change="endCoalescing"
+              />
+            </div>
+            <ul class="steps">
+              <li>Click the line between two columns or rows.</li>
+              <li>Set the extra space to insert there.</li>
+              <li>Start and End share this spacing.</li>
+            </ul>
+          </template>
+          <ul v-else-if="tool === 'grid'" class="steps">
             <li>Drag from blank space to add cells.</li>
             <li>Start on a cell to cut cells away.</li>
             <li>Hold Shift to drag a rectangle.</li>
@@ -730,12 +900,26 @@ const formatCells = (value: number) => `${value.toFixed(3).replace(/0$/, "")} ce
         </section>
 
         <section v-if="tool !== 'hand' && tool !== 'grid'" class="panel">
-          <h2 class="label">{{ editsLabel ? "Selected label" : editedRegion ? "Selected region" : tools.find((t) => t.id === tool)?.label }}</h2>
+          <h2 class="label">{{ editsLabel ? "Selected label" : editedRegion ? "Selected region" : tools.find((t) => t.id === railTool)?.label }}</h2>
 
           <p v-if="tool === 'select' && !selectedLabel" class="note">Select a label to move it or change its colour and size.</p>
 
           <template v-else>
-            <div v-if="tool === 'text'" class="segmented" role="group" aria-label="Text placement">
+            <div v-if="drawsBorders" class="segmented compact" role="group" aria-label="Border mode">
+              <button
+                v-for="mode in borderModes"
+                :key="mode.id"
+                type="button"
+                :title="mode.title"
+                :aria-pressed="tool === mode.id"
+                :class="{ on: tool === mode.id }"
+                @click="setTool(mode.id)"
+              >
+                {{ mode.label }}
+              </button>
+            </div>
+
+            <div v-if="tool === 'text'" class="segmented compact" role="group" aria-label="Text placement">
               <button
                 v-for="mode in textModes"
                 :key="mode.id"
@@ -762,8 +946,39 @@ const formatCells = (value: number) => `${value.toFixed(3).replace(/0$/, "")} ce
               </button>
             </div>
 
+            <div v-if="tool === 'notch'" class="segmented compact" role="group" aria-label="Notch direction">
+              <button
+                v-for="option in notches"
+                :key="option.id"
+                type="button"
+                :aria-pressed="notch === option.id"
+                :class="{ on: notch === option.id }"
+                @click="notch = option.id"
+              >
+                <span aria-hidden="true">{{ option.glyphs }}</span>{{ option.label }}
+              </button>
+            </div>
+
+            <div v-if="tool === 'region'" class="actions">
+              <button class="btn" type="button" :aria-pressed="newRegion" @click="toggleNewRegion">New region</button>
+              <button class="btn" type="button" @click="startText('clue')">Add corner clue</button>
+            </div>
+            <p v-if="newRegion" class="note">Drag from any cell to start a separate region, even inside another one.</p>
+
             <div class="field">
-              <span class="field-name">Colour</span>
+              <div class="field-head">
+                <span class="field-name">Colour</span>
+                <button
+                  v-if="offersAutoInk"
+                  class="chip auto-ink"
+                  type="button"
+                  title="Dark or light, whichever reads best on the fill underneath"
+                  :aria-pressed="autoInk"
+                  @click="setColor(AUTO_INK)"
+                >
+                  Auto ink
+                </button>
+              </div>
               <div class="swatches">
                 <div class="presets" role="radiogroup" aria-label="Colour">
                   <button
@@ -779,7 +994,7 @@ const formatCells = (value: number) => `${value.toFixed(3).replace(/0$/, "")} ce
                     @click="setColor(swatch)"
                   />
                 </div>
-                <ColourPicker :color="strokeColor" :active="!activeSwatch" @change="setColor" @finish="endCoalescing" />
+                <ColourPicker :color="autoInk ? DARK_INK : strokeColor" :active="!activeSwatch && !autoInk" @change="setColor" @finish="endCoalescing" />
               </div>
             </div>
 
@@ -797,14 +1012,35 @@ const formatCells = (value: number) => `${value.toFixed(3).replace(/0$/, "")} ce
               />
             </div>
 
+            <div v-if="tool === 'text' && textMode === 'standard' && !editsLabel && hasSplits" class="field">
+              <label class="field-name" for="split-size">Size in split cells <output>{{ formatCells(sizes.split) }}</output></label>
+              <input id="split-size" v-model.number="sizes.split" type="range" min="0.2" max="1" step="0.05" />
+            </div>
+
             <div v-if="tool === 'border'" class="field">
-              <label class="field-name" for="weight">Width <output>{{ formatCells(weight) }}</output></label>
-              <input id="weight" v-model.number="weight" type="range" min="0.025" max="0.25" step="0.025" />
+              <label class="field-name" for="weight">Width <output>{{ formatCells(widths.border) }}</output></label>
+              <input id="weight" v-model.number="widths.border" type="range" min="0.025" max="0.25" step="0.025" />
             </div>
 
             <div v-if="tool === 'diagonal'" class="field">
-              <label class="field-name" for="diagonal-width">Width <output>{{ formatCells(diagonalWidth) }}</output></label>
-              <input id="diagonal-width" v-model.number="diagonalWidth" type="range" min="0.015" max="0.15" step="0.005" />
+              <label class="field-name" for="diagonal-width">Width <output>{{ formatCells(widths.diagonal) }}</output></label>
+              <input id="diagonal-width" v-model.number="widths.diagonal" type="range" min="0.015" max="0.15" step="0.005" />
+            </div>
+
+            <div v-if="tool === 'diagonal'" class="field">
+              <button class="btn" type="button" title="Type in either half of a split cell" @click="startText('standard')">
+                <Icon name="text" />Label halves
+              </button>
+            </div>
+
+            <div v-if="tool === 'notch'" class="field">
+              <label class="field-name" for="notch-width">Width <output>{{ formatCells(widths.notch) }}</output></label>
+              <input id="notch-width" v-model.number="widths.notch" type="range" min="0.015" max="0.15" step="0.005" />
+            </div>
+
+            <div v-if="tool === 'line'" class="field">
+              <label class="field-name" for="line-width">Width <output>{{ formatCells(widths.line) }}</output></label>
+              <input id="line-width" v-model.number="widths.line" type="range" min="0.02" max="1" step="0.02" />
             </div>
 
             <div v-if="editsLabel" class="field">
@@ -847,7 +1083,7 @@ const formatCells = (value: number) => `${value.toFixed(3).replace(/0$/, "")} ce
 
     <!-- Status bar -->
     <footer class="status">
-      <span class="hint">{{ hints[tool] }}</span>
+      <span class="hint">{{ hint }}</span>
       <span class="target">{{ target }}</span>
       <span v-if="notice" class="notice" :class="{ error: notice.error }" role="status">{{ notice.text }}</span>
       <span class="save" :class="{ dirty: unsaved }">{{ saveState }}</span>

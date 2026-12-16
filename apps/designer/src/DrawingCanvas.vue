@@ -7,7 +7,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import GridArtwork from "./GridArtwork.vue";
 import { createBrush, trimDrawing, type BrushPreview } from "./brush";
-import { gridBounds } from "./grid";
+import { spacing } from "./spacing";
+import { autoInk } from "./contrast";
+import { drawLine, linePoint, notchKey, stampNotch } from "./marks";
+import { cluePoint, labelCenter, lineAt, nearestSeam, project, sheetBounds, textPoint, type Seam } from "./sheet";
 import {
   cleanText,
   cornerPoint,
@@ -35,13 +38,19 @@ import {
   type Size,
   type View,
 } from "./canvasView";
-import { MAX_LABEL_OFFSET, type Diagonal, type Drawing, type Label, type Layout, type Paint, type Tool } from "./document";
+import { parseSheetEdge, MAX_LABEL_OFFSET, type Diagonal, type Drawing, type Label, type Layout, type Paint, type Tool } from "./document";
 import { createStroke, fillTarget } from "./strokes";
 
 const props = defineProps<{
   drawing: Drawing;
   layout: Layout;
   corners: boolean;
+  clue: boolean;
+  splitSize: number;
+  notch: "positive" | "negative";
+  newRegion: boolean;
+  spacingMode: boolean;
+  seam: Seam | null;
   direction: Diagonal["direction"];
   selectedRegion: number | null;
   cols: number;
@@ -61,6 +70,7 @@ const emit = defineEmits<{
   select: [id: string | null];
   zoom: [percent: number];
   target: [description: string];
+  seam: [seam: Seam];
 }>();
 
 const PAPER = "#FFFEFA";
@@ -79,9 +89,11 @@ const field = ref<HTMLInputElement | null>(null);
 // ---- Label extent ------------------------------------------------------------------------------------------
 
 /** Where a dragged label is shown until the drag ends. */
-const moved = ref<{ id: string; x: number; y: number } | null>(null);
+const moved = ref<{ id: string; x: number; y: number; free: boolean } | null>(null);
 /** The open text field: a new label when `id` is null, otherwise the label being retyped. */
-const editor = ref<{ id: string | null; x: number; y: number; value: string } | null>(null);
+type Editor = Point & Pick<Label, "placement"> & { id: string | null; value: string };
+const editor = ref<Editor | null>(null);
+const axes = computed(() => spacing(props.layout));
 
 const widths = new Map<string, number>();
 let measurer: CanvasRenderingContext2D | null | undefined;
@@ -103,17 +115,24 @@ function widthEm(text: string): number {
 
 /** Include the outline in Fit without enlarging the hit target. */
 function outlinedBounds(box: Rect, size: number): Rect {
-  if (!crossesGridLine(box, props.cols, props.rows, props.layout)) return box;
+  if (!crossesGridLine(box, props.cols, props.rows, props.layout, props.drawing.borders)) return box;
   const pad = size * HALO;
   return { x: box.x - pad, y: box.y - pad, width: box.width + 2 * pad, height: box.height + 2 * pad };
+}
+
+function movedLabel(label: Label, to: Point & { free: boolean }): Label {
+  return { ...label, x: to.x, y: to.y, placement: to.free ? undefined : label.placement };
 }
 
 /** Every label where it is shown, a dragged one at its preview, with the room its text takes in cells. */
 const placed = computed(() =>
   props.drawing.labels.map((source) => {
-    const label = moved.value?.id === source.id ? { ...source, x: moved.value.x, y: moved.value.y } : source;
-    const box = labelBox(label, widthEm(label.text));
-    return { label, box, bounds: outlinedBounds(box, label.size) };
+    const label = moved.value?.id === source.id ? movedLabel(source, moved.value) : source;
+    const raw = labelBox(label, widthEm(label.text));
+    const centre = labelCenter(label, raw.width, raw.height, axes.value, props.layout.gap);
+    const box = { ...raw, x: centre.x - raw.width / 2, y: centre.y - raw.height / 2 };
+    const bounds = outlinedBounds(raw, label.size);
+    return { label, centre, box, raw, bounds: { ...bounds, x: bounds.x + centre.x - label.x, y: bounds.y + centre.y - label.y } };
   }),
 );
 
@@ -124,10 +143,12 @@ const view = ref<View>({ scale: 1, x: 0, y: 0 });
 // Resizing follows the last frame command until a manual pan or zoom.
 let frame: "home" | "all" | null = "all";
 const ready = computed(() => room.value.width > 0 && room.value.height > 0);
-const coreView = computed(() => fitView(paperRect(props.cols, props.rows), room.value));
+const coreView = computed(() =>
+  fitView(paperRect(axes.value.x.end(props.cols - 1), axes.value.y.end(props.rows - 1)), room.value),
+);
 const gridScale = computed(() => coreView.value.scale);
 const allView = computed(() => {
-  const extent = gridBounds(props.cols, props.rows, props.layout);
+  const extent = sheetBounds(props.cols, props.rows, props.layout, props.drawing, axes.value);
   const boxes = [extent, ...placed.value.map((item) => item.bounds)];
   return fitView(paperRect(props.cols, props.rows, boxes), room.value);
 });
@@ -194,7 +215,7 @@ function resize(): void {
 }
 
 /** The drawing position under a pointer event, measured with the same whole-pixel origin the drawing uses. */
-function cellAt(event: { clientX: number; clientY: number }): Point {
+function sheetPoint(event: { clientX: number; clientY: number }): Point {
   const box = surface.value?.getBoundingClientRect();
   return {
     x: (event.clientX - (box?.left ?? 0) - origin.value.x) / scale.value,
@@ -202,16 +223,28 @@ function cellAt(event: { clientX: number; clientY: number }): Point {
   };
 }
 
+function cellAt(event: { clientX: number; clientY: number }): Point {
+  const { x, y } = sheetPoint(event);
+  return { x: axes.value.x.inverse(x), y: axes.value.y.inverse(y) };
+}
+
+/** Inverse projection collapses all of an inserted space to its boundary. It has no face to edit. */
+function inExtraSpace(point: Point): boolean {
+  return axes.value.x.gap(point.x) > 0 || axes.value.y.gap(point.y) > 0;
+}
+
 // ---- Drawing layers ----------------------------------------------------------------------------------------
 
 const strokePaint = shallowRef<Paint | null>(null);
+const linePreview = shallowRef<Drawing | null>(null);
 const preview = shallowRef<BrushPreview | null>(null);
 const layout = computed(() => preview.value?.layout ?? props.layout);
 const artwork = computed(() => {
+  if (linePreview.value) return linePreview.value;
   if (strokePaint.value) return { ...props.drawing, ...strokePaint.value };
   if (!preview.value) return props.drawing;
   if (layout.value === props.layout) return preview.value.drawing;
-  return trimDrawing(props.drawing, props.cols, props.rows, layout.value);
+  return trimDrawing(props.drawing, props.cols, props.rows, layout.value, props.layout);
 });
 
 // Grid editing is the only time the empty sheet shows the alignment lattice.
@@ -221,9 +254,21 @@ const guides = computed(() => {
   const { x, y } = origin.value;
   const { width, height } = room.value;
   let path = "";
-  for (let i = Math.ceil(-x / step); i * step <= width - x; i++) path += `M${px(i) + 0.5} ${-y}v${height}`;
-  for (let j = Math.ceil(-y / step); j * step <= height - y; j++) path += `M${-x} ${px(j) + 0.5}h${width}`;
+  const axesHere = axes.value;
+  for (let i = Math.floor(axesHere.x.inverse(-x / step)); i <= Math.ceil(axesHere.x.inverse((width - x) / step)); i++) {
+    path += `M${px(axesHere.x.at(i)) + 0.5} ${-y}v${height}`;
+  }
+  for (let j = Math.floor(axesHere.y.inverse(-y / step)); j <= Math.ceil(axesHere.y.inverse((height - y) / step)); j++) {
+    path += `M${-x} ${px(axesHere.y.at(j)) + 0.5}h${width}`;
+  }
   return path;
+});
+
+const seamGuide = computed(() => {
+  const seam = props.seam;
+  if (props.tool !== "grid" || !props.spacingMode || !seam) return "";
+  const pos = px(axes.value[seam.axis].at(seam.index));
+  return seam.axis === "x" ? `M${pos} ${-origin.value.y}v${room.value.height}` : `M${-origin.value.x} ${pos}h${room.value.width}`;
 });
 
 /** A cell-unit box as pixels from the grid corner, grown by a few pixels of padding. */
@@ -236,17 +281,33 @@ function pixelBox(box: { x: number; y: number; width: number; height: number }, 
   };
 }
 
+function background(point: Point): string {
+  const { gap, columnGaps, rowGaps } = layout.value;
+  if (columnGaps?.[point.x] || rowGaps?.[point.y]) return PAPER;
+  if (gap && Math.min(Math.abs(point.x - Math.round(point.x)), Math.abs(point.y - Math.round(point.y))) < gap / 2) {
+    return PAPER;
+  }
+  return artwork.value.fills[`${Math.floor(point.x)},${Math.floor(point.y)}`] ?? PAPER;
+}
+
 const labels = computed(() =>
-  placed.value.map(({ label, box }) => ({
-    label,
-    x: label.x * scale.value,
-    y: label.y * scale.value,
-    fontSize: label.size * scale.value,
-    box: pixelBox(box, 3),
-    knockout: knockoutColor(box, label, artwork.value.fills, props.cols, props.rows, PAPER, layout.value),
-    halo: label.size * scale.value * HALO,
-    selected: label.id === props.selected,
-  })),
+  placed.value.map(({ label, centre, box, raw }) => {
+    const backing = label.placement === "clue" ? background(label) : null;
+    const knockout = backing ?? knockoutColor(
+      raw, label, artwork.value.fills, props.cols, props.rows, PAPER, layout.value, artwork.value.borders,
+    );
+    const ink = label.color === "auto" ? autoInk(knockout ?? background(label)) : label.color;
+    return {
+      label, ink, backing, knockout,
+      x: centre.x * scale.value,
+      y: centre.y * scale.value,
+      fontSize: label.size * scale.value,
+      box: pixelBox(box, 3),
+      patch: pixelBox(box, scale.value * 0.025),
+      halo: backing ? 0 : label.size * scale.value * HALO,
+      selected: label.id === props.selected,
+    };
+  }),
 );
 
 const summary = computed(() => {
@@ -257,6 +318,7 @@ const summary = computed(() => {
     count(Object.keys(artwork.value.borders).length, "border"),
     count(artwork.value.regions.length, "region"),
     count(Object.keys(artwork.value.diagonals).length, "diagonal"),
+    count(artwork.value.lines?.length ?? 0, "line"),
     count(labels.value.length, "label"),
   ].join(", ");
 });
@@ -280,12 +342,18 @@ const editing = computed(() => {
   const open = editor.value;
   if (!open) return null;
   const label = open.id === null ? null : props.drawing.labels.find((item) => item.id === open.id);
-  const size = label?.size ?? props.size;
-  const color = label?.color ?? props.color;
+  const size = label?.size ?? (open.placement === "split" ? props.splitSize : props.size);
+  const ink = label?.color ?? props.color;
+  const box = labelBox({ ...open, size }, widthEm(open.value));
+  const halo = open.placement === "clue" ? null : knockoutColor(
+    box, open, artwork.value.fills, props.cols, props.rows, PAPER, layout.value, artwork.value.borders,
+  );
+  const color = ink === "auto" ? autoInk(halo ?? background(open)) : ink;
+  const centre = labelCenter(open, box.width, box.height, axes.value, props.layout.gap);
   return {
     style: {
-      left: `${origin.value.x + open.x * scale.value}px`,
-      top: `${origin.value.y + open.y * scale.value}px`,
+      left: `${origin.value.x + centre.x * scale.value}px`,
+      top: `${origin.value.y + centre.y * scale.value}px`,
       // Readable while typing even when the view is zoomed far out.
       fontSize: `${Math.max(size * scale.value, 11)}px`,
       color,
@@ -310,7 +378,7 @@ function choose(id: string | null): void {
   emit("select", id);
 }
 
-function openEditor(next: { id: string | null; x: number; y: number; value: string }): void {
+function openEditor(next: Editor): void {
   commitEditor();
   editor.value = next;
   choose(next.id);
@@ -323,7 +391,7 @@ function openEditor(next: { id: string | null; x: number; y: number; value: stri
 
 function editLabel(id: string): void {
   const label = props.drawing.labels.find((item) => item.id === id);
-  if (label) openEditor({ id, x: label.x, y: label.y, value: label.text });
+  if (label) openEditor({ id, x: label.x, y: label.y, placement: label.placement, value: label.text });
 }
 
 /** Accepts the open text: a new label, a retyped one, or the removal of one whose text was cleared. */
@@ -336,7 +404,8 @@ function commitEditor(): void {
   if (open.id === null) {
     if (text === "") return;
     const id = nextLabelId(drawing.labels);
-    const label: Label = { id, x: open.x, y: open.y, text, color: props.color, size: props.size };
+    const size = open.placement === "split" ? props.splitSize : props.size;
+    const label: Label = { id, x: open.x, y: open.y, text, color: props.color, size, placement: open.placement };
     emit("change", { ...drawing, labels: [...drawing.labels, label] });
     choose(id);
     return;
@@ -395,7 +464,7 @@ watch(
 
 type Hover =
   | { kind: "fill"; cell: Point; key: string }
-  | { kind: "point"; x: number; y: number; free: boolean; label: string | null }
+  | { kind: "point"; placement?: Label["placement"]; x: number; y: number; free: boolean; label: string | null }
   | { kind: "label"; label: string };
 
 /** Where the pointer last was over the canvas, kept so a key press can refresh the hover without a move. */
@@ -410,8 +479,10 @@ function labelUnder(target: EventTarget | null): string | null {
 /** Ordinary snapping reaches edges and intersections. Corners are positions inside a cell. */
 function textTarget(cell: Point, free: boolean, under: string | null): Extract<Hover, { kind: "point" }> {
   if (free) return { kind: "point", ...freePoint(cell), free, label: under };
-  const point = props.corners ? cornerPoint(cell) : snapPoint(cell);
-  return { kind: "point", ...point, free, label: labelsAt(props.drawing.labels, point)[0]?.id ?? null };
+  const point = textPoint(cell, props.drawing, props.corners, props.clue);
+  const match = labelsAt(props.drawing.labels, point)[0];
+  const hit = under && props.drawing.labels.find((label) => label.id === under && label.placement);
+  return { kind: "point", ...point, free, label: match?.id ?? (hit ? hit.id : null) };
 }
 
 function refreshHover(): void {
@@ -422,16 +493,16 @@ function refreshHover(): void {
     hover.value = place ? { kind: "point", x: place.x, y: place.y, free: at?.alt ?? false, label: null } : null;
     return;
   }
-  if (!at || !ready.value || kind === "pan" || kind === "stroke" || kind === "brush" || spaceHeld.value ||
-      props.tool === "hand" || props.tool === "border") {
+  if (!at || !ready.value || kind === "pan" || kind === "stroke" || kind === "brush" || kind === "line" || spaceHeld.value ||
+      props.tool === "hand" || props.tool === "border" || props.tool === "line" || props.tool === "notch" || props.spacingMode && props.tool === "grid") {
     hover.value = null;
     return;
   }
   const cell = cellAt(at);
   if (props.tool === "fill" || props.tool === "grid" || props.tool === "region" || props.tool === "diagonal") {
-    const target = props.tool === "grid"
+    const target = inExtraSpace(cell) ? null : props.tool === "grid"
       ? { x: Math.floor(cell.x), y: Math.floor(cell.y) }
-      : fillTarget(cell, props.cols, props.rows, props.layout);
+      : fillTarget(cell, props.cols, props.rows, props.layout, true);
     hover.value = target ? { kind: "fill", cell: target, key: `${target.x},${target.y}` } : null;
   } else if (props.tool === "text") {
     hover.value = textTarget(cell, at.alt, at.label);
@@ -456,17 +527,17 @@ const hoverShape = computed(() => {
   if (at.kind === "fill") {
     const cell = at.cell;
     const inset = props.layout.gap / 2;
-    const x = px(cell.x + inset) + 1;
-    const y = px(cell.y + inset) + 1;
+    const x = px(axes.value.x.start(cell.x) + inset) + 1;
+    const y = px(axes.value.y.start(cell.y) + inset) + 1;
     return {
       kind: "fill" as const, key: at.key, x, y,
-      width: px(cell.x + 1 - inset) - x, height: px(cell.y + 1 - inset) - y,
+      width: px(axes.value.x.end(cell.x) - inset) - x, height: px(axes.value.y.end(cell.y) - inset) - y,
     };
   }
   // The text cursor already marks the exact pointer position during free placement.
   if (at.kind !== "point" || at.label !== null || at.free) return null;
   const half = Math.min(7, scale.value * 0.15);
-  return { kind: "point" as const, key: `${at.x},${at.y}`, x: at.x * scale.value, y: at.y * scale.value, half };
+  return { kind: "point" as const, key: `${at.x},${at.y}`, x: axes.value.x.at(at.x) * scale.value, y: axes.value.y.at(at.y) * scale.value, half };
 });
 
 const selection = computed(() => labels.value.find((item) => item.selected && item.label.id !== editor.value?.id));
@@ -474,6 +545,7 @@ const selection = computed(() => labels.value.find((item) => item.selected && it
 // ---- Gestures ----------------------------------------------------------------------------------------------
 
 type Gesture =
+  | { kind: "line"; pointer: number; from: Point; press: Point; dragged: boolean }
   | { kind: "pan"; pointer: number; from: Point; view: View }
   | { kind: "stroke"; pointer: number; stroke: { move(point: Point): void }; paint: Paint }
   | { kind: "brush"; pointer: number; stroke: ReturnType<typeof createBrush> }
@@ -495,6 +567,7 @@ function endGesture(): void {
   gesture = null;
   gestureKind.value = "none";
   strokePaint.value = null;
+  linePreview.value = null;
   preview.value = null;
   moved.value = null;
   if (ended && surface.value?.hasPointerCapture(ended.pointer)) surface.value.releasePointerCapture(ended.pointer);
@@ -518,6 +591,16 @@ function track(event: PointerEvent, capturedTarget = false): void {
     // While the canvas holds the pointer every event targets the canvas itself, so keep the last real answer.
     label: capturedTarget ? (pointer?.label ?? null) : labelUnder(event.target),
   };
+}
+
+function lineDrawing(from: Point, event: PointerEvent): Drawing {
+  const to = linePoint(cellAt(event), event.altKey);
+  const old = props.drawing.lines ?? [];
+  if (from.x === to.x && from.y === to.y) return props.drawing;
+  const lines = drawLine(old, {
+    x1: from.x, y1: from.y, x2: to.x, y2: to.y, width: props.weight, color: props.color,
+  });
+  return { ...props.drawing, lines };
 }
 
 function onPointerDown(event: PointerEvent): void {
@@ -544,10 +627,27 @@ function onPointerDown(event: PointerEvent): void {
 
   if (pan) {
     begin({ kind: "pan", pointer: event.pointerId, from, view: view.value });
+  } else if (props.tool === "grid" && props.spacingMode) {
+    const seam = nearestSeam(cellAt(event));
+    if (Math.abs(seam.index) <= MAX_LABEL_OFFSET) emit("seam", seam);
+    else emit("error", "Spacing is outside the editable area. Use Home to return to the grid.");
+    begin({ kind: "idle", pointer: event.pointerId });
+  } else if (props.tool === "line") {
+    begin({ kind: "line", pointer: event.pointerId, from: linePoint(cellAt(event), event.altKey), press: from, dragged: false });
+  } else if (props.tool === "notch") {
+    const key = notchKey(cellAt(event));
+    if (parseSheetEdge(key, props.cols, props.rows, props.layout)) {
+      const style = { color: props.color, width: props.weight, notch: props.notch };
+      const borders = stampNotch(props.drawing.borders, key, style);
+      emit("change", { ...props.drawing, borders });
+    }
+    begin({ kind: "idle", pointer: event.pointerId });
+  } else if (["fill", "grid", "region", "diagonal"].includes(props.tool) && inExtraSpace(cellAt(event))) {
+    begin({ kind: "idle", pointer: event.pointerId });
   } else if (props.tool === "fill" || props.tool === "border") {
     const edited = copyPaint(props.drawing);
     const style = { color: props.color, width: props.weight };
-    const stroke = createStroke(edited, props.cols, props.rows, props.tool, style, props.layout);
+    const stroke = createStroke(edited, props.cols, props.rows, props.tool, style, props.layout, true);
     stroke.move(cellAt(event));
     strokePaint.value = edited;
     begin({ kind: "stroke", pointer: event.pointerId, stroke, paint: edited });
@@ -555,7 +655,7 @@ function onPointerDown(event: PointerEvent): void {
     const stroke = createBrush({
       tool: props.tool, cols: props.cols, rows: props.rows, layout: props.layout, drawing: props.drawing,
       color: props.color, width: props.weight, direction: props.direction,
-      shift: event.shiftKey, selectedRegion: props.selectedRegion,
+      shift: event.shiftKey, selectedRegion: props.selectedRegion, sheet: true, newRegion: props.newRegion,
     });
     stroke.move(cellAt(event));
     preview.value = stroke.preview();
@@ -582,10 +682,16 @@ function onPointerMove(event: PointerEvent): void {
       x: active.view.x + event.clientX - active.from.x,
       y: active.view.y + event.clientY - active.from.y,
     });
+  } else if (active?.kind === "line") {
+    active.dragged ||= draggedFrom(active.press, event);
+    if (active.dragged) linePreview.value = lineDrawing(active.from, event);
   } else if (active?.kind === "stroke" || active?.kind === "brush") {
     // Browsers merge fast movements into one event; the positions in between keep the stroke on its path.
     const merged = typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [];
-    for (const each of merged.length > 0 ? merged : [event]) active.stroke.move(cellAt(each));
+    for (const each of merged.length > 0 ? merged : [event]) {
+      const cell = cellAt(each);
+      if (props.tool === "border" || !inExtraSpace(cell)) active.stroke.move(cell);
+    }
     // The stroke mutates its maps in place. Invalidate the computed paint without copying those maps.
     if (active.kind === "stroke") strokePaint.value = { ...active.paint };
     else preview.value = active.stroke.preview();
@@ -594,12 +700,18 @@ function onPointerMove(event: PointerEvent): void {
   } else if (active?.kind === "move") {
     active.dragged ||= draggedFrom(active.from, event);
     if (active.dragged) {
+      const base = project(active.label, axes.value);
       const raw = {
-        x: active.label.x + (event.clientX - active.from.x) / scale.value,
-        y: active.label.y + (event.clientY - active.from.y) / scale.value,
+        x: axes.value.x.inverse(base.x + (event.clientX - active.from.x) / scale.value),
+        y: axes.value.y.inverse(base.y + (event.clientY - active.from.y) / scale.value),
       };
-      const place = event.altKey ? freePoint(raw) : isCornerPoint(active.label) ? cornerPoint(raw) : snapPoint(raw);
-      moved.value = { id: active.label.id, ...place };
+      let place: Point;
+      if (event.altKey) place = freePoint(raw);
+      else if (active.label.placement === "clue") place = cluePoint(raw);
+      else if (active.label.placement === "split" && props.drawing.diagonals[`${Math.floor(raw.x)},${Math.floor(raw.y)}`]) {
+        place = textPoint(raw, props.drawing, false, false);
+      } else place = isCornerPoint(active.label) ? cornerPoint(raw) : snapPoint(raw);
+      moved.value = { id: active.label.id, ...place, free: event.altKey };
     }
   }
   refreshHover();
@@ -611,12 +723,23 @@ function onPointerUp(event: PointerEvent): void {
   const drawing = props.drawing;
   const place = moved.value;
   endGesture();
-  if (active.kind === "stroke") {
+  if (active.kind === "line") {
+    if (!active.dragged && !draggedFrom(active.press, event)) {
+      const lines = drawing.lines ?? [];
+      const index = lineAt(sheetPoint(event), lines, axes.value, scale.value);
+      if (index >= 0) emit("change", { ...drawing, lines: lines.toSpliced(index, 1) });
+      return;
+    }
+    const next = lineDrawing(active.from, event);
+    if (next !== drawing) emit("change", next);
+  } else if (active.kind === "stroke") {
     // A quick release can land beyond the last pointermove.
-    active.stroke.move(cellAt(event));
+    const cell = cellAt(event);
+    if (props.tool === "border" || !inExtraSpace(cell)) active.stroke.move(cell);
     if (!samePaint(active.paint, drawing)) emit("change", { ...drawing, ...active.paint });
   } else if (active.kind === "brush") {
-    active.stroke.move(cellAt(event));
+    const cell = cellAt(event);
+    if (!inExtraSpace(cell)) active.stroke.move(cell);
     const result = active.stroke.preview();
     if (result.error) return emit("error", result.error);
     if (result.layout !== props.layout) emit("layout", result.layout);
@@ -624,7 +747,7 @@ function onPointerUp(event: PointerEvent): void {
     if (props.tool === "region") emit("region", result.selectedRegion);
   } else if (active.kind === "move") {
     if (place && (place.x !== active.label.x || place.y !== active.label.y)) {
-      const next = drawing.labels.map((item) => (item.id === place.id ? { ...item, x: place.x, y: place.y } : item));
+      const next = drawing.labels.map((item) => (item.id === place.id ? movedLabel(item, place) : item));
       emit("change", { ...drawing, labels: next });
     }
   } else if (active.kind === "place" && !active.dragged) {
@@ -646,7 +769,7 @@ function clickText(event: PointerEvent, under: string | null): void {
   const target = textTarget(point, event.altKey, under);
   const existing = target.label ?? (under !== null && offLattice(under) ? under : null);
   if (existing !== null) editLabel(existing);
-  else openEditor({ id: null, x: target.x, y: target.y, value: "" });
+  else openEditor({ id: null, x: target.x, y: target.y, placement: target.placement, value: "" });
 }
 
 function offLattice(id: string): boolean {
@@ -696,6 +819,7 @@ function onKeyDown(event: KeyboardEvent): void {
     } else if (!isTextEntry(event.target) && !event.defaultPrevented) {
       chosen = props.selected;
       choose(null);
+      if (props.tool === "region") emit("region", null);
     }
   } else if (event.key === "Alt") {
     if (!pointer) return;
@@ -733,7 +857,7 @@ function onWindowBlur(): void {
 }
 
 watch(
-  () => [props.tool, props.cols, props.rows, props.layout, props.corners, props.drawing.labels, scale.value, origin.value] as const,
+  () => [props.tool, props.cols, props.rows, props.layout, props.corners, props.clue, props.spacingMode, props.drawing.labels, scale.value, origin.value] as const,
   () => refreshHover(),
 );
 
@@ -816,15 +940,17 @@ defineExpose({ fit, home, zoomBy, cancel, pendingText });
             :data-x="item.label.x"
             :data-y="item.label.y"
             :data-selected="item.selected"
+            :data-placement="item.label.placement"
             :data-knockout="item.knockout ?? undefined"
           >
+            <rect v-if="item.backing" class="backing" v-bind="item.patch" :fill="item.backing" />
             <rect class="hit" v-bind="item.box" />
             <text
               class="label"
               :x="item.x"
               :y="item.y"
               :font-size="item.fontSize"
-              :fill="item.label.color"
+              :fill="item.ink"
               :stroke="item.knockout ?? 'none'"
               :stroke-width="item.halo"
             >{{ item.label.text }}</text>
@@ -832,6 +958,7 @@ defineExpose({ fit, home, zoomBy, cancel, pendingText });
         </g>
 
         <g class="overlay">
+          <path v-if="seamGuide" :d="seamGuide" stroke="#2466ac" stroke-width="2" stroke-dasharray="6 4" />
           <template v-if="selection">
             <rect class="selection-back" v-bind="selection.box" rx="3" />
             <rect class="selection" data-testid="selection" :data-label-id="selection.label.id" v-bind="selection.box" rx="3" />

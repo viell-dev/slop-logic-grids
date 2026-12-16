@@ -7,12 +7,15 @@
  * (x,y) to (x+1,y) and "v,x,y" joins (x,y) to (x,y+1). An edge can carry a border when a cell lies on either side of
  * it, so the outline of the shape has borders like any other lattice line.
  *
+ * In sheet mode the cells of the surrounding sheet take marks too, so everything below that asks whether a cell exists
+ * asks whether it can be drawn on instead. Only holes in the base rectangle and places past the sheet's limit cannot.
+ *
  * The first cell or traced edge determines whether the whole drag draws or erases.
  */
 
 import type { Point } from "./canvasView";
 import type { Border, Layout, Paint } from "./document";
-import { gridBounds, hasCell } from "./grid";
+import { gridBounds, hasCell, isDrawable, SHEET_REACH } from "./grid";
 
 type Tool = "fill" | "border";
 
@@ -27,11 +30,21 @@ const STEP = 0.05;
 const REACH = 0.5;
 /** How far, on either axis, the pointer must leave a border press before the stroke takes a starting lattice point. */
 const START = 0.25;
+/**
+ * The part of the sheet a stroke follows the pointer over. It reaches past the last drawable cell on every side, so a
+ * stroke leaves the drawable area before it stops following, and what it does beyond that never marks anything.
+ */
+const SHEET: Bounds = {
+  left: -SHEET_REACH - 2,
+  top: -SHEET_REACH - 2,
+  right: SHEET_REACH + 2,
+  bottom: SHEET_REACH + 2,
+};
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 /** Colours match whatever their letter case. */
-const sameColour = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+export const sameColour = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 function boundsOf(cols: number, rows: number, layout?: Layout): Bounds {
   const { x, y, width, height } = gridBounds(cols, rows, layout);
@@ -52,16 +65,48 @@ function reaches(point: Point, cols: number, rows: number, bounds: Bounds, tool:
 }
 
 /**
- * The hovered or pressed cell, or null where the grid has none. A line between cells belongs to the cell after it;
- * where there is none, as along the right and bottom of the grid, it belongs to the cell before it.
+ * The part of the straight line between two points that lies within the bounds, as fractions of the way along it, or
+ * null when the line misses them.
  */
-export function fillTarget(point: Point, cols: number, rows: number, layout?: Layout): Point | null {
-  if (!reaches(point, cols, rows, boundsOf(cols, rows, layout), "fill")) return null;
+function spanWithin(from: Point, to: Point, bounds: Bounds): { start: number; end: number } | null {
+  let start = 0;
+  let end = 1;
+  for (const [at, travel, low, high] of [
+    [from.x, to.x - from.x, bounds.left, bounds.right],
+    [from.y, to.y - from.y, bounds.top, bounds.bottom],
+  ] as const) {
+    if (travel === 0) {
+      if (at < low || at > high) return null;
+      continue;
+    }
+    const a = (low - at) / travel;
+    const b = (high - at) / travel;
+    start = Math.max(start, Math.min(a, b));
+    end = Math.min(end, Math.max(a, b));
+  }
+  return start <= end ? { start, end } : null;
+}
+
+/**
+ * The hovered or pressed cell, or null where there is none to fill. A line between cells belongs to the cell after it;
+ * where there is none, as along the right and bottom of the grid, it belongs to the cell before it. In sheet mode this
+ * looks only at the cells beside the point, however many the layout adds.
+ */
+export function fillTarget(
+  point: Point,
+  cols: number,
+  rows: number,
+  layout?: Layout,
+  sheet: boolean = false,
+): Point | null {
+  if (cols < 1 || rows < 1) return null;
+  if (!sheet && !reaches(point, cols, rows, boundsOf(cols, rows, layout), "fill")) return null;
+  const exists = sheet ? isDrawable : hasCell;
   const x = Math.floor(point.x);
   const y = Math.floor(point.y);
   for (const cellY of point.y === y ? [y, y - 1] : [y]) {
     for (const cellX of point.x === x ? [x, x - 1] : [x]) {
-      if (hasCell(cellX, cellY, cols, rows, layout)) return { x: cellX, y: cellY };
+      if (exists(cellX, cellY, cols, rows, layout)) return { x: cellX, y: cellY };
     }
   }
   return null;
@@ -109,6 +154,9 @@ function startLine(pressed: number, travel: number, max: number): number {
  * a missing corner, but it marks only what exists there: cells the grid has, and edges beside at least one such cell.
  * The places in between are passed over without being drawn, erased or asked whether the drag draws or erases. The
  * layout's gap only spreads the cells apart on screen and does not change these coordinates.
+ *
+ * In sheet mode a press just outside the perimeter uses the same snapping as one just inside it.
+ * Past the sheet's limit the stroke marks nothing, and it picks up again wherever the pointer comes back.
  */
 export function createStroke(
   paint: Paint,
@@ -117,9 +165,11 @@ export function createStroke(
   tool: Tool,
   style: Border,
   layout?: Layout,
+  sheet: boolean = false,
 ): { move(point: Point): void } {
   const fill = tool === "fill";
-  const bounds = boundsOf(cols, rows, layout);
+  /** Where the stroke follows the pointer. */
+  const bounds = sheet ? SHEET : boundsOf(cols, rows, layout);
   // A cell is centred half a unit past its key; a lattice point sits on its own coordinates.
   const offset = fill ? 0.5 : 0;
   const lastX = fill ? bounds.right - 1 : bounds.right;
@@ -135,7 +185,13 @@ export function createStroke(
   let node: Point | null = null;
   let last: Point = { x: 0, y: 0 };
 
-  const exists = (x: number, y: number): boolean => hasCell(x, y, cols, rows, layout);
+  const exists = (x: number, y: number): boolean => (sheet ? isDrawable : hasCell)(x, y, cols, rows, layout);
+
+  /** The cell or lattice point nearest a position, kept within the bounds. */
+  const nearest = (at: Point): Point => ({
+    x: clamp(Math.round(at.x - offset), bounds.left, lastX),
+    y: clamp(Math.round(at.y - offset), bounds.top, lastY),
+  });
 
   function touch(key: string): void {
     if (erasing) {
@@ -175,10 +231,7 @@ export function createStroke(
     const dx = at.x - offset - from.x;
     const dy = at.y - offset - from.y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) <= 0.5 + SLACK) return from;
-    const to = {
-      x: clamp(Math.round(at.x - offset), bounds.left, lastX),
-      y: clamp(Math.round(at.y - offset), bounds.top, lastY),
-    };
+    const to = nearest(at);
     if (fill) {
       if (exists(to.x, to.y)) touch(`${to.x},${to.y}`);
       return to;
@@ -206,16 +259,19 @@ export function createStroke(
     return pen;
   }
 
+  const pulledOnto = (point: Point, { left, top, right, bottom }: Bounds): Point => ({
+    x: clamp(point.x, left, right),
+    y: clamp(point.y, top, bottom),
+  });
+
   return {
     move(point: Point): void {
-      if (Number.isNaN(point.x + point.y)) return;
-      const to = {
-        x: clamp(point.x, bounds.left, bounds.right),
-        y: clamp(point.y, bounds.top, bounds.bottom),
-      };
+      if (sheet ? !Number.isFinite(point.x + point.y) : Number.isNaN(point.x + point.y)) return;
+      // Pulling a distant pointer onto the sheet's limit would bend its path over cells it never crossed.
+      const to = sheet ? { x: point.x, y: point.y } : pulledOnto(point, bounds);
       if (node === null && press === null) {
         if (fill) {
-          node = fillTarget(point, cols, rows, layout);
+          node = fillTarget(point, cols, rows, layout, sheet);
           if (!node) return;
           const key = `${node.x},${node.y}`;
           const held = paint.fills[key];
@@ -241,10 +297,19 @@ export function createStroke(
         }
       }
       if (node !== null) {
-        const steps = Math.ceil(Math.max(Math.abs(to.x - last.x), Math.abs(to.y - last.y)) / STEP);
-        for (let step = 1; step <= steps; step++) {
-          const t = step / steps;
-          node = visit(node, { x: last.x + (to.x - last.x) * t, y: last.y + (to.y - last.y) * t });
+        const span = spanWithin(last, to, bounds);
+        if (span) {
+          const { start } = span;
+          const length = span.end - start;
+          const dx = to.x - last.x;
+          const dy = to.y - last.y;
+          // Coming back from beyond the sheet, the stroke resumes where the pointer does.
+          if (start > 0) node = nearest({ x: last.x + dx * start, y: last.y + dy * start });
+          const steps = Math.ceil((Math.max(Math.abs(dx), Math.abs(dy)) * length) / STEP);
+          for (let step = 1; step <= steps; step++) {
+            const t = start + length * (step / steps);
+            node = visit(node, { x: last.x + dx * t, y: last.y + dy * t });
+          }
         }
       }
       last = to;

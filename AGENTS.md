@@ -22,6 +22,9 @@ need an owner decision recorded in an issue.
   finishes the edit without starting another one.
 - Keep the alignment lattice independent of the visible cells. Grid shape and spacing are shared
   across both drawings. Keep their marks independent and preserve coordinates when the grid changes.
+- Keep the file envelope independent of grid geometry. Each grid kind owns its addresses, adjacency,
+  placement and mark validation. Keep square-specific assumptions out of the shared format so that
+  triangular, hexagonal and higher-dimensional grids can use different coordinates and layers.
 - The designer works locally with no private dependencies, solver or hosted service. Prioritize
   desktop use. The previous application in `apps/web/`, its engine, formats and tests are
   references. Evaluate ideas on their merits. There is no parity or migration requirement.

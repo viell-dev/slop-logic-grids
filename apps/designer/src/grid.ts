@@ -2,18 +2,21 @@
  * Geometry for a grid whose cells need not fill its rectangle: which cells exist, how far the grid reaches, and the
  * SVG path data for its lines and for the outline of a group of cells. Cells are named `x,y` by column and row from
  * the top-left corner of the core rectangle; a cell added outside it has a negative or overflowing coordinate. Path
- * data is in pixels from that corner, on the half pixel that keeps a one-pixel stroke sharp. Nothing here touches the
- * DOM, and only types come from the document module.
+ * data is in pixels from that corner, on the half pixel that keeps a one-pixel stroke sharp, and follows the space a
+ * layout inserts at chosen boundaries. Nothing here touches the DOM, and only types come from the document module.
  */
 
 import type { Layout } from "./document";
+import { type Axis, NO_SPACING, spacing } from "./spacing";
 
 export type Bounds = { x: number; y: number; width: number; height: number };
 
 /** How far a region outline sits inside the faces it encloses, in cells. */
 export const REGION_INSET = 0.08;
 /** The widest gap a layout can ask for, in cells. A wider one would leave a region outline no room. */
-const MAX_GAP = 0.5;
+export const MAX_GAP = 0.5;
+/** How far from the core rectangle's top-left corner the sheet can be drawn on, in cells. */
+export const SHEET_REACH = 1000;
 
 type Cell = readonly [x: number, y: number];
 type CellList = { keys: ReadonlySet<string>; cells: readonly Cell[] };
@@ -66,6 +69,18 @@ export function hasCell(x: number, y: number, cols: number, rows: number, layout
   return listOf(keys).keys.has(`${x},${y}`) !== inside;
 }
 
+/**
+ * Whether a mark can be drawn in this column and row. The sheet continues past the printed grid, so every whole
+ * column and row within reach counts, except a cell the layout cut out of the core rectangle. `hasCell` answers for
+ * the printed grid alone.
+ */
+export function isDrawable(x: number, y: number, cols: number, rows: number, layout?: Layout): boolean {
+  if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
+  if (x < -SHEET_REACH || y < -SHEET_REACH || x >= SHEET_REACH || y >= SHEET_REACH) return false;
+  if (!layout || layout.removed.length === 0 || !inCore(x, y, cols, rows)) return true;
+  return !listOf(layout.removed).keys.has(`${x},${y}`);
+}
+
 /** The smallest box of whole cells that holds the core rectangle and every added cell. Removed cells do not shrink it. */
 export function gridBounds(cols: number, rows: number, layout?: Layout): Bounds {
   let left = 0;
@@ -100,35 +115,46 @@ function eachCell(cols: number, rows: number, layout: Layout, visit: (x: number,
  * The grid's lines as path data for a one-pixel stroke: the sides of every cell the grid has, so the rim of a hole
  * stays drawn. Without a gap, neighbouring cells share a line, and each straight run is one segment however many
  * cells it passes. With a gap, each cell is a closed box drawn half the gap inside its lattice square on every side.
+ * Space inserted at a boundary moves the cells beyond it and is left empty: the cells on each side keep their own
+ * line along it, and no line crosses it.
  */
 export function gridPath(cols: number, rows: number, layout: Layout, scale: number): string {
   const px = (cells: number): number => Math.round(cells * scale);
   const half = gapOf(layout.gap) / 2;
+  const sheet = spacing(layout);
   let path = "";
 
   if (half > 0) {
     eachCell(cols, rows, layout, (x, y) => {
-      const left = px(x + half);
-      const top = px(y + half);
-      const width = px(x + 1 - half) - left;
-      const height = px(y + 1 - half) - top;
+      const left = px(sheet.x.start(x) + half);
+      const top = px(sheet.y.start(y) + half);
+      const width = px(sheet.x.end(x) - half) - left;
+      const height = px(sheet.y.end(y) - half) - top;
       path += `M${left + 0.5} ${top + 0.5}h${width}v${height}h${-width}z`;
     });
     return path;
   }
 
-  // Each lattice line collects where its unit edges start; a cell contributes the four around it.
+  // Each lattice line collects where its unit edges start; a cell contributes the four around it. A boundary with
+  // space inserted is two lines: the cells after it start on the whole number, the cells before it end half a step
+  // earlier, which keeps the lines in the order they are drawn.
+  const far = (axis: Axis, index: number): number => (axis.gap(index + 1) > 0 ? index + 0.5 : index + 1);
+  const place = (axis: Axis, line: number): number => (Number.isInteger(line) ? axis.start(line) : axis.end(line - 0.5));
   const down = new Map<number, number[]>();
   const across = new Map<number, number[]>();
   eachCell(cols, rows, layout, (x, y) => {
     collect(down, x, y);
-    collect(down, x + 1, y);
+    collect(down, far(sheet.x, x), y);
     collect(across, y, x);
-    collect(across, y + 1, x);
+    collect(across, far(sheet.y, y), x);
   });
   // A line covers the pixel at its far end as well, so lines meet in a filled corner.
-  eachRun(down, (x, from, to) => (path += `M${px(x) + 0.5} ${px(from)}V${px(to) + 1}`));
-  eachRun(across, (y, from, to) => (path += `M${px(from)} ${px(y) + 0.5}H${px(to) + 1}`));
+  eachRun(down, sheet.y, (x, from, to) => {
+    path += `M${px(place(sheet.x, x)) + 0.5} ${px(sheet.y.start(from))}V${px(sheet.y.end(to - 1)) + 1}`;
+  });
+  eachRun(across, sheet.x, (y, from, to) => {
+    path += `M${px(sheet.x.start(from))} ${px(place(sheet.y, y)) + 0.5}H${px(sheet.x.end(to - 1)) + 1}`;
+  });
   return path;
 }
 
@@ -138,14 +164,21 @@ function collect(lines: Map<number, number[]>, line: number, start: number): voi
   else lines.set(line, [start]);
 }
 
-/** Joins each line's unit edges into the longest unbroken runs, lines and runs in ascending order. */
-function eachRun(lines: Map<number, number[]>, visit: (line: number, from: number, to: number) => void): void {
+/**
+ * Joins each line's unit edges into the longest unbroken runs, lines and runs in ascending order. A run stops where
+ * space is inserted across the line, so `from` and `to` name the first cell it passes and the one after the last.
+ */
+function eachRun(
+  lines: Map<number, number[]>,
+  along: Axis,
+  visit: (line: number, from: number, to: number) => void,
+): void {
   const ascending = (a: number, b: number): number => a - b;
   for (const line of [...lines.keys()].sort(ascending)) {
     let from = Number.NaN;
     let to = Number.NaN;
     for (const start of (lines.get(line) ?? []).sort(ascending)) {
-      if (start <= to) {
+      if (start < to || (start === to && along.gap(start) === 0)) {
         to = Math.max(to, start + 1);
         continue;
       }
@@ -167,9 +200,11 @@ const clockwise = (direction: number): number => (direction + 1) % 4;
  * of cells works: the outline follows concave corners, rings a hole with a second loop, and gives each part of a
  * group that does not share a side its own loop, including parts that only touch at a corner. Nothing is drawn
  * between cells of the group. Every loop is one closed subpath, so a dash pattern runs round it unbroken. With a
- * gap the outline keeps the same distance inside the faces and crosses the gaps between the group's cells.
+ * gap the outline keeps the same distance inside the faces and crosses the gaps between the group's cells. Given a
+ * layout, the outline follows the cells to where its inserted space moves them. It does not cross that space: cells
+ * on opposite sides of it count as not sharing a side, so each side gets its own loops.
  */
-export function regionPath(cells: readonly string[], scale: number, gap: number): string {
+export function regionPath(cells: readonly string[], scale: number, gap: number, layout?: Layout): string {
   // Reading order makes the result independent of the order of the keys, and starts it at a top-left corner.
   const list = parseCells(new Set(cells)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
   const first = list[0];
@@ -190,19 +225,25 @@ export function regionPath(cells: readonly string[], scale: number, gap: number)
 
   // Every side facing out of the group, as a unit step from a lattice point with the group on its right-hand side.
   // An edge is numbered four times its starting point, plus its direction.
+  const sheet = layout ? spacing(layout) : NO_SPACING;
   const edges = new Set<number>();
-  for (const at of members) {
-    if (!members.has(at - 1)) edges.add((at + span) * 4 + 3);
-    if (!members.has(at - span)) edges.add(at * 4);
-    if (!members.has(at + 1)) edges.add((at + 1) * 4 + 1);
-    if (!members.has(at + span)) edges.add((at + span + 1) * 4 + 2);
+  for (const [x, y] of list) {
+    const at = (y - minY) * span + (x - minX);
+    if (!members.has(at - 1) || sheet.x.gap(x) > 0) edges.add((at + span) * 4 + 3);
+    if (!members.has(at - span) || sheet.y.gap(y) > 0) edges.add(at * 4);
+    if (!members.has(at + 1) || sheet.x.gap(x + 1) > 0) edges.add((at + 1) * 4 + 1);
+    if (!members.has(at + span) || sheet.y.gap(y + 1) > 0) edges.add((at + span + 1) * 4 + 2);
   }
 
   const px = (value: number): number => Math.round(value * scale);
   const half = gapOf(gap) / 2;
   const inset = Math.max(1, Math.round(REGION_INSET * scale));
-  /** A lattice coordinate moved into the face on the given side, then the outline's inset further. */
-  const place = (lattice: number, side: number): number => px(lattice + side * half) + side * inset + 0.5;
+  /**
+   * A lattice coordinate moved into the face on the given side, then the outline's inset further. A corner always
+   * has a face on one side or the other: the cell that starts at the line, or the one that ends there.
+   */
+  const place = (axis: Axis, lattice: number, side: number): number =>
+    px((side > 0 ? axis.start(lattice) : axis.end(lattice - 1)) + side * half) + side * inset + 0.5;
 
   let path = "";
   for (const start of edges) {
@@ -229,8 +270,8 @@ export function regionPath(cells: readonly string[], scale: number, gap: number)
         // The group lies clockwise of each direction of travel; a corner moves that way from both of its edges.
         const column = (end % span) + minX;
         const row = Math.floor(end / span) + minY;
-        const x = place(column, dx(clockwise(direction)) + dx(clockwise(turned)));
-        const y = place(row, dy(clockwise(direction)) + dy(clockwise(turned)));
+        const x = place(sheet.x, column, dx(clockwise(direction)) + dx(clockwise(turned)));
+        const y = place(sheet.y, row, dy(clockwise(direction)) + dy(clockwise(turned)));
         if (corners === 0) path += `M${x} ${y}`;
         else path += heading % 2 === 0 ? `H${x}` : `V${y}`;
         heading = turned;

@@ -71,10 +71,18 @@ for (const size of DESKTOP_SIZES) {
       const path = info.outputPath("design.json");
       const { design, name } = await save(page, path);
       expect(name).toBe("ξ-数独-café.json");
-      expect(design).toMatchObject({ format: "logic-grids-design", title: TITLE, rules: RULES, cols: COLS, rows: ROWS });
+      expect(Object.keys(design).sort()).toEqual(["end", "format", "grid", "rules", "start", "title", "version"]);
+      expect(design).toMatchObject({ format: "logic-grids-design", version: 3, title: TITLE, rules: RULES });
+      expect(design.grid).toEqual({
+        kind: "square",
+        cols: COLS,
+        rows: ROWS,
+        layout: { gap: 0, added: [], removed: [] },
+      });
       const startTexts = design.start.labels.map((label) => label.text).sort();
       expect(startTexts).toEqual([IN_GRID, OFF_GRID].sort());
       expect(design.end?.labels.map((label) => label.text).sort()).toEqual([END_ONLY, IN_GRID, OFF_GRID].sort());
+      expect(design.start.labels.map((label) => label.color)).toEqual(["auto", "auto"]);
       const offGrid = design.start.labels.find((label) => label.text === OFF_GRID)!;
       expect(offGrid.x).toBeLessThan(0);
       const inGrid = design.start.labels.find((label) => label.text === IN_GRID)!;
@@ -120,10 +128,24 @@ test.describe("files that cannot be opened", () => {
     const undo = page.getByRole("button", { name: "Undo" });
     await expect(undo).toBeEnabled();
 
+    const drawing = { fills: {}, borders: {}, labels: [], regions: [], diagonals: {} };
+    /** A valid version 3 file once its grid is square, so a refusal can only be about the grid's kind. */
+    const ofKind = (kind: string) =>
+      JSON.stringify({
+        format: "logic-grids-design",
+        version: 3,
+        title: "Lantern rows",
+        rules: "",
+        grid: { kind, cols: 2, rows: 2, layout: { gap: 0, added: [], removed: [] } },
+        start: drawing,
+        end: null,
+      });
+
     const bad = [
       ["broken.json", "{ not json"],
       ["other.json", JSON.stringify({ format: "something-else", version: 1 })],
       ["future.json", JSON.stringify({ format: "logic-grids-design", version: 99 })],
+      ["unknown-grid.json", ofKind("woven")],
       [
         "bad-cell.json",
         JSON.stringify({
@@ -167,5 +189,9 @@ test.describe("files that cannot be opened", () => {
     // A valid file still opens afterwards.
     await open(page, good, true);
     await expect(page.getByRole("textbox", { name: "Design title" })).toHaveValue("Other");
+
+    // So does the file refused above, once its grid is of a kind the designer knows.
+    await open(page, await writeText(info.outputPath("square-grid.json"), ofKind("square")));
+    await expect(page.getByRole("textbox", { name: "Design title" })).toHaveValue("Lantern rows");
   });
 });

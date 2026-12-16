@@ -170,6 +170,18 @@ describe("knockoutColor", () => {
     expect(knockout(COLS + 1, ROWS + 1)).toBeNull();
   });
 
+  it("clears a freestanding border on the sheet and follows the actual surface in a widened gap", () => {
+    const borders = { "v,-2,2": { color: "#123456", width: 0.1 } };
+    const fills = { "-3,2": "#000000", "-2,2": "#000000" };
+    const mark = { x: -2, y: 2.5 };
+    const test = (columnGaps: Record<string, number>) =>
+      knockoutColor(box(mark.x, mark.y), mark, fills, COLS, ROWS, PAPER,
+        { added: [], removed: [], gap: 0, columnGaps }, borders);
+    expect(test({})).toBe("#000000");
+    expect(test({ "-2": 1 })).toBe(PAPER);
+    expect(knockoutColor(box(-2, 1.5), { x: -2, y: 1.5 }, fills, COLS, ROWS, PAPER, undefined, borders)).toBeNull();
+  });
+
   it("clears with paper for a mark on an edge or corner between unfilled cells", () => {
     expect(knockout(3, 1.5)).toBe(PAPER);
     expect(knockout(2.5, 2)).toBe(PAPER);

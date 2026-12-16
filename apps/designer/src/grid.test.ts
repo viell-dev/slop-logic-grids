@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Layout } from "./document";
-import { gridBounds, gridPath, hasCell, REGION_INSET, regionPath } from "./grid";
+import { gridBounds, gridPath, hasCell, isDrawable, REGION_INSET, regionPath, SHEET_REACH } from "./grid";
+import { spacing } from "./spacing";
 
 const layoutOf = (changes: Partial<Layout> = {}): Layout => ({ gap: 0, added: [], removed: [], ...changes });
 
@@ -60,6 +61,43 @@ describe("hasCell", () => {
       expect(hasCell(1, 0, 2, 1, first)).toBe(true);
       expect(hasCell(0, 0, 2, 1, second)).toBe(true);
       expect(hasCell(1, 0, 2, 1, second)).toBe(false);
+    }
+  });
+});
+
+describe("isDrawable", () => {
+  it("is every whole column and row within reach, on the printed grid or off it", () => {
+    const layout = layoutOf({ added: ["-1,0"] });
+    for (const [x, y] of [[0, 0], [2, 1], [-1, 0], [-1, 1], [3, 0], [40, -70], [-0, 0]] as const) {
+      expect(isDrawable(x, y, 3, 2)).toBe(true);
+      expect(isDrawable(x, y, 3, 2, layout)).toBe(true);
+    }
+    expect(hasCell(-1, 1, 3, 2, layout)).toBe(false);
+  });
+
+  it("leaves out only the cells cut from the core rectangle", () => {
+    const layout = layoutOf({ added: ["1,1"], removed: ["1,1", "5,5", "-2,0"] });
+    expect(isDrawable(1, 1, 3, 2, layout)).toBe(false);
+    expect(isDrawable(0, 1, 3, 2, layout)).toBe(true);
+    // A removal is read inside the core only, as hasCell reads it.
+    expect(isDrawable(5, 5, 3, 2, layout)).toBe(true);
+    expect(isDrawable(-2, 0, 3, 2, layout)).toBe(true);
+  });
+
+  it("stops at the reach of the sheet", () => {
+    expect(SHEET_REACH).toBe(1000);
+    expect(isDrawable(-1000, -1000, 3, 2)).toBe(true);
+    expect(isDrawable(999, 999, 3, 2, layoutOf())).toBe(true);
+    for (const [x, y] of [[-1001, 0], [0, -1001], [1000, 0], [0, 1000]] as const) {
+      expect(isDrawable(x, y, 3, 2)).toBe(false);
+      expect(isDrawable(x, y, 3, 2, layoutOf({ added: [`${x},${y}`] }))).toBe(false);
+    }
+  });
+
+  it("has nothing at a position that is not a whole column and row", () => {
+    for (const [x, y] of [[0.5, 0], [0, 0.5], [Number.NaN, 0], [0, Number.NEGATIVE_INFINITY]] as const) {
+      expect(isDrawable(x, y, 3, 2)).toBe(false);
+      expect(isDrawable(x, y, 3, 2, layoutOf({ removed: ["0,0"] }))).toBe(false);
     }
   });
 });
@@ -170,6 +208,73 @@ describe("gridPath", () => {
     expect(gridPath(2, 2, layoutOf({ gap: 0.5, added: ["-1,0"], removed: ["0,0", "1,1"] }), 20)).toBe(
       "M25.5 5.5h10v10h-10zM5.5 25.5h10v10h-10zM-14.5 5.5h10v10h-10z",
     );
+  });
+
+  it("leaves inserted space empty, with a line along each side of it", () => {
+    // One unit before column 1: the first column closes at 10 and the second opens at 20.
+    expect(gridPath(2, 1, layoutOf({ columnGaps: { "1": 1 } }), 10)).toBe(
+      "M0.5 0V11M10.5 0V11M20.5 0V11M30.5 0V11M0 0.5H11M20 0.5H31M0 10.5H11M20 10.5H31",
+    );
+    // Space across the rows as well leaves four separate boxes.
+    expect(gridPath(2, 2, layoutOf({ columnGaps: { "1": 1 }, rowGaps: { "1": 0.5 } }), 10)).toBe(
+      "M0.5 0V11M0.5 15V26M10.5 0V11M10.5 15V26M20.5 0V11M20.5 15V26M30.5 0V11M30.5 15V26" +
+        "M0 0.5H11M20 0.5H31M0 10.5H11M20 10.5H31M0 15.5H11M20 15.5H31M0 25.5H11M20 25.5H31",
+    );
+  });
+
+  it("keeps cell 0 in place and moves the cells before it", () => {
+    expect(gridPath(1, 1, layoutOf({ added: ["-1,0"], columnGaps: { "0": 2 } }), 10)).toBe(
+      "M-29.5 0V11M-19.5 0V11M0.5 0V11M10.5 0V11M-30 0.5H-19M0 0.5H11M-30 10.5H-19M0 10.5H11",
+    );
+  });
+
+  it("joins lines across the cells between two insertions and ignores space where it has no cells", () => {
+    const layout = layoutOf({ columnGaps: { "2": 1, "9": 1, "-4": 1 }, rowGaps: { "7": 2 } });
+    expect(gridPath(4, 1, layout, 10)).toBe(
+      "M0.5 0V11M10.5 0V11M20.5 0V11M30.5 0V11M40.5 0V11M50.5 0V11M0 0.5H21M30 0.5H51M0 10.5H21M30 10.5H51",
+    );
+  });
+
+  it("boxes each cell where the spacing puts it when the layout also has a gap", () => {
+    expect(gridPath(2, 1, layoutOf({ gap: 0.2, columnGaps: { "1": 1 } }), 10)).toBe("M1.5 1.5h8v8h-8zM21.5 1.5h8v8h-8z");
+  });
+
+  it("draws every cell's four sides and nothing in the inserted space, whatever the layout", () => {
+    const next = random(80);
+    const scale = 10;
+    for (let round = 0; round < 60; round++) {
+      const cols = 1 + Math.floor(next() * 6);
+      const rows = 1 + Math.floor(next() * 6);
+      const added: string[] = [];
+      const removed: string[] = [];
+      const columnGaps: Record<string, number> = {};
+      const rowGaps: Record<string, number> = {};
+      for (let line = -2; line <= 8; line++) {
+        if (next() < 0.3) columnGaps[line] = 1 + Math.floor(next() * 3);
+        if (next() < 0.3) rowGaps[line] = 1 + Math.floor(next() * 3);
+      }
+      for (let y = -2; y < rows + 2; y++) {
+        for (let x = -2; x < cols + 2; x++) {
+          const inside = x >= 0 && y >= 0 && x < cols && y < rows;
+          if (next() < (inside ? 0.35 : 0.25)) (inside ? removed : added).push(`${x},${y}`);
+        }
+      }
+      const layout = layoutOf({ added, removed, columnGaps, rowGaps });
+      const sheet = spacing(layout);
+      // Whole sizes keep every display position on a whole cell, so the drawn edges can be named as before.
+      const expected = new Set<string>();
+      for (let y = -2; y < rows + 2; y++) {
+        for (let x = -2; x < cols + 2; x++) {
+          if (!hasCell(x, y, cols, rows, layout)) continue;
+          const [left, top, right, bottom] = [sheet.x.start(x), sheet.y.start(y), sheet.x.end(x), sheet.y.end(y)];
+          for (const edge of [`h,${left},${top}`, `h,${left},${bottom}`, `v,${left},${top}`, `v,${right},${top}`]) {
+            expected.add(edge);
+          }
+        }
+      }
+      const drawn = unitEdges(gridPath(cols, rows, layout, scale), scale);
+      expect([...drawn].sort()).toEqual([...expected].sort());
+    }
   });
 
   it("stays compact on the largest grid", () => {
@@ -321,6 +426,79 @@ describe("regionPath", () => {
               for (const cellY of [Math.floor(pointY - inset), Math.floor(pointY + inset)]) {
                 for (const cellX of [Math.floor(pointX - inset), Math.floor(pointX + inset)]) {
                   expected &&= members.has(`${cellX},${cellY}`);
+                }
+              }
+              if (encloses(shapes, pointX, pointY) !== expected) {
+                throw new Error(`Round ${round}: wrong at ${pointX},${pointY} for ${[...members].join(" ")}`);
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("draws the same outline with a layout that inserts no space", () => {
+    const cells = ["0,0", "0,1", "1,1", "3,3", "-2,2"];
+    for (const gap of [0, 0.2]) {
+      expect(regionPath(cells, 100, gap, layoutOf({ gap }))).toBe(regionPath(cells, 100, gap));
+      expect(regionPath(cells, 17.3, gap, layoutOf({ gap, columnGaps: {} }))).toBe(regionPath(cells, 17.3, gap));
+    }
+  });
+
+  it("moves an outline with its cells and gives each side of inserted space its own loop", () => {
+    const layout = layoutOf({ columnGaps: { "1": 1 } });
+    expect(regionPath(["1,0", "2,0"], 100, 0, layout)).toBe("M208.5 8.5H392.5V92.5H208.5Z");
+    expect(regionPath(["0,0", "1,0"], 100, 0, layout)).toBe("M8.5 8.5H92.5V92.5H8.5ZM208.5 8.5H292.5V92.5H208.5Z");
+    // Rows are not separated here, so each column of the block is one loop.
+    expect(regionPath(["0,0", "1,0", "0,1", "1,1"], 100, 0, layout)).toBe(
+      "M8.5 8.5H92.5V192.5H8.5ZM208.5 8.5H292.5V192.5H208.5Z",
+    );
+    expect(regionPath(["0,0", "1,0"], 100, 0.2, layout)).toBe("M18.5 18.5H82.5V82.5H18.5ZM218.5 18.5H282.5V82.5H218.5Z");
+  });
+
+  it("separates all four cells where inserted space crosses", () => {
+    const layout = layoutOf({ columnGaps: { "0": 0.5 }, rowGaps: { "0": 1 } });
+    expect(regionPath(["-1,-1", "0,-1", "-1,0", "0,0"], 100, 0, layout)).toBe(
+      "M-141.5 -191.5H-57.5V-107.5H-141.5ZM8.5 -191.5H92.5V-107.5H8.5Z" +
+        "M-141.5 8.5H-57.5V92.5H-141.5ZM8.5 8.5H92.5V92.5H8.5Z",
+    );
+  });
+
+  it("encloses exactly the points further than its inset from the outside or from inserted space", () => {
+    const scale = 100;
+    const next = random(80);
+    for (let round = 0; round < 150; round++) {
+      const size = 2 + Math.floor(next() * 5);
+      const density = 0.3 + next() * 0.6;
+      const columnGaps: Record<string, number> = {};
+      const rowGaps: Record<string, number> = {};
+      for (let line = -3; line < size; line++) {
+        if (next() < 0.3) columnGaps[line] = 1 + Math.floor(next() * 2);
+        if (next() < 0.3) rowGaps[line] = 1 + Math.floor(next() * 2);
+      }
+      const layout = layoutOf({ columnGaps, rowGaps });
+      const sheet = spacing(layout);
+      const members = new Set<string>();
+      for (let y = -3; y < size - 3; y++) {
+        for (let x = -2; x < size - 2; x++) if (next() < density) members.add(`${x},${y}`);
+      }
+      const shapes = loops(regionPath([...members], scale, 0, layout), scale);
+      /** The cell under a display position, or nothing in inserted space. */
+      const cellAt = (x: number, y: number): string => {
+        const [column, row] = [sheet.x.inverse(x), sheet.y.inverse(y)];
+        return Number.isInteger(column) || Number.isInteger(row) ? "" : `${Math.floor(column)},${Math.floor(row)}`;
+      };
+      for (let y = -4; y < size - 2; y++) {
+        for (let x = -3; x < size - 1; x++) {
+          for (const offsetY of [0.04, 0.5, 0.96]) {
+            for (const offsetX of [0.04, 0.5, 0.96]) {
+              const pointX = sheet.x.start(x) + offsetX;
+              const pointY = sheet.y.start(y) + offsetY;
+              let expected = true;
+              for (const cornerY of [pointY - REGION_INSET, pointY + REGION_INSET]) {
+                for (const cornerX of [pointX - REGION_INSET, pointX + REGION_INSET]) {
+                  expected &&= members.has(cellAt(cornerX, cornerY));
                 }
               }
               if (encloses(shapes, pointX, pointY) !== expected) {
