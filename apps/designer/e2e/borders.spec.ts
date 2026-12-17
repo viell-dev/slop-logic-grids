@@ -77,8 +77,9 @@ for (const { name, size, fields, row: [line, from] } of KINDS) {
       await page.keyboard.press("ArrowRight");
       await page.keyboard.press("ArrowRight");
       await page.keyboard.press("Enter");
+      // The sheet draws on the next frame, so the marks are read once they are there.
+      await expect.poll(designer.marks).toHaveLength(2);
       const drawn = await designer.marks();
-      expect(drawn).toHaveLength(2);
       expect(drawn.every((key) => key.startsWith("border|"))).toBe(true);
       await page.keyboard.press("ArrowRight");
       await designer.expectMarks(drawn);
@@ -128,6 +129,8 @@ test("two arrows held together trace a slanted side, also when the first arrow h
     await page.keyboard.press("Enter");
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
+    // The sheet draws on the next frame, so the marks are read once they are there.
+    await expect.poll(designer.marks).toHaveLength(1);
     const [side] = await designer.marks();
     await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("Enter");
@@ -136,12 +139,12 @@ test("two arrows held together trace a slanted side, also when the first arrow h
     await page.keyboard.up(second);
     await page.keyboard.up(first);
     await page.keyboard.press("Enter");
+    await expect.poll(designer.marks).toHaveLength(2);
     const marks = await designer.marks();
     expect(marks).toContain(side);
     return marks;
   };
   const rightFirst = await slanted("ArrowRight", "ArrowDown");
-  expect(rightFirst).toHaveLength(2);
   // The design before is left without saving.
   page.once("dialog", (dialog) => dialog.accept());
   expect(await slanted("ArrowDown", "ArrowRight")).toEqual(rightFirst);
