@@ -213,6 +213,10 @@ section, this section counts. These differences are known and meant:
 - A border of another width replaces instead of erasing.
 - Backing up puts back what was there before the drag, older borders and erased cells alike.
 - A side is drawn and taken back at the same point, 0.35 of its length from the corner.
+- A path straight through the middle of a cell waits there, so cutting back across a corner that
+  way takes nothing back. Going back near the sides does.
+- A side pressed in its middle is drawn towards whichever corner the trace reaches, also when it
+  goes back past the press to the other corner.
 - Fill paints holes too, because every place takes marks.
 
 ## 6. The tools
