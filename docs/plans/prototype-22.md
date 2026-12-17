@@ -523,19 +523,32 @@ The program reads the formatting and nothing more. It never interprets a rule.
 anything that only helps editing, and the panel holds its settings. **Save PNG** writes it, Esc or
 **Close** goes back.
 
-| Setting    | Choices                                                  |
-| ---------- | -------------------------------------------------------- |
-| Drawing    | Start, End                                               |
-| Title      | on, off                                                  |
-| Rules      | none, right of the puzzle, below it                      |
-| Background | the sheet's colour, white, none                          |
-| Size       | once, twice or three times, with the pixels it will give |
+| Setting            | Choices                                                  |
+| ------------------ | -------------------------------------------------------- |
+| Drawing            | Start, End                                               |
+| Title              | on, off                                                  |
+| By                 | the author's name, empty at first                        |
+| Rules              | none, right of the puzzle, below it                      |
+| Title of the rules | "Rules", can be changed or emptied                       |
+| Background         | the sheet's colour, white, none                          |
+| Size               | once, twice or three times, with the pixels it will give |
+
+- **The name** follows the title as "by …", in smaller letters on the same base line. If both do not
+  fit on one line, it gets a line of its own under the title. Without a title or a name it is left
+  out.
+- **Rules on the right** start level with the top of the drawing, and their title stands above them
+  on the base line of the puzzle's title. Without a puzzle title it stands at the height where that
+  would be.
+- **Rules below** move there with their title. The left edges of both titles and of the rules line
+  up.
 
 The page is cut to what is drawn. Its measures are in sheet units, so grids with other cell sizes do
 not change it, and at size one a unit is 56 px whatever the zoom. Rules on the right form a column
 up to seven units wide, rules below are as wide as the drawing and at least seven units, and their
 letters are a quarter of a unit high. The first time they stand on the right, or nowhere when there
-are none. After that a design keeps its last settings in this browser.
+are none. After that a design keeps its last settings in this browser, and a new one starts with the
+name and the title of the rules that were used last. The name goes into the picture and not into the
+file.
 
 ## 10. Grids of other shapes
 
@@ -732,20 +745,20 @@ Answers from 17 December 2026, recorded in
 [#106](https://github.com/viell-dev/slop-logic-grids/issues/106). A finding from a trial can still
 change any of them. Numbers 20 and 21 are how this plan takes up what the owner added while reading.
 
-| #   | Decision                                                                                                                                                   | Where              |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| 1   | Typing starts where the pointer is, without a click. The owner expects that it may feel odd and judges it in slice 3. If it does, a click places the caret | Section 6, Text    |
-| 2   | Backing up puts back what was there before the drag, older borders and erased cells alike                                                                  | Section 5, rule 4  |
-| 3   | A border with another width or dash is replaced, like one with another colour                                                                              | Section 5, rule 2  |
-| 4   | Colour never makes a different sort, shape and kind of outline do. White and black dots replace each other, a dot and a sign do not                        | Section 5, sorts   |
-| 5   | End only adds to Start                                                                                                                                     | Section 8          |
-| 6   | Toolsets and own tools are included, kept in the browser, without sharing                                                                                  | Section 6          |
-| 7   | New offers Triangles                                                                                                                                       | Section 7          |
-| 8   | Prototype 20's application, engine and checks leave `main`, as does Prototype 21's code; tags keep both                                                    | Slice 1            |
-| 9   | Files need not stay readable between prototypes until the project aims for 0.1.0                                                                           | Section 9          |
-| 10  | Snapping dots can be part of the finished look, not only an editing help                                                                                   | Section 7, Looks   |
-| 11  | Help opens beside the drawing in place of the panel, so that it can be read while drawing                                                                  | Section 4, Help    |
-| 20  | Own colours are as close at hand as the standard ones, with a pipette on every colour line. How they work with toolsets is tried out                       | Section 6, Colours |
-| 21  | Export opens a preview in which the rules can be added beside or below the puzzle. The rules may use a small part of CommonMark                            | Section 9          |
+| #   | Decision                                                                                                                                                                                                   | Where              |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| 1   | Typing starts where the pointer is, without a click. The owner expects that it may feel odd and judges it in slice 3. If it does, a click places the caret                                                 | Section 6, Text    |
+| 2   | Backing up puts back what was there before the drag, older borders and erased cells alike                                                                                                                  | Section 5, rule 4  |
+| 3   | A border with another width or dash is replaced, like one with another colour                                                                                                                              | Section 5, rule 2  |
+| 4   | Colour never makes a different sort, shape and kind of outline do. White and black dots replace each other, a dot and a sign do not                                                                        | Section 5, sorts   |
+| 5   | End only adds to Start                                                                                                                                                                                     | Section 8          |
+| 6   | Toolsets and own tools are included, kept in the browser, without sharing                                                                                                                                  | Section 6          |
+| 7   | New offers Triangles                                                                                                                                                                                       | Section 7          |
+| 8   | Prototype 20's application, engine and checks leave `main`, as does Prototype 21's code; tags keep both                                                                                                    | Slice 1            |
+| 9   | Files need not stay readable between prototypes until the project aims for 0.1.0                                                                                                                           | Section 9          |
+| 10  | Snapping dots can be part of the finished look, not only an editing help                                                                                                                                   | Section 7, Looks   |
+| 11  | Help opens beside the drawing in place of the panel, so that it can be read while drawing                                                                                                                  | Section 4, Help    |
+| 20  | Own colours are as close at hand as the standard ones, with a pipette on every colour line. How they work with toolsets is tried out                                                                       | Section 6, Colours |
+| 21  | Export opens a preview in which the rules can be added beside or below the puzzle under a title of their own, and the author's name after the puzzle's title. The rules may use a small part of CommonMark | Section 9          |
 
 Numbers 12 to 19 and 22 to 25 are in [Prototype 23](./prototype-23.md#13-decided-with-the-owner).
