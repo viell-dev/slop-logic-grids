@@ -3,7 +3,7 @@ import type { ClueBlock, GridEntry, Paint } from "../document/design";
 import { DesignDocument, type Draft } from "../document/document";
 import { newDesign, rectangle } from "../document/newDesign";
 import { spokeName, type Cell, type Point } from "../geometry/names";
-import { centreOf, outlineOf, sidesOf, widthOf } from "../geometry/shape";
+import { centreOf, outlineOf, pointOf, sidesOf, widthOf } from "../geometry/shape";
 import { paintPlaces } from "../strokes/paint";
 import { Walk } from "../strokes/walk";
 import { centres, chance, lineOf, samples } from "../testing/kinds";
@@ -142,6 +142,25 @@ describe.each(samples())("Fill on $name", (sample) => {
         for (const cell of cells) if (!joined.has(cell) && [...joined].some((other) => sharing(cell, other!))) [grown] = [true, joined.add(cell)];
       }
       expect(joined.size).toBe(cells.length);
+    }
+  });
+
+  it.runIf(!field.block)("passes a cell between where the path goes exactly through a corner, and takes it back on the way back", () => {
+    const { lattice } = field;
+    const [start] = line as [Cell];
+    const centre = centreOf(lattice, start);
+    for (const corner of lattice.corners(start)) {
+      // From the middle of the cell straight through the corner, as far again.
+      const [x, y] = pointOf(lattice, corner);
+      const across: Point = [2 * x - centre[0], 2 * y - centre[1]];
+      const far = lattice.cellAt(across);
+      if (!far || lattice.corners(far).filter((one) => lattice.corners(start).includes(one)).length !== 1) continue;
+      const cells = Object.keys(sheet().drag(navy, [centre, across])).map((key) => key.slice("fill|".length));
+      expect(cells).toContain(far);
+      expect(cells.length).toBeGreaterThan(2);
+      const sharing = (a: Cell, b: Cell) => sidesOf(lattice, a).some((side) => sidesOf(lattice, b).includes(side));
+      expect(cells.every((cell) => cells.some((other) => other !== cell && sharing(cell, other)))).toBe(true);
+      expect(sheet().drag(navy, [centre, across, centre])).toEqual(painted([start], navy));
     }
   });
 

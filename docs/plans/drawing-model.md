@@ -316,7 +316,10 @@ draws.
 Two machines, configured by the tools:
 
 - **Paint** visits the places the pointer passes, one step for each: cells for Fill and Area, pieces
-  for Fill on a cut cell or with Shift, and whatever they land on for Symbol and Text.
+  for Fill on a cut cell or with Shift, and whatever they land on for Symbol and Text. Fill and Area
+  go from cell to cell across sides: a path exactly through a corner also visits the cells round it,
+  the shorter way and of two ways the one with the cell whose name sorts first, so that the way back
+  takes them back.
 - **Trace** walks from stop to stop. The stop is a function of the pointer's position and nothing
   else, or none at all, and then the trace waits. Each step may draw one thing:
   - **Border** has corners and the middles of sides as stops. Arriving at a corner from a middle
