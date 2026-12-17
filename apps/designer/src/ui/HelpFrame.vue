@@ -91,10 +91,10 @@ const HAND = "M-5 1v-6a1.600 1.600 0 0 1 3 0v-2a1.600 1.600 0 0 1 3 0v2a1.600 1.
       <path v-if="held('wheel')" d="m20 1 6-6 6 6M20 30l6 6 6-6" class="turn" />
       <g v-for="({ key, width }, i) in caps" :key="i" :transform="`translate(26 ${86 + i * 34})`">
         <rect :x="-width / 2" y="-15" :width="width" height="28" rx="5" class="key" />
-        <text y="5">{{ key }}</text>
+        <text y="5" class="label">{{ key }}</text>
       </g>
       <g v-if="!caps.length && sample.length" transform="translate(12 78)"><Shapes :shapes="sample" /></g>
     </g>
-    <circle cx="15" cy="15" r="13" class="number" /><text x="15" y="21" class="number">{{ number }}</text>
+    <circle cx="15" cy="15" r="13" class="number" /><text x="15" y="21" class="label number">{{ number }}</text>
   </svg>
 </template>

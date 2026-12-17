@@ -146,6 +146,16 @@ test("a text in Auto takes the ink that shows on a new paint, and keeps its elem
   await expect(text).toHaveAttribute("data-kept", "");
 });
 
+test("help draws the texts of its pictures at their own size", async ({ designer, page }) => {
+  await expect(designer.sheet).toBeVisible();
+  await page.keyboard.press("t");
+  await page.keyboard.press("F1");
+  const help = page.getByRole("region", { name: "Help" });
+  await expect(help.getByRole("heading", { level: 2 })).toHaveText("Text");
+  const digit = help.locator("svg.frame text[font-size]").first();
+  await expect(digit).toHaveCSS("font-size", `${await digit.getAttribute("font-size")}px`);
+});
+
 test("texts are saved and come back with the file", async ({ designer, page }) => {
   await pointAt(designer, page, 0, 0);
   await page.keyboard.type("7");
