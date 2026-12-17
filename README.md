@@ -5,10 +5,11 @@ knows. You draw the puzzle, write its rules in your own words, and keep it as a 
 
 **An unreleased prototype in the making.** [Prototype
 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a new designer, written from the
-ground up in small steps. At the moment it makes grids of squares or triangles, paints their
-cells, traces borders and cuts cells into pieces. Text, symbols, lines and areas follow, as [the
-plan](./docs/plans/prototype-22.md) describes. [Prototype 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has
-text, borders and regions on square grids and can still be run from its tag.
+ground up in small steps. At the moment it makes grids of squares or triangles, paints their cells,
+traces borders and cuts cells into pieces. Text, symbols, lines and areas follow, as [the
+plan](./docs/plans/prototype-22.md) describes. [Prototype
+21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
+regions on square grids and can still be run from its tag.
 
 ![A turtle painted on a grid of triangles, with help for Fill open beside it](./docs/images/designer.png)
 

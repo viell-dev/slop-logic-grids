@@ -243,6 +243,8 @@ interface Lattice {
   /** Null where there are no cells at all. `near` keeps a drag on the layer it started on. */
   cellAt(p: Point, near?: Cell): Cell | null;
   nearest(p: Point, near?: Cell): Cell | null;                  // the same, but in a gap a cell whose edge is closest
+  /** Lines other than its own sides where `nearest` stops giving this cell, such as the rim before a clue slot. */
+  limits?(cell: Cell): [Point, Point][];
   side(a: Corner, b: Corner): Side | null;                      // one name for a shared side
   ends(side: Side): [Corner, Corner];
   beside(side: Side): Cell[];                                   // the two cells that share it, or one at a closed rim
@@ -266,20 +268,20 @@ a set kept in the grid, and **finding the place under the pointer** belongs to t
 
 Written once on top, with no knowledge of any kind:
 
-| Function            | How                                                                                                                                     |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Paint and trace     | Two stroke machines, see section 7                                                                                                      |
-| Cuts and parts      | Spokes to each corner and each side's middle; a part is a run of slices between drawn spokes                                            |
-| Outline of a group  | Every side with the group on exactly one side, walked corner to corner, inset by the same distance                                      |
-| Frame, holes        | The outline of the printed cells                                                                                                        |
-| Lines of cells      | Walk `step` through printed cells, carrying on in the direction it hands back, and stop when back at the start                          |
-| Arrow keys          | Follow a line of cells where one runs that way, otherwise take the touching cell most nearly that way. On a tie the cell just left wins |
-| Heavier every _n_   | Compare the `lane` of the two cells beside a side                                                                                       |
-| Resize grips        | Move the lowest or highest lane of one axis and add the cells that touch the grid and fit all bounds                                    |
-| Gaps                | One wrapper that gives back a `Lattice`: push each cell by the gaps its lanes have passed, square to those lines                        |
-| Clue block          | One more `Lattice`: the sides where a grid's lines end, pulled outward along the line                                                   |
-| Width of a cell     | Twice the distance from its centre to its nearest side. All distances of the tools are fractions of it                                  |
-| Stacks that collide | A stack whose slots share area with a printed cell or an earlier stack is not placed                                                    |
+| Function            | How                                                                                                                                 |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Paint and trace     | Two stroke machines, see section 7                                                                                                  |
+| Cuts and parts      | Spokes to each corner and each side's middle; a part is a run of slices between drawn spokes                                        |
+| Outline of a group  | Every side with the group on exactly one side, walked corner to corner, inset by the same distance                                  |
+| Frame, holes        | The outline of the printed cells                                                                                                    |
+| Lines of cells      | Walk `step` through printed cells, carrying on in the direction it hands back, and stop when back at the start                      |
+| Arrow keys          | Follow a line of cells where one runs that way, otherwise take the touching cell most nearly that way. The opposite arrow goes back |
+| Heavier every _n_   | Compare the `lane` of the two cells beside a side                                                                                   |
+| Resize grips        | Move the lowest or highest lane of one axis and add the cells that touch the grid and fit all bounds                                |
+| Gaps                | One wrapper that gives back a `Lattice`: push each cell by the gaps its lanes have passed, square to those lines                    |
+| Clue block          | One more `Lattice`: the sides where a grid's lines end, pulled outward along the line                                               |
+| Width of a cell     | Twice the distance from its centre to its nearest side. All distances of the tools are fractions of it                              |
+| Stacks that collide | A stack whose slots share area with a printed cell or an earlier stack is not placed                                                |
 
 A mark on a side or corner that shows in several places, because of a gap, is drawn in the middle
 between them. A border there is drawn on each.
@@ -379,7 +381,8 @@ by name. Select uses the same order from the top.
 
 A symbol on a side interrupts the printed line or border beneath it, unless its look says `join` or
 `keep`. With `join` the line itself bends into the shape, as a notch does. Only shapes that are
-drawn as one stroke, such as the chevron, can join. A `blank` border hides the printed line.
+drawn as one stroke, such as the chevron, can join. Every border takes the place of the printed line
+on its side, the frame included, and a `blank` one leaves the side empty.
 
 ### Updating
 
@@ -471,3 +474,12 @@ None of this replaces the tests of the application. What it all taught:
 9. An upright triangle cannot move onto a hanging one.
 10. At the exact centre of a cell no slice contains the pointer. Decide it, or the search never
     ends.
+11. With Shift the middle of a side has to give way to the cuts from the centre to its corners. A
+    simulated hand that misses its points by 0.05, 0.08 and 0.11 got the cut it aimed for on squares
+    and triangles 94, 74 and 53% of the time with the plain rule and 97, 80 and 59% with this one.
+    Beside a cut from a triangle's corner to its centre it allows 0.09 instead of 0.075, and a wider
+    reach than 0.2 no longer costs diagonal cuts anything.
+12. In a gap or beside a clue block the nearest cell also changes on lines that are no side of the
+    cells there: the sides of the cells around, and the rim of the grid where the space before a
+    clue slot ends. Splitting a path only at its own cell's sides gave another result for about one
+    path in 2,000, depending on how the movement was split into pointer events.
