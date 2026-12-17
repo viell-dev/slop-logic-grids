@@ -104,12 +104,28 @@ describe("A border trace", () => {
     expect(pen.to([1.1, 1]).names).toEqual(["0,1,N"]);
   });
 
-  it("waits while the pointer is further inside a cell, and goes on where it comes out", () => {
+  it("waits while the pointer is further inside a cell, and goes round the cell to where it comes out", () => {
     const pen = sheet().press(1, 1).to([2, 1], [2.5, 1.5]);
     expect(pen.names).toEqual(["1,1,N"]);
     expect(pen.to([2, 1]).names).toEqual(["1,1,N"]);
-    // Out at the other end of the cell nothing joins the two.
-    expect(sheet().press(1, 1).to([2, 1], [2.5, 1.5], [2.5, 2], [3, 2]).names).toEqual(["1,1,N", "2,2,N"]);
+    // Out at the other end of the cell, the shorter way round joins the two.
+    expect(sheet().press(1, 1).to([2, 1], [2.5, 1.5], [2.5, 2], [3, 2]).names).toEqual(["1,1,N", "2,1,W", "2,2,N"]);
+    // From the middle of a side it goes back past the corner it came from, and the way back takes all of it back.
+    const across = sheet().press(1, 1).to([1.5, 1], [1.5, 1.5], [1.5, 2], [2, 2]);
+    expect(across.names).toEqual(["1,1,W", "1,2,N"]);
+    expect(across.to([1.5, 2], [1.5, 1.5], [1.5, 1], [1, 1]).names).toEqual([]);
+  });
+
+  it("stays one line in a quick zig-zag across cells", () => {
+    const pen = sheet().press(0.4, 1).to([3.5, 1.4], [0.6, 2.4], [3.6, 3]);
+    const ends = new Map<string, number>();
+    for (const name of pen.names) {
+      const [x, y, side] = name.split(",").map((part) => (part === "N" || part === "W" ? part : Number(part))) as [number, number, string];
+      for (const corner of side === "N" ? [`${x},${y}`, `${x + 1},${y}`] : [`${x},${y}`, `${x},${y + 1}`]) ends.set(corner, (ends.get(corner) ?? 0) + 1);
+    }
+    // One line without branches has two corners at its ends and two sides at every other corner.
+    expect([...ends.values()].filter((count) => count === 1)).toHaveLength(2);
+    expect([...ends.values()].every((count) => count <= 2)).toBe(true);
   });
 
   it.each<[Point, string]>([[[3, 2], "2,2,N"], [[1, 2], "1,2,N"], [[2, 3], "2,2,W"], [[2, 1], "2,1,W"]])(

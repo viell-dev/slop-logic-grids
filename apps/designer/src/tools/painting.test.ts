@@ -3,7 +3,7 @@ import type { ClueBlock, GridEntry, Paint } from "../document/design";
 import { DesignDocument, type Draft } from "../document/document";
 import { newDesign, rectangle } from "../document/newDesign";
 import { spokeName, type Cell, type Point } from "../geometry/names";
-import { centreOf, outlineOf, widthOf } from "../geometry/shape";
+import { centreOf, outlineOf, sidesOf, widthOf } from "../geometry/shape";
 import { paintPlaces } from "../strokes/paint";
 import { Walk } from "../strokes/walk";
 import { centres, chance, lineOf, samples } from "../testing/kinds";
@@ -107,7 +107,7 @@ describe.each(samples())("Fill on $name", (sample) => {
     expect(fills()).toEqual(painted(line, navy));
   });
 
-  it("takes a cell only where the path gets a tenth of its width into it, and the pressed one anywhere", () => {
+  it("takes a cell as soon as the path is in it, also just inside its side", () => {
     const { lattice } = field;
     const [cell] = line;
     const outline = outlineOf(lattice, cell!);
@@ -120,13 +120,29 @@ describe.each(samples())("Fill on $name", (sample) => {
       p[0] + along[0] * length * t - along[1] * share * width,
       p[1] + along[1] * length * t + along[0] * share * width,
     ]) as [Point, Point];
-    const places = paintPlaces(lattice, () => false, false, null);
-    const crossed = (share: number) => new Walk(lattice, places, cell).passed(...beside(share));
-    expect(crossed(0.09)).not.toContain(cell);
-    expect(crossed(0.11)).toContain(cell);
+    const places = paintPlaces(lattice, () => false, false);
+    expect(new Walk(lattice, places, cell).passed(...beside(0.01))).toContain(cell);
     expect(sheet().drag(navy, [beside(0.03)[0]])).toEqual(painted([cell!], navy));
     // Back at the point that was pressed, only its cell is left.
     expect(sheet().drag(navy, [beside(0.03)[0], path[1]!, path[2]!, path[1]!, beside(0.03)[0]])).toEqual(painted([cell!], navy));
+  });
+
+  // Across a gap, and between the slots of a clue block, cells lie apart and a drag goes from one to the next.
+  it.runIf(!field.block && !sample.name.includes("gap"))("paints cells that share sides, also where the hand cuts across a corner", () => {
+    const { lattice } = field;
+    const random = chance(5);
+    for (let round = 0; round < 20; round++) {
+      const points = wander(field, random);
+      const cells = Object.keys(sheet().drag(navy, chopped(points, random))).map((key) => key.slice("fill|".length));
+      // Every cell after the first shares a side with one painted before it.
+      const sharing = (a: Cell, b: Cell) => sidesOf(lattice, a).some((side) => sidesOf(lattice, b).includes(side));
+      const joined = new Set([cells[0]]);
+      for (let grown = true; grown;) {
+        grown = false;
+        for (const cell of cells) if (!joined.has(cell) && [...joined].some((other) => sharing(cell, other!))) [grown] = [true, joined.add(cell)];
+      }
+      expect(joined.size).toBe(cells.length);
+    }
   });
 
   it("takes a cell back only when the path has left it, also after a press close to one of the sides", () => {

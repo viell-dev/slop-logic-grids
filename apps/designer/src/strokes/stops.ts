@@ -82,6 +82,11 @@ export function linkOf(lattice: Lattice, from: string, to: string): Link {
   if (from === to) return null;
   const [a, b] = [kindOfStop(from), kindOfStop(to)];
   if (a === "side" && b === "corner") return lattice.ends(from as Side).includes(to) ? { draws: from } : null;
+  // Only a way round a cell goes from corner to corner, along the side between them.
+  if (a === "corner" && b === "corner") {
+    const side = lattice.cells(from).flatMap((cell) => sidesOf(lattice, cell)).find((one) => lattice.ends(one).includes(to) && lattice.ends(one).includes(from));
+    return side ? { draws: side } : null;
+  }
   if (a === "side" && b === "side") {
     const shared = lattice.ends(from as Side).filter((corner) => lattice.ends(to as Side).includes(corner));
     return shared.length ? { passes: first(shared) } : null;
@@ -93,6 +98,43 @@ export function linkOf(lattice: Lattice, from: string, to: string): Link {
     : 2 * sidesOf(lattice, cell as Cell).indexOf(other!) + 1;
   return spoke < 0 ? null : { draws: spokeName(cell as Cell, spoke) };
 }
+
+/**
+ * The stops that a trace passes going round a cell where it waited inside the cell and comes out at a place of its rim
+ * that does not touch the one it went in from, so that a line once begun stays one line. Round the rim it passes corners
+ * and the middles of sides alike, so that going back over a side it has just drawn takes that side back.
+ *
+ * It goes the shorter way, and of two equal ways the one past the corner whose name sorts first. The way depends on the
+ * two places alone, so the way back between them is the same way in reverse and takes it all back.
+ */
+export function roundabout(lattice: Lattice, from: string, to: string): string[] {
+  const [a, b] = [kindOfStop(from), kindOfStop(to)];
+  if (from === to || a === "centre" || b === "centre") return [];
+  for (const cell of a === "corner" ? lattice.cells(from) : lattice.beside(from as Side)) {
+    const corners = lattice.corners(cell);
+    const sides = sidesOf(lattice, cell);
+    // Round the rim, corner k comes before side k, which runs from corner k to corner k + 1.
+    const rim = corners.flatMap((corner, k) => [corner, sides[k]!]);
+    const [i, j] = [rim.indexOf(from), rim.indexOf(to)];
+    if (i < 0 || j < 0) continue;
+    const n = rim.length;
+    const way = (step: number) => {
+      const passed: string[] = [];
+      for (let k = (i + step + n) % n; k !== j; k = (k + step + n) % n) passed.push(rim[k]!);
+      return passed;
+    };
+    const [ahead, behind] = [way(1), way(-1)];
+    // Neighbours on the rim need no way round.
+    if (!ahead.length || !behind.length) return [];
+    if (ahead.length !== behind.length) return ahead.length < behind.length ? ahead : behind;
+    const least = (passed: string[]) => passed.filter((stop) => kindOfStop(stop) === "corner").sort()[0]!;
+    return least(ahead) < least(behind) ? ahead : behind;
+  }
+  return [];
+}
+
+/** Whether a stop is a corner, where a trace has begun a line. */
+export const isCorner = (stop: string): boolean => kindOfStop(stop) === "corner";
 
 function kindOfStop(name: string): "corner" | "side" | "centre" {
   const letter = name[name.indexOf("/") + 1];
