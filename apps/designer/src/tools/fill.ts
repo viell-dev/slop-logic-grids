@@ -4,7 +4,7 @@ import { cutsIn, pieceAt, piecesOf, wedgeAt } from "../document/pieces";
 import { startsErasing } from "../document/rules";
 import { cellTowards, nearestTowards } from "../geometry/arrows";
 import type { Cell, Place, Point } from "../geometry/names";
-import { around, centreOf, outlineOf, sliceOutline } from "../geometry/shape";
+import { around, middleOfSlices, outlineOf } from "../geometry/shape";
 import { paintStroke } from "../strokes/paint";
 import type { DrawingTool, Ground, Keys } from "./tool";
 
@@ -25,8 +25,8 @@ export function fillTool(settings: { paint: Paint }): DrawingTool {
 
   const pieces = (ground: Ground, cell: Cell) => piecesOf(ground.field.lattice, cuts(ground), cell);
   const point = ({ field: { lattice } }: Ground, place: Place): Point => {
-    const { cell, slices, count } = slicesAt(lattice, place);
-    return slices.length === count ? centreOf(lattice, cell) : middleOfPiece(outlineOf(lattice, cell), slices);
+    const { cell, slices } = slicesAt(lattice, place);
+    return middleOfSlices(outlineOf(lattice, cell), slices);
   };
 
   return {
@@ -65,20 +65,4 @@ export function fillTool(settings: { paint: Paint }): DrawingTool {
     },
     traces: false,
   };
-}
-
-/** A point well inside of a piece, also when it goes round more than half of its cell. */
-function middleOfPiece(outline: readonly Point[], slices: readonly number[]): Point {
-  const points = sliceOutline(outline, slices[0]!, slices.at(-1)!);
-  const [centre] = points as [Point];
-  // Every slice is a triangle at the centre, and pulls by its size.
-  let [x, y, whole] = [0, 0, 0];
-  points.slice(1, -1).forEach((a, i) => {
-    const b = points[i + 2]!;
-    const size = (a[0] - centre[0]) * (b[1] - centre[1]) - (a[1] - centre[1]) * (b[0] - centre[0]);
-    x += (centre[0] + a[0] + b[0]) * size;
-    y += (centre[1] + a[1] + b[1]) * size;
-    whole += 3 * size;
-  });
-  return [x / whole, y / whole];
 }

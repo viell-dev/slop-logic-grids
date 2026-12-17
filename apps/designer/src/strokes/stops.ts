@@ -1,7 +1,7 @@
 /** The stops of a border trace: the corners and the middles of sides, and with Shift the centres of cells. */
 import type { Lattice } from "../geometry/lattice";
 import { spokeName, type Cell, type Corner, type Place, type Point, type Side } from "../geometry/names";
-import { centreOf, closest, cross, depths, distance, mean, sidesOf, subtract } from "../geometry/shape";
+import { closest, cross, depths, distance, pointOf, sidesOf, subtract } from "../geometry/shape";
 import { along, cellular, remember, TOUCH, zeroOf, type Boundary, type Positions } from "./walk";
 
 /** How near to a side a trace still follows it, as a part of the cell's width. */
@@ -98,13 +98,7 @@ function kindOfStop(name: string): "corner" | "side" | "centre" {
 }
 
 /** Where a stop lies. In a gap that is the middle between its edges. */
-export function stopPoint(lattice: Lattice, stop: string): Point {
-  const kind = kindOfStop(stop);
-  if (kind === "centre") return centreOf(lattice, stop);
-  if (kind === "corner") return mean(lattice.cells(stop).filter((cell) => lattice.corners(cell).length).map((cell) => lattice.point(stop, cell)));
-  const ends = lattice.ends(stop);
-  return mean(lattice.beside(stop).flatMap((cell) => ends.map((corner) => lattice.point(corner, cell))));
-}
+export const stopPoint = (lattice: Lattice, stop: string): Point => pointOf(lattice, stop);
 
 /** The stops that the keyboard can go to from one: the next corners, or with Shift every stop that is linked to it. */
 export function stopsFrom(lattice: Lattice, stop: string, fine: boolean): string[] {

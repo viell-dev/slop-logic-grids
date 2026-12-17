@@ -8,6 +8,9 @@ import type { Point } from "../geometry/names";
 import { contrast, inkOn, seen } from "./contrast";
 import { gridShapes } from "./gridShapes";
 import { markShapes } from "./markShapes";
+import { boxOf, estimate, layText, plainText } from "./textShapes";
+import type { TextMark } from "../document/design";
+import { outlineOf } from "../geometry/shape";
 import { previewShapes } from "./overlay";
 import { sceneOf } from "./scene";
 import { paintShapes } from "./paintShapes";
@@ -156,6 +159,51 @@ describe("what a grid prints", () => {
     const tray = clues("tray");
     expect(tray.paper).toHaveLength(1);
     expect(tray.printed).toEqual([]);
+  });
+});
+
+describe("texts", () => {
+  const look = { ink: "auto", size: 0.6, weight: 400, face: "sans" } as const;
+  const mark = (text: string): TextMark => ({ look, text });
+  const document = new DesignDocument(newDesign({ kind: "square", columns: 3, rows: 3 }));
+  const field = document.fields.list[0]!;
+  const cell = field.lattice.cell(1, 1);
+
+  it("draws signs that have an emoji form as plain text, unless the emoji form was typed", () => {
+    expect(plainText("➡1#→")).toBe("➡\uFE0E1#→");
+    expect(plainText("❤\uFE0F ❤")).toBe("❤\uFE0F ❤\uFE0E");
+    expect(plainText("😀 ★ ✔")).toBe("😀 ★ ✔\uFE0E");
+  });
+
+  it("wraps a long text and shrinks it until it fits inside its cell", () => {
+    const laid = layText(field, cell, mark("a few words of text"), undefined, estimate);
+    expect(laid.lines.length).toBeGreaterThan(1);
+    expect(laid.size).toBeLessThan(0.6);
+    const [[left, top], , [right, bottom]] = boxOf(laid) as [Point, Point, Point, Point];
+    const [[x0, y0], , [x1, y1]] = outlineOf(field.lattice, cell) as Point[] as [Point, Point, Point];
+    expect([left > x0, top > y0, right < x1, bottom < y1]).toEqual([true, true, true, true]);
+  });
+
+  it("stands the texts of a side in a row, which shrinks to the side", () => {
+    const [a, b] = field.lattice.corners(cell);
+    const side = field.lattice.side(a!, b!)!;
+    const row = [mark("12"), mark("345")];
+    const [first, second] = row.map((one) => layText(field, side, one, row, estimate));
+    expect(first!.at[0]).toBeLessThan(second!.at[0]);
+    expect(first!.at[1]).toBeCloseTo(second!.at[1]);
+    const ends = [boxOf(first!)[0]![0], boxOf(second!)[1]![0]];
+    expect(ends[1]! - ends[0]!).toBeLessThanOrEqual(0.9 + 1e-9);
+  });
+
+  it("picks black or white for Auto ink by what is under the text", () => {
+    const own = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 1 }));
+    const { lattice } = own.fields.list[0]!;
+    const [dark, light] = [lattice.cell(0, 0), lattice.cell(0, 1)];
+    own.edit((draft) => draft.set("start", `fill|${dark}`, { look: { paint: "#1a2030" } }));
+    const scene = sceneOf(own);
+    const fillOf = (place: string) => JSON.stringify(markShapes(scene, `text|${place}`, mark("5"))!.shapes).match(/"fill":"(#[0-9a-f]+)"/)?.[1];
+    expect(fillOf(dark)).toBe("#ffffff");
+    expect(fillOf(light)).not.toBe("#ffffff");
   });
 });
 

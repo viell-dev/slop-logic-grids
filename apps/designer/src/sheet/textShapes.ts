@@ -1,0 +1,264 @@
+/**
+ * How a text is laid out on its place. In a cell, a piece or a spot it wraps and then shrinks to fit inside the cell.
+ * On a side or a corner the texts there stand in a row, along the side or from left to right, and the row shrinks when it
+ * is longer than 0.9 of the side. A free text keeps its size.
+ */
+import type { Paint, TextLook, TextMark } from "../document/design";
+import { slicesAt } from "../document/fills";
+import type { Field } from "../geometry/fields";
+import { readPlace, type Place, type Point } from "../geometry/names";
+import { add, distance, outlineOf, pointOf, scale, sliceOutline, subtract, widthOf } from "../geometry/shape";
+import { paintShapes } from "./paintShapes";
+import { group, path, type Shape } from "./shapes";
+import { circlePath, closedPath, pixels } from "./units";
+
+/** The font of each face, the same in the designer and the player. */
+export const FACES: Record<TextLook["face"], string> = {
+  sans: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif',
+  book: 'Georgia, "Times New Roman", serif',
+  mono: 'ui-monospace, Consolas, "Courier New", monospace',
+};
+
+/** How far apart lines are, how high a line of digits stands, and how far its middle is above the baseline, in ems. */
+export const LINE = 1.15;
+const HIGH = 0.8;
+const MIDDLE = 0.36;
+/** How much room is left between a text and the edge of the cell, as a part of the cell's width. */
+const MARGIN = 0.06;
+/** How long a row on a side may be, as a part of the side, and the space between two marks in it, in cells. */
+const ROW = 0.9;
+const BETWEEN = 0.06;
+
+/**
+ * The text as it is drawn. Characters that also exist as colour emoji, such as arrows and the heart, stay plain text in
+ * the ink, unless the emoji form was typed with its selector. Letters, digits and signs of ASCII are left alone.
+ */
+export const plainText = (text: string): string =>
+  text.replace(/(?![\u0000-\u007f])\p{Emoji}(?![\uFE0E\uFE0F\u20E3])/gu, (sign) => (/\p{Emoji_Presentation}/u.test(sign) ? sign : `${sign}\uFE0E`));
+
+/** How wide a text is in ems. The sheet measures it in the browser and tests estimate it. */
+export type Measure = (text: string, look: TextLook) => number;
+
+const widths = new Map<string, number>();
+let canvas: CanvasRenderingContext2D | null | undefined;
+
+/** Measures with the browser's own fonts, and remembers what it has measured. */
+export const measure: Measure = (text, { face, weight }) => {
+  const name = `${face} ${weight} ${text}`;
+  const known = widths.get(name);
+  if (known !== undefined) return known;
+  canvas ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+  let width = estimate(text);
+  if (canvas) {
+    canvas.font = `${weight} 100px ${FACES[face]}`;
+    width = canvas.measureText(plainText(text)).width / 100;
+  }
+  if (widths.size > 5000) widths.clear();
+  widths.set(name, width);
+  return width;
+};
+
+/** About as wide as most fonts draw it: narrow digits and letters, wide signs from other scripts. */
+export function estimate(text: string): number {
+  let width = 0;
+  for (const character of text) {
+    const code = character.codePointAt(0)!;
+    width += character === " " ? 0.28 : code > 0x2e7f ? 1 : 0.58;
+  }
+  return width;
+}
+
+/** The lines of a text where it has to fit into a width, in ems. Words longer than a line keep a line of their own. */
+export function wrap(text: string, look: TextLook, room: number, measured: Measure = measure): string[] {
+  return text.split("\n").flatMap((line) => {
+    const words = line.split(" ");
+    const lines: string[] = [];
+    let current = "";
+    for (const word of words) {
+      const longer = current ? `${current} ${word}` : word;
+      if (current && measured(longer, look) > room) {
+        lines.push(current);
+        current = word;
+      } else current = longer;
+    }
+    return [...lines, current];
+  });
+}
+
+/** One text as it is drawn: its lines, its size and where its middle is, in cells of its grid or for a free one on the sheet. */
+export interface Laid { lines: string[]; size: number; at: Point; width: number }
+
+/** The size and lines of a text that sits inside an outline, around a point of it. */
+function fitInside(text: string, look: TextLook, outline: readonly Point[], at: Point, margin: number, measured: Measure): Laid {
+  const room = (2 * reach(outline, at, [1, 0]) - 2 * margin) / look.size;
+  const lines = wrap(text, look, Math.max(room, 0.5), measured);
+  const width = Math.max(...lines.map((line) => measured(line, look)));
+  const height = (lines.length - 1) * LINE + HIGH;
+  const half: Point = [(width * look.size) / 2, (height * look.size) / 2];
+  return { lines, size: look.size * largestScale(outline, at, half, margin), at, width };
+}
+
+/** How far a point is from the edge of an outline in one direction. */
+function reach(outline: readonly Point[], at: Point, way: Point): number {
+  let least = Infinity;
+  outline.forEach((a, i) => {
+    const b = outline[(i + 1) % outline.length]!;
+    const edge = subtract(b, a);
+    const across = way[0] * edge[1] - way[1] * edge[0];
+    if (Math.abs(across) < 1e-12) return;
+    const t = ((a[0] - at[0]) * edge[1] - (a[1] - at[1]) * edge[0]) / across;
+    const s = ((a[0] - at[0]) * way[1] - (a[1] - at[1]) * way[0]) / across;
+    if (s >= -1e-9 && s <= 1 + 1e-9) least = Math.min(least, Math.abs(t));
+  });
+  return least;
+}
+
+/** The largest part of a box, up to all of it, that fits around a point inside an outline with room to spare. */
+function largestScale(outline: readonly Point[], at: Point, half: Point, margin: number): number {
+  const fits = (scaled: number) => {
+    const [w, h] = [half[0] * scaled, half[1] * scaled];
+    const corners: Point[] = [[at[0] - w, at[1] - h], [at[0] + w, at[1] - h], [at[0] + w, at[1] + h], [at[0] - w, at[1] + h]];
+    // No corner of the outline may poke into the box, as the centre of a piece larger than half its cell can.
+    const pokes = outline.some(([x, y]) => x > at[0] - w - margin && x < at[0] + w + margin && y > at[1] - h - margin && y < at[1] + h + margin);
+    return !pokes && corners.every((corner) => inside(outline, corner, margin));
+  };
+  if (fits(1)) return 1;
+  let [low, high] = [0, 1];
+  for (let i = 0; i < 14; i++) {
+    const mid = (low + high) / 2;
+    if (fits(mid)) low = mid;
+    else high = mid;
+  }
+  return Math.max(low, 0.05);
+}
+
+/** Whether a point lies inside an outline that need not be convex, at least some way from its edges. */
+function inside(outline: readonly Point[], p: Point, margin: number): boolean {
+  let within = false;
+  let nearest = Infinity;
+  outline.forEach((a, i) => {
+    const b = outline[(i + 1) % outline.length]!;
+    if (a[1] > p[1] !== b[1] > p[1] && p[0] < a[0] + ((p[1] - a[1]) / (b[1] - a[1])) * (b[0] - a[0])) within = !within;
+    const along = subtract(b, a);
+    const t = Math.min(1, Math.max(0, ((p[0] - a[0]) * along[0] + (p[1] - a[1]) * along[1]) / (along[0] ** 2 + along[1] ** 2)));
+    nearest = Math.min(nearest, distance(p, add(a, scale(along, t))));
+  });
+  return within && nearest >= margin;
+}
+
+/** The way a row runs on a place: along a side, from left to right or from top to bottom, and on a corner to the right. */
+function rowWay(field: Field, place: Place): { way: Point; length: number } {
+  const { lattice } = field;
+  if (readPlace(place)?.kind !== "side") return { way: [1, 0], length: widthOf(lattice, lattice.cells(place).find((cell) => lattice.corners(cell).length)!) };
+  const [a, b] = lattice.ends(place).map((corner) => pointOf(lattice, corner)) as [Point, Point];
+  const length = distance(a, b);
+  let way = scale(subtract(b, a), 1 / length);
+  if (way[0] < -1e-9 || (Math.abs(way[0]) <= 1e-9 && way[1] < 0)) way = scale(way, -1);
+  return { way, length };
+}
+
+/** A text of a row on a side or a corner. Every text of the row is measured, so that they make room for each other. */
+function inRow(field: Field, place: Place, row: readonly TextMark[], index: number, measured: Measure): Laid {
+  const { way, length } = rowWay(field, place);
+  const boxes = row.map((mark) => {
+    const lines = mark.text.split("\n");
+    const width = Math.max(...lines.map((line) => measured(line, mark.look)));
+    const height = (lines.length - 1) * LINE + HIGH;
+    return { lines, width, extent: Math.abs(way[0]) * width * mark.look.size + Math.abs(way[1]) * height * mark.look.size };
+  });
+  const total = boxes.reduce((sum, box) => sum + box.extent, 0) + BETWEEN * (row.length - 1);
+  const shrink = Math.min(1, (ROW * length) / total);
+  const before = boxes.slice(0, index).reduce((sum, box) => sum + box.extent + BETWEEN, 0);
+  const from = add(pointOf(field.lattice, place), scale(way, (-total * shrink) / 2));
+  const { lines, width, extent } = boxes[index]!;
+  return { lines, width, size: row[index]!.look.size * shrink, at: add(from, scale(way, (before + extent / 2) * shrink)) };
+}
+
+/**
+ * Where a text on a place of a grid stands and how large it is, in cells of the grid. `row` holds the texts of its side
+ * or corner in their order, the text itself included.
+ */
+export function layText(field: Field, place: Place, mark: TextMark, row: readonly TextMark[] = [mark], measured: Measure = measure): Laid {
+  const { lattice } = field;
+  const read = readPlace(place);
+  if (read?.kind === "side" || read?.kind === "corner") return inRow(field, place, row, Math.max(0, row.indexOf(mark)), measured);
+  const cell = read?.kind === "cell" ? place : (read as { cell: string }).cell;
+  const outline = outlineOf(lattice, cell);
+  const margin = (read?.kind === "spot" ? MARGIN * 0.7 : MARGIN) * widthOf(lattice, cell);
+  const room = read?.kind === "part" ? sliceOutline(outline, ...ends(slicesAt(lattice, place).slices)) : outline;
+  return fitInside(mark.text, mark.look, room, pointOf(lattice, place), margin, measured);
+}
+
+const ends = (slices: readonly number[]): [number, number] => [slices[0]!, slices.at(-1)!];
+
+/** A free text: its lines at its own size, in sheet units. */
+export function layFree(mark: TextMark, at: Point, measured: Measure = measure): Laid {
+  const lines = mark.text.split("\n");
+  return { lines, size: mark.look.size, at, width: Math.max(...lines.map((line) => measured(line, mark.look))) };
+}
+
+/** The outline of the box a laid text covers, in the same units as the layout. */
+export function boxOf({ lines, size, at, width }: Laid): Point[] {
+  const [w, h] = [(width * size) / 2, (((lines.length - 1) * LINE + HIGH) * size) / 2];
+  return [[at[0] - w, at[1] - h], [at[0] + w, at[1] - h], [at[0] + w, at[1] + h], [at[0] - w, at[1] + h]];
+}
+
+/** Where a caret stands after the last character of a laid text, and how high it is, in the units of the layout. */
+export function endOf({ lines, size, at }: Laid, look: TextLook, measured: Measure = measure): { at: Point; height: number } {
+  const last = lines.length - 1;
+  const width = measured(lines[last]!, look) * size;
+  return { at: [at[0] + width / 2 + 0.06 * size, at[1] + (last * LINE * size) / 2], height: LINE * size };
+}
+
+/**
+ * The shapes of a laid text on the sheet. `toSheet` moves points of the layout there and `unit` scales its lengths.
+ * `under` is the outline of the place, for a backing that fills it.
+ */
+export function textShapes(
+  laid: Laid,
+  mark: TextMark,
+  ink: string,
+  sheet: { toSheet: (p: Point) => Point; unit: number; under?: { outline: Point[]; slices: number[] }; paper: string },
+): Shape[] {
+  const { look } = mark;
+  const size = laid.size * sheet.unit;
+  const at = sheet.toSheet(laid.at);
+  const [x, y] = [pixels(at[0]), pixels(at[1])];
+  const first = (-(laid.lines.length - 1) * LINE) / 2 + MIDDLE;
+  const attributes: Shape["attributes"] = {
+    x, y: pixels(at[1] + first * size), "font-size": pixels(size), "font-family": FACES[look.face], "font-weight": look.weight,
+    "text-anchor": "middle", fill: ink,
+    ...(look.backing === "halo" ? { stroke: sheet.paper, "stroke-width": pixels(0.16 * size), "stroke-linejoin": "round", "paint-order": "stroke" } : {}),
+  };
+  const text: Shape = laid.lines.length === 1
+    ? { tag: "text", attributes, text: plainText(laid.lines[0]!) }
+    : { tag: "text", attributes, children: laid.lines.map((line, i) => ({ tag: "tspan", attributes: { x, dy: i ? pixels(LINE * size) : 0 }, text: plainText(line) })) };
+  const shapes = [...backing(laid, mark, ink, sheet), text];
+  return mark.turn ? [group(shapes, { transform: `rotate(${mark.turn} ${x} ${y})` })] : shapes;
+}
+
+/** What a text stands on: a disc, a ring, a box or the whole place, in the paint of its backing. */
+function backing(laid: Laid, mark: TextMark, ink: string, sheet: Parameters<typeof textShapes>[3]): Shape[] {
+  const { backing: kind, backingPaint = "#ffffff" } = mark.look;
+  if (!kind || kind === "halo") return [];
+  const size = laid.size * sheet.unit;
+  const at = sheet.toSheet(laid.at);
+  if (kind === "place") {
+    if (!sheet.under) return [];
+    return paintShapes(backingPaint, sheet.under.outline, sheet.under.slices, mark.from, sheet.unit);
+  }
+  const box = boxOf(laid).map(sheet.toSheet);
+  const radius = Math.max(distance(box[0]!, box[2]!) / 2, 0.42 * size) + 0.08 * size;
+  if (kind === "ring") return [path(circlePath(at, radius), { fill: "none", stroke: ink, "stroke-width": pixels(0.07 * size) })];
+  if (kind === "disc") return [path(circlePath(at, radius), { fill: plainPaint(backingPaint, sheet.paper) })];
+  const pad = 0.12 * size;
+  const [w, h] = [box[1]![0] - box[0]![0] + 2 * pad, box[2]![1] - box[0]![1] + 2 * pad];
+  return [path(closedPath([[at[0] - w / 2, at[1] - h / 2], [at[0] + w / 2, at[1] - h / 2], [at[0] + w / 2, at[1] + h / 2], [at[0] - w / 2, at[1] + h / 2]]), {
+    fill: plainPaint(backingPaint, sheet.paper), stroke: ink, "stroke-width": pixels(0.04 * size), "stroke-linejoin": "round",
+  })];
+}
+
+/** A disc or a box takes the first colour of a paint. */
+const plainPaint = (paint: Paint, paper: string): string =>
+  typeof paint === "string" ? (paint === "auto" ? paper : paint) : "split" in paint ? paint.split[0] : paint.ink;
+

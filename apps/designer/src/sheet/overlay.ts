@@ -3,12 +3,12 @@ import { SHEET } from "../document/inks";
 import { placeOf, type Mark } from "../document/design";
 import { slicesAt, type Edit } from "../document/fills";
 import { toField, toSheet, type Field } from "../geometry/fields";
-import type { Place, Point } from "../geometry/names";
-import { around, distance, outlineOf, sliceOutline } from "../geometry/shape";
+import { readPlace, type Place, type Point } from "../geometry/names";
+import { add, around, distance, outlineOf, pointOf, scale, sliceOutline, subtract, widthOf } from "../geometry/shape";
 import { markShapes } from "./markShapes";
 import type { Scene } from "./scene";
 import { group, path, type Shape } from "./shapes";
-import { circlePath, closedPath, pixels } from "./units";
+import { circlePath, closedPath, openPath, pixels } from "./units";
 
 const HIGHLIGHT = "#d97a06";
 
@@ -42,6 +42,51 @@ export function cursorShapes(field: Field, place: Place, stop: Point | null, dra
       ...(drawing ? {} : { "stroke-dasharray": `${pixels(0.12 * unit)} ${pixels(0.08 * unit)}` }),
     }),
   ];
+}
+
+/**
+ * The caret of Text: a thin outline of each place it writes in, a small tick at the first one that points the way typing
+ * goes, and a blinking bar where the next character appears. The bar is given on the sheet.
+ */
+export function caretShapes(field: Field, places: readonly Place[], way: Point, bar: { at: Point; height: number } | null): Shape[] {
+  const { unit, lattice } = field;
+  const line = { fill: "none", stroke: HIGHLIGHT, "stroke-width": pixels(0.035 * unit), "stroke-linejoin": "round", "stroke-linecap": "round" };
+  const halo = { ...line, stroke: "#ffffff", "stroke-width": pixels(0.08 * unit) };
+  const outlines = places.map((place) => placeOutline(field, place));
+  const [first] = places;
+  const shapes: Shape[] = outlines.flatMap((d) => [path(d, halo), path(d, line)]);
+  if (first !== undefined && !first.startsWith("@")) {
+    // The tick sits inside the first place, at the side that typing goes toward.
+    const read = readPlace(first);
+    const cell = read && "cell" in read ? read.cell : lattice.nearest(pointOf(lattice, first));
+    const centre = pointOf(lattice, first);
+    const reach = cell ? 0.36 * widthOf(lattice, cell) : 0.3;
+    const tip = add(centre, scale(way, reach + 0.08));
+    const back = add(centre, scale(way, reach - 0.06));
+    const across: Point = [-way[1] * 0.07, way[0] * 0.07];
+    const tick = closedPath([tip, add(back, across), subtract(back, across)].map((p) => toSheet(field, p)));
+    shapes.push(path(tick, { fill: HIGHLIGHT, stroke: "#ffffff", "stroke-width": pixels(0.02 * unit), "stroke-linejoin": "round" }));
+  }
+  if (!bar) return shapes;
+  const [x, y] = bar.at;
+  shapes.push(path(openPath([[x, y - bar.height / 2], [x, y + bar.height / 2]]), {
+    stroke: HIGHLIGHT, "stroke-width": pixels(0.04 * unit), "stroke-linecap": "round", class: "blink",
+  }));
+  return shapes;
+}
+
+/** The outline of a place for the caret: the cell or piece, a line along a side, or a ring around a point. */
+function placeOutline(field: Field, place: Place): string {
+  const read = readPlace(place);
+  const { lattice, unit } = field;
+  if (read?.kind === "free") return circlePath(read.at, 0.1 * unit);
+  if (read?.kind === "cell" || read?.kind === "part") return closedPath(pieceOutline(field, place));
+  if (read?.kind === "side") {
+    const [a, b] = lattice.ends(place).map((corner) => toSheet(field, pointOf(lattice, corner))) as [Point, Point];
+    const inset = scale(subtract(b, a), 0.18);
+    return openPath([add(a, inset), subtract(b, inset)]);
+  }
+  return circlePath(toSheet(field, pointOf(lattice, place)), (read?.kind === "spot" ? 0.12 : 0.14) * unit);
 }
 
 /** The stops that a stroke can make around the pointer. Those that only Shift adds are larger. */

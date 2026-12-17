@@ -1,0 +1,314 @@
+/**
+ * Where Text lands and how its caret moves on: the places under the pointer, the next place in the writing direction,
+ * and the start of the next line. Nothing here looks inside a name; the lattice of the grid answers.
+ */
+import { cutsOf, pieceAt, piecesOf, wedgeAt, type Divides } from "../document/pieces";
+import { nearestTowards } from "../geometry/arrows";
+import type { Field } from "../geometry/fields";
+import type { Direction, Lattice } from "../geometry/lattice";
+import { readPlace, spotName, type Cell, type Place, type Point } from "../geometry/names";
+import { around, closest, cross, depths, distance, dot, outlineOf, pointOf, sidesOf, spokeEnd, spotPoint, subtract } from "../geometry/shape";
+import { cellular, circleOf, remember, TOUCH, zeroOf, type Boundary, type Positions } from "../strokes/walk";
+
+/** Which places Text lands on. Auto takes the corner, the side or the cell that the pointer is nearest to. */
+export type Lands = "auto" | "cell" | "side" | "corner" | "spot" | "piece";
+
+/** How near to a corner or a side Auto lands there, as parts of the cell's width. */
+const CORNER = 0.22;
+const SIDE = 0.2;
+
+/** On an exact tie the name that sorts first wins. */
+const first = (names: readonly string[]): string => names.reduce((a, b) => (b < a ? b : a));
+
+/**
+ * The places of Text, told cell by cell, so that a drag passes them as Fill passes cells. Where the pointer lies in a gap
+ * it counts as on the line, at the same point along it.
+ */
+export function textPlaces(lattice: Lattice, divides: Divides, lands: Lands, shift: boolean): Positions {
+  const shape = cellular(lattice);
+  const named = remember((cell) => ({ corners: lattice.corners(cell), sides: sidesOf(lattice, cell) }));
+  const spots = remember((cell) => shape(cell).outline.flatMap((_, i) => [2 * i, 2 * i + 1]).map((spoke) => spotPoint(shape(cell).outline, spoke)));
+  const kind: Lands = shift ? "spot" : lands;
+
+  const boundaries = remember((cell): Boundary[] => {
+    const { outline, centre, width } = shape(cell);
+    const all: Boundary[] = [];
+    const nearer = (a: Point, b: Point) => zeroOf((p) => distance(p, a) ** 2 - distance(p, b) ** 2);
+    const depth = (i: number) => (p: Point) => depths(outline, p)[i]!;
+    outline.forEach((a, i) => {
+      const b = outline[(i + 1) % outline.length]!;
+      // Where the nearest point of the rim moves from a side to a corner, outside the cell.
+      all.push(zeroOf((p) => dot(subtract(p, a), subtract(b, a))), zeroOf((p) => dot(subtract(p, b), subtract(a, b))));
+      for (let j = i + 1; j < outline.length; j++) all.push(zeroOf((p) => depth(i)(p) - depth(j)(p)), nearer(a, outline[j]!));
+      if (kind === "auto") {
+        all.push(circleOf(a, CORNER * width), zeroOf((p) => depth(i)(p) - SIDE * width));
+        // Beyond a side the corners reach as far along it as they do on it.
+        const along = subtract(b, a);
+        const share = (CORNER * width) / distance(a, b);
+        for (const t of [share, 1 - share]) all.push(zeroOf((p) => dot(subtract(p, a), along) / dot(along, along) - t));
+      }
+    });
+    if (kind === "spot") {
+      const points = spots(cell);
+      points.forEach((p, i) => points.slice(i + 1).forEach((q) => all.push(nearer(p, q))));
+    }
+    const cuts = cutsOf(lattice, divides, cell);
+    if (kind === "piece" && !cuts.length) outline.forEach((_, i) => all.push(sideOfSpoke(outline, centre, 2 * i)));
+    for (const spoke of cuts) all.push(sideOfSpoke(outline, centre, spoke));
+    return all;
+  });
+
+  return {
+    boundaries,
+    at(cell, p) {
+      const { outline, width } = shape(cell);
+      const { corners, sides } = named(cell);
+      const on = closest(outline, p);
+      const nearestCorner = () => {
+        const away = outline.map((corner) => distance(on, corner));
+        const least = Math.min(...away);
+        return { corner: first(corners.filter((_, i) => away[i]! <= least + TOUCH)), away: least };
+      };
+      const nearestSide = () => {
+        const deep = depths(outline, on);
+        const least = Math.min(...deep);
+        return { side: first(sides.filter((_, i) => deep[i]! <= least + TOUCH)), depth: least };
+      };
+      const piece = () => pieceAt(lattice, divides, cell, on);
+      switch (kind) {
+        case "corner": return nearestCorner().corner;
+        case "side": return nearestSide().side;
+        case "cell": return cell;
+        case "piece": return cutsOf(lattice, divides, cell).length ? piece() : wedgeAt(lattice, cell, on);
+        case "spot": {
+          const points = spots(cell);
+          const away = points.map((point) => distance(point, on));
+          const least = Math.min(...away);
+          return first(points.flatMap((_, spoke) => (away[spoke]! <= least + TOUCH ? [spotName(cell, spoke)] : [])));
+        }
+        default: {
+          const corner = nearestCorner();
+          if (corner.away <= CORNER * width) return corner.corner;
+          const side = nearestSide();
+          return side.depth <= SIDE * width ? side.side : piece();
+        }
+      }
+    },
+  };
+}
+
+const sideOfSpoke = (outline: readonly Point[], centre: Point, spoke: number): Boundary => {
+  const end = spokeEnd(outline, spoke);
+  return zeroOf((p) => cross(subtract(end, centre), subtract(p, centre)));
+};
+
+/** A writing direction: along a line of cells, one way or the other. */
+export interface Way { axis: string; dir: Direction }
+
+/** That direction on the sheet. */
+export const headingOf = (lattice: Lattice, { axis, dir }: Way): Point => {
+  const [x, y] = lattice.heading(axis);
+  return [x * dir, y * dir];
+};
+
+/** The directions in which a click on the caret turns it: along each line, the way that runs down, or else right. */
+export function turnsOf(lattice: Lattice): Way[] {
+  return lattice.axes.map((axis) => {
+    const [x, y] = lattice.heading(axis);
+    return { axis, dir: y > 1e-9 || (Math.abs(y) <= 1e-9 && x > 0) ? 1 : -1 };
+  });
+}
+
+/** The way that typing goes first: right where a line runs right, otherwise the first of the turns. */
+export function firstWay(lattice: Lattice): Way {
+  const ways = turnsOf(lattice);
+  return ways.find((way) => headingOf(lattice, way)[0] > 1 - 1e-9) ?? ways[0]!;
+}
+
+/** The next direction of the turns, after the one given. */
+export function turned(lattice: Lattice, way: Way): Way {
+  const ways = turnsOf(lattice);
+  const at = ways.findIndex((one) => one.axis === way.axis);
+  return ways[(at + 1) % ways.length]!;
+}
+
+/** The line that runs most nearly the way of an arrow, in that direction. Of two lines equally near, the first. */
+export function wayOfArrow(lattice: Lattice, arrow: Point): Way {
+  let best: Way = firstWay(lattice);
+  let most = -Infinity;
+  for (const axis of lattice.axes) {
+    const along = dot(lattice.heading(axis), arrow);
+    if (Math.abs(along) > most + 1e-9) [best, most] = [{ axis, dir: along < 0 ? -1 : 1 }, Math.abs(along)];
+  }
+  return best;
+}
+
+/** The cell a place belongs to, for moving it along a line: the cell itself, the cell of a part, or a cell beside it. */
+export function cellOfPlace(field: Field, place: Place): Cell | null {
+  const read = readPlace(place);
+  const { lattice } = field;
+  const pick = (cells: Cell[]) => cells.find((cell) => field.cells.has(cell)) ?? cells.toSorted()[0] ?? null;
+  switch (read?.kind) {
+    case "cell": return place;
+    case "part": case "spot": case "spoke": return read.cell;
+    case "side": return pick(lattice.beside(place).filter((cell) => lattice.corners(cell).length));
+    case "corner": return pick(lattice.cells(place).filter((cell) => lattice.corners(cell).length));
+    default: return null;
+  }
+}
+
+/** The pieces of a cell in reading order: from the top, and from the left where two are as high. */
+export function piecesInOrder(lattice: Lattice, divides: Divides, cell: Cell): Place[] {
+  return piecesOf(lattice, divides, cell)
+    .map((piece) => ({ piece, at: pointOf(lattice, piece) }))
+    .sort((a, b) => (Math.abs(a.at[1] - b.at[1]) > 1e-6 ? a.at[1] - b.at[1] : a.at[0] - b.at[0]))
+    .map(({ piece }) => piece);
+}
+
+/** The same sort of place on another cell, or null when it cannot lie there, as a corner of an upright triangle on a hanging one. */
+function carried(field: Field, divides: Divides, place: Place, from: Cell, to: Cell): Place | null {
+  const { lattice } = field;
+  const read = readPlace(place);
+  if (read?.kind === "cell" || read?.kind === "part") {
+    // Typing from cell to cell lands on the first piece of a cut one.
+    return piecesInOrder(lattice, divides, to)[0] ?? to;
+  }
+  if (read?.kind === "spot") {
+    const cell = lattice.shift(read.cell, from, to);
+    return cell === null ? null : spotName(cell, read.spoke);
+  }
+  return lattice.shift(place, from, to);
+}
+
+/** How far beyond the printed cells a line is followed before it counts as ended. */
+function boundsOf(field: Field): { lanes: Map<string, [number, number]> } {
+  const lanes = new Map<string, [number, number]>();
+  for (const axis of field.lattice.axes) {
+    let [low, high] = [Infinity, -Infinity];
+    for (const cell of field.cells) {
+      const lane = field.lattice.lane(cell, axis);
+      [low, high] = [Math.min(low, lane), Math.max(high, lane)];
+    }
+    lanes.set(axis, [low, high]);
+  }
+  return { lanes };
+}
+const bounds = new WeakMap<Field, ReturnType<typeof boundsOf>>();
+
+/** Whether a cell lies within the reach of the printed cells along every line. */
+function inReach(field: Field, cell: Cell): boolean {
+  let known = bounds.get(field);
+  if (!known) bounds.set(field, (known = boundsOf(field)));
+  return field.lattice.axes.every((axis) => {
+    const [low, high] = known!.lanes.get(axis)!;
+    const lane = field.lattice.lane(cell, axis);
+    return lane >= low - 1 && lane <= high + 1;
+  });
+}
+
+/**
+ * The next place in the writing direction. A run on the grid skips holes and ends where its line of cells ends, which
+ * gives null. Outside of the grid it goes on. On a cut cell it goes to the next piece, then to the next cut cell.
+ */
+export function nextPlace(field: Field, divides: Divides, place: Place, way: Way): { place: Place; way: Way } | null {
+  const { lattice } = field;
+  const read = readPlace(place);
+  const start = cellOfPlace(field, place);
+  if (!start) return null;
+  if (read?.kind === "part") {
+    const pieces = piecesInOrder(lattice, divides, start);
+    const next = pieces[pieces.indexOf(place) + 1];
+    if (next) return { place: next, way };
+  }
+  const onGrid = field.cells.has(start);
+  let step: { cell: Cell; axis: string; dir: Direction } = { cell: start, ...way };
+  for (let tries = 0; tries < 2 * field.cells.size + 4; tries++) {
+    const next = lattice.step(step.cell, step.axis, step.dir);
+    if (!next || !lattice.corners(next.cell).length) return null;
+    step = next;
+    if (onGrid && !field.cells.has(step.cell)) {
+      if (!inReach(field, step.cell)) return null;
+      continue;
+    }
+    if (read?.kind === "part" && !cutsOf(lattice, divides, step.cell).length) {
+      // A total goes on to the next cell that is cut, as long as the line has one.
+      if (lineHasCut(field, divides, step, onGrid)) continue;
+    }
+    const landed = carried(field, divides, place, start, step.cell);
+    if (landed !== null) return { place: landed, way: { axis: step.axis, dir: step.dir } };
+  }
+  return null;
+}
+
+function lineHasCut(field: Field, divides: Divides, from: { cell: Cell; axis: string; dir: Direction }, onGrid: boolean): boolean {
+  let step = from;
+  for (let tries = 0; tries < 2 * field.cells.size + 4; tries++) {
+    const next = field.lattice.step(step.cell, step.axis, step.dir);
+    if (!next || (onGrid && !inReach(field, next.cell))) return false;
+    step = next;
+    if (cutsOf(field.lattice, divides, step.cell).length) return true;
+  }
+  return false;
+}
+
+/** The way to the next line: across the writing direction, down, or right where the lines run down. */
+function across(lattice: Lattice, way: Way): Point {
+  const [x, y] = headingOf(lattice, way);
+  const sides: Point[] = [[-y, x], [y, -x]];
+  return sides.find(([a, b]) => b > 1e-9 || (Math.abs(b) <= 1e-9 && a > 0))!;
+}
+
+/**
+ * The start of the next line: the place of the same sort in the neighbouring line of cells, as near as that line
+ * allows to where the run began. On the grid it is the first printed cell from there in the writing direction.
+ */
+export function nextLine(field: Field, divides: Divides, start: Place, way: Way): Place | null {
+  const { lattice } = field;
+  const from = cellOfPlace(field, start);
+  if (!from) return null;
+  const lane = lattice.lane(from, way.axis);
+  const centre = pointOf(lattice, from);
+  const heading = headingOf(lattice, way);
+  const down = across(lattice, way);
+  const candidates = around(lattice, from).filter((cell) => {
+    const other = lattice.lane(cell, way.axis);
+    return Math.abs(other - lane) === 1 && lattice.corners(cell).length && dot(subtract(pointOf(lattice, cell), centre), down) > 1e-9;
+  });
+  const offset = (cell: Cell) => Math.abs(dot(subtract(pointOf(lattice, cell), centre), heading));
+  const below = candidates.sort((a, b) => offset(a) - offset(b) || (a < b ? -1 : 1))[0];
+  if (!below) return null;
+  let cell = below;
+  if (field.cells.has(from)) {
+    // Holes at the start of the line are passed over.
+    for (let tries = 0; !field.cells.has(cell) && tries < 2 * field.cells.size + 4; tries++) {
+      const next = lattice.step(cell, way.axis, way.dir);
+      if (!next || !inReach(field, next.cell)) return null;
+      cell = next.cell;
+    }
+  }
+  return carried(field, divides, start, from, cell) ?? cell;
+}
+
+/** One place along an arrow, whatever the writing direction. A piece goes to the nearest piece that way. */
+export function arrowPlace(field: Field, divides: Divides, place: Place, arrow: Point): Place | null {
+  const { lattice } = field;
+  const read = readPlace(place);
+  if (read?.kind === "free") return null;
+  const start = cellOfPlace(field, place);
+  if (!start) return null;
+  if (read?.kind === "part" || (read?.kind === "cell" && cutsOf(lattice, divides, start).length)) {
+    const others = around(lattice, start).filter((cell) => lattice.corners(cell).length).sort()
+      .flatMap((cell) => piecesOf(lattice, divides, cell)).filter((other) => other !== place);
+    return nearestTowards(pointOf(lattice, place), arrow, others.map((other) => [other, pointOf(lattice, other)] as const));
+  }
+  const way = wayOfArrow(lattice, arrow);
+  // A side or a corner may land only on every second triangle.
+  let step: { cell: Cell; axis: string; dir: Direction } | null = { cell: start, ...way };
+  for (let tries = 0; tries < 2 && step; tries++) {
+    step = lattice.step(step.cell, step.axis, step.dir);
+    const landed = step && carried(field, divides, place, start, step.cell);
+    if (landed) return landed;
+  }
+  return null;
+}
+

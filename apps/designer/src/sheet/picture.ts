@@ -13,6 +13,6 @@ export function pictureOf(document: DesignDocument, shown: readonly Drawing[] = 
     if (layer === "printed") return grids.flatMap((grid) => grid.printed);
     return shown.flatMap((drawing) => [...document.marks(drawing)]
       .filter(([key]) => layerOf(drawing, key) === layer)
-      .flatMap(([key, mark]) => markShapes(scene, key, mark)?.shapes ?? []));
+      .flatMap(([key, mark]) => markShapes(scene, key, mark, drawing)?.shapes ?? []));
   });
 }

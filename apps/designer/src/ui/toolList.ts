@@ -19,6 +19,19 @@ export interface ToolEntry {
 /** The tools on the rail, in order. Those of later slices join here. */
 export const TOOLS: readonly ToolEntry[] = [
   {
+    id: "text", name: "Text", key: "T", icon: "text",
+    hints: [
+      { keys: ["Point"], does: "type there" },
+      { keys: ["Click"], does: "turn the way" },
+      { keys: ["Drag"], does: "pick places" },
+      { keys: ["Right drag"], does: "erase" },
+      { keys: ["Alt"], does: "free text" },
+      { keys: ["Ctrl"], does: "a second text" },
+      { keys: ["Shift"], does: "on spots", held: "held: on a spot of the cell" },
+      { keys: ["Esc"], does: "put the caret away" },
+    ],
+  },
+  {
     id: "fill", name: "Fill", key: "F", icon: "fill",
     hints: [
       { keys: ["Drag"], does: "paint cells" },

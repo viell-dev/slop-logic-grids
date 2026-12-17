@@ -1,10 +1,10 @@
 import { kindOf, placeOf, type Key } from "../document/design";
 import type { DesignDocument, Drawing, Touched } from "../document/document";
 import { compareKeys } from "../document/writeFile";
-import { readPlace, type Point } from "../geometry/names";
+import { readPlace, type Cell, type Point } from "../geometry/names";
 import { blockAt, printedGrid, type PrintedGrid } from "./gridShapes";
 import { cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, type Layer } from "./markShapes";
-import { isCovered, sceneOf, type Scene } from "./scene";
+import { cellsUnder, isCovered, sceneOf, type Scene } from "./scene";
 import { toElement, type Shape } from "./shapes";
 import type { View } from "./view";
 
@@ -23,6 +23,9 @@ export class Sheet {
   private readonly drawn = new Map<string, SVGGElement>();
   private readonly waiting = new Map<string, Touched>();
   private readonly grids = new Map<string, PrintedGrid>();
+  /** The texts drawn on each cell, its sides and its corners, which take their ink from it. */
+  private readonly texts = new Map<Cell, Set<string>>();
+  private readonly textCells = new Map<string, Cell[]>();
   private readonly scene: Scene;
   private readonly stop: () => void;
   private frame = 0;
@@ -98,8 +101,16 @@ export class Sheet {
     for (const { map, key } of waiting) {
       if (map === "about" || map === "grids" || !this.shown.includes(map)) continue;
       marks.set(`${map} ${key}`, [map, key]);
+      // The texts on a side or a corner make room for each other.
+      const kind = readPlace(placeOf(key))?.kind;
+      if (kindOf(key) === "text" && (kind === "side" || kind === "corner")) {
+        for (const other of this.document.at(map, "text", placeOf(key))) marks.set(`${map} ${other}`, [map, other]);
+      }
       const cell = cellOfFill(key);
-      if (cell) for (const other of marksOnCell(this.document.fields, cell)) this.waitForInk(other, marks);
+      if (cell) {
+        for (const other of marksOnCell(this.document.fields, cell)) this.waitForInk(other, marks);
+        for (const name of this.texts.get(cell) ?? []) this.waitForInk(name.slice(name.indexOf(" ") + 1), marks);
+      }
       const grid = kindOf(key) === "border" && this.document.fields.of(placeOf(key));
       if (!grid || readPlace(placeOf(key))?.kind !== "side") continue;
       const own = this.grids.get(grid.id)!;
@@ -122,6 +133,8 @@ export class Sheet {
   private drawAll(): void {
     this.drawn.clear();
     this.blocks.clear();
+    this.texts.clear();
+    this.textCells.clear();
     for (const layer of this.layers.values()) layer.replaceChildren();
     this.grids.clear();
     for (const field of this.document.fields.list) {
@@ -145,13 +158,28 @@ export class Sheet {
     this.drawn.delete(name);
     const mark = this.document.get(drawing, key);
     const layer = layerOf(drawing, key);
-    const shown = mark && layer && markShapes(this.scene, key, mark);
+    const shown = mark && layer && markShapes(this.scene, key, mark, drawing);
+    if (kindOf(key) === "text") this.noteText(name, shown ? key : null);
     if (!shown) return;
     const element = this.host.ownerDocument.createElementNS(SVG, "g");
     element.dataset.key = key;
     element.append(...shown.shapes.map(toElement));
     this.drawn.set(name, element);
     place(this.block(layer, blockAt(shown.at as Point)), element, key);
+  }
+
+  /** Keeps track of the cells that a text takes its ink from. */
+  private noteText(name: string, key: Key | null): void {
+    for (const cell of this.textCells.get(name) ?? []) this.texts.get(cell)?.delete(name);
+    this.textCells.delete(name);
+    const field = key === null ? undefined : this.document.fields.of(placeOf(key));
+    if (!field || key === null) return;
+    const cells = cellsUnder(field, placeOf(key));
+    this.textCells.set(name, cells);
+    for (const cell of cells) {
+      const names = this.texts.get(cell) ?? new Set();
+      this.texts.set(cell, names.add(name));
+    }
   }
 
   private block(layer: Layer, name: string): SVGSVGElement {

@@ -1,4 +1,8 @@
-import type { Draft } from "../document/document";
+/** What a drag changes as it goes: a draft of the design, or a list that it builds. Going back to a length undoes. */
+export interface Rewindable {
+  readonly length: number;
+  rewind(length: number): void;
+}
 
 /**
  * The positions a drag has visited. Arriving at the one before the last takes the last step back, with everything it
@@ -8,7 +12,7 @@ import type { Draft } from "../document/document";
 export class Steps {
   private readonly visited: { position: string; length: number }[] = [];
 
-  constructor(private readonly draft: Draft) {}
+  constructor(private readonly draft: Rewindable) {}
 
   get last(): string | undefined { return this.visited.at(-1)?.position; }
   get before(): string | undefined { return this.visited.at(-2)?.position; }

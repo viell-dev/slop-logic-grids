@@ -15,11 +15,11 @@ const current = computed(() => TOOLS.find((entry) => entry.id === props.tool)!);
 const rows = computed(() => HELP[props.tool].map((row) => {
   const { pictures, field } = play(props.tool, row);
   const { right, bottom } = boundsOfCells(field.lattice, field.cells)!;
-  return { ...row, pictures, bounds: { width: Math.max(right, furthest(row)), height: bottom } };
+  return { ...row, pictures, bounds: { width: Math.max(right, furthest(row, 0)), height: Math.max(bottom, furthest(row, 1)) } };
 }));
 
 /** A row can draw beyond the edge of its grid, and its frames must show that. */
-const furthest = (row: Row) => Math.max(...row.moves.flatMap(({ way }) => way.map(([x]) => x + 0.35)));
+const furthest = (row: Row, axis: 0 | 1) => Math.max(...row.moves.flatMap(({ way }) => way.map((point) => point[axis] + 0.35)));
 </script>
 
 <template>

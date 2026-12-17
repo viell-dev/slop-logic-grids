@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BorderLook, Look, Paint } from "../document/design";
+import type { BorderLook, Look, Mark, Paint } from "../document/design";
 import { TOOLS } from "../ui/toolList";
 import { play } from "./play";
 import { HELP, type Row } from "./rows";
@@ -9,8 +9,16 @@ const T = "#2f9c95";
 
 const K = "#1a2030";
 
-/** What every row leaves behind, as the places of each colour. The last frame shows this. */
+/** What every row leaves behind, as the places of each colour, with what a text says. The last frame shows this. */
 const ENDS: Record<string, Record<string, string>> = {
+  "Point and type. The caret moves on.": { auto: "f:0,1=1 f:1,1=2 f:2,1=3" },
+  "A click on the caret turns it.": { auto: "f:1,0=4 f:1,1=5" },
+  "Space skips a place. Enter starts a line.": { auto: "f:0,0=1 f:2,0=2 f:0,1=3" },
+  "Near a corner or side, it lands there.": { auto: "v:1,1=3 e:2,0,W=2" },
+  "Drag over places, then type into all.": { auto: "f:0,0=0 f:1,0=0 f:2,0=0" },
+  "Typing replaces. The right button erases.": { auto: "f:0,0=8" },
+  "Alt and a click place a free text.": { auto: "@1.1,2.45=Hi" },
+  "On triangles a click turns three ways.": { auto: "f:0,1,R=1 f:0,2,L=2" },
   "Drag over cells to paint them.": { [N]: "f:0,1 f:1,1 f:2,1 f:3,1 f:3,2" },
   "A click paints one cell or clears it.": {},
   "Backing up puts back what was underneath.": { [N]: "f:0,0 f:1,0", [T]: "f:2,0" },
@@ -27,13 +35,17 @@ const ENDS: Record<string, Record<string, string>> = {
   "Cuts stop at corners, centres and middles.": { [N]: "r:1,0,L,0 r:1,0,L,3 r:1,0,L,4" },
 };
 const colourOf = (look: Look): Paint => ("paint" in look ? look.paint : (look as BorderLook).ink);
+const named = (key: string, mark: Mark): string => {
+  const place = "at" in mark && mark.at ? mark.at : key.replace(/^.*\|g1\//, "");
+  return "text" in mark ? `${place}=${mark.text}` : place;
+};
 
 const rows = TOOLS.flatMap(({ id, name }) => HELP[id].map((row): [string, string, typeof id, Row] => [name, row.caption, id, row]));
 
 describe.each(rows)("Help for %s: %s", (_, caption, tool, row) => {
   const { pictures, document } = play(tool, row);
   const left: Record<string, string[]> = {};
-  for (const [key, mark] of document.marks("start")) (left[colourOf(mark.look) as string] ??= []).push(key.replace(/^.*\|g1\//, ""));
+  for (const [key, mark] of document.marks("start")) (left[colourOf(mark.look) as string] ??= []).push(named(key, mark));
 
   it("leaves what the rule says", () => {
     const wanted = Object.entries(tool === "hand" ? {} : ENDS[caption]!).map(([colour, places]) => [colour, places.split(" ").sort()]);
@@ -45,7 +57,9 @@ describe.each(rows)("Help for %s: %s", (_, caption, tool, row) => {
     expect(row.says.length).toBeGreaterThan(40);
     expect(pictures.length).toBeGreaterThanOrEqual(2);
     expect(pictures.length).toBeLessThanOrEqual(4);
-    expect(row.frames.at(-1)).toEqual({ move: row.moves.length - 1, point: row.moves.at(-1)!.way.length - 1 });
+    const last = row.moves.at(-1)!;
+    const end = last.typed?.length ? { key: last.typed.length - 1 } : { point: last.way.length - 1 };
+    expect(row.frames.at(-1)).toEqual({ move: row.moves.length - 1, ...end });
   });
 
   it("shows something new in every frame", () => {
@@ -55,5 +69,5 @@ describe.each(rows)("Help for %s: %s", (_, caption, tool, row) => {
 });
 
 it("has an expected end for every row of a tool that draws and no other", () => {
-  expect(Object.keys(ENDS).sort()).toEqual([...HELP.fill, ...HELP.border].map((row) => row.caption).sort());
+  expect(Object.keys(ENDS).sort()).toEqual([...HELP.text, ...HELP.fill, ...HELP.border].map((row) => row.caption).sort());
 });
