@@ -72,6 +72,19 @@ describe("writing", () => {
     expect(file.colours).toEqual(["#aabbcc"]);
   });
 
+  it("keeps every character of a text, also separators that only some programs know", () => {
+    const title = "one\u2028two\u2029three\ttab \u{1F409} \\ \"";
+    expect(readDesign(writeDesign(withMarks([], { title }))).title).toBe(title);
+  });
+
+  it("opens a line with very many branches without delay", () => {
+    const stop = (n: number) => `g1/f:${n},0`;
+    const runs = Array.from({ length: 40_000 }, (_, n) => [stop(n), stop(n + 1)]);
+    const started = performance.now();
+    expect(readDesign(writeDesign(withMarks([["line|#1", line(runs)]]))).start.size).toBe(1);
+    expect(performance.now() - started).toBeLessThan(3000);
+  });
+
   it("lists the same cells in the same stretches, however they were cut", () => {
     const design = newDesign({ kind: "square", columns: 3, rows: 1 });
     const grid = design.grids.get("g1")!;
@@ -98,6 +111,8 @@ describe("a file that cannot be opened is refused with a reason", () => {
     ["a cell listed twice", changed((f) => { f.grids.g1.cells.push([0, 4, 6]); }), /cell twice/],
     ["too many cells", changed((f) => { f.grids.g1.cells = [[0, 0, 250_000]]; }), /more than 250,000/],
     ["a stretch that ends before it begins", changed((f) => { f.grids.g1.cells = [[0, 4, 1]]; }), /stretch of cells/],
+    ["too many stacks of clues", changed((f) => { f.grids.g1.cells = Array.from({ length: 200_000 }, (_, row) => [row, 0, 0]); f.grids["g1.top"].axis = "x"; }), /more than 5,000 stacks/],
+    ["too many gaps", changed((f) => { f.grids.g1.gaps = Array.from({ length: 5_000 }, (_, before) => ({ axis: "x", before, size: 0.1 })); }), /more than 1,000 gaps/],
     ["half a cell", changed((f) => { f.grids.g1.cells = [[0, 0.5, 2]]; }), /whole number/],
     ["a number out of reach", changed((f) => { f.grids.g1.at = [2_000_000, 0]; }), /from -1000000 to 1000000/],
     ["a place of another kind", changed((f) => { f.start["fill|g1/f:0,0,L"] = { look: "l4" }; }), /not a place/],
@@ -115,6 +130,7 @@ describe("a file that cannot be opened is refused with a reason", () => {
     ["something that is no colour", changed((f) => { f.looks.l4.paint = "url(#x)"; }), /not a colour/],
     ["a line with one end", changed((f) => { f.start["line|#2"].runs = [["g1/f:0,1"]]; }), /two ends/],
     ["a branch beside its line", changed((f) => { f.start["line|#2"].runs.push(["g1/f:4,4", "g1/f:3,4"]); }), /does not begin on it/],
+    ["a colour that begins where the cell has no spoke", changed((f) => { f.start["fill|g2/f:0,0,R"] = { look: "l5", from: 6 }; }), /direction of "fill/],
     ["an empty area", changed((f) => { f.start["area|#1"].cells = []; }), /no cells/],
     ["a number used twice", changed((f) => { f.end["line|#2"] = f.start["line|#2"]; }), /used twice/],
     ["a free text without a place", changed((f) => { delete f.start["text|#5"].at; }), /must be text/],

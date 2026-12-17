@@ -82,6 +82,9 @@ export class Studio {
     this.document = document;
     this.last = null;
     this.cursor = null;
+    // What was being drawn belongs to the design that is gone.
+    this.typed = null;
+    if (this.drag) this.drag = { kind: "done", pointer: this.drag.pointer };
     this.handle = undefined;
     this.savedRevision = 0;
     this.state.file = "";

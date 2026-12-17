@@ -1,9 +1,9 @@
-import type { Run } from "../geometry/cells";
+import { cellsOf, type Run } from "../geometry/cells";
 import { Fields } from "../geometry/fields";
 import type { Gap } from "../geometry/gaps";
 import { isKind, KINDS } from "../geometry/kinds";
 import { LIMIT, readPlace, type Place, type Point, type Spelled } from "../geometry/names";
-import { isPlace } from "../geometry/shape";
+import { isPlace, slicesOf } from "../geometry/shape";
 import {
   keyOf, type AreaLook, type BorderLook, type ClueBlock, type Design, type FillLook, type Grid, type GridEntry, type Ink,
   type Key, type LineLook, type Look, type Mark, type MarkKind, type Paint, type SymbolLook, type TextLook,
@@ -12,8 +12,10 @@ import { slicesAt } from "./fills";
 import { asObject, field, readChoice, readList, readNumber, readString } from "./jsonFields";
 import { FORMAT, VERSION } from "./writeFile";
 
-/** The most cells the grids of a file may have together. */
+/** The most that the grids of a file may have. Far more than a puzzle needs, and little enough to open without delay. */
 const MOST_CELLS = 250_000;
+const MOST_STACKS = 5_000;
+const MOST_GAPS = 1_000;
 type Source = Record<string, unknown>;
 
 /**
@@ -116,13 +118,25 @@ function readGrids(source: Source): Map<string, GridEntry> {
       grids.set(id, grid);
     } else throw new Error(`${name} is of a kind this version does not know.`);
   }
+  let stacks = 0;
+  const lines = new Map<string, number>();
   for (const [id, entry] of grids) {
     if (entry.kind !== "clues") continue;
     const grid = grids.get(entry.of);
     if (!grid || grid.kind === "clues") throw new Error(`The clue block "${id}" belongs to a grid that is not there.`);
     if (!Object.hasOwn(KINDS[grid.kind].lines, entry.axis)) throw new Error(`The clue block "${id}" has an unknown direction.`);
+    const direction = `${entry.of} ${entry.axis}`;
+    if (!lines.has(direction)) lines.set(direction, countLines(grid, entry.axis));
+    stacks += lines.get(direction)!;
+    if (stacks > MOST_STACKS) throw new Error(`The clue blocks have more than ${MOST_STACKS.toLocaleString("en")} stacks.`);
   }
   return grids;
+}
+
+/** How many lines of cells a grid has in one direction. */
+function countLines(grid: Grid, axis: string): number {
+  const lattice = KINDS[grid.kind].lattice("");
+  return new Set(Array.from(cellsOf(lattice, grid.cells), (cell) => lattice.lane(cell, axis))).size;
 }
 
 function readGrid(kind: Grid["kind"], entry: Source, name: string): Grid {
@@ -164,7 +178,9 @@ function readRuns(value: unknown, name: string): Run[] {
 
 function readGaps(kind: Grid["kind"], value: unknown, name: string): Gap[] {
   const seen = new Set<string>();
-  return readList(value, `${name}: its gaps`).map((item) => {
+  const gaps = readList(value, `${name}: its gaps`);
+  if (gaps.length > MOST_GAPS) throw new Error(`${name} has more than ${MOST_GAPS.toLocaleString("en")} gaps.`);
+  return gaps.map((item) => {
     const entry = asObject(item, `${name}: a gap`);
     const axis = readChoice(field(entry, "axis"), `${name}: the direction of a gap`, Object.keys(KINDS[kind].lines));
     const before = readWhole(field(entry, "before"), `${name}: the line of a gap`);
@@ -227,7 +243,8 @@ function readMark(key: Key, entry: Source, shelf: Shelf): Mark {
     ...optional(entry, "share", (value) => readChoice(value, `"${key}"`, ["beside", "over"])),
   };
   const turn = optional(entry, "turn", (value) => readNumber(value, `The direction of "${key}"`, -LIMIT, LIMIT));
-  const from = optional(entry, "from", (value) => readWhole(value, `The direction of "${key}"`, 0, 99));
+  const from = optional(entry, "from", (value) =>
+    readWhole(value, `The direction of "${key}"`, 0, spokesAt(place, shelf.fields) - 1));
   const at = () => (running ? { at: readFree(field(entry, "at"), key) } : {});
   const places = (value: unknown) => readList(value, `"${key}"`).map((item) => {
     const own = readString(item, `A place of "${key}"`);
@@ -242,8 +259,10 @@ function readMark(key: Key, entry: Source, shelf: Shelf): Mark {
     case "line": {
       const runs = readList(field(entry, "runs"), `"${key}"`).map(places);
       if (!runs.length || runs.some((run) => run.length < 2)) throw new Error(`"${key}" has no two ends.`);
-      if (runs.some((run, i) => i > 0 && !runs.slice(0, i).flat().includes(run[0]!))) {
-        throw new Error(`A branch of "${key}" does not begin on it.`);
+      const stops = new Set(runs[0]);
+      for (const run of runs) {
+        if (!stops.has(run[0]!)) throw new Error(`A branch of "${key}" does not begin on it.`);
+        for (const stop of run) stops.add(stop);
       }
       return { ...base, runs } as Mark;
     }
@@ -263,6 +282,12 @@ function checkPlace(place: Place, kind: MarkKind, fields: Fields): void {
   const known = read?.kind === "free" || (own !== undefined && isPlace(own.lattice, place));
   if (!read || !known) throw new Error(`"${place}" is not a place in this design.`);
   if (!SITS_ON[kind].includes(read.kind)) throw new Error(`"${place}" cannot hold a ${kind}.`);
+}
+
+/** How many spokes a paint can begin at: those of the cell it lies in, or the eight of a square. */
+function spokesAt(place: Place | undefined, fields: Fields): number {
+  const read = place === undefined ? null : readPlace(place);
+  return (read && "cell" in read && slicesOf(fields.of(place!)!.lattice, read.cell)) || 8;
 }
 
 function readFree(value: unknown, key: Key): Place {
