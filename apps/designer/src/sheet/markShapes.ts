@@ -36,5 +36,5 @@ export function markShapes(fields: Fields, key: Key, mark: Mark): MarkShapes | n
   if (!outline.length) return null;
   const { slices } = slicesAt(field.lattice, place);
   const { look, from } = mark as FillMark;
-  return { shapes: paintShapes(look.paint, outline, slices, from), at: mean(outline) };
+  return { shapes: paintShapes(look.paint, outline, slices, from, field.unit), at: mean(outline) };
 }

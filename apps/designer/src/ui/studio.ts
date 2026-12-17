@@ -69,6 +69,8 @@ export class Studio {
   /** The cell where the keyboard draws, the one it was on before, and the stroke that Enter has begun. */
   private cursor: { field: Field; cell: Cell; before: Cell | null } | null = null;
   private typed: { draft: Draft; stroke: Stroke } | null = null;
+  /** The last save that was asked for. The next one starts when it has ended. */
+  private saving: Promise<void> = Promise.resolve();
 
   constructor() {
     this.tools = { fill: fillTool(this.state.fill) };
@@ -116,28 +118,49 @@ export class Studio {
     }
   }
 
-  async save(): Promise<void> {
-    this.finish();
-    const { revision } = this.document;
-    try {
-      const saved = await saveFile(writeDesign(this.document.toDesign()), fileName(this.document.title), this.handle);
-      if (!saved) return;
-      this.handle = saved.handle;
-      this.savedRevision = revision;
-      this.state.file = saved.name;
-      this.refresh();
-      this.say(`Saved as ${saved.name}`);
-    } catch (error) {
-      this.say(`The file was not saved. ${error instanceof Error ? error.message : ""}`);
-    }
+  /**
+   * Saves the design as it is now. A save waits for the one before it, so that the second of two quick saves goes to
+   * the file the first one chose. One that ends after another design was opened leaves that design alone.
+   */
+  save(): Promise<void> {
+    this.settle();
+    const { document } = this;
+    const { revision } = document;
+    const text = writeDesign(document.toDesign());
+    const suggested = fileName(document.title);
+    const run = async () => {
+      const own = () => this.document === document;
+      try {
+        const saved = await saveFile(text, suggested, own() ? this.handle : undefined);
+        if (!saved) return;
+        if (own()) {
+          this.handle = saved.handle;
+          this.savedRevision = revision;
+          this.state.file = saved.name;
+          this.refresh();
+        }
+        this.say(`Saved as ${saved.name}`);
+      } catch (error) {
+        this.say(`The file was not saved. ${error instanceof Error ? error.message : ""}`);
+      }
+    };
+    this.saving = this.saving.then(run);
+    return this.saving;
   }
 
   /** Asks before unsaved work would be lost. Designs are not kept in the browser yet. */
   mayLeave(): boolean {
+    this.settle();
     return !this.state.changed || confirm("The changes to this design are not saved. Go on without them?");
   }
 
+  /** Whether leaving now would lose something, a stroke in the making included. Changes nothing. */
+  get unsaved(): boolean {
+    return this.state.changed || this.typed !== null || this.drag?.kind === "draw";
+  }
+
   setTitle(title: string): void {
+    this.settle();
     if (title !== this.document.title) this.document.edit((draft) => draft.set("about", "title", title));
   }
 
@@ -379,6 +402,20 @@ export class Studio {
     const { typed } = this;
     this.typed = null;
     typed?.draft.commit();
+  }
+
+  /**
+   * Keeps every stroke in the making, of the keyboard and of the pointer, before the design is saved, left or changed
+   * in another way. A drag that is cut short this way draws nothing more until the button is let go.
+   */
+  private settle(): void {
+    const { typed, drag } = this;
+    this.finish();
+    if (drag?.kind === "draw") {
+      this.drag = { kind: "done", pointer: drag.pointer };
+      drag.draft.commit();
+    }
+    if (typed || drag?.kind === "draw") this.refreshOverlay();
   }
 
   /** Drops the stroke in the making. Tells whether there was one, or a cursor to put away. */

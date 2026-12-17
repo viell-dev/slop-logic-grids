@@ -1,5 +1,6 @@
 import { Fields } from "../geometry/fields";
-import type { Design, GridEntry, Ink, Key, Mark } from "./design";
+import { withinLimit } from "../geometry/names";
+import { placeOf, type Design, type GridEntry, type Ink, type Key, type Mark } from "./design";
 import { inksOfGrid, inksOfMark, isOwn } from "./inks";
 import { same } from "./same";
 
@@ -99,6 +100,8 @@ export class DesignDocument {
     const draft: Draft = {
       get: (map, key) => this.get(map, key),
       set: (map, key, value) => {
+        // A mark goes only where a file can name it, so that a saved design always opens again.
+        if (value !== undefined && (map === "start" || map === "end") && !withinLimit(placeOf(key))) return;
         const value0 = this.get(map, key);
         if (value === value0) return;
         log.push({ map, key, value: value0 });

@@ -40,13 +40,31 @@ const paint = computed({
   set: (ink) => studio.setPaint(ink),
 });
 
+const types = (target: EventTarget | null) => target instanceof HTMLElement && target.matches("input, textarea, select");
+
+/** Lets a text field keep what was typed in it, as leaving it does, before the design is saved or left. */
+function keepTyping() {
+  if (types(document.activeElement)) (document.activeElement as HTMLElement).blur();
+}
+
 function askNew() {
+  keepTyping();
   if (studio.mayLeave()) asksNew.value = true;
 }
 
-const types = (target: EventTarget | null) => target instanceof HTMLElement && target.matches("input, textarea, select");
+const save = () => {
+  keepTyping();
+  void studio.save();
+};
+const openFile = () => {
+  keepTyping();
+  void studio.openFile();
+};
 
-/** Shortcuts with Ctrl work everywhere. The plain keys belong to a text field while it has the keyboard. */
+/**
+ * New, Open, Save and Fit work everywhere, and the first three keep what was typed. The other keys belong to a text
+ * field while it has the keyboard.
+ */
 function onKeydown(event: KeyboardEvent) {
   if (asksNew.value || event.isComposing) return;
   const key = event.key.toLowerCase();
@@ -58,8 +76,8 @@ function onKeydown(event: KeyboardEvent) {
   if (event.altKey) return key === "n" ? run(askNew) : undefined;
   const writes = types(event.target);
   if (event.ctrlKey || event.metaKey) {
-    if (key === "s") return run(() => studio.save());
-    if (key === "o") return run(() => studio.openFile());
+    if (key === "s") return run(save);
+    if (key === "o") return run(openFile);
     if (key === "0") return run(() => studio.fit());
     if (writes) return;
     if (key === "z") return run(() => (event.shiftKey ? studio.redo() : studio.undo()));
@@ -80,7 +98,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 const onKeyup = (event: KeyboardEvent) => { if (event.key === " ") studio.holdSpace(false); };
 const onBlur = () => studio.holdSpace(false);
-const onBeforeUnload = (event: BeforeUnloadEvent) => { if (state.changed) event.preventDefault(); };
+const onBeforeUnload = (event: BeforeUnloadEvent) => { if (studio.unsaved) event.preventDefault(); };
 
 function onPress(event: PointerEvent) {
   // Leaves a text field before anything is drawn.
@@ -114,8 +132,8 @@ onBeforeUnmount(() => {
     <header class="top">
       <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20" />Logic Grids</span>
       <button type="button" title="New (Alt+N)" @click="askNew"><Icon name="new" />New</button>
-      <button type="button" title="Open (Ctrl+O)" @click="studio.openFile()"><Icon name="open" />Open</button>
-      <button type="button" title="Save (Ctrl+S)" @click="studio.save()"><Icon name="save" />Save</button>
+      <button type="button" title="Open (Ctrl+O)" @click="openFile"><Icon name="open" />Open</button>
+      <button type="button" title="Save (Ctrl+S)" @click="save"><Icon name="save" />Save</button>
       <span class="rule" />
       <button type="button" class="only-icon" aria-label="Undo" title="Undo (Ctrl+Z)" :disabled="!state.canUndo" @click="studio.undo()"><Icon name="undo" /></button>
       <button type="button" class="only-icon" aria-label="Redo" title="Redo (Ctrl+Y)" :disabled="!state.canRedo" @click="studio.redo()"><Icon name="redo" /></button>

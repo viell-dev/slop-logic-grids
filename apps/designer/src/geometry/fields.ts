@@ -25,6 +25,8 @@ export const toField = (field: Field, [x, y]: Point): Point => [(x - field.at[0]
 
 /** How far from a grid, in sheet units, the pointer still belongs to it rather than to the one last used. */
 const NEAR = 1;
+/** How close, in sheet units, a point counts as on the rim of a grid. */
+const RIM = 1e-9;
 
 /** The grids and clue blocks of a design, in the order in which they are listed. */
 export class Fields {
@@ -62,12 +64,18 @@ export class Fields {
 
   /**
    * The grid or clue block for a point on the sheet: the last one drawn with a printed cell there, otherwise the
-   * nearest within one unit, otherwise the one used last, continued beyond its rim.
+   * nearest within one unit, otherwise the grid used last, continued beyond its rim. On the rim between a grid and
+   * one of its clue blocks the grid wins.
    */
   at(p: Point, last?: Field | null): Field | null {
-    for (const field of this.list.toReversed()) {
+    const prints = (field: Field) => {
       const cell = field.lattice.cellAt(toField(field, p));
-      if (cell && field.cells.has(cell)) return field;
+      return cell !== null && field.cells.has(cell);
+    };
+    for (const field of this.list.toReversed()) {
+      if (!prints(field)) continue;
+      const owner = this.ownerOf(field);
+      return owner !== field && this.distance(owner, p) < RIM ? owner : field;
     }
     let best: { field: Field; away: number } | null = null;
     for (const field of this.list) {
@@ -75,7 +83,13 @@ export class Fields {
       if (away <= NEAR && (!best || away < best.away - 1e-9)) best = { field, away };
     }
     if (best) return best.field;
-    return (last && this.byId.get(last.id)) || this.list.find((field) => !field.block) || null;
+    const used = last && this.byId.get(last.id);
+    return (used && this.ownerOf(used)) || this.list.find((field) => !field.block) || null;
+  }
+
+  /** The grid itself, or the grid that a clue block belongs to. */
+  private ownerOf(field: Field): Field {
+    return (field.block && this.byId.get(field.block.of)) || field;
   }
 
   /** How far a point is from the nearest printed cell, up to where it no longer matters. */

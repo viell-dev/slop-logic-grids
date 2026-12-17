@@ -112,6 +112,7 @@ describe("a file that cannot be opened is refused with a reason", () => {
     ["too many cells", changed((f) => { f.grids.g1.cells = [[0, 0, 250_000]]; }), /more than 250,000/],
     ["a stretch that ends before it begins", changed((f) => { f.grids.g1.cells = [[0, 4, 1]]; }), /stretch of cells/],
     ["too many stacks of clues", changed((f) => { f.grids.g1.cells = Array.from({ length: 200_000 }, (_, row) => [row, 0, 0]); f.grids["g1.top"].axis = "x"; }), /more than 5,000 stacks/],
+    ["too many slots of clues", changed((f) => { f.grids.g1.cells = [[0, 0, 2_999]]; f.grids["g1.top"].depth = 100; }), /more than 250,000 slots/],
     ["too many gaps", changed((f) => { f.grids.g1.gaps = Array.from({ length: 5_000 }, (_, before) => ({ axis: "x", before, size: 0.1 })); }), /more than 1,000 gaps/],
     ["half a cell", changed((f) => { f.grids.g1.cells = [[0, 0.5, 2]]; }), /whole number/],
     ["a number out of reach", changed((f) => { f.grids.g1.at = [2_000_000, 0]; }), /from -1000000 to 1000000/],

@@ -6,22 +6,23 @@ import { SHEET } from "../document/inks";
 import { path, type Shape } from "./shapes";
 import { circlePath, closedPath, openPath, pixels } from "./units";
 
-/** How far apart the lines and dots of a pattern lie, in sheet units, and how heavy they are. */
+/** How far apart the lines and dots of a pattern lie, in units of the grid, and how heavy they are. */
 const PITCH = 0.125;
 const HATCH = 0.035;
 const DOT = 0.032;
 
 /**
  * Paint on a run of slices of a cell, or on all of it. The outline is the whole cell's, on the sheet. Patterns are laid
- * over the sheet and not over the cell, so they go on from one cell to the next.
+ * over the sheet and not over the cell, so they go on from one cell to the next. They grow with the grid's unit, as its
+ * lines do, so that a cell holds as much of a pattern at any size.
  */
-export function paintShapes(paint: Paint, cell: readonly Point[], run: readonly number[], from = 0): Shape[] {
+export function paintShapes(paint: Paint, cell: readonly Point[], run: readonly number[], from = 0, unit = 1): Shape[] {
   const count = 2 * cell.length;
   if (typeof paint === "string") return [solid(paint, sliceOutline(cell, run[0]!, run.at(-1)!))];
   if ("split" in paint) {
     const first = new Set(slicesFrom(from, (from + cell.length - 1) % count, count));
     return paint.split.flatMap((ink, i) =>
-      runsWithin(run, (slice) => first.has(slice) === (i === 0)).map((part) =>
+      runsWithin(run, count, (slice) => first.has(slice) === (i === 0)).map((part) =>
         solid(ink, sliceOutline(cell, part[0]!, part.at(-1)!))));
   }
   const outline = sliceOutline(cell, run[0]!, run.at(-1)!);
@@ -29,10 +30,10 @@ export function paintShapes(paint: Paint, cell: readonly Point[], run: readonly 
   const tint = path(closedPath(outline), { fill: ink, "fill-opacity": 0.14 });
   // A run of slices may be hollow. Each slice on its own is not.
   const parts = run.length === count ? [cell] : run.map((slice) => sliceOutline(cell, slice, slice));
-  if (paint.pattern === "dots") return [tint, path(parts.map(dots).join(""), { fill: ink })];
+  if (paint.pattern === "dots") return [tint, path(parts.map((part) => dots(part, unit)).join(""), { fill: ink })];
   const slopes = paint.pattern === "cross" ? [1, -1] as const : [1] as const;
-  const lines = parts.flatMap((part) => slopes.map((slope) => hatch(part, slope))).join("");
-  return [tint, path(lines, { stroke: ink, "stroke-width": pixels(HATCH), fill: "none" })];
+  const lines = parts.flatMap((part) => slopes.map((slope) => hatch(part, slope, unit))).join("");
+  return [tint, path(lines, { stroke: ink, "stroke-width": pixels(HATCH * unit), fill: "none" })];
 }
 
 const plain = (ink: Ink): Ink => (ink === "auto" ? inkOn(SHEET) : ink);
@@ -45,8 +46,8 @@ function solid(ink: Ink, outline: readonly Point[]): Shape {
   return path(closedPath(outline), { fill, ...edge });
 }
 
-/** The stretches of a run whose slices all belong. */
-function runsWithin(run: readonly number[], belongs: (slice: number) => boolean): number[][] {
+/** The stretches of a run whose slices all belong. A cell has `count` slices. */
+function runsWithin(run: readonly number[], count: number, belongs: (slice: number) => boolean): number[][] {
   const parts: number[][] = [];
   run.forEach((slice, i) => {
     if (!belongs(slice)) return;
@@ -56,17 +57,18 @@ function runsWithin(run: readonly number[], belongs: (slice: number) => boolean)
   // A whole cell begins and ends in the same place, so its first and last stretch are one.
   const [first, last] = [parts[0], parts.at(-1)];
   const closed = run.length > 1 && first !== last && first && last && first[0] === run[0] && last.at(-1) === run.at(-1);
-  if (!closed || (run.at(-1)! + 1) % run.length !== run[0]) return parts;
+  if (!closed || (run.at(-1)! + 1) % count !== run[0]) return parts;
   return [[...last, ...first], ...parts.slice(1, -1)];
 }
 
 /** Slanted lines clipped to a convex outline. */
-function hatch(outline: readonly Point[], slope: 1 | -1): string {
+function hatch(outline: readonly Point[], slope: 1 | -1, unit: number): string {
   const level = ([x, y]: Point) => y + slope * x;
   const levels = outline.map(level);
+  const pitch = PITCH * 1.5 * unit;
   let d = "";
-  for (let n = Math.ceil(Math.min(...levels) / PITCH / 1.5); n * PITCH * 1.5 < Math.max(...levels); n++) {
-    const at = n * PITCH * 1.5;
+  for (let n = Math.ceil(Math.min(...levels) / pitch); n * pitch < Math.max(...levels); n++) {
+    const at = n * pitch;
     const ends = outline.flatMap((a, i): Point[] => {
       const b = outline[(i + 1) % outline.length]!;
       const [from, to] = [level(a) - at, level(b) - at];
@@ -79,13 +81,14 @@ function hatch(outline: readonly Point[], slope: 1 | -1): string {
   return d;
 }
 
-function dots(outline: readonly Point[]): string {
+function dots(outline: readonly Point[], unit: number): string {
   const [xs, ys] = [outline.map((p) => p[0]), outline.map((p) => p[1])];
+  const pitch = PITCH * unit;
   let d = "";
-  for (let row = Math.ceil(Math.min(...ys) / PITCH - 0.5); (row + 0.5) * PITCH < Math.max(...ys); row++) {
-    for (let column = Math.ceil(Math.min(...xs) / PITCH - 0.5); (column + 0.5) * PITCH < Math.max(...xs); column++) {
-      const p: Point = [(column + 0.5) * PITCH, (row + 0.5) * PITCH];
-      if (Math.min(...depths(outline, p)) >= 0) d += circlePath(p, DOT);
+  for (let row = Math.ceil(Math.min(...ys) / pitch - 0.5); (row + 0.5) * pitch < Math.max(...ys); row++) {
+    for (let column = Math.ceil(Math.min(...xs) / pitch - 0.5); (column + 0.5) * pitch < Math.max(...xs); column++) {
+      const p: Point = [(column + 0.5) * pitch, (row + 0.5) * pitch];
+      if (Math.min(...depths(outline, p)) >= 0) d += circlePath(p, DOT * unit);
     }
   }
   return d;

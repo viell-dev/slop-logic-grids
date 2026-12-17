@@ -15,6 +15,8 @@ import { FORMAT, VERSION } from "./writeFile";
 /** The most that the grids of a file may have. Far more than a puzzle needs, and little enough to open without delay. */
 const MOST_CELLS = 250_000;
 const MOST_STACKS = 5_000;
+/** A slot costs as much as a cell. */
+const MOST_SLOTS = MOST_CELLS;
 const MOST_GAPS = 1_000;
 type Source = Record<string, unknown>;
 
@@ -118,7 +120,7 @@ function readGrids(source: Source): Map<string, GridEntry> {
       grids.set(id, grid);
     } else throw new Error(`${name} is of a kind this version does not know.`);
   }
-  let stacks = 0;
+  let [stacks, slots] = [0, 0];
   const lines = new Map<string, number>();
   for (const [id, entry] of grids) {
     if (entry.kind !== "clues") continue;
@@ -128,7 +130,9 @@ function readGrids(source: Source): Map<string, GridEntry> {
     const direction = `${entry.of} ${entry.axis}`;
     if (!lines.has(direction)) lines.set(direction, countLines(grid, entry.axis));
     stacks += lines.get(direction)!;
+    slots += lines.get(direction)! * entry.depth;
     if (stacks > MOST_STACKS) throw new Error(`The clue blocks have more than ${MOST_STACKS.toLocaleString("en")} stacks.`);
+    if (slots > MOST_SLOTS) throw new Error(`The clue blocks have more than ${MOST_SLOTS.toLocaleString("en")} slots.`);
   }
   return grids;
 }

@@ -33,13 +33,16 @@ export function withGaps(base: Lattice, gaps: readonly Gap[]): Lattice {
       const first = near ?? base.cellAt(p);
       if (!first) return null;
       const measured = (cell: Cell) => ({ cell, away: distance(closest(outlineOf(lattice, cell), p), p) });
+      // Two distances that count as equal can still lead round in a circle, so no cell is visited twice.
+      const seen = new Set<Cell>();
       for (let here = measured(first); ; ) {
         if (here.away === 0) return here.cell;
+        seen.add(here.cell);
         // The name decides between the edges of a gap when both are equally far.
         const next = around(base, here.cell)
           .map(measured)
           .reduce((a, b) => (b.away < a.away - 1e-9 || (b.away < a.away + 1e-9 && b.cell < a.cell) ? b : a));
-        if (next.cell === here.cell) return here.cell;
+        if (seen.has(next.cell)) return here.cell;
         here = next;
       }
     },
