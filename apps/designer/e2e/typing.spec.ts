@@ -301,3 +301,16 @@ test("where the caret is gets announced once the arrows have moved it, and not w
   await designer.move([4.5, 4.5]);
   await expect(where).toHaveAttribute("aria-live", "off");
 });
+
+test("Ctrl and a click right after typing on a side start a second text there", async ({ designer, page }) => {
+  await page.keyboard.press("t");
+  await designer.move([3.03, 1.5]);
+  await expect(designer.where()).toContainText("right side of row 2 · column 3");
+  await page.keyboard.type("1");
+  await page.keyboard.down("Control");
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.up("Control");
+  await page.keyboard.type("5");
+  await expectTexts(designer, { "e:3,1,W": "1", "e:3,1,W~1": "5" });
+});

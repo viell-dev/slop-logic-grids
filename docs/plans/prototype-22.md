@@ -284,7 +284,7 @@ toolsets, Text on the rail starts with it on, so that givens can be typed from s
   with one character per place too. **Piece** on a cell that is not cut lands on the whole cell.
 - Typing on an occupied place replaces what is there. Double-click edits the text nearest to the
   pointer and keeps its look. Shift-Enter breaks the line. Ctrl-click starts a second text beside
-  the first.
+  the first, and Alt-click a free text, also when the click ends a run of typing.
 - Pasting several lines fills one line each. Tabs separate places, and an empty one between two tabs
   keeps its place. Pasted characters keep their columns, holes included, so a whole row can be
   pasted in End over its givens, and what falls on a hole or past the end of a line is left out. In

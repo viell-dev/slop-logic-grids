@@ -82,14 +82,15 @@ export class Typing {
 
   /**
    * A press, before it is known whether it is a click or a drag. Anywhere but on the caret, while something is typed, it
-   * writes that and ends the typing. Tells whether it did, because a click there then does nothing more.
+   * writes that and ends the typing. Tells whether a click there then does nothing more, which it does unless Alt or Ctrl
+   * ask for a text of their own.
    */
-  press(field: Field, place: Place | null): boolean {
+  press(field: Field, place: Place | null, keys: { alt: boolean; ctrl: boolean } = { alt: false, ctrl: false }): boolean {
     const { caret } = this;
     const onCaret = caret?.field === field && caret.targets.length === 1 && caret.targets[0]!.place === place;
     if (onCaret || this.away || !this.typing) return false;
     this.end();
-    return true;
+    return !keys.alt && !keys.ctrl;
   }
 
   /**
@@ -389,7 +390,7 @@ export class TextPress {
 
   constructor(private readonly typing: Typing, tool: TextTool, private readonly ground: Ground, press: Point, private readonly keys: Keys) {
     this.place = tool.aim(ground, press, keys);
-    this.swallowed = typing.press(ground.field, this.place);
+    this.swallowed = typing.press(ground.field, this.place, keys);
     ({ stroke: this.stroke, picked: this.picked } = tool.pick(ground, press, keys));
   }
 
