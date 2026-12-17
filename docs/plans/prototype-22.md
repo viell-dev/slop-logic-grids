@@ -197,6 +197,7 @@ same at any zoom and on every shape. On a square the width is the side.
 | Tracing sides (Border)               | The first 0.35 of the nearest side's length belongs to one corner, the last 0.35 to the other, the stretch between to its middle. A side is drawn on arriving at a corner from its middle                                                                                                                                                |
 | Reach of a trace                     | 0.35 from a side. Further inside a cell the trace waits. Once a drag has been at a corner, a trace that comes out of the cell elsewhere goes round it the shorter way, so one drag draws one line                                                                                                                                        |
 | Tracing a line (Line)                | Takes the cell the pointer is in, or the nearest corner or middle of a side. Where places of one sort meet at a point only, as cells round a corner or the corners across a square, it takes none within 0.28 of that point, so diagonals are clean. **Auto** picks the sort where the drag starts, as Landing on Auto does              |
+| Ends of a straight piece (Line, Alt) | Within 0.15 of a centre, corner or middle of a side of a printed cell: that stop, on whichever grid is there. Otherwise a free point                                                                                                                                                                                                     |
 | Landing on **Auto**                  | Within 0.22 of a corner: the corner. Within 0.2 of a side: the side. Otherwise the cell, or the piece of a cut cell. With Shift, the nearest spot, 0.6 of the way from the centre to a corner or the middle of a side                                                                                                                    |
 | The finer stops (Shift)              | Within 0.2 of a side the same as without Shift, but the middle of a side counts only nearer to the side than to the cuts from the centre to its corners. Elsewhere the nearer of the corners and the centre                                                                                                                              |
 | Shift during a drag                  | Counts from the moment it is pressed until the drag ends, so letting go never strands a cut. A cell taken whole before stays whole, so backing up takes it back whole                                                                                                                                                                    |
@@ -402,7 +403,11 @@ line has no ends, so going on past where it closed starts a branch.
 
 With Alt, a line is one straight piece from press to release. An end that lands on a stop belongs to
 it, also on another grid, and follows when that grid is moved. Stops that the piece runs exactly
-through belong to it as well, so it is the same line as one traced through them.
+through belong to it as well, so it is the same line as one traced through them. They are the stops
+of the sorts its ends land on, of printed cells, so a piece between two centres does not take the
+corners between them. Until the button is let go, the piece follows the pointer, and its first
+stretch decides as in a trace: it goes on from the end of a line of the same look, erases along one,
+and replaces one of another look.
 
 **Each drag is its own line** keeps every drag apart, as word searches need. It is part of the
 line's look and not of the tool's mood, so a highlight stays apart whatever is drawn later. Whether

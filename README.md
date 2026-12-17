@@ -54,6 +54,7 @@ endless sheet, and you can paint on it, next to it and around it.
 | Grow or close a line     | Drag on from its end, or from its middle for a branch. Coming back to the start closes it                      |
 | Give a line its ends     | Pick a bulb, ring, arrow or bar for each end. A thermometer and a route can run through the same cells         |
 | Keep every drag apart    | Switch on **Each drag is its own line**, as for the words of a word search                                     |
+| Draw a straight line     | Hold Alt and drag. An end close to a centre, corner or middle joins it, also on another grid, or else is free  |
 | Take back the last cells | Back up before you let go of the button. What was there before comes back                                      |
 | Erase                    | Drag with the right button, or start where the chosen look already is                                          |
 | Drop a stroke            | Press Esc before you let go                                                                                    |

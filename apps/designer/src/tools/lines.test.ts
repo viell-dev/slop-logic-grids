@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { LineEnd, LineMark } from "../document/design";
 import { DesignDocument } from "../document/document";
-import { newDesign } from "../document/newDesign";
+import { newDesign, newGrid } from "../document/newDesign";
 import { readDesign } from "../document/readFile";
 import { compareKeys, writeDesign } from "../document/writeFile";
 import type { Point } from "../geometry/names";
@@ -19,8 +19,11 @@ const APART: LineSettings = { ...THIN, apart: true };
 /** The centre of a cell of the grid. */
 const at = (column: number, row: number): Point => [column + 0.5, row + 0.5];
 
-function sheet() {
-  const document = new DesignDocument(newDesign({ kind: "square", columns: 5, rows: 5 }, { dots: true, lines: "dotted", frame: "thin" }));
+/** A grid of 5 × 5 squares, and with `second` a grid of 2 × 2 beside it, two cells to the right. */
+function sheet(second = false) {
+  const design = newDesign({ kind: "square", columns: 5, rows: 5 }, { dots: true, lines: "dotted", frame: "thin" });
+  if (second) (design.grids as Map<string, unknown>).set("g2", { ...newGrid({ kind: "square", columns: 2, rows: 2 }), name: "Second grid", at: [7, 0] });
+  const document = new DesignDocument(design);
   const field = document.fields.list[0]!;
   const ground: Ground = { document, drawing: "start", field };
   /** A press of a button with Line at the first point, a drag through the others, and letting go. */
@@ -211,8 +214,57 @@ describe("each drag is its own line", () => {
   });
 });
 
+describe("one straight piece with Alt", () => {
+  const ALT = { alt: true };
+
+  it("runs from the press to where the drag ends, whatever the pointer passed on the way", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(4, 4), at(3, 0), at(4, 1)], ALT);
+    expect(lines()).toEqual([line([["f:0,0", "f:4,1"]])]);
+  });
+
+  it("takes the stops it runs exactly through, so a trace of the same look erases it", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(3, 3)], ALT);
+    expect(lines()).toEqual([line([["f:0,0", "f:1,1", "f:2,2", "f:3,3"]])]);
+    drag(THIN, [at(0, 0), at(1, 1), at(2, 2), at(3, 3)]);
+    expect(lines()).toEqual([]);
+  });
+
+  it("lands an end on a stop of any sort close to it, and leaves it free elsewhere, also off the grid", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [[1.06, 1.04], [3.1, 1.5]], ALT);
+    drag(THIN, [at(0, 3), [2.3, 3.2]], ALT);
+    drag(THIN, [at(4, 4), [5.6, 2.2]], ALT);
+    expect(lines()).toEqual([line([["v:1,1", "e:3,1,W"]]), line([["f:0,3", "@2.3,3.2"]]), line([["f:4,4", "@5.6,2.2"]])]);
+  });
+
+  it("goes on from the end of a line of the same look, and draws nothing on a click", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(1, 0)]);
+    drag(THIN, [at(1, 0), at(3, 2)], ALT);
+    drag(THIN, [at(4, 4), [4.55, 4.5]], ALT);
+    expect(lines()).toEqual([line([["f:0,0", "f:1,0", "f:2,1", "f:3,2"]])]);
+  });
+
+  it("ends on another grid, and takes only the stops of printed cells on the way", () => {
+    const { drag, lines } = sheet(true);
+    drag(ARROW, [at(4, 0), [7.5, 0.5]], ALT);
+    expect(lines()).toEqual([line([["f:4,0", "g2/f:0,0"]], NAVY, ["ring", "arrow"])]);
+  });
+
+  it("erases with the right button along the stretches it runs", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(1, 1), at(2, 2), at(3, 3)]);
+    drag(RED, [at(1, 1), at(3, 3)], { ...ALT, erase: true });
+    expect(lines()).toEqual([line([["f:0,0", "f:1,1"]])]);
+  });
+});
+
 it("saves and opens lines with their ends, branches and loops", () => {
-  const { document, drag } = sheet();
+  const { document, drag } = sheet(true);
+  drag(THIN, [at(4, 4), [5.6, 2.2]], { alt: true });
+  drag(THIN, [at(4, 0), [7.5, 0.5]], { alt: true });
   drag(ARROW, [at(0, 0), at(2, 0)]);
   drag(ARROW, [at(1, 0), at(1, 2)]);
   drag(APART, [at(0, 3), at(1, 3), at(1, 4), at(0, 4), at(0, 3)]);

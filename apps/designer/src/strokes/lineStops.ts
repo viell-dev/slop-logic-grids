@@ -1,16 +1,18 @@
 /**
  * The stops of Line: the centres of cells, the corners, or the middles of sides, and with Shift all three. Two stops that
  * touch are joined, also slantwise. Where the places of one sort meet only at a point, as the cells round a corner of a
- * square do, no stop lies near that point, so that a path through it goes straight across.
+ * square do, no stop lies near that point, so that a path through it goes straight across. With Alt a line is one straight
+ * piece instead, whose ends land on stops only when they are close.
  */
 import type { Draft } from "../document/document";
+import { toField, toSheet, type Field, type Fields } from "../geometry/fields";
 import type { Lattice } from "../geometry/lattice";
-import { readPlace, type Cell, type Place, type Point } from "../geometry/names";
-import { closest, depths, distance, dot, pointOf, sidesOf, subtract } from "../geometry/shape";
+import { freeName, readPlace, type Cell, type Place, type Point } from "../geometry/names";
+import { closest, cross, depths, distance, dot, pointOf, sidesOf, subtract } from "../geometry/shape";
 import type { Decide } from "./steps";
 import { traceStops } from "./stops";
-import { Stroke } from "./stroke";
-import { cellular, circleOf, remember, TOUCH, Walk, zeroOf, type Boundary, type Positions } from "./walk";
+import { Stroke, type Walking } from "./stroke";
+import { along, cellular, circleOf, remember, TOUCH, Walk, zeroOf, type Boundary, type Positions } from "./walk";
 
 /** The sort of stop a line runs through. */
 export type LineStop = "cell" | "corner" | "side";
@@ -146,5 +148,93 @@ export function lineStroke(
     steps.arrive(stop, (from) => {
       if (from !== undefined && linked(lattice, from, stop)) draw(from, stop, steps.decide);
     });
+  });
+}
+
+/** How near a stop of a grid an end of a straight piece lands on it, as a part of the cell's width. */
+export const ON_STOP = 0.15;
+/** How far from a straight piece a stop may lie and still be exactly on it, in cells. */
+const EXACT = 1e-6;
+
+/**
+ * Where an end of a straight piece lands, for a point on the sheet: the centre, corner or middle of a side nearest to it
+ * on the grid there, when that is within reach and belongs to a printed cell, and otherwise the point itself, free.
+ */
+export function endAt(fields: Fields, at: Point, last: Field): Place {
+  const field = fields.at(at, last);
+  return (field && stopNear(field, toField(field, at))) ?? freeName(at);
+}
+
+/** Whether a stop belongs to a printed cell of its grid. */
+const printed = ({ lattice, cells }: Pick<Field, "lattice" | "cells">, stop: Place): boolean => holders(lattice, stop).some((cell) => cells.has(cell));
+
+/** The stop of a grid nearest to one of its points, of any sort, within reach and on a printed cell. */
+function stopNear({ lattice, cells }: Field, p: Point): Place | null {
+  const cell = lattice.nearest(p);
+  if (!cell) return null;
+  const reach = ON_STOP * cellular(lattice)(cell).width;
+  const near = [cell, ...lattice.corners(cell), ...sidesOf(lattice, cell)]
+    .filter((stop) => printed({ lattice, cells }, stop))
+    .map((stop) => ({ stop, away: distance(pointOf(lattice, stop), p) }))
+    .filter(({ away }) => away <= reach);
+  return near.sort((a, b) => a.away - b.away || (a.stop < b.stop ? -1 : 1))[0]?.stop ?? null;
+}
+
+/** Where an end of a straight piece lies on the sheet: a free point where it is, a stop where its grid has it. */
+function endPoint(fields: Fields, end: Place): Point {
+  const read = readPlace(end);
+  if (read?.kind === "free") return read.at;
+  const field = fields.of(end)!;
+  return toSheet(field, pointOf(field.lattice, end));
+}
+
+/**
+ * The stops that a straight piece runs exactly through between its ends, in order: on the printed cells of the grids of
+ * its ends, and of the sorts its ends land on, so that it is the same line as one traced through them.
+ */
+export function stopsBetween(fields: Fields, a: Place, b: Place): Place[] {
+  const sorts = new Set([stopOf(a), stopOf(b)].filter((sort) => sort !== null));
+  const grids = new Set([fields.of(a), fields.of(b)].filter((field) => field !== undefined));
+  const found = new Map<Place, number>();
+  for (const field of grids) {
+    const { lattice } = field;
+    const [from, to] = [toField(field, endPoint(fields, a)), toField(field, endPoint(fields, b))];
+    const length = distance(from, to);
+    if (length < EXACT) continue;
+    // Every stop on the piece belongs to a cell that it passes.
+    const walk = new Walk(lattice, lineStops(lattice, "cell"), lattice.cellAt(from) ?? undefined);
+    for (const cell of walk.passed(from, to)) {
+      for (const stop of [cell, ...lattice.corners(cell), ...sidesOf(lattice, cell)]) {
+        const sort = stopOf(stop);
+        if (sort === null || !sorts.has(sort) || found.has(stop) || stop === a || stop === b || !printed(field, stop)) continue;
+        const p = pointOf(lattice, stop);
+        const t = along(from, to, p);
+        if (t > 0 && t < 1 && Math.abs(cross(subtract(to, from), subtract(p, from))) / length < EXACT) found.set(stop, t);
+      }
+    }
+  }
+  return [...found].sort((x, y) => x[1] - y[1]).map(([stop]) => stop);
+}
+
+/**
+ * A line in one straight piece from where the drag starts to where the pointer is, as Alt draws it. Its ends land on
+ * stops of any grid when they are close and are free otherwise, and the stops it runs exactly through join it. Every
+ * move takes the piece back and draws it anew, stretch by stretch, and the first stretch decides as in a trace.
+ */
+export function straightStroke(draft: Draft, fields: Fields, field: Field, press: Point, draw: (from: Place, to: Place, decide: Decide) => void): Stroke {
+  const endOf = (p: Point) => endAt(fields, toSheet(field, p), field);
+  const first = endOf(press);
+  const base = draft.length;
+  let last = first;
+  const walk: Walking = { at: endOf, passed: (_, to) => [endOf(to)] };
+  return new Stroke(draft, { plain: walk, fine: walk }, press, false, (_, end) => {
+    if (end === last) return;
+    last = end;
+    draft.rewind(base);
+    if (end === first) return;
+    const stops = [first, ...stopsBetween(fields, first, end), end];
+    let decided: { value: unknown } | null = null;
+    const decide: Decide = <T>(work: () => T): T => (decided ??= { value: work() }).value as T;
+    stops.slice(1).forEach((stop, i) => draw(stops[i]!, stop, decide));
   });
 }

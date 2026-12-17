@@ -1,18 +1,20 @@
 /**
  * The tool that draws lines through the centres of cells, along corners, or through the middles of sides. One drag is one
  * line, however it turns. It goes on from the end of a line of the same look, branches from its middle, and closes when
- * it comes back to where it began.
+ * it comes back to where it began. With Alt it draws one straight piece from the press to where the drag ends.
  */
 import type { Key, LineLook, LineMark } from "../document/design";
 import type { Draft, Drawing } from "../document/document";
 import { isClosed, isOnLine, lineKeys, runsThrough, withStretch, writeWithout } from "../document/lines";
 import { looksLike, sameSort } from "../document/rules";
 import { towards } from "../geometry/arrows";
+import { toSheet } from "../geometry/fields";
 import type { Lattice } from "../geometry/lattice";
 import type { Place, Point } from "../geometry/names";
 import { mean, middle, outlineOf } from "../geometry/shape";
-import { linePoint, lineStops, lineStroke, stopOf, stopsBeside, type LineStop } from "../strokes/lineStops";
+import { endAt, linePoint, lineStops, lineStroke, stopOf, stopsBeside, straightStroke, type LineStop } from "../strokes/lineStops";
 import { traceStops } from "../strokes/stops";
+import type { Decide } from "../strokes/steps";
 import type { Positions } from "../strokes/walk";
 import { landingPlaces } from "./places";
 import type { DrawingTool, Ground, Keys } from "./tool";
@@ -54,7 +56,8 @@ export function lineTool(settings: LineSettings): DrawingTool {
   };
 
   return {
-    aim: (ground, at, keys) => stopAt(ground, at, keys.shift),
+    // With Alt an end lands on a stop only when it is close, and is free otherwise.
+    aim: (ground, at, keys) => (keys.alt ? endAt(ground.document.fields, toSheet(ground.field, at), ground.field) : stopAt(ground, at, keys.shift)),
     // One stop is not a line, and stray clicks are common.
     click: () => [],
     start({ document, drawing, field }, draft, press, keys) {
@@ -66,7 +69,8 @@ export function lineTool(settings: LineSettings): DrawingTool {
       let begun: Key | null = null;
       const plan = (a: Place, b: Place): Plan => {
         if (keys.erase) return { does: "take" };
-        const fresh = () => ({ does: "draw" as const, key: (begun = `line|#${number()}`) });
+        // A drag that decides anew, as a straight piece does at every move, keeps the number it was given.
+        const fresh = () => ({ does: "draw" as const, key: (begun ??= `line|#${number()}`) });
         if (keys.ctrl || mark.look.apart) return fresh();
         const sorts = lines().filter((key) => sameSort("line", get(key), mark, a));
         const along = sorts.filter((key) => runsThrough(get(key), a, b));
@@ -78,8 +82,7 @@ export function lineTool(settings: LineSettings): DrawingTool {
         return from === undefined ? fresh() : { does: "draw", key: from };
       };
       if (mark.look.apart && !keys.ctrl && !keys.erase) draft.settle(() => begun !== null && keepApart(draft, drawing, begun, lines()));
-      const sort = sortAt(field.lattice, settings.through, press);
-      return lineStroke(draft, field.lattice, press, sort, keys.shift, (a, b, decide) => {
+      const step = (a: Place, b: Place, decide: Decide) => {
         const decided = decide(() => plan(a, b));
         const through = lines().filter((key) => runsThrough(get(key), a, b));
         if (decided.does === "take") {
@@ -98,7 +101,9 @@ export function lineTool(settings: LineSettings): DrawingTool {
         // After a stop that was not joined to the one before, the line has nowhere to go on from.
         if (line && !isOnLine(line, a)) return;
         draft.set(drawing, decided.key, withStretch(line, mark.look, a, b));
-      });
+      };
+      if (keys.alt) return straightStroke(draft, document.fields, field, press, step);
+      return lineStroke(draft, field.lattice, press, sortAt(field.lattice, settings.through, press), keys.shift, step);
     },
     sample: next,
     cursor: {

@@ -1,9 +1,14 @@
 import type { Point } from "../geometry/names";
 import { Steps, type Rewindable } from "./steps";
-import type { Walk } from "./walk";
+
+/** What a stroke asks of a walk: the position of a point, and the positions on the way from one point to another. */
+export interface Walking {
+  at(p: Point): string | null;
+  passed(from: Point, to: Point): string[];
+}
 
 /** Which places a drag visits: the plain ones, and the finer ones from the moment Shift is held. */
-export interface Walks { plain: Walk; fine: Walk }
+export interface Walks { plain: Walking; fine: Walking }
 
 /**
  * One drag of a drawing tool. Points are in cells of the grid it started on. Shift counts from the moment it is pressed

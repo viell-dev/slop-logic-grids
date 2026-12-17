@@ -440,6 +440,17 @@ const lines: Row[] = [
     frames: [{ move: 0, point: 1 }, { move: 0, point: 3 }],
   },
   {
+    caption: "Alt draws one straight piece.",
+    says: "With Alt held, a drag from the first cell, round by the top, to the last cell draws one straight line between them, through the middle cell. A second one goes from the cell at the top right to a free point beside the grid.",
+    grid: { kind: "square", columns: 3, rows: 3 },
+    look: LINE,
+    moves: [
+      { way: [[0.55, 0.45], [1.75, 0.75], [2.55, 2.45]], button: "left", keys: ["Alt"] },
+      { way: [[2.45, 0.55], [3.3, 0.15], [3.6, 0.8]], button: "left", keys: ["Alt"] },
+    ],
+    frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }, { move: 1, point: 2 }],
+  },
+  {
     caption: "Each drag is its own line.",
     says: "With Each drag is its own line switched on, a drag from the arrow of a line does not go on with it. A second line starts there, with an arrow of its own.",
     grid: { kind: "square", columns: 4, rows: 2 },
