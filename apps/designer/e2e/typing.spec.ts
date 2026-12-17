@@ -236,3 +236,68 @@ test("clues go into the clue blocks of all three directions of a triangle grid",
   await expect.poll(() => designer.sheet.locator('[data-key^="text|g2."]').evaluateAll((marks) =>
     Object.fromEntries(marks.map((mark) => [(mark as SVGElement).dataset.key!, mark.textContent])))).toEqual(wanted);
 });
+
+test("Shift for a capital letter leaves the caret where the run is", async ({ designer, page }) => {
+  await pointAt(designer, page, 0, 0);
+  await page.keyboard.type("a");
+  await page.keyboard.press("Shift+B");
+  await page.keyboard.type("c");
+  await expectTexts(designer, { "f:0,0": "a", "f:1,0": "B", "f:2,0": "c" });
+});
+
+test("a title being typed stays while the pointer is on the sheet, and a press of Text takes the keys from it", async ({ designer, page }) => {
+  await page.keyboard.press("t");
+  const title = page.getByLabel("Title");
+  await title.click();
+  await page.keyboard.type("Name");
+  await designer.move([1.5, 1.5], [2.5, 1.5]);
+  await expect(title).toHaveValue("Name");
+  await designer.drag([[2.5, 1.5]]);
+  await page.keyboard.type("3");
+  await expectTexts(designer, { "f:2,1": "3" });
+  await expect(title).toHaveValue("Name");
+});
+
+test("the arrows go on along the line while the sheet moves to show the caret, and typing keeps it in view", async ({ designer, page }) => {
+  await designer.create("Squares", { Columns: 30, Rows: 3 });
+  await pointAt(designer, page, 0, 0);
+  await page.keyboard.down("Control");
+  for (let step = 0; step < 8; step++) await page.mouse.wheel(0, -120);
+  await page.keyboard.up("Control");
+  for (let step = 0; step < 12; step++) await page.keyboard.press("ArrowRight");
+  await page.keyboard.type("12345678");
+  await expectTexts(designer, Object.fromEntries([..."12345678"].map((digit, i) => [`f:${12 + i},0`, digit])));
+  const [field, sheet] = await Promise.all([page.getByLabel("Text at the caret").boundingBox(), designer.sheet.boundingBox()]);
+  expect(field!.x).toBeLessThan(sheet!.x + sheet!.width);
+});
+
+test("Esc drops a drag that picks places, and typing goes where the pointer is", async ({ designer, page }) => {
+  await pointAt(designer, page, 0, 1);
+  await designer.press([0.5, 1.5]);
+  await designer.move([1.5, 1.5], [2.5, 1.5]);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(designer.message()).toHaveText("Drag dropped");
+  await page.keyboard.type("3");
+  await expectTexts(designer, { "f:2,1": "3" });
+});
+
+test("a press while an input method composes writes what it has once, where it was composed", async ({ designer, page }) => {
+  await pointAt(designer, page, 0, 2);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "か", selectionStart: 1, selectionEnd: 1 });
+  await expectTexts(designer, { "f:0,2": "か" });
+  await designer.drag([[3.5, 2.5]]);
+  await page.keyboard.type("1");
+  await expectTexts(designer, { "f:0,2": "か", "f:3,2": "1" });
+});
+
+test("where the caret is gets announced once the arrows have moved it, and not while the pointer moves it", async ({ designer, page }) => {
+  await pointAt(designer, page, 1, 1);
+  const where = page.locator("#where");
+  await expect(where).toHaveAttribute("aria-live", "off");
+  await page.keyboard.press("ArrowRight");
+  await expect(where).toHaveAttribute("aria-live", "polite");
+  await designer.move([4.5, 4.5]);
+  await expect(where).toHaveAttribute("aria-live", "off");
+});

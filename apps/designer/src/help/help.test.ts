@@ -15,8 +15,13 @@ const ENDS: Record<string, Record<string, string>> = {
   "A click on the caret turns it.": { auto: "f:1,0=4 f:1,1=5" },
   "Space skips a place. Enter starts a line.": { auto: "f:0,0=1 f:2,0=2 f:0,1=3" },
   "Near a corner or side, it lands there.": { auto: "v:1,1=3 e:2,0,W=2" },
+  "Shift lands on the spots of a cell.": { auto: "f:1,0#0=a" },
   "Drag over places, then type into all.": { auto: "f:0,0=0 f:1,0=0 f:2,0=0" },
   "Typing replaces. The right button erases.": { auto: "f:0,0=8" },
+  "Ctrl and a click add a second text.": { auto: "e:1,0,W=1 e:1,0,W~1=2" },
+  "A double click edits a text.": { auto: "f:1,0=123" },
+  "Longer text waits until Enter.": { auto: "f:0,0=12" },
+  "A cut cell takes two totals.": { auto: "p:1,1,0-3=16 p:1,1,4-7=7", [K]: "r:1,1,0 r:1,1,4" },
   "Alt and a click place a free text.": { auto: "@1.1,2.45=Hi" },
   "On triangles a click turns three ways.": { auto: "f:0,1,R=1 f:0,2,L=2" },
   "Drag over cells to paint them.": { [N]: "f:0,1 f:1,1 f:2,1 f:3,1 f:3,2" },
@@ -60,6 +65,11 @@ describe.each(rows)("Help for %s: %s", (_, caption, tool, row) => {
     const last = row.moves.at(-1)!;
     const end = last.typed?.length ? { key: last.typed.length - 1 } : { point: last.way.length - 1 };
     expect(row.frames.at(-1)).toEqual({ move: row.moves.length - 1, ...end });
+  });
+
+  it("shows every move, so that no press or key is hidden between two frames", () => {
+    const shown = new Set(row.frames.flatMap((frame) => (typeof frame === "object" ? [frame.move] : [])));
+    expect(row.moves.map((_, index) => shown.has(index))).not.toContain(false);
   });
 
   it("shows something new in every frame", () => {

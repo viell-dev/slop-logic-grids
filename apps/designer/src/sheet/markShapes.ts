@@ -1,5 +1,5 @@
 import { kindOf, placeOf, type BorderMark, type FillMark, type Key, type Mark, type TextMark } from "../document/design";
-import type { Drawing } from "../document/document";
+import type { DesignDocument, Drawing } from "../document/document";
 import { slicesAt } from "../document/fills";
 import { inksOfPaint, SHEET } from "../document/inks";
 import { toSheet, type Field, type Fields } from "../geometry/fields";
@@ -9,7 +9,7 @@ import { borderLines, borderShapes } from "./borderShapes";
 import { inkOn } from "./contrast";
 import { paperOf } from "./gridShapes";
 import { paintShapes } from "./paintShapes";
-import { inkUnder, type Scene } from "./scene";
+import { inkUnder, sceneOf, type Scene } from "./scene";
 import type { Shape } from "./shapes";
 import { boxOf, layFree, layText, textShapes, type Laid } from "./textShapes";
 
@@ -62,14 +62,30 @@ export function markShapes(scene: Scene, key: Key, mark: Mark, drawing: Drawing 
   return { shapes: paintShapes(look.paint, outline, slices, from, field.unit), at };
 }
 
+/** Of the texts on a place of a drawing, the one drawn nearest to a point of the sheet, which a double click there edits. */
+export function nearestText(document: DesignDocument, drawing: Drawing, place: Place, at: Point): Key | undefined {
+  const scene = sceneOf(document, [drawing]);
+  const marks = document.marks(drawing);
+  const away = (key: Key) => {
+    const shown = writtenShapes(scene, key, marks.get(key) as TextMark, drawing);
+    return shown ? Math.hypot(shown.at[0] - at[0], shown.at[1] - at[1]) : Infinity;
+  };
+  return scene.row(drawing, place).toSorted((a, b) => away(a) - away(b))[0];
+}
+
 /** A text, laid out with the others on its place. */
 function writtenShapes(scene: Scene, key: Key, mark: TextMark, drawing: Drawing): MarkShapes | null {
   const place = placeOfMark(key, mark);
   const read = readPlace(place);
+  const { backing, backingPaint = "#ffffff", ink: own } = mark.look;
+  // On a backing of its own, Auto shows on that backing. A backing of the whole place is drawn only in a cell or a piece.
+  const onBacking = own === "auto" && (backing === "disc" || backing === "box" || (backing === "place" && (read?.kind === "cell" || read?.kind === "part")))
+    ? inkOn(...inksOfPaint(backingPaint).map((one) => (one === "auto" ? SHEET : one)))
+    : null;
   if (read?.kind === "free") {
     const laid = layFree(mark, read.at);
-    // A free text lies on the sheet, so Auto shows on that.
-    const ink = mark.look.ink === "auto" ? inkOn(SHEET) : mark.look.ink;
+    // Without a backing a free text lies on the sheet, so Auto shows on that.
+    const ink = onBacking ?? (own === "auto" ? inkOn(SHEET) : own);
     return { shapes: textShapes(laid, mark, ink, { toSheet: (p) => p, unit: 1, paper: SHEET }), at: read.at };
   }
   const field = scene.fields.of(place);
@@ -81,12 +97,7 @@ function writtenShapes(scene: Scene, key: Key, mark: TextMark, drawing: Drawing)
     })
     : [mark];
   const laid: Laid = layText(field, place, mark, row.includes(mark) ? row : [...row, mark]);
-  const { backing, backingPaint = "#ffffff", ink: own } = mark.look;
-  // On a backing of its own, Auto shows on that backing.
-  const backed = backing === "disc" || backing === "box" || backing === "place";
-  const ink = own === "auto" && backed
-    ? inkOn(...inksOfPaint(backingPaint).map((one) => (one === "auto" ? SHEET : one)))
-    : inkUnder(scene, field, place, own);
+  const ink = onBacking ?? inkUnder(scene, field, place, own);
   // Only a backing of the whole place needs its outline.
   const under = backing === "place" && (read.kind === "cell" || read.kind === "part")
     ? { outline: outlineOf(field.lattice, read.kind === "cell" ? place : read.cell).map((p) => toSheet(field, p)), slices: slicesAt(field.lattice, place).slices }

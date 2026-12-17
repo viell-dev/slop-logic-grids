@@ -1,6 +1,7 @@
 /**
  * The rules that every drawing tool follows, against every tool and every kind of grid. A new tool joins SUBJECTS and has
- * to pass all of them. What only one tool does is tested beside it.
+ * to pass all of them, apart from the exceptions that section 5 of the plan lists, which are entries of SUBJECTS too.
+ * What only one tool does is tested beside it.
  */
 import { describe, expect, it } from "vitest";
 import { keyOf, type Key, type Mark } from "../document/design";
@@ -13,6 +14,7 @@ import { centres, chance, lineOf, samples, type Sample } from "../testing/kinds"
 import { chopped, wander } from "../testing/paths";
 import { borderTool } from "./border";
 import { fillTool } from "./fill";
+import { textTool, type TextSettings } from "./text";
 import { NO_KEYS, type DrawingTool, type Keys } from "./tool";
 
 /** Random paths for each tool, grid and state of Shift. `PATHS=2000 npm test` tries more of them. */
@@ -27,7 +29,14 @@ interface Subject {
   row(sample: Sample): { keys: Key[]; path: Point[]; part(place: number): Point[] };
   /** Whether a press and release draws. */
   clicks: boolean;
+  /**
+   * Whether a drag with the left button draws. Text's puts the caret there or picks places, and typing writes: one of
+   * the exceptions of section 5 of the plan. The rules of the right button hold for it all the same.
+   */
+  draws: boolean;
 }
+
+const TEXT: TextSettings = { ink: "#22335c", size: 0.6, weight: 400, face: "sans", lands: "cell", turn: 0, single: true };
 
 const SUBJECTS: readonly Subject[] = [
   {
@@ -40,6 +49,7 @@ const SUBJECTS: readonly Subject[] = [
       return { keys: cells.map((cell) => keyOf("fill", cell)), path, part: (place) => [path[place]!] };
     },
     clicks: true,
+    draws: true,
   },
   {
     tool: "Border",
@@ -52,6 +62,19 @@ const SUBJECTS: readonly Subject[] = [
       return { keys, path, part: (place) => path.slice(place, place + 2) };
     },
     clicks: false,
+    draws: true,
+  },
+  {
+    tool: "Text",
+    first: textTool(TEXT),
+    other: textTool({ ...TEXT, ink: "#c8452f" }),
+    row(sample) {
+      const cells = lineOf(sample, 3);
+      const path = centres(sample, cells);
+      return { keys: cells.map((cell) => keyOf("text", cell)), path, part: (place) => [path[place]!] };
+    },
+    clicks: false,
+    draws: false,
   },
 ];
 
@@ -72,7 +95,7 @@ const awayFromLine = (p: Point, a: Point, b: Point) => Math.abs(cross(subtract(b
 const cases = SUBJECTS.flatMap((subject) => samples().map((sample) => ({ subject, sample, tool: subject.tool, grid: sample.name })));
 
 describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
-  const { first, other, clicks } = subject;
+  const { first, other, clicks, draws } = subject;
   const { keys, path, part } = subject.row(sample);
   const { field } = sample;
 
@@ -89,11 +112,33 @@ describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
       draft.commit();
       return marks();
     };
-    return { document, marks, open, drag };
+    /** Puts the marks of a tool on all three places of an entry's row, as drawing them there would. */
+    const putAll = (entry: Subject, tool = entry.first) => {
+      const row = entry.row(sample);
+      if (entry.draws) return drag(tool, row.path);
+      document.edit((draft) => { for (const key of row.keys) draft.set("start", key, tool.sample()); });
+      return marks();
+    };
+    /** Puts marks of a tool on empty places of the row, one at a time. */
+    const put = (tool: DrawingTool, ...places: number[]) => {
+      for (const place of places) {
+        if (draws) drag(tool, part(place));
+        else document.edit((draft) => draft.set("start", keys[place]!, tool.sample()));
+      }
+      return marks();
+    };
+    return { document, marks, open, drag, put, putAll };
   }
   const drawn = (tool: DrawingTool, ...places: number[]) => Object.fromEntries(places.map((place) => [keys[place]!, tool.sample()]));
 
-  it("draws every place on the way, in one fast movement as well as in many", () => {
+  it.runIf(!draws)("changes nothing with a drag of the left button, which only picks places", () => {
+    const { put, drag } = sheet();
+    const before = put(other, 0, 1);
+    expect(drag(first, path)).toEqual(before);
+    expect(drag(first, [path[0]!])).toEqual(before);
+  });
+
+  it.runIf(draws)("draws every place on the way, in one fast movement as well as in many", () => {
     expect(sheet().drag(first, path)).toEqual(drawn(first, 0, 1, 2));
     expect(sheet().drag(first, chopped(path, chance(3)))).toEqual(drawn(first, 0, 1, 2));
     const passed = Object.keys(sheet().drag(first, [path[0]!, path.at(-1)!]));
@@ -105,14 +150,14 @@ describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
     expect(sheet().drag(first, [path[0]!])).toEqual(clicks ? drawn(first, 0) : {});
   });
 
-  it("erases the same look and replaces another one", () => {
+  it.runIf(draws)("erases the same look and replaces another one", () => {
     const { drag } = sheet();
     drag(first, part(0));
     expect(drag(other, part(0))).toEqual(drawn(other, 0));
     expect(drag(other, part(0))).toEqual({});
   });
 
-  it("ignores Ctrl, because a place holds one of its marks", () => {
+  it.runIf(draws)("ignores Ctrl, because a place holds one of its marks", () => {
     const { drag } = sheet();
     const ctrl = { ctrl: true };
     drag(first, part(0));
@@ -121,7 +166,7 @@ describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
     expect(drag(first, path, ctrl)).toEqual(drawn(first, 0, 1, 2));
   });
 
-  it("lets the start decide the whole drag", () => {
+  it.runIf(draws)("lets the start decide the whole drag", () => {
     const { drag } = sheet();
     drag(other, part(1));
     expect(drag(first, path)).toEqual(drawn(first, 0, 1, 2));
@@ -134,7 +179,14 @@ describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
     expect(drag(first, path)).toEqual(drawn(first, 0, 1, 2));
   });
 
-  it("puts back what was there when it is backed up", () => {
+  it("puts back what the right button erased when it is backed up", () => {
+    const back = [...path, path.at(-2)!];
+    const { put, drag } = sheet();
+    put(first, 0, 1, 2);
+    expect(drag(first, back, { erase: true })).toEqual(drawn(first, 2));
+  });
+
+  it.runIf(draws)("puts back what was there when it is backed up", () => {
     const back = (places: number) => [...path, ...path.slice(0, -1).toReversed().slice(0, places)];
     const { drag } = sheet();
     drag(other, part(2));
@@ -144,13 +196,25 @@ describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
   });
 
   it("erases any look with the right button", () => {
-    const { drag } = sheet();
-    drag(other, part(0));
-    drag(first, part(1));
+    const { put, drag } = sheet();
+    put(other, 0);
+    put(first, 1);
     expect(drag(first, path, { erase: true })).toEqual({});
   });
 
-  it("is one step of the history, and none when it is dropped or changes nothing", () => {
+  it("erases in one step of the history, and in none when it is dropped", () => {
+    const { document, marks, put, drag, open } = sheet();
+    const before = put(first, 0, 1, 2);
+    const { draft, stroke } = open(first, path[0]!, { erase: true });
+    for (const point of path) stroke.move(point);
+    draft.drop();
+    expect(marks()).toEqual(before);
+    expect(drag(first, path, { erase: true })).toEqual({});
+    document.undo();
+    expect(marks()).toEqual(before);
+  });
+
+  it.runIf(draws)("is one step of the history, and none when it is dropped or changes nothing", () => {
     const { document, marks, drag, open } = sheet();
     drag(first, path);
     document.undo();
@@ -168,10 +232,9 @@ describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
   });
 
   it("leaves what it passes of other tools alone", () => {
-    const { drag } = sheet();
-    const others = SUBJECTS.filter((entry) => entry !== subject);
-    for (const entry of others) drag(entry.first, entry.row(sample).path);
-    const before = drag(first, path);
+    const { drag, putAll } = sheet();
+    for (const entry of SUBJECTS) if (entry !== subject) putAll(entry);
+    const before = putAll(subject);
     expect(before).toMatchObject(drawn(first, 0, 1, 2));
     expect(drag(first, path, { erase: true })).toEqual(Object.fromEntries(Object.entries(before).filter(([key]) => !keys.includes(key))));
   });

@@ -1,9 +1,10 @@
 import type { BorderLook, FillLook, Mark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
-import type { Field } from "../geometry/fields";
+import { toSheet, type Field } from "../geometry/fields";
 import type { Point } from "../geometry/names";
 import { caretPicture } from "../sheet/caret";
+import { nearestText } from "../sheet/markShapes";
 import { pictureOf } from "../sheet/picture";
 import type { Shape } from "../sheet/shapes";
 import { borderTool } from "../tools/border";
@@ -12,7 +13,7 @@ import { headingOf } from "../tools/places";
 import { textTool, type TextSettings, type TextTool } from "../tools/text";
 import { NO_KEYS, type DrawingTool, type Ground, type Keys } from "../tools/tool";
 import type { ToolId } from "../tools/toolbox";
-import { Typing } from "../tools/typing";
+import { TextPress, Typing } from "../tools/typing";
 import type { Button, Moment, Move, Row } from "./rows";
 
 export interface Picture {
@@ -137,15 +138,18 @@ function typeWith(typing: Typing, tool: TextTool, ground: Ground, move: Move, ke
     return draft.commit();
   }
   const place = tool.aim(ground, first, keys);
+  // The hand comes to the place before it presses.
   typing.point(field, place);
-  const swallowed = typing.press(field, place);
-  const { stroke, picked } = tool.pick(ground, first, keys);
+  if (move.button === "double") {
+    // Two clicks, and then the double click, as the sheet hears them.
+    for (const after of [0, 100]) new TextPress(typing, tool, ground, first, keys).release(false, time + after);
+    if (place !== null) typing.edit(field, place, nearestText(ground.document, "start", place, toSheet(field, first)));
+    return reach(0);
+  }
+  const press = new TextPress(typing, tool, ground, first, keys);
   move.way.forEach((point, i) => {
-    if (i > 0) stroke.move(point);
-    if (i === move.way.length - 1) {
-      if (move.way.length > 1) typing.pick(field, picked);
-      else if (!swallowed && place !== null) typing.click(field, place, keys, time);
-    }
+    if (i > 0) press.move(point);
+    if (i === move.way.length - 1) press.release(move.way.length > 1, time);
     reach(i);
   });
 }

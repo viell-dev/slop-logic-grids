@@ -11,7 +11,7 @@ import { boundsOf, type Bounds } from "../geometry/outline";
 import { centreOf, distance, dot, outlineOf } from "../geometry/shape";
 import { caretBar, caretPicture } from "../sheet/caret";
 import { caretShapes, cursorShapes, nearbyDots, previewShapes, stopShapes } from "../sheet/overlay";
-import { layerOf, markOutline } from "../sheet/markShapes";
+import { layerOf, markOutline, nearestText } from "../sheet/markShapes";
 import { sceneOf } from "../sheet/scene";
 import { Sheet } from "../sheet/sheet";
 import type { Shape } from "../sheet/shapes";
@@ -22,7 +22,7 @@ import { firstWay, headingOf } from "../tools/places";
 import type { TextSettings } from "../tools/text";
 import { toolbox, type DrawingToolId, type ToolId } from "../tools/toolbox";
 import { NO_KEYS, type DrawingTool, type Ground, type Keys } from "../tools/tool";
-import { Typing } from "../tools/typing";
+import { TextPress, Typing } from "../tools/typing";
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
 import { contentWords, placeWords } from "./words";
 
@@ -40,7 +40,7 @@ type Drag =
   | { kind: "pan"; pointer: number; at: Point }
   | { kind: "draw"; pointer: number; from: Point; waiting: Point[] | null; ground: Ground; draft: Draft; stroke: Stroke }
   /** A press of Text: a click on a place, or a drag that picks places. A click that only ended the typing does nothing more. */
-  | { kind: "pick"; pointer: number; from: Point; waiting: Point[] | null; ground: Ground; stroke: Stroke; picked: Place[]; place: Place | null; keys: Keys; swallowed: boolean }
+  | { kind: "pick"; pointer: number; from: Point; waiting: Point[] | null; ground: Ground; stroke: TextPress }
   /** A drag that Esc has dropped. Nothing more happens until the button is let go. */
   | { kind: "done"; pointer: number };
 
@@ -80,6 +80,8 @@ export class Studio {
   private typing!: Typing;
   private field: HTMLTextAreaElement | null = null;
   private composing = false;
+  /** Whether keys moved the caret last, and not the pointer. Where it is then is worth announcing. */
+  private caretByKeys = false;
   private host: HTMLElement | null = null;
   private sheet: Sheet | null = null;
   private view: View = { zoom: 1, x: 0, y: 0 };
@@ -348,23 +350,26 @@ export class Studio {
    * while something is typed, it writes that first, and a click there does nothing more.
    */
   private pressText(event: PointerEvent, pixel: Point, ground: Ground, at: Point, keys: Keys): void {
-    const tool = this.tools.text;
-    const place = tool.aim(ground, at, keys);
-    const swallowed = this.typing.press(ground.field, place);
-    const { stroke, picked } = tool.pick(ground, at, keys);
-    this.drag = { kind: "pick", pointer: event.pointerId, from: pixel, waiting: [], ground, stroke, picked, place, keys, swallowed };
-    this.focusField();
+    // What an input method is still composing is finished first, at the caret, as a click elsewhere writes what was typed.
+    if (this.composing) {
+      this.field?.blur();
+      this.field?.focus({ preventScroll: true });
+    }
+    const stroke = new TextPress(this.typing, this.tools.text, ground, at, keys);
+    this.drag = { kind: "pick", pointer: event.pointerId, from: pixel, waiting: [], ground, stroke };
+    // The press asks for the keyboard, also from a field of the page.
+    this.focusField(true);
     this.refreshOverlay();
   }
 
-  /** A double click with Text edits the text where it is. */
+  /** A double click with Text edits the text where it is. Of several in a row, the one nearest to the pointer. */
   doubleClick(event: MouseEvent): void {
     if (this.state.tool !== "text" || this.drag) return;
     const at = fromPixel(this.view, this.pixel(event));
     const ground = this.ground(at);
     const place = ground && this.tools.text.aim(ground, toField(ground.field, at), heldIn(event));
     if (!ground || place === null || place === undefined) return;
-    this.typing.edit(ground.field, place);
+    this.typing.edit(ground.field, place, nearestText(this.document, "start", place, at));
     this.syncField();
     this.refreshOverlay();
   }
@@ -402,9 +407,7 @@ export class Studio {
     this.state.panning = false;
     if (drag.kind === "draw") drag.draft.commit();
     if (drag.kind === "pick") {
-      const { field } = drag.ground;
-      if (drag.waiting === null) this.typing.pick(field, drag.picked);
-      else if (!drag.swallowed && drag.place !== null) this.typing.click(field, drag.place, drag.keys, event.timeStamp);
+      drag.stroke.release(drag.waiting === null, event.timeStamp);
       this.syncField();
     }
     this.refresh();
@@ -421,7 +424,10 @@ export class Studio {
   private hover(pixel: Point, event?: PointerEvent): void {
     this.pointer = pixel;
     if (event) this.keys = heldIn(event);
-    if (!this.drag) this.refreshOverlay();
+    if (!this.drag) {
+      this.pointCaret();
+      this.refreshOverlay();
+    }
     // The keys go where the pointer shows the caret. A change of the settings leaves the keyboard where it is.
     if (this.typingKeys) this.focusField();
   }
@@ -496,13 +502,13 @@ export class Studio {
     const at = pointer && fromPixel(this.view, pointer);
     const ground = drag?.kind === "pick" ? drag.ground : at && this.ground(at);
     const own = ground && at && toField(ground.field, at);
-    if (!drag) typing.point(ground?.field ?? null, ground && own ? this.tools.text.aim(ground, own, this.keys) : null);
     if (drag?.kind === "pick" && drag.waiting === null) {
       const { field } = drag.ground;
       const way = typing.caret?.field.lattice === field.lattice ? typing.caret.way : firstWay(field.lattice);
-      state.where = drag.picked.length === 1 ? placeWords(field, drag.picked[0]!, false) : `${drag.picked.length} places`;
+      const { picked } = drag.stroke;
+      state.where = picked.length === 1 ? placeWords(field, picked[0]!, false) : `${picked.length} places`;
       state.content = "";
-      return sheet.setOverlay(caretShapes(field, drag.picked, headingOf(field.lattice, way), null));
+      return sheet.setOverlay(caretShapes(field, picked, headingOf(field.lattice, way), null));
     }
     const { caret } = typing;
     if (!caret || typing.away) {
@@ -516,13 +522,33 @@ export class Studio {
     state.where = targets.length > 1 ? `${targets.length} places` : placeWords(field, first.place, false);
     state.content = contentWords(this.document, "start", field, first.place, "text", false);
     // Where the caret is in words is worth announcing once keys have moved it.
-    state.byKeyboard = typing.typing;
+    state.byKeyboard = this.caretByKeys;
     sheet.setOverlay(shapes);
     // The hidden field stands at the caret, so that an input method shows what it offers there.
     const { left, top } = this.host!.getBoundingClientRect();
     const [x, y] = toPixel(this.view, [bar.at[0], bar.at[1] - bar.height / 2]);
     const bottom = toPixel(this.view, [bar.at[0], bar.at[1] + bar.height / 2])[1];
     state.caret = { left: left + x, top: top + y, height: Math.max(8, bottom - y) };
+  }
+
+  /**
+   * The caret follows the pointer: where it moves, or where the sheet moves under it. Keys that are held or let go, and
+   * the sheet moving to show the caret, leave the caret where it is, so that Shift for a capital letter keeps it there.
+   */
+  private pointCaret(): void {
+    if (this.state.tool !== "text" || this.drag) return;
+    const at = this.pointer && fromPixel(this.view, this.pointer);
+    const ground = at && this.ground(at);
+    const before = this.typing.caret;
+    this.typing.point(ground?.field ?? null, ground ? this.tools.text.aim(ground, toField(ground.field, at!), this.keys) : null);
+    if (this.typing.caret !== before) this.caretByKeys = false;
+  }
+
+  /** Keys moved the caret: the sheet moves to show it, and where it is gets announced. */
+  private keysMovedCaret(): void {
+    this.caretByKeys = true;
+    const { caret, text } = this.typing;
+    if (caret) this.reveal(caretBar(this.document, "start", caret.field, caret.targets[0]!, text !== "", this.state.text.size).at);
   }
 
   // ---- Typing ----------------------------------------------------------------------------------------------------------
@@ -559,6 +585,7 @@ export class Studio {
       typing.type(field.value);
       field.value = "";
     }
+    if (typing.caret && !typing.away) this.keysMovedCaret();
     this.refresh();
     this.refreshOverlay();
   }
@@ -577,6 +604,7 @@ export class Studio {
     event.preventDefault();
     typing.paste(text);
     this.syncField();
+    this.keysMovedCaret();
     this.refresh();
     this.refreshOverlay();
   }
@@ -601,13 +629,12 @@ export class Studio {
 
   /** A key in the hidden field. Tells whether typing used it; otherwise the field takes it. */
   caretKey(key: string, shift: boolean): boolean {
-    if (this.drag || !this.typingKeys || !this.typing.key(key, shift)) return false;
+    // Esc during a drag drops it, as with every tool.
+    if (this.drag) return key === "Escape" && this.escape();
+    if (!this.typingKeys || !this.typing.key(key, shift)) return false;
     this.syncField();
     if (key === "Escape") this.host?.focus({ preventScroll: true });
-    else if (this.typing.caret) {
-      const { field, targets } = this.typing.caret;
-      this.reveal(caretBar(this.document, "start", field, targets[0]!, this.typing.text !== "", this.state.text.size).at);
-    }
+    else this.keysMovedCaret();
     this.refresh();
     this.refreshOverlay();
     return true;
@@ -624,6 +651,7 @@ export class Studio {
     this.syncField();
     const { cursor, tool: before } = this;
     this.state.tool = tool;
+    this.pointCaret();
     // The cursor stays about where it is, on a place that this tool knows.
     if (cursor && before && this.tool) {
       const ground = this.groundOf(cursor.field);
@@ -691,6 +719,10 @@ export class Studio {
       this.drag.draft.drop();
       this.drag = { kind: "done", pointer: this.drag.pointer };
       this.say("Stroke dropped");
+    } else if (this.drag?.kind === "pick") {
+      // The places picked so far are let go, and typing goes where the pointer is.
+      this.drag = { kind: "done", pointer: this.drag.pointer };
+      this.say("Drag dropped");
     } else if (this.typed) {
       this.typed.draft.drop();
       this.typed = null;
@@ -710,6 +742,7 @@ export class Studio {
       const first = this.firstCursor(this.tools.text);
       this.typing.back(first?.field, first?.standing.place);
       this.focusField(true);
+      this.caretByKeys = true;
       this.refreshOverlay();
       return true;
     }

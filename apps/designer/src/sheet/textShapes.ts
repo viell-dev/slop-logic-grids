@@ -157,14 +157,17 @@ function rowWay(field: Field, place: Place): { way: Point; length: number } {
   return { way, length };
 }
 
-/** A text of a row on a side or a corner. Every text of the row is measured, so that they make room for each other. */
+/**
+ * A text of a row on a side or a corner. Every text of the row is measured with its backing, so that they make room for
+ * each other.
+ */
 function inRow(field: Field, place: Place, row: readonly TextMark[], index: number, measured: Measure): Laid {
   const { way, length } = rowWay(field, place);
   const boxes = row.map((mark) => {
     const lines = mark.text.split("\n");
     const width = Math.max(...lines.map((line) => measured(line, mark.look)));
-    const height = (lines.length - 1) * LINE + HIGH;
-    return { lines, width, extent: Math.abs(way[0]) * width * mark.look.size + Math.abs(way[1]) * height * mark.look.size };
+    const [across, high] = backed(width, (lines.length - 1) * LINE + HIGH, mark.look.backing);
+    return { lines, width, extent: (Math.abs(way[0]) * across + Math.abs(way[1]) * high) * mark.look.size };
   });
   const total = boxes.reduce((sum, box) => sum + box.extent, 0) + BETWEEN * (row.length - 1);
   const shrink = Math.min(1, (ROW * length) / total);
@@ -190,6 +193,20 @@ export function layText(field: Field, place: Place, mark: TextMark, row: readonl
 }
 
 const ends = (slices: readonly number[]): [number, number] => [slices[0]!, slices.at(-1)!];
+
+/** How far a disc or a ring reaches beyond the text at least, and how small it can be, in units of the text's size. */
+const ROUND = { pad: 0.08, least: 0.42 };
+/** How far a box reaches beyond the text. */
+const BOX_PAD = 0.12;
+
+/** The width and height that a text takes with its backing, in units of its size, from those of its letters. */
+function backed(width: number, height: number, backing: TextLook["backing"]): Point {
+  if (backing === "disc" || backing === "ring") {
+    const across = 2 * (Math.max(Math.hypot(width, height) / 2, ROUND.least) + ROUND.pad);
+    return [across, across];
+  }
+  return backing === "box" ? [width + 2 * BOX_PAD, height + 2 * BOX_PAD] : [width, height];
+}
 
 /** A free text: its lines at its own size, in sheet units. */
 export function layFree(mark: TextMark, at: Point, measured: Measure = measure): Laid {
@@ -233,8 +250,11 @@ export function textShapes(
   const text: Shape = laid.lines.length === 1
     ? { tag: "text", attributes, text: plainText(laid.lines[0]!) }
     : { tag: "text", attributes, children: laid.lines.map((line, i) => ({ tag: "tspan", attributes: { x, dy: i ? pixels(LINE * size) : 0 }, text: plainText(line) })) };
-  const shapes = [...backing(laid, mark, ink, sheet), text];
-  return mark.turn ? [group(shapes, { transform: `rotate(${mark.turn} ${x} ${y})` })] : shapes;
+  const under = backing(laid, mark, ink, sheet);
+  if (!mark.turn) return [...under, text];
+  // A backing of the whole place keeps the shape of the place. Only what stands on it turns.
+  const turned = look.backing === "place" ? [text] : [...under, text];
+  return [...(look.backing === "place" ? under : []), group(turned, { transform: `rotate(${mark.turn} ${x} ${y})` })];
 }
 
 /** What a text stands on: a disc, a ring, a box or the whole place, in the paint of its backing. */
@@ -248,10 +268,10 @@ function backing(laid: Laid, mark: TextMark, ink: string, sheet: Parameters<type
     return paintShapes(backingPaint, sheet.under.outline, sheet.under.slices, mark.from, sheet.unit);
   }
   const box = boxOf(laid).map(sheet.toSheet);
-  const radius = Math.max(distance(box[0]!, box[2]!) / 2, 0.42 * size) + 0.08 * size;
+  const radius = Math.max(distance(box[0]!, box[2]!) / 2, ROUND.least * size) + ROUND.pad * size;
   if (kind === "ring") return [path(circlePath(at, radius), { fill: "none", stroke: ink, "stroke-width": pixels(0.07 * size) })];
   if (kind === "disc") return [path(circlePath(at, radius), { fill: plainPaint(backingPaint, sheet.paper) })];
-  const pad = 0.12 * size;
+  const pad = BOX_PAD * size;
   const [w, h] = [box[1]![0] - box[0]![0] + 2 * pad, box[2]![1] - box[0]![1] + 2 * pad];
   return [path(closedPath([[at[0] - w / 2, at[1] - h / 2], [at[0] + w / 2, at[1] - h / 2], [at[0] + w / 2, at[1] + h / 2], [at[0] - w / 2, at[1] + h / 2]]), {
     fill: plainPaint(backingPaint, sheet.paper), stroke: ink, "stroke-width": pixels(0.04 * size), "stroke-linejoin": "round",

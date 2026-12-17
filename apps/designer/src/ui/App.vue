@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Ink } from "../document/design";
 import { textMark } from "../tools/text";
-import { SAMPLE_BOX, sampleShapes } from "./sample";
+import { sampleOf } from "./sample";
 import BorderSettings from "./BorderSettings.vue";
 import ColourLine from "./ColourLine.vue";
 import HelpPanel from "./HelpPanel.vue";
@@ -22,15 +22,18 @@ const helpOpen = ref(false);
 const asksNew = ref(false);
 /** Whether the pointer gave the sheet the keyboard. Only Tab has to show where it has gone. */
 const pointed = ref(false);
+/** What the title field holds while it is typed in. The design takes it when the field is left. */
+const title = ref(state.title);
+watch(() => state.title, (value) => { title.value = value; });
 
 const tool = computed(() => TOOLS.find((entry) => entry.id === state.tool)!);
 const kept = computed(() => (state.changed ? "Not saved" : state.file ? "Saved" : ""));
 const where = computed(() => [state.where, state.content].filter(Boolean).join(" · "));
 
 const sample = computed(() => {
-  if (state.tool === "fill") return sampleShapes("fill", { look: { ...state.fill } });
-  if (state.tool === "text") return sampleShapes("text", textMark(state.text, "7"));
-  return state.tool === "border" ? sampleShapes("border", { look: { ...state.border } }) : null;
+  if (state.tool === "fill") return sampleOf("fill", { look: { ...state.fill } });
+  if (state.tool === "text") return sampleOf("text", textMark(state.text, "7"));
+  return state.tool === "border" ? sampleOf("border", { look: { ...state.border } }) : null;
 });
 const paint = computed({
   get: (): Ink => (typeof state.fill.paint === "string" ? state.fill.paint : "auto"),
@@ -159,11 +162,11 @@ onBeforeUnmount(() => {
       <button type="button" class="only-icon" aria-label="Redo" title="Redo (Ctrl+Y)" :disabled="!state.canRedo" @click="studio.redo()"><Icon name="redo" /></button>
       <span class="title">
         <input
-          :value="state.title"
+          v-model="title"
           aria-label="Title"
           placeholder="Untitled puzzle"
-          :size="Math.max(14, state.title.length)"
-          @change="studio.setTitle(($event.target as HTMLInputElement).value)"
+          :size="Math.max(14, title.length)"
+          @change="studio.setTitle(title)"
           @keydown.enter="($event.target as HTMLInputElement).blur()"
         />
         <small>{{ kept }}</small>
@@ -236,7 +239,7 @@ onBeforeUnmount(() => {
           <span class="eyebrow">{{ state.tool === "hand" ? "Sheet" : "Next mark" }}</span>{{ tool.name }}
           <button type="button" class="ask" :aria-label="`Help for ${tool.name}`" title="Help (F1)" @click="helpOpen = true">?</button>
         </h2>
-        <svg v-if="sample" class="sample" :viewBox="SAMPLE_BOX" aria-hidden="true"><Shapes :shapes="sample" /></svg>
+        <svg v-if="sample" class="sample" :viewBox="sample.box" aria-hidden="true"><Shapes :shapes="sample.shapes" /></svg>
         <ColourLine v-if="state.tool === 'fill'" v-model="paint" label="Colour" :own="state.colours" />
         <BorderSettings v-else-if="state.tool === 'border'" :look="state.border" :own="state.colours" @change="studio.setBorder($event)" />
         <TextSettings v-else-if="state.tool === 'text'" :look="state.text" :own="state.colours" @change="studio.setText($event)" />

@@ -18,7 +18,10 @@ export interface DrawingTool {
   aim(ground: Ground, at: Point, keys: Keys): Place | null;
   /** What a click there would write. Empty when a click draws nothing. */
   click(ground: Ground, place: Place, keys: Keys): Edit[];
-  /** Starts a drag. The first place is drawn at once when a click draws too. */
+  /**
+   * Starts a drag that changes the design. The first place is drawn at once when a click draws too. A tool whose left
+   * button does something else, as Text's picks places to type into, changes nothing here without the right button.
+   */
   start(ground: Ground, draft: Draft, press: Point, keys: Keys): Stroke;
   /** What the next mark looks like, for the sample in the panel. */
   sample(): Mark;

@@ -5,14 +5,15 @@ import { DesignDocument } from "../document/document";
 import { setFill } from "../document/fills";
 import { wedgeAt } from "../document/pieces";
 import { newDesign, rectangle } from "../document/newDesign";
-import { Fields } from "../geometry/fields";
+import { Fields, toSheet } from "../geometry/fields";
 import type { Point } from "../geometry/names";
 import { contrast, inkOn, seen } from "./contrast";
 import { gridShapes } from "./gridShapes";
 import { readDesign } from "../document/readFile";
-import { markOutline, markShapes } from "./markShapes";
+import { markOutline, markShapes, nearestText } from "./markShapes";
 import { pictureOf } from "./picture";
-import { boxOf, estimate, layText, plainText } from "./textShapes";
+import type { Shape } from "./shapes";
+import { boxOf, estimate, layText, plainText, textShapes } from "./textShapes";
 import type { TextMark } from "../document/design";
 import { outlineOf } from "../geometry/shape";
 import { previewShapes } from "./overlay";
@@ -208,6 +209,57 @@ describe("texts", () => {
     const fillOf = (place: string) => JSON.stringify(markShapes(scene, `text|${place}`, mark("5"))!.shapes).match(/"fill":"(#[0-9a-f]+)"/)?.[1];
     expect(fillOf(dark)).toBe("#ffffff");
     expect(fillOf(light)).not.toBe("#ffffff");
+  });
+
+  it("picks Auto ink by the backing that is drawn: a disc of a free text, and no Place on a side", () => {
+    const scene = sceneOf(document);
+    const dark = { ...look, backing: "disc", backingPaint: "#1a2030" } as const;
+    const free = markShapes(scene, "text|#1", { look: dark, text: "Hi", at: "@1,4" })!.shapes;
+    const letters = (shapes: Shape[]) => shapes.flatMap((shape) => [shape, ...(shape.children ?? [])]).find((shape) => shape.tag === "text")!;
+    expect(letters(free).attributes.fill).toBe("#ffffff");
+    const [a, b] = field.lattice.corners(cell);
+    const side = field.lattice.side(a!, b!)!;
+    const onSide = markShapes(scene, `text|${side}`, { look: { ...dark, backing: "place" }, text: "5" })!.shapes;
+    expect(onSide).toHaveLength(1);
+    expect(letters(onSide).attributes.fill).not.toBe("#ffffff");
+  });
+
+  it("makes room in a row for the rings of its texts", () => {
+    const [a, b] = field.lattice.corners(cell);
+    const side = field.lattice.side(a!, b!)!;
+    const ringed = (text: string): TextMark => ({ look: { ...look, backing: "ring" }, text });
+    const row = [ringed("1"), ringed("2")];
+    const [first, second] = row.map((one) => textShapes(layText(field, side, one, row, estimate), one, "#1a2030", { toSheet: (p) => p, unit: 1, paper: "#ffffff" }));
+    const ring = (shapes: Shape[]) => {
+      const [x, y, r] = shapes[0]!.attributes.d!.toString().match(/-?[\d.]+/g)!.map(Number) as [number, number, number];
+      return { x: x + r, r };
+    };
+    // A ring's path starts at its leftmost point and goes round with its radius.
+    const [left, right] = [ring(first!), ring(second!)];
+    expect(right.x - left.x).toBeGreaterThanOrEqual(left.r + right.r - 1e-9);
+  });
+
+  it("turns a text on a backing of its place without turning the backing", () => {
+    const turned: TextMark = { look: { ...look, backing: "place", backingPaint: "#c8452f" }, text: "5", turn: 45 };
+    const shapes = markShapes(sceneOf(document), `text|${cell}`, turned)!.shapes;
+    expect(shapes[0]!.tag).toBe("path");
+    expect(shapes.at(-1)!.attributes.transform).toMatch(/^rotate\(45 /);
+    expect(JSON.stringify(shapes.at(-1))).not.toContain("#c8452f");
+  });
+
+  it("finds the text of a row nearest to a point, among the texts of the drawing asked for", () => {
+    const own = new DesignDocument(newDesign({ kind: "square", columns: 3, rows: 3 }));
+    const { lattice } = own.fields.list[0]!;
+    const [a, b] = lattice.corners(cell) as [string, string];
+    const side = lattice.side(a, b)!;
+    own.edit((draft) => draft.set("start", `text|${side}`, mark("1")), "start");
+    own.edit((draft) => {
+      draft.set("end", `text|${side}`, mark("2"));
+      draft.set("end", `text|${side}~1`, mark("3"));
+    }, "end");
+    const nearest = [a, b].map((corner) => nearestText(own, "end", side, toSheet(own.fields.list[0]!, lattice.point(corner, cell))));
+    expect(new Set(nearest)).toEqual(new Set([`text|${side}`, `text|${side}~1`]));
+    expect(nearestText(own, "start", side, toSheet(own.fields.list[0]!, lattice.point(b, cell)))).toBe(`text|${side}`);
   });
 });
 
