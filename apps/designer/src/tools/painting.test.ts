@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Paint } from "../document/design";
+import type { ClueBlock, GridEntry, Paint } from "../document/design";
 import { DesignDocument, type Draft } from "../document/document";
+import { rectangle } from "../document/newDesign";
 import type { Cell, Point } from "../geometry/names";
-import { outlineOf, widthOf } from "../geometry/shape";
+import { centreOf, outlineOf, widthOf } from "../geometry/shape";
 import { paintPlaces } from "../strokes/paint";
 import { Walk } from "../strokes/walk";
 import { centres, chance, lineOf, samples } from "../testing/kinds";
@@ -117,6 +118,24 @@ describe.each(samples())("Fill on $name", (sample) => {
     expect(sheet().drag(navy, [beside(0.03)[0], path[1]!, path[2]!, path[1]!, beside(0.03)[0]])).toEqual(painted([cell!], navy));
   });
 
+  it("takes a cell back only when the path has left it, also after a press close to one of the sides", () => {
+    const { lattice } = field;
+    const [first, next] = [line[0]!, line[1]!];
+    /** Close to the middle of a side of a cell, this share of the way in to the centre. */
+    const nearSide = (cell: Cell, side: number, share: number): Point => {
+      const outline = outlineOf(lattice, cell);
+      const [a, b] = [outline[side]!, outline[(side + 1) % outline.length]!];
+      const [centre, middle] = [centreOf(lattice, cell), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]];
+      return [middle[0]! + (centre[0] - middle[0]!) * share, middle[1]! + (centre[1] - middle[1]!) * share];
+    };
+    const towards = centreOf(lattice, first);
+    const away = (p: Point) => Math.hypot(p[0] - towards[0], p[1] - towards[1]);
+    const facing = outlineOf(lattice, next).map((_, side) => nearSide(next, side, 0.02)).reduce((a, b) => (away(b) < away(a) ? b : a));
+    outlineOf(lattice, first).forEach((_, side) => {
+      expect(sheet().drag(navy, [nearSide(first, side, 0.01), path[1]!, facing])).toEqual(painted([first, next], navy));
+    });
+  });
+
   it("leaves nothing behind on random paths out and back, however they are split into events", () => {
     const random = chance(7);
     for (let round = 0; round < 60; round++) {
@@ -126,5 +145,28 @@ describe.each(samples())("Fill on $name", (sample) => {
       const back = sheet().drag(navy, [...chopped(points, random), ...chopped(points.toReversed(), random)]);
       expect(Object.keys(back)).toHaveLength(1);
     }
+  });
+});
+
+describe("Fill on clue slots thinner than a step along the path", () => {
+  it("takes the slots that one fast movement crosses", () => {
+    const look = { dots: true, lines: "none", frame: "none" } as const;
+    const top: ClueBlock = { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 1, slot: 0.1, gap: 0, together: true, look: { boxes: "box" } };
+    const drag = (points: readonly Point[]) => {
+      const document = new DesignDocument({
+        id: "test", title: "", rules: "", colours: [], start: new Map(), end: new Map(),
+        grids: new Map<string, GridEntry>([["g", { kind: "square", name: "", at: [0, 0], unit: 1, cells: rectangle(2, 1), gaps: [], look }], ["t", top]]),
+      });
+      const draft = document.begin();
+      const ground: Ground = { document, drawing: "start", field: document.fields.get("t")! };
+      const stroke = fillTool({ paint: navy }).start(ground, draft, points[0]!, NO_KEYS);
+      for (const point of points.slice(1)) stroke.move(point);
+      draft.commit();
+      return [...document.marks("start").keys()].sort();
+    };
+    // In pixels at 100 %, from just beside the first slot, across its corner and away.
+    const [a, b, c] = ([[-1, -3], [1, -5], [27, -31]] as const).map(([x, y]): Point => [x / 56, y / 56]);
+    expect(drag([a!, c!])).toContain("fill|t/f:0;0");
+    expect(drag([a!, c!])).toEqual(drag([a!, b!, c!]));
   });
 });
