@@ -26,7 +26,7 @@ export const TOOLS: readonly ToolEntry[] = [
       { keys: ["Drag"], does: "pick places" },
       { keys: ["Right drag"], does: "erase" },
       { keys: ["Alt"], does: "free text" },
-      { keys: ["Ctrl"], does: "a second text" },
+      { keys: ["Ctrl", "Click"], does: "a second text" },
       { keys: ["Shift"], does: "on spots", held: "held: on a spot of the cell" },
       { keys: ["Esc"], does: "put the caret away" },
     ],

@@ -279,6 +279,12 @@ toolsets, Text on the rail starts with it on, so that givens can be typed from s
   triangles along each of the three lines. As the caret follows the pointer, that is any click while
   nothing waits to be written. The second click of a double click turns nothing more, and the double
   click puts the way back.
+- Wherever the pointer puts the caret, it writes the way the interface reads: left to right, and
+  right to left once an interface reads that way. Only a click on the caret and the arrow keys turn
+  it, so a way chosen for one run does not follow the pointer to the next.
+- **Shift and an arrow** go to the nearest place of any sort that way: a spot, a side, a corner or
+  the next cell. Two arrows held together go slantwise along a line of cells that runs that way, so
+  that on triangles all six ways can be reached.
 - A run skips holes and ends where its line of cells ends. The caret then goes to the next line,
   below where the run began, as Enter does. In End, typing also skips cells whose text belongs to
   Start. A small label in the corner of a cell does not count as its text.
@@ -296,7 +302,8 @@ toolsets, Text on the rail starts with it on, so that givens can be typed from s
 - Texts on a side or a corner stand in a row, along the side or from left to right, and shrink
   together when the row is longer than 0.9 of the side.
 - Settings: lands on, size, weight, face (Sans, Book, Mono), backing (None, Halo, Disc, Ring, Box,
-  Place), the backing's paint, turn, one character per place, ink. A number in a ring is one mark.
+  Place), the backing's paint, turn, one character per place, ink. A number in a ring is one mark. A
+  halo is an edge of paper around the letters, or a dark one around ink too light to show on paper.
 - Any Unicode text. Characters that also exist as a colour emoji, such as arrows, are drawn as plain
   text in the chosen ink unless the author typed the emoji form. Long text wraps, then shrinks to
   fit.

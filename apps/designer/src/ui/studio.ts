@@ -631,7 +631,8 @@ export class Studio {
   caretKey(key: string, shift: boolean): boolean {
     // Esc during a drag drops it, as with every tool.
     if (this.drag) return key === "Escape" && this.escape();
-    if (!this.typingKeys || !this.typing.key(key, shift)) return false;
+    if (isArrow(key)) this.arrows.add(key);
+    if (!this.typingKeys || !this.typing.key(key, shift, slantOf(this.arrows))) return false;
     this.syncField();
     if (key === "Escape") this.host?.focus({ preventScroll: true });
     else this.keysMovedCaret();

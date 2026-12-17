@@ -22,7 +22,7 @@ const FACES: readonly { face: TextLook["face"]; name: string }[] = [
 ];
 const BACKINGS: readonly { backing: TextLook["backing"]; name: string; title: string }[] = [
   { backing: undefined, name: "None", title: "Only the text" },
-  { backing: "halo", name: "Halo", title: "An edge of paper around the letters" },
+  { backing: "halo", name: "Halo", title: "An edge around the letters: paper, or dark around light ink" },
   { backing: "disc", name: "Disc", title: "A filled circle behind the text" },
   { backing: "ring", name: "Ring", title: "A circle around the text" },
   { backing: "box", name: "Box", title: "A box behind the text" },

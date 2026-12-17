@@ -16,6 +16,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "Space skips a place. Enter starts a line.": { auto: "f:0,0=1 f:2,0=2 f:0,1=3" },
   "Near a corner or side, it lands there.": { auto: "v:1,1=3 e:2,0,W=2" },
   "Shift lands on the spots of a cell.": { auto: "f:1,0#0=a" },
+  "Shift and the arrows reach every place.": { auto: "e:1,0,W=>" },
   "Drag over places, then type into all.": { auto: "f:0,0=0 f:1,0=0 f:2,0=0" },
   "Typing replaces. The right button erases.": { auto: "f:0,0=8" },
   "Ctrl and a click add a second text.": { auto: "e:1,0,W=1 e:1,0,W~1=2" },

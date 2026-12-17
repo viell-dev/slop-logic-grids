@@ -3,11 +3,12 @@
  * On a side or a corner the texts there stand in a row, along the side or from left to right, and the row shrinks when it
  * is longer than 0.9 of the side. A free text keeps its size.
  */
-import type { Paint, TextLook, TextMark } from "../document/design";
+import type { Ink, Paint, TextLook, TextMark } from "../document/design";
 import { slicesAt } from "../document/fills";
 import type { Field } from "../geometry/fields";
 import { readPlace, type Place, type Point } from "../geometry/names";
 import { add, distance, outlineOf, pointOf, scale, sliceOutline, subtract, widthOf } from "../geometry/shape";
+import { contrast, inkOn } from "./contrast";
 import { paintShapes } from "./paintShapes";
 import { group, path, type Shape } from "./shapes";
 import { circlePath, closedPath, pixels } from "./units";
@@ -245,7 +246,7 @@ export function textShapes(
   const attributes: Shape["attributes"] = {
     x, y: pixels(at[1] + first * size), "font-size": pixels(size), "font-family": FACES[look.face], "font-weight": look.weight,
     "text-anchor": "middle", fill: ink,
-    ...(look.backing === "halo" ? { stroke: sheet.paper, "stroke-width": pixels(0.16 * size), "stroke-linejoin": "round", "paint-order": "stroke" } : {}),
+    ...(look.backing === "halo" ? { stroke: haloOf(ink, sheet.paper), "stroke-width": pixels(0.16 * size), "stroke-linejoin": "round", "paint-order": "stroke" } : {}),
   };
   const text: Shape = laid.lines.length === 1
     ? { tag: "text", attributes, text: plainText(laid.lines[0]!) }
@@ -256,6 +257,9 @@ export function textShapes(
   const turned = look.backing === "place" ? [text] : [...under, text];
   return [...(look.backing === "place" ? under : []), group(turned, { transform: `rotate(${mark.turn} ${x} ${y})` })];
 }
+
+/** A halo is of paper, unless the ink would not show on paper. Then it is dark or white, whichever shows the ink best. */
+const haloOf = (ink: string, paper: string): string => (contrast(ink as Ink, paper as Ink) >= 3 ? paper : inkOn(ink as Ink));
 
 /** What a text stands on: a disc, a ring, a box or the whole place, in the paint of its backing. */
 function backing(laid: Laid, mark: TextMark, ink: string, sheet: Parameters<typeof textShapes>[3]): Shape[] {

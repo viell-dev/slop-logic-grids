@@ -53,10 +53,11 @@ test("a click on the caret turns the way down, and a click elsewhere only ends t
   await designer.drag([[2.5, 0.5]]);
   await page.keyboard.type("45");
   await expectTexts(designer, { "f:2,0": "4", "f:2,1": "5" });
-  // The caret has moved on from the cell under the pointer. A click there takes it back and turns nothing.
+  // The caret has moved on from the cell under the pointer. A click there takes it back, turns nothing, and typing goes
+  // the way the interface reads again.
   await designer.drag([[2.5, 0.5]]);
   await page.keyboard.type("78");
-  await expectTexts(designer, { "f:2,0": "7", "f:2,1": "8" });
+  await expectTexts(designer, { "f:2,0": "7", "f:2,1": "5", "f:3,0": "8" });
 });
 
 test("a setting keeps the keys while the pointer rests on the sheet", async ({ designer, page }) => {

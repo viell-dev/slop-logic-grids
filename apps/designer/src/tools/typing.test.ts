@@ -7,9 +7,10 @@ import { centreOf, middle, outlineOf, sidesOf, spokeEnd } from "../geometry/shap
 import { centres, samples } from "../testing/kinds";
 import { borderTool } from "./border";
 import { cutsIn } from "../document/pieces";
-import { piecesInOrder, turnsOf } from "./places";
+import { firstWay, piecesInOrder, turnsOf } from "./places";
 import { textTool, type TextSettings } from "./text";
 import { NO_KEYS, type Ground, type Keys } from "./tool";
+import { slantOf, type Arrow } from "../geometry/arrows";
 import { Typing } from "./typing";
 
 const SETTINGS: TextSettings = { ink: "auto", size: 0.6, weight: 400, face: "sans", lands: "auto", turn: 0, single: true };
@@ -144,6 +145,56 @@ describe.each(samples())("Typing on $name", (sample) => {
     expect(typing.caret!.way).not.toEqual(before);
     typing.edit(field, begin);
     expect(typing.caret!.way).toEqual(before);
+  });
+
+  it("writes the way the interface reads wherever the pointer puts the caret, whichever way the last run went", () => {
+    const { typing, rest } = sheet();
+    rest(begin);
+    const reading = typing.caret!.way;
+    typing.click(field, begin, NONE, 1000);
+    expect(typing.caret!.way).not.toEqual(reading);
+    typing.type("1");
+    typing.point(field, line[2]!);
+    expect(typing.caret!.way).toEqual(firstWay(lattice));
+    typing.point(null, null);
+    typing.point(field, begin);
+    expect(typing.caret!.way).toEqual(firstWay(lattice));
+  });
+
+  it.runIf(!field.block)("goes along every line both ways with one arrow or two held together", () => {
+    const { typing, aim } = sheet();
+    const reached = new Set<string>();
+    const pairs: Arrow[][] = [["ArrowLeft"], ["ArrowRight"], ["ArrowUp"], ["ArrowDown"], ["ArrowUp", "ArrowLeft"], ["ArrowUp", "ArrowRight"], ["ArrowDown", "ArrowLeft"], ["ArrowDown", "ArrowRight"]];
+    for (const keys of pairs) {
+      typing.point(null, null);
+      typing.point(field, aim(centreOf(lattice, start)));
+      const after: Place[] = [];
+      keys.forEach((key, i) => {
+        typing.key(key, false, slantOf(keys.slice(0, i + 1)));
+        after.push(typing.caret!.targets[0]!.place);
+      });
+      // Where no line runs slantwise, the second arrow goes on from where the first went.
+      const { axis, dir } = typing.caret!.way;
+      const from = [start, ...after.slice(0, -1)].map((one) => lattice.step(one, axis, dir)?.cell);
+      expect(from).toContain(after.at(-1));
+      reached.add(`${axis}${dir}`);
+    }
+    // Lines that run the same way on the sheet, as across stacked layers, count once.
+    expect(reached.size).toBe(2 * new Set(lattice.axes.map((axis) => lattice.heading(axis).join())).size);
+  });
+
+  it.runIf(!field.block)("goes with Shift and an arrow to places of every sort, a spot, a side or a corner, then the next cell", () => {
+    const { typing, aim } = sheet();
+    typing.point(field, aim(centreOf(lattice, start)));
+    const kinds = new Set<string>();
+    for (let i = 0; i === 0 || (i < 6 && readPlace(typing.caret!.targets[0]!.place)?.kind !== "cell"); i++) {
+      typing.key("ArrowRight", true);
+      kinds.add(readPlace(typing.caret!.targets[0]!.place)!.kind);
+    }
+    expect(kinds).toContain("spot");
+    expect([...kinds].some((kind) => kind === "side" || kind === "corner")).toBe(true);
+    expect(typing.caret!.targets[0]!.place).not.toBe(start);
+    expect(readPlace(typing.caret!.targets[0]!.place)?.kind).toBe("cell");
   });
 
   it("swallows a click elsewhere while typing, but not one on the caret", () => {
@@ -405,6 +456,21 @@ describe("A run on squares", () => {
     typing.click(field, cell(4, 2), { alt: false, ctrl: true }, 0);
     typing.paste("7");
     expect(texts()).toEqual({ "f:4,2": "1", "f:4,2~1": "7" });
+  });
+
+  it("steps with Shift from the middle of a cell to a spot, the side, the spot across and the next cell, and slantwise to a corner", () => {
+    const { typing } = sheet();
+    const kinds: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      typing.key("ArrowRight", true);
+      kinds.push(readPlace(typing.caret!.targets[0]!.place)!.kind);
+    }
+    expect(kinds).toEqual(["spot", "side", "spot", "cell"]);
+    expect(typing.caret!.targets[0]!.place).toBe(cell(5, 2));
+    typing.key("ArrowUp", true, null);
+    typing.key("ArrowRight", true, slantOf(["ArrowUp", "ArrowRight"]));
+    typing.key("ArrowRight", true, slantOf(["ArrowUp", "ArrowRight"]));
+    expect(typing.caret!.targets[0]!.place).toBe(field.lattice.corners(cell(5, 2)).find((corner) => field.lattice.cells(corner).includes(cell(6, 1))));
   });
 
   it("moves with the arrows and turns the way to theirs", () => {

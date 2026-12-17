@@ -154,10 +154,18 @@ function typeWith(typing: Typing, tool: TextTool, ground: Ground, move: Move, ke
   });
 }
 
+/** Before the name of a key, holds Shift for that key. */
+const SHIFT = "Shift+";
+/** What a key's cap says, or nothing for a character. */
+const capOf = (name: string): string | undefined =>
+  name.startsWith(SHIFT) ? `Shift ${capOf(name.slice(SHIFT.length)) ?? name.slice(SHIFT.length)}` : NAMED[name];
+
 /** A key as the hidden field of the sheet takes it: typing uses it, or it is a character of the text. */
-function typeKey(typing: Typing, name: string): void {
+function typeKey(typing: Typing, typed: string): void {
+  const shift = typed.startsWith(SHIFT);
+  const name = shift ? typed.slice(SHIFT.length) : typed;
   const key = name === "Space" ? " " : name;
-  if (typing.key(key, false) || (name in NAMED && name !== "Space")) return;
+  if (typing.key(key, shift) || (name in NAMED && name !== "Space")) return;
   if (typing.single) typing.type(key);
   else typing.show(typing.text + key);
 }
@@ -167,13 +175,14 @@ function caps(typed: readonly string[]): string[] {
   const shown: string[] = [];
   let run = "";
   for (const name of typed) {
-    if (!(name in NAMED) || name === "Space") {
-      run += NAMED[name] ?? name;
+    const cap = capOf(name);
+    if (cap === undefined || name === "Space") {
+      run += cap ?? name;
       continue;
     }
     if (run) shown.push(run);
     run = "";
-    shown.push(NAMED[name]!);
+    shown.push(cap);
   }
   return run ? [...shown, run] : shown;
 }
