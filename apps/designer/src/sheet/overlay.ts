@@ -1,29 +1,55 @@
 /** What helps while drawing: a faint look at the next mark, the cursor of the keyboard, and the dots near the pointer. */
 import { SHEET } from "../document/inks";
-import { placeOf, type Mark } from "../document/design";
+import { keyOf, kindOf, type Key, type Mark } from "../document/design";
 import { slicesAt, type Edit } from "../document/fills";
 import { toField, toSheet, type Field } from "../geometry/fields";
-import { readPlace, type Place, type Point } from "../geometry/names";
+import { halfName, readPlace, type Place, type Point } from "../geometry/names";
 import { add, around, distance, outlineOf, pointOf, scale, sliceOutline, subtract, widthOf } from "../geometry/shape";
-import { markShapes } from "./markShapes";
-import type { Scene } from "./scene";
+import { markShapes, placeOfMark } from "./markShapes";
+import { marksOf, sceneAfter, type Scene } from "./scene";
 import { group, path, type Shape } from "./shapes";
 import { circlePath, closedPath, openPath, pixels } from "./units";
 
 const HIGHLIGHT = "#d97a06";
 
+/** How a new mark shows before the click, and one that the click would take away. */
+const FAINT = 0.4;
+const GOING = 0.2;
+
 /**
  * What a click on a place would leave there, faintly. Where it would only erase, the place grows pale. What the click
- * writes elsewhere, such as the rest of a fill that a piece is taken out of, looks as it did and is not shown.
+ * writes elsewhere, such as the rest of a fill that a piece is taken out of, looks as it did and is not shown. On a side
+ * or a corner the symbols and texts there make room for each other, so the whole row shows as it would be, with what
+ * goes paler where it is, and the marks that move are given to be hidden meanwhile. So are the borders of a side, which
+ * open where the symbols of the row stand.
  */
-export function previewShapes(scene: Scene, edits: readonly Edit[], place: Place): Shape[] {
-  if (!edits.length) return [];
+export function previewShapes(scene: Scene, edits: readonly Edit[], place: Place): { shapes: Shape[]; hides: Key[] } {
+  if (!edits.length) return { shapes: [], hides: [] };
   const field = scene.fields.of(place);
-  const added = edits.filter((edit): edit is { key: string; value: Mark } => edit.value !== undefined && covers(scene, placeOf(edit.key), place));
-  if (added.length) {
-    return [group(added.flatMap(({ key, value }) => markShapes(scene, key, value)?.shapes ?? []), { opacity: 0.4 })];
+  const added = edits.filter((edit): edit is { key: string; value: Mark } => edit.value !== undefined && covers(scene, placeOfMark(edit.key, edit.value), place));
+  const kind = readPlace(place)?.kind;
+  if ((kind === "side" || kind === "corner") && edits.some(({ key }) => kindOf(key) === "symbol" || kindOf(key) === "text")) {
+    const after = sceneAfter(scene, "start", edits);
+    const [now, then] = [marksOf(scene, "start")!, marksOf(after, "start")!];
+    const own = new Set(added.map(({ key }) => key));
+    const staying = after.row("start", place);
+    const going = scene.row("start", place).filter((key) => !staying.includes(key));
+    const borders = kind === "side" ? [place, halfName(place, 0), halfName(place, 1)].map((one) => keyOf("border", one)).filter((key) => then.has(key)) : [];
+    const shapes = [
+      ...borders.flatMap((key) => markShapes(after, key, then.get(key)!)?.shapes ?? []),
+      ...going.map((key) => group(markShapes(scene, key, now.get(key)!)?.shapes ?? [], { opacity: GOING })),
+      ...staying.flatMap((key) => {
+        const shown = markShapes(after, key, then.get(key)!)?.shapes ?? [];
+        return own.has(key) ? [group(shown, { opacity: FAINT })] : shown;
+      }),
+    ];
+    return { shapes, hides: [...borders, ...scene.row("start", place)] };
   }
-  return field ? [path(closedPath(pieceOutline(field, place)), { fill: field.grid.look.paper ?? SHEET, "fill-opacity": 0.55 })] : [];
+  if (added.length) {
+    return { shapes: [group(added.flatMap(({ key, value }) => markShapes(scene, key, value)?.shapes ?? []), { opacity: FAINT })], hides: [] };
+  }
+  const pale = field && kind !== "free" ? [path(closedPath(pieceOutline(field, place)), { fill: field.grid.look.paper ?? SHEET, "fill-opacity": 0.55 })] : [];
+  return { shapes: kind === "cell" || kind === "part" ? pale : [], hides: [] };
 }
 
 /** Whether a mark on one place covers another: the same place, or a cell or run of slices that holds all of it. */

@@ -5,6 +5,8 @@ import type { Point } from "../geometry/names";
 import type { Picture } from "../help/play";
 import type { Row } from "../help/rows";
 import { strokeShape } from "../sheet/borderShapes";
+import { symbolShapes } from "../sheet/symbolShapes";
+import { symbolMark, type SymbolSettings } from "../tools/symbol";
 import { paintShapes } from "../sheet/paintShapes";
 import { UNIT } from "../sheet/units";
 import { Shapes } from "./Shapes";
@@ -56,6 +58,10 @@ const sample = computed(() => {
   // Text shows the keys that were typed instead.
   if (!look || "face" in look) return [];
   if ("paint" in look) return paintShapes(look.paint, [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]], [0, 1, 2, 3, 4, 5, 6, 7]);
+  if ("shape" in look) {
+    const ink = look.ink === "auto" ? "#1a2030" : look.ink;
+    return symbolShapes(symbolMark(look as SymbolSettings), { at: [0.25, 0.25], size: 0.42, ink, paper: "#ffffff" });
+  }
   return [strokeShape(look as BorderLook, [[0.02, 0.25], [0.5, 0.25]], 1, look.ink, true)];
 });
 /** A double click holds the left button, twice. */

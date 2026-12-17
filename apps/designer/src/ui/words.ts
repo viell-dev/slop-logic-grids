@@ -1,5 +1,5 @@
 /** Says in words where the pointer is and what is there. */
-import { keyOf, type BorderMark, type FillMark, type Paint, type TextMark } from "../document/design";
+import { keyOf, type BorderMark, type FillMark, type Paint, type SymbolLook, type SymbolMark, type TextMark } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import { fillAt } from "../document/fills";
 import { STANDARD } from "../document/inks";
@@ -53,7 +53,7 @@ export function placeWords(field: Field, place: Place, traces: boolean): string 
   const read = readPlace(place);
   const { lattice } = field;
   if (read?.kind === "cell") return traces ? `centre of ${cellWords(field, place)}` : cellWords(field, place);
-  if (read?.kind === "free") return "free text";
+  if (read?.kind === "free") return "off the grid";
   const cells = read?.kind === "corner" ? lattice.cells(place) : read?.kind === "side" ? lattice.beside(place)
     : read?.kind === "part" || read?.kind === "spot" ? [read.cell] : [];
   const cell = cells.find((other) => field.cells.has(other)) ?? cells[0];
@@ -72,6 +72,12 @@ export function placeWords(field: Field, place: Place, traces: boolean): string 
   return `${way(spokeEnd(outlineOf(lattice, cell), spokes[spokes.length >> 1] ?? read.first))} piece of ${cellWords(field, cell)}`;
 }
 
+/** A symbol's name: `open dot`, `“A”` or `block`. */
+export function shapeWords({ shape, open }: SymbolLook): string {
+  const name = typeof shape === "string" ? shape : "character" in shape ? `“${shape.character}”` : "block";
+  return open ? `open ${name}` : name;
+}
+
 /** What is there of the sort that the tool draws. */
 export function contentWords(document: DesignDocument, drawing: Drawing, field: Field, place: Place, tool: DrawingToolId, traces: boolean): string {
   const marks = document.marks(drawing);
@@ -80,6 +86,11 @@ export function contentWords(document: DesignDocument, drawing: Drawing, field: 
     if (kind === "free") return "";
     const texts = document.at(drawing, "text", place).map((key) => (marks.get(key) as TextMark).text);
     return texts.length ? texts.map((text) => `“${text.replace(/\n/g, " ")}”`).join(" and ") : "no text";
+  }
+  if (tool === "symbol") {
+    if (kind === "free") return "";
+    const symbols = document.at(drawing, "symbol", place).map((key) => shapeWords((marks.get(key) as SymbolMark).look));
+    return symbols.length ? symbols.join(" and ") : "no symbol";
   }
   if (kind === "side") {
     const border = (one: Place) => marks.get(keyOf("border", one)) as BorderMark | undefined;

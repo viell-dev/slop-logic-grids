@@ -6,8 +6,8 @@ knows. You draw the puzzle, write its rules in your own words, and keep it as a 
 **An unreleased prototype in the making.** [Prototype
 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a new designer, written from the
 ground up in small steps. At the moment it makes grids of squares or triangles, paints their cells,
-traces borders, cuts cells into pieces and types text where a click puts the caret. Symbols, lines
-and areas follow, as [the plan](./docs/plans/prototype-22.md) describes. [Prototype
+traces borders, cuts cells into pieces, types text where a click puts the caret and places symbols.
+Lines and areas follow, as [the plan](./docs/plans/prototype-22.md) describes. [Prototype
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
 regions on square grids and can still be run from its tag.
 
@@ -45,6 +45,11 @@ endless sheet, and you can paint on it, next to it and around it.
 | Type on a side or corner | Click near it, or Shift and an arrow. Shift-click lands on a spot in the cell, Alt-click anywhere on the sheet |
 | Edit a text              | Double-click it. Enter, Tab, Esc or a click elsewhere ends the typing                                          |
 | Paste rows of givens     | Click with **Text** and paste. Each line fills a line of cells, and tabs separate places                       |
+| Place symbols            | Choose **Symbol** (S) and click a place, or drag to stamp each place. The same symbol again erases it          |
+| Pick a symbol            | Search the shapes, type any character, or click a block shape together on the 5 × 5 pad                        |
+| Aim arrows or chevrons   | They follow the pointer. R turns the next symbol one step, Shift+R turns it back                               |
+| Share a side             | Symbols of other shapes, texts and a border share a side. Ctrl keeps a second symbol of one shape              |
+| Bend a line into a sign  | Choose **On a line: Join** for a chevron across a side. The line beneath bends into it                         |
 | Take back the last cells | Back up before you let go of the button. What was there before comes back                                      |
 | Erase                    | Drag with the right button, or start where the chosen look already is                                          |
 | Drop a stroke            | Press Esc before you let go                                                                                    |
@@ -64,7 +69,7 @@ before you close the page. Undo lasts until you open or make another design.
 grids with gaps and clue blocks, which the designer cannot make yet, and the same grids with texts
 on every sort of place.
 
-**Files need not stay readable while there are prototypes.** This one writes version 4, and cannot
+**Files need not stay readable while there are prototypes.** This one writes version 5, and cannot
 open the files of earlier prototypes. A file with marks that this version cannot draw yet opens all
 the same. The designer says how many there are and saves them unchanged, except that symbols in a
 cut cell move with its cuts as texts do.

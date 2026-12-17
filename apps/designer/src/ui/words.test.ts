@@ -64,6 +64,21 @@ it("says what is in a cell", () => {
   expect(paintWords({ pattern: "hatch", ink: "#c8452f" })).toBe("red pattern");
 });
 
+it("names the symbols at a place", () => {
+  const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }));
+  const [field] = document.fields.list;
+  const side = "g1/e:1,0,W";
+  expect(contentWords(document, "start", field!, side, "symbol", false)).toBe("no symbol");
+  document.edit((draft) => {
+    draft.set("start", `symbol|${side}`, { look: { shape: "dot", ink: "auto", size: 0.3 } });
+    draft.set("start", `symbol|${side}~1`, { look: { shape: "chevron", ink: "auto", size: 0.3, open: true }, turn: 90 });
+    draft.set("start", `symbol|${side}~2`, { look: { shape: { character: "A" }, ink: "auto", size: 0.3 } });
+    draft.set("start", `border|${side}`, { look: { ink: "#c8452f", width: 0.1, dash: "solid" } });
+  });
+  expect(contentWords(document, "start", field!, side, "symbol", false)).toBe("dot and open chevron and “A”");
+  expect(placeWords(field!, "@1.5,2.5", false)).toBe("off the grid");
+});
+
 it("makes a file name of any title", () => {
   expect(fileName("")).toBe("Untitled puzzle.json");
   expect(fileName("  Was: ist/das? ")).toBe("Was ist das.json");

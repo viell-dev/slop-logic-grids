@@ -1,10 +1,10 @@
 import { kindOf, placeOf, type Key } from "../document/design";
 import type { DesignDocument, Drawing, Touched } from "../document/document";
 import { compareKeys } from "../document/writeFile";
-import { readPlace, type Cell, type Point } from "../geometry/names";
+import { halfName, readPlace, type Cell, type Point, type Side } from "../geometry/names";
 import { blockAt, printedGrid, type PrintedGrid } from "./gridShapes";
 import { cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, type Layer } from "./markShapes";
-import { cellsUnder, isCovered, sceneOf, type Scene } from "./scene";
+import { cellsUnder, openings, sceneOf, type Scene } from "./scene";
 import { patch, toElement, type Shape } from "./shapes";
 import type { View } from "./view";
 
@@ -24,14 +24,16 @@ export class Sheet {
   private readonly drawn = new Map<string, { element: SVGGElement; shapes: readonly Shape[] }>();
   private readonly waiting = new Map<string, Touched>();
   private readonly grids = new Map<string, PrintedGrid>();
-  /** The texts drawn on each cell, its sides and its corners, which take their ink from it. */
-  private readonly texts = new Map<Cell, Set<string>>();
-  private readonly textCells = new Map<string, Cell[]>();
+  /** The texts and symbols drawn on each cell, its sides and its corners, which take their ink from it. */
+  private readonly inked = new Map<Cell, Set<string>>();
+  private readonly inkCells = new Map<string, Cell[]>();
   private readonly scene: Scene;
   private readonly stop: () => void;
   private frame = 0;
   private settled = 0;
-  private shownOverlay = "[]";
+  private shownOverlay = "[[],[]]";
+  /** The marks that the overlay shows elsewhere for now. */
+  private hidden = new Set<string>();
 
   constructor(
     private readonly host: HTMLElement,
@@ -75,13 +77,25 @@ export class Sheet {
     this.world.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
   }
 
-  /** What helps while drawing and is not part of the design. */
-  setOverlay(shapes: readonly Shape[]): void {
+  /**
+   * What helps while drawing and is not part of the design. A preview that shows marks of Start where they would move to
+   * hides them where they are.
+   */
+  setOverlay(shapes: readonly Shape[], hides: readonly Key[] = []): void {
     // A key that changes nothing, such as Ctrl on its way to Z, leaves the elements alone.
-    const text = JSON.stringify(shapes);
+    const text = JSON.stringify([shapes, hides]);
     if (text === this.shownOverlay) return;
     this.shownOverlay = text;
     this.overlay.replaceChildren(...shapes.map(toElement));
+    const hidden = new Set(hides.map((key) => `start ${key}`));
+    for (const name of this.hidden) if (!hidden.has(name)) this.show(name, true);
+    for (const name of hidden) this.show(name, false);
+    this.hidden = hidden;
+  }
+
+  private show(name: string, shown: boolean): void {
+    const element = this.drawn.get(name)?.element;
+    if (element) element.style.visibility = shown ? "" : "hidden";
   }
 
   dispose(): void {
@@ -100,22 +114,30 @@ export class Sheet {
     if (waiting.some((item) => item.map === "grids")) return this.drawAll();
     const marks = new Map<string, [Drawing, Key]>();
     const printed = new Map<PrintedGrid, Set<string>>();
+    const both = (key: Key) => { for (const drawing of this.shown) marks.set(`${drawing} ${key}`, [drawing, key]); };
     for (const { map, key } of waiting) {
       if (map === "about" || map === "grids" || !this.shown.includes(map)) continue;
       marks.set(`${map} ${key}`, [map, key]);
-      // The texts on a side or a corner make room for each other.
-      const kind = readPlace(placeOf(key))?.kind;
-      if (kindOf(key) === "text" && (kind === "side" || kind === "corner")) {
-        for (const other of this.document.at(map, "text", placeOf(key))) marks.set(`${map} ${other}`, [map, other]);
+      const kind = kindOf(key);
+      const read = readPlace(placeOf(key));
+      // The symbols and texts on a side or a corner make room for each other, and symbols interrupt the lines of a side.
+      let side: Side | null = null;
+      if ((kind === "text" || kind === "symbol") && (read?.kind === "side" || read?.kind === "corner")) {
+        for (const drawing of this.shown) for (const other of this.scene.row(drawing, placeOf(key))) marks.set(`${drawing} ${other}`, [drawing, other]);
+        if (read.kind === "side") side = read.name;
+        for (const one of side ? [side, halfName(side, 0), halfName(side, 1)] : []) both(`border|${one}`);
       }
       const cell = cellOfFill(key);
       if (cell) {
         for (const other of marksOnCell(this.document.fields, cell)) this.waitForInk(other, marks);
-        for (const name of this.texts.get(cell) ?? []) this.waitForInk(name.slice(name.indexOf(" ") + 1), marks);
+        for (const name of this.inked.get(cell) ?? []) this.waitForInk(name.slice(name.indexOf(" ") + 1), marks);
       }
-      const grid = kindOf(key) === "border" && this.document.fields.of(placeOf(key));
-      const read = grid ? readPlace(placeOf(key)) : null;
-      const side = read?.kind === "side" ? read.name : read?.kind === "half" ? read.side : null;
+      if (kind === "border") {
+        side = read?.kind === "side" ? read.name : read?.kind === "half" ? read.side : null;
+        // A symbol joined into the line takes the look of the border.
+        for (const drawing of this.shown) for (const other of side ? this.document.at(drawing, "symbol", side) : []) marks.set(`${drawing} ${other}`, [drawing, other]);
+      }
+      const grid = side !== null && this.document.fields.of(side);
       if (!grid || side === null) continue;
       const own = this.grids.get(grid.id)!;
       const blocks = printed.get(own) ?? new Set();
@@ -126,19 +148,19 @@ export class Sheet {
     for (const [id, grid] of this.grids) for (const block of printed.get(grid) ?? []) this.drawPrinted(id, grid, block);
   }
 
-  /** Auto is another ink on another paint. */
+  /** Auto is another ink on another paint. A symbol joined into a border takes the border's ink. */
   private waitForInk(key: Key, marks: Map<string, [Drawing, Key]>): void {
     for (const drawing of this.shown) {
       const mark = this.document.get(drawing, key);
-      if (mark && "ink" in mark.look && mark.look.ink === "auto") marks.set(`${drawing} ${key}`, [drawing, key]);
+      if (mark && "ink" in mark.look && (mark.look.ink === "auto" || kindOf(key) === "symbol")) marks.set(`${drawing} ${key}`, [drawing, key]);
     }
   }
 
   private drawAll(): void {
     this.drawn.clear();
     this.blocks.clear();
-    this.texts.clear();
-    this.textCells.clear();
+    this.inked.clear();
+    this.inkCells.clear();
     for (const layer of this.layers.values()) layer.replaceChildren();
     this.grids.clear();
     for (const field of this.document.fields.list) {
@@ -153,7 +175,7 @@ export class Sheet {
   }
 
   private drawPrinted(id: string, grid: PrintedGrid, block: string): void {
-    this.block("printed", `${id} ${block}`).replaceChildren(...grid.draw(block, isCovered(this.scene)).map(toElement));
+    this.block("printed", `${id} ${block}`).replaceChildren(...grid.draw(block, openings(this.scene)).map(toElement));
   }
 
   private drawMark(drawing: Drawing, key: Key): void {
@@ -161,7 +183,7 @@ export class Sheet {
     const mark = this.document.get(drawing, key);
     const layer = layerOf(drawing, key);
     const shown = mark && layer && markShapes(this.scene, key, mark, drawing);
-    if (kindOf(key) === "text") this.noteText(name, shown ? key : null);
+    if (kindOf(key) === "text" || kindOf(key) === "symbol") this.noteInk(name, shown ? key : null);
     const old = this.drawn.get(name);
     const block = shown && layer && this.block(layer, blockAt(shown.at as Point));
     // A mark that has only taken another ink, as Auto does on a new paint, keeps its elements.
@@ -176,20 +198,21 @@ export class Sheet {
     element.dataset.key = key;
     element.append(...shown.shapes.map(toElement));
     this.drawn.set(name, { element, shapes: shown.shapes });
+    if (this.hidden.has(name)) element.style.visibility = "hidden";
     place(block, element, key);
   }
 
-  /** Keeps track of the cells that a text takes its ink from. */
-  private noteText(name: string, key: Key | null): void {
-    for (const cell of this.textCells.get(name) ?? []) this.texts.get(cell)?.delete(name);
-    this.textCells.delete(name);
+  /** Keeps track of the cells that a text or a symbol takes its ink from. */
+  private noteInk(name: string, key: Key | null): void {
+    for (const cell of this.inkCells.get(name) ?? []) this.inked.get(cell)?.delete(name);
+    this.inkCells.delete(name);
     const field = key === null ? undefined : this.document.fields.of(placeOf(key));
     if (!field || key === null) return;
     const cells = cellsUnder(field, placeOf(key));
-    this.textCells.set(name, cells);
+    this.inkCells.set(name, cells);
     for (const cell of cells) {
-      const names = this.texts.get(cell) ?? new Set();
-      this.texts.set(cell, names.add(name));
+      const names = this.inked.get(cell) ?? new Set();
+      this.inked.set(cell, names.add(name));
     }
   }
 

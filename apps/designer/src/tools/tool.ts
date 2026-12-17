@@ -16,8 +16,8 @@ export interface Ground { document: DesignDocument; drawing: Drawing; field: Fie
 export interface DrawingTool {
   /** The place under the pointer that the tool would land on. */
   aim(ground: Ground, at: Point, keys: Keys): Place | null;
-  /** What a click there would write. Empty when a click draws nothing. */
-  click(ground: Ground, place: Place, keys: Keys): Edit[];
+  /** What a click there would write, with the pointer at a point of the grid. Empty when a click draws nothing. */
+  click(ground: Ground, place: Place, keys: Keys, at: Point): Edit[];
   /**
    * Starts a drag that changes the design. The first place is drawn at once when a click draws too. A tool whose left
    * button does something else, as Text's picks places to type into, changes nothing here without the right button.

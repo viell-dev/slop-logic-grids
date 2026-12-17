@@ -152,8 +152,8 @@ but only when they are the **same sort**:
 
 Ink, size, width and direction never make another sort, so a black dot replaces a white one and `<`
 replaces `>`. Ctrl adds the mark in any case, except for fills and borders, where a second one could
-never be seen. One function, `sameSort(a, b, place)`, answers this for drawing, moving, pasting and
-the player.
+never be seen. One function, `sameSort(kind, a, b, place)`, answers this for drawing, moving,
+pasting and the player.
 
 ### Several marks on one place
 
@@ -392,10 +392,14 @@ passes. A mark's `z` outranks this list. It is 0 unless the author brought the m
 it back. Within a group the kinds go in the order given, then numbered marks by number, then places
 by name. Select uses the same order from the top.
 
-A symbol on a side interrupts the printed line or border beneath it, unless its look says `join` or
-`keep`. With `join` the line itself bends into the shape, as a notch does. Only shapes that are
-drawn as one stroke, such as the chevron, can join. Every border takes the place of the printed line
-on its side, the frame included, and a `blank` one leaves the side empty.
+A symbol on a side interrupts the printed line or border beneath it, 0.05 of a cell beyond it on
+either side, and keeps the other marks of its row that far off, unless its look says `join` or
+`keep`. With `join` the line itself bends into the shape, as a notch does, in that line's ink and
+width. Only shapes that are drawn as one stroke, such as the chevron, can join, and only while they
+point across the side, within 30° of square to it. The line they bend is the border on top, or else
+the printed line. A blank border leaves nothing to bend, and a symbol that cannot join interrupts
+the line instead. Every border takes the place of the printed line on its side, the frame included,
+and a `blank` one leaves the side empty.
 
 ### Updating
 

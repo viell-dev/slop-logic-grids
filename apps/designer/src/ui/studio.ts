@@ -19,6 +19,7 @@ import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type Size, type 
 import type { Stroke } from "../strokes/stroke";
 import { stopWord } from "../strokes/stops";
 import { firstWay, headingOf } from "../tools/places";
+import type { SymbolSettings } from "../tools/symbol";
 import type { TextSettings } from "../tools/text";
 import { toolbox, type DrawingToolId, type ToolId } from "../tools/toolbox";
 import { NO_KEYS, type DrawingTool, type Ground, type Keys } from "../tools/tool";
@@ -49,6 +50,7 @@ export class Studio {
   readonly state = reactive({
     tool: "fill" as ToolId,
     text: { ink: "auto", size: 0.6, weight: 400, face: "sans", lands: "auto", turn: 0, single: true, continues: false } as TextSettings,
+    symbol: { shape: "dot", ink: "auto", size: 0.3, line: "cut", lands: "auto", turn: 0, aims: true } as SymbolSettings,
     fill: { paint: "#22335c" as Paint },
     border: { ink: "auto", width: 0.1, dash: "solid" } as BorderLook,
     /** Whether Shift counts at the moment, and what a stroke with it is doing, where the pointer is in the window. */
@@ -491,10 +493,10 @@ export class Studio {
       return sheet.setOverlay(stops);
     }
     const place = tool.aim(ground, own, this.keys);
-    const preview = place ? previewShapes(sceneOf(this.document), tool.click(ground, place, this.keys), place) : [];
+    const preview = place ? previewShapes(sceneOf(this.document), tool.click(ground, place, this.keys, own), place) : { shapes: [], hides: [] };
     const { dots } = this;
     if (!dots || dots.field !== field || dots.at[0] !== at[0] || dots.at[1] !== at[1]) this.dots = { field, at, shapes: nearbyDots(field, at) };
-    sheet.setOverlay([...preview, ...this.dots!.shapes, ...stops]);
+    sheet.setOverlay([...preview.shapes, ...this.dots!.shapes, ...stops], preview.hides);
   }
 
   /**
@@ -677,6 +679,30 @@ export class Studio {
 
   setBorder(look: Partial<BorderLook>): void {
     Object.assign(this.state.border, look);
+    this.refreshOverlay();
+  }
+
+  setSymbol(look: Partial<SymbolSettings>): void {
+    const { symbol } = this.state;
+    Object.assign(symbol, look);
+    if ("open" in look && !look.open) delete symbol.open;
+    this.refreshOverlay();
+  }
+
+  /**
+   * R turns the next symbol one step: to the next corner or middle of a side of the cell under the pointer, and round on
+   * a side. Shift turns it back. While aiming, the turn is added to the way the pointer aims.
+   */
+  turnSymbol(back: boolean): void {
+    const at = this.pointer && fromPixel(this.view, this.pointer);
+    const [main] = this.document.fields.list;
+    const ground = (at && this.ground(at)) ?? (main ? this.groundOf(main) : null);
+    if (!ground) return;
+    const place = at ? this.tools.symbol.aim(ground, toField(ground.field, at), this.keys) : null;
+    const step = this.tools.symbol.step(ground, place);
+    const turn = this.state.symbol.turn + (back ? -step : step);
+    this.state.symbol.turn = ((((turn + 180) % 360) + 360) % 360) - 180;
+    this.say(`Turned to ${this.state.symbol.turn}°`);
     this.refreshOverlay();
   }
 

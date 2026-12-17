@@ -11,7 +11,7 @@ import type { DesignDocument, Draft, Drawing } from "./document";
 import { slicesAt } from "./fills";
 import { cutsIn, cutsOf, piecesOf, type Divides } from "./pieces";
 import { same } from "./same";
-import { keyBeside } from "./texts";
+import { keyBeside } from "./together";
 
 /** The marks that stand on a part of a cell and go where the part goes. */
 const FOLLOWING: readonly MarkKind[] = ["text", "symbol"];

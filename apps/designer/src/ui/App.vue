@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Ink } from "../document/design";
+import { symbolMark } from "../tools/symbol";
 import { textMark } from "../tools/text";
 import { sampleOf } from "./sample";
 import BorderSettings from "./BorderSettings.vue";
@@ -10,6 +11,7 @@ import Icon from "./Icon.vue";
 import NewDialog from "./NewDialog.vue";
 import { Shapes } from "./Shapes";
 import { Studio } from "./studio";
+import SymbolSettings from "./SymbolSettings.vue";
 import TextSettings from "./TextSettings.vue";
 import { TOOLS } from "./toolList";
 
@@ -35,6 +37,7 @@ const where = computed(() => [state.where, state.content].filter(Boolean).join("
 const sample = computed(() => {
   if (state.tool === "fill") return sampleOf("fill", { look: { ...state.fill } });
   if (state.tool === "text") return sampleOf("text", textMark(state.text, "7"));
+  if (state.tool === "symbol") return sampleOf("symbol", symbolMark(state.symbol));
   return state.tool === "border" ? sampleOf("border", { look: { ...state.border } }) : null;
 });
 const paint = computed({
@@ -102,6 +105,7 @@ function onKeydown(event: KeyboardEvent) {
   if (key === "+" || key === "=") return run(() => studio.zoom(1));
   if (key === "-") return run(() => studio.zoom(-1));
   if (onSheet && studio.sheetKey(event.key, event.shiftKey)) return event.preventDefault();
+  if (key === "r" && state.tool === "symbol") return run(() => studio.turnSymbol(event.shiftKey));
   const chosen = TOOLS.find((entry) => entry.key.toLowerCase() === key);
   if (chosen) run(() => studio.choose(chosen.id));
 }
@@ -245,9 +249,10 @@ onBeforeUnmount(() => {
         <ColourLine v-if="state.tool === 'fill'" v-model="paint" label="Colour" :own="state.colours" />
         <BorderSettings v-else-if="state.tool === 'border'" :look="state.border" :own="state.colours" @change="studio.setBorder($event)" />
         <TextSettings v-else-if="state.tool === 'text'" :look="state.text" :own="state.colours" @change="studio.setText($event)" />
+        <SymbolSettings v-else-if="state.tool === 'symbol'" :look="state.symbol" :own="state.colours" @change="studio.setSymbol($event)" />
       </section>
       <p v-if="state.unseen" class="note">
-        {{ state.unseen }} marks of this design are not shown. This version draws only the fills, borders and texts of the
+        {{ state.unseen }} marks of this design are not shown. This version draws only the fills, borders, symbols and texts of the
         start. The others are kept and saved with the file.
       </p>
     </aside>

@@ -1,9 +1,9 @@
 /**
  * How a text is laid out on its place. In a cell, a piece or a spot it wraps and then shrinks to fit inside the cell.
- * On a side or a corner the texts there stand in a row, along the side or from left to right, and the row shrinks when it
- * is longer than 0.9 of the side. A free text keeps its size.
+ * On a side or a corner the symbols and texts there stand in a row, along the side or from left to right, and the row
+ * shrinks when it is longer than 0.9 of the side. A free text keeps its size.
  */
-import type { Ink, Paint, TextLook, TextMark } from "../document/design";
+import type { Ink, Paint, SymbolMark, TextLook, TextMark } from "../document/design";
 import { slicesAt } from "../document/fills";
 import type { Field } from "../geometry/fields";
 import { readPlace, type Place, type Point } from "../geometry/names";
@@ -29,6 +29,8 @@ const MARGIN = 0.06;
 /** How long a row on a side may be, as a part of the side, and the space between two marks in it, in cells. */
 const ROW = 0.9;
 const BETWEEN = 0.06;
+/** How much room a symbol that interrupts the line of its side leaves on either side of it, in cells. */
+export const ROOM = 0.05;
 
 /**
  * The text as it is drawn. Characters that also exist as colour emoji, such as arrows and the heart, stay plain text in
@@ -158,31 +160,53 @@ function rowWay(field: Field, place: Place): { way: Point; length: number } {
   return { way, length };
 }
 
+/** A mark that stands in a row on a side or a corner: symbols first, then texts. */
+export type RowMark = TextMark | SymbolMark;
+
+/** One mark of a row: where its middle is, in cells of its grid, and how far it reaches along the row. */
+export interface InRow { at: Point; extent: number }
+
 /**
- * A text of a row on a side or a corner. Every text of the row is measured with its backing, so that they make room for
- * each other.
+ * Where the marks of a row on a side or a corner stand, and how much the row shrinks to fit. Every text is measured with
+ * its backing and a symbol by its size, so that they make room for each other. A symbol that interrupts the line of its
+ * side takes its room as well, so that its neighbours keep out of the gap, a line bent into a chevron among them.
  */
-function inRow(field: Field, place: Place, row: readonly TextMark[], index: number, measured: Measure): Laid {
+export function layRow(field: Field, place: Place, row: readonly RowMark[], measured: Measure = measure): { marks: InRow[]; shrink: number; way: Point; length: number } {
   const { way, length } = rowWay(field, place);
-  const boxes = row.map((mark) => {
+  const onSide = readPlace(place)?.kind === "side";
+  const extents = row.map((mark) => {
+    if (!("text" in mark)) return mark.look.size + (onSide && mark.look.line !== "keep" ? 2 * ROOM : 0);
     const lines = mark.text.split("\n");
     const width = Math.max(...lines.map((line) => measured(line, mark.look)));
     const [across, high] = backed(width, (lines.length - 1) * LINE + HIGH, mark.look.backing);
-    return { lines, width, extent: (Math.abs(way[0]) * across + Math.abs(way[1]) * high) * mark.look.size };
+    return (Math.abs(way[0]) * across + Math.abs(way[1]) * high) * mark.look.size;
   });
-  const total = boxes.reduce((sum, box) => sum + box.extent, 0) + BETWEEN * (row.length - 1);
+  const total = extents.reduce((sum, extent) => sum + extent, 0) + BETWEEN * (row.length - 1);
   const shrink = Math.min(1, (ROW * length) / total);
-  const before = boxes.slice(0, index).reduce((sum, box) => sum + box.extent + BETWEEN, 0);
   const from = add(pointOf(field.lattice, place), scale(way, (-total * shrink) / 2));
-  const { lines, width, extent } = boxes[index]!;
-  return { lines, width, size: row[index]!.look.size * shrink, at: add(from, scale(way, (before + extent / 2) * shrink)) };
+  let before = 0;
+  const marks = extents.map((extent) => {
+    const at = add(from, scale(way, (before + extent / 2) * shrink));
+    before += extent + BETWEEN;
+    return { at, extent: extent * shrink };
+  });
+  return { marks, shrink, way, length };
+}
+
+/** A text of a row on a side or a corner. */
+function inRow(field: Field, place: Place, row: readonly RowMark[], index: number, measured: Measure): Laid {
+  const { marks, shrink } = layRow(field, place, row, measured);
+  const mark = row[index] as TextMark;
+  const lines = mark.text.split("\n");
+  const width = Math.max(...lines.map((line) => measured(line, mark.look)));
+  return { lines, width, size: mark.look.size * shrink, at: marks[index]!.at };
 }
 
 /**
- * Where a text on a place of a grid stands and how large it is, in cells of the grid. `row` holds the texts of its side
- * or corner in their order, the text itself included.
+ * Where a text on a place of a grid stands and how large it is, in cells of the grid. `row` holds the symbols and texts
+ * of its side or corner in their order, the text itself included.
  */
-export function layText(field: Field, place: Place, mark: TextMark, row: readonly TextMark[] = [mark], measured: Measure = measure): Laid {
+export function layText(field: Field, place: Place, mark: TextMark, row: readonly RowMark[] = [mark], measured: Measure = measure): Laid {
   const { lattice } = field;
   const read = readPlace(place);
   if (read?.kind === "side" || read?.kind === "corner") return inRow(field, place, row, Math.max(0, row.indexOf(mark)), measured);

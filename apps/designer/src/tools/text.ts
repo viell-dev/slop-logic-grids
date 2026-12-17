@@ -6,7 +6,7 @@ import { freeName, readPlace, type Place, type Point } from "../geometry/names";
 import { pointOf } from "../geometry/shape";
 import { Stroke } from "../strokes/stroke";
 import { Walk } from "../strokes/walk";
-import { arrowPlace, textPlaces, type Lands } from "./places";
+import { arrowPlace, landingPlaces, type Lands } from "./places";
 import type { DrawingTool, Ground } from "./tool";
 
 /**
@@ -43,14 +43,14 @@ export function textTool(settings: TextSettings): TextTool {
   const divides = ({ document, drawing }: Ground): Divides =>
     cutsIn(drawing === "end" ? [document.marks("start"), document.marks("end")] : [document.marks("start")]);
   const walk = (ground: Ground, press: Point) => (shift: boolean) =>
-    new Walk(ground.field.lattice, textPlaces(ground.field.lattice, divides(ground), settings.lands, shift), ground.field.lattice.cellAt(press) ?? undefined);
+    new Walk(ground.field.lattice, landingPlaces(ground.field.lattice, divides(ground), settings.lands, shift), ground.field.lattice.cellAt(press) ?? undefined);
 
   return {
     divides,
     aim(ground, at, keys) {
       if (keys.alt) return freeName(toSheet(ground.field, at));
       const cell = ground.field.lattice.nearest(at);
-      return cell && textPlaces(ground.field.lattice, divides(ground), settings.lands, keys.shift).at(cell, at);
+      return cell && landingPlaces(ground.field.lattice, divides(ground), settings.lands, keys.shift).at(cell, at);
     },
     // A click puts the caret there, and the caret shows where typing goes.
     click: () => [],
@@ -68,7 +68,7 @@ export function textTool(settings: TextSettings): TextTool {
     cursor: {
       near(ground, at) {
         const cell = ground.field.lattice.nearest(at);
-        return cell && textPlaces(ground.field.lattice, divides(ground), settings.lands, false).at(cell, at);
+        return cell && landingPlaces(ground.field.lattice, divides(ground), settings.lands, false).at(cell, at);
       },
       point: ({ field }, place) => pointOf(field.lattice, place),
       next: (ground, place, way) => arrowPlace(ground.field, divides(ground), place, way),

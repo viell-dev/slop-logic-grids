@@ -2,9 +2,10 @@
  * What help shows, as data: a small grid, the way of the hand, what is held, and a caption. The frames are drawn by
  * running the tool along that way, so a row can never show something the tool no longer does.
  */
-import type { BorderLook, FillLook, Key, Look, Paint, TextMark } from "../document/design";
+import type { BorderLook, FillLook, Key, Look, Paint, SymbolLook, TextMark } from "../document/design";
 import type { Size } from "../document/newDesign";
 import type { Point } from "../geometry/names";
+import { symbolLook, type SymbolSettings } from "../tools/symbol";
 import type { TextSettings } from "../tools/text";
 import type { ToolId } from "../tools/toolbox";
 
@@ -34,7 +35,7 @@ export interface Row {
   /** What is drawn before anything happens. The names leave out the grid, as in `fill|f:1,0`. */
   before?: Readonly<Record<Key, Look | TextMark>>;
   /** The look that the tool draws with. */
-  look?: FillLook | BorderLook | TextSettings;
+  look?: FillLook | BorderLook | TextSettings | SymbolSettings;
   moves: readonly Move[];
   frames: readonly Moment[];
 }
@@ -346,4 +347,95 @@ const text: Row[] = [
   },
 ];
 
-export const HELP: Record<ToolId, readonly Row[]> = { text, fill, border: tracing, hand };
+const SYMBOL: SymbolSettings = { shape: "dot", ink: INK, size: 0.3, line: "cut", lands: "auto", turn: 0, aims: true };
+const symbol = (look: Partial<SymbolLook>, places: string): Record<Key, Look> =>
+  Object.fromEntries(places.split(" ").map((place) => [`symbol|${place}`, symbolLook({ ...SYMBOL, ...look })]));
+
+const symbols: Row[] = [
+  {
+    caption: "A click places a symbol. Another erases it.",
+    says: "A click in a cell places a black dot there. A second click on the same dot erases it again.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: { ...SYMBOL, lands: "cell" },
+    moves: [{ way: [[1.5, 0.5]], button: "left" }, { way: [[1.5, 0.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 0 }, { move: 1, point: 0 }],
+  },
+  {
+    caption: "Drag to stamp every place you pass.",
+    says: "A drag along the top row places a star in every cell it passes, and in none of the sides between them.",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    look: { ...SYMBOL, shape: "star", size: 0.5 },
+    moves: [{ way: [[0.5, 0.5], [2.5, 0.5], [3.5, 0.5]], button: "left" }],
+    frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "The pointer aims arrows and chevrons.",
+    says: "A chevron placed on a side points toward the cell that the pointer is in: right on the first side, left on the second.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: { ...SYMBOL, shape: "chevron" },
+    moves: [{ way: [[1.1, 0.5]], button: "left" }, { way: [[1.9, 0.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 0 }, { move: 1, point: 0 }],
+  },
+  {
+    caption: "R turns the next symbol one step.",
+    says: "An arrow in a cell points up. After R the next arrow is turned one step, to the next corner, and points up to the right.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: { ...SYMBOL, shape: "arrow", size: 0.6, lands: "cell", aims: false },
+    moves: [{ way: [[0.5, 0.5]], button: "left" }, { way: [[1.5, 0.5]], button: "none", typed: ["R"] }, { way: [[1.5, 0.5]], button: "left" }],
+    frames: [{ move: 0, point: 0 }, { move: 1, key: 0 }, { move: 2, point: 0 }],
+  },
+  {
+    caption: "A black dot replaces a white one.",
+    says: "A side holds a white dot. A click there with a black dot replaces it, as two dots cannot share a side.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: symbol({ open: true }, "e:1,0,W"),
+    look: SYMBOL,
+    moves: [{ way: [[1.06, 0.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 0 }],
+  },
+  {
+    caption: "A wall, dot and sign share a side.",
+    says: "A side holds a wall and a black dot. A chevron placed there stands beside the dot, and both interrupt the wall.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: { ...marks("border", "e:1,0,W", border(INK)), ...symbol({}, "e:1,0,W") },
+    look: { ...SYMBOL, shape: "chevron", size: 0.26 },
+    moves: [{ way: [[1.08, 0.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 0 }],
+  },
+  {
+    caption: "Ctrl keeps a second dot beside the first.",
+    says: "A side holds a black dot. With Ctrl held, a click there with a white dot keeps both, side by side.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: symbol({}, "e:1,0,W"),
+    look: { ...SYMBOL, open: true },
+    moves: [{ way: [[1.06, 0.5]], button: "left", keys: ["Ctrl"] }],
+    frames: ["before", { move: 0, point: 0 }],
+  },
+  {
+    caption: "The right button erases any symbol.",
+    says: "The top row holds a star and a red dot. The right button held across them erases both.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: { ...symbol({ shape: "star", size: 0.5 }, "f:0,0"), ...symbol({ ink: RED, size: 0.5 }, "f:1,0") },
+    look: { ...SYMBOL, lands: "cell" },
+    moves: [{ way: [[0.5, 0.5], [1.5, 0.5]], button: "right" }],
+    frames: ["before", { move: 0, point: 1 }],
+  },
+  {
+    caption: "With Shift a symbol lands on a spot.",
+    says: "With Shift held, a click near the upper left corner of a cell places a small dot on the spot there.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: { ...SYMBOL, size: 0.2 },
+    moves: [{ way: [[1.2, 0.2]], button: "left", keys: ["Shift"] }],
+    frames: ["before", { move: 0, point: 0 }],
+  },
+  {
+    caption: "Alt places a symbol off the grid.",
+    says: "With Alt held, a click below the grid places a star there, which belongs to no cell.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: { ...SYMBOL, shape: "star", size: 0.5 },
+    moves: [{ way: [[1.1, 2.45]], button: "left", keys: ["Alt"] }],
+    frames: ["before", { move: 0, point: 0 }],
+  },
+];
+
+export const HELP: Record<ToolId, readonly Row[]> = { text, symbol: symbols, fill, border: tracing, hand };

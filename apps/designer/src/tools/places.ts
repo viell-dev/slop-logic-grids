@@ -1,6 +1,6 @@
 /**
- * Where Text lands and how its caret moves on: the places under the pointer, the next place in the writing direction,
- * and the start of the next line. Nothing here looks inside a name; the lattice of the grid answers.
+ * Where Text and Symbol land, and how the caret of Text moves on: the places under the pointer, the next place in the
+ * writing direction, and the start of the next line. Nothing here looks inside a name; the lattice of the grid answers.
  */
 import { cutsOf, pieceAt, piecesOf, type Divides } from "../document/pieces";
 import { nearestTowards, SLANTED } from "../geometry/arrows";
@@ -10,7 +10,7 @@ import { readPlace, spotName, type Cell, type Place, type Point } from "../geome
 import { around, closest, cross, depths, distance, dot, outlineOf, pointOf, scale, sidesOf, spokeEnd, spotPoint, subtract } from "../geometry/shape";
 import { cellular, circleOf, remember, TOUCH, zeroOf, type Boundary, type Positions } from "../strokes/walk";
 
-/** Which places Text lands on. Auto takes the corner, the side or the cell that the pointer is nearest to. */
+/** Which places Text and Symbol land on. Auto takes the corner, the side or the cell that the pointer is nearest to. */
 export type Lands = "auto" | "cell" | "side" | "corner" | "spot" | "piece";
 
 /** How near to a corner or a side Auto lands there, as parts of the cell's width. */
@@ -21,10 +21,11 @@ const SIDE = 0.2;
 const first = (names: readonly string[]): string => names.reduce((a, b) => (b < a ? b : a));
 
 /**
- * The places of Text, told cell by cell, so that a drag passes them as Fill passes cells. Where the pointer lies in a gap
- * it counts as on the line, at the same point along it.
+ * The places of Text and Symbol, told cell by cell, so that a drag passes them as Fill passes cells. Where the pointer lies in a gap
+ * it counts as on the line, at the same point along it. A line is no cell, piece or spot, so those take nothing there, as
+ * Fill takes nothing there: the sides and corners of a gap have the same names on both banks, and a cell does not.
  */
-export function textPlaces(lattice: Lattice, divides: Divides, lands: Lands, shift: boolean): Positions {
+export function landingPlaces(lattice: Lattice, divides: Divides, lands: Lands, shift: boolean): Positions {
   const shape = cellular(lattice);
   const named = remember((cell) => ({ corners: lattice.corners(cell), sides: sidesOf(lattice, cell) }));
   const spots = remember((cell) => shape(cell).outline.flatMap((_, i) => [2 * i, 2 * i + 1]).map((spoke) => spotPoint(shape(cell).outline, spoke)));
@@ -73,13 +74,15 @@ export function textPlaces(lattice: Lattice, divides: Divides, lands: Lands, shi
         return { side: first(sides.filter((_, i) => deep[i]! <= least + TOUCH)), depth: least };
       };
       const piece = () => pieceAt(lattice, divides, cell, on);
+      const inGap = Math.min(...depths(outline, p)) < 0;
       switch (kind) {
         case "corner": return nearestCorner().corner;
         case "side": return nearestSide().side;
-        case "cell": return cell;
+        case "cell": return inGap ? null : cell;
         // A cell that is not cut is a piece of its own.
-        case "piece": return piece();
+        case "piece": return inGap ? null : piece();
         case "spot": {
+          if (inGap) return null;
           const points = spots(cell);
           const away = points.map((point) => distance(point, on));
           const least = Math.min(...away);

@@ -10,6 +10,7 @@ import { pictureOf } from "../sheet/picture";
 import type { Shape } from "../sheet/shapes";
 import { borderTool } from "../tools/border";
 import { fillTool } from "../tools/fill";
+import { symbolTool, type SymbolSettings, type SymbolTool } from "../tools/symbol";
 import { firstWay, headingOf } from "../tools/places";
 import { textTool, type TextSettings, type TextTool } from "../tools/text";
 import { NO_KEYS, type DrawingTool, type Ground, type Keys } from "../tools/tool";
@@ -50,7 +51,9 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     }
   });
   const ground: Ground = { document, drawing: "start", field };
-  const drawing = toolWith(tool, row.look);
+  // R changes the settings that a row starts with, so the tool works on a copy of them.
+  const settings = row.look && { ...row.look };
+  const drawing = toolWith(tool, settings);
   const typing = tool === "text" ? new Typing(document, row.look as TextSettings) : null;
   /** A press of Text that is held, which shows where letting go puts the caret. */
   const held: { press: TextPress | null } = { press: null };
@@ -95,6 +98,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       if (moment) take(moment, move.way.slice(0, i + 1), move.button, move.keys);
     };
     if (typing) typeWith(typing, drawing as TextTool, ground, move, keys, held, reach);
+    else if (move.button === "none") move.way.forEach((_, i) => reach(i));
     else {
       const draft = document.begin();
       const stroke = drawing?.start(ground, draft, move.way[0]!, keys);
@@ -109,12 +113,19 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     }
     move.typed?.forEach((name, k) => {
       if (typing) typeKey(typing, name);
+      if (tool === "symbol" && (name === "R" || name === `${SHIFT}R`)) turn(drawing as SymbolTool, settings as SymbolSettings, ground, move, name !== "R");
       typed.push(name);
       const moment = row.frames.find((frame) => typeof frame === "object" && "key" in frame && frame.move === index && frame.key === k);
       if (moment) take(moment, [move.way.at(-1)!], "none");
     });
   });
   return { pictures: row.frames.map((moment) => pictures.get(moment)!), document, field };
+}
+
+/** R turns the next symbol one step on the place under the hand, as the sheet does. */
+function turn(tool: SymbolTool, settings: SymbolSettings, ground: Ground, move: Move, back: boolean): void {
+  const step = tool.step(ground, tool.aim(ground, move.way.at(-1)!, keysOf(move)));
+  settings.turn = ((((settings.turn + (back ? -step : step) + 180) % 360) + 360) % 360) - 180;
 }
 
 const keysOf = (move: Move): Keys => {
@@ -195,5 +206,6 @@ function caps(typed: readonly string[]): string[] {
 function toolWith(tool: ToolId, look: Row["look"]): DrawingTool | null {
   if (tool === "fill") return fillTool(look as FillLook);
   if (tool === "text") return textTool(look as TextSettings);
+  if (tool === "symbol") return symbolTool(look as SymbolSettings);
   return tool === "border" ? borderTool(look as BorderLook) : null;
 }

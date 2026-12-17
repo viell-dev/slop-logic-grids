@@ -1,8 +1,8 @@
 import type { BorderLook, Dash } from "../document/design";
 import { toSheet, type Field } from "../geometry/fields";
 import { readPlace, type Cell, type Place, type Point } from "../geometry/names";
-import { distance, dot, mean, middle, outlineOf, spokeEnd, subtract } from "../geometry/shape";
-import { edgesOf } from "./gridShapes";
+import { add, distance, dot, mean, middle, outlineOf, scale, spokeEnd, subtract } from "../geometry/shape";
+import { edgesOf, visibleParts, type Stretch } from "./gridShapes";
 import { path, type Shape } from "./shapes";
 import { openPath, pixels } from "./units";
 
@@ -44,11 +44,29 @@ export function strokeShape({ dash, width }: BorderLook, line: [Point, Point], u
   });
 }
 
-export function borderShapes(field: Field, place: Place, look: BorderLook, ink: string): Shape[] {
+/**
+ * The strokes of a border. `gaps` are the stretches of its side that symbols interrupt, counted along the whole side, so
+ * that a border on half of it is interrupted at the same points.
+ */
+export function borderShapes(field: Field, place: Place, look: BorderLook, ink: string, gaps: readonly Stretch[] = []): Shape[] {
   // The printed line is left out below any border, and a blank one puts nothing in its place.
   if (look.dash === "blank") return [];
   const read = readPlace(place);
   const side = read?.kind === "side" ? place : read?.kind === "half" ? read.side : null;
   const square = side !== null && field.lattice.beside(side).every((cell) => isSquare(field, cell));
-  return borderLines(field, place).map((line) => strokeShape(look, line, field.unit, ink, square));
+  // Half a side counts from its own first end, which is the middle of the side for the second half.
+  const own = read?.kind === "half" ? gaps.map(([low, high]): Stretch => (read.end === 0 ? [2 * low, 2 * high] : [2 * low - 1, 2 * high - 1])) : gaps;
+  return borderLines(field, place).flatMap((line) => {
+    if (read?.kind === "spoke" || !own.length) return [strokeShape(look, line, field.unit, ink, square)];
+    // Where a symbol interrupts it, the end of a stroke, square or round, would reach into the gap by half the width. A
+    // piece between two symbols that is too short to hold its ends is left out, and the symbols share one gap.
+    const back = (look.width * field.unit) / 2;
+    const atEnd = (at: Point) => distance(at, line[0]) < 1e-9 || distance(at, line[1]) < 1e-9;
+    return visibleParts(line, own).flatMap(([p, q]) => {
+      const length = distance(p, q);
+      if (!atEnd(p) && !atEnd(q) && length <= 2 * back) return [];
+      const pull = (from: Point, to: Point): Point => (atEnd(from) ? from : add(from, scale(subtract(to, from), Math.min(back, length) / length)));
+      return [strokeShape(look, [pull(p, q), pull(q, p)], field.unit, ink, square)];
+    });
+  });
 }
