@@ -1,0 +1,71 @@
+/**
+ * Measures how long the browser's main thread works for one pointer move and for one step of zoom: the handler, and the
+ * style, layout and paint of the next frame, without the wait for that frame. Run it with `npm run speed`.
+ */
+import { type CDPSession, type Page } from "@playwright/test";
+import { writeDesign } from "../src/document/writeFile";
+import { expect, test } from "../e2e/designer";
+import { denseDesign } from "./dense";
+
+test.use({ viewport: { width: 1600, height: 1000 } });
+test.describe.configure({ timeout: 180_000 });
+
+/** Milliseconds the main thread has worked so far. */
+async function worked(session: CDPSession): Promise<number> {
+  const { metrics } = await session.send("Performance.getMetrics");
+  return metrics.find((metric) => metric.name === "TaskDuration")!.value * 1000;
+}
+/** Two frames: the one that shows the change, and the one after it has been painted. */
+const frames = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
+async function cost(page: Page, session: CDPSession, act: (i: number) => Promise<void>, count: number): Promise<number[]> {
+  const times: number[] = [];
+  for (let i = 0; i < count; i++) {
+    await frames(page);
+    const before = await worked(session);
+    await act(i);
+    await frames(page);
+    times.push(await worked(session) - before);
+  }
+  return times.sort((a, b) => a - b);
+}
+const part = (times: readonly number[], share: number) => times[Math.min(times.length - 1, Math.floor(times.length * share))]!;
+
+for (const side of [50, 100]) {
+  test(`${side} × ${side}`, async ({ designer, page }) => {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Performance.enable");
+    await designer.load(writeDesign(denseDesign(side)));
+    await expect(designer.message()).toContainText("Opened");
+    await page.keyboard.press("Control+0");
+    await expect.poll(() => designer.marks().then((marks) => marks.length)).toBeGreaterThanOrEqual(side * side);
+
+    const report = (what: string, times: readonly number[], limits: { median: number; high: number }) => {
+      const [median, high, most] = [part(times, 0.5), part(times, 0.95), times.at(-1)!];
+      console.log(`${side} × ${side}  ${what.padEnd(12)} median ${median.toFixed(1)} ms, 95th percentile ${high.toFixed(1)} ms, longest ${most.toFixed(1)} ms`);
+      expect.soft(median, `${what}, median`).toBeLessThan(limits.median);
+      expect.soft(high, `${what}, 95th percentile`).toBeLessThan(limits.high);
+    };
+    // On the larger grid nothing may take longer than a tenth of a second. On the smaller one the plan is stricter.
+    const limits = (median: number) => (side === 50 ? { median, high: 2 * median } : { median: 100, high: 100 });
+
+    report("nothing", await cost(page, session, async () => {}, 20), { median: 8, high: 16 });
+
+    const way = Array.from({ length: 100 }, (_, i): [number, number] => [(i % 50) + 0.5, 10.5 + Math.floor(i / 50)]);
+    await page.keyboard.press("f");
+    const places = await Promise.all(way.map((point) => designer.at(point)));
+    await page.mouse.move(...places[0]!);
+    await page.mouse.down();
+    report("paint", await cost(page, session, (i) => page.mouse.move(...places[i]!), 100), limits(8));
+    report("back up", await cost(page, session, (i) => page.mouse.move(...places[99 - i]!), 100), limits(8));
+    await page.mouse.move(...places[99]!);
+    await page.mouse.up();
+
+    report("hover", await cost(page, session, (i) => page.mouse.move(places[i]![0], places[i]![1] + 90), 50), limits(8));
+    await page.keyboard.down("Control");
+    report("zoom", await cost(page, session, (i) => page.mouse.wheel(0, i % 40 < 20 ? -60 : 60), 80), limits(16));
+    await page.keyboard.up("Control");
+    await page.waitForTimeout(400);
+    report("undo", await cost(page, session, (i) => page.keyboard.press(i % 2 ? "Control+y" : "Control+z"), 10), limits(16));
+  });
+}

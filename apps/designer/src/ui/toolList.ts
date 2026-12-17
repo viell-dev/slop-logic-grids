@@ -1,0 +1,33 @@
+import type { ToolId } from "../tools/tool";
+import type { IconName } from "./Icon.vue";
+
+export interface Hint { keys: readonly string[]; does: string }
+export interface ToolEntry {
+  id: ToolId;
+  name: string;
+  key: string;
+  icon: IconName;
+  /** What the status bar says about the pointer. A key without a use in this tool is not listed. */
+  hints: readonly Hint[];
+}
+
+/** The tools on the rail, in order. Those of later slices join here. */
+export const TOOLS: readonly ToolEntry[] = [
+  {
+    id: "fill", name: "Fill", key: "F", icon: "fill",
+    hints: [
+      { keys: ["Drag"], does: "paint cells" },
+      { keys: ["Back up"], does: "takes back" },
+      { keys: ["Right drag"], does: "erase" },
+      { keys: ["Space"], does: "pan" },
+    ],
+  },
+  {
+    id: "hand", name: "Hand", key: "H", icon: "hand",
+    hints: [
+      { keys: ["Drag"], does: "move the sheet" },
+      { keys: ["Wheel"], does: "scroll" },
+      { keys: ["Ctrl", "Wheel"], does: "zoom" },
+    ],
+  },
+];

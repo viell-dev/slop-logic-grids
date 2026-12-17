@@ -1,0 +1,31 @@
+<script setup lang="ts">
+import { computed } from "vue";
+
+/** Icons on a 24 × 24 field, drawn as strokes. A second list is filled. */
+const ICONS = {
+  new: ["M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6"],
+  open: ["M3 19V5h6l2 2h8v3M3 19l3-9h16l-3 9z"],
+  save: ["M12 4v11M7 11l5 5 5-5M4 20h16"],
+  undo: ["M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"],
+  redo: ["m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h4"],
+  minus: ["M5 12h14"],
+  plus: ["M12 5v14M5 12h14"],
+  fit: ["M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"],
+  home: ["m3 12 9-8 9 8M6 10v10h12V10"],
+  help: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.7v.3"],
+  close: ["m6 6 12 12M18 6 6 18"],
+  fill: ["M4 4h16v16H4z", "M4 4h8v8H4zM12 12h8v8h-8z"],
+  hand: ["M8 12V6a1.5 1.5 0 0 1 3 0V5a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0v2a1.5 1.5 0 0 1 3 0v6a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.4L3.600 14a1.500 1.500 0 0 1 2.600-1.500L8 14.500M11 6v5M14 6v5M17 8v3"],
+} satisfies Record<string, [stroke: string, fill?: string]>;
+
+export type IconName = keyof typeof ICONS;
+const props = defineProps<{ name: IconName }>();
+const paths = computed((): [string, string?] => ICONS[props.name]);
+</script>
+
+<template>
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+    <path v-if="paths[1]" :d="paths[1]" fill="currentColor" />
+    <path :d="paths[0]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
+</template>

@@ -1,14 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
 import { availableParallelism } from "node:os";
 
-// Desktop tests for the designer. They run against its production build (`npm run build`) served
+// Browser tests for the designer. They run against its production build (`npm run build`) served
 // statically under a URL subpath, which checks that relative asset paths need no root hosting.
 const port = Number(process.env.DESIGNER_E2E_PORT ?? 4329);
 const basePath = "/static/logic-grids-designer/";
 const baseURL = `http://127.0.0.1:${port}${basePath}`;
 
 export default defineConfig({
-  testDir: "./designer-e2e",
+  testDir: "./apps/designer/e2e",
   fullyParallel: true,
   workers: Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2))),
   forbidOnly: Boolean(process.env.CI),
@@ -25,6 +25,7 @@ export default defineConfig({
   projects: [{ name: "desktop", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "node scripts/static-server.mjs",
+    cwd: import.meta.dirname,
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     env: { PORT: String(port), BASE_PATH: basePath },

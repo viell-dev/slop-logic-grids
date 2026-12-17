@@ -1,0 +1,142 @@
+import { runsOf, cellsOf } from "../geometry/cells";
+import { KINDS } from "../geometry/kinds";
+import { number } from "../geometry/names";
+import type { Design, GridEntry, Key, Look, Mark } from "./design";
+import { inksOfGrid, inksOfMark } from "./inks";
+
+export const FORMAT = "logic-grids";
+export const VERSION = 4;
+
+/**
+ * A design as readable text: one line for every look and every mark. What was deleted or redrawn on the way leaves no
+ * trace, so saving twice gives the same bytes.
+ */
+export function writeDesign(design: Design): string {
+  const looks = new Names<Look>("l");
+  const tools = new Names<string>("t");
+  let running = 0;
+  const drawing = (marks: ReadonlyMap<Key, Mark>) => {
+    const keys = [...marks.keys()].sort(compareKeys);
+    const written = tidyKeys(keys, () => ++running);
+    return keys.map((key, i) => entry(written[i]!, inline(markFields(marks.get(key)!, looks, tools))));
+  };
+  const start = drawing(design.start);
+  const end = drawing(design.end);
+
+  const used = new Set([...design.grids.values()].flatMap(inksOfGrid));
+  for (const marks of [design.start, design.end]) for (const mark of marks.values()) for (const ink of inksOfMark(mark)) used.add(ink);
+
+  return `${block([
+    entry("format", inline(FORMAT)),
+    entry("version", inline(VERSION)),
+    entry("id", inline(design.id)),
+    entry("title", inline(design.title)),
+    entry("rules", inline(design.rules)),
+    entry("colours", inline(design.colours.filter((ink) => used.has(ink)))),
+    entry("grids", block([...design.grids].map(([id, grid]) => entry(id, gridText(grid))))),
+    entry("looks", block(looks.list().map(([id, look]) => entry(id, inline(look))))),
+    entry("tools", block(tools.list().map(([id, name]) => entry(id, inline({ name }))))),
+    entry("start", block(start)),
+    entry("end", block(end)),
+  ])}\n`;
+}
+
+function gridText(grid: GridEntry): string {
+  const lines = grid.kind === "clues"
+    ? [
+        { kind: grid.kind, name: grid.name, of: grid.of, axis: grid.axis, end: grid.end },
+        { depth: grid.depth, slot: grid.slot, gap: grid.gap, together: grid.together },
+        { look: pick(grid.look, "boxes", "paper") },
+      ]
+    : [
+        { kind: grid.kind, name: grid.name, at: grid.at.map(number), unit: grid.unit },
+        { cells: tidyRuns(grid) },
+        { gaps: [...grid.gaps].sort((a, b) => compare(a.axis, b.axis) || a.before - b.before).map((gap) => pick(gap, "axis", "before", "size")) },
+        { look: pick(grid.look, "dots", "lines", "heavyEvery", "frame", "paper") },
+      ];
+  return block(lines.map((fields) => inline(fields).slice(2, -2)));
+}
+
+/** The same cells always give the same stretches, however they were cut and restored. */
+function tidyRuns(grid: Exclude<GridEntry, { kind: "clues" }>) {
+  const lattice = KINDS[grid.kind].lattice("");
+  return runsOf(lattice, new Set(cellsOf(lattice, grid.cells)));
+}
+
+const LOOK_FIELDS = [
+  "paint", "shape", "outline", "ink", "size", "width", "weight", "face", "backing", "backingPaint", "dash", "ends", "apart",
+  "open", "line", "round", "wash",
+] as const;
+
+function markFields(mark: Mark, looks: Names<Look>, tools: Names<string>): Record<string, unknown> {
+  const look = looks.of(pick(mark.look as Look & Record<(typeof LOOK_FIELDS)[number], unknown>, ...LOOK_FIELDS) as unknown as Look);
+  const rest = pick(mark as Mark & Record<string, unknown>, "text", "runs", "cells", "turn", "from", "at", "share", "z");
+  return { look, ...rest, ...(mark.by === undefined ? {} : { by: tools.of(mark.by) }) };
+}
+
+/** Short names for values, numbered by their first use. Equal values get one name. */
+class Names<Value> {
+  private readonly names = new Map<string, [name: string, value: Value]>();
+  constructor(private readonly letter: string) {}
+  of(value: Value): string {
+    const text = JSON.stringify(value);
+    const known = this.names.get(text) ?? [`${this.letter}${this.names.size + 1}`, value];
+    this.names.set(text, known);
+    return known[0];
+  }
+  list(): [name: string, value: Value][] {
+    return [...this.names.values()];
+  }
+}
+
+function pick(source: object, ...names: string[]): Record<string, unknown> {
+  const values = source as Record<string, unknown>;
+  return Object.fromEntries(names.filter((name) => values[name] !== undefined).map((name) => [name, values[name]]));
+}
+
+// ---- Keys -----------------------------------------------------------------------------------------------------------
+
+const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Compares keys with the numbers inside of them as numbers. A minus belongs to a number only where one can begin. */
+export function compareKeys(a: Key, b: Key): number {
+  const parts = (key: Key) => key.match(/(?<=[:,;@])-?\d+(\.\d+)?|\d+(\.\d+)?|\D/g) ?? [];
+  const [left, right] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    const [x, y] = [left[i]!, right[i]!];
+    const numbers = /\d/.test(x) && /\d/.test(y);
+    const order = numbers ? Number(x) - Number(y) : compare(x, y);
+    if (order) return order;
+  }
+  return left.length - right.length;
+}
+
+/** Writes running numbers, and the numbers of several marks on one place, as 1, 2, 3 in their order. */
+function tidyKeys(keys: readonly Key[], next: () => number): Key[] {
+  const seen = new Map<string, number>();
+  return keys.map((key) => {
+    const numbered = /^(\w+\|)#\d+$/.exec(key);
+    if (numbered) return `${numbered[1]}#${next()}`;
+    const place = key.replace(/~\d+$/, "");
+    const count = seen.get(place) ?? 0;
+    seen.set(place, count + 1);
+    return count ? `${place}~${count}` : place;
+  });
+}
+
+// ---- Text ----------------------------------------------------------------------------------------------------------
+
+/** A value on one line, with spaces where a person would put them. */
+function inline(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(inline).join(", ")}]`;
+  if (typeof value === "object" && value !== null) {
+    const fields = Object.entries(value).map(([name, inner]) => entry(name, inline(inner)));
+    return fields.length ? `{ ${fields.join(", ")} }` : "{}";
+  }
+  return JSON.stringify(value);
+}
+
+const entry = (name: string, text: string): string => `${JSON.stringify(name)}: ${text}`;
+
+const block = (entries: readonly string[]): string =>
+  entries.length ? `{\n${entries.map((text) => text.replace(/^/gm, "  ")).join(",\n")}\n}` : "{}";

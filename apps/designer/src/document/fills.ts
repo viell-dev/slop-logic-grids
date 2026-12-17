@@ -1,0 +1,66 @@
+/**
+ * A cell has one paint at each of its slices. A fill covers a run of them, so a new one takes the slices it covers and
+ * what is left of an older one stays.
+ */
+import type { Lattice } from "../geometry/lattice";
+import { partName, readPlace, type Cell, type Place } from "../geometry/names";
+import { runName, slicesFrom, slicesOf } from "../geometry/shape";
+import { keyOf, type FillMark, type Key, type Mark } from "./design";
+import { same } from "./same";
+
+export interface Edit { key: Key; value: Mark | undefined }
+export type Look = (key: Key) => Mark | undefined;
+
+/** The slices that a place of a cell covers. */
+export function slicesAt(lattice: Lattice, place: Place): { cell: Cell; slices: number[]; count: number } {
+  const read = readPlace(place);
+  if (read?.kind !== "cell" && read?.kind !== "part") throw new Error(`A fill cannot lie on ${place}.`);
+  const count = slicesOf(lattice, read.cell);
+  const slices = read.kind === "cell" ? slicesFrom(0, count - 1, count) : slicesFrom(read.first, read.last, count);
+  return { cell: read.cell, slices, count };
+}
+
+/** The fill on each slice of a cell, and the keys they are stored under. */
+function fillsOf(read: Look, cell: Cell, count: number): { keys: Key[]; fills: (FillMark | undefined)[] } {
+  const keys: Key[] = [];
+  const fills = Array<FillMark | undefined>(count).fill(undefined);
+  const take = (place: Place, slices: readonly number[]) => {
+    const mark = read(keyOf("fill", place)) as FillMark | undefined;
+    if (!mark) return;
+    keys.push(keyOf("fill", place));
+    for (const slice of slices) fills[slice] = mark;
+  };
+  take(cell, slicesFrom(0, count - 1, count));
+  for (let first = 0; first < count; first++) {
+    for (let length = 1; length < count; length++) {
+      const last = (first + length - 1) % count;
+      take(partName(cell, first, last), slicesFrom(first, last, count));
+    }
+  }
+  return { keys, fills };
+}
+
+/** The one fill that covers all of a place, if there is one. */
+export function fillAt(read: Look, lattice: Lattice, place: Place): FillMark | undefined {
+  const { cell, slices, count } = slicesAt(lattice, place);
+  const { fills } = fillsOf(read, cell, count);
+  const first = fills[slices[0]!];
+  return first && slices.every((slice) => same(fills[slice], first)) ? first : undefined;
+}
+
+/** What has to be written so that a place has this fill, or none. Runs of equal fills are always one mark. */
+export function setFill(read: Look, lattice: Lattice, place: Place, fill: FillMark | undefined): Edit[] {
+  const { cell, slices, count } = slicesAt(lattice, place);
+  const { keys, fills } = fillsOf(read, cell, count);
+  for (const slice of slices) fills[slice] = fill;
+
+  const edits = new Map<Key, Mark | undefined>(keys.map((key) => [key, undefined]));
+  const starts = fills.flatMap((mark, i) => (mark && !same(mark, fills[(i + count - 1) % count]) ? [i] : []));
+  if (!starts.length && fills[0]) starts.push(0);
+  for (const first of starts) {
+    let length = 1;
+    while (length < count && same(fills[(first + length) % count], fills[first])) length++;
+    edits.set(keyOf("fill", runName(cell, first, length, count)), fills[first]);
+  }
+  return [...edits].filter(([key, value]) => !same(read(key), value)).map(([key, value]) => ({ key, value }));
+}

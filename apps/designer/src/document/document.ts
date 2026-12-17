@@ -1,0 +1,199 @@
+import { Fields } from "../geometry/fields";
+import type { Design, GridEntry, Ink, Key, Mark } from "./design";
+import { inksOfGrid, inksOfMark, isOwn } from "./inks";
+import { same } from "./same";
+
+export interface Maps { grids: GridEntry; start: Mark; end: Mark; about: string }
+export type MapName = keyof Maps;
+export type Drawing = "start" | "end";
+
+/** One value before and after. Every edit is a list of these, and nothing else changes a design. */
+export interface Change<M extends MapName = MapName> {
+  map: M;
+  key: string;
+  before: Maps[M] | undefined;
+  after: Maps[M] | undefined;
+}
+
+/** What has another value than before. The new value is in the document. */
+export interface Touched { map: MapName; key: string }
+
+/**
+ * A change in the making. Its values count at once, so that what is drawn shows while the pointer is down. They are kept
+ * as one step of the history, or dropped as if nothing had happened.
+ */
+export interface Draft {
+  get<M extends MapName>(map: M, key: string): Maps[M] | undefined;
+  set<M extends MapName>(map: M, key: string, value: Maps[M] | undefined): void;
+  /** How many values have been set. Going back to a length puts back what was there at that moment. */
+  readonly length: number;
+  rewind(length: number): void;
+  commit(): void;
+  drop(): void;
+}
+
+interface Step { changes: Change[]; drawing: Drawing }
+
+export class DesignDocument {
+  readonly id: string;
+  private readonly maps: { [M in MapName]: Map<string, Maps[M]> };
+  private readonly ownColours: Ink[];
+  private readonly past: Step[] = [];
+  private readonly future: Step[] = [];
+  private readonly listeners = new Set<(touched: readonly Touched[]) => void>();
+  private draft: Draft | null = null;
+  private placed: Fields | null = null;
+  private running: number;
+  /** Goes up with every step that is kept, undone or redone. */
+  revision = 0;
+
+  constructor(design: Design) {
+    this.id = design.id;
+    this.maps = {
+      grids: new Map(design.grids),
+      start: new Map(design.start),
+      end: new Map(design.end),
+      about: new Map([["title", design.title], ["rules", design.rules]]),
+    };
+    this.ownColours = [...design.colours];
+    this.noteColours([...this.maps.grids.values()].flatMap(inksOfGrid));
+    this.noteColours([...this.maps.start.values(), ...this.maps.end.values()].flatMap(inksOfMark));
+    const numbers = [...this.maps.start.keys(), ...this.maps.end.keys()].map((key) => Number(/\|#(\d+)$/.exec(key)?.[1] ?? 0));
+    this.running = numbers.reduce((a, b) => Math.max(a, b), 0);
+  }
+
+  get title(): string { return this.maps.about.get("title") ?? ""; }
+  get rules(): string { return this.maps.about.get("rules") ?? ""; }
+  get grids(): ReadonlyMap<string, GridEntry> { return this.maps.grids; }
+  get colours(): readonly Ink[] { return this.ownColours; }
+  get canUndo(): boolean { return this.past.length > 0; }
+  get canRedo(): boolean { return this.future.length > 0; }
+  marks(drawing: Drawing): ReadonlyMap<Key, Mark> { return this.maps[drawing]; }
+
+  /** Where the grids and clue blocks lie, worked out again only when one of them changes. */
+  get fields(): Fields {
+    return (this.placed ??= new Fields(this.maps.grids));
+  }
+
+  get<M extends MapName>(map: M, key: string): Maps[M] | undefined {
+    return this.maps[map].get(key);
+  }
+
+  /** A number for a line, an area or a free mark. It is not used again while the design is open. */
+  nextNumber(): number {
+    return ++this.running;
+  }
+
+  /** Calls back with what has another value, also while a draft is in the making. */
+  onTouched(listener: (touched: readonly Touched[]) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  begin(drawing: Drawing = "start"): Draft {
+    this.draft?.drop();
+    const log: { map: MapName; key: string; value: Maps[MapName] | undefined }[] = [];
+    const close = () => {
+      if (this.draft === draft) this.draft = null;
+    };
+    const draft: Draft = {
+      get: (map, key) => this.get(map, key),
+      set: (map, key, value) => {
+        const value0 = this.get(map, key);
+        if (value === value0) return;
+        log.push({ map, key, value: value0 });
+        this.write(map, key, value);
+        this.tell([{ map, key }]);
+      },
+      get length() {
+        return log.length;
+      },
+      rewind: (length) => {
+        const undone = log.splice(length).reverse();
+        for (const { map, key, value } of undone) this.write(map, key, value);
+        if (undone.length) this.tell(undone);
+      },
+      commit: () => {
+        close();
+        const first = new Map<string, Change>();
+        for (const { map, key, value } of log) {
+          const name = `${map} ${key}`;
+          if (!first.has(name)) first.set(name, { map, key, before: value, after: this.get(map, key) });
+        }
+        log.length = 0;
+        const changes = [...first.values()].filter((change) => !same(change.before, change.after));
+        if (changes.length) this.keep({ changes, drawing });
+      },
+      drop: () => {
+        draft.rewind(0);
+        close();
+      },
+    };
+    this.draft = draft;
+    return draft;
+  }
+
+  /** Makes an edit that needs no draft. */
+  edit(write: (draft: Draft) => void, drawing?: Drawing): void {
+    const draft = this.begin(drawing);
+    write(draft);
+    draft.commit();
+  }
+
+  /** Takes back the last step and tells which drawing it belongs to. */
+  undo(): Drawing | null {
+    return this.replay(this.past, this.future, "before");
+  }
+
+  redo(): Drawing | null {
+    return this.replay(this.future, this.past, "after");
+  }
+
+  toDesign(): Design {
+    return {
+      id: this.id,
+      title: this.title,
+      rules: this.rules,
+      colours: [...this.ownColours],
+      grids: new Map(this.maps.grids),
+      start: new Map(this.maps.start),
+      end: new Map(this.maps.end),
+    };
+  }
+
+  private keep(step: Step): void {
+    this.past.push(step);
+    this.future.length = 0;
+    for (const { map, after } of step.changes) {
+      if (!after || map === "about") continue;
+      this.noteColours(map === "grids" ? inksOfGrid(after as GridEntry) : inksOfMark(after as Mark));
+    }
+    this.revision++;
+    this.tell([]);
+  }
+
+  private replay(from: Step[], to: Step[], side: "before" | "after"): Drawing | null {
+    this.draft?.drop();
+    const step = from.pop();
+    if (!step) return null;
+    to.push(step);
+    for (const change of step.changes) this.write(change.map, change.key, change[side]);
+    this.revision++;
+    this.tell(step.changes);
+    return step.drawing;
+  }
+
+  private write<M extends MapName>(map: M, key: string, value: Maps[M] | undefined): void {
+    if (value === undefined) this.maps[map].delete(key);
+    else this.maps[map].set(key, value);
+    if (map === "grids") this.placed = null;
+  }
+
+  private noteColours(inks: readonly Ink[]): void {
+    for (const ink of inks) if (isOwn(ink) && !this.ownColours.includes(ink)) this.ownColours.push(ink);
+  }
+
+  private tell(touched: readonly Touched[]): void {
+    for (const listener of this.listeners) listener(touched);
+  }
+}

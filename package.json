@@ -9,9 +9,10 @@
   "scripts": {
     "dev": "npm run dev -w @logic-grids/designer",
     "build": "npm run build -w @logic-grids/designer && node scripts/notices.mjs",
-    "typecheck": "npm run typecheck -w @logic-grids/designer && tsc --noEmit -p designer-e2e",
+    "typecheck": "npm run typecheck -w @logic-grids/designer",
     "test": "npm run test -w @logic-grids/designer",
     "test:e2e": "playwright test",
+    "speed": "playwright test -c apps/designer/speed/playwright.config.ts",
     "format:md": "mdrefine format --write \"*.md\" \"docs/**/*.md\"",
     "check:md": "mdrefine format --check \"*.md\" \"docs/**/*.md\""
   },

@@ -1,0 +1,199 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import type { Ink } from "../document/design";
+import { DesignDocument } from "../document/document";
+import { newDesign } from "../document/newDesign";
+import { gridShapes } from "../sheet/gridShapes";
+import { markShapes } from "../sheet/markShapes";
+import { UNIT } from "../sheet/units";
+import ColourLine from "./ColourLine.vue";
+import HelpPanel from "./HelpPanel.vue";
+import Icon from "./Icon.vue";
+import NewDialog from "./NewDialog.vue";
+import { Shapes } from "./Shapes";
+import { Studio } from "./studio";
+import { TOOLS } from "./toolList";
+
+const studio = new Studio();
+const { state } = studio;
+const host = ref<HTMLElement>();
+const helpOpen = ref(false);
+const asksNew = ref(false);
+/** Whether the pointer gave the sheet the keyboard. Only Tab has to show where it has gone. */
+const pointed = ref(false);
+
+const tool = computed(() => TOOLS.find((entry) => entry.id === state.tool)!);
+const kept = computed(() => (state.changed ? "Not saved" : state.file ? "Saved" : ""));
+const where = computed(() => [state.where, state.content].filter(Boolean).join(" · "));
+
+/** The next mark on a bit of grid, drawn as the sheet will draw it. */
+const SAMPLE = { kind: "square", columns: 5, rows: 1 } as const;
+const sample = computed(() => {
+  const bit = new DesignDocument(newDesign(SAMPLE, { dots: false, lines: "dotted", frame: "none", paper: "#f4efe3" }));
+  const field = bit.fields.list[0]!;
+  const { paper, printed } = gridShapes(field);
+  const mark = markShapes(bit.fields, `fill|${field.lattice.cell(0, 2)}`, { look: { paint: state.fill.paint } });
+  return [...paper, ...(mark?.shapes ?? []), ...[...printed.values()].flat()];
+});
+const paint = computed({
+  get: (): Ink => (typeof state.fill.paint === "string" ? state.fill.paint : "auto"),
+  set: (ink) => studio.setPaint(ink),
+});
+
+function askNew() {
+  if (studio.mayLeave()) asksNew.value = true;
+}
+
+const types = (target: EventTarget | null) => target instanceof HTMLElement && target.matches("input, textarea, select");
+
+/** Shortcuts with Ctrl work everywhere. The plain keys belong to a text field while it has the keyboard. */
+function onKeydown(event: KeyboardEvent) {
+  if (asksNew.value || event.isComposing) return;
+  const key = event.key.toLowerCase();
+  const run = (action: () => unknown) => {
+    event.preventDefault();
+    action();
+  };
+  if (key === "f1") return run(() => { helpOpen.value = !helpOpen.value; });
+  if (event.altKey) return key === "n" ? run(askNew) : undefined;
+  const writes = types(event.target);
+  if (event.ctrlKey || event.metaKey) {
+    if (key === "s") return run(() => studio.save());
+    if (key === "o") return run(() => studio.openFile());
+    if (key === "0") return run(() => studio.fit());
+    if (writes) return;
+    if (key === "z") return run(() => (event.shiftKey ? studio.redo() : studio.undo()));
+    if (key === "y") return run(() => studio.redo());
+    return;
+  }
+  if (writes) return;
+  const onSheet = event.target === host.value;
+  if (key === " " && (onSheet || event.target === document.body)) return run(() => studio.holdSpace(true));
+  // The first Esc drops what is being drawn. The next one leaves the sheet, so that Tab reaches the controls.
+  if (key === "escape") return studio.escape() ? event.preventDefault() : onSheet ? host.value?.blur() : undefined;
+  if (key === "home") return run(() => studio.home());
+  if (key === "+" || key === "=") return run(() => studio.zoom(1));
+  if (key === "-") return run(() => studio.zoom(-1));
+  if (onSheet && studio.sheetKey(event.key)) return event.preventDefault();
+  const chosen = TOOLS.find((entry) => entry.key.toLowerCase() === key);
+  if (chosen) run(() => studio.choose(chosen.id));
+}
+const onKeyup = (event: KeyboardEvent) => { if (event.key === " ") studio.holdSpace(false); };
+const onBlur = () => studio.holdSpace(false);
+const onBeforeUnload = (event: BeforeUnloadEvent) => { if (state.changed) event.preventDefault(); };
+
+function onPress(event: PointerEvent) {
+  // Leaves a text field before anything is drawn.
+  pointed.value = true;
+  host.value?.focus({ preventScroll: true });
+  studio.press(event);
+}
+
+const observer = new ResizeObserver(() => studio.resize());
+const listeners = new AbortController();
+onMounted(() => {
+  const { signal } = listeners;
+  studio.show(host.value!);
+  observer.observe(host.value!);
+  // Vue would make it passive, and then the page would zoom as well.
+  host.value!.addEventListener("wheel", (event) => studio.wheel(event), { passive: false, signal });
+  window.addEventListener("keydown", onKeydown, { signal });
+  window.addEventListener("keyup", onKeyup, { signal });
+  window.addEventListener("blur", onBlur, { signal });
+  window.addEventListener("beforeunload", onBeforeUnload, { signal });
+});
+onBeforeUnmount(() => {
+  observer.disconnect();
+  listeners.abort();
+  studio.close();
+});
+</script>
+
+<template>
+  <div class="studio" :class="{ 'with-help': helpOpen }">
+    <header class="top">
+      <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20" />Logic Grids</span>
+      <button type="button" title="New (Alt+N)" @click="askNew"><Icon name="new" />New</button>
+      <button type="button" title="Open (Ctrl+O)" @click="studio.openFile()"><Icon name="open" />Open</button>
+      <button type="button" title="Save (Ctrl+S)" @click="studio.save()"><Icon name="save" />Save</button>
+      <span class="rule" />
+      <button type="button" class="only-icon" aria-label="Undo" title="Undo (Ctrl+Z)" :disabled="!state.canUndo" @click="studio.undo()"><Icon name="undo" /></button>
+      <button type="button" class="only-icon" aria-label="Redo" title="Redo (Ctrl+Y)" :disabled="!state.canRedo" @click="studio.redo()"><Icon name="redo" /></button>
+      <span class="title">
+        <input
+          :value="state.title"
+          aria-label="Title"
+          placeholder="Untitled puzzle"
+          :size="Math.max(14, state.title.length)"
+          @change="studio.setTitle(($event.target as HTMLInputElement).value)"
+          @keydown.enter="($event.target as HTMLInputElement).blur()"
+        />
+        <small>{{ kept }}</small>
+      </span>
+      <button type="button" class="only-icon" aria-label="Zoom out" title="Zoom out (-)" @click="studio.zoom(-1)"><Icon name="minus" /></button>
+      <output class="zoom" aria-label="Zoom">{{ Math.round(state.zoom * 100) }}%</output>
+      <button type="button" class="only-icon" aria-label="Zoom in" title="Zoom in (+)" @click="studio.zoom(1)"><Icon name="plus" /></button>
+      <button type="button" title="Show everything (Ctrl+0)" @click="studio.fit()"><Icon name="fit" />Fit</button>
+      <button type="button" title="Show the main grid (Home)" @click="studio.home()"><Icon name="home" />Home</button>
+      <button type="button" title="Help (F1)" :aria-pressed="helpOpen" @click="helpOpen = !helpOpen"><Icon name="help" />Help</button>
+    </header>
+
+    <nav class="rail" aria-label="Tools">
+      <button
+        v-for="entry in TOOLS"
+        :key="entry.id"
+        type="button"
+        :title="`${entry.name} (${entry.key})`"
+        :aria-pressed="entry.id === state.tool"
+        :aria-keyshortcuts="entry.key"
+        @click="studio.choose(entry.id)"
+      ><Icon :name="entry.icon" /><span>{{ entry.name }}</span><kbd aria-hidden="true">{{ entry.key }}</kbd></button>
+    </nav>
+
+    <main
+      ref="host"
+      class="sheet"
+      :class="[state.tool, { panning: state.panning, pointed }]"
+      tabindex="0"
+      role="application"
+      aria-label="Sheet"
+      aria-describedby="where"
+      @pointerdown="onPress"
+      @pointermove="studio.move($event)"
+      @pointerup="studio.release($event)"
+      @pointercancel="studio.release($event)"
+      @pointerleave="studio.leave()"
+      @contextmenu.prevent
+      @blur="pointed = false"
+    />
+
+    <HelpPanel v-if="helpOpen" class="panel" :tool="state.tool" @choose="studio.choose($event)" @close="helpOpen = false" />
+    <aside v-else class="panel" aria-label="Settings">
+      <section>
+        <h2>
+          <span class="eyebrow">{{ state.tool === "hand" ? "Sheet" : "Next mark" }}</span>{{ tool.name }}
+          <button type="button" class="ask" :aria-label="`Help for ${tool.name}`" title="Help (F1)" @click="helpOpen = true">?</button>
+        </h2>
+        <template v-if="state.tool === 'fill'">
+          <svg class="sample" :viewBox="`0 0 ${SAMPLE.columns * UNIT} ${UNIT}`" aria-hidden="true"><Shapes :shapes="sample" /></svg>
+          <ColourLine v-model="paint" label="Colour" :own="state.colours" />
+        </template>
+      </section>
+      <p v-if="state.unseen" class="note">
+        {{ state.unseen }} marks of this design are not shown. This version draws only the fills of the start. The others
+        are kept and saved with the file.
+      </p>
+    </aside>
+
+    <footer class="status">
+      <span v-for="hint in tool.hints" :key="hint.does" class="hint">
+        <kbd v-for="key in hint.keys" :key="key">{{ key }}</kbd>{{ hint.does }}
+      </span>
+      <span role="status" class="message">{{ state.message }}</span>
+      <strong class="drawing">Start</strong>
+      <span id="where" class="where" :aria-live="state.byKeyboard ? 'polite' : 'off'">{{ where }}</span>
+    </footer>
+
+    <NewDialog v-if="asksNew" @create="studio.create($event)" @close="asksNew = false" />
+  </div>
+</template>

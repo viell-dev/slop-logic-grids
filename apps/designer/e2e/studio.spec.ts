@@ -1,0 +1,149 @@
+import { readFile } from "node:fs/promises";
+import { expect, test } from "./designer";
+
+const example = () => readFile(new URL("../../../docs/plans/example-design.json", import.meta.url), "utf8");
+
+test("pans with the middle button, with Space and with the hand, and draws nothing", async ({ designer, page }) => {
+  const from = await designer.view();
+  await designer.drag([[1.5, 1.5], [2.5, 2]], "middle");
+  const moved = await designer.view();
+  expect([moved.left - from.left, moved.top - from.top]).toEqual([56, 28]);
+  await page.keyboard.down("Space");
+  await designer.drag([[2.5, 2], [1.5, 1.5]]);
+  await page.keyboard.up("Space");
+  expect(await designer.view()).toEqual(from);
+  await page.keyboard.press("h");
+  await expect(designer.tool("Hand")).toHaveAttribute("aria-pressed", "true");
+  await designer.drag([[1.5, 1.5], [1.5, 2.5]]);
+  expect((await designer.view()).top - from.top).toBe(56);
+  await designer.expectMarks([]);
+  await page.keyboard.press("Home");
+  expect(await designer.view()).toEqual(from);
+});
+
+test("the wheel scrolls, and with Ctrl zooms where the pointer is", async ({ designer, page }) => {
+  const from = await designer.view();
+  await designer.move([2, 3]);
+  await page.mouse.wheel(0, 100);
+  await expect.poll(async () => (await designer.view()).top).toBe(from.top - 100);
+  await page.keyboard.down("Shift");
+  await page.mouse.wheel(0, 60);
+  await page.keyboard.up("Shift");
+  await expect.poll(async () => (await designer.view()).left).toBe(from.left - 60);
+  const pixel = await designer.at([2, 3]);
+  await page.mouse.move(...pixel);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up("Control");
+  await expect.poll(async () => (await designer.view()).zoom).toBeGreaterThan(1.1);
+  const after = await designer.at([2, 3]);
+  expect(after[0]).toBeCloseTo(pixel[0], 0);
+  expect(after[1]).toBeCloseTo(pixel[1], 0);
+  // The page itself is not zoomed.
+  expect(await page.evaluate(() => visualViewport!.scale)).toBe(1);
+});
+
+test("Fit shows everything that is drawn and does not stretch a small grid", async ({ designer, page }) => {
+  await designer.create("Squares", { Columns: 2, Rows: 2 });
+  await page.keyboard.press("Control+0");
+  expect((await designer.view()).zoom).toBeCloseTo(1.4);
+  await page.keyboard.press("Home");
+  await designer.drag([[-4.5, 0.5]]);
+  await page.keyboard.press("Control+0");
+  const sheet = (await designer.sheet.boundingBox())!;
+  const left = (await designer.at([-5, 0]))[0] - sheet.x;
+  const right = sheet.x + sheet.width - (await designer.at([2, 0]))[0];
+  expect(left).toBeGreaterThan(0);
+  expect(Math.abs(left - right)).toBeLessThan(2);
+});
+
+test("plain keys belong to the title while it has the keyboard", async ({ designer, page }) => {
+  await designer.drag([[0.5, 0.5]]);
+  const title = page.getByRole("textbox", { name: "Title" });
+  await title.click();
+  await page.keyboard.type("half + home");
+  await expect(title).toHaveValue("half + home");
+  await expect(designer.tool("Fill")).toHaveAttribute("aria-pressed", "true");
+  await designer.drag([[2.5, 0.5]]);
+  await expect(title).not.toBeFocused();
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await expect(title).toHaveValue("");
+});
+
+test("asks before it drops work that is not saved", async ({ designer, page }) => {
+  await designer.drag([[0.5, 0.5]]);
+  await expect(page.getByText("Not saved")).toBeVisible();
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.keyboard.press("Alt+n");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  const asked = page.waitForEvent("dialog");
+  void page.close({ runBeforeUnload: true });
+  const dialog = await asked;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.dismiss();
+  await designer.expectMarks(["fill|g1/f:0,0"]);
+});
+
+test("New does not make a grid of a size that is no size", async ({ designer, page }) => {
+  await page.keyboard.press("Alt+n");
+  const dialog = page.getByRole("dialog", { name: "New design" });
+  for (const value of ["0", "101", "2.5", ""]) {
+    await dialog.getByLabel("Columns").fill(value);
+    await expect(dialog.getByRole("button", { name: "Create" })).toBeDisabled();
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(designer.sheet).toBeVisible();
+});
+
+test("the example of the plan opens, keeps what is not drawn yet, and saves unchanged", async ({ designer, page }) => {
+  const text = await example();
+  await designer.load(text);
+  await expect(designer.message()).toHaveText("Opened puzzle.json");
+  await expect(page.getByText("are not shown")).toBeVisible();
+  expect((await designer.save()).text).toBe(text);
+});
+
+test("a damaged file is refused with a reason and the open design stays", async ({ designer }) => {
+  await designer.drag([[0.5, 0.5]]);
+  for (const text of ["", "{", "[]", (await example()).replace('"triangle"', '"circle"').replace('"square"', '"circle"')]) {
+    await designer.load(text);
+    await expect(designer.message()).toContainText("was not opened");
+  }
+  await designer.expectMarks(["fill|g1/f:0,0"]);
+});
+
+test("help opens beside the drawing, follows the tool and shows every row", async ({ designer, page }) => {
+  const help = page.getByRole("region", { name: "Help" });
+  await expect(help).toBeHidden();
+  await page.keyboard.press("F1");
+  await expect(help.getByRole("heading", { level: 2 })).toHaveText("Fill");
+  expect((await help.boundingBox())!.width).toBe(420);
+  await expect(help.getByRole("listitem")).toHaveCount(6);
+  await designer.drag([[0.5, 0.5]]);
+  await designer.expectMarks(["fill|g1/f:0,0"]);
+  await page.keyboard.press("h");
+  await expect(help.getByRole("heading", { level: 2 })).toHaveText("Hand");
+  await help.getByRole("button", { name: "Close" }).click();
+  await expect(help).toBeHidden();
+  await designer.button("Help for Hand").click();
+  await expect(help).toBeVisible();
+});
+
+for (const [width, height, rail, panel] of [[1280, 720, 54, 256], [1440, 900, 58, 280], [2560, 1440, 58, 280]] as const) {
+  test(`the sheet takes the room that is left at ${width} × ${height}`, async ({ designer, page }) => {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => designer.sheet.boundingBox()).toEqual({ x: rail, y: 44, width: width - rail - panel, height: height - 44 - 26 });
+  });
+}
+
+test("no control is lost when the browser's letters are twice as large", async ({ designer, page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
+  for (const button of await page.getByRole("banner").getByRole("button").all()) await expect(button).toBeInViewport({ ratio: 1 });
+  for (const tool of ["Fill", "Hand"]) await expect(designer.tool(tool)).toBeInViewport({ ratio: 1 });
+  await expect(designer.button("White")).toBeInViewport({ ratio: 1 });
+  expect((await designer.sheet.boundingBox())!.width).toBeGreaterThan(400);
+});

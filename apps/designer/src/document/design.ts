@@ -1,0 +1,114 @@
+import type { Run } from "../geometry/cells";
+import type { Gap } from "../geometry/gaps";
+import type { KindName } from "../geometry/kinds";
+import type { Place, Point } from "../geometry/names";
+
+/** Six or eight hex digits, in lower case. `auto` is black or white, whichever shows on what lies beneath. */
+export type Ink = "auto" | `#${string}`;
+export type Paint = Ink | { pattern: "hatch" | "cross" | "dots"; ink: Ink } | { split: [Ink, Ink] };
+export type Dash = "solid" | "dashed" | "dotted";
+export type LineEnd = "none" | "bulb" | "ring" | "arrow" | "bar";
+
+export interface FillLook { paint: Paint }
+export interface BorderLook { ink: Ink; width: number; dash: Dash | "blank" }
+export interface TextLook {
+  ink: Ink;
+  size: number;
+  weight: 400 | 700;
+  face: "sans" | "book" | "mono";
+  backing?: "halo" | "disc" | "ring" | "box" | "place";
+  backingPaint?: Paint;
+}
+export interface SymbolLook {
+  shape: string | { character: string } | { cells: [x: number, y: number][] };
+  ink: Ink;
+  size: number;
+  open?: true;
+  line?: "cut" | "join" | "keep";
+}
+export interface LineLook { ink: Ink; width: number; dash: Dash; ends: [LineEnd, LineEnd]; apart?: true }
+export interface AreaLook {
+  outline: "dashes" | "line" | "sides" | "none";
+  ink: Ink;
+  width: number;
+  round?: true;
+  wash?: Ink;
+}
+
+export type Look = FillLook | BorderLook | TextLook | SymbolLook | LineLook | AreaLook;
+
+/** A look is a value. Restyling gives a mark another one and never changes the one it has. */
+interface Common<Look> { look: Look; z?: number; by?: string; share?: "beside" | "over" }
+
+export type FillMark = Common<FillLook> & { from?: number };
+export type BorderMark = Common<BorderLook>;
+export type TextMark = Common<TextLook> & { text: string; turn?: number; from?: number; at?: Place };
+export type SymbolMark = Common<SymbolLook> & { turn?: number; at?: Place };
+export type LineMark = Common<LineLook> & { runs: Place[][] };
+export type AreaMark = Common<AreaLook> & { cells: Place[] };
+
+export interface Marks {
+  fill: FillMark;
+  border: BorderMark;
+  text: TextMark;
+  symbol: SymbolMark;
+  line: LineMark;
+  area: AreaMark;
+}
+export type MarkKind = keyof Marks;
+export type Mark = Marks[MarkKind];
+
+/** The kind of a mark and the place it sits on, or a running number: `fill|g1/f:3,0`, `line|#12`. */
+export type Key = string;
+export const keyOf = (kind: MarkKind, place: Place): Key => `${kind}|${place}`;
+export const kindOf = (key: Key): MarkKind => key.slice(0, key.indexOf("|")) as MarkKind;
+
+/** What stands behind the kind, without the number that tells several marks on one place apart. */
+export function placeOf(key: Key): Place {
+  const place = key.slice(key.indexOf("|") + 1);
+  const tilde = place.indexOf("~");
+  return tilde < 0 ? place : place.slice(0, tilde);
+}
+
+export interface GridLook {
+  dots: boolean;
+  lines: "none" | "dotted" | "solid";
+  heavyEvery?: number;
+  frame: "none" | "thin" | "heavy" | "corners";
+  paper?: Ink;
+}
+export interface Grid {
+  kind: KindName;
+  name: string;
+  /** Where its origin sits on the sheet, and the size of a cell in sheet units. */
+  at: Point;
+  unit: number;
+  cells: Run[];
+  gaps: Gap[];
+  look: GridLook;
+}
+export interface ClueBlock {
+  kind: "clues";
+  name: string;
+  of: string;
+  axis: string;
+  end: "start" | "end";
+  depth: number;
+  slot: number;
+  gap: number;
+  together: boolean;
+  look: { boxes: "none" | "tray" | "box"; paper?: Ink };
+}
+export type GridEntry = Grid | ClueBlock;
+
+/** A design as a value, for reading and writing files and for making new ones. */
+export interface Design {
+  id: string;
+  title: string;
+  rules: string;
+  /** The design's own colours, in the order of their first use. */
+  colours: Ink[];
+  grids: Map<string, GridEntry>;
+  start: Map<Key, Mark>;
+  end: Map<Key, Mark>;
+}
