@@ -190,11 +190,11 @@ same at any zoom and on every shape. On a square the width is the side.
 | Click or drag                        | Under 4 px of travel is a click                                                                                                                                                                                                    |
 | Between two pointer events           | The path is a straight line. Everything it crosses counts, in order, however briefly. [Work the crossings out](./drawing-model.md#7-strokes-and-changes) and do not look at points along the way                                   |
 | Painting cells (Fill, Area)          | Takes a cell where the path gets 0.1 inside it. The pressed cell is taken at once, also when the press is nearer to its edge. On a cut cell, or with Shift, Fill takes each piece as soon as the path enters it, one step for each |
-| Painting other places (Symbol, Text) | Takes each place the pointer lands on, one step for each                                                                                                                                                                           |
+| Painting other places (Symbol, Text) | Takes each place the pointer lands on, one step for each. Text takes only places of the sort where its drag starts                                                                                                                 |
 | Tracing sides (Border)               | The first 0.35 of the nearest side's length belongs to one corner, the last 0.35 to the other, the stretch between to its middle. A side is drawn on arriving at a corner from its middle                                          |
 | Reach of a trace                     | 0.35 from a side. Further inside a cell the trace waits                                                                                                                                                                            |
 | Tracing through cells (Line)         | Takes the cell the pointer is in. Where cells can touch at a corner only, it takes none within 0.28 of a corner, so diagonals are clean                                                                                            |
-| Landing on **Auto**                  | Within 0.22 of a corner: the corner. Within 0.2 of a side: the side. Otherwise the cell                                                                                                                                            |
+| Landing on **Auto**                  | Within 0.22 of a corner: the corner. Within 0.2 of a side: the side. Otherwise the cell, or the piece of a cut cell. With Shift, the nearest spot, 0.6 of the way from the centre to a corner or the middle of a side              |
 | The finer stops (Shift)              | Within 0.2 of a side the same as without Shift, but the middle of a side counts only nearer to the side than to the cuts from the centre to its corners. Elsewhere the nearer of the corners and the centre                        |
 | Shift during a drag                  | Counts from the moment it is pressed until the drag ends, so letting go never strands a cut                                                                                                                                        |
 | Starting just outside a grid         | Reaches the rim from 0.2 cell away                                                                                                                                                                                                 |
@@ -242,7 +242,8 @@ a mark that is already selected, moves it.
 The caret **is** the preview. It is a thin outline of the place with a blinking bar and a small tick
 that shows which way typing goes.
 
-**One character per place** is a switch, on in the digit and letter tools.
+**One character per place** is a switch, on in the digit and letter tools. Until slice 5 brings
+toolsets, Text on the rail starts with it on, so that givens can be typed from slice 3.
 
 | Moment                           | One character per place                         | Longer text                                                   |
 | -------------------------------- | ----------------------------------------------- | ------------------------------------------------------------- |
@@ -255,28 +256,42 @@ that shows which way typing goes.
 | A click elsewhere                | Ends typing and does nothing more               | Writes it and does nothing more                               |
 
 - Nothing typed is ever thrown away. Esc writes it and puts the caret away. Undo removes it, one
-  place at a time. A paste is one undo step.
+  place at a time, and ends the typing, so the caret goes back to the pointer. A paste is one undo
+  step.
+- Backspace takes back the place written last in the run and clears it. Delete clears the caret's
+  place. Tab writes and moves on one place.
 - A small movement of the mouse inside the same place changes nothing, so a bumped table does not
   move the caret during a run of keys.
 - A **drag** that starts elsewhere while typing writes the text and then works as any drag. Only a
   click is swallowed.
+- A drag picks the places it passes, of the sort where it starts: cells and their pieces, sides,
+  corners or spots. One over a row of cells passes the sides between them by. Typing then writes in
+  all of them. The right button erases the last text on each place it passes.
 - A click on the place where the caret already is turns the writing direction: right, down, and on
-  triangles along each of the three lines.
-- A run skips holes and ends where its line of cells ends. In End, typing also skips cells whose
-  text belongs to Start. A small label in the corner of a cell does not count as its text.
+  triangles along each of the three lines. As the caret follows the pointer, that is any click while
+  nothing waits to be written. The second click of a double click turns nothing more, and the double
+  click puts the way back.
+- A run skips holes and ends where its line of cells ends. The caret then goes to the next line,
+  below where the run began, as Enter does. In End, typing also skips cells whose text belongs to
+  Start. A small label in the corner of a cell does not count as its text.
 - On a piece of a cut cell Enter goes to the next piece of the same cell, then to the next cut cell.
 - Typing on an occupied place replaces what is there. Double-click edits it. Shift-Enter breaks the
   line. Ctrl-click starts a second text beside the first.
 - Pasting several lines fills one line each. Tabs separate places. Pasted characters keep their
-  columns, so a whole row can be pasted in End over its givens.
+  columns, so a whole row can be pasted in End over its givens, and what lies past the end of a line
+  is left out. In longer text a paste without tabs is part of the text.
+- A free text keeps its size on the sheet: the size times the unit of the grid it was typed over.
+  Enter goes on one line below it, as a text of its own.
+- Texts on a side or a corner stand in a row, along the side or from left to right, and shrink
+  together when the row is longer than 0.9 of the side.
 - Settings: lands on, size, weight, face (Sans, Book, Mono), backing (None, Halo, Disc, Ring, Box,
   Place), the backing's paint, turn, one character per place, ink. A number in a ring is one mark.
 - Any Unicode text. Characters that also exist as a colour emoji, such as arrows, are drawn as plain
   text in the chosen ink unless the author typed the emoji form. Long text wraps, then shrinks to
   fit.
-- While the caret shows, every character is text and never a shortcut. Esc puts the caret away, and
-  the single-letter keys work until the next click or T. Alt with a number picks a ready-made tool
-  even then, and writes the text first.
+- While the caret shows, every character is text and never a shortcut, Space included, so the middle
+  button pans meanwhile. Esc puts the caret away, and the single-letter keys work until the next
+  click or T. Alt with a number picks a ready-made tool even then, and writes the text first.
 - Input methods and dead keys work. Take the guards from Prototype 21's input field and write the
   tests it lacks. The field has no visible box.
 
