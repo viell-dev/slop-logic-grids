@@ -3,13 +3,16 @@
  * character per place each character is written at once and the caret moves on; longer text waits at its place until a
  * key or a click writes it. Every place written is one step of the history, and nothing typed is ever thrown away.
  */
+import type { Key, TextMark } from "../document/design";
 import type { DesignDocument, Draft, Drawing } from "../document/document";
 import { cutsIn } from "../document/pieces";
 import { keyBeside, textOf, writeText, type Target } from "../document/texts";
 import type { Field } from "../geometry/fields";
 import { freeName, readPlace, type Place, type Point } from "../geometry/names";
+import type { Stroke } from "../strokes/stroke";
 import { arrowPlace, firstWay, nextLine, nextPlace, turned, wayOfArrow, type Way } from "./places";
-import { textMark, type TextSettings } from "./text";
+import { textMark, type TextSettings, type TextTool } from "./text";
+import type { Ground, Keys } from "./tool";
 
 /** Where the next character goes. */
 export interface Caret {
@@ -96,8 +99,9 @@ export class Typing {
   click(field: Field, place: Place, keys: { alt: boolean; ctrl: boolean }, time: number): void {
     const { caret } = this;
     if (this.away) {
+      // The click brings the caret back, and Alt and Ctrl mean what they always do.
       this.away = false;
-      return this.follow(field, place);
+      if (!keys.alt && !keys.ctrl) return this.follow(field, place);
     }
     if (keys.alt || keys.ctrl) {
       this.end();
@@ -119,11 +123,12 @@ export class Typing {
     if (!recent) caret.way = turned(field.lattice, caret.way);
   }
 
-  /** A double click: the text there is edited, and keys add to it. */
-  edit(field: Field, place: Place): void {
+  /** A double click: the text there is edited, and keys add to it. Of several texts on the place, the one given. */
+  edit(field: Field, place: Place, chosen?: Key): void {
     const way = this.turnedFrom?.place === place ? this.turnedFrom.way : this.wayOn(field);
     this.end();
-    const [key] = this.document.at(this.drawing, "text", place);
+    const keys = this.document.at(this.drawing, "text", place);
+    const key = chosen && keys.includes(chosen) ? chosen : keys[0];
     this.caret = { field, targets: [{ place, ...(key ? { key } : {}) }], way, run: place };
     this.pinned = true;
     if (key) this.pending = { text: textOf(this.document, this.drawing, { place, key }), draft: null, editing: true };
@@ -131,6 +136,8 @@ export class Typing {
 
   /** A drag picked these places. Typing writes in all of them. */
   pick(field: Field, places: readonly Place[]): void {
+    // A drag after Esc brings the caret back as a click does.
+    this.away = false;
     this.end();
     if (!places.length) return;
     this.caret = { field, targets: places.map((place) => ({ place })), way: this.wayOn(field), run: places[0]! };
@@ -165,7 +172,8 @@ export class Typing {
       case "Enter":
         if (shift && !single) return false;
         this.write();
-        if (single) this.newLine();
+        // On a piece of a cut cell Enter goes to the next piece, then to the next cut cell.
+        if (single && readPlace(caret.targets[0]!.place)?.kind !== "part") this.newLine();
         else this.moveOn();
         return true;
       case "Tab":
@@ -212,7 +220,11 @@ export class Typing {
     return true;
   }
 
-  /** Pasted text, as one step. Lines go below each other, tabs separate places, and a space leaves its place as it is. */
+  /**
+   * Pasted text, as one step. Lines go below each other and tabs separate places. With one character per place each
+   * character takes a place as well. A space or an empty column leaves its place as it is, and a hole takes a place too,
+   * so that every character keeps its column. What falls on a hole is left out, as what lies past the end of a line is.
+   */
   paste(text: string): void {
     const { caret } = this;
     if (!caret) return;
@@ -220,20 +232,25 @@ export class Typing {
     const lines = text.replace(/\r\n?/g, "\n").split("\n");
     if (lines.length > 1 && lines.at(-1) === "") lines.pop();
     const single = this.single;
-    let start: Place | null = caret.targets[0]!.place;
+    const [first] = caret.targets;
+    let start: Place | null = first!.place;
     let way = caret.way;
     let last: Place | null = start;
+    let hole = false;
     this.document.edit((draft) => {
       for (const line of lines) {
         if (start === null) break;
         let place: Place | null = start;
-        const parts = single ? characters(line).filter((part) => part !== "\t") : line.split("\t");
+        hole = false;
+        const parts = line.split("\t").flatMap((part) => (single && part ? characters(part) : [part]));
         for (const part of parts) {
           if (place === null) break;
-          if (part.trim()) writeText(this.document, draft, this.drawing, { place }, this.mark({ place }, part));
-          last = place;
-          const next = nextPlace(caret.field, this.divides(), place, way);
-          [place, way] = next ? [next.place, next.way] : [null, way];
+          // The caret's own place keeps its key, so that a paste after Ctrl-click adds a text as typing does.
+          const target: Target = place === first!.place ? first! : { place };
+          if (part.trim() && !hole) writeText(this.document, draft, this.drawing, target, this.mark(target, part));
+          if (!hole) last = place;
+          const next = nextPlace(caret.field, this.divides(), place, way, true);
+          [place, way, hole] = next ? [next.place, next.way, next.hole ?? false] : [null, way, false];
         }
         start = nextLine(caret.field, this.divides(), start, way);
       }
@@ -286,7 +303,10 @@ export class Typing {
     return cutsIn(this.drawing === "end" ? [this.document.marks("start"), this.document.marks("end")] : [this.document.marks("start")]);
   }
 
-  private mark(target: Target, text: string) {
+  private mark(target: Target, text: string): TextMark {
+    // An edited text keeps its look and all else it has. Only its words change.
+    const edited = this.pending?.editing && target.key ? this.document.get(this.drawing, target.key) : undefined;
+    if (edited) return { ...(edited as TextMark), text };
     const mark = textMark(this.settings, text);
     // A free text is measured on the sheet and keeps the size it had on the grid it was typed over.
     if (isFree(target.place) && this.caret) mark.look = { ...mark.look, size: mark.look.size * this.caret.field.unit };
@@ -326,8 +346,11 @@ export class Typing {
       return next ? [{ target: { place: next.place }, way: next.way }] : [];
     });
     if (caret.targets.length > 1 || !moved.length) {
-      if (moved.length) return void (this.caret = { ...caret, targets: moved.map(({ target }) => target) });
-      return this.newLine();
+      if (!moved.length) return this.newLine();
+      // Once something is written in the places a drag picked, the caret follows the pointer again.
+      this.caret = { ...caret, targets: moved.map(({ target }) => target) };
+      this.pinned = false;
+      return;
     }
     this.caret = { ...caret, targets: [moved[0]!.target], way: moved[0]!.way };
     this.pinned = false;
@@ -352,3 +375,32 @@ export class Typing {
 }
 
 const isFree = (place: Place): boolean => place.startsWith("@");
+
+/**
+ * A press of Text with the left button, as the sheet and help both take it. Anywhere but on the caret, while something
+ * is typed, it writes that at once. Let go as a click it then turns the caret or puts it there, and as a drag it picks
+ * the places it passed.
+ */
+export class TextPress {
+  readonly place: Place | null;
+  readonly picked: Place[];
+  private readonly swallowed: boolean;
+  private readonly stroke: Stroke;
+
+  constructor(private readonly typing: Typing, tool: TextTool, private readonly ground: Ground, press: Point, private readonly keys: Keys) {
+    this.place = tool.aim(ground, press, keys);
+    this.swallowed = typing.press(ground.field, this.place);
+    ({ stroke: this.stroke, picked: this.picked } = tool.pick(ground, press, keys));
+  }
+
+  move(to: Point, shift = false): void {
+    this.stroke.move(to, shift);
+  }
+
+  /** Lets go, as a drag or as a click, at a time in milliseconds that tells a double click. */
+  release(dragged: boolean, time: number): void {
+    const { field } = this.ground;
+    if (dragged) this.typing.pick(field, this.picked);
+    else if (!this.swallowed && this.place !== null) this.typing.click(field, this.place, this.keys, time);
+  }
+}

@@ -329,7 +329,8 @@ function readLook(kind: MarkKind, value: unknown, looks: Source): Look {
   const name = `The look "${id}"`;
   const look = asObject(field(looks, id), name);
   const ink = () => readInk(field(look, "ink"), name);
-  const size = () => readNumber(field(look, "size"), name, 0.01, 100);
+  // A free text is measured on the sheet: its size is that of the cells it was typed over times their unit.
+  const size = () => readNumber(field(look, "size"), name, 0.001, 2000);
   const width = () => readNumber(field(look, "width"), name, 0.001, 100);
   const on = (flag: string) => (field(look, flag) === undefined ? {} : readTrue(field(look, flag), name, flag));
   switch (kind) {

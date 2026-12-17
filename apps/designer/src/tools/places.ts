@@ -2,7 +2,7 @@
  * Where Text lands and how its caret moves on: the places under the pointer, the next place in the writing direction,
  * and the start of the next line. Nothing here looks inside a name; the lattice of the grid answers.
  */
-import { cutsOf, pieceAt, piecesOf, wedgeAt, type Divides } from "../document/pieces";
+import { cutsOf, pieceAt, piecesOf, type Divides } from "../document/pieces";
 import { nearestTowards } from "../geometry/arrows";
 import type { Field } from "../geometry/fields";
 import type { Direction, Lattice } from "../geometry/lattice";
@@ -52,9 +52,7 @@ export function textPlaces(lattice: Lattice, divides: Divides, lands: Lands, shi
       const points = spots(cell);
       points.forEach((p, i) => points.slice(i + 1).forEach((q) => all.push(nearer(p, q))));
     }
-    const cuts = cutsOf(lattice, divides, cell);
-    if (kind === "piece" && !cuts.length) outline.forEach((_, i) => all.push(sideOfSpoke(outline, centre, 2 * i)));
-    for (const spoke of cuts) all.push(sideOfSpoke(outline, centre, spoke));
+    for (const spoke of cutsOf(lattice, divides, cell)) all.push(sideOfSpoke(outline, centre, spoke));
     return all;
   });
 
@@ -79,7 +77,8 @@ export function textPlaces(lattice: Lattice, divides: Divides, lands: Lands, shi
         case "corner": return nearestCorner().corner;
         case "side": return nearestSide().side;
         case "cell": return cell;
-        case "piece": return cutsOf(lattice, divides, cell).length ? piece() : wedgeAt(lattice, cell, on);
+        // A cell that is not cut is a piece of its own.
+        case "piece": return piece();
         case "spot": {
           const points = spots(cell);
           const away = points.map((point) => distance(point, on));
@@ -180,9 +179,13 @@ function carried(field: Field, divides: Divides, place: Place, from: Cell, to: C
   return lattice.shift(place, from, to);
 }
 
-/** How far beyond the printed cells a line is followed before it counts as ended. */
-function boundsOf(field: Field): { lanes: Map<string, [number, number]> } {
+/**
+ * How far beyond the printed cells a line is followed before it counts as ended, and how many steps along a line can
+ * stay within that reach.
+ */
+function boundsOf(field: Field): { lanes: Map<string, [number, number]>; steps: number } {
   const lanes = new Map<string, [number, number]>();
+  let steps = 4;
   for (const axis of field.lattice.axes) {
     let [low, high] = [Infinity, -Infinity];
     for (const cell of field.cells) {
@@ -190,17 +193,27 @@ function boundsOf(field: Field): { lanes: Map<string, [number, number]> } {
       [low, high] = [Math.min(low, lane), Math.max(high, lane)];
     }
     lanes.set(axis, [low, high]);
+    // On triangles a step along a line crosses another line every second time.
+    steps += 2 * (high - low + 3);
   }
-  return { lanes };
+  return { lanes, steps };
 }
 const bounds = new WeakMap<Field, ReturnType<typeof boundsOf>>();
 
-/** Whether a cell lies within the reach of the printed cells along every line. */
-function inReach(field: Field, cell: Cell): boolean {
+function knownBounds(field: Field): ReturnType<typeof boundsOf> {
   let known = bounds.get(field);
   if (!known) bounds.set(field, (known = boundsOf(field)));
+  return known;
+}
+
+/** How many steps along a line can be taken before it has certainly left the printed cells. */
+const stepsAlong = (field: Field): number => knownBounds(field).steps;
+
+/** Whether a cell lies within the reach of the printed cells along every line. */
+function inReach(field: Field, cell: Cell): boolean {
+  const known = knownBounds(field);
   return field.lattice.axes.every((axis) => {
-    const [low, high] = known!.lanes.get(axis)!;
+    const [low, high] = known.lanes.get(axis)!;
     const lane = field.lattice.lane(cell, axis);
     return lane >= low - 1 && lane <= high + 1;
   });
@@ -208,9 +221,16 @@ function inReach(field: Field, cell: Cell): boolean {
 
 /**
  * The next place in the writing direction. A run on the grid skips holes and ends where its line of cells ends, which
- * gives null. Outside of the grid it goes on. On a cut cell it goes to the next piece, then to the next cut cell.
+ * gives null. Outside of the grid it goes on. On a cut cell it goes to the next piece, then to the next cut cell. To keep
+ * columns, as a paste does, a hole is a place of its own as long as the line goes on beyond it, and says so.
  */
-export function nextPlace(field: Field, divides: Divides, place: Place, way: Way): { place: Place; way: Way } | null {
+export function nextPlace(
+  field: Field,
+  divides: Divides,
+  place: Place,
+  way: Way,
+  columns = false,
+): { place: Place; way: Way; hole?: true } | null {
   const { lattice } = field;
   const read = readPlace(place);
   const start = cellOfPlace(field, place);
@@ -222,27 +242,40 @@ export function nextPlace(field: Field, divides: Divides, place: Place, way: Way
   }
   const onGrid = field.cells.has(start);
   let step: { cell: Cell; axis: string; dir: Direction } = { cell: start, ...way };
-  for (let tries = 0; tries < 2 * field.cells.size + 4; tries++) {
+  for (let tries = 0; tries < stepsAlong(field); tries++) {
     const next = lattice.step(step.cell, step.axis, step.dir);
     if (!next || !lattice.corners(next.cell).length) return null;
     step = next;
-    if (onGrid && !field.cells.has(step.cell)) {
+    const hole = onGrid && !field.cells.has(step.cell);
+    if (hole) {
       if (!inReach(field, step.cell)) return null;
-      continue;
+      if (!columns || !printedAhead(field, step)) continue;
     }
     if (read?.kind === "part" && !cutsOf(lattice, divides, step.cell).length) {
       // A total goes on to the next cell that is cut, as long as the line has one.
       if (lineHasCut(field, divides, step, onGrid)) continue;
     }
     const landed = carried(field, divides, place, start, step.cell);
-    if (landed !== null) return { place: landed, way: { axis: step.axis, dir: step.dir } };
+    if (landed !== null) return { place: landed, way: { axis: step.axis, dir: step.dir }, ...(hole ? { hole: true as const } : {}) };
   }
   return null;
 }
 
+/** Whether a printed cell lies further along a line. */
+function printedAhead(field: Field, from: { cell: Cell; axis: string; dir: Direction }): boolean {
+  let step = from;
+  for (let tries = 0; tries < stepsAlong(field); tries++) {
+    const next = field.lattice.step(step.cell, step.axis, step.dir);
+    if (!next || !inReach(field, next.cell)) return false;
+    step = next;
+    if (field.cells.has(step.cell)) return true;
+  }
+  return false;
+}
+
 function lineHasCut(field: Field, divides: Divides, from: { cell: Cell; axis: string; dir: Direction }, onGrid: boolean): boolean {
   let step = from;
-  for (let tries = 0; tries < 2 * field.cells.size + 4; tries++) {
+  for (let tries = 0; tries < stepsAlong(field); tries++) {
     const next = field.lattice.step(step.cell, step.axis, step.dir);
     if (!next || (onGrid && !inReach(field, next.cell))) return false;
     step = next;
@@ -279,12 +312,13 @@ export function nextLine(field: Field, divides: Divides, start: Place, way: Way)
   if (!below) return null;
   let cell = below;
   if (field.cells.has(from)) {
-    // Holes at the start of the line are passed over.
-    for (let tries = 0; !field.cells.has(cell) && tries < 2 * field.cells.size + 4; tries++) {
+    // Holes at the start of the line are passed over. A line without a printed cell from there has no start.
+    for (let tries = 0; !field.cells.has(cell) && tries < stepsAlong(field); tries++) {
       const next = lattice.step(cell, way.axis, way.dir);
       if (!next || !inReach(field, next.cell)) return null;
       cell = next.cell;
     }
+    if (!field.cells.has(cell)) return null;
   }
   return carried(field, divides, start, from, cell) ?? cell;
 }

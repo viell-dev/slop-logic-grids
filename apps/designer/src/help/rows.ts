@@ -8,8 +8,8 @@ import type { Point } from "../geometry/names";
 import type { TextSettings } from "../tools/text";
 import type { ToolId } from "../tools/toolbox";
 
-/** The button that is held, or none while the hand only points. */
-export type Button = "left" | "right" | "middle" | "wheel" | "none";
+/** The button that is held, or none while the hand only points. A double click is the left button twice. */
+export type Button = "left" | "double" | "right" | "middle" | "wheel" | "none";
 
 export interface Move {
   /** Where the hand goes while a button is held. One point is a click. */
@@ -199,6 +199,8 @@ const hand: Row[] = [
 
 /** Text as it starts: digits that go one to a place. */
 const TEXT: TextSettings = { ink: "auto", size: 0.6, weight: 400, face: "sans", lands: "auto", turn: 0, single: true };
+/** Text with one character per place switched off, for longer text. */
+const LONGER: TextSettings = { ...TEXT, single: false };
 const written = (text: string, places: string): Record<Key, TextMark> =>
   Object.fromEntries(places.split(" ").map((place) => [`text|${place}`, { look: { ink: "auto", size: 0.6, weight: 400, face: "sans" }, text }]));
 
@@ -236,6 +238,14 @@ const text: Row[] = [
     frames: [{ move: 0, point: 0 }, { move: 0, key: 0 }, { move: 1, key: 0 }],
   },
   {
+    caption: "Shift lands on the spots of a cell.",
+    says: "With Shift held, the pointer near the upper left of a cell puts the caret on the spot there. Typing a writes a small a in that corner of the cell.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: TEXT,
+    moves: [{ way: [[1.25, 0.25]], button: "none", keys: ["Shift"], typed: ["a"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 0 }],
+  },
+  {
     caption: "Drag over places, then type into all.",
     says: "A drag over three cells of the top row picks them. Typing 0 writes it in all three at once.",
     grid: { kind: "square", columns: 3, rows: 2 },
@@ -253,6 +263,41 @@ const text: Row[] = [
     frames: ["before", { move: 0, key: 0 }, { move: 1, point: 1 }],
   },
   {
+    caption: "Ctrl and a click add a second text.",
+    says: "A side holds 1. With Ctrl held, a click on the side starts a second text there, and 2 stands below the 1.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: written("1", "e:1,0,W"),
+    look: TEXT,
+    moves: [{ way: [[1.04, 0.5]], button: "left", keys: ["Ctrl"], typed: ["2"] }],
+    frames: ["before", { move: 0, point: 0 }, { move: 0, key: 0 }],
+  },
+  {
+    caption: "A double click edits a text.",
+    says: "A cell holds 12. A double click on it edits that text. Typing 3 adds to it, and Enter writes 123.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: written("12", "f:1,0"),
+    look: TEXT,
+    moves: [{ way: [[1.5, 0.5]], button: "double", typed: ["3", "Enter"] }],
+    frames: ["before", { move: 0, point: 0 }, { move: 0, key: 0 }, { move: 0, key: 1 }],
+  },
+  {
+    caption: "Longer text waits until Enter.",
+    says: "With one character per place switched off, 1 and 2 wait together at the caret as 12. Enter writes them, and the caret goes on to the next cell.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: LONGER,
+    moves: [{ way: [[0.5, 0.5]], button: "none", typed: ["1", "2", "Enter"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 1 }, { move: 0, key: 2 }],
+  },
+  {
+    caption: "A cut cell takes two totals.",
+    says: "A cell is cut from corner to corner. With longer text, 16 typed in the upper piece and Enter go on to the lower piece, where 7 is written.",
+    grid: { kind: "square", columns: 3, rows: 3 },
+    before: marks("border", "r:1,1,0 r:1,1,4", border(INK, 0.04)),
+    look: LONGER,
+    moves: [{ way: [[1.75, 1.25]], button: "none", typed: ["1", "6", "Enter", "7", "Enter"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 2 }, { move: 0, key: 4 }],
+  },
+  {
     caption: "Alt and a click place a free text.",
     says: "With Alt held, a click below the grid puts the caret there. Typing H and i writes Hi, and Enter ends it.",
     grid: { kind: "square", columns: 3, rows: 2 },
@@ -267,7 +312,7 @@ const text: Row[] = [
     grid: { kind: "triangle", side: 2 },
     look: TEXT,
     moves: [{ way: [[1.5, 1.6]], button: "left" }, { way: [[1.5, 1.6]], button: "left", typed: ["1", "2"] }],
-    frames: [{ move: 1, point: 0 }, { move: 1, key: 1 }],
+    frames: [{ move: 0, point: 0 }, { move: 1, point: 0 }, { move: 1, key: 1 }],
   },
 ];
 

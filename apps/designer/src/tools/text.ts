@@ -62,9 +62,12 @@ export function textTool(settings: TextSettings): TextTool {
     },
     // A click puts the caret there, and the caret shows where typing goes.
     click: () => [],
-    // Only the right button draws with a drag: it takes away one text at each place it passes.
+    // Only the right button changes the design with a drag: it takes away one text at each place it passes. The left
+    // button picks places to type into instead, which `pick` does, and changes nothing here.
     start(ground, draft, press, keys) {
-      return stroke(ground, draft, press, keys, (place) => eraseText(ground.document, draft, ground.drawing, place));
+      return stroke(ground, draft, press, keys, (place) => {
+        if (keys.erase) eraseText(ground.document, draft, ground.drawing, place);
+      });
     },
     pick(ground, press, keys) {
       const picked: Place[] = [];

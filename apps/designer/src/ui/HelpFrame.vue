@@ -58,7 +58,8 @@ const sample = computed(() => {
   if ("paint" in look) return paintShapes(look.paint, [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]], [0, 1, 2, 3, 4, 5, 6, 7]);
   return [strokeShape(look as BorderLook, [[0.02, 0.25], [0.5, 0.25]], 1, look.ink, true)];
 });
-const held = (button: string) => props.picture.button === button;
+/** A double click holds the left button, twice. */
+const held = (button: string) => props.picture.button === button || (button === "left" && props.picture.button === "double");
 
 const ARROW = "M0 0v17l4-4 3 7 3.400-1.400-3-7h5.600z";
 const HAND = "M-5 1v-6a1.600 1.600 0 0 1 3 0v-2a1.600 1.600 0 0 1 3 0v2a1.600 1.600 0 0 1 3 0v2a1.600 1.600 0 0 1 3 0v6"
@@ -86,6 +87,7 @@ const HAND = "M-5 1v-6a1.600 1.600 0 0 1 3 0v-2a1.600 1.600 0 0 1 3 0v2a1.600 1.
       <path d="M26 0a20 20 0 0 1 20 20v22a20 20 0 0 1-40 0V20A20 20 0 0 1 26 0z" class="mouse" />
       <path v-if="held('left')" d="M26 0v22H6v-2A20 20 0 0 1 26 0z" class="held" />
       <path v-if="held('right')" d="M26 0v22h20v-2A20 20 0 0 0 26 0z" class="held" />
+      <text v-if="picture.button === 'double'" x="16" y="16" class="label twice">2×</text>
       <path d="M6 22h40M26 0v22" class="mouse" />
       <rect x="21" y="7" width="10" height="17" rx="5" :class="held('middle') || held('wheel') ? 'held' : 'wheel'" />
       <path v-if="held('wheel')" d="m20 1 6-6 6 6M20 30l6 6 6-6" class="turn" />

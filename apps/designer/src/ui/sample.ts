@@ -1,5 +1,5 @@
 /** The next mark on a small bit of grid, drawn as the sheet will draw it. */
-import { keyOf, type Key, type Mark } from "../document/design";
+import { keyOf, type Key, type Mark, type TextMark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
 import type { Lattice } from "../geometry/lattice";
@@ -10,11 +10,17 @@ import { UNIT } from "../sheet/units";
 
 const COLUMNS = 5;
 /** Half of each of two rows shows, with the line between them in the middle. */
-export const SAMPLE_BOX = `0 ${0.5 * UNIT} ${COLUMNS * UNIT} ${UNIT}`;
+const BETWEEN_ROWS = `0 ${0.5 * UNIT} ${COLUMNS * UNIT} ${UNIT}`;
+/** The first row shows whole, for a mark that fills a cell. */
+const FIRST_ROW = `0 0 ${COLUMNS * UNIT} ${UNIT}`;
 
-const KEYS: Record<DrawingToolId, (lattice: Lattice) => Key[]> = {
-  // A text stands on the side in the middle, where both rows show.
-  text(lattice) {
+/** Whether a text fills its cell, so that the sample shows a whole one. */
+const fillsCell = (tool: DrawingToolId, mark: Mark) => tool === "text" && (mark as TextMark).look.backing === "place";
+
+const KEYS: Record<DrawingToolId, (lattice: Lattice, mark: Mark) => Key[]> = {
+  // A text stands on the side in the middle, where both rows show. A backing of the whole place needs a cell.
+  text(lattice, mark) {
+    if (fillsCell("text", mark)) return [keyOf("text", lattice.cell(0, 2))];
     const [a, b] = lattice.corners(lattice.cell(1, 2));
     return [keyOf("text", lattice.side(a!, b!)!)];
   },
@@ -26,11 +32,12 @@ const KEYS: Record<DrawingToolId, (lattice: Lattice) => Key[]> = {
   },
 };
 
-export function sampleShapes(tool: DrawingToolId, mark: Mark): Shape[] {
+/** The next mark drawn on the sample, and the part of the sample that shows. */
+export function sampleOf(tool: DrawingToolId, mark: Mark): { shapes: Shape[]; box: string } {
   const document = new DesignDocument(newDesign(
     { kind: "square", columns: COLUMNS, rows: 2 },
     { dots: false, lines: "dotted", frame: "none", paper: "#f4efe3" },
   ));
-  document.edit((draft) => { for (const key of KEYS[tool](document.fields.list[0]!.lattice)) draft.set("start", key, mark); });
-  return pictureOf(document);
+  document.edit((draft) => { for (const key of KEYS[tool](document.fields.list[0]!.lattice, mark)) draft.set("start", key, mark); });
+  return { shapes: pictureOf(document), box: fillsCell(tool, mark) ? FIRST_ROW : BETWEEN_ROWS };
 }

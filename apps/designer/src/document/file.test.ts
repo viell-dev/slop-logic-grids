@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { Design, Mark } from "./design";
+import { freeName } from "../geometry/names";
+import { Typing } from "../tools/typing";
+import type { Design, Grid, Mark, TextMark } from "./design";
 import { DesignDocument } from "./document";
 import { hexagon, newDesign } from "./newDesign";
 import { readDesign } from "./readFile";
@@ -86,6 +88,21 @@ describe("writing", () => {
   it("keeps every character of a text, also separators that only some programs know", () => {
     const title = "one\u2028two\u2029three\ttab \u{1F409} \\ \"";
     expect(readDesign(writeDesign(withMarks([], { title }))).title).toBe(title);
+  });
+
+  it("opens free texts of the smallest and the largest size typed over grids of the smallest and the largest unit", () => {
+    for (const [unit, size] of [[0.01, 0.15], [1000, 1.2]] as const) {
+      const design = newDesign({ kind: "square", columns: 2, rows: 2 });
+      design.grids.set("g1", { ...(design.grids.get("g1") as Grid), unit });
+      const document = new DesignDocument(design);
+      const typing = new Typing(document, { ink: "auto", size, weight: 400, face: "sans", lands: "auto", turn: 0, single: true });
+      typing.click(document.fields.list[0]!, freeName([1, 1]), { alt: true, ctrl: false }, 0);
+      typing.show("3");
+      typing.write();
+      typing.end();
+      const opened = readDesign(writeDesign(document.toDesign()));
+      expect([...opened.start.values()].map((mark) => (mark as TextMark).text)).toEqual(["3"]);
+    }
   });
 
   it("opens a line with very many branches without delay", () => {
