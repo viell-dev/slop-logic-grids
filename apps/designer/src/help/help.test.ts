@@ -61,6 +61,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "Ctrl draws a second line over the first.": { [N]: "line=f:0,0-f:1,0-f:2,0-f:3,0-f:3,1", [G]: "line=f:0,0-f:1,0-f:2,0-f:3,0(bulb,none)" },
   "Near a corner, it runs along corners.": { [N]: "line=v:1,1-v:2,1-v:3,2" },
   "Shift mixes centres, corners and middles.": { [N]: "line=f:0,0-e:1,0,W-v:1,1-f:1,1" },
+  "Alt draws one straight piece.": { [N]: "line=f:0,0-f:1,1-f:2,2 line=f:2,0-@3.6,0.8" },
   "Each drag is its own line.": { [N]: "line=f:0,0-f:1,0-f:2,0(none,arrow) line=f:2,0-f:2,1-f:3,1(none,arrow)" },
 };
 const colourOf = (look: Look): Paint => ("paint" in look ? look.paint : (look as BorderLook).ink);

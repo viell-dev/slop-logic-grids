@@ -61,3 +61,13 @@ test("the keyboard draws a line where the arrows go, and Shift with an arrow goe
   const [line] = await saved(designer);
   expect(line!.runs).toEqual([["f:0,0", "f:1,0", "f:1,1", "e:2,1,W"]]);
 });
+
+test("Alt draws one straight piece, through the cells it runs exactly through and on to a free point", async ({ designer, page }) => {
+  await start(designer);
+  await page.keyboard.down("Alt");
+  await designer.drag([[0.5, 0.5], [3.4, 0.6], [2.5, 2.5]]);
+  await designer.drag([[3.5, 0.5], [5.2, 1.3]]);
+  await page.keyboard.up("Alt");
+  await designer.expectMarks(["line|#1", "line|#2"]);
+  expect((await saved(designer)).map(({ runs }) => runs)).toEqual([[["f:0,0", "f:1,1", "f:2,2"]], [["f:3,0", "@5.2,1.3"]]]);
+});
