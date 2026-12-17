@@ -1,0 +1,321 @@
+/** Typing with Text, on every kind of grid: where it lands, how the caret moves on, and what each key does. */
+import { describe, expect, it } from "vitest";
+import { keyOf, type BorderLook, type TextMark } from "../document/design";
+import { DesignDocument } from "../document/document";
+import { freeName, readPlace, type Cell, type Place, type Point } from "../geometry/names";
+import { centreOf, middle, outlineOf, sidesOf, spokeEnd } from "../geometry/shape";
+import { centres, samples } from "../testing/kinds";
+import { borderTool } from "./border";
+import { turnsOf } from "./places";
+import { textTool, type TextSettings } from "./text";
+import { NO_KEYS, type Ground, type Keys } from "./tool";
+import { Typing } from "./typing";
+
+const SETTINGS: TextSettings = { ink: "auto", size: 0.6, weight: 400, face: "sans", lands: "auto", turn: 0, single: true };
+const NONE = { alt: false, ctrl: false };
+
+describe.each(samples())("Typing on $name", (sample) => {
+  const { field, start, axis } = sample;
+  const { lattice } = field;
+  const line = printedLine();
+  const [begin] = line as [Cell];
+  const text = (place: Place) => keyOf("text", place);
+  /** A point a little inside the cell from a point of its outline. */
+  const inside = (p: Point, share = 0.9): Point => {
+    const centre = centreOf(lattice, start);
+    return [centre[0] + (p[0] - centre[0]) * share, centre[1] + (p[1] - centre[1]) * share];
+  };
+
+  /** Three printed cells in a row along the sample's line, from where that line begins. */
+  function printedLine(): Cell[] {
+    let first = start;
+    for (let next = lattice.step(first, axis, -1); next && field.cells.has(next.cell); next = lattice.step(first, axis, -1)) first = next.cell;
+    const cells = [first];
+    for (let next = lattice.step(first, axis, 1); next && field.cells.has(next.cell) && cells.length < 3; next = lattice.step(next.cell, axis, 1)) cells.push(next.cell);
+    if (cells.length < 3) throw new Error(`No three printed cells in a row from ${start}.`);
+    return cells;
+  }
+
+  function sheet(over: Partial<TextSettings> = {}) {
+    const document = new DesignDocument(sample.document.toDesign());
+    const settings = { ...SETTINGS, ...over };
+    const typing = new Typing(document, settings);
+    const tool = textTool(settings);
+    const ground: Ground = { document, drawing: "start", field };
+    const aim = (point: Point, held: Partial<Keys> = {}) => tool.aim(ground, point, { ...NO_KEYS, ...held });
+    const texts = () => Object.fromEntries([...document.marks("start")]
+      .filter(([key]) => key.startsWith("text|"))
+      .map(([key, mark]) => [key, (mark as TextMark).text]));
+    /** The pointer rests on a cell, and typing goes along the sample's line. */
+    const rest = (cell: Cell) => {
+      typing.point(field, aim(centreOf(lattice, cell)));
+      typing.caret!.way = { axis, dir: 1 };
+    };
+    const caretAt = () => typing.caret?.targets.map(({ place }) => place);
+    const undoAll = () => { while (document.undo()); };
+    return { document, typing, tool, ground, aim, texts, rest, caretAt, undoAll };
+  }
+
+  it("lands on the cell in its middle, on a corner or a side near them, and on spots with Shift", () => {
+    const { aim } = sheet();
+    const outline = outlineOf(lattice, start);
+    expect(aim(centreOf(lattice, start))).toBe(start);
+    expect(aim(inside(outline[0]!))).toBe(lattice.corners(start)[0]);
+    expect(aim(inside(middle(outline[0]!, outline[1]!)))).toBe(sidesOf(lattice, start)[0]);
+    expect(readPlace(aim(inside(outline[0]!, 0.5), { shift: true })!)?.kind).toBe("spot");
+    expect(readPlace(aim([40, 40], { alt: true })!)?.kind).toBe("free");
+  });
+
+  it("lands on the piece of a cut cell", () => {
+    const { document, ground, aim } = sheet();
+    const outline = outlineOf(lattice, start);
+    const across = outline.length;
+    const draft = document.begin();
+    const look: BorderLook = { ink: "#1a2030", width: 0.02, dash: "solid" };
+    const stroke = borderTool(look).start(ground, draft, spokeEnd(outline, 0), { ...NO_KEYS, shift: true });
+    for (const point of [centreOf(lattice, start), spokeEnd(outline, across)]) stroke.move(point, true);
+    draft.commit();
+    const slice = middle(spokeEnd(outline, 0), spokeEnd(outline, 1));
+    expect(readPlace(aim(inside(slice, 0.4))!)?.kind).toBe("part");
+  });
+
+  it("writes one character to a place and moves on along the line, a step back each", () => {
+    const { document, typing, texts, rest, caretAt } = sheet();
+    rest(begin);
+    typing.type("12");
+    typing.type("3");
+    expect(texts()).toEqual({ [text(line[0]!)]: "1", [text(line[1]!)]: "2", [text(line[2]!)]: "3" });
+    expect(caretAt()).not.toContain(line[2]);
+    document.undo();
+    expect(texts()).toEqual({ [text(line[0]!)]: "1", [text(line[1]!)]: "2" });
+  });
+
+  it("keeps an accent with its letter, and a skin tone with its sign", () => {
+    const { typing, texts, rest } = sheet();
+    rest(begin);
+    typing.type("e\u0301👍🏽");
+    expect(texts()).toEqual({ [text(line[0]!)]: "e\u0301", [text(line[1]!)]: "👍🏽" });
+  });
+
+  it("replaces what is there, and Ctrl starts a second text beside it", () => {
+    const { typing, texts, rest } = sheet();
+    rest(begin);
+    typing.type("1");
+    typing.click(field, begin, NONE, 0);
+    typing.type("2");
+    expect(texts()).toEqual({ [text(begin)]: "2" });
+    typing.click(field, begin, { alt: false, ctrl: true }, 1000);
+    typing.type("3");
+    expect(texts()).toEqual({ [text(begin)]: "2", [`${text(begin)}~1`]: "3" });
+  });
+
+  it("turns the way on a click on the caret, through every line, and a double click turns once", () => {
+    const { typing, rest } = sheet();
+    rest(begin);
+    const ways = turnsOf(lattice).length;
+    const seen = new Set<string>();
+    for (let i = 0; i < ways; i++) {
+      seen.add(typing.caret!.way.axis);
+      typing.click(field, begin, NONE, 1000 * (i + 1));
+    }
+    expect(seen.size).toBe(ways);
+    const before = typing.caret!.way;
+    typing.click(field, begin, NONE, 10_000);
+    typing.click(field, begin, NONE, 10_100);
+    expect(typing.caret!.way).not.toEqual(before);
+    typing.edit(field, begin);
+    expect(typing.caret!.way).toEqual(before);
+  });
+
+  it("swallows a click elsewhere while typing, but not one on the caret", () => {
+    const { typing, rest } = sheet();
+    rest(begin);
+    expect(typing.press(field, begin)).toBe(false);
+    typing.type("1");
+    expect(typing.press(field, line[1]!)).toBe(false);
+    expect(typing.press(field, line[2]!)).toBe(true);
+    expect(typing.typing).toBe(false);
+  });
+
+  it("skips a place with Space, takes back the last one with Backspace and clears the caret's place with Delete", () => {
+    const { typing, texts, rest, caretAt } = sheet();
+    rest(begin);
+    typing.type("1");
+    typing.key(" ", false);
+    typing.type("3");
+    expect(texts()).toEqual({ [text(line[0]!)]: "1", [text(line[2]!)]: "3" });
+    typing.key("Backspace", false);
+    expect(texts()).toEqual({ [text(line[0]!)]: "1" });
+    expect(caretAt()).toEqual([line[2]]);
+    typing.key("Backspace", false);
+    expect(texts()).toEqual({});
+    typing.type("4");
+    typing.click(field, line[0]!, NONE, 0);
+    typing.key("Delete", false);
+    expect(texts()).toEqual({});
+  });
+
+  it("keeps longer text at its place until a key writes it, as one step", () => {
+    const { document, typing, texts, rest } = sheet({ single: false });
+    rest(begin);
+    typing.show("a");
+    typing.show("ab");
+    expect(texts()).toEqual({ [text(begin)]: "ab" });
+    typing.point(field, line[2]!);
+    expect(typing.caret!.targets[0]!.place).toBe(begin);
+    expect(typing.key("Enter", true)).toBe(false);
+    typing.key("Enter", false);
+    expect(texts()).toEqual({ [text(begin)]: "ab" });
+    document.undo();
+    expect(texts()).toEqual({});
+  });
+
+  it("never throws typed text away: a click elsewhere or Esc writes it", () => {
+    const { typing, texts, rest } = sheet({ single: false });
+    rest(begin);
+    typing.show("ab");
+    expect(typing.press(field, line[2]!)).toBe(true);
+    expect(texts()).toEqual({ [text(begin)]: "ab" });
+    rest(line[1]!);
+    typing.show("cd");
+    typing.key("Escape", false);
+    expect(texts()).toEqual({ [text(begin)]: "ab", [text(line[1]!)]: "cd" });
+    expect(typing.caret).toBe(null);
+    typing.point(field, line[2]!);
+    expect(typing.caret).toBe(null);
+    typing.click(field, line[2]!, NONE, 0);
+    expect(typing.caret?.targets[0]!.place).toBe(line[2]);
+  });
+
+  it("edits a text with a double click", () => {
+    const { typing, texts, rest } = sheet();
+    rest(begin);
+    typing.type("1");
+    typing.edit(field, begin);
+    expect(typing.text).toBe("1");
+    expect(typing.single).toBe(false);
+    typing.show("12");
+    typing.write();
+    expect(texts()).toEqual({ [text(begin)]: "12" });
+    typing.edit(field, begin);
+    typing.show("");
+    typing.key("Backspace", false);
+    expect(texts()).toEqual({});
+  });
+
+  it("shows what an input method composes, and writes it once when it has finished", () => {
+    const { document, typing, texts, rest } = sheet();
+    rest(begin);
+    typing.show("k");
+    typing.show("か");
+    expect(texts()).toEqual({ [text(begin)]: "か" });
+    typing.type("か");
+    expect(texts()).toEqual({ [text(begin)]: "か" });
+    expect(typing.caret!.targets[0]!.place).toBe(line[1]);
+    document.undo();
+    expect(texts()).toEqual({});
+  });
+
+  it("pastes as one step, a character to a place", () => {
+    const { document, typing, texts, rest } = sheet();
+    rest(begin);
+    typing.paste("1 3");
+    expect(texts()).toEqual({ [text(line[0]!)]: "1", [text(line[2]!)]: "3" });
+    document.undo();
+    expect(texts()).toEqual({});
+  });
+
+  it("writes into every place that a drag picked, and backing up drops them again", () => {
+    const { typing, tool, ground, texts } = sheet();
+    const [first, ...rest] = centres(sample, line);
+    const { stroke, picked } = tool.pick(ground, first!, NO_KEYS);
+    for (const point of rest) stroke.move(point);
+    expect(picked).toEqual(line);
+    for (const point of [rest[0]!, first!]) stroke.move(point);
+    expect(picked).toEqual([line[0]]);
+    for (const point of rest) stroke.move(point);
+    typing.pick(field, picked);
+    typing.type("5");
+    expect(texts()).toEqual(Object.fromEntries(line.map((cell) => [text(cell), "5"])));
+  });
+
+  it("erases one text at each place that the right button passes", () => {
+    const { document, typing, tool, ground, texts, rest } = sheet();
+    rest(begin);
+    typing.type("123");
+    typing.click(field, begin, { alt: false, ctrl: true }, 0);
+    typing.type("4");
+    const draft = document.begin();
+    const [first, ...others] = centres(sample, line);
+    const stroke = tool.start(ground, draft, first!, { ...NO_KEYS, erase: true });
+    for (const point of others) stroke.move(point);
+    draft.commit();
+    expect(texts()).toEqual({ [text(begin)]: "1" });
+  });
+
+  it("puts a free text where Alt clicks, and Enter goes on below it", () => {
+    const { document, typing, texts } = sheet();
+    const at = freeName([40, 40]);
+    typing.click(field, at, { alt: true, ctrl: false }, 0);
+    expect(typing.single).toBe(false);
+    typing.show("Hi");
+    typing.key("Enter", false);
+    const [key, mark] = [...document.marks("start")][0] as [string, TextMark];
+    expect(texts()).toEqual({ [key]: "Hi" });
+    expect(mark.at).toBe(at);
+    expect(readPlace(typing.caret!.targets[0]!.place)?.kind).toBe("free");
+    expect(typing.caret!.targets[0]!.place).not.toBe(at);
+  });
+});
+
+describe("A run on squares", () => {
+  const sample = samples().find(({ name }) => name === "squares")!;
+  const { field } = sample;
+  const cell = (column: number, row: number) => field.lattice.cell(row, column);
+
+  function sheet() {
+    const document = new DesignDocument(sample.document.toDesign());
+    const typing = new Typing(document, SETTINGS);
+    typing.point(field, cell(4, 2));
+    const texts = () => Object.fromEntries([...document.marks("start")].map(([key, mark]) => [key.replace(/^text\|g\//, ""), (mark as TextMark).text]));
+    return { typing, texts };
+  }
+
+  it("ends where the line of cells ends and goes on in the next line, below where it began", () => {
+    const { typing, texts } = sheet();
+    typing.type("123");
+    expect(texts()).toEqual({ "f:4,2": "1", "f:5,2": "2", "f:4,3": "3" });
+  });
+
+  it("goes to the start of the next line with Enter, from where the run began", () => {
+    const { typing, texts } = sheet();
+    typing.type("1");
+    typing.key("Enter", false);
+    typing.type("2");
+    expect(texts()).toEqual({ "f:4,2": "1", "f:4,3": "2" });
+  });
+
+  it("pastes lines below each other, and a space keeps its column", () => {
+    const { typing, texts } = sheet();
+    typing.paste("12\n 3\n");
+    expect(texts()).toEqual({ "f:4,2": "1", "f:5,2": "2", "f:5,3": "3" });
+  });
+
+  it("pastes longer text with tabs between places", () => {
+    const document = new DesignDocument(sample.document.toDesign());
+    const typing = new Typing(document, { ...SETTINGS, single: false });
+    typing.point(field, cell(3, 2));
+    typing.paste("ab\tcd\nef");
+    const texts = Object.fromEntries([...document.marks("start")].map(([key, mark]) => [key.replace(/^text\|g\//, ""), (mark as TextMark).text]));
+    expect(texts).toEqual({ "f:3,2": "ab", "f:4,2": "cd", "f:3,3": "ef" });
+  });
+
+  it("moves with the arrows and turns the way to theirs", () => {
+    const { typing } = sheet();
+    typing.key("ArrowDown", false);
+    expect(typing.caret!.targets[0]!.place).toBe(cell(4, 3));
+    expect(typing.caret!.way).toEqual({ axis: "y", dir: 1 });
+    typing.type("5");
+    expect(typing.caret!.targets[0]!.place).toBe(cell(4, 4));
+  });
+});

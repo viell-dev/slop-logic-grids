@@ -126,6 +126,15 @@ button:disabled { color: #7b8492; cursor: default; }
 .sheet:focus-visible { outline-offset: -2px; }
 .sheet.pointed:focus-visible { outline: none; }
 .sheet.fill, .sheet.border { cursor: crosshair; }
+.sheet.text { cursor: text; }
+.sheet .blink { animation: blink 1.06s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sheet .blink { animation: none; } }
+/* The field that takes the keys of Text stands at the caret, so that input methods show their choices there. */
+.caret-field {
+  position: fixed; left: 0; top: 0; width: 1px; height: 1em; padding: 0; border: 0; overflow: hidden;
+  opacity: 0; resize: none; pointer-events: none; caret-color: transparent; white-space: pre;
+}
 .sheet.hand, .sheet.panning { cursor: grab; }
 .sheet.hand:active, .sheet.panning:active { cursor: grabbing; }
 .world { position: absolute; top: 0; left: 0; transform-origin: 0 0; pointer-events: none; }
@@ -208,6 +217,12 @@ dialog h2 { font-size: 1rem; }
 dialog footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .segments { display: grid; grid-template-columns: 1fr 1fr; }
 .segments.four { grid-template-columns: repeat(4, 1fr); }
+.segments.three { grid-template-columns: repeat(3, 1fr); }
+.face-sans { font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; }
+.face-book { font-family: Georgia, "Times New Roman", serif; }
+.face-mono { font-family: ui-monospace, Consolas, "Courier New", monospace; }
+.check { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+.check input { margin: 0; accent-color: var(--start); }
 .segments legend { grid-column: 1 / -1; }
 .segments label { position: relative; border: 1px solid var(--line); background: var(--deep); text-align: center; cursor: pointer; }
 .segments span { display: block; padding: 0.3125rem; }

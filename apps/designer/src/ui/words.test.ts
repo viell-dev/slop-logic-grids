@@ -42,24 +42,24 @@ it("says what is on a side", () => {
   const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }));
   const [field] = document.fields.list;
   const side = "g1/e:1,0,W";
-  expect(contentWords(document, "start", field!, side, true)).toBe("no border");
+  expect(contentWords(document, "start", field!, side, "border", true)).toBe("no border");
   const put = (dash: "solid" | "dashed" | "blank") =>
     document.edit((draft) => draft.set("start", `border|${side}`, { look: { ink: "#c8452f", width: 0.1, dash } }));
   put("solid");
-  expect(contentWords(document, "start", field!, side, true)).toBe("red border");
+  expect(contentWords(document, "start", field!, side, "border", true)).toBe("red border");
   put("dashed");
-  expect(contentWords(document, "start", field!, side, true)).toBe("dashed red border");
+  expect(contentWords(document, "start", field!, side, "border", true)).toBe("dashed red border");
   put("blank");
-  expect(contentWords(document, "start", field!, side, true)).toBe("blank border");
+  expect(contentWords(document, "start", field!, side, "border", true)).toBe("blank border");
 });
 
 it("says what is in a cell", () => {
   const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }));
   const [field] = document.fields.list;
   const cell = field!.lattice.cell(0, 0);
-  expect(contentWords(document, "start", field!, cell, false)).toBe("empty");
+  expect(contentWords(document, "start", field!, cell, "fill", false)).toBe("empty");
   document.edit((draft) => draft.set("start", `fill|${cell}`, { look: { paint: "#2f9c95" } }));
-  expect(contentWords(document, "start", field!, cell, false)).toBe("teal");
+  expect(contentWords(document, "start", field!, cell, "fill", false)).toBe("teal");
   expect(paintWords({ split: ["#1a2030", "#123456"] })).toBe("black and #123456");
   expect(paintWords({ pattern: "hatch", ink: "#c8452f" })).toBe("red pattern");
 });

@@ -3,6 +3,7 @@ import { computed } from "vue";
 import type { BorderLook, FillLook } from "../document/design";
 import type { Point } from "../geometry/names";
 import type { Picture } from "../help/play";
+import type { Row } from "../help/rows";
 import { strokeShape } from "../sheet/borderShapes";
 import { paintShapes } from "../sheet/paintShapes";
 import { UNIT } from "../sheet/units";
@@ -13,15 +14,17 @@ const props = defineProps<{
   number: number;
   /** What every frame of the row shows, in sheet units. */
   bounds: { width: number; height: number };
-  look?: FillLook | BorderLook | undefined;
+  look?: Row["look"] | undefined;
   pans?: boolean;
 }>();
 
 const MARGIN = 26;
 const SIDE = 74;
+/** The keys stand under the mouse, and the frame is high enough for all of them. */
+const caps = computed(() => [...props.picture.keys, ...props.picture.typed].map((key) => ({ key, width: Math.max(62, 14 + 11 * [...key].length) })));
 const box = computed(() => ({
   width: props.bounds.width * UNIT + 2 * MARGIN,
-  height: Math.max(props.bounds.height * UNIT + 2 * MARGIN, 168),
+  height: Math.max(props.bounds.height * UNIT + 2 * MARGIN, 168, 91 + 34 * caps.value.length),
 }));
 const pixel = ([x, y]: Point): Point => [x * UNIT, y * UNIT];
 const line = (points: readonly Point[]) => points.map(pixel).map(([x, y]) => `${x},${y}`).join(" ");
@@ -50,9 +53,10 @@ const moved = computed(() => {
 });
 const sample = computed(() => {
   const { look } = props;
-  if (!look) return [];
+  // Text shows the keys that were typed instead.
+  if (!look || "face" in look) return [];
   if ("paint" in look) return paintShapes(look.paint, [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]], [0, 1, 2, 3, 4, 5, 6, 7]);
-  return [strokeShape(look, [[0.02, 0.25], [0.5, 0.25]], 1, look.ink, true)];
+  return [strokeShape(look as BorderLook, [[0.02, 0.25], [0.5, 0.25]], 1, look.ink, true)];
 });
 const held = (button: string) => props.picture.button === button;
 
@@ -85,11 +89,11 @@ const HAND = "M-5 1v-6a1.600 1.600 0 0 1 3 0v-2a1.600 1.600 0 0 1 3 0v2a1.600 1.
       <path d="M6 22h40M26 0v22" class="mouse" />
       <rect x="21" y="7" width="10" height="17" rx="5" :class="held('middle') || held('wheel') ? 'held' : 'wheel'" />
       <path v-if="held('wheel')" d="m20 1 6-6 6 6M20 30l6 6 6-6" class="turn" />
-      <g v-for="(key, i) in picture.keys" :key="key" :transform="`translate(26 ${86 + i * 34})`">
-        <rect x="-31" y="-15" width="62" height="28" rx="5" class="key" />
+      <g v-for="({ key, width }, i) in caps" :key="i" :transform="`translate(26 ${86 + i * 34})`">
+        <rect :x="-width / 2" y="-15" :width="width" height="28" rx="5" class="key" />
         <text y="5">{{ key }}</text>
       </g>
-      <g v-if="!picture.keys.length && sample.length" transform="translate(12 78)"><Shapes :shapes="sample" /></g>
+      <g v-if="!caps.length && sample.length" transform="translate(12 78)"><Shapes :shapes="sample" /></g>
     </g>
     <circle cx="15" cy="15" r="13" class="number" /><text x="15" y="21" class="number">{{ number }}</text>
   </svg>

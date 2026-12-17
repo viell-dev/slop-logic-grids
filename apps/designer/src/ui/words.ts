@@ -1,5 +1,5 @@
 /** Says in words where the pointer is and what is there. */
-import { keyOf, type BorderMark, type FillMark, type Paint } from "../document/design";
+import { keyOf, type BorderMark, type FillMark, type Paint, type TextMark } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import { fillAt } from "../document/fills";
 import { STANDARD } from "../document/inks";
@@ -7,6 +7,7 @@ import type { Field } from "../geometry/fields";
 import { KINDS } from "../geometry/kinds";
 import { readPlace, type Cell, type Place, type Point } from "../geometry/names";
 import { centreOf, middle, outlineOf, slicesFrom, slicesOf, spokeEnd, subtract } from "../geometry/shape";
+import type { DrawingToolId } from "../tools/toolbox";
 
 const lowest = new WeakMap<Field, Record<string, number>>();
 
@@ -52,9 +53,11 @@ export function placeWords(field: Field, place: Place, traces: boolean): string 
   const read = readPlace(place);
   const { lattice } = field;
   if (read?.kind === "cell") return traces ? `centre of ${cellWords(field, place)}` : cellWords(field, place);
-  const cells = read?.kind === "corner" ? lattice.cells(place) : read?.kind === "side" ? lattice.beside(place) : read?.kind === "part" ? [read.cell] : [];
+  if (read?.kind === "free") return "free text";
+  const cells = read?.kind === "corner" ? lattice.cells(place) : read?.kind === "side" ? lattice.beside(place)
+    : read?.kind === "part" || read?.kind === "spot" ? [read.cell] : [];
   const cell = cells.find((other) => field.cells.has(other)) ?? cells[0];
-  if (!cell || !read || read.kind === "free") return "";
+  if (!cell || !read) return "";
   if (!field.cells.has(cell)) return cellWords(field, cell);
   const centre = centreOf(lattice, cell);
   const way = (at: Point) => wayWords(subtract(at, centre));
@@ -63,15 +66,21 @@ export function placeWords(field: Field, place: Place, traces: boolean): string 
     const [a, b] = lattice.ends(place);
     return `${way(middle(lattice.point(a, cell), lattice.point(b, cell)))} side of ${cellWords(field, cell)}`;
   }
+  if (read.kind === "spot") return `${way(spokeEnd(outlineOf(lattice, cell), read.spoke))} spot of ${cellWords(field, cell)}`;
   if (read.kind !== "part") return "";
   const spokes = slicesFrom(read.first, read.last, slicesOf(lattice, cell)).slice(1);
   return `${way(spokeEnd(outlineOf(lattice, cell), spokes[spokes.length >> 1] ?? read.first))} piece of ${cellWords(field, cell)}`;
 }
 
 /** What is there of the sort that the tool draws. */
-export function contentWords(document: DesignDocument, drawing: Drawing, field: Field, place: Place, traces: boolean): string {
+export function contentWords(document: DesignDocument, drawing: Drawing, field: Field, place: Place, tool: DrawingToolId, traces: boolean): string {
   const marks = document.marks(drawing);
   const kind = readPlace(place)?.kind;
+  if (tool === "text") {
+    if (kind === "free") return "";
+    const texts = document.at(drawing, "text", place).map((key) => (marks.get(key) as TextMark).text);
+    return texts.length ? texts.map((text) => `“${text.replace(/\n/g, " ")}”`).join(" and ") : "no text";
+  }
   if (kind === "side") {
     const border = marks.get(keyOf("border", place)) as BorderMark | undefined;
     if (!border) return "no border";

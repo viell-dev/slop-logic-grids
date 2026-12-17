@@ -1,6 +1,6 @@
 import { Fields } from "../geometry/fields";
-import { withinLimit } from "../geometry/names";
-import { placeOf, type Design, type GridEntry, type Ink, type Key, type Mark } from "./design";
+import { withinLimit, type Place } from "../geometry/names";
+import { keyOf, placeOf, type Design, type GridEntry, type Ink, type Key, type Mark, type MarkKind } from "./design";
 import { inksOfGrid, inksOfMark, isOwn } from "./inks";
 import { same } from "./same";
 
@@ -43,6 +43,8 @@ export class DesignDocument {
   private readonly future: Step[] = [];
   private readonly listeners = new Set<(touched: readonly Touched[]) => void>();
   private draft: Draft | null = null;
+  /** The keys with a number after `~`, by drawing and the key without it: the few places with more than one mark of a kind. */
+  private readonly numbered = new Map<string, Set<Key>>();
   private placed: Fields | null = null;
   private running: number;
   /** Goes up with every step that is kept, undone or redone. */
@@ -56,6 +58,7 @@ export class DesignDocument {
       end: new Map(design.end),
       about: new Map([["title", design.title], ["rules", design.rules]]),
     };
+    for (const drawing of ["start", "end"] as const) for (const key of this.maps[drawing].keys()) this.number(drawing, key, true);
     this.ownColours = [...design.colours];
     this.noteColours([...this.maps.grids.values()].flatMap(inksOfGrid));
     this.noteColours([...this.maps.start.values(), ...this.maps.end.values()].flatMap(inksOfMark));
@@ -70,6 +73,13 @@ export class DesignDocument {
   get canUndo(): boolean { return this.past.length > 0; }
   get canRedo(): boolean { return this.future.length > 0; }
   marks(drawing: Drawing): ReadonlyMap<Key, Mark> { return this.maps[drawing]; }
+
+  /** The marks of one kind on one place: the first one, then the others in the order of their numbers. */
+  at(drawing: Drawing, kind: MarkKind, place: Place): Key[] {
+    const key = keyOf(kind, place);
+    const more = [...(this.numbered.get(`${drawing} ${key}`) ?? [])].sort((a, b) => numberOf(a) - numberOf(b));
+    return this.maps[drawing].has(key) ? [key, ...more] : more;
+  }
 
   /** Where the grids and clue blocks lie, worked out again only when one of them changes. */
   get fields(): Fields {
@@ -190,6 +200,18 @@ export class DesignDocument {
     if (value === undefined) this.maps[map].delete(key);
     else this.maps[map].set(key, value);
     if (map === "grids") this.placed = null;
+    if (map === "start" || map === "end") this.number(map, key, value !== undefined);
+  }
+
+  private number(drawing: Drawing, key: Key, there: boolean): void {
+    const tilde = key.lastIndexOf("~");
+    if (tilde < 0) return;
+    const name = `${drawing} ${key.slice(0, tilde)}`;
+    const keys = this.numbered.get(name) ?? new Set();
+    if (there) keys.add(key);
+    else keys.delete(key);
+    if (keys.size) this.numbered.set(name, keys);
+    else this.numbered.delete(name);
   }
 
   private noteColours(inks: readonly Ink[]): void {
@@ -200,3 +222,5 @@ export class DesignDocument {
     for (const listener of this.listeners) listener(touched);
   }
 }
+
+const numberOf = (key: Key): number => Number(key.slice(key.lastIndexOf("~") + 1));

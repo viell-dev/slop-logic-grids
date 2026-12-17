@@ -98,10 +98,20 @@ function pick(source: object, ...names: string[]): Record<string, unknown> {
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/** The parts of keys that were compared before. The sheet compares the same keys again with every mark it draws. */
+const parsed = new Map<Key, readonly string[]>();
+function partsOf(key: Key): readonly string[] {
+  let parts = parsed.get(key);
+  if (!parts) {
+    if (parsed.size > 100_000) parsed.clear();
+    parsed.set(key, (parts = key.match(/(?<=[:,;@])-?\d+(\.\d+)?|\d+(\.\d+)?|\D/g) ?? []));
+  }
+  return parts;
+}
+
 /** Compares keys with the numbers inside of them as numbers. A minus belongs to a number only where one can begin. */
 export function compareKeys(a: Key, b: Key): number {
-  const parts = (key: Key) => key.match(/(?<=[:,;@])-?\d+(\.\d+)?|\d+(\.\d+)?|\D/g) ?? [];
-  const [left, right] = [parts(a), parts(b)];
+  const [left, right] = [partsOf(a), partsOf(b)];
   for (let i = 0; i < Math.min(left.length, right.length); i++) {
     const [x, y] = [left[i]!, right[i]!];
     const numbers = /\d/.test(x) && /\d/.test(y);

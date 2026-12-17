@@ -24,17 +24,18 @@ export function slicesAt(lattice: Lattice, place: Place): { cell: Cell; slices: 
 function fillsOf(read: Look, cell: Cell, count: number): { keys: Key[]; fills: (FillMark | undefined)[] } {
   const keys: Key[] = [];
   const fills = Array<FillMark | undefined>(count).fill(undefined);
-  const take = (place: Place, slices: readonly number[]) => {
-    const mark = read(keyOf("fill", place)) as FillMark | undefined;
+  const take = (place: Place, first: number, last: number) => {
+    const key = keyOf("fill", place);
+    const mark = read(key) as FillMark | undefined;
     if (!mark) return;
-    keys.push(keyOf("fill", place));
-    for (const slice of slices) fills[slice] = mark;
+    keys.push(key);
+    for (const slice of slicesFrom(first, last, count)) fills[slice] = mark;
   };
-  take(cell, slicesFrom(0, count - 1, count));
+  take(cell, 0, count - 1);
   for (let first = 0; first < count; first++) {
     for (let length = 1; length < count; length++) {
       const last = (first + length - 1) % count;
-      take(partName(cell, first, last), slicesFrom(first, last, count));
+      take(partName(cell, first, last), first, last);
     }
   }
   return { keys, fills };

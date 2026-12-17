@@ -2,22 +2,26 @@
  * What help shows, as data: a small grid, the way of the hand, what is held, and a caption. The frames are drawn by
  * running the tool along that way, so a row can never show something the tool no longer does.
  */
-import type { BorderLook, FillLook, Key, Look, Paint } from "../document/design";
+import type { BorderLook, FillLook, Key, Look, Paint, TextMark } from "../document/design";
 import type { Size } from "../document/newDesign";
 import type { Point } from "../geometry/names";
+import type { TextSettings } from "../tools/text";
 import type { ToolId } from "../tools/toolbox";
 
-export type Button = "left" | "right" | "middle" | "wheel";
+/** The button that is held, or none while the hand only points. */
+export type Button = "left" | "right" | "middle" | "wheel" | "none";
 
 export interface Move {
   /** Where the hand goes while a button is held. One point is a click. */
   way: readonly Point[];
   button: Button;
   keys?: readonly string[];
+  /** Keys typed after the move, one character or the name of a key each: `Enter`, `Space`, `ArrowDown` and so on. */
+  typed?: readonly string[];
 }
 
-/** One picture: before anything happens, or after a move has gone as far as one of its points. */
-export type Moment = "before" | { move: number; point: number };
+/** One picture: before anything happens, after a move has gone as far as one of its points, or after a key it typed. */
+export type Moment = "before" | { move: number; point: number } | { move: number; key: number };
 
 export interface Row {
   caption: string;
@@ -25,9 +29,9 @@ export interface Row {
   says: string;
   grid: Size;
   /** What is drawn before anything happens. The names leave out the grid, as in `fill|f:1,0`. */
-  before?: Readonly<Record<Key, Look>>;
+  before?: Readonly<Record<Key, Look | TextMark>>;
   /** The look that the tool draws with. */
-  look?: FillLook | BorderLook;
+  look?: FillLook | BorderLook | TextSettings;
   moves: readonly Move[];
   frames: readonly Moment[];
 }
@@ -193,4 +197,77 @@ const hand: Row[] = [
   },
 ];
 
-export const HELP: Record<ToolId, readonly Row[]> = { fill, border: tracing, hand };
+/** Text as it starts: digits that go one to a place. */
+const TEXT: TextSettings = { ink: "auto", size: 0.6, weight: 400, face: "sans", lands: "auto", turn: 0, single: true };
+const written = (text: string, places: string): Record<Key, TextMark> =>
+  Object.fromEntries(places.split(" ").map((place) => [`text|${place}`, { look: { ink: "auto", size: 0.6, weight: 400, face: "sans" }, text }]));
+
+const text: Row[] = [
+  {
+    caption: "Point and type. The caret moves on.",
+    says: "The pointer rests on the first cell of the middle row. Typing 1, 2 and 3 writes one digit in each cell, and the caret moves on to the right.",
+    grid: wide,
+    look: TEXT,
+    moves: [{ way: [[0.5, 1.5]], button: "none", typed: ["1", "2", "3"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 2 }],
+  },
+  {
+    caption: "A click on the caret turns it.",
+    says: "A click on the cell under the caret turns the way typing goes from right to down. Typing 4 and 5 then writes them down the column.",
+    grid: { kind: "square", columns: 3, rows: 3 },
+    look: TEXT,
+    moves: [{ way: [[1.5, 0.5]], button: "none" }, { way: [[1.5, 0.5]], button: "left", typed: ["4", "5"] }],
+    frames: [{ move: 0, point: 0 }, { move: 1, point: 0 }, { move: 1, key: 1 }],
+  },
+  {
+    caption: "Space skips a place. Enter starts a line.",
+    says: "Typing 1, Space and 2 fills the first and the third cell of the top row. Enter goes to the start of the next row, where 3 is written.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: TEXT,
+    moves: [{ way: [[0.5, 0.5]], button: "none", typed: ["1", "Space", "2", "Enter", "3"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 2 }, { move: 0, key: 4 }],
+  },
+  {
+    caption: "Near a corner or side, it lands there.",
+    says: "The pointer rests near a corner where four cells meet, and 3 is typed there. Near the middle of a side, 2 stands on the side.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: TEXT,
+    moves: [{ way: [[1.08, 1.06]], button: "none", typed: ["3"] }, { way: [[1.93, 0.5]], button: "none", typed: ["2"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 0 }, { move: 1, key: 0 }],
+  },
+  {
+    caption: "Drag over places, then type into all.",
+    says: "A drag over three cells of the top row picks them. Typing 0 writes it in all three at once.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: TEXT,
+    moves: [{ way: [[0.5, 0.5], [1.5, 0.5], [2.5, 0.5]], button: "left", typed: ["0"] }],
+    frames: [{ move: 0, point: 2 }, { move: 0, key: 0 }],
+  },
+  {
+    caption: "Typing replaces. The right button erases.",
+    says: "The top row holds 7, 7 and 7. Typing 8 on the first replaces it. A drag with the right button over the other two takes them away.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: written("7", "f:0,0 f:1,0 f:2,0"),
+    look: TEXT,
+    moves: [{ way: [[0.5, 0.5]], button: "none", typed: ["8"] }, { way: [[1.5, 0.5], [2.5, 0.5]], button: "right" }],
+    frames: ["before", { move: 0, key: 0 }, { move: 1, point: 1 }],
+  },
+  {
+    caption: "Alt and a click place a free text.",
+    says: "With Alt held, a click below the grid puts the caret there. Typing H and i writes Hi, and Enter ends it.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: TEXT,
+    moves: [{ way: [[1.1, 2.45]], button: "left", keys: ["Alt"], typed: ["H", "i", "Enter"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 1 }, { move: 0, key: 2 }],
+  },
+  {
+    caption: "On triangles a click turns three ways.",
+    says: "On triangles each click on the caret turns the way typing goes to the next of the three lines. After two clicks 1 and 2 follow the third line.",
+    grid: { kind: "triangle", side: 2 },
+    look: TEXT,
+    moves: [{ way: [[1.5, 1.6]], button: "left" }, { way: [[1.5, 1.6]], button: "left", typed: ["1", "2"] }],
+    frames: [{ move: 1, point: 0 }, { move: 1, key: 1 }],
+  },
+];
+
+export const HELP: Record<ToolId, readonly Row[]> = { text, fill, border: tracing, hand };

@@ -18,6 +18,8 @@ const STYLES: readonly { dash: BorderLook["dash"]; name: string; title: string }
     <span>Width</span><output>{{ look.width.toFixed(2) }} cell</output>
     <input
       type="range"
+      aria-label="Width"
+      :aria-valuetext="`${look.width.toFixed(2)} cell`"
       min="0.02"
       max="0.4"
       step="0.01"

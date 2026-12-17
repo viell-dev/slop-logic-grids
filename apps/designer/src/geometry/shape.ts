@@ -85,6 +85,58 @@ export function sliceOutline(outline: readonly Point[], first: number, last: num
   return [mean(outline), ...slices.map((slice) => spokeEnd(outline, slice)), spokeEnd(outline, last + 1)];
 }
 
+/** A point well inside of a run of slices, also when it goes round more than half of its cell. */
+export function middleOfSlices(outline: readonly Point[], slices: readonly number[]): Point {
+  if (slices.length === 2 * outline.length) return mean(outline);
+  const points = sliceOutline(outline, slices[0]!, slices.at(-1)!);
+  const [centre] = points as [Point];
+  // Every slice is a triangle at the centre, and pulls by its size.
+  let [x, y, whole] = [0, 0, 0];
+  points.slice(1, -1).forEach((a, i) => {
+    const b = points[i + 2]!;
+    const size = (a[0] - centre[0]) * (b[1] - centre[1]) - (a[1] - centre[1]) * (b[0] - centre[0]);
+    x += (centre[0] + a[0] + b[0]) * size;
+    y += (centre[1] + a[1] + b[1]) * size;
+    whole += 3 * size;
+  });
+  return [x / whole, y / whole];
+}
+
+/** How far a spot lies from the centre toward the end of its spoke. */
+const SPOT = 0.6;
+
+/** Where the spot of a cell toward one of its spokes lies. */
+export const spotPoint = (outline: readonly Point[], spoke: number): Point => {
+  const centre = mean(outline);
+  return add(centre, scale(subtract(spokeEnd(outline, spoke), centre), SPOT));
+};
+
+/**
+ * Where a place of a grid lies: the centre of a cell, the middle of a piece, a spot, the middle of a side or a spoke,
+ * or a corner. Where a gap shows a side or a corner twice, the middle between them.
+ */
+export function pointOf(lattice: Lattice, place: Place): Point {
+  const read = readPlace(place);
+  switch (read?.kind) {
+    case "cell": return centreOf(lattice, place);
+    case "part": {
+      const outline = outlineOf(lattice, read.cell);
+      return middleOfSlices(outline, slicesFrom(read.first, read.last, 2 * outline.length));
+    }
+    case "spot": return spotPoint(outlineOf(lattice, read.cell), read.spoke);
+    case "spoke": {
+      const outline = outlineOf(lattice, read.cell);
+      return middle(mean(outline), spokeEnd(outline, read.spoke));
+    }
+    case "corner": return mean(lattice.cells(place).filter((cell) => lattice.corners(cell).length).map((cell) => lattice.point(place, cell)));
+    case "side": {
+      const ends = lattice.ends(place);
+      return mean(lattice.beside(place).flatMap((cell) => ends.map((corner) => lattice.point(corner, cell))));
+    }
+    default: throw new Error(`${place} is no place of a grid.`);
+  }
+}
+
 /** The name of a run of slices, which is the cell itself when the run goes all the way round. */
 export const runName = (cell: Cell, first: number, length: number, count: number): Place =>
   length === count ? cell : partName(cell, first, (first + length - 1) % count);

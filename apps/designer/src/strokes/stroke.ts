@@ -1,6 +1,5 @@
-import type { Draft } from "../document/document";
 import type { Point } from "../geometry/names";
-import { Steps } from "./steps";
+import { Steps, type Rewindable } from "./steps";
 import type { Walk } from "./walk";
 
 /** Which places a drag visits: the plain ones, and the finer ones from the moment Shift is held. */
@@ -15,7 +14,7 @@ export class Stroke {
   private fine: boolean;
 
   constructor(
-    draft: Draft,
+    draft: Rewindable,
     private readonly walks: Walks,
     private at: Point,
     shift: boolean,

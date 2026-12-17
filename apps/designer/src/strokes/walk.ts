@@ -27,6 +27,17 @@ export const zeroOf = (value: (p: Point) => number): Boundary => (from, to) => {
   return a < 0 === b < 0 ? [] : [a / (a - b)];
 };
 
+/** The boundary of a circle. A straight piece of path can cross it twice. */
+export const circleOf = (centre: Point, radius: number): Boundary => (from, to) => {
+  const way = subtract(to, from);
+  const off = subtract(from, centre);
+  const [a, b, c] = [dot(way, way), 2 * dot(off, way), dot(off, off) - radius * radius];
+  const room = b * b - 4 * a * c;
+  if (a === 0 || room < 0) return [];
+  const root = Math.sqrt(room);
+  return [(-b - root) / (2 * a), (-b + root) / (2 * a)];
+};
+
 /** The boundary along a line through two points. */
 export const sideOfLine = (a: Point, b: Point): Boundary => zeroOf((p) => cross(subtract(b, a), subtract(p, a)));
 

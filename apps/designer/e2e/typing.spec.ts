@@ -1,0 +1,214 @@
+/** Typing with Text through the browser's own keys, input methods and dead keys, and the clipboard. */
+import type { Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { DesignDocument } from "../src/document/document";
+import { readDesign } from "../src/document/readFile";
+import { toSheet } from "../src/geometry/fields";
+import type { Point } from "../src/geometry/names";
+import { pointOf } from "../src/geometry/shape";
+import { expect, test, type Designer } from "./designer";
+
+/** The texts drawn on the sheet, by the key of their mark, with a line break where a text wraps. */
+const texts = (designer: Designer): Promise<Record<string, string>> =>
+  designer.sheet.locator('[data-key^="text|"]').evaluateAll((marks) => Object.fromEntries(marks.map((mark) => {
+    const lines = [...mark.querySelectorAll("tspan")].map((line) => line.textContent);
+    return [(mark as SVGElement).dataset.key!.replace(/^text\|g1\//, ""), lines.length ? lines.join("\n") : mark.textContent ?? ""];
+  })));
+
+const expectTexts = (designer: Designer, wanted: Record<string, string>) => expect.poll(() => texts(designer)).toEqual(wanted);
+
+/** Text is chosen and the pointer rests on a cell, so the caret is there. */
+async function pointAt(designer: Designer, page: Page, column: number, row: number): Promise<void> {
+  await page.keyboard.press("t");
+  await expect(designer.tool("Text")).toHaveAttribute("aria-pressed", "true");
+  await designer.move([column + 0.5, row + 0.5]);
+  await expect(page.getByLabel("Text at the caret")).toBeFocused();
+}
+
+test("types digits where the pointer is, one to a cell, and each is a step of its own", async ({ designer, page }) => {
+  await pointAt(designer, page, 1, 1);
+  await page.keyboard.type("123");
+  await expectTexts(designer, { "f:1,1": "1", "f:2,1": "2", "f:3,1": "3" });
+  await page.keyboard.press("Control+z");
+  await expectTexts(designer, { "f:1,1": "1", "f:2,1": "2" });
+  // The typing has ended, and the caret is back under the pointer.
+  await expect(designer.where()).toContainText("row 2 · column 2 · “1”");
+});
+
+test("every key is text while the caret shows, and Esc puts the caret away", async ({ designer, page }) => {
+  await pointAt(designer, page, 0, 0);
+  await page.keyboard.type("fb");
+  await expectTexts(designer, { "f:0,0": "f", "f:1,0": "b" });
+  await expect(designer.tool("Text")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("f");
+  await expect(designer.tool("Fill")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("t");
+  await page.keyboard.type("x");
+  await expectTexts(designer, { "f:0,0": "x", "f:1,0": "b" });
+});
+
+test("a click on the caret turns the way down, and a click elsewhere only ends the typing", async ({ designer, page }) => {
+  await pointAt(designer, page, 2, 0);
+  await designer.drag([[2.5, 0.5]]);
+  await page.keyboard.type("45");
+  await expectTexts(designer, { "f:2,0": "4", "f:2,1": "5" });
+  // The caret has moved on from the cell under the pointer. A click there takes it back and turns nothing.
+  await designer.drag([[2.5, 0.5]]);
+  await page.keyboard.type("78");
+  await expectTexts(designer, { "f:2,0": "7", "f:2,1": "8" });
+});
+
+test("a setting keeps the keys while the pointer rests on the sheet", async ({ designer, page }) => {
+  // Each slider is named by its label, not only the value beside it.
+  await page.keyboard.press("b");
+  await expect(page.getByRole("slider", { name: "Width" })).toHaveAttribute("aria-valuetext", "0.10 cell");
+  await pointAt(designer, page, 1, 1);
+  const size = page.getByRole("slider", { name: "Size" });
+  await size.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(size).toBeFocused();
+  await expect(size).toHaveValue("0.7");
+});
+
+test("writes what an input method composes once it has finished", async ({ designer, page }) => {
+  await pointAt(designer, page, 0, 2);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "k", selectionStart: 1, selectionEnd: 1 });
+  await cdp.send("Input.imeSetComposition", { text: "か", selectionStart: 1, selectionEnd: 1 });
+  await expectTexts(designer, { "f:0,2": "か" });
+  await cdp.send("Input.insertText", { text: "かな" });
+  await expectTexts(designer, { "f:0,2": "か", "f:1,2": "な" });
+  await page.keyboard.type("1");
+  await expectTexts(designer, { "f:0,2": "か", "f:1,2": "な", "f:2,2": "1" });
+  await page.keyboard.press("Control+z");
+  await expectTexts(designer, { "f:0,2": "か", "f:1,2": "な" });
+});
+
+test("a dead key waits for the letter it accents", async ({ designer, page }) => {
+  await pointAt(designer, page, 0, 0);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Dead", code: "BracketRight", windowsVirtualKeyCode: 229 });
+  await cdp.send("Input.imeSetComposition", { text: "´", selectionStart: 1, selectionEnd: 1 });
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Dead", code: "BracketRight", windowsVirtualKeyCode: 229 });
+  await cdp.send("Input.insertText", { text: "é" });
+  await expectTexts(designer, { "f:0,0": "é" });
+  await expect(designer.tool("Text")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("longer text waits at its place until Enter writes it", async ({ designer, page }) => {
+  await page.keyboard.press("t");
+  await page.getByLabel("One character per place").uncheck();
+  await designer.move([1.5, 1.5]);
+  await expect(page.getByLabel("Text at the caret")).toBeFocused();
+  await page.keyboard.type("Hi there");
+  await designer.move([4.5, 4.5]);
+  await page.keyboard.press("Enter");
+  // It wraps to fit the cell.
+  await expectTexts(designer, { "f:1,1": "Hi\nthere" });
+  await page.keyboard.press("Control+z");
+  await expectTexts(designer, {});
+});
+
+test("a paste fills a line for each line, and is one step", async ({ designer, page }) => {
+  await pointAt(designer, page, 0, 0);
+  await page.getByLabel("Text at the caret").evaluate((field) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "12\n 3\n");
+    field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expectTexts(designer, { "f:0,0": "1", "f:1,0": "2", "f:1,1": "3" });
+  await page.keyboard.press("Control+z");
+  await expectTexts(designer, {});
+});
+
+test("a drag picks cells to type into, and the right button erases", async ({ designer, page }) => {
+  await pointAt(designer, page, 0, 3);
+  await designer.drag([[0.5, 3.5], [1.5, 3.5], [2.5, 3.5]]);
+  await page.keyboard.type("0");
+  await expectTexts(designer, { "f:0,3": "0", "f:1,3": "0", "f:2,3": "0" });
+  await designer.drag([[1.5, 3.5], [2.5, 3.5]], "right");
+  await expectTexts(designer, { "f:0,3": "0" });
+});
+
+test("texts are saved and come back with the file", async ({ designer, page }) => {
+  await pointAt(designer, page, 0, 0);
+  await page.keyboard.type("7");
+  await page.keyboard.press("Escape");
+  const { text } = await designer.save();
+  expect(text).toContain('"text|g1/f:0,0"');
+  await designer.create("Squares", {});
+  await expectTexts(designer, {});
+  await designer.load(text);
+  await expectTexts(designer, { "f:0,0": "7" });
+});
+
+test("25 givens and the boxes of a 9 × 9 grid take at most 40 actions from New", async ({ designer, page }) => {
+  // Moving the pointer is not an action. A click, a drag and a key are.
+  let actions = 0;
+  const act = async (run: () => Promise<unknown>) => {
+    actions += 1;
+    await run();
+  };
+  await act(() => designer.button("New").click());
+  await act(() => page.getByRole("dialog", { name: "New design" }).getByRole("button", { name: "Create" }).click());
+  await act(() => page.keyboard.press("t"));
+  // Where the givens stand, row by row, and what they are. Not a puzzle.
+  const givens = ["1:5 4:3 7:8", "0:2 5:9 8:1", "2:7 4:5 6:4", "3:6 5:2", "0:4 4:1 8:9", "3:8 5:5", "2:1 4:9 6:6", "0:6 3:4 8:7", "1:9 4:2 7:3"];
+  const wanted: Record<string, string> = {};
+  for (const [row, line] of givens.entries()) {
+    for (const given of line.split(" ")) {
+      const [column, digit] = given.split(":") as [string, string];
+      await designer.move([Number(column) + 0.5, row + 0.5]);
+      await act(() => page.keyboard.type(digit));
+      wanted[`f:${column},${row}`] = digit;
+    }
+  }
+  await expectTexts(designer, wanted);
+  expect(Object.keys(wanted)).toHaveLength(25);
+  await act(() => page.keyboard.press("Escape"));
+  await act(() => page.keyboard.press("b"));
+  for (const [from, to] of [[[3, 0], [3, 9]], [[6, 0], [6, 9]], [[0, 3], [9, 3]], [[0, 6], [9, 6]]] as [Point, Point][]) {
+    await act(() => designer.drag([from, to]));
+  }
+  await expect.poll(async () => (await designer.marks()).filter((key) => key.startsWith("border|")).length).toBe(36);
+  expect(actions).toBeLessThanOrEqual(40);
+});
+
+test("two totals go into the pieces of a cut cell", async ({ designer, page }) => {
+  await page.keyboard.press("b");
+  await page.keyboard.down("Shift");
+  await designer.drag([[1, 1], [1.5, 1.5], [2, 2]]);
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("t");
+  await page.getByLabel("One character per place").uncheck();
+  await designer.move([1.7, 1.3]);
+  await expect(page.getByLabel("Text at the caret")).toBeFocused();
+  await page.keyboard.type("16");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("7");
+  await page.keyboard.press("Enter");
+  await expectTexts(designer, { "p:1,1,0-3": "16", "p:1,1,4-7": "7" });
+});
+
+test("clues go into the clue blocks of all three directions of a triangle grid", async ({ designer, page }) => {
+  const text = await readFile(new URL("../examples/gaps-and-clues.json", import.meta.url), "utf8");
+  await designer.load(text, "gaps-and-clues.json");
+  await expect(designer.message()).toHaveText("Opened gaps-and-clues.json");
+  await page.keyboard.press("Control+0");
+  await page.keyboard.press("t");
+  const document = new DesignDocument(readDesign(text));
+  const wanted: Record<string, string> = {};
+  for (const [id, clue] of [["g2.rows", "4"], ["g2.up", "7"], ["g2.down", "9"]] as const) {
+    const field = document.fields.get(id)!;
+    const [cell] = [...field.cells].sort();
+    await designer.move(toSheet(field, pointOf(field.lattice, cell!)));
+    await page.keyboard.type(clue);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("t");
+    wanted[`text|${cell}`] = clue;
+  }
+  await expect.poll(() => designer.sheet.locator('[data-key^="text|g2."]').evaluateAll((marks) =>
+    Object.fromEntries(marks.map((mark) => [(mark as SVGElement).dataset.key!, mark.textContent])))).toEqual(wanted);
+});

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { Ink } from "../document/design";
+import { textMark } from "../tools/text";
 import { SAMPLE_BOX, sampleShapes } from "./sample";
 import BorderSettings from "./BorderSettings.vue";
 import ColourLine from "./ColourLine.vue";
@@ -9,11 +10,14 @@ import Icon from "./Icon.vue";
 import NewDialog from "./NewDialog.vue";
 import { Shapes } from "./Shapes";
 import { Studio } from "./studio";
+import TextSettings from "./TextSettings.vue";
 import { TOOLS } from "./toolList";
 
 const studio = new Studio();
 const { state } = studio;
 const host = ref<HTMLElement>();
+/** Takes the keys of Text, and what input methods and dead keys put together. It has no visible box. */
+const caretField = ref<HTMLTextAreaElement>();
 const helpOpen = ref(false);
 const asksNew = ref(false);
 /** Whether the pointer gave the sheet the keyboard. Only Tab has to show where it has gone. */
@@ -24,15 +28,17 @@ const kept = computed(() => (state.changed ? "Not saved" : state.file ? "Saved" 
 const where = computed(() => [state.where, state.content].filter(Boolean).join(" · "));
 
 const sample = computed(() => {
-  if (state.tool === "fill") return sampleShapes("fill", state.fill);
-  return state.tool === "border" ? sampleShapes("border", state.border) : null;
+  if (state.tool === "fill") return sampleShapes("fill", { look: { ...state.fill } });
+  if (state.tool === "text") return sampleShapes("text", textMark(state.text, "7"));
+  return state.tool === "border" ? sampleShapes("border", { look: { ...state.border } }) : null;
 });
 const paint = computed({
   get: (): Ink => (typeof state.fill.paint === "string" ? state.fill.paint : "auto"),
   set: (ink) => studio.setPaint(ink),
 });
 
-const types = (target: EventTarget | null) => target instanceof HTMLElement && target.matches("input, textarea, select");
+const types = (target: EventTarget | null) =>
+  target instanceof HTMLElement && target !== caretField.value && target.matches("input, textarea, select");
 
 /** Lets a text field keep what was typed in it, as leaving it does, before the design is saved or left. */
 function keepTyping() {
@@ -58,7 +64,8 @@ const openFile = () => {
  * field while it has the keyboard.
  */
 function onKeydown(event: KeyboardEvent) {
-  if (asksNew.value || event.isComposing) return;
+  // The keys of an input method belong to it.
+  if (asksNew.value || event.isComposing || event.keyCode === 229) return;
   const key = event.key.toLowerCase();
   const run = (action: () => unknown) => {
     event.preventDefault();
@@ -77,6 +84,11 @@ function onKeydown(event: KeyboardEvent) {
     return;
   }
   if (writes) return;
+  // While the caret shows, every character is text and never a shortcut.
+  if (event.target === caretField.value && studio.typingKeys) {
+    if (studio.caretKey(event.key, event.shiftKey)) event.preventDefault();
+    return;
+  }
   const onSheet = event.target === host.value;
   if (key === " " && (onSheet || event.target === document.body)) return run(() => studio.holdSpace(true));
   // The first Esc drops what is being drawn. The next one leaves the sheet, so that Tab reaches the controls.
@@ -102,10 +114,15 @@ function onBlur() {
 const onBeforeUnload = (event: BeforeUnloadEvent) => { if (studio.unsaved) event.preventDefault(); };
 
 function onPress(event: PointerEvent) {
-  // Leaves a text field before anything is drawn.
   pointed.value = true;
-  host.value?.focus({ preventScroll: true });
+  // Leaves a text field before anything is drawn. A press of Text gives the keyboard to the caret instead.
+  if (!writesHere(event)) host.value?.focus({ preventScroll: true });
   studio.press(event);
+}
+const writesHere = (event: MouseEvent) => state.tool === "text" && event.button === 0 && !state.panning;
+/** The caret keeps the keyboard while the sheet is pressed with Text. */
+function onMouseDown(event: MouseEvent) {
+  if (writesHere(event)) event.preventDefault();
 }
 
 const observer = new ResizeObserver(() => studio.resize());
@@ -113,6 +130,7 @@ const listeners = new AbortController();
 onMounted(() => {
   const { signal } = listeners;
   studio.show(host.value!);
+  studio.attachField(caretField.value ?? null);
   observer.observe(host.value!);
   // Vue would make it passive, and then the page would zoom as well.
   host.value!.addEventListener("wheel", (event) => studio.wheel(event), { passive: false, signal });
@@ -183,8 +201,28 @@ onBeforeUnmount(() => {
       @pointerup="studio.release($event)"
       @pointercancel="studio.release($event)"
       @pointerleave="studio.leave()"
+      @mousedown="onMouseDown"
+      @dblclick="studio.doubleClick($event)"
       @contextmenu.prevent
       @blur="pointed = false"
+    />
+
+    <textarea
+      ref="caretField"
+      class="caret-field"
+      :style="state.caret ? { left: `${state.caret.left}px`, top: `${state.caret.top}px`, height: `${state.caret.height}px`, fontSize: `${0.8 * state.caret.height}px` } : undefined"
+      aria-label="Text at the caret"
+      aria-describedby="where"
+      tabindex="-1"
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+      rows="1"
+      @input="studio.caretInput()"
+      @compositionstart="studio.compose(true)"
+      @compositionend="studio.compose(false)"
+      @paste="studio.caretPaste($event)"
+      @blur="studio.caretBlur()"
     />
 
     <div v-if="state.doing" class="doing" aria-hidden="true">
@@ -201,10 +239,11 @@ onBeforeUnmount(() => {
         <svg v-if="sample" class="sample" :viewBox="SAMPLE_BOX" aria-hidden="true"><Shapes :shapes="sample" /></svg>
         <ColourLine v-if="state.tool === 'fill'" v-model="paint" label="Colour" :own="state.colours" />
         <BorderSettings v-else-if="state.tool === 'border'" :look="state.border" :own="state.colours" @change="studio.setBorder($event)" />
+        <TextSettings v-else-if="state.tool === 'text'" :look="state.text" :own="state.colours" @change="studio.setText($event)" />
       </section>
       <p v-if="state.unseen" class="note">
-        {{ state.unseen }} marks of this design are not shown. This version draws only the fills and borders of the start. The
-        others are kept and saved with the file.
+        {{ state.unseen }} marks of this design are not shown. This version draws only the fills, borders and texts of the
+        start. The others are kept and saved with the file.
       </p>
     </aside>
 
