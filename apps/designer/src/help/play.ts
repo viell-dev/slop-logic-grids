@@ -4,12 +4,13 @@ import { newDesign } from "../document/newDesign";
 import { toSheet, type Field } from "../geometry/fields";
 import type { Point } from "../geometry/names";
 import { caretPicture } from "../sheet/caret";
+import { caretShapes } from "../sheet/overlay";
 import { nearestText } from "../sheet/markShapes";
 import { pictureOf } from "../sheet/picture";
 import type { Shape } from "../sheet/shapes";
 import { borderTool } from "../tools/border";
 import { fillTool } from "../tools/fill";
-import { headingOf } from "../tools/places";
+import { firstWay, headingOf } from "../tools/places";
 import { textTool, type TextSettings, type TextTool } from "../tools/text";
 import { NO_KEYS, type DrawingTool, type Ground, type Keys } from "../tools/tool";
 import type { ToolId } from "../tools/toolbox";
@@ -51,14 +52,21 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   const ground: Ground = { document, drawing: "start", field };
   const drawing = toolWith(tool, row.look);
   const typing = tool === "text" ? new Typing(document, row.look as TextSettings) : null;
+  /** A press of Text that is held, which shows where letting go puts the caret. */
+  const held: { press: TextPress | null } = { press: null };
   const pictures = new Map<Moment, Picture>();
   let moved: Point = [0, 0];
   let zoom = 1;
   let typed: string[] = [];
 
   const shapes = (): Shape[] => {
+    const lands = held.press?.lands;
+    if (lands) {
+      const way = headingOf(field.lattice, lands.way ?? typing?.caret?.way ?? firstWay(field.lattice));
+      return [...pictureOf(document), ...caretShapes(field, lands.place, way, null)];
+    }
     const caret = typing?.caret;
-    if (!caret || typing!.away) return pictureOf(document);
+    if (!caret) return pictureOf(document);
     const heading = headingOf(caret.field.lattice, caret.way);
     const size = (row.look as TextSettings).size;
     return [...pictureOf(document), ...caretPicture(document, "start", { ...caret, heading }, typing!.text !== "", size).shapes];
@@ -86,7 +94,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       const moment = row.frames.find((frame) => typeof frame === "object" && "point" in frame && frame.move === index && frame.point === i);
       if (moment) take(moment, move.way.slice(0, i + 1), move.button, move.keys);
     };
-    if (typing) typeWith(typing, drawing as TextTool, ground, move, keys, 1000 * (index + 1), reach);
+    if (typing) typeWith(typing, drawing as TextTool, ground, move, keys, held, reach);
     else {
       const draft = document.begin();
       const stroke = drawing?.start(ground, draft, move.way[0]!, keys);
@@ -115,18 +123,13 @@ const keysOf = (move: Move): Keys => {
 };
 
 /**
- * A move of Text, as the sheet takes it: the hand points, the right button erases, and the left one presses on the place
- * it has come to, which a click there then turns or a drag picks.
+ * A move of Text, as the sheet takes it: the hand only moves, the right button erases, and the left one presses on a
+ * place, which a click then puts the caret on, or a drag with Continue that sets the way too.
  */
-function typeWith(typing: Typing, tool: TextTool, ground: Ground, move: Move, keys: Keys, time: number, reach: (i: number) => void): void {
+function typeWith(typing: Typing, tool: TextTool, ground: Ground, move: Move, keys: Keys, held: { press: TextPress | null }, reach: (i: number) => void): void {
   const { field } = ground;
   const [first] = move.way as [Point];
-  if (move.button === "none") {
-    return move.way.forEach((point, i) => {
-      typing.point(field, tool.aim(ground, point, keys));
-      reach(i);
-    });
-  }
+  if (move.button === "none") return move.way.forEach((_, i) => reach(i));
   if (move.button === "right") {
     typing.end();
     const draft = ground.document.begin();
@@ -137,19 +140,20 @@ function typeWith(typing: Typing, tool: TextTool, ground: Ground, move: Move, ke
     });
     return draft.commit();
   }
-  const place = tool.aim(ground, first, keys);
-  // The hand comes to the place before it presses.
-  typing.point(field, place);
   if (move.button === "double") {
     // Two clicks, and then the double click, as the sheet hears them.
-    for (const after of [0, 100]) new TextPress(typing, tool, ground, first, keys).release(false, time + after);
+    for (let click = 0; click < 2; click++) new TextPress(typing, tool, ground, first, keys).release();
+    const place = tool.aim(ground, first, keys);
     if (place !== null) typing.edit(field, place, nearestText(ground.document, "start", place, toSheet(field, first)));
     return reach(0);
   }
-  const press = new TextPress(typing, tool, ground, first, keys);
+  const press = (held.press = new TextPress(typing, tool, ground, first, keys));
   move.way.forEach((point, i) => {
     if (i > 0) press.move(point);
-    if (i === move.way.length - 1) press.release(move.way.length > 1, time);
+    if (i === move.way.length - 1) {
+      press.release();
+      held.press = null;
+    }
     reach(i);
   });
 }

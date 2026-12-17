@@ -6,8 +6,8 @@ knows. You draw the puzzle, write its rules in your own words, and keep it as a 
 **An unreleased prototype in the making.** [Prototype
 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a new designer, written from the
 ground up in small steps. At the moment it makes grids of squares or triangles, paints their cells,
-traces borders, cuts cells into pieces and types text where the pointer is. Symbols, lines and areas
-follow, as [the plan](./docs/plans/prototype-22.md) describes. [Prototype
+traces borders, cuts cells into pieces and types text where a click puts the caret. Symbols, lines
+and areas follow, as [the plan](./docs/plans/prototype-22.md) describes. [Prototype
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
 regions on square grids and can still be run from its tag.
 
@@ -32,26 +32,27 @@ keyboard.
 **New** (Alt+N) asks for squares or triangles and for a size. The grid is a patch of dots on an
 endless sheet, and you can paint on it, next to it and around it.
 
-| To do this               | Do this                                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| Paint cells              | Choose **Fill** (F) and drag over them, or click one                                                          |
-| Paint part of a cell     | Hold Shift with **Fill**. A cell that is not cut gives the part at its nearest side                           |
-| Trace borders            | Choose **Border** (B) and drag along the sides, from corner to corner                                         |
-| Cut a cell into pieces   | Hold Shift and trace through the centre, or stop at the middle of a side. **Fill** paints each piece          |
-| Type digits and letters  | Choose **Text** (T), point and type. Each character goes into a place and the caret moves on                  |
-| Turn the way typing goes | Click the caret. Arrow keys move and turn it, two held together slantwise. Enter goes to the next line        |
-| Type longer text         | Switch off **One character per place**. Enter or a click elsewhere writes it, Shift+Enter breaks the line     |
-| Type on a side or corner | Point near it, or Shift and an arrow. Shift lands on a spot in the cell, Alt-click anywhere on the sheet      |
-| Type into several places | Drag over them with **Text**, then type. A double click edits a text, Esc puts the caret away                 |
-| Paste rows of givens     | Point with **Text** and paste. Each line fills a line of cells, and tabs separate places                      |
-| Take back the last cells | Back up before you let go of the button. What was there before comes back                                     |
-| Erase                    | Drag with the right button, or start where the chosen look already is                                         |
-| Drop a stroke            | Press Esc before you let go                                                                                   |
-| Undo and redo            | Ctrl+Z and Ctrl+Y. A drag is one step                                                                         |
-| Move the sheet           | Hold Space or the middle button and drag, choose **Hand** (H), or turn the wheel                              |
-| Zoom                     | Ctrl and the wheel, or + and −. **Fit** (Ctrl+0) shows everything, **Home** the main grid                     |
-| Draw without a mouse     | Tab to the sheet, move with the arrow keys, Enter starts and ends a stroke. Esc leaves the sheet              |
-| Look up a tool           | Press F1 or the **?** beside the tool's name. The pictures show the hand, the keys and what they leave behind |
+| To do this               | Do this                                                                                                        |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Paint cells              | Choose **Fill** (F) and drag over them, or click one                                                           |
+| Paint part of a cell     | Hold Shift with **Fill**. A cell that is not cut gives the part at its nearest side                            |
+| Trace borders            | Choose **Border** (B) and drag along the sides, from corner to corner                                          |
+| Cut a cell into pieces   | Hold Shift and trace through the centre, or stop at the middle of a side. **Fill** paints each piece           |
+| Type digits and letters  | Choose **Text** (T), click a place and type. Another character replaces it, and Enter ends the typing          |
+| Type a run of digits     | Switch on **Continue in the next place**. The caret moves on, Space skips a place, Enter starts the next line  |
+| Turn the way typing goes | With **Continue**, drag out of the place that way. Arrow keys move and turn the caret, two held slantwise      |
+| Type longer text         | Switch off **One character per place**. Enter or a click elsewhere writes it, Shift+Enter breaks the line      |
+| Type on a side or corner | Click near it, or Shift and an arrow. Shift-click lands on a spot in the cell, Alt-click anywhere on the sheet |
+| Edit a text              | Double-click it. Enter, Tab, Esc or a click elsewhere ends the typing                                          |
+| Paste rows of givens     | Click with **Text** and paste. Each line fills a line of cells, and tabs separate places                       |
+| Take back the last cells | Back up before you let go of the button. What was there before comes back                                      |
+| Erase                    | Drag with the right button, or start where the chosen look already is                                          |
+| Drop a stroke            | Press Esc before you let go                                                                                    |
+| Undo and redo            | Ctrl+Z and Ctrl+Y. A drag is one step                                                                          |
+| Move the sheet           | Hold Space or the middle button and drag, choose **Hand** (H), or turn the wheel                               |
+| Zoom                     | Ctrl and the wheel, or + and −. **Fit** (Ctrl+0) shows everything, **Home** the main grid                      |
+| Draw without a mouse     | Tab to the sheet, move with the arrow keys, Enter starts and ends a stroke. Esc leaves the sheet               |
+| Look up a tool           | Press F1 or the **?** beside the tool's name. The pictures show the hand, the keys and what they leave behind  |
 
 ## Keep your work
 

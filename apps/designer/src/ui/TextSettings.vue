@@ -38,6 +38,10 @@ const paintOf = (look: TextSettings): Ink => (typeof look.backingPaint === "stri
     <input type="checkbox" :checked="look.single" @change="$emit('change', { single: ($event.target as HTMLInputElement).checked })" />
     <span>One character per place</span>
   </label>
+  <label class="check" title="Each character moves the caret on. A drag out of a place sets the way">
+    <input type="checkbox" :checked="look.continues" @change="$emit('change', { continues: ($event.target as HTMLInputElement).checked })" />
+    <span>Continue in the next place</span>
+  </label>
   <fieldset class="segments three">
     <legend>Lands on</legend>
     <label v-for="{ lands, name, title } in LANDS" :key="lands" :title="title">

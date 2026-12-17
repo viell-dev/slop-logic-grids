@@ -17,26 +17,50 @@ const texts = (designer: Designer): Promise<Record<string, string>> =>
 
 const expectTexts = (designer: Designer, wanted: Record<string, string>) => expect.poll(() => texts(designer)).toEqual(wanted);
 
-/** Text is chosen and the pointer rests on a cell, so the caret is there. */
-async function pointAt(designer: Designer, page: Page, column: number, row: number): Promise<void> {
+const caretField = (page: Page) => page.getByLabel("Text at the caret");
+
+/** Text is chosen, with Continue in the next place switched on or left off. */
+async function chooseText(designer: Designer, page: Page, continues = false): Promise<void> {
   await page.keyboard.press("t");
   await expect(designer.tool("Text")).toHaveAttribute("aria-pressed", "true");
-  await designer.move([column + 0.5, row + 0.5]);
-  await expect(page.getByLabel("Text at the caret")).toBeFocused();
+  if (continues) await page.getByLabel("Continue in the next place").check();
 }
 
-test("types digits where the pointer is, one to a cell, and each is a step of its own", async ({ designer, page }) => {
-  await pointAt(designer, page, 1, 1);
+/** A click on a cell puts the caret there, and the keys go to it. */
+async function clickAt(designer: Designer, page: Page, column: number, row: number): Promise<void> {
+  await designer.drag([[column + 0.5, row + 0.5]]);
+  await expect(caretField(page)).toBeFocused();
+}
+
+test("types where a click puts the caret, a second digit replaces the first, and Enter ends the typing", async ({ designer, page }) => {
+  await chooseText(designer, page);
+  await designer.move([1.5, 1.5]);
+  await expect(caretField(page)).not.toBeFocused();
+  await clickAt(designer, page, 1, 1);
+  await page.keyboard.type("12");
+  await expectTexts(designer, { "f:1,1": "2" });
+  await page.keyboard.press("Enter");
+  await expect(caretField(page)).not.toBeFocused();
+  // The letters are shortcuts again.
+  await page.keyboard.press("f");
+  await expect(designer.tool("Fill")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Control+z");
+  await expectTexts(designer, { "f:1,1": "1" });
+});
+
+test("with Continue types one digit to a cell, and each is a step of its own", async ({ designer, page }) => {
+  await chooseText(designer, page, true);
+  await clickAt(designer, page, 1, 1);
   await page.keyboard.type("123");
   await expectTexts(designer, { "f:1,1": "1", "f:2,1": "2", "f:3,1": "3" });
   await page.keyboard.press("Control+z");
   await expectTexts(designer, { "f:1,1": "1", "f:2,1": "2" });
-  // The typing has ended, and the caret is back under the pointer.
   await expect(designer.where()).toContainText("row 2 · column 2 · “1”");
 });
 
-test("every key is text while the caret shows, and Esc puts the caret away", async ({ designer, page }) => {
-  await pointAt(designer, page, 0, 0);
+test("every key is text while the caret shows, and Esc ends the typing", async ({ designer, page }) => {
+  await chooseText(designer, page, true);
+  await clickAt(designer, page, 0, 0);
   await page.keyboard.type("fb");
   await expectTexts(designer, { "f:0,0": "f", "f:1,0": "b" });
   await expect(designer.tool("Text")).toHaveAttribute("aria-pressed", "true");
@@ -44,27 +68,41 @@ test("every key is text while the caret shows, and Esc puts the caret away", asy
   await page.keyboard.press("f");
   await expect(designer.tool("Fill")).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("t");
+  await clickAt(designer, page, 0, 0);
   await page.keyboard.type("x");
   await expectTexts(designer, { "f:0,0": "x", "f:1,0": "b" });
 });
 
-test("a click on the caret turns the way down, and a click elsewhere only ends the typing", async ({ designer, page }) => {
-  await pointAt(designer, page, 2, 0);
-  await designer.drag([[2.5, 0.5]]);
-  await page.keyboard.type("45");
-  await expectTexts(designer, { "f:2,0": "4", "f:2,1": "5" });
-  // The caret has moved on from the cell under the pointer. A click there takes it back, turns nothing, and typing goes
-  // the way the interface reads again.
-  await designer.drag([[2.5, 0.5]]);
-  await page.keyboard.type("78");
-  await expectTexts(designer, { "f:2,0": "7", "f:2,1": "5", "f:3,0": "8" });
+test("a click elsewhere only ends the typing, and with Continue a drag out of a cell turns the way", async ({ designer, page }) => {
+  await chooseText(designer, page, true);
+  await clickAt(designer, page, 2, 0);
+  await page.keyboard.type("4");
+  await designer.drag([[0.5, 3.5]]);
+  await expect(caretField(page)).not.toBeFocused();
+  await page.keyboard.type("9");
+  await expectTexts(designer, { "f:2,0": "4" });
+  await designer.drag([[2.5, 0.5], [2.5, 0.9], [2.5, 1.4]]);
+  await page.keyboard.type("56");
+  await expectTexts(designer, { "f:2,0": "5", "f:2,1": "6" });
+});
+
+test("the arrow keys and Enter put the caret down where the pointer is", async ({ designer, page }) => {
+  await chooseText(designer, page);
+  await designer.move([3.5, 2.5]);
+  await designer.sheet.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(caretField(page)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.type("8");
+  await expectTexts(designer, { "f:4,2": "8" });
 });
 
 test("a setting keeps the keys while the pointer rests on the sheet", async ({ designer, page }) => {
   // Each slider is named by its label, not only the value beside it.
   await page.keyboard.press("b");
   await expect(page.getByRole("slider", { name: "Width" })).toHaveAttribute("aria-valuetext", "0.10 cell");
-  await pointAt(designer, page, 1, 1);
+  await chooseText(designer, page);
+  await clickAt(designer, page, 1, 1);
   const size = page.getByRole("slider", { name: "Size" });
   await size.focus();
   await page.keyboard.press("ArrowRight");
@@ -74,7 +112,8 @@ test("a setting keeps the keys while the pointer rests on the sheet", async ({ d
 });
 
 test("writes what an input method composes once it has finished", async ({ designer, page }) => {
-  await pointAt(designer, page, 0, 2);
+  await chooseText(designer, page, true);
+  await clickAt(designer, page, 0, 2);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.imeSetComposition", { text: "k", selectionStart: 1, selectionEnd: 1 });
   await cdp.send("Input.imeSetComposition", { text: "か", selectionStart: 1, selectionEnd: 1 });
@@ -88,7 +127,8 @@ test("writes what an input method composes once it has finished", async ({ desig
 });
 
 test("a dead key waits for the letter it accents", async ({ designer, page }) => {
-  await pointAt(designer, page, 0, 0);
+  await chooseText(designer, page);
+  await clickAt(designer, page, 0, 0);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Dead", code: "BracketRight", windowsVirtualKeyCode: 229 });
   await cdp.send("Input.imeSetComposition", { text: "´", selectionStart: 1, selectionEnd: 1 });
@@ -99,10 +139,9 @@ test("a dead key waits for the letter it accents", async ({ designer, page }) =>
 });
 
 test("longer text waits at its place until Enter writes it", async ({ designer, page }) => {
-  await page.keyboard.press("t");
+  await chooseText(designer, page);
   await page.getByLabel("One character per place").uncheck();
-  await designer.move([1.5, 1.5]);
-  await expect(page.getByLabel("Text at the caret")).toBeFocused();
+  await clickAt(designer, page, 1, 1);
   await page.keyboard.type("Hi there");
   await designer.move([4.5, 4.5]);
   await page.keyboard.press("Enter");
@@ -113,8 +152,9 @@ test("longer text waits at its place until Enter writes it", async ({ designer, 
 });
 
 test("a paste fills a line for each line, and is one step", async ({ designer, page }) => {
-  await pointAt(designer, page, 0, 0);
-  await page.getByLabel("Text at the caret").evaluate((field) => {
+  await chooseText(designer, page);
+  await clickAt(designer, page, 0, 0);
+  await caretField(page).evaluate((field) => {
     const data = new DataTransfer();
     data.setData("text/plain", "12\n 3\n");
     field.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
@@ -124,17 +164,18 @@ test("a paste fills a line for each line, and is one step", async ({ designer, p
   await expectTexts(designer, {});
 });
 
-test("a drag picks cells to type into, and the right button erases", async ({ designer, page }) => {
-  await pointAt(designer, page, 0, 3);
-  await designer.drag([[0.5, 3.5], [1.5, 3.5], [2.5, 3.5]]);
-  await page.keyboard.type("0");
+test("the right button erases the texts it passes", async ({ designer, page }) => {
+  await chooseText(designer, page, true);
+  await clickAt(designer, page, 0, 3);
+  await page.keyboard.type("000");
   await expectTexts(designer, { "f:0,3": "0", "f:1,3": "0", "f:2,3": "0" });
   await designer.drag([[1.5, 3.5], [2.5, 3.5]], "right");
   await expectTexts(designer, { "f:0,3": "0" });
 });
 
 test("a text in Auto takes the ink that shows on a new paint, and keeps its element", async ({ designer, page }) => {
-  await pointAt(designer, page, 0, 0);
+  await chooseText(designer, page);
+  await clickAt(designer, page, 0, 0);
   await page.keyboard.type("5");
   await page.keyboard.press("Escape");
   const text = designer.sheet.locator('[data-key="text|g1/f:0,0"] text');
@@ -158,7 +199,8 @@ test("help draws the texts of its pictures at their own size", async ({ designer
 });
 
 test("texts are saved and come back with the file", async ({ designer, page }) => {
-  await pointAt(designer, page, 0, 0);
+  await chooseText(designer, page);
+  await clickAt(designer, page, 0, 0);
   await page.keyboard.type("7");
   await page.keyboard.press("Escape");
   const { text } = await designer.save();
@@ -169,8 +211,8 @@ test("texts are saved and come back with the file", async ({ designer, page }) =
   await expectTexts(designer, { "f:0,0": "7" });
 });
 
-test("25 givens and the boxes of a 9 × 9 grid take at most 40 actions from New", async ({ designer, page }) => {
-  // Moving the pointer is not an action. A click, a drag and a key are.
+test("25 givens and the boxes of a 9 × 9 grid take at most 85 actions from New", async ({ designer, page }) => {
+  // An action is a click, a drag or a key. Each given takes a click, its digit and Enter.
   let actions = 0;
   const act = async (run: () => Promise<unknown>) => {
     actions += 1;
@@ -185,36 +227,36 @@ test("25 givens and the boxes of a 9 × 9 grid take at most 40 actions from New"
   for (const [row, line] of givens.entries()) {
     for (const given of line.split(" ")) {
       const [column, digit] = given.split(":") as [string, string];
-      await designer.move([Number(column) + 0.5, row + 0.5]);
+      await act(() => clickAt(designer, page, Number(column), row));
       await act(() => page.keyboard.type(digit));
+      await act(() => page.keyboard.press("Enter"));
       wanted[`f:${column},${row}`] = digit;
     }
   }
   await expectTexts(designer, wanted);
   expect(Object.keys(wanted)).toHaveLength(25);
-  await act(() => page.keyboard.press("Escape"));
   await act(() => page.keyboard.press("b"));
   for (const [from, to] of [[[3, 0], [3, 9]], [[6, 0], [6, 9]], [[0, 3], [9, 3]], [[0, 6], [9, 6]]] as [Point, Point][]) {
     await act(() => designer.drag([from, to]));
   }
   await expect.poll(async () => (await designer.marks()).filter((key) => key.startsWith("border|")).length).toBe(36);
-  expect(actions).toBeLessThanOrEqual(40);
+  expect(actions).toBeLessThanOrEqual(85);
 });
 
-test("two totals go into the pieces of a cut cell", async ({ designer, page }) => {
+test("two totals go into the pieces of a cut cell, the one behind first", async ({ designer, page }) => {
   await page.keyboard.press("b");
   await page.keyboard.down("Shift");
   await designer.drag([[1, 1], [1.5, 1.5], [2, 2]]);
   await page.keyboard.up("Shift");
-  await page.keyboard.press("t");
+  await chooseText(designer, page, true);
   await page.getByLabel("One character per place").uncheck();
-  await designer.move([1.7, 1.3]);
-  await expect(page.getByLabel("Text at the caret")).toBeFocused();
+  await designer.drag([[1.3, 1.7]]);
+  await expect(caretField(page)).toBeFocused();
   await page.keyboard.type("16");
   await page.keyboard.press("Enter");
   await page.keyboard.type("7");
   await page.keyboard.press("Enter");
-  await expectTexts(designer, { "p:1,1,0-3": "16", "p:1,1,4-7": "7" });
+  await expectTexts(designer, { "p:1,1,4-7": "16", "p:1,1,0-3": "7" });
 });
 
 test("clues go into the clue blocks of all three directions of a triangle grid", async ({ designer, page }) => {
@@ -228,10 +270,9 @@ test("clues go into the clue blocks of all three directions of a triangle grid",
   for (const [id, clue] of [["g2.rows", "4"], ["g2.up", "7"], ["g2.down", "9"]] as const) {
     const field = document.fields.get(id)!;
     const [cell] = [...field.cells].sort();
-    await designer.move(toSheet(field, pointOf(field.lattice, cell!)));
+    await designer.drag([toSheet(field, pointOf(field.lattice, cell!))]);
     await page.keyboard.type(clue);
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("t");
+    await page.keyboard.press("Enter");
     wanted[`text|${cell}`] = clue;
   }
   await expect.poll(() => designer.sheet.locator('[data-key^="text|g2."]').evaluateAll((marks) =>
@@ -239,7 +280,8 @@ test("clues go into the clue blocks of all three directions of a triangle grid",
 });
 
 test("Shift for a capital letter leaves the caret where the run is", async ({ designer, page }) => {
-  await pointAt(designer, page, 0, 0);
+  await chooseText(designer, page, true);
+  await clickAt(designer, page, 0, 0);
   await page.keyboard.type("a");
   await page.keyboard.press("Shift+B");
   await page.keyboard.type("c");
@@ -261,52 +303,59 @@ test("a title being typed stays while the pointer is on the sheet, and a press o
 
 test("the arrows go on along the line while the sheet moves to show the caret, and typing keeps it in view", async ({ designer, page }) => {
   await designer.create("Squares", { Columns: 30, Rows: 3 });
-  await pointAt(designer, page, 0, 0);
+  await chooseText(designer, page, true);
+  await clickAt(designer, page, 0, 0);
   await page.keyboard.down("Control");
   for (let step = 0; step < 8; step++) await page.mouse.wheel(0, -120);
   await page.keyboard.up("Control");
   for (let step = 0; step < 12; step++) await page.keyboard.press("ArrowRight");
   await page.keyboard.type("12345678");
   await expectTexts(designer, Object.fromEntries([..."12345678"].map((digit, i) => [`f:${12 + i},0`, digit])));
-  const [field, sheet] = await Promise.all([page.getByLabel("Text at the caret").boundingBox(), designer.sheet.boundingBox()]);
+  const [field, sheet] = await Promise.all([caretField(page).boundingBox(), designer.sheet.boundingBox()]);
   expect(field!.x).toBeLessThan(sheet!.x + sheet!.width);
 });
 
-test("Esc drops a drag that picks places, and typing goes where the pointer is", async ({ designer, page }) => {
-  await pointAt(designer, page, 0, 1);
+test("Esc drops a press, and letting go puts no caret down", async ({ designer, page }) => {
+  await chooseText(designer, page, true);
   await designer.press([0.5, 1.5]);
   await designer.move([1.5, 1.5], [2.5, 1.5]);
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expect(designer.message()).toHaveText("Drag dropped");
+  await expect(caretField(page)).not.toBeFocused();
   await page.keyboard.type("3");
-  await expectTexts(designer, { "f:2,1": "3" });
+  await expectTexts(designer, {});
 });
 
 test("a press while an input method composes writes what it has once, where it was composed", async ({ designer, page }) => {
-  await pointAt(designer, page, 0, 2);
+  await chooseText(designer, page);
+  await clickAt(designer, page, 0, 2);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.imeSetComposition", { text: "か", selectionStart: 1, selectionEnd: 1 });
   await expectTexts(designer, { "f:0,2": "か" });
   await designer.drag([[3.5, 2.5]]);
+  await clickAt(designer, page, 3, 2);
   await page.keyboard.type("1");
   await expectTexts(designer, { "f:0,2": "か", "f:3,2": "1" });
 });
 
-test("where the caret is gets announced once the arrows have moved it, and not while the pointer moves it", async ({ designer, page }) => {
-  await pointAt(designer, page, 1, 1);
+test("where the caret is gets announced once the arrows have moved it, and not when a click puts it down", async ({ designer, page }) => {
+  await chooseText(designer, page);
+  await clickAt(designer, page, 1, 1);
   const where = page.locator("#where");
   await expect(where).toHaveAttribute("aria-live", "off");
   await page.keyboard.press("ArrowRight");
   await expect(where).toHaveAttribute("aria-live", "polite");
-  await designer.move([4.5, 4.5]);
+  await designer.drag([[4.5, 4.5]]);
   await expect(where).toHaveAttribute("aria-live", "off");
 });
 
 test("Ctrl and a click right after typing on a side start a second text there", async ({ designer, page }) => {
-  await page.keyboard.press("t");
+  await chooseText(designer, page);
   await designer.move([3.03, 1.5]);
   await expect(designer.where()).toContainText("right side of row 2 · column 3");
+  await page.mouse.down();
+  await page.mouse.up();
   await page.keyboard.type("1");
   await page.keyboard.down("Control");
   await page.mouse.down();

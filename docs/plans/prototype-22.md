@@ -36,7 +36,7 @@ accounts, sharing, phones and touch.
 
 | Prototype 21                                                             | Prototype 22                                                                                   |
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| Every label costs three actions: click, type, Enter                      | Point and type. The caret follows the pointer and moves on by itself                           |
+| Every label costs three actions: click, type, Enter                      | Click and type. With **Continue in the next place** the caret moves on by itself               |
 | Most dots, rings, arrows and bulbs are typed characters that sit crooked | Real drawn shapes, and line ends that belong to the line                                       |
 | Each tool has hidden modes and its own meaning for Shift and Alt         | One set of rules for every drawing tool                                                        |
 | The panel changes the last label when you meant the next one             | The panel says **Next mark** or **Selected**, never both                                       |
@@ -226,18 +226,18 @@ section, this section counts. These differences are known and meant:
 
 ## 6. The tools
 
-| Tool     | Lands on                                 | Click                                         | Drag                                               | With Shift                                         | With Alt                                                |
-| -------- | ---------------------------------------- | --------------------------------------------- | -------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------- |
-| Select V | Any mark                                 | Takes the top mark                            | Moves the mark it starts on, or draws a box        | Click adds or removes. Drag always draws a box     | Click takes the mark below. Drag moves without snapping |
-| Text T   | Cell, side, corner, spot, piece, or Auto | Puts the caret there                          | Picks several places; typing writes in all of them | Spots in a cell                                    | A free text on the sheet                                |
-| Symbol S | Cell, side, corner, spot, piece, or Auto | Places, replaces or erases one                | Stamps every place passed                          | Spots in a cell                                    | Free                                                    |
-| Fill F   | Cells and pieces                         | Fills, replaces or clears one                 | Paints every cell passed                           | The piece of the cell under the pointer            | –                                                       |
-| Border B | Sides                                    | –                                             | Traces from corner to corner                       | May also walk through the middle of a cell         | –                                                       |
-| Line L   | Cells, corners, or the middles of sides  | –                                             | Traces through places, diagonals included          | May stop on cells, corners and middles in one line | One straight piece from press to release                |
-| Area A   | Cells                                    | A one-cell area, or takes the cell out of one | Draws an area, grows one, or takes cells out       | –                                                  | –                                                       |
-| Eraser E | Any mark                                 | Erases the top mark                           | Erases the kinds that are switched on              | –                                                  | –                                                       |
-| Grid G   | Grids                                    | Cuts or restores a cell                       | Shapes the grid, see [section 7](#7-the-grid)      | –                                                  | Moves a grid without snapping                           |
-| Hand H   | The sheet                                | –                                             | Pans                                               | –                                                  | –                                                       |
+| Tool     | Lands on                                 | Click                                         | Drag                                          | With Shift                                         | With Alt                                                |
+| -------- | ---------------------------------------- | --------------------------------------------- | --------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------- |
+| Select V | Any mark                                 | Takes the top mark                            | Moves the mark it starts on, or draws a box   | Click adds or removes. Drag always draws a box     | Click takes the mark below. Drag moves without snapping |
+| Text T   | Cell, side, corner, spot, piece, or Auto | Puts the caret there                          | With Continue, sets the way typing goes       | Spots in a cell                                    | A free text on the sheet                                |
+| Symbol S | Cell, side, corner, spot, piece, or Auto | Places, replaces or erases one                | Stamps every place passed                     | Spots in a cell                                    | Free                                                    |
+| Fill F   | Cells and pieces                         | Fills, replaces or clears one                 | Paints every cell passed                      | The piece of the cell under the pointer            | –                                                       |
+| Border B | Sides                                    | –                                             | Traces from corner to corner                  | May also walk through the middle of a cell         | –                                                       |
+| Line L   | Cells, corners, or the middles of sides  | –                                             | Traces through places, diagonals included     | May stop on cells, corners and middles in one line | One straight piece from press to release                |
+| Area A   | Cells                                    | A one-cell area, or takes the cell out of one | Draws an area, grows one, or takes cells out  | –                                                  | –                                                       |
+| Eraser E | Any mark                                 | Erases the top mark                           | Erases the kinds that are switched on         | –                                                  | –                                                       |
+| Grid G   | Grids                                    | Cuts or restores a cell                       | Shapes the grid, see [section 7](#7-the-grid) | –                                                  | Moves a grid without snapping                           |
+| Hand H   | The sheet                                | –                                             | Pans                                          | –                                                  | –                                                       |
 
 A box in Select can start on a fill or an area. Only a drag that starts on something smaller, or on
 a mark that is already selected, moves it.
@@ -245,71 +245,76 @@ a mark that is already selected, moves it.
 ### Text
 
 The caret **is** the preview. It is a thin outline of the place with a blinking bar and a small tick
-that shows which way typing goes.
+that shows which way typing goes. Before a click puts it down, a fainter outline shows the place
+that a click would take.
 
 **One character per place** is a switch, on in the digit and letter tools. Until slice 5 brings
-toolsets, Text on the rail starts with it on, so that givens can be typed from slice 3.
+toolsets, Text on the rail starts with it on, so that givens can be typed from slice 3. **Continue
+in the next place** is a second switch below it, off at first.
 
-| Moment                           | One character per place                         | Longer text                                                   |
-| -------------------------------- | ----------------------------------------------- | ------------------------------------------------------------- |
-| Nothing typed yet                | The caret follows the pointer                   | The same                                                      |
-| A character is typed             | It is written and the caret moves on one place  | The caret is pinned. The pointer can go anywhere              |
-| Space                            | Skips a place                                   | A space. In a clue block: the next clue                       |
-| Enter                            | The start of the next line                      | Writes it and goes to the next place in the writing direction |
-| Arrow key                        | Moves one place and turns the writing direction | Writes it and moves one place                                 |
-| The pointer enters another place | The caret goes back to the pointer              | The same, once the text is written                            |
-| A click elsewhere                | Ends typing and does nothing more               | Writes it and does nothing more                               |
+The caret moves only by a click or a key, never by pointing. A click puts it on one place, and it
+stays there until a key moves it or the typing ends. This is the answer of section 15 to typing
+where the pointer is, which the owner chose after trying it in slice 3
+([#117](https://github.com/viell-dev/slop-logic-grids/issues/117)).
 
-- Nothing typed is ever thrown away. Esc writes it and puts the caret away. Undo removes it, one
-  place at a time, and ends the typing, so the caret goes back to the pointer. A paste is one undo
-  step.
-- Backspace takes back the place written last in the run and clears it. With nothing written in the
-  run it clears the caret's place, as Delete always does. Tab writes and moves on one place.
-- Only the pointer moves the caret back to itself, when it moves, scrolls the sheet, or leaves it. A
-  key, such as Shift held or let go, or the sheet scrolling to show the caret, leaves the caret
-  where it is. A small movement of the mouse inside the same place changes nothing, so a bumped
-  table does not move the caret during a run of keys.
+| Moment               | One character per place                                                               | Longer text                                                  |
+| -------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Nothing typed yet    | A click puts the caret on the place                                                   | The same                                                     |
+| A character is typed | It is written and the caret stays, so the next one replaces it                        | It waits at the caret                                        |
+| … with Continue      | It is written and the caret moves on one place                                        | The same as without                                          |
+| Space                | Leaves the place as it is. With Continue it skips a place                             | A space. In a clue block with Continue: the next clue        |
+| Enter or Tab         | Ends the typing. With Continue, Enter starts the next line and Tab moves on one place | Writes it and ends the typing. With Continue: the next place |
+| Arrow key            | Moves one place and turns the writing direction                                       | Writes it and moves one place                                |
+| A click elsewhere    | Ends the typing and does nothing more. Another click puts the caret there             | Writes it and does nothing more                              |
+
+- Nothing typed is ever thrown away. Esc writes it and ends the typing, as Enter does. Undo removes
+  it, one place at a time, and ends the typing. A paste is one undo step.
+- With Continue, Backspace takes back the place written last in the run and clears it. Otherwise,
+  and with nothing written in the run, it clears the caret's place, as Delete always does.
 - When keys move the caret, the sheet scrolls to show it and the status bar says where it went.
-- A **drag** that starts elsewhere while typing writes the text and then works as any drag. Only a
-  click is swallowed.
-- A drag picks the places it passes, of the sort where it starts: cells and their pieces, sides,
-  corners or spots. One over a row of cells passes the sides between them by. Typing then writes in
-  all of them. The right button erases the last text on each place it passes.
-- A click on the place where the caret already is turns the writing direction: right, down, and on
-  triangles along each of the three lines. As the caret follows the pointer, that is any click while
-  nothing waits to be written. The second click of a double click turns nothing more, and the double
-  click puts the way back.
-- Wherever the pointer puts the caret, it writes the way the interface reads: left to right, and
-  right to left once an interface reads that way. Only a click on the caret and the arrow keys turn
-  it, so a way chosen for one run does not follow the pointer to the next.
+- A click puts the caret down writing the way the interface reads: left to right, and right to left
+  once an interface reads that way. Only a drag with Continue and the arrow keys turn it, so a way
+  chosen for one run does not carry over to the next. A click on the caret leaves it as it is.
+- With Continue a **drag** out of a place puts the caret there and points it the way the drag goes,
+  along the line that runs most nearly that way. On triangles that reaches all six ways. Without
+  Continue a drag counts as a click. Writing into several places at once is left out.
+- The right button erases the last text on each place it passes, of the sort where it starts: cells
+  and their pieces, sides, corners or spots. One over a row of cells passes the sides between them
+  by.
 - **Shift and an arrow** go to the nearest place of any sort that way: a spot, a side, a corner or
   the next cell. Two arrows held together go slantwise along a line of cells that runs that way, so
   that on triangles all six ways can be reached.
-- A run skips holes and ends where its line of cells ends. The caret then goes to the next line,
-  below where the run began, as Enter does. In End, typing also skips cells whose text belongs to
-  Start. A small label in the corner of a cell does not count as its text.
-- On a piece of a cut cell Enter goes to the next piece of the same cell, then to the next cut cell,
-  with one character per place too. **Piece** on a cell that is not cut lands on the whole cell.
+- With Continue a run skips holes and ends where its line of cells ends. The caret then goes to the
+  next line, below where the run began, as Enter does. In End, typing also skips cells whose text
+  belongs to Start. A small label in the corner of a cell does not count as its text.
+- A run into a cut cell takes first the piece that it meets first, and goes on from the piece that
+  lies furthest ahead. Typing to the right through a cell cut from the upper left to the lower right
+  fills the lower piece, then the upper one, then the next cell. On a piece Enter with Continue goes
+  to the next piece of the same cell ahead, then to the next cut cell, with one character per place
+  too. **Piece** on a cell that is not cut lands on the whole cell.
 - Typing on an occupied place replaces what is there. Double-click edits the text nearest to the
   pointer and keeps its look. Shift-Enter breaks the line. Ctrl-click starts a second text beside
-  the first, and Alt-click a free text, also when the click ends a run of typing.
+  the first, and Alt-click a free text, also when the click ends the typing.
 - Pasting several lines fills one line each. Tabs separate places, and an empty one between two tabs
   keeps its place. Pasted characters keep their columns, holes included, so a whole row can be
   pasted in End over its givens, and what falls on a hole or past the end of a line is left out. In
-  longer text a paste without tabs is part of the text.
+  longer text a paste without tabs is part of the text. The caret stays where it was, or with
+  Continue goes on to where the paste ends.
 - A free text keeps its size on the sheet: the size times the unit of the grid it was typed over.
-  Enter goes on one line below it, as a text of its own.
+  With Continue, Enter goes on one line below it, as a text of its own.
 - Texts on a side or a corner stand in a row, along the side or from left to right, and shrink
   together when the row is longer than 0.9 of the side.
-- Settings: lands on, size, weight, face (Sans, Book, Mono), backing (None, Halo, Disc, Ring, Box,
-  Place), the backing's paint, turn, one character per place, ink. A number in a ring is one mark. A
-  halo is an edge of paper around the letters, or a dark one around ink too light to show on paper.
+- Settings: one character per place, continue in the next place, lands on, size, weight, face (Sans,
+  Book, Mono), backing (None, Halo, Disc, Ring, Box, Place), the backing's paint, turn, ink. A
+  number in a ring is one mark. A halo is an edge of paper around the letters, or a dark one around
+  ink too light to show on paper.
 - Any Unicode text. Characters that also exist as a colour emoji, such as arrows, are drawn as plain
   text in the chosen ink unless the author typed the emoji form. Long text wraps, then shrinks to
   fit.
 - While the caret shows, every character is text and never a shortcut, Space included, so the middle
-  button pans meanwhile. Esc puts the caret away, and the single-letter keys work until the next
-  click or T. Alt with a number picks a ready-made tool even then, and writes the text first.
+  button pans meanwhile. Once the typing ends, the single-letter keys work again until the next
+  click. The arrow keys and Enter on the sheet put the caret down where the pointer is, or on the
+  first cell. Alt with a number picks a ready-made tool even then, and writes the text first.
 - Input methods and dead keys work. Take the guards from Prototype 21's input field and write the
   tests it lacks. The field has no visible box.
 
@@ -713,9 +718,9 @@ left.
 ### Six exercises against Prototype 21
 
 Draw each from New with ideal aim and count. An action is a click, a drag or a key press. Count
-pointing separately: typing 25 givens where the pointer is takes 25 keys but also 25 aims, and both
-numbers belong in the result. Keep the finished drawing and the script that draws it in the
-repository, so that the count can be repeated. The estimate is from paper, the limit is a ceiling.
+pointing separately where a tool aims without a click, as both numbers belong in the result. Keep
+the finished drawing and the script that draws it in the repository, so that the count can be
+repeated. The estimate is from paper, the limit is a ceiling.
 
 | Exercise                                                                                                                                                                            | Prototype 21 | Estimate | Limit |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -----------: | -------: | ----: |
@@ -723,8 +728,12 @@ repository, so that the count can be repeated. The estimate is from paper, the l
 | Split sums 5 × 5: fourteen dark cells, nine cuts, thirteen totals                                                                                                                   | 84           | 46       | 60    |
 | Coloured picture 5 × 5: two clue blocks, two clue colours, sixteen numbers                                                                                                          | 100          | 53       | 65    |
 | Perforated grid: nine holes, walls with a diamond on each, sixteen small clues                                                                                                      | 185          | 89       | 100   |
-| 9 × 9 with 25 givens and boxes                                                                                                                                                      | 87           | 29       | 40    |
+| 9 × 9 with 25 givens and boxes                                                                                                                                                      | 87           | 83       | 85    |
 | Mixed 6 × 6: corner numbers, arrows, a path, inequality signs, a cage, a fill, then End and a correction                                                                            | 86           | 49       | 60    |
+
+The 9 × 9 estimate was 29 and its limit 40 while typing went where the pointer was. Since the caret
+moves only by a click or a key ([#117](https://github.com/viell-dev/slop-logic-grids/issues/117)),
+each given takes a click, its digit and Enter.
 
 ### Sixteen proof puzzles
 
@@ -752,16 +761,16 @@ properly so that Start and End agree. A check script belongs with each file.
 
 ## 15. Risks and the cheapest way to find out
 
-| Risk                                                                                           | Try first                                                                                | If it fails                                                           |
-| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Typing where the pointer is feels uncanny                                                      | Slice 3: the owner types 25 givens and one clue block before any panel is built          | The caret moves only by click or key. Everything else stays           |
-| "Shift is finer" is too abstract                                                               | Slice 2: cut cells and fill pieces before any explanation exists                         | Show the extra stops already on hover while Shift is held             |
-| "The same sort" surprises: something stays or goes when the author expected the other          | Slice 4: two dots, then a dot and a sign, on one side. Slice 5: two cages that cross     | The preview shows what would be replaced, struck through              |
-| Clues that make room look untidy beside single ones                                            | Slice 4: ten sides with one clue and two with several                                    | The first clue stays in the middle and others go next to it           |
-| Help rows explain the gestures but not when to use a tool                                      | Slice 5: someone new copies a small puzzle with Help alone                               | Add one row per toolset that shows a finished clue being made         |
-| A **Picture clues** list that follows the design's colours gets long or changes under the hand | Slice 5: the owner draws a picture with five own colours, two-colour tiles and its clues | One cell and one clue tool, and the colour line picks what they paint |
-| The toolset becomes a second toolbar to manage                                                 | Slice 5: two fixed toolsets, no saving. Watch which list the owner reaches for           | Fold ready-made tools into the panel of each rail tool                |
-| Triangles drift out of step while squares are polished                                         | The shared list of kinds in every test                                                   | Stop and repair before the next slice                                 |
+| Risk                                                                                           | Try first                                                                                | If it fails                                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Typing where the pointer is feels uncanny                                                      | Slice 3: the owner types 25 givens and one clue block before any panel is built          | The caret moves only by click or key. Everything else stays. Taken after the slice 3 trial, [#117](https://github.com/viell-dev/slop-logic-grids/issues/117) |
+| "Shift is finer" is too abstract                                                               | Slice 2: cut cells and fill pieces before any explanation exists                         | Show the extra stops already on hover while Shift is held                                                                                                    |
+| "The same sort" surprises: something stays or goes when the author expected the other          | Slice 4: two dots, then a dot and a sign, on one side. Slice 5: two cages that cross     | The preview shows what would be replaced, struck through                                                                                                     |
+| Clues that make room look untidy beside single ones                                            | Slice 4: ten sides with one clue and two with several                                    | The first clue stays in the middle and others go next to it                                                                                                  |
+| Help rows explain the gestures but not when to use a tool                                      | Slice 5: someone new copies a small puzzle with Help alone                               | Add one row per toolset that shows a finished clue being made                                                                                                |
+| A **Picture clues** list that follows the design's colours gets long or changes under the hand | Slice 5: the owner draws a picture with five own colours, two-colour tiles and its clues | One cell and one clue tool, and the colour line picks what they paint                                                                                        |
+| The toolset becomes a second toolbar to manage                                                 | Slice 5: two fixed toolsets, no saving. Watch which list the owner reaches for           | Fold ready-made tools into the panel of each rail tool                                                                                                       |
+| Triangles drift out of step while squares are polished                                         | The shared list of kinds in every test                                                   | Stop and repair before the next slice                                                                                                                        |
 
 ## 16. Left out, and when to reconsider
 
@@ -787,20 +796,20 @@ Answers from 17 December 2026, recorded in
 [#106](https://github.com/viell-dev/slop-logic-grids/issues/106). A finding from a trial can still
 change any of them. Numbers 20 and 21 are how this plan takes up what the owner added while reading.
 
-| #   | Decision                                                                                                                                                                                                   | Where              |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| 1   | Typing starts where the pointer is, without a click. The owner expects that it may feel odd and judges it in slice 3. If it does, a click places the caret                                                 | Section 6, Text    |
-| 2   | Backing up puts back what was there before the drag, older borders and erased cells alike                                                                                                                  | Section 5, rule 4  |
-| 3   | A border with another width or dash is replaced, like one with another colour                                                                                                                              | Section 5, rule 2  |
-| 4   | Colour never makes a different sort, shape and kind of outline do. White and black dots replace each other, a dot and a sign do not                                                                        | Section 5, sorts   |
-| 5   | End only adds to Start                                                                                                                                                                                     | Section 8          |
-| 6   | Toolsets and own tools are included, kept in the browser, without sharing                                                                                                                                  | Section 6          |
-| 7   | New offers Triangles                                                                                                                                                                                       | Section 7          |
-| 8   | Prototype 20's application, engine and checks leave `main`, as does Prototype 21's code; tags keep both                                                                                                    | Slice 1            |
-| 9   | Files need not stay readable between prototypes until the project aims for 0.1.0                                                                                                                           | Section 9          |
-| 10  | Snapping dots can be part of the finished look, not only an editing help                                                                                                                                   | Section 7, Looks   |
-| 11  | Help opens beside the drawing in place of the panel, so that it can be read while drawing                                                                                                                  | Section 4, Help    |
-| 20  | Own colours are as close at hand as the standard ones, with a pipette on every colour line. How they work with toolsets is tried out                                                                       | Section 6, Colours |
-| 21  | Export opens a preview in which the rules can be added beside or below the puzzle under a title of their own, and the author's name after the puzzle's title. The rules may use a small part of CommonMark | Section 9          |
+| #   | Decision                                                                                                                                                                                                                                                                                                                                                 | Where              |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| 1   | Typing starts where the pointer is, without a click. The owner expects that it may feel odd and judges it in slice 3. If it does, a click places the caret. After slice 3 the owner chose the click, with a caret that stays on its place unless **Continue in the next place** is on ([#117](https://github.com/viell-dev/slop-logic-grids/issues/117)) | Section 6, Text    |
+| 2   | Backing up puts back what was there before the drag, older borders and erased cells alike                                                                                                                                                                                                                                                                | Section 5, rule 4  |
+| 3   | A border with another width or dash is replaced, like one with another colour                                                                                                                                                                                                                                                                            | Section 5, rule 2  |
+| 4   | Colour never makes a different sort, shape and kind of outline do. White and black dots replace each other, a dot and a sign do not                                                                                                                                                                                                                      | Section 5, sorts   |
+| 5   | End only adds to Start                                                                                                                                                                                                                                                                                                                                   | Section 8          |
+| 6   | Toolsets and own tools are included, kept in the browser, without sharing                                                                                                                                                                                                                                                                                | Section 6          |
+| 7   | New offers Triangles                                                                                                                                                                                                                                                                                                                                     | Section 7          |
+| 8   | Prototype 20's application, engine and checks leave `main`, as does Prototype 21's code; tags keep both                                                                                                                                                                                                                                                  | Slice 1            |
+| 9   | Files need not stay readable between prototypes until the project aims for 0.1.0                                                                                                                                                                                                                                                                         | Section 9          |
+| 10  | Snapping dots can be part of the finished look, not only an editing help                                                                                                                                                                                                                                                                                 | Section 7, Looks   |
+| 11  | Help opens beside the drawing in place of the panel, so that it can be read while drawing                                                                                                                                                                                                                                                                | Section 4, Help    |
+| 20  | Own colours are as close at hand as the standard ones, with a pipette on every colour line. How they work with toolsets is tried out                                                                                                                                                                                                                     | Section 6, Colours |
+| 21  | Export opens a preview in which the rules can be added beside or below the puzzle under a title of their own, and the author's name after the puzzle's title. The rules may use a small part of CommonMark                                                                                                                                               | Section 9          |
 
 Numbers 12 to 19 and 22 to 25 are in [Prototype 23](./prototype-23.md#13-decided-with-the-owner).

@@ -21,14 +21,13 @@ export const TOOLS: readonly ToolEntry[] = [
   {
     id: "text", name: "Text", key: "T", icon: "text",
     hints: [
-      { keys: ["Point"], does: "type there" },
-      { keys: ["Click"], does: "turn the way" },
-      { keys: ["Drag"], does: "pick places" },
+      { keys: ["Click"], does: "type there" },
+      { keys: ["Drag"], does: "set the way to continue" },
       { keys: ["Right drag"], does: "erase" },
       { keys: ["Alt"], does: "free text" },
       { keys: ["Ctrl", "Click"], does: "a second text" },
       { keys: ["Shift"], does: "on spots", held: "held: on a spot of the cell" },
-      { keys: ["Esc"], does: "put the caret away" },
+      { keys: ["Enter"], does: "end the typing" },
     ],
   },
   {
