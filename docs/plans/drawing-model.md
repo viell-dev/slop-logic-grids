@@ -473,7 +473,8 @@ None of this replaces the tests of the application. What it all taught:
 8. On triangles "the next cell to the right" must follow the line, or half the cells are skipped.
 9. An upright triangle cannot move onto a hanging one.
 10. At the exact centre of a cell no slice contains the pointer. Decide it, or the search never
-    ends.
+    ends. On a cut from the centre, rounding can leave a point outside both slices beside it. A
+    point on a cut belongs to the slice after it.
 11. With Shift the middle of a side has to give way to the cuts from the centre to its corners. A
     simulated hand that misses its points by 0.05, 0.08 and 0.11 got the cut it aimed for on squares
     and triangles 94, 74 and 53% of the time with the plain rule and 97, 80 and 59% with this one.
