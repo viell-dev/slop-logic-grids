@@ -1,26 +1,30 @@
-import { kindOf, placeOf, type BorderMark, type FillMark, type Key, type Mark, type TextMark } from "../document/design";
+import { kindOf, placeOf, type BorderMark, type FillMark, type Key, type Mark, type SymbolMark, type TextMark } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import { slicesAt } from "../document/fills";
 import { inksOfPaint, SHEET } from "../document/inks";
 import { toSheet, type Field, type Fields } from "../geometry/fields";
 import { halfName, readPlace, spokeName, type Cell, type Place, type Point } from "../geometry/names";
-import { mean, outlineOf, sidesOf, slicesOf } from "../geometry/shape";
+import { add, mean, outlineOf, pointOf, scale, sidesOf, slicesOf, subtract } from "../geometry/shape";
 import { borderLines, borderShapes } from "./borderShapes";
 import { inkOn } from "./contrast";
 import { paperOf } from "./gridShapes";
 import { paintShapes } from "./paintShapes";
-import { inkUnder, sceneOf, type Scene } from "./scene";
-import type { Shape } from "./shapes";
-import { boxOf, layFree, layText, textShapes, type Laid } from "./textShapes";
+import { gapsOn, inkUnder, marksOf, onSide, rowOrder, sceneOf, type Scene } from "./scene";
+import { path, type Shape } from "./shapes";
+import { symbolShapes } from "./symbolShapes";
+import { boxOf, layFree, layRow, layText, textShapes, type Laid, type RowMark } from "./textShapes";
+import { openPath, pixels } from "./units";
 
 /** One mark, drawn: where it belongs on the sheet and what it looks like. */
 export interface MarkShapes { shapes: Shape[]; at: Point }
 
 /** What lies above what, from the bottom up. */
-export const LAYERS = ["paper", "start fill", "end fill", "printed", "start border", "end border", "start text", "end text"] as const;
+export const LAYERS = [
+  "paper", "start fill", "end fill", "printed", "start border", "start symbol", "end border", "end symbol", "start text", "end text",
+] as const;
 export type Layer = (typeof LAYERS)[number];
 
-const DRAWN = new Set(["fill", "border", "text"]);
+const DRAWN = new Set(["fill", "border", "symbol", "text"]);
 
 /** The layer of a mark, or null for a kind that this version of the sheet does not draw yet. */
 export function layerOf(drawing: Drawing, key: Key): Layer | null {
@@ -37,17 +41,23 @@ export function markOutline(fields: Fields, key: Key, mark?: Mark): Point[] {
   const kind = kindOf(key);
   const read = readPlace(place);
   if (kind === "text" && read?.kind === "free" && mark) return boxOf(layFree(mark as TextMark, read.at));
+  if (kind === "symbol" && read?.kind === "free" && mark) return squareAround(read.at, (mark as SymbolMark).look.size);
   const field = fields.of(place);
   if (!field || !onSheet(field, place)) return [];
   if (kind === "border") return borderLines(field, place).flat();
   if (kind === "text" && mark) return boxOf(layText(field, place, mark as TextMark)).map((p) => toSheet(field, p));
+  if (kind === "symbol" && mark) return squareAround(pointOf(field.lattice, place), (mark as SymbolMark).look.size).map((p) => toSheet(field, p));
   if (kind !== "fill") return [];
   return outlineOf(field.lattice, slicesAt(field.lattice, place).cell).map((p) => toSheet(field, p));
 }
 
+const squareAround = ([x, y]: Point, size: number): Point[] =>
+  [[x - size / 2, y - size / 2], [x + size / 2, y - size / 2], [x + size / 2, y + size / 2], [x - size / 2, y + size / 2]];
+
 /** What a mark looks like, or null when its place is not on the sheet at the moment. */
 export function markShapes(scene: Scene, key: Key, mark: Mark, drawing: Drawing = "start"): MarkShapes | null {
   if (kindOf(key) === "text") return writtenShapes(scene, key, mark as TextMark, drawing);
+  if (kindOf(key) === "symbol") return symbolMarkShapes(scene, key, mark as SymbolMark, drawing);
   const place = placeOf(key);
   const field = scene.fields.of(place);
   const outline = field ? markOutline(scene.fields, key) : [];
@@ -55,7 +65,9 @@ export function markShapes(scene: Scene, key: Key, mark: Mark, drawing: Drawing 
   const at = mean(outline);
   if (kindOf(key) === "border") {
     const { look } = mark as BorderMark;
-    return { shapes: borderShapes(field, place, look, inkUnder(scene, field, place, look.ink)), at };
+    const read = readPlace(place);
+    const gaps = read?.kind === "side" ? gapsOn(scene, place) : read?.kind === "half" ? gapsOn(scene, read.side) : [];
+    return { shapes: borderShapes(field, place, look, inkUnder(scene, field, place, look.ink), gaps), at };
   }
   const { slices } = slicesAt(field.lattice, place);
   const { look, from } = mark as FillMark;
@@ -70,7 +82,50 @@ export function nearestText(document: DesignDocument, drawing: Drawing, place: P
     const shown = writtenShapes(scene, key, marks.get(key) as TextMark, drawing);
     return shown ? Math.hypot(shown.at[0] - at[0], shown.at[1] - at[1]) : Infinity;
   };
-  return scene.row(drawing, place).toSorted((a, b) => away(a) - away(b))[0];
+  return scene.row(drawing, place).filter((key) => kindOf(key) === "text").toSorted((a, b) => away(a) - away(b))[0];
+}
+
+/** The symbols and texts of the row that a mark stands in, with the mark in its place, also one that is not drawn yet. */
+function rowWith(scene: Scene, drawing: Drawing, place: Place, key: Key, mark: RowMark): { keys: Key[]; marks: RowMark[] } {
+  const own = marksOf(scene, drawing);
+  const listed = scene.row(drawing, place);
+  const keys = (listed.includes(key) ? listed : [...listed, key].sort(rowOrder)).filter((other) => other === key || own?.has(other));
+  return { keys, marks: keys.map((other) => (other === key ? mark : (own!.get(other) as RowMark))) };
+}
+
+/** A symbol, in its place or in the row of its side or corner. On a side it may bend the line beneath into its shape. */
+function symbolMarkShapes(scene: Scene, key: Key, mark: SymbolMark, drawing: Drawing): MarkShapes | null {
+  const place = placeOfMark(key, mark);
+  const read = readPlace(place);
+  const { ink, size } = mark.look;
+  if (read?.kind === "free") {
+    const placing = { at: read.at, size, ink: ink === "auto" ? inkOn(SHEET) : ink, paper: SHEET };
+    return { shapes: symbolShapes(mark, placing), at: read.at };
+  }
+  const field = scene.fields.of(place);
+  if (!field || !read || read.kind === "spoke" || read.kind === "half" || !onSheet(field, place)) return null;
+  const cell = read.kind === "cell" ? place : "cell" in read ? read.cell : null;
+  const paper = (cell && paperOf(field, cell)) ?? SHEET;
+  let [at, scaled] = [pointOf(field.lattice, place), size];
+  if (read.kind === "side" || read.kind === "corner") {
+    const row = rowWith(scene, drawing, place, key, mark);
+    const { marks, shrink } = layRow(field, place, row.marks);
+    [at, scaled] = [marks[row.keys.indexOf(key)]!.at, size * shrink];
+    const joined = read.kind === "side" ? onSide(scene, field, place, row).find((one) => one.key === key)?.joined : null;
+    if (joined) {
+      // The bend reaches back along the line by half its width, under the end of the line there, so that they meet
+      // without a seam.
+      const [first, second] = joined.ends;
+      const back = (end: Point, from: Point): Point => add(end, scale(subtract(end, from), joined.width / 2 / Math.max(1e-9, Math.hypot(...subtract(end, from)))));
+      const points = [back(first, second), first, joined.tip, second, back(second, first)].map((p) => toSheet(field, p));
+      const shape = path(openPath(points), {
+        fill: "none", stroke: joined.ink, "stroke-width": pixels(joined.width * field.unit), "stroke-linejoin": "miter", "stroke-linecap": "butt",
+      });
+      return { shapes: [shape], at: toSheet(field, at) };
+    }
+  }
+  const placing = { at: toSheet(field, at), size: scaled * field.unit, ink: inkUnder(scene, field, place, ink), paper };
+  return { shapes: symbolShapes(mark, placing), at: placing.at };
 }
 
 /** A text, laid out with the others on its place. */
@@ -90,13 +145,8 @@ function writtenShapes(scene: Scene, key: Key, mark: TextMark, drawing: Drawing)
   }
   const field = scene.fields.of(place);
   if (!field || !read || read.kind === "spoke" || !onSheet(field, place)) return null;
-  const row = read.kind === "side" || read.kind === "corner"
-    ? scene.row(drawing, place).flatMap((other) => {
-      const there = other === key ? mark : scene.drawings.map((marks) => marks.get(other)).find(Boolean);
-      return there ? [there as TextMark] : [];
-    })
-    : [mark];
-  const laid: Laid = layText(field, place, mark, row.includes(mark) ? row : [...row, mark]);
+  const row = read.kind === "side" || read.kind === "corner" ? rowWith(scene, drawing, place, key, mark).marks : [mark];
+  const laid: Laid = layText(field, place, mark, row);
   const ink = onBacking ?? inkUnder(scene, field, place, own);
   // Only a backing of the whole place needs its outline.
   const under = backing === "place" && (read.kind === "cell" || read.kind === "part")

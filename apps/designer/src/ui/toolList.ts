@@ -31,6 +31,18 @@ export const TOOLS: readonly ToolEntry[] = [
     ],
   },
   {
+    id: "symbol", name: "Symbol", key: "S", icon: "symbol",
+    hints: [
+      { keys: ["Click"], does: "place, replace or erase" },
+      { keys: ["Drag"], does: "stamp every place passed" },
+      { keys: ["Right drag"], does: "erase" },
+      { keys: ["R"], does: "turn" },
+      { keys: ["Shift"], does: "on spots", held: "held: on a spot of the cell" },
+      { keys: ["Alt"], does: "off the grid" },
+      { keys: ["Ctrl"], does: "keep both" },
+    ],
+  },
+  {
     id: "fill", name: "Fill", key: "F", icon: "fill",
     hints: [
       { keys: ["Drag"], does: "paint cells" },

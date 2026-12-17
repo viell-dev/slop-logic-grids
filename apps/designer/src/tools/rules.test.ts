@@ -14,6 +14,7 @@ import { centres, chance, lineOf, samples, type Sample } from "../testing/kinds"
 import { chopped, wander } from "../testing/paths";
 import { borderTool } from "./border";
 import { fillTool } from "./fill";
+import { symbolTool, type SymbolSettings } from "./symbol";
 import { textTool, type TextSettings } from "./text";
 import { NO_KEYS, type DrawingTool, type Keys } from "./tool";
 
@@ -34,9 +35,13 @@ interface Subject {
    * the exceptions of section 5 of the plan. The rules of the right button hold for it all the same.
    */
   draws: boolean;
+  /** Whether Ctrl keeps a second mark beside the one there, as Text and Symbol do, where the others replace it. */
+  ctrlAdds?: boolean;
 }
 
 const TEXT: TextSettings = { ink: "#22335c", size: 0.6, weight: 400, face: "sans", lands: "cell", turn: 0, single: true, continues: false };
+
+const SYMBOL: SymbolSettings = { shape: "dot", ink: "#22335c", size: 0.3, lands: "cell", turn: 0, aims: true };
 
 const SUBJECTS: readonly Subject[] = [
   {
@@ -75,6 +80,20 @@ const SUBJECTS: readonly Subject[] = [
     },
     clicks: false,
     draws: false,
+    ctrlAdds: true,
+  },
+  {
+    tool: "Symbol",
+    first: symbolTool(SYMBOL),
+    other: symbolTool({ ...SYMBOL, shape: "star" }),
+    row(sample) {
+      const cells = lineOf(sample, 3);
+      const path = centres(sample, cells);
+      return { keys: cells.map((cell) => keyOf("symbol", cell)), path, part: (place) => [path[place]!] };
+    },
+    clicks: true,
+    draws: true,
+    ctrlAdds: true,
   },
 ];
 
@@ -95,7 +114,7 @@ const awayFromLine = (p: Point, a: Point, b: Point) => Math.abs(cross(subtract(b
 const cases = SUBJECTS.flatMap((subject) => samples().map((sample) => ({ subject, sample, tool: subject.tool, grid: sample.name })));
 
 describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
-  const { first, other, clicks, draws } = subject;
+  const { first, other, clicks, draws, ctrlAdds } = subject;
   const { keys, path, part } = subject.row(sample);
   const { field } = sample;
 
@@ -157,13 +176,21 @@ describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
     expect(drag(other, part(0))).toEqual({});
   });
 
-  it.runIf(draws)("ignores Ctrl, because a place holds one of its marks", () => {
+  it.runIf(draws && !ctrlAdds)("ignores Ctrl, because a place holds one of its marks", () => {
     const { drag } = sheet();
     const ctrl = { ctrl: true };
     drag(first, part(0));
     expect(drag(other, part(0), ctrl)).toEqual(drawn(other, 0));
     expect(drag(other, part(0), ctrl)).toEqual({});
     expect(drag(first, path, ctrl)).toEqual(drawn(first, 0, 1, 2));
+  });
+
+  it.runIf(draws && ctrlAdds)("keeps a second mark beside the first with Ctrl, and a third", () => {
+    const { drag } = sheet();
+    const ctrl = { ctrl: true };
+    drag(first, part(0));
+    expect(drag(other, part(0), ctrl)).toEqual({ ...drawn(first, 0), [`${keys[0]}~1`]: other.sample() });
+    expect(drag(first, part(0), ctrl)).toEqual({ ...drawn(first, 0), [`${keys[0]}~1`]: other.sample(), [`${keys[0]}~2`]: first.sample() });
   });
 
   it.runIf(draws)("lets the start decide the whole drag", () => {

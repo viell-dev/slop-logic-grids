@@ -9,6 +9,7 @@ import {
   type Key, type LineLook, type Look, type Mark, type MarkKind, type Paint, type SymbolLook, type TextLook,
 } from "./design";
 import { slicesAt } from "./fills";
+import { storedTurn } from "./symbols";
 import { asObject, field, readChoice, readList, readNumber, readString } from "./jsonFields";
 import { FORMAT, VERSION } from "./writeFile";
 
@@ -259,7 +260,11 @@ function readMark(key: Key, entry: Source, shelf: Shelf): Mark {
     case "fill": return { ...base, ...from } as Mark;
     case "border": return base as Mark;
     case "text": return { ...base, text: readString(field(entry, "text"), `"${key}"`), ...turn, ...from, ...at() } as Mark;
-    case "symbol": return { ...base, ...turn, ...at() } as Mark;
+    case "symbol": {
+      // A turn is stored below the angle after which the shape looks the same again.
+      const stored = storedTurn((base.look as SymbolLook).shape, turn.turn ?? 0);
+      return { ...base, ...(stored ? { turn: stored } : {}), ...at() } as Mark;
+    }
     case "line": {
       const runs = readList(field(entry, "runs"), `"${key}"`).map(places);
       if (!runs.length || runs.some((run) => run.length < 2)) throw new Error(`"${key}" has no two ends.`);
@@ -352,7 +357,7 @@ function readLook(kind: MarkKind, value: unknown, looks: Source): Look {
         ink: ink(),
         size: size(),
         ...on("open"),
-        ...optional(look, "line", (line) => readChoice(line, name, ["cut", "join", "keep"])),
+        ...lineOf(look, name),
       } satisfies SymbolLook;
     case "line": {
       const ends = readList(field(look, "ends"), name).map((end) => readChoice(end, name, ENDS));
@@ -370,6 +375,12 @@ function readLook(kind: MarkKind, value: unknown, looks: Source): Look {
         ...optional(look, "wash", (wash) => readInk(wash, name, false)),
       } satisfies AreaLook;
   }
+}
+
+/** Interrupting the line beneath is what a symbol does without saying so, which keeps one way to store it. */
+function lineOf(look: Source, name: string): Pick<SymbolLook, "line"> {
+  const line = optional(look, "line", (value) => readChoice(value, name, ["cut", "join", "keep"])).line;
+  return line === undefined || line === "cut" ? {} : { line };
 }
 
 function readTrue<Name extends string>(value: unknown, name: string, flag: Name): { [N in Name]?: true } {

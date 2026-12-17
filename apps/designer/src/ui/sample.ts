@@ -17,13 +17,20 @@ const FIRST_ROW = `0 0 ${COLUMNS * UNIT} ${UNIT}`;
 /** Whether a text fills its cell, so that the sample shows a whole one. */
 const fillsCell = (tool: DrawingToolId, mark: Mark) => tool === "text" && (mark as TextMark).look.backing === "place";
 
+/** The side between the two rows in the middle, where both show. */
+const middleSide = (lattice: Lattice) => {
+  const [a, b] = lattice.corners(lattice.cell(1, 2));
+  return lattice.side(a!, b!)!;
+};
+
 const KEYS: Record<DrawingToolId, (lattice: Lattice, mark: Mark) => Key[]> = {
   // A text stands on the side in the middle, where both rows show. A backing of the whole place needs a cell.
   text(lattice, mark) {
     if (fillsCell("text", mark)) return [keyOf("text", lattice.cell(0, 2))];
-    const [a, b] = lattice.corners(lattice.cell(1, 2));
-    return [keyOf("text", lattice.side(a!, b!)!)];
+    return [keyOf("text", middleSide(lattice))];
   },
+  // A symbol stands on the side as well, where it shows how it meets the line.
+  symbol: (lattice) => [keyOf("symbol", middleSide(lattice))],
   fill: (lattice) => [0, 1].map((row) => keyOf("fill", lattice.cell(row, 2))),
   border(lattice) {
     const corner = (column: number, row: number) => lattice.corners(lattice.cell(row, column))[0]!;

@@ -26,6 +26,16 @@ const ENDS: Record<string, Record<string, string>> = {
   "A cut cell takes two totals.": { auto: "p:1,1,4-7=16 p:1,1,0-3=7", [K]: "r:1,1,0 r:1,1,4" },
   "Alt and a click place a free text.": { auto: "@1.1,2.45=Hi" },
   "On triangles a drag sets six ways.": { auto: "f:2,0,R=1 f:2,1,L=2 f:1,1,R=3" },
+  "A click places a symbol. Another erases it.": {},
+  "Drag to stamp every place you pass.": { [K]: "f:0,0=star f:1,0=star f:2,0=star f:3,0=star" },
+  "The pointer aims arrows and chevrons.": { [K]: "e:1,0,W=chevron@90 e:2,0,W=chevron@270" },
+  "R turns the next symbol one step.": { [K]: "f:0,0=arrow f:1,0=arrow@45" },
+  "A black dot replaces a white one.": { [K]: "e:1,0,W=dot" },
+  "A wall, dot and sign share a side.": { [K]: "e:1,0,W e:1,0,W=dot e:1,0,W~1=chevron@90" },
+  "Ctrl keeps a second dot beside the first.": { [K]: "e:1,0,W=dot e:1,0,W~1=dot(open)" },
+  "The right button erases any symbol.": {},
+  "With Shift a symbol lands on a spot.": { [K]: "f:1,0#0=dot" },
+  "Alt places a symbol off the grid.": { [K]: "@1.1,2.45=star" },
   "Drag over cells to paint them.": { [N]: "f:0,1 f:1,1 f:2,1 f:3,1 f:3,2" },
   "A click paints one cell or clears it.": {},
   "Backing up puts back what was underneath.": { [N]: "f:0,0 f:1,0", [T]: "f:2,0" },
@@ -45,7 +55,11 @@ const ENDS: Record<string, Record<string, string>> = {
 const colourOf = (look: Look): Paint => ("paint" in look ? look.paint : (look as BorderLook).ink);
 const named = (key: string, mark: Mark): string => {
   const place = "at" in mark && mark.at ? mark.at : key.replace(/^.*\|g1\//, "");
-  return "text" in mark ? `${place}=${mark.text}` : place;
+  if ("text" in mark) return `${place}=${mark.text}`;
+  if (!("shape" in mark.look)) return place;
+  const { shape, open } = mark.look;
+  const turn = "turn" in mark && mark.turn ? `@${mark.turn}` : "";
+  return `${place}=${typeof shape === "string" ? shape : JSON.stringify(shape)}${open ? "(open)" : ""}${turn}`;
 };
 
 const rows = TOOLS.flatMap(({ id, name }) => HELP[id].map((row): [string, string, typeof id, Row] => [name, row.caption, id, row]));
@@ -82,5 +96,5 @@ describe.each(rows)("Help for %s: %s", (_, caption, tool, row) => {
 });
 
 it("has an expected end for every row of a tool that draws and no other", () => {
-  expect(Object.keys(ENDS).sort()).toEqual([...HELP.text, ...HELP.fill, ...HELP.border].map((row) => row.caption).sort());
+  expect(Object.keys(ENDS).sort()).toEqual([...HELP.text, ...HELP.symbol, ...HELP.fill, ...HELP.border].map((row) => row.caption).sort());
 });

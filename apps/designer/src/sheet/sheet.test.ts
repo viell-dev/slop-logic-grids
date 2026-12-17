@@ -18,7 +18,7 @@ import { boxOf, estimate, layText, plainText, textShapes } from "./textShapes";
 import type { TextMark } from "../document/design";
 import { outlineOf } from "../geometry/shape";
 import { previewShapes } from "./overlay";
-import { isCovered, sceneOf } from "./scene";
+import { openings, sceneOf } from "./scene";
 import { paintShapes } from "./paintShapes";
 import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type View } from "./view";
 
@@ -154,7 +154,7 @@ describe("what a grid prints", () => {
       draft.set("start", "border|g1/h:1,0,W,0", { look });
       draft.set("start", "border|g1/h:0,0,N,1", { look });
     });
-    const [lines, frame] = gridShapes(document.fields.list[0]!, isCovered(sceneOf(document))).printed;
+    const [lines, frame] = gridShapes(document.fields.list[0]!, openings(sceneOf(document))).printed;
     expect(lines!.attributes.d).toContain("M56 28L56 56");
     expect(lines!.attributes.d).not.toContain("M56 0L56 56");
     expect(frame!.attributes.d).toBe("M56 0L112 0L168 0L168 56L168 112L112 112L56 112L0 112L0 56L0 0L28 0");
@@ -311,11 +311,11 @@ describe("the look at the next mark", () => {
     const cell = lattice.cell(0, 0);
     const read = (key: string) => document.marks("start").get(key);
     const drawing = setFill(read, lattice, cell, { look: { paint: "#22335c" } });
-    const [added] = previewShapes(scene, drawing, cell);
+    const [added] = previewShapes(scene, drawing, cell).shapes;
     expect(added!.attributes.opacity).toBeLessThan(0.5);
     expect(added!.children).toEqual(markShapes(scene, `fill|${cell}`, { look: { paint: "#22335c" } })!.shapes);
     document.edit((draft) => drawing.forEach(({ key, value }) => draft.set("start", key, value)));
-    const [erased] = previewShapes(scene, setFill(read, lattice, cell, undefined), cell);
+    const [erased] = previewShapes(scene, setFill(read, lattice, cell, undefined), cell).shapes;
     expect(erased!.attributes).toMatchObject({ fill: "#fcfaf5", "fill-opacity": 0.55 });
   });
 
@@ -330,10 +330,10 @@ describe("the look at the next mark", () => {
     // Taking the piece out of the fill writes the rest again in its paint. The piece grows pale.
     const erasing = setFill(read, lattice, piece, undefined);
     expect(erasing.some(({ value }) => value !== undefined)).toBe(true);
-    const [pale] = previewShapes(scene, erasing, piece);
+    const [pale] = previewShapes(scene, erasing, piece).shapes;
     expect(pale!.attributes).toMatchObject({ "fill-opacity": 0.55 });
     // Another paint shows on the piece alone.
-    const [faint] = previewShapes(scene, setFill(read, lattice, piece, { look: { paint: "#2f9c95" } }), piece);
+    const [faint] = previewShapes(scene, setFill(read, lattice, piece, { look: { paint: "#2f9c95" } }), piece).shapes;
     expect(faint!.children).toEqual(markShapes(scene, `fill|${piece}`, { look: { paint: "#2f9c95" } })!.shapes);
   });
 });
