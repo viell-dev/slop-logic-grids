@@ -138,5 +138,6 @@ function inline(value: unknown): string {
 
 const entry = (name: string, text: string): string => `${JSON.stringify(name)}: ${text}`;
 
+/** Only line breaks between entries are indented. A text may hold separators that `^` takes for the start of a line. */
 const block = (entries: readonly string[]): string =>
-  entries.length ? `{\n${entries.map((text) => text.replace(/^/gm, "  ")).join(",\n")}\n}` : "{}";
+  entries.length ? `{\n${entries.map((text) => `  ${text.replaceAll("\n", "\n  ")}`).join(",\n")}\n}` : "{}";

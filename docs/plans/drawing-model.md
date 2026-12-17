@@ -418,8 +418,8 @@ followed the other after 7.5 ms against 210 ms.
 - Refuse a file, with the reason, when the format or version is unknown, a grid kind is unknown, a
   name is not a place of its grid, a reference has no target, or a number, also one inside a name,
   is not finite or beyond 1,000,000. Two spellings of one place would put two marks on it, so a name
-  counts only in the one spelling the grid itself would give. Expand at most 250,000 cells. Refusing
-  leaves the open design untouched.
+  counts only in the one spelling the grid itself would give. Expand at most 250,000 cells, 5,000
+  stacks of clues and 1,000 gaps in a grid. Refusing leaves the open design untouched.
 - Raise `version` with every change that an older reader would get wrong. [Older files need not
   open](./prototype-22.md#9-files-rules-and-export) while there are prototypes.
 - Nothing in a file is ever run, loaded from elsewhere or inserted as markup. The rules are parsed,
