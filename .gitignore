@@ -1,6 +1,5 @@
 node_modules/
 dist/
-/target/
 *.tsbuildinfo
 test-results/
 playwright-report/

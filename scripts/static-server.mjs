@@ -1,14 +1,14 @@
 // Serves the production build under a URL subpath, the way a static host would, with no
-// development server, proxy, or backend. Used by the end-to-end tests.
+// development server, proxy, or backend. Used by the browser tests.
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = resolve(process.argv[2] ?? fileURLToPath(new URL("../apps/web/dist/", import.meta.url)));
-const port = Number(process.env.PORT ?? 4319);
-const basePath = process.env.BASE_PATH ?? "/static/logic-grids/";
+const root = resolve(process.argv[2] ?? fileURLToPath(new URL("../apps/designer/dist/", import.meta.url)));
+const port = Number(process.env.PORT ?? 4329);
+const basePath = process.env.BASE_PATH ?? "/static/logic-grids-designer/";
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -19,7 +19,6 @@ const types = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
-  ".wasm": "application/wasm",
   ".txt": "text/plain; charset=utf-8",
   ".map": "application/json; charset=utf-8",
 };

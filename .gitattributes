@@ -1,2 +1,2 @@
-# The canonical JSON fixtures are compared byte for byte, including their final newline.
+# Saved designs are compared byte for byte, including their line endings.
 * text=auto eol=lf

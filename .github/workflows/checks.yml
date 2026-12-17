@@ -22,24 +22,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check:md
 
-  native:
-    name: Rust engine
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check that every workspace crate disables publication
-        run: |
-          set -o pipefail
-          cargo metadata --locked --format-version 1 --no-deps |
-            jq -e '.packages | length > 0 and all(.[]; .publish == [])'
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
-
-  browser:
-    name: Browser prototype
+  designer:
+    name: Designer
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,7 +34,7 @@ jobs:
           node-version-file: .nvmrc
       - name: Check that every npm package is private
         run: |
-          jq -se 'all(.[]; .private == true)' package.json apps/*/package.json packages/*/package.json
+          jq -se 'all(.[]; .private == true)' package.json apps/*/package.json
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run build
@@ -62,22 +46,3 @@ jobs:
           name: logic-grids-designer-static
           path: apps/designer/dist/
           if-no-files-found: error
-
-  # The earlier reference prototype keeps its own gate while it remains in the repository. It
-  # needs the Rust toolchain to build the WebAssembly engine; the designer does not.
-  reference:
-    name: Reference prototype
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-      - run: npm ci --ignore-scripts
-      - run: npm run reference:typecheck
-      - run: npm run reference:build
-      - run: npm exec -- playwright install --with-deps chromium
-      - run: npm run reference:test
-      - run: npm run reference:test:e2e
