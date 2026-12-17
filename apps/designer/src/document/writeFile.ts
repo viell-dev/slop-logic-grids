@@ -5,7 +5,7 @@ import type { Design, GridEntry, Key, Look, Mark } from "./design";
 import { inksOfGrid, inksOfMark } from "./inks";
 
 export const FORMAT = "logic-grids";
-export const VERSION = 4;
+export const VERSION = 5;
 
 /**
  * A design as readable text: one line for every look and every mark. What was deleted or redrawn on the way leaves no

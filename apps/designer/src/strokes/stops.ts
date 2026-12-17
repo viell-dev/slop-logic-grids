@@ -1,6 +1,6 @@
 /** The stops of a border trace: the corners and the middles of sides, and with Shift the centres of cells. */
 import type { Lattice } from "../geometry/lattice";
-import { spokeName, type Cell, type Corner, type Place, type Point, type Side } from "../geometry/names";
+import { halfName, spokeName, type Cell, type Corner, type Place, type Point, type Side } from "../geometry/names";
 import { closest, cross, depths, distance, pointOf, sidesOf, subtract } from "../geometry/shape";
 import { along, cellular, remember, TOUCH, zeroOf, type Boundary, type Positions } from "./walk";
 
@@ -77,11 +77,18 @@ const first = (names: readonly string[]): string => names.reduce((a, b) => (b < 
 /** What lies between two stops that follow each other: something to draw, a corner that was cut short, or nothing. */
 export type Link = { draws: Place } | { passes: Corner } | null;
 
-export function linkOf(lattice: Lattice, from: string, to: string): Link {
+export function linkOf(lattice: Lattice, from: string, to: string, fine = false): Link {
   // A stop met again is no step, and a side is not its own neighbour.
   if (from === to) return null;
   const [a, b] = [kindOfStop(from), kindOfStop(to)];
-  if (a === "side" && b === "corner") return lattice.ends(from as Side).includes(to) ? { draws: from } : null;
+  // With Shift the middle of a side is a stop like a corner, so a border can end there or turn into a cut.
+  const [side, corner] = a === "side" && b === "corner" ? [from, to] : a === "corner" && b === "side" ? [to, from] : [null, null];
+  if (side && corner) {
+    const end = lattice.ends(side).indexOf(corner);
+    if (end < 0) return null;
+    if (fine) return { draws: halfName(side, end === 0 ? 0 : 1) };
+    return a === "side" ? { draws: side } : null;
+  }
   // Only a way round a cell goes from corner to corner, along the side between them.
   if (a === "corner" && b === "corner") {
     const side = lattice.cells(from).flatMap((cell) => sidesOf(lattice, cell)).find((one) => lattice.ends(one).includes(to) && lattice.ends(one).includes(from));

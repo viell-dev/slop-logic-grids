@@ -1,15 +1,16 @@
 import type { BorderLook, Dash } from "../document/design";
 import { toSheet, type Field } from "../geometry/fields";
 import { readPlace, type Cell, type Place, type Point } from "../geometry/names";
-import { distance, dot, mean, outlineOf, spokeEnd, subtract } from "../geometry/shape";
+import { distance, dot, mean, middle, outlineOf, spokeEnd, subtract } from "../geometry/shape";
 import { edgesOf } from "./gridShapes";
 import { path, type Shape } from "./shapes";
 import { openPath, pixels } from "./units";
 
-/** The lines of a border on the sheet: one for a spoke or a side, and two where a gap runs along the side. */
+/** The lines of a border on the sheet: one for a spoke, a side or half of one, and two where a gap runs along the side. */
 export function borderLines(field: Field, place: Place): [Point, Point][] {
   const read = readPlace(place);
   if (read?.kind === "side") return edgesOf(field, place);
+  if (read?.kind === "half") return edgesOf(field, read.side).map(([a, b]) => (read.end === 0 ? [a, middle(a, b)] : [middle(a, b), b]));
   const outline = read?.kind === "spoke" ? outlineOf(field.lattice, read.cell) : [];
   if (read?.kind !== "spoke" || !outline.length) return [];
   return [[toSheet(field, spokeEnd(outline, read.spoke)), toSheet(field, mean(outline))]];
@@ -47,6 +48,7 @@ export function borderShapes(field: Field, place: Place, look: BorderLook, ink: 
   // The printed line is left out below any border, and a blank one puts nothing in its place.
   if (look.dash === "blank") return [];
   const read = readPlace(place);
-  const square = read?.kind === "side" && field.lattice.beside(place).every((cell) => isSquare(field, cell));
+  const side = read?.kind === "side" ? place : read?.kind === "half" ? read.side : null;
+  const square = side !== null && field.lattice.beside(side).every((cell) => isSquare(field, cell));
   return borderLines(field, place).map((line) => strokeShape(look, line, field.unit, ink, square));
 }

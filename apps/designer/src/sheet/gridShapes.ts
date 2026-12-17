@@ -3,7 +3,7 @@ import type { Field } from "../geometry/fields";
 import { toSheet } from "../geometry/fields";
 import type { Cell, Point, Side } from "../geometry/names";
 import { outlinesOf, type Turn } from "../geometry/outline";
-import { centreOf, distance, outlineOf, sidesOf } from "../geometry/shape";
+import { centreOf, distance, middle, outlineOf, sidesOf } from "../geometry/shape";
 import { path, type Shape } from "./shapes";
 import { circlePath, closedPath, openPath, pixels } from "./units";
 
@@ -23,12 +23,15 @@ export interface PrintedGrid {
   paper: Shape[];
   /** The dots and lines lie in blocks. The frame is one piece. */
   blocks: readonly string[];
-  /** A block without the sides that a border covers. */
+  /** A block without the sides, or halves of sides, that a border covers. */
   draw(block: string, isCovered?: IsCovered): Shape[];
   /** The blocks in which a side is printed. */
   blocksOf(side: Side): string[];
 }
-type IsCovered = (side: Side) => boolean;
+/** Whether a border covers each half of a side, in the order of its ends. */
+export type Covered = readonly [boolean, boolean];
+type IsCovered = (side: Side) => Covered;
+const UNCOVERED = (): Covered => [false, false];
 const FRAME_BLOCK = "frame";
 
 export function printedGrid(field: Field): PrintedGrid {
@@ -45,11 +48,11 @@ export function printedGrid(field: Field): PrintedGrid {
   return {
     paper: look.paper ? [path(outlines.map((turns) => closedPath(points(field, turns))).join(""), { fill: look.paper, "fill-rule": "evenodd" })] : [],
     blocks: [...new Set([...printed.keys(), ...dotted.keys(), ...(look.frame === "none" ? [] : [FRAME_BLOCK])])],
-    draw(block, isCovered = () => false) {
+    draw(block, isCovered = UNCOVERED) {
       if (block === FRAME_BLOCK) return look.frame === "corners" ? [corners(field, outlines, isCovered)] : [frame(field, outlines, isCovered)];
       const d = dotted.get(block);
       return [
-        ...(lines === "none" ? [] : lineShapes(field, lines, (printed.get(block) ?? []).filter(({ side }) => !isCovered(side)))),
+        ...(lines === "none" ? [] : lineShapes(field, lines, (printed.get(block) ?? []).flatMap((line) => uncovered(line, isCovered(line.side))))),
         ...(d ? [path(d, { fill: DOT })] : []),
       ];
     },
@@ -86,7 +89,14 @@ export function edgesOf(field: Field, side: Side): [Point, Point][] {
   return edges.filter(([p, q], i) => !edges.slice(0, i).some((other) => distance(other[0], p) + distance(other[1], q) < 1e-9));
 }
 
-interface PrintedLine { side: Side; d: string; heavy: boolean }
+interface PrintedLine { side: Side; edge: [Point, Point]; d: string; heavy: boolean }
+
+/** What a border leaves of a printed line: all of it, one half, or nothing. */
+function uncovered(line: PrintedLine, [first, second]: Covered): PrintedLine[] {
+  if (first === second) return first ? [] : [line];
+  const [a, b] = line.edge;
+  return [{ ...line, d: openPath(first ? [middle(a, b), b] : [a, middle(a, b)]) }];
+}
 
 /** The sides between two printed cells. At a gap the line is printed on both of its edges. */
 function linesByBlock(field: Field, look: GridLook): Map<string, PrintedLine[]> {
@@ -103,7 +113,7 @@ function linesByBlock(field: Field, look: GridLook): Map<string, PrintedLine[]> 
       for (const edge of edgesOf(field, side)) {
         const block = blockAt(edge[0]);
         const lines = blocks.get(block);
-        const line = { side, d: openPath(edge), heavy };
+        const line = { side, edge, d: openPath(edge), heavy };
         if (lines) lines.push(line);
         else blocks.set(block, [line]);
       }
@@ -121,19 +131,28 @@ function lineShapes({ unit }: Field, style: "dotted" | "solid", lines: readonly 
   ];
 }
 
-/** The outline of the grid in one stroke, open where a border covers it. */
+/** The outline of the grid in one stroke, open where a border covers a side or half of one. */
 function frame(field: Field, outlines: readonly Turn[][], isCovered: IsCovered): Shape {
   const d = outlines.map((turns) => {
-    const covered = turns.map((_, i) => isCoveredFrom(field, turns, i, isCovered));
+    const covered = turns.map((_, i) => coveredFrom(field, turns, i, isCovered));
     const all = points(field, turns);
-    if (!covered.includes(true)) return closedPath(all);
-    // Begin after a covered side, so that no stretch goes on past the end of the list.
-    const first = covered.indexOf(true) + 1;
+    const count = turns.length;
+    if (covered.every(([first, second]) => !first && !second)) return closedPath(all);
+    // Begin where the outline is open, so that no stretch goes on past the end of the list: after a side whose second
+    // half is covered, or else at one whose first half is.
+    const after = covered.findIndex(([, second]) => second);
+    const start = after >= 0 ? after + 1 : covered.findIndex(([first]) => first);
     const stretches: Point[][] = [[]];
-    for (let n = 0; n < turns.length; n++) {
-      const i = (first + n) % turns.length;
-      stretches.at(-1)!.push(all[i]!);
-      if (covered[i]) stretches.push([]);
+    const open = () => stretches.push([]);
+    for (let n = 0; n < count; n++) {
+      const i = (start + n) % count;
+      const [a, b] = [all[i]!, all[(i + 1) % count]!];
+      const [first, second] = covered[i]!;
+      if (first) open();
+      else stretches.at(-1)!.push(a);
+      if (first !== second) stretches.at(-1)!.push(middle(a, b));
+      if (second) open();
+      else if (n === count - 1) stretches.at(-1)!.push(b);
     }
     return stretches.filter((stretch) => stretch.length > 1).map(openPath).join("");
   }).join("");
@@ -141,10 +160,13 @@ function frame(field: Field, outlines: readonly Turn[][], isCovered: IsCovered):
   return path(d, { fill: "none", stroke: FRAME, "stroke-width": pixels(width), "stroke-linejoin": "miter", "stroke-linecap": "square" });
 }
 
-/** Whether the side from one turn of an outline to the next is covered. Across a gap there is no side. */
-function isCoveredFrom({ lattice }: Field, turns: readonly Turn[], i: number, isCovered: IsCovered): boolean {
-  const side = lattice.side(turns[i]!.corner, turns[(i + 1) % turns.length]!.corner);
-  return side !== null && isCovered(side);
+/** Whether each half of the side from one turn of an outline to the next is covered, in that order. Across a gap there is no side. */
+function coveredFrom({ lattice }: Field, turns: readonly Turn[], i: number, isCovered: IsCovered): Covered {
+  const from = turns[i]!.corner;
+  const side = lattice.side(from, turns[(i + 1) % turns.length]!.corner);
+  if (side === null) return [false, false];
+  const [first, second] = isCovered(side);
+  return lattice.ends(side)[0] === from ? [first, second] : [second, first];
 }
 
 /** Eight dashes to a side that begins and ends with half a space, so that they go on evenly from cell to cell. */
@@ -200,9 +222,9 @@ function corners(field: Field, outlines: readonly Turn[][], isCovered: IsCovered
     const [bx, by] = [after[0] - turn.point[0], after[1] - turn.point[1]];
     if (Math.abs(ax * by - ay * bx) < 1e-9) return "";
     const arms = [
-      ...(isCoveredFrom(field, turns, (i + turns.length - 1) % turns.length, isCovered) ? [] : [toward(turn.point, before)]),
+      ...(coveredFrom(field, turns, (i + turns.length - 1) % turns.length, isCovered)[1] ? [] : [toward(turn.point, before)]),
       turn.point,
-      ...(isCoveredFrom(field, turns, i, isCovered) ? [] : [toward(turn.point, after)]),
+      ...(coveredFrom(field, turns, i, isCovered)[0] ? [] : [toward(turn.point, after)]),
     ];
     return arms.length > 1 ? openPath(arms.map((p) => toSheet(field, p))) : "";
   })).join("");

@@ -220,7 +220,7 @@ interface Shelf { fields: Fields; looks: Source; tools: Source; numbers: Set<str
 /** The kinds of place each mark can sit on. A line has its stops there, and an area its cells. */
 const SITS_ON: Record<MarkKind, readonly Spelled["kind"][]> = {
   fill: ["cell", "part"],
-  border: ["side", "spoke"],
+  border: ["side", "half", "spoke"],
   text: ["cell", "side", "corner", "part", "spot"],
   symbol: ["cell", "side", "corner", "part", "spot"],
   line: ["cell", "side", "corner", "part", "free"],

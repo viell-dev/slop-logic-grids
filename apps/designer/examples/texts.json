@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 4,
+  "version": 5,
   "id": "example-texts",
   "title": "Texts",
   "rules": "**Not a puzzle.** Texts typed on cells, sides, corners, spots and clue blocks, with a free one above. Open it to type more.",

@@ -114,11 +114,13 @@ export class Sheet {
         for (const name of this.texts.get(cell) ?? []) this.waitForInk(name.slice(name.indexOf(" ") + 1), marks);
       }
       const grid = kindOf(key) === "border" && this.document.fields.of(placeOf(key));
-      if (!grid || readPlace(placeOf(key))?.kind !== "side") continue;
+      const read = grid ? readPlace(placeOf(key)) : null;
+      const side = read?.kind === "side" ? read.name : read?.kind === "half" ? read.side : null;
+      if (!grid || side === null) continue;
       const own = this.grids.get(grid.id)!;
       const blocks = printed.get(own) ?? new Set();
       printed.set(own, blocks);
-      for (const block of own.blocksOf(placeOf(key))) blocks.add(block);
+      for (const block of own.blocksOf(side)) blocks.add(block);
     }
     for (const [drawing, key] of marks.values()) this.drawMark(drawing, key);
     for (const [id, grid] of this.grids) for (const block of printed.get(grid) ?? []) this.drawPrinted(id, grid, block);

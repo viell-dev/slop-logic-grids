@@ -37,7 +37,7 @@ endless sheet, and you can paint on it, next to it and around it.
 | Paint cells              | Choose **Fill** (F) and drag over them, or click one                                                          |
 | Paint part of a cell     | Hold Shift with **Fill**. A cell that is not cut gives the part at its nearest side                           |
 | Trace borders            | Choose **Border** (B) and drag along the sides, from corner to corner                                         |
-| Cut a cell into pieces   | Hold Shift while you trace: the trace goes through the centre of the cell. **Fill** paints each piece         |
+| Cut a cell into pieces   | Hold Shift and trace through the centre, or stop at the middle of a side. **Fill** paints each piece          |
 | Type digits and letters  | Choose **Text** (T), point and type. Each character goes into a place and the caret moves on                  |
 | Turn the way typing goes | Click the caret. Arrow keys move and turn it, two held together slantwise. Enter goes to the next line        |
 | Type longer text         | Switch off **One character per place**. Enter or a click elsewhere writes it, Shift+Enter breaks the line     |

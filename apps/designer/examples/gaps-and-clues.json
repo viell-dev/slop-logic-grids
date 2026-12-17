@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 4,
+  "version": 5,
   "id": "example-gaps-and-clues",
   "title": "Gaps and clue blocks",
   "rules": "**Not a puzzle.** Two grids with gaps and clue blocks to draw borders and cuts in.",

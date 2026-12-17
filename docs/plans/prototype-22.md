@@ -374,8 +374,9 @@ on its side, the frame included, and a blank one leaves the side empty.
 
 With Shift held the trace may also step on the **centre of a cell** and the **middles of its
 sides**. Corner, centre, opposite corner is a diagonal cut. An X, a Y or a straight cut through the
-middle work the same way, on any cell shape. Text, Symbol and Fill land on the piece under the
-pointer as soon as a cell is cut, without Shift.
+middle work the same way, on any cell shape. The middle of a side is then a stop like a corner, so a
+border can go from it to a corner and draw half the side, and half of a cut cell can be boxed in.
+Text, Symbol and Fill land on the piece under the pointer as soon as a cell is cut, without Shift.
 
 One spoke alone divides nothing and may stay as it is. A cut always goes through the centre. That
 one rule covers split clues, quartered cells and walls through the middle of a corridor, and needs
