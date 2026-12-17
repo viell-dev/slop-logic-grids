@@ -6,8 +6,8 @@ knows. You draw the puzzle, write its rules in your own words, and keep it as a 
 **An unreleased prototype in the making.** [Prototype
 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a new designer, written from the
 ground up in small steps. At the moment it makes grids of squares or triangles, paints their cells,
-traces borders and cuts cells into pieces. Text, symbols, lines and areas follow, as [the
-plan](./docs/plans/prototype-22.md) describes. [Prototype
+traces borders, cuts cells into pieces and types text where the pointer is. Symbols, lines and areas
+follow, as [the plan](./docs/plans/prototype-22.md) describes. [Prototype
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
 regions on square grids and can still be run from its tag.
 
@@ -38,6 +38,11 @@ endless sheet, and you can paint on it, next to it and around it.
 | Paint part of a cell     | Hold Shift with **Fill**. A cell that is not cut gives the part at its nearest side                           |
 | Trace borders            | Choose **Border** (B) and drag along the sides, from corner to corner                                         |
 | Cut a cell into pieces   | Hold Shift while you trace: the trace goes through the centre of the cell. **Fill** paints each piece         |
+| Type digits and letters  | Choose **Text** (T), point and type. Each character goes into a place and the caret moves on                  |
+| Turn the way typing goes | Click the caret. Arrow keys move it and turn it too. Enter goes to the next line                              |
+| Type longer text         | Switch off **One character per place**. Enter or a click elsewhere writes it, Shift+Enter breaks the line     |
+| Type on a side or corner | Point near it. Shift lands on a spot inside the cell, Alt and a click anywhere on the sheet                   |
+| Type into several places | Drag over them with **Text**, then type. A double click edits a text, Esc puts the caret away                 |
 | Take back the last cells | Back up before you let go of the button. What was there before comes back                                     |
 | Erase                    | Drag with the right button, or start where the chosen look already is                                         |
 | Drop a stroke            | Press Esc before you let go                                                                                   |
@@ -54,7 +59,8 @@ the browser. **Open** (Ctrl+O) reads it again. Designs are not kept in the brows
 before you close the page. Undo lasts until you open or make another design.
 
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
-grids with gaps and clue blocks, which the designer cannot make yet.
+grids with gaps and clue blocks, which the designer cannot make yet, and the same grids with texts
+on every sort of place.
 
 **Files need not stay readable while there are prototypes.** This one writes version 4, and cannot
 open the files of earlier prototypes. A file with marks that this version cannot draw yet opens all
