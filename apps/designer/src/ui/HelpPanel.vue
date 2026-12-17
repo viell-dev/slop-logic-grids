@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { boundsOfCells } from "../geometry/outline";
 import { play } from "../help/play";
 import { HELP, type Row } from "../help/rows";
-import type { ToolId } from "../tools/tool";
+import type { ToolId } from "../tools/toolbox";
 import HelpFrame from "./HelpFrame.vue";
 import Icon from "./Icon.vue";
 import { TOOLS } from "./toolList";
@@ -51,7 +51,7 @@ const furthest = (row: Row) => Math.max(...row.moves.flatMap(({ way }) => way.ma
             :picture="picture"
             :number="n + 1"
             :bounds="row.bounds"
-            :paint="row.paint"
+            :look="row.look"
             :pans="tool === 'hand'"
           />
         </div>

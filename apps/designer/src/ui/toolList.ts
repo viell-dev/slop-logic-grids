@@ -1,7 +1,12 @@
-import type { ToolId } from "../tools/tool";
+import type { ToolId } from "../tools/toolbox";
 import type { IconName } from "./Icon.vue";
 
-export interface Hint { keys: readonly string[]; does: string }
+export interface Hint {
+  keys: readonly string[];
+  does: string;
+  /** What it says instead while Shift counts. */
+  held?: string;
+}
 export interface ToolEntry {
   id: ToolId;
   name: string;
@@ -19,6 +24,17 @@ export const TOOLS: readonly ToolEntry[] = [
       { keys: ["Drag"], does: "paint cells" },
       { keys: ["Back up"], does: "takes back" },
       { keys: ["Right drag"], does: "erase" },
+      { keys: ["Shift"], does: "a piece of a cell", held: "held: the part of a cell at one side" },
+      { keys: ["Space"], does: "pan" },
+    ],
+  },
+  {
+    id: "border", name: "Border", key: "B", icon: "border",
+    hints: [
+      { keys: ["Drag"], does: "trace along sides" },
+      { keys: ["Back up"], does: "takes back" },
+      { keys: ["Right drag"], does: "erase" },
+      { keys: ["Shift"], does: "also through a cell", held: "held: also through a cell's centre and side middles" },
       { keys: ["Space"], does: "pan" },
     ],
   },

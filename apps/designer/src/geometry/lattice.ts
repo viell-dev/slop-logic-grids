@@ -17,6 +17,8 @@ export interface Lattice {
   cellAt(p: Point, near?: Cell): Cell | null;
   /** Like `cellAt`, but inside a gap it gives one of the cells whose edge is closest. */
   nearest(p: Point, near?: Cell): Cell | null;
+  /** Lines where `nearest` stops giving this cell, other than those through its own sides. */
+  limits?(cell: Cell): [Point, Point][];
   /** One name for a shared side. */
   side(a: Corner, b: Corner): Side | null;
   ends(side: Side): [Corner, Corner];

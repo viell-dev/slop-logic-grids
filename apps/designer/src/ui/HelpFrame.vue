@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { Paint } from "../document/design";
+import type { BorderLook, FillLook } from "../document/design";
 import type { Point } from "../geometry/names";
 import type { Picture } from "../help/play";
+import { strokeShape } from "../sheet/borderShapes";
 import { paintShapes } from "../sheet/paintShapes";
 import { UNIT } from "../sheet/units";
 import { Shapes } from "./Shapes";
@@ -12,7 +13,7 @@ const props = defineProps<{
   number: number;
   /** What every frame of the row shows, in sheet units. */
   bounds: { width: number; height: number };
-  paint?: Paint | undefined;
+  look?: FillLook | BorderLook | undefined;
   pans?: boolean;
 }>();
 
@@ -47,9 +48,12 @@ const moved = computed(() => {
   const [dx, dy] = pixel(props.picture.moved);
   return `translate(${dx + x} ${dy + y}) scale(${props.picture.zoom}) translate(${-x} ${-y})`;
 });
-const sample = computed(() => props.paint
-  ? paintShapes(props.paint, [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]], [0, 1, 2, 3, 4, 5, 6, 7])
-  : []);
+const sample = computed(() => {
+  const { look } = props;
+  if (!look) return [];
+  if ("paint" in look) return paintShapes(look.paint, [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]], [0, 1, 2, 3, 4, 5, 6, 7]);
+  return [strokeShape(look, [[0.02, 0.25], [0.5, 0.25]], 1, look.ink, true)];
+});
 const held = (button: string) => props.picture.button === button;
 
 const ARROW = "M0 0v17l4-4 3 7 3.400-1.400-3-7h5.600z";

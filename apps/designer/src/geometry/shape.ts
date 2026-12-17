@@ -6,6 +6,8 @@ export const add = (a: Point, b: Point): Point => [a[0] + b[0], a[1] + b[1]];
 export const subtract = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1]];
 export const scale = (a: Point, by: number): Point => [a[0] * by, a[1] * by];
 export const dot = (a: Point, b: Point): number => a[0] * b[0] + a[1] * b[1];
+/** Positive when the second way turns clockwise from the first. */
+export const cross = (a: Point, b: Point): number => a[0] * b[1] - a[1] * b[0];
 export const distance = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const middle = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 
@@ -33,7 +35,7 @@ export const across = (lattice: Lattice, cell: Cell, side: Side): Cell | null =>
 export function depths(outline: readonly Point[], p: Point): number[] {
   return outline.map((a, i) => {
     const b = outline[(i + 1) % outline.length]!;
-    return ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / distance(a, b);
+    return cross(subtract(b, a), subtract(p, a)) / distance(a, b);
   });
 }
 

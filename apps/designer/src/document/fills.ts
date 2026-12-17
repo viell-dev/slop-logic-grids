@@ -40,6 +40,13 @@ function fillsOf(read: Look, cell: Cell, count: number): { keys: Key[]; fills: (
   return { keys, fills };
 }
 
+/** The fill on each slice of a cell. */
+export function fillsOn(read: Look, cell: Cell, count: number): (FillMark | undefined)[] {
+  // Nearly every cell that has a fill has one fill.
+  const whole = read(keyOf("fill", cell)) as FillMark | undefined;
+  return whole ? Array<FillMark>(count).fill(whole) : fillsOf(read, cell, count).fills;
+}
+
 /** The one fill that covers all of a place, if there is one. */
 export function fillAt(read: Look, lattice: Lattice, place: Place): FillMark | undefined {
   const { cell, slices, count } = slicesAt(lattice, place);

@@ -5,8 +5,6 @@ import type { Field } from "../geometry/fields";
 import type { Place, Point } from "../geometry/names";
 import type { Stroke } from "../strokes/stroke";
 
-export type ToolId = "fill" | "hand";
-
 /** What was held when the pointer went down. The right button erases. */
 export interface Keys { erase: boolean; shift: boolean; alt: boolean; ctrl: boolean }
 export const NO_KEYS: Keys = { erase: false, shift: false, alt: false, ctrl: false };
@@ -16,12 +14,26 @@ export interface Ground { document: DesignDocument; drawing: Drawing; field: Fie
 
 /** A tool that draws. It says which places it lands on, which stroke visits them and what it writes there. */
 export interface DrawingTool {
-  /** The place a click would take. */
+  /** The place under the pointer that the tool would land on. */
   aim(ground: Ground, at: Point, keys: Keys): Place | null;
-  /** What a click there would write. */
+  /** What a click there would write. Empty when a click draws nothing. */
   click(ground: Ground, place: Place, keys: Keys): Edit[];
   /** Starts a drag. The first place is drawn at once when a click draws too. */
   start(ground: Ground, draft: Draft, press: Point, keys: Keys): Stroke;
   /** What the next mark looks like, for the sample in the panel. */
   sample(): Mark;
+  /** Where the keyboard's cursor can stand. */
+  cursor: {
+    near(ground: Ground, at: Point): Place | null;
+    point(ground: Ground, place: Place): Point;
+    /** The next place that way, with the finer ones too while Shift is held. */
+    next(ground: Ground, place: Place, way: Point, shift: boolean): Place | null;
+  };
+  /**
+   * Whether it goes from stop to stop, as a trace does, and not from cell to cell. Its places are then corners, sides for
+   * their middles, and cells for their centres.
+   */
+  traces: boolean;
+  /** The stops around the pointer, shown while Shift adds some. */
+  stops?(ground: Ground, at: Point): { at: Point; added: boolean }[];
 }

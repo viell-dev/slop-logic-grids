@@ -9,6 +9,7 @@ import { contrast, inkOn, seen } from "./contrast";
 import { gridShapes } from "./gridShapes";
 import { markShapes } from "./markShapes";
 import { previewShapes } from "./overlay";
+import { sceneOf } from "./scene";
 import { paintShapes } from "./paintShapes";
 import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type View } from "./view";
 
@@ -117,8 +118,7 @@ describe("what paint looks like", () => {
 
 describe("what a grid prints", () => {
   const shapes = (look: Parameters<typeof newDesign>[1], size = { kind: "square", columns: 3, rows: 2 } as const) => {
-    const { paper, printed } = gridShapes(new DesignDocument(newDesign(size, look)).fields.list[0]!);
-    return { paper, printed: [...printed.values()].flat() };
+    return gridShapes(new DesignDocument(newDesign(size, look)).fields.list[0]!);
   };
   const moves = (d: unknown) => String(d).match(/M/g)!.length;
 
@@ -150,28 +150,28 @@ describe("what a grid prints", () => {
     ])).get("t")!);
     const box = clues("box");
     expect(box.paper.map((shape) => [shape.attributes.fill, moves(shape.attributes.d)])).toEqual([["#ffffff", 6]]);
-    const lines = [...box.printed.values()].flat();
+    const lines = box.printed;
     expect(lines).toHaveLength(6);
     expect(lines.every((shape) => shape.attributes.fill === "none" && shape.attributes.stroke)).toBe(true);
     const tray = clues("tray");
     expect(tray.paper).toHaveLength(1);
-    expect(tray.printed.size).toBe(0);
+    expect(tray.printed).toEqual([]);
   });
 });
 
 describe("the look at the next mark", () => {
   it("shows the mark faintly, and paler paint where a click would only erase", () => {
     const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }));
-    const { fields } = document;
-    const { lattice } = fields.list[0]!;
+    const scene = sceneOf(document);
+    const { lattice } = document.fields.list[0]!;
     const cell = lattice.cell(0, 0);
     const read = (key: string) => document.marks("start").get(key);
     const drawing = setFill(read, lattice, cell, { look: { paint: "#22335c" } });
-    const [added] = previewShapes(fields, drawing);
+    const [added] = previewShapes(scene, drawing);
     expect(added!.attributes.opacity).toBeLessThan(0.5);
-    expect(added!.children).toEqual(markShapes(fields, `fill|${cell}`, { look: { paint: "#22335c" } })!.shapes);
+    expect(added!.children).toEqual(markShapes(scene, `fill|${cell}`, { look: { paint: "#22335c" } })!.shapes);
     document.edit((draft) => drawing.forEach(({ key, value }) => draft.set("start", key, value)));
-    const [erased] = previewShapes(fields, setFill(read, lattice, cell, undefined));
+    const [erased] = previewShapes(scene, setFill(read, lattice, cell, undefined));
     expect(erased!.attributes).toMatchObject({ fill: "#fcfaf5", "fill-opacity": 0.55 });
   });
 });

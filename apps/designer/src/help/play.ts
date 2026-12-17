@@ -1,13 +1,14 @@
-import type { FillMark } from "../document/design";
+import type { BorderLook, FillLook, Mark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
 import type { Field } from "../geometry/fields";
 import type { Point } from "../geometry/names";
-import { gridShapes } from "../sheet/gridShapes";
-import { markShapes } from "../sheet/markShapes";
+import { pictureOf } from "../sheet/picture";
 import type { Shape } from "../sheet/shapes";
+import { borderTool } from "../tools/border";
 import { fillTool } from "../tools/fill";
-import { NO_KEYS, type DrawingTool, type ToolId } from "../tools/tool";
+import { NO_KEYS, type DrawingTool } from "../tools/tool";
+import type { ToolId } from "../tools/toolbox";
 import type { Button, Moment, Row } from "./rows";
 
 export interface Picture {
@@ -30,19 +31,16 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   const document = new DesignDocument(newDesign(row.grid, LOOK));
   const field = document.fields.list[0]!;
   document.edit((draft) => {
-    for (const [line, at, paint] of row.painted ?? []) {
-      const mark: FillMark = { look: { paint } };
-      draft.set("start", `fill|${field.lattice.cell(line, at)}`, mark);
-    }
+    for (const [key, look] of Object.entries(row.before ?? {})) draft.set("start", key.replace("|", `|${field.id}/`), { look } as Mark);
   });
-  const drawing: DrawingTool | null = tool === "fill" ? fillTool({ paint: row.paint ?? "auto" }) : null;
+  const drawing = toolWith(tool, row.look);
   const pictures = new Map<Moment, Picture>();
   let moved: Point = [0, 0];
   let zoom = 1;
 
   const take = (moment: Moment, way: readonly Point[], button: Button | null, keys: readonly string[] = []) => {
     pictures.set(moment, {
-      shapes: draw(document),
+      shapes: pictureOf(document),
       moved,
       zoom,
       // The wheel turns while the hand stays where it is.
@@ -57,7 +55,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
 
   row.moves.forEach((move, index) => {
     const draft = document.begin();
-    const keys = { ...NO_KEYS, erase: move.button === "right" };
+    const keys = { ...NO_KEYS, erase: move.button === "right", shift: move.keys?.includes("Shift") ?? false };
     const stroke = drawing?.start({ document, drawing: "start", field }, draft, move.way[0]!, keys);
     move.way.forEach((point, i) => {
       if (i > 0) stroke?.move(point);
@@ -72,8 +70,8 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   return { pictures: row.frames.map((moment) => pictures.get(moment)!), document, field };
 }
 
-function draw(document: DesignDocument): Shape[] {
-  const printed = document.fields.list.map(gridShapes);
-  const marks = [...document.marks("start")].flatMap(([key, mark]) => markShapes(document.fields, key, mark)?.shapes ?? []);
-  return [...printed.flatMap((grid) => grid.paper), ...marks, ...printed.flatMap((grid) => [...grid.printed.values()].flat())];
+/** The tool with one look, or null for the hand, which draws nothing. */
+function toolWith(tool: ToolId, look: Row["look"]): DrawingTool | null {
+  if (tool === "fill") return fillTool(look as FillLook);
+  return tool === "border" ? borderTool(look as BorderLook) : null;
 }

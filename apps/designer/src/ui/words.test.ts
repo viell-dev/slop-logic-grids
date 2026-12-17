@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
 import { fileName } from "./files";
-import { cellWords, contentWords, paintWords } from "./words";
+import { cellWords, contentWords, paintWords, placeWords } from "./words";
 
 describe("where the pointer is, in words", () => {
   it("counts rows and columns from the first printed ones", () => {
@@ -26,13 +26,40 @@ describe("where the pointer is, in words", () => {
   });
 });
 
+it("names the stops of a trace and the pieces of a cut cell", () => {
+  const [squares] = new DesignDocument(newDesign({ kind: "square", columns: 3, rows: 3 })).fields.list;
+  const words = (place: string) => placeWords(squares!, `g1/${place}`, true);
+  expect(words("f:1,0")).toBe("centre of row 1 · column 2");
+  expect(words("v:0,0")).toBe("upper left corner of row 1 · column 1");
+  expect(words("e:0,0,N")).toBe("top side of row 1 · column 1");
+  expect(words("e:3,1,W")).toBe("right side of row 2 · column 3");
+  expect(words("v:9,9")).toBe("beside the grid");
+  expect(placeWords(squares!, "g1/p:1,1,0-3", false)).toBe("upper right piece of row 2 · column 2");
+  expect(placeWords(squares!, "g1/p:1,1,2-2", false)).toBe("upper right piece of row 2 · column 2");
+});
+
+it("says what is on a side", () => {
+  const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }));
+  const [field] = document.fields.list;
+  const side = "g1/e:1,0,W";
+  expect(contentWords(document, "start", field!, side, true)).toBe("no border");
+  const put = (dash: "solid" | "dashed" | "blank") =>
+    document.edit((draft) => draft.set("start", `border|${side}`, { look: { ink: "#c8452f", width: 0.1, dash } }));
+  put("solid");
+  expect(contentWords(document, "start", field!, side, true)).toBe("red border");
+  put("dashed");
+  expect(contentWords(document, "start", field!, side, true)).toBe("dashed red border");
+  put("blank");
+  expect(contentWords(document, "start", field!, side, true)).toBe("blank border");
+});
+
 it("says what is in a cell", () => {
   const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }));
   const [field] = document.fields.list;
   const cell = field!.lattice.cell(0, 0);
-  expect(contentWords(document, "start", field!, cell)).toBe("empty");
+  expect(contentWords(document, "start", field!, cell, false)).toBe("empty");
   document.edit((draft) => draft.set("start", `fill|${cell}`, { look: { paint: "#2f9c95" } }));
-  expect(contentWords(document, "start", field!, cell)).toBe("teal");
+  expect(contentWords(document, "start", field!, cell, false)).toBe("teal");
   expect(paintWords({ split: ["#1a2030", "#123456"] })).toBe("black and #123456");
   expect(paintWords({ pattern: "hatch", ink: "#c8452f" })).toBe("red pattern");
 });

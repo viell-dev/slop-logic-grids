@@ -1,27 +1,31 @@
 import { reactive } from "vue";
-import type { Design, Ink, Paint } from "../document/design";
+import type { BorderLook, Design, Ink, Paint } from "../document/design";
 import { DesignDocument, type Draft } from "../document/document";
 import { newDesign, type Size as GridSize } from "../document/newDesign";
 import { readDesign } from "../document/readFile";
 import { writeDesign } from "../document/writeFile";
-import { arrowFrom, isArrow, type Arrow } from "../geometry/arrows";
+import { isArrow, slantOf, stepped, wayOf, type Arrow, type Standing } from "../geometry/arrows";
 import { toField, toSheet, type Field } from "../geometry/fields";
-import type { Cell, Place, Point } from "../geometry/names";
+import type { Place, Point } from "../geometry/names";
 import { boundsOf, type Bounds } from "../geometry/outline";
-import { centreOf, distance, outlineOf } from "../geometry/shape";
-import { cursorShapes, nearbyDots, previewShapes } from "../sheet/overlay";
-import { markOutline } from "../sheet/markShapes";
-import type { Shape } from "../sheet/shapes";
+import { centreOf, distance, dot, outlineOf } from "../geometry/shape";
+import { cursorShapes, nearbyDots, previewShapes, stopShapes } from "../sheet/overlay";
+import { layerOf, markOutline } from "../sheet/markShapes";
+import { sceneOf } from "../sheet/scene";
 import { Sheet } from "../sheet/sheet";
 import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type Size, type View } from "../sheet/view";
 import type { Stroke } from "../strokes/stroke";
-import { fillTool } from "../tools/fill";
-import { NO_KEYS, type DrawingTool, type Ground, type Keys, type ToolId } from "../tools/tool";
+import { stopWord } from "../strokes/stops";
+import { toolbox, type DrawingToolId, type ToolId } from "../tools/toolbox";
+import { NO_KEYS, type DrawingTool, type Ground, type Keys } from "../tools/tool";
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
-import { cellWords, contentWords } from "./words";
+import { contentWords, placeWords } from "./words";
 
 /** Under this many pixels of travel a press and release is a click. */
 const CLICK = 4;
+
+const heldIn = (event: MouseEvent | KeyboardEvent): Keys =>
+  ({ ...NO_KEYS, shift: event.shiftKey, alt: event.altKey, ctrl: event.ctrlKey || event.metaKey });
 
 /** A drag of a drawing tool, or of the sheet itself. */
 type Drag =
@@ -35,6 +39,10 @@ export class Studio {
   readonly state = reactive({
     tool: "fill" as ToolId,
     fill: { paint: "#22335c" as Paint },
+    border: { ink: "auto", width: 0.1, dash: "solid" } as BorderLook,
+    /** Whether Shift counts at the moment, and what a stroke with it is doing, where the pointer is in the window. */
+    shift: false,
+    doing: null as { words: string; at: Point } | null,
     title: "",
     /** The design's own colours, for the colour lines. */
     colours: [] as Ink[],
@@ -54,7 +62,7 @@ export class Studio {
   });
   document!: DesignDocument;
 
-  private readonly tools: Record<Exclude<ToolId, "hand">, DrawingTool>;
+  private readonly tools: Record<DrawingToolId, DrawingTool>;
   private host: HTMLElement | null = null;
   private sheet: Sheet | null = null;
   private view: View = { zoom: 1, x: 0, y: 0 };
@@ -66,14 +74,15 @@ export class Studio {
   private pointer: Point | null = null;
   private keys: Keys = NO_KEYS;
   private space = false;
-  /** The cell where the keyboard draws, the one it was on before, and the stroke that Enter has begun. */
-  private cursor: { field: Field; cell: Cell; before: Cell | null } | null = null;
+  /** Where the keyboard draws, the arrows that are held, and the stroke that Enter has begun. */
+  private cursor: { field: Field; standing: Standing } | null = null;
+  private readonly arrows = new Set<Arrow>();
   private typed: { draft: Draft; stroke: Stroke } | null = null;
   /** The last save that was asked for. The next one starts when it has ended. */
   private saving: Promise<void> = Promise.resolve();
 
   constructor() {
-    this.tools = { fill: fillTool(this.state.fill) };
+    this.tools = toolbox(this.state);
     this.open(newDesign({ kind: "square", columns: 9, rows: 9 }));
   }
 
@@ -92,7 +101,7 @@ export class Studio {
     this.state.file = "";
     this.state.colours = [...document.colours];
     const { start, end } = design;
-    this.state.unseen = [...start.keys()].filter((key) => !key.startsWith("fill|")).length + end.size;
+    this.state.unseen = [...start.keys()].filter((key) => !layerOf("start", key)).length + end.size;
     document.onTouched(() => this.refresh());
     this.refresh();
     if (this.host) this.show(this.host);
@@ -271,7 +280,7 @@ export class Studio {
 
   private ground(at: Point): Ground | null {
     const field = this.document.fields.at(at, this.last);
-    return field && { document: this.document, drawing: "start", field };
+    return field && this.groundOf(field);
   }
 
   press(event: PointerEvent): void {
@@ -288,7 +297,7 @@ export class Studio {
       return this.refreshOverlay();
     }
     if (event.button !== 0 && event.button !== 2) return;
-    const keys: Keys = { erase: event.button === 2, shift: event.shiftKey, alt: event.altKey, ctrl: event.ctrlKey || event.metaKey };
+    const keys: Keys = { ...heldIn(event), erase: event.button === 2 };
     const at = fromPixel(this.view, pixel);
     const ground = this.ground(at);
     if (!ground || !this.tool) return;
@@ -308,20 +317,20 @@ export class Studio {
       drag.at = pixel;
     } else if (drag.kind === "draw") {
       const merged = event.getCoalescedEvents?.() ?? [];
-      for (const one of merged.length ? merged : [event]) this.draw(drag, this.pixel(one));
+      for (const one of merged.length ? merged : [event]) this.draw(drag, this.pixel(one), event.shiftKey);
       this.pointer = pixel;
-      this.describe(drag.ground.field, pixel);
+      this.refreshOverlay();
     }
   }
 
-  private draw(drag: Drag & { kind: "draw" }, pixel: Point): void {
+  private draw(drag: Drag & { kind: "draw" }, pixel: Point, shift: boolean): void {
     const { field } = drag.ground;
     const at = toField(field, fromPixel(this.view, pixel));
-    if (!drag.waiting) return drag.stroke.move(at);
+    if (!drag.waiting) return drag.stroke.move(at, shift);
     // Until it is a drag, the way is kept and nothing follows it.
     drag.waiting.push(at);
     if (distance(pixel, drag.from) < CLICK) return;
-    for (const point of drag.waiting) drag.stroke.move(point);
+    for (const point of drag.waiting) drag.stroke.move(point, shift);
     drag.waiting = null;
   }
 
@@ -343,50 +352,93 @@ export class Studio {
 
   private hover(pixel: Point, event?: PointerEvent): void {
     this.pointer = pixel;
-    if (event) this.keys = { ...NO_KEYS, shift: event.shiftKey, alt: event.altKey, ctrl: event.ctrlKey || event.metaKey };
+    if (event) this.keys = heldIn(event);
     if (!this.drag) this.refreshOverlay();
   }
 
-  private describe(field: Field, pixel: Point): void {
-    const cell = field.lattice.nearest(toField(field, fromPixel(this.view, pixel)));
-    this.state.where = cell ? cellWords(field, cell) : "";
-    this.state.content = cell ? contentWords(this.document, "start", field, cell) : "";
+  /** Shift, Alt and Ctrl change what a click would do, also while the pointer rests. */
+  hold(event: KeyboardEvent): void {
+    this.keys = heldIn(event);
+    this.refreshOverlay();
+  }
+
+  letGo(): void {
+    this.arrows.clear();
+    this.keys = NO_KEYS;
+    this.refreshOverlay();
+  }
+
+  private describe(ground: Ground, at: Point): void {
+    const { state, tool } = this;
+    const { field } = ground;
+    const aimed = tool?.aim(ground, at, this.keys);
+    const place = aimed ?? field.lattice.nearest(at);
+    const traces = aimed ? tool!.traces : false;
+    state.where = place ? placeWords(field, place, traces) : "";
+    state.content = place ? contentWords(this.document, "start", field, place, traces) : "";
   }
 
   /** Shows what a click or Enter would do where the pointer or the cursor is. */
   private refreshOverlay(): void {
-    const { sheet, cursor, pointer } = this;
+    const { sheet, cursor, pointer, state, tool, drag } = this;
     if (!sheet) return;
-    this.state.byKeyboard = cursor !== null;
-    if (cursor) {
-      this.state.where = cellWords(cursor.field, cursor.cell);
-      this.state.content = contentWords(this.document, "start", cursor.field, cursor.cell);
-      return sheet.setOverlay(cursorShapes(cursor.field, cursor.cell, this.typed !== null));
+    state.byKeyboard = cursor !== null;
+    state.doing = null;
+    const trail = drag?.kind === "draw" ? drag.stroke.trail : null;
+    state.shift = this.keys.shift || trail?.fine === true;
+    if (cursor && tool) {
+      const { field, standing: { place } } = cursor;
+      const ground = this.groundOf(field);
+      state.where = placeWords(field, place, tool.traces);
+      state.content = contentWords(this.document, "start", field, place, tool.traces);
+      return sheet.setOverlay(cursorShapes(field, place, tool.traces ? tool.cursor.point(ground, place) : null, this.typed !== null));
     }
     const at = pointer && fromPixel(this.view, pointer);
-    const ground = at && this.ground(at);
-    if (!at || !ground || this.drag) {
-      if (!this.drag) [this.state.where, this.state.content] = ["", ""];
+    const ground = drag?.kind === "draw" ? drag.ground : at && this.ground(at);
+    if (!at || !ground || (drag && drag.kind !== "draw")) {
+      if (!drag) [state.where, state.content] = ["", ""];
       return sheet.setOverlay([]);
     }
-    this.describe(ground.field, pointer);
-    if (!this.tool || this.space) return sheet.setOverlay([]);
-    const place: Place | null = this.tool.aim(ground, toField(ground.field, at), this.keys);
-    const shapes: Shape[] = nearbyDots(ground.field, at);
-    if (place) shapes.unshift(...previewShapes(this.document.fields, this.tool.click(ground, place, this.keys)));
-    sheet.setOverlay(shapes);
+    const { field } = ground;
+    const own = toField(field, at);
+    this.describe(ground, own);
+    if (!tool || this.space) return sheet.setOverlay([]);
+    const stops = state.shift && tool.stops ? stopShapes(field, tool.stops(ground, own)) : [];
+    if (trail) {
+      if (stops.length && trail.from && trail.at) {
+        state.doing = { words: `${stopWord(trail.from)} → ${stopWord(trail.at)}`, at: pointer };
+      }
+      return sheet.setOverlay(stops);
+    }
+    const place = tool.aim(ground, own, this.keys);
+    const preview = place ? previewShapes(sceneOf(this.document), tool.click(ground, place, this.keys)) : [];
+    sheet.setOverlay([...preview, ...nearbyDots(field, at), ...stops]);
   }
+
+  private groundOf = (field: Field): Ground => ({ document: this.document, drawing: "start", field });
 
   // ---- The keyboard --------------------------------------------------------------------------------------------------
 
   choose(tool: ToolId): void {
     this.finish();
+    const { cursor, tool: before } = this;
     this.state.tool = tool;
+    // The cursor stays about where it is, on a place that this tool knows.
+    if (cursor && before && this.tool) {
+      const ground = this.groundOf(cursor.field);
+      const place = this.tool.cursor.near(ground, before.cursor.point(ground, cursor.standing.place));
+      this.cursor = place === null ? null : { field: cursor.field, standing: { place } };
+    } else this.cursor = null;
     this.refreshOverlay();
   }
 
   setPaint(paint: Paint): void {
     this.state.fill.paint = paint;
+    this.refreshOverlay();
+  }
+
+  setBorder(look: Partial<BorderLook>): void {
+    Object.assign(this.state.border, look);
     this.refreshOverlay();
   }
 
@@ -435,52 +487,79 @@ export class Studio {
   }
 
   /** Arrow keys and Enter while the sheet has the keyboard. Tells whether the key was used. */
-  sheetKey(key: string): boolean {
+  sheetKey(key: string, shift: boolean): boolean {
     if (this.drag) return false;
     if (isArrow(key)) {
-      if (this.tool) this.moveCursor(key);
+      this.arrows.add(key);
+      if (this.tool) this.moveCursor(this.tool, key, shift);
       else this.nudge(key);
       return true;
     }
     if (key !== "Enter" || !this.tool) return false;
     if (this.typed) this.finish();
     else {
-      this.cursor ??= this.firstCursor();
-      const { cursor } = this;
-      if (!cursor) return false;
-      const ground: Ground = { document: this.document, drawing: "start", field: cursor.field };
-      const draft = this.document.begin("start");
-      this.typed = { draft, stroke: this.tool.start(ground, draft, centreOf(cursor.field.lattice, cursor.cell), NO_KEYS) };
+      this.cursor ??= this.firstCursor(this.tool);
+      if (!this.cursor) return false;
+      const { field, standing } = this.cursor;
+      const ground = this.groundOf(field);
+      const draft = this.document.begin(ground.drawing);
+      // The cursor lands on the finer stops only when it is asked to, so its strokes can always use them.
+      const keys = { ...NO_KEYS, shift: this.tool.traces };
+      this.typed = { draft, stroke: this.tool.start(ground, draft, this.tool.cursor.point(ground, standing.place), keys) };
     }
     this.refreshOverlay();
     return true;
   }
 
-  private moveCursor(arrow: Arrow): void {
-    const { cursor } = this;
-    if (!cursor) this.cursor = this.firstCursor();
-    else {
-      const next = arrowFrom(cursor.field.lattice, cursor.cell, arrow, cursor.before);
-      if (!next) return;
-      this.cursor = { field: cursor.field, cell: next, before: cursor.cell };
-      this.typed?.stroke.move(centreOf(cursor.field.lattice, next));
+  releaseKey(key: string): void {
+    if (isArrow(key)) this.arrows.delete(key);
+  }
+
+  private moveCursor(tool: DrawingTool, arrow: Arrow, shift: boolean): void {
+    if (!this.cursor) {
+      this.cursor = this.firstCursor(tool);
+      return this.refreshOverlay();
     }
-    if (this.cursor) this.reveal(this.cursor);
+    const { field, standing } = this.cursor;
+    const ground = this.groundOf(field);
+    const go = (to: Standing) => {
+      this.cursor = { field, standing: to };
+      const point = tool.cursor.point(ground, to.place);
+      this.typed?.stroke.move(point);
+      this.reveal(toSheet(field, point));
+    };
+    const next = (place: Place, way: Point) => tool.cursor.next(ground, place, way, shift);
+    const slant = slantOf(this.arrows);
+    if (slant) {
+      // Two arrows go slantwise. The first of them has already moved the cursor, so that step is taken back.
+      const moved = standing.before !== undefined && standing.way && Math.abs(dot(standing.way, slant) - Math.SQRT1_2) < 1e-9;
+      const from = moved ? { place: standing.before! } : standing;
+      const to = stepped(from, slant, next);
+      if (to) {
+        if (moved) go(from);
+        go(to);
+        return this.refreshOverlay();
+      }
+    }
+    const to = stepped(standing, wayOf(arrow), next);
+    if (to) go(to);
     this.refreshOverlay();
   }
 
   /** Where the pointer is, or the first cell of the grid. */
-  private firstCursor() {
+  private firstCursor(tool: DrawingTool): { field: Field; standing: Standing } | null {
     const at = this.pointer && fromPixel(this.view, this.pointer);
     const field = (at && this.document.fields.at(at, this.last)) ?? this.document.fields.list[0];
     if (!field) return null;
-    const cell = (at && field.lattice.cellAt(toField(field, at))) ?? [...field.cells][0];
-    return cell ? { field, cell, before: null } : null;
+    const [first] = field.cells;
+    const place = (at && tool.cursor.near(this.groundOf(field), toField(field, at)))
+      ?? (first ? tool.cursor.near(this.groundOf(field), centreOf(field.lattice, first)) : null);
+    return place === null ? null : { field, standing: { place } };
   }
 
-  /** Scrolls the sheet so that the cursor stays in the window. */
-  private reveal({ field, cell }: { field: Field; cell: Cell }): void {
-    const [x, y] = toPixel(this.view, toSheet(field, centreOf(field.lattice, cell)));
+  /** Scrolls the sheet so that a point of it stays in the window. */
+  private reveal(point: Point): void {
+    const [x, y] = toPixel(this.view, point);
     const margin = 60;
     const into = (value: number, size: number) => Math.min(size - margin, Math.max(margin, value)) - value;
     const [dx, dy] = [into(x, this.window.width), into(y, this.window.height)];

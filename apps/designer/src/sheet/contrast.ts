@@ -36,5 +36,8 @@ export function contrast(a: Ink, b: Ink): number {
   return (high + 0.05) / (low + 0.05);
 }
 
-/** The ink that Auto stands for on a background: dark or white, whichever shows better. */
-export const inkOn = (background: Ink): Ink => (contrast(DARK, background) >= contrast(LIGHT, background) ? DARK : LIGHT);
+/** The ink that Auto stands for: dark or white, whichever shows better on the background where it shows least. */
+export function inkOn(...backgrounds: Ink[]): Ink {
+  const least = (ink: Ink) => Math.min(...backgrounds.map((background) => contrast(ink, background)));
+  return least(DARK) >= least(LIGHT) ? DARK : LIGHT;
+}

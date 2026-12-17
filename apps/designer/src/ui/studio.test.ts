@@ -69,7 +69,7 @@ describe("saving", () => {
 describe("a stroke of the keyboard", () => {
   it("is kept when the title changes, as a step of its own", () => {
     const studio = new Studio();
-    studio.sheetKey("Enter");
+    studio.sheetKey("Enter", false);
     studio.setTitle("Kept");
     expect(fills(studio)).toHaveLength(1);
     studio.undo();
@@ -79,7 +79,7 @@ describe("a stroke of the keyboard", () => {
 
   it("counts as unsaved work, so leaving asks first", () => {
     const studio = new Studio();
-    studio.sheetKey("Enter");
+    studio.sheetKey("Enter", false);
     expect(studio.state.changed).toBe(false);
     expect(studio.unsaved).toBe(true);
     const confirm = vi.fn(() => false);
