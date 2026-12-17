@@ -64,7 +64,8 @@ on every sort of place.
 
 **Files need not stay readable while there are prototypes.** This one writes version 4, and cannot
 open the files of earlier prototypes. A file with marks that this version cannot draw yet opens all
-the same. The designer says how many there are and saves them unchanged.
+the same. The designer says how many there are and saves them unchanged, except that symbols in a
+cut cell move with its cuts as texts do.
 
 ## Contributing and reporting problems
 
