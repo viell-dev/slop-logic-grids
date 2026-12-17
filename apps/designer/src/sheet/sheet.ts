@@ -1,9 +1,9 @@
-import { kindOf, placeOf, type Key } from "../document/design";
+import { kindOf, placeOf, type Key, type LineMark, type Mark } from "../document/design";
 import type { DesignDocument, Drawing, Touched } from "../document/document";
 import { compareKeys } from "../document/writeFile";
 import { halfName, readPlace, type Cell, type Point, type Side } from "../geometry/names";
 import { blockAt, printedGrid, type PrintedGrid } from "./gridShapes";
-import { cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, type Layer } from "./markShapes";
+import { cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, stopsOnGrids, type Layer } from "./markShapes";
 import { cellsUnder, openings, sceneOf, type Scene } from "./scene";
 import { patch, toElement, type Shape } from "./shapes";
 import type { View } from "./view";
@@ -24,7 +24,7 @@ export class Sheet {
   private readonly drawn = new Map<string, { element: SVGGElement; shapes: readonly Shape[] }>();
   private readonly waiting = new Map<string, Touched>();
   private readonly grids = new Map<string, PrintedGrid>();
-  /** The texts and symbols drawn on each cell, its sides and its corners, which take their ink from it. */
+  /** The texts, symbols and lines drawn on each cell, its sides and its corners, which take their ink from it. */
   private readonly inked = new Map<Cell, Set<string>>();
   private readonly inkCells = new Map<string, Cell[]>();
   private readonly scene: Scene;
@@ -183,9 +183,10 @@ export class Sheet {
     const mark = this.document.get(drawing, key);
     const layer = layerOf(drawing, key);
     const shown = mark && layer && markShapes(this.scene, key, mark, drawing);
-    if (kindOf(key) === "text" || kindOf(key) === "symbol") this.noteInk(name, shown ? key : null);
+    if (kindOf(key) === "text" || kindOf(key) === "symbol" || kindOf(key) === "line") this.noteInk(name, shown ? key : null, mark);
     const old = this.drawn.get(name);
-    const block = shown && layer && this.block(layer, blockAt(shown.at as Point));
+    // A line can reach across many blocks, so it is not divided into them.
+    const block = shown && layer && this.block(layer, kindOf(key) === "line" ? "lines" : blockAt(shown.at as Point));
     // A mark that has only taken another ink, as Auto does on a new paint, keeps its elements.
     if (old && shown && old.element.parentNode === block && patch(old.element, old.shapes, shown.shapes)) {
       old.shapes = shown.shapes;
@@ -202,13 +203,16 @@ export class Sheet {
     place(block, element, key);
   }
 
-  /** Keeps track of the cells that a text or a symbol takes its ink from. */
-  private noteInk(name: string, key: Key | null): void {
+  /** Keeps track of the cells that a text, a symbol or a line takes its ink from. */
+  private noteInk(name: string, key: Key | null, mark: Mark | undefined): void {
     for (const cell of this.inkCells.get(name) ?? []) this.inked.get(cell)?.delete(name);
     this.inkCells.delete(name);
-    const field = key === null ? undefined : this.document.fields.of(placeOf(key));
-    if (!field || key === null) return;
-    const cells = cellsUnder(field, placeOf(key));
+    if (key === null) return;
+    const { fields } = this.document;
+    const field = fields.of(placeOf(key));
+    const places = kindOf(key) === "line" ? stopsOnGrids(fields, mark as LineMark) : field ? [[field, placeOf(key)] as const] : [];
+    const cells = [...new Set(places.flatMap(([own, place]) => cellsUnder(own, place)))];
+    if (!cells.length) return;
     this.inkCells.set(name, cells);
     for (const cell of cells) {
       const names = this.inked.get(cell) ?? new Set();

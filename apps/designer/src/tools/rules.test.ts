@@ -4,16 +4,18 @@
  * What only one tool does is tested beside it.
  */
 import { describe, expect, it } from "vitest";
-import { keyOf, type Key, type Mark } from "../document/design";
+import { keyOf, type Key, type LineMark, type Mark } from "../document/design";
 import { DesignDocument } from "../document/document";
+import { lineKeys, stretchName } from "../document/lines";
 import { stopPoint, stopsFrom } from "../strokes/stops";
 import type { Place, Point } from "../geometry/names";
-import { cross, distance, subtract } from "../geometry/shape";
+import { centreOf, cross, distance, sidesOf, subtract } from "../geometry/shape";
 import { towards } from "../geometry/arrows";
 import { centres, chance, lineOf, samples, type Sample } from "../testing/kinds";
 import { chopped, wander } from "../testing/paths";
 import { borderTool } from "./border";
 import { fillTool } from "./fill";
+import { lineTool, type LineSettings } from "./line";
 import { symbolTool, type SymbolSettings } from "./symbol";
 import { textTool, type TextSettings } from "./text";
 import { NO_KEYS, type DrawingTool, type Keys } from "./tool";
@@ -35,13 +37,22 @@ interface Subject {
    * the exceptions of section 5 of the plan. The rules of the right button hold for it all the same.
    */
   draws: boolean;
-  /** Whether Ctrl keeps a second mark beside the one there, as Text and Symbol do, where the others replace it. */
+  /** Whether Ctrl keeps a second mark beside the one there, as Text, Symbol and Line do, where the others replace it. */
   ctrlAdds?: boolean;
+  /**
+   * The marks as the rules see them, for a kind that is not kept by place: each place that a line runs along, with the
+   * looks of the lines there in the order they were drawn. Others stay as they are.
+   */
+  seen?(marks: Record<Key, Mark>): Record<string, unknown>;
+  /** What a place holds after one tool has drawn there, and then each of several more with Ctrl. */
+  holds?(tools: readonly DrawingTool[]): unknown;
 }
 
 const TEXT: TextSettings = { ink: "#22335c", size: 0.6, weight: 400, face: "sans", lands: "cell", turn: 0, single: true, continues: false };
 
 const SYMBOL: SymbolSettings = { shape: "dot", ink: "#22335c", size: 0.3, lands: "cell", turn: 0, aims: true };
+
+const LINE: LineSettings = { ink: "#22335c", width: 0.1, dash: "solid", ends: ["none", "none"], through: "cell" };
 
 const SUBJECTS: readonly Subject[] = [
   {
@@ -95,7 +106,45 @@ const SUBJECTS: readonly Subject[] = [
     draws: true,
     ctrlAdds: true,
   },
+  {
+    tool: "Line",
+    first: lineTool(LINE),
+    other: lineTool({ ...LINE, ink: "#c8452f" }),
+    row(sample) {
+      const cells = cellsFrom(sample, 4);
+      const path = centres(sample, cells);
+      const keys = cells.slice(1).map((cell, i) => stretchName(cells[i]!, cell));
+      return { keys, path, part: (place) => path.slice(place, place + 2) };
+    },
+    clicks: false,
+    draws: true,
+    ctrlAdds: true,
+    seen(marks) {
+      const seen: Record<string, unknown> = Object.fromEntries(Object.entries(marks).filter(([key]) => !key.startsWith("line|")));
+      for (const key of lineKeys(new Map(Object.entries(marks)))) {
+        const { look, runs } = marks[key] as LineMark;
+        const stretches = new Set(runs.flatMap((run) => run.slice(1).map((stop, i) => stretchName(run[i]!, stop))));
+        for (const stretch of stretches) seen[stretch] = [...((seen[stretch] as unknown[]) ?? []), look];
+      }
+      return seen;
+    },
+    holds: (tools) => tools.map((tool) => tool.sample().look),
+  },
 ];
+
+/** Cells in a line, and where the grid has no line that long, one more that turns off at its end. */
+function cellsFrom(sample: Sample, length: number): Place[] {
+  const { lattice } = sample.field;
+  try {
+    return lineOf(sample, length);
+  } catch {
+    const cells = cellsFrom(sample, length - 1);
+    const [before, last] = cells.slice(-2) as [Place, Place];
+    const away = (cell: Place) => distance(centreOf(lattice, cell), centreOf(lattice, before));
+    const next = sidesOf(lattice, last).flatMap((side) => lattice.beside(side)).filter((cell) => !cells.includes(cell));
+    return [...cells, next.sort((a, b) => away(b) - away(a))[0]!];
+  }
+}
 
 /** Corners that follow each other as straight as the grid allows. */
 function cornersFrom({ field: { lattice }, start }: Sample, length: number): Place[] {
@@ -117,10 +166,15 @@ describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
   const { first, other, clicks, draws, ctrlAdds } = subject;
   const { keys, path, part } = subject.row(sample);
   const { field } = sample;
+  const seen = subject.seen ?? ((marks: Record<Key, Mark>) => marks);
+  /** What a place holds after the tools have drawn there, the later ones with Ctrl, as a place of its own for each. */
+  const holding = (place: number, ...tools: DrawingTool[]): Record<string, unknown> => subject.holds
+    ? { [keys[place]!]: subject.holds(tools) }
+    : Object.fromEntries(tools.map((tool, i) => [i ? `${keys[place]}~${i}` : keys[place]!, tool.sample()]));
 
   function sheet() {
     const document = new DesignDocument(sample.document.toDesign());
-    const marks = () => Object.fromEntries(document.marks("start")) as Record<Key, Mark>;
+    const marks = () => seen(Object.fromEntries(document.marks("start")) as Record<Key, Mark>);
     const open = (tool: DrawingTool, press: Point, held: Partial<Keys> = {}) => {
       const draft = document.begin();
       return { draft, stroke: tool.start({ document, drawing: "start", field }, draft, press, { ...NO_KEYS, ...held }) };
@@ -148,7 +202,7 @@ describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
     };
     return { document, marks, open, drag, put, putAll };
   }
-  const drawn = (tool: DrawingTool, ...places: number[]) => Object.fromEntries(places.map((place) => [keys[place]!, tool.sample()]));
+  const drawn = (tool: DrawingTool, ...places: number[]) => Object.assign({}, ...places.map((place) => holding(place, tool))) as Record<string, unknown>;
 
   it.runIf(!draws)("changes nothing with a drag of the left button, which only picks places", () => {
     const { put, drag } = sheet();
@@ -189,8 +243,8 @@ describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
     const { drag } = sheet();
     const ctrl = { ctrl: true };
     drag(first, part(0));
-    expect(drag(other, part(0), ctrl)).toEqual({ ...drawn(first, 0), [`${keys[0]}~1`]: other.sample() });
-    expect(drag(first, part(0), ctrl)).toEqual({ ...drawn(first, 0), [`${keys[0]}~1`]: other.sample(), [`${keys[0]}~2`]: first.sample() });
+    expect(drag(other, part(0), ctrl)).toEqual(holding(0, first, other));
+    expect(drag(first, part(0), ctrl)).toEqual(holding(0, first, other, first));
   });
 
   it.runIf(draws)("lets the start decide the whole drag", () => {

@@ -2,9 +2,10 @@
  * What help shows, as data: a small grid, the way of the hand, what is held, and a caption. The frames are drawn by
  * running the tool along that way, so a row can never show something the tool no longer does.
  */
-import type { BorderLook, FillLook, Key, Look, Paint, SymbolLook, TextMark } from "../document/design";
+import type { BorderLook, FillLook, Key, LineLook, LineMark, Look, Paint, SymbolLook, TextMark } from "../document/design";
 import type { Size } from "../document/newDesign";
 import type { Point } from "../geometry/names";
+import type { LineSettings } from "../tools/line";
 import { symbolLook, type SymbolSettings } from "../tools/symbol";
 import type { TextSettings } from "../tools/text";
 import type { ToolId } from "../tools/toolbox";
@@ -32,10 +33,13 @@ export interface Row {
   /** For people who cannot see the frames: what happens from one to the next. */
   says: string;
   grid: Size;
-  /** What is drawn before anything happens. The names leave out the grid, as in `fill|f:1,0`. */
-  before?: Readonly<Record<Key, Look | TextMark>>;
+  /**
+   * What is drawn before anything happens. The names leave out the grid, as in `fill|f:1,0`, and so do the stops of a
+   * line. Lines are numbered in the order they are drawn, as `line|#1`.
+   */
+  before?: Readonly<Record<Key, Look | TextMark | LineMark>>;
   /** The look that the tool draws with. */
-  look?: FillLook | BorderLook | TextSettings | SymbolSettings;
+  look?: FillLook | BorderLook | TextSettings | SymbolSettings | LineSettings;
   moves: readonly Move[];
   frames: readonly Moment[];
 }
@@ -44,6 +48,7 @@ const NAVY = "#22335c";
 const TEAL = "#2f9c95";
 const RED = "#c8452f";
 const INK = "#1a2030";
+const SAND = "#cdc7ba";
 const wide: Size = { kind: "square", columns: 5, rows: 3 };
 
 /** The same look in several places. */
@@ -347,6 +352,104 @@ const text: Row[] = [
   },
 ];
 
+/** A line through cells, and the same as a look of a line already drawn. */
+const LINE: LineSettings = { ink: NAVY, width: 0.15, dash: "solid", ends: ["none", "none"], through: "auto" };
+const ARROWED: LineSettings = { ...LINE, ends: ["none", "arrow"] };
+const THERMOMETER: LineSettings = { ...LINE, ink: SAND, width: 0.3, ends: ["bulb", "none"] };
+const looked = ({ through: _, ...look }: LineSettings): LineLook => look;
+/** Lines drawn before, one for each group of stops, numbered in order. Stops within a group are joined by spaces. */
+let drawnLines = 0;
+const drawn = (look: LineSettings, ...runs: string[]): Record<Key, LineMark> =>
+  Object.fromEntries(runs.map((run) => [`line|#${++drawnLines}`, { look: looked(look), runs: [run.split(" ")] }]));
+
+const lines: Row[] = [
+  {
+    caption: "Drag through cells to draw a line.",
+    says: "The left button is held from a cell along the middle row, and then slantwise up to the right. One line runs through the centre of every cell on the way.",
+    grid: wide,
+    look: LINE,
+    moves: [{ way: [[0.5, 1.72], [2.5, 1.72], [3.5, 0.72]], button: "left" }],
+    frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "Backing up takes the line back.",
+    says: "A line is drawn along the top row to the fourth cell. Going back one cell with the button still held takes the last piece away again.",
+    grid: wide,
+    look: LINE,
+    moves: [{ way: [[0.5, 0.72], [3.5, 0.72], [2.6, 0.72]], button: "left" }],
+    frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "From an end it goes on, else branches.",
+    says: "A navy line runs through three cells of the middle row. A drag from its last cell goes on to the right and makes it longer. A drag from its middle cell down makes a branch of the same line.",
+    grid: wide,
+    before: drawn(LINE, "f:0,1 f:1,1 f:2,1"),
+    look: LINE,
+    moves: [{ way: [[2.5, 1.72], [4.5, 1.72]], button: "left" }, { way: [[1.72, 1.5], [1.72, 2.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }, { move: 1, point: 1 }],
+  },
+  {
+    caption: "Back where it began, the line closes.",
+    says: "A drag goes round four cells and comes back to the cell it began in. The line closes into a loop, which has no ends.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    look: LINE,
+    moves: [{ way: [[1.72, 0.72], [2.28, 0.72], [2.28, 1.28], [1.72, 1.28], [1.72, 0.72]], button: "left" }],
+    frames: [{ move: 0, point: 3 }, { move: 0, point: 4 }],
+  },
+  {
+    caption: "Same look erases a line, another replaces it.",
+    says: "The tool draws navy. Along the navy line above, a drag erases two pieces of it. Along the teal line below, it replaces those two pieces with navy.",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    before: { ...drawn(LINE, "f:0,0 f:1,0 f:2,0 f:3,0"), ...drawn({ ...LINE, ink: TEAL }, "f:0,1 f:1,1 f:2,1 f:3,1") },
+    look: LINE,
+    moves: [{ way: [[0.5, 0.72], [2.5, 0.72]], button: "left" }, { way: [[0.5, 1.72], [2.5, 1.72]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }, { move: 1, point: 1 }],
+  },
+  {
+    caption: "Right button erases a line of any look.",
+    says: "The top row holds a navy line and a thermometer, end to end. The right button held along the row erases both.",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    before: { ...drawn(LINE, "f:0,0 f:1,0"), ...drawn(THERMOMETER, "f:1,0 f:2,0 f:3,0") },
+    look: LINE,
+    moves: [{ way: [[0.5, 0.72], [3.5, 0.72]], button: "right" }],
+    frames: ["before", { move: 0, point: 1 }],
+  },
+  {
+    caption: "Ctrl draws a second line over the first.",
+    says: "A thermometer runs along the top row. With Ctrl held, a thin navy line drawn along it keeps the thermometer, and the two run through the same cells.",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    before: drawn(THERMOMETER, "f:0,0 f:1,0 f:2,0 f:3,0"),
+    look: { ...LINE, width: 0.08 },
+    moves: [{ way: [[0.5, 0.75], [3.72, 0.75], [3.72, 1.5]], button: "left", keys: ["Ctrl"] }],
+    frames: ["before", { move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "Near a corner, it runs along corners.",
+    says: "A press close to a corner starts a line through corners. It runs along the side of a cell, and then slantwise across the next cell to its far corner.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    look: LINE,
+    moves: [{ way: [[1.06, 0.94], [2, 0.82], [2.9, 1.86]], button: "left" }],
+    frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "Shift mixes centres, corners and middles.",
+    says: "With Shift held, a line goes from the centre of a cell to the middle of its side, along the side to the corner, and slantwise on to the centre of the next cell.",
+    grid: { kind: "square", columns: 3, rows: 3 },
+    look: LINE,
+    moves: [{ way: [[0.5, 0.6], [1.08, 0.6], [1.08, 1], [1.5, 1.5]], button: "left", keys: ["Shift"] }],
+    frames: [{ move: 0, point: 1 }, { move: 0, point: 3 }],
+  },
+  {
+    caption: "Each drag is its own line.",
+    says: "With Each drag is its own line switched on, a drag from the arrow of a line does not go on with it. A second line starts there, with an arrow of its own.",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    before: drawn({ ...ARROWED, apart: true }, "f:0,0 f:1,0 f:2,0"),
+    look: { ...ARROWED, apart: true },
+    moves: [{ way: [[2.72, 0.5], [2.72, 1.72], [3.5, 1.72]], button: "left" }],
+    frames: ["before", { move: 0, point: 2 }],
+  },
+];
+
 const SYMBOL: SymbolSettings = { shape: "dot", ink: INK, size: 0.3, line: "cut", lands: "auto", turn: 0, aims: true };
 const symbol = (look: Partial<SymbolLook>, places: string): Record<Key, Look> =>
   Object.fromEntries(places.split(" ").map((place) => [`symbol|${place}`, symbolLook({ ...SYMBOL, ...look })]));
@@ -394,10 +497,10 @@ const symbols: Row[] = [
     frames: ["before", { move: 0, point: 0 }],
   },
   {
-    caption: "A wall, dot and sign share a side.",
-    says: "A side holds a wall and a black dot. A chevron placed there stands beside the dot, and both interrupt the wall.",
+    caption: "Thermometer, wall, dot and sign share a side.",
+    says: "A thermometer crosses a side that holds a wall and a black dot. A chevron placed there stands beside the dot, and both interrupt the wall.",
     grid: { kind: "square", columns: 3, rows: 2 },
-    before: { ...marks("border", "e:1,0,W", border(INK)), ...symbol({}, "e:1,0,W") },
+    before: { ...drawn(THERMOMETER, "f:0,0 f:1,0 f:2,0"), ...marks("border", "e:1,0,W", border(INK)), ...symbol({}, "e:1,0,W") },
     look: { ...SYMBOL, shape: "chevron", size: 0.26 },
     moves: [{ way: [[1.08, 0.5]], button: "left" }],
     frames: ["before", { move: 0, point: 0 }],
@@ -438,4 +541,4 @@ const symbols: Row[] = [
   },
 ];
 
-export const HELP: Record<ToolId, readonly Row[]> = { text, symbol: symbols, fill, border: tracing, hand };
+export const HELP: Record<ToolId, readonly Row[]> = { text, symbol: symbols, fill, border: tracing, line: lines, hand };

@@ -1,4 +1,4 @@
-import type { BorderLook, FillLook, Mark } from "../document/design";
+import type { BorderLook, FillLook, LineMark, Mark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
 import { toSheet, type Field } from "../geometry/fields";
@@ -10,6 +10,7 @@ import { pictureOf } from "../sheet/picture";
 import type { Shape } from "../sheet/shapes";
 import { borderTool } from "../tools/border";
 import { fillTool } from "../tools/fill";
+import { lineTool, type LineSettings } from "../tools/line";
 import { symbolTool, type SymbolSettings, type SymbolTool } from "../tools/symbol";
 import { firstWay, headingOf } from "../tools/places";
 import { textTool, type TextSettings, type TextTool } from "../tools/text";
@@ -47,7 +48,11 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   const field = document.fields.list[0]!;
   document.edit((draft) => {
     for (const [key, value] of Object.entries(row.before ?? {})) {
-      draft.set("start", key.replace("|", `|${field.id}/`), ("text" in value ? value : { look: value }) as Mark);
+      if ("runs" in value) {
+        // A line is named by its number, which the design gives out, and its stops are on the grid.
+        const runs = value.runs.map((run) => run.map((stop) => `${field.id}/${stop}`));
+        draft.set("start", `line|#${document.nextNumber()}`, { ...value, runs } satisfies LineMark);
+      } else draft.set("start", key.replace("|", `|${field.id}/`), ("text" in value ? value : { look: value }) as Mark);
     }
   });
   const ground: Ground = { document, drawing: "start", field };
@@ -207,5 +212,6 @@ function toolWith(tool: ToolId, look: Row["look"]): DrawingTool | null {
   if (tool === "fill") return fillTool(look as FillLook);
   if (tool === "text") return textTool(look as TextSettings);
   if (tool === "symbol") return symbolTool(look as SymbolSettings);
+  if (tool === "line") return lineTool(look as LineSettings);
   return tool === "border" ? borderTool(look as BorderLook) : null;
 }

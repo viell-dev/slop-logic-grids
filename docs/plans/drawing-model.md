@@ -121,9 +121,13 @@ type LineEnd = "none" | "bulb" | "ring" | "arrow" | "bar";
   that is the same all over has one fill for the whole cell. What can be seen then has one way to be
   stored, however it was painted.
 - **Lines.** The first run goes from the first end to the second. Further runs are branches and
-  start on a stop of an earlier run. A closed line has the same first and last stop. Two stops may
-  be on different grids. Cutting a line in two gives the cut sides the end `none`, so each piece
-  gets a look of its own.
+  start on a stop of an earlier run. Only the two ends of the first run have a bulb, ring, arrow or
+  bar; a branch ends plainly. A closed line has the same first and last stop and is never drawn on
+  past it: a drag that goes on from there starts a branch. Two stops may be on different grids.
+- **Cutting a line.** The pieces that still hang together stay one line, and two pieces that meet
+  end to end where nothing else passes become one again, so a loop cut once opens. The piece with
+  the first end keeps the key, or else the one with the second end, and the others get new numbers.
+  The cut sides get the end `none`, so a piece without both ends gets a look of its own.
 - **Areas** may fall into separate pieces and stay one area. An area without cells is gone.
 - **A label on an area is an ordinary text mark** in the corner spot of its first cell in reading
   order. It is selected, moved and restyled on its own.
@@ -333,7 +337,16 @@ Two machines, configured by the tools:
     draws that spoke. Going between a corner and the middle of a side draws that half of the side,
     so a border can stop at the end of a cut, and half a cell can be boxed in. Without Shift, from
     corner to middle nothing is drawn yet.
-  - **Line** has cells, corners or middles. Two that touch are joined.
+  - **Line** has the centres of cells, the corners or the middles of sides, one sort per drag. Cells
+    are joined when they share a corner, so a line goes slantwise. Middles are joined when their
+    sides share an end. Otherwise two stops are joined when one cell has both. Where places of the
+    sort meet at one point only, no stop lies within 0.28 of that point, so a path through it goes
+    straight across: corners where cells touch only there, for centres; corners where sides of no
+    one cell meet, for middles; and the centre of a cell with more than three corners, for corners
+    and middles. In a gap a centre takes nothing, and a corner or a middle takes the nearest point
+    of the rim.
+  - **Line with Shift** has the stops of Border with Shift, so one line can run through centres,
+    corners and middles.
   - Two stops in a row with no link draw nothing, and the trace goes on from the second. Border is
     the exception once its drag has been at a corner: two stops on the rim of one cell, as after
     waiting inside it, are joined round that cell the shorter way, and of two equal ways the one
@@ -400,6 +413,12 @@ point across the side, within 30° of square to it. The line they bend is the bo
 the printed line. A blank border leaves nothing to bend, and a symbol that cannot join interrupts
 the line instead. Every border takes the place of the printed line on its side, the frame included,
 and a `blank` one leaves the side empty.
+
+A line is one stroke with round caps and joins through the points of its stops. A bulb is a disc of
+radius 0.3 + 0.2 × width around its stop. A ring is the same circle drawn in the line's width, and
+the line stops at its rim. An arrow has two open arms, 40° off the line on either side, 0.75 of that
+radius plus the width long, and a bar crosses the line at its stop, 0.8 of the radius to each side.
+In **Auto** ink a line takes the ink that shows on everything it runs over.
 
 ### Updating
 

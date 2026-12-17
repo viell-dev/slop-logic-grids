@@ -79,6 +79,20 @@ it("names the symbols at a place", () => {
   expect(placeWords(field!, "@1.5,2.5", false)).toBe("off the grid");
 });
 
+it("names the lines through a stop, with their ends", () => {
+  const document = new DesignDocument(newDesign({ kind: "square", columns: 3, rows: 2 }));
+  const [field] = document.fields.list;
+  const cell = "g1/f:1,0";
+  expect(contentWords(document, "start", field!, cell, "line", true)).toBe("no line");
+  document.edit((draft) => {
+    draft.set("start", "line|#1", { look: { ink: "#c8452f", width: 0.1, dash: "dashed", ends: ["bulb", "none"] }, runs: [["g1/f:0,0", cell, "g1/f:2,0"]] });
+    draft.set("start", "line|#2", { look: { ink: "auto", width: 0.1, dash: "solid", ends: ["arrow", "arrow"] }, runs: [[cell, "g1/f:1,1"]] });
+    draft.set("start", "line|#3", { look: { ink: "auto", width: 0.1, dash: "solid", ends: ["none", "none"] }, runs: [["g1/f:0,1", "g1/f:1,1"]] });
+  });
+  expect(contentWords(document, "start", field!, cell, "line", true)).toBe("dashed red line with bulb and automatic line with arrow");
+  expect(contentWords(document, "start", field!, "g1/f:1,1", "line", true)).toBe("automatic line with arrow and automatic line");
+});
+
 it("makes a file name of any title", () => {
   expect(fileName("")).toBe("Untitled puzzle.json");
   expect(fileName("  Was: ist/das? ")).toBe("Was ist das.json");

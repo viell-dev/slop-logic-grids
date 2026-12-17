@@ -63,6 +63,17 @@ export const TOOLS: readonly ToolEntry[] = [
     ],
   },
   {
+    id: "line", name: "Line", key: "L", icon: "line",
+    hints: [
+      { keys: ["Drag"], does: "trace through cells, slantwise too" },
+      { keys: ["Back up"], does: "takes back" },
+      { keys: ["Right drag"], does: "erase" },
+      { keys: ["Shift"], does: "finer", held: "held: through cells, corners and middles alike" },
+      { keys: ["Ctrl"], does: "keep both" },
+      { keys: ["Space"], does: "pan" },
+    ],
+  },
+  {
     id: "hand", name: "Hand", key: "H", icon: "hand",
     hints: [
       { keys: ["Drag"], does: "move the sheet" },

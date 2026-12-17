@@ -24,7 +24,7 @@ function isSquare(field: Field, cell: Cell): boolean {
 }
 
 /** Dashes and dots that begin and end in the middle of one, so that they go on evenly round a corner. */
-function dashes(dash: Dash, width: number, length: number): Shape["attributes"] {
+export function dashes(dash: Dash, width: number, length: number): Shape["attributes"] {
   if (dash === "solid") return {};
   const wanted = dash === "dotted" ? Math.max(2.2 * width, 4) : Math.max(4 * width, 14);
   const step = length / Math.max(1, Math.round(length / wanted));

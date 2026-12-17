@@ -5,7 +5,9 @@ import type { Point } from "../geometry/names";
 import type { Picture } from "../help/play";
 import type { Row } from "../help/rows";
 import { strokeShape } from "../sheet/borderShapes";
+import { lineShapes } from "../sheet/lineShapes";
 import { symbolShapes } from "../sheet/symbolShapes";
+import { lineLook, type LineSettings } from "../tools/line";
 import { symbolMark, type SymbolSettings } from "../tools/symbol";
 import { paintShapes } from "../sheet/paintShapes";
 import { UNIT } from "../sheet/units";
@@ -62,6 +64,8 @@ const sample = computed(() => {
     const ink = look.ink === "auto" ? "#1a2030" : look.ink;
     return symbolShapes(symbolMark(look as SymbolSettings), { at: [0.25, 0.25], size: 0.42, ink, paper: "#ffffff" });
   }
+  // A line at half the size of a cell, so that its ends fit.
+  if ("ends" in look) return lineShapes(lineLook(look as LineSettings), [[[0.16, 0.25], [0.42, 0.25]]], 0.5, look.ink === "auto" ? "#1a2030" : look.ink);
   return [strokeShape(look as BorderLook, [[0.02, 0.25], [0.5, 0.25]], 1, look.ink, true)];
 });
 /** A double click holds the left button, twice. */

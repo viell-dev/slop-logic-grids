@@ -196,7 +196,7 @@ same at any zoom and on every shape. On a square the width is the side.
 | Painting other places (Symbol, Text) | Takes each place the pointer lands on, one step for each, and only places of the sort where the drag starts, so a stamp along a row of cells passes the sides between them by. In a gap between cells the pointer is on the line, so a cell, a piece or a spot takes nothing there                                                       |
 | Tracing sides (Border)               | The first 0.35 of the nearest side's length belongs to one corner, the last 0.35 to the other, the stretch between to its middle. A side is drawn on arriving at a corner from its middle                                                                                                                                                |
 | Reach of a trace                     | 0.35 from a side. Further inside a cell the trace waits. Once a drag has been at a corner, a trace that comes out of the cell elsewhere goes round it the shorter way, so one drag draws one line                                                                                                                                        |
-| Tracing through cells (Line)         | Takes the cell the pointer is in. Where cells can touch at a corner only, it takes none within 0.28 of a corner, so diagonals are clean                                                                                                                                                                                                  |
+| Tracing a line (Line)                | Takes the cell the pointer is in, or the nearest corner or middle of a side. Where places of one sort meet at a point only, as cells round a corner or the corners across a square, it takes none within 0.28 of that point, so diagonals are clean. **Auto** picks the sort where the drag starts, as Landing on Auto does              |
 | Landing on **Auto**                  | Within 0.22 of a corner: the corner. Within 0.2 of a side: the side. Otherwise the cell, or the piece of a cut cell. With Shift, the nearest spot, 0.6 of the way from the centre to a corner or the middle of a side                                                                                                                    |
 | The finer stops (Shift)              | Within 0.2 of a side the same as without Shift, but the middle of a side counts only nearer to the side than to the cuts from the centre to its corners. Elsewhere the nearer of the corners and the centre                                                                                                                              |
 | Shift during a drag                  | Counts from the moment it is pressed until the drag ends, so letting go never strands a cut. A cell taken whole before stays whole, so backing up takes it back whole                                                                                                                                                                    |
@@ -393,12 +393,21 @@ One drag is one line, however many corners it has. Width, dash, ink, and an end 
 bulb, ring, arrow or bar. A line that returns to its start closes. Erasing a stretch in the middle
 leaves two lines, and the cut sides have no bulb or arrow.
 
+**Runs through** picks the stops: the centres of cells, the corners, or the middles of sides. On
+**Auto** the press decides: near a corner the line runs through corners, near a side through
+middles, and otherwise through centres. Cells that touch at a corner are joined, so a line goes
+slantwise. A drag that leaves a line of the same look goes on from its end, or else branches from
+the stop it leaves. Only the first run has the line's two ends, and a branch ends plainly. A closed
+line has no ends, so going on past where it closed starts a branch.
+
 With Alt, a line is one straight piece from press to release. An end that lands on a stop belongs to
 it, also on another grid, and follows when that grid is moved. Stops that the piece runs exactly
 through belong to it as well, so it is the same line as one traced through them.
 
 **Each drag is its own line** keeps every drag apart, as word searches need. It is part of the
-line's look and not of the tool's mood, so a highlight stays apart whatever is drawn later.
+line's look and not of the tool's mood, so a highlight stays apart whatever is drawn later. Whether
+a drag draws exactly the same line as another, either way round, is known only when it ends, so the
+same look erases both or another look replaces the old one then.
 
 ### Area
 

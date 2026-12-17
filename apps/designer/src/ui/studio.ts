@@ -19,6 +19,7 @@ import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type Size, type 
 import type { Stroke } from "../strokes/stroke";
 import { stopWord } from "../strokes/stops";
 import { firstWay, headingOf } from "../tools/places";
+import type { LineSettings } from "../tools/line";
 import type { SymbolSettings } from "../tools/symbol";
 import type { TextSettings } from "../tools/text";
 import { toolbox, type DrawingToolId, type ToolId } from "../tools/toolbox";
@@ -53,6 +54,7 @@ export class Studio {
     symbol: { shape: "dot", ink: "auto", size: 0.3, line: "cut", lands: "auto", turn: 0, aims: true } as SymbolSettings,
     fill: { paint: "#22335c" as Paint },
     border: { ink: "auto", width: 0.1, dash: "solid" } as BorderLook,
+    line: { ink: "auto", width: 0.15, dash: "solid", ends: ["none", "none"], through: "auto" } as LineSettings,
     /** Whether Shift counts at the moment, and what a stroke with it is doing, where the pointer is in the window. */
     shift: false,
     doing: null as { words: string; at: Point } | null,
@@ -682,6 +684,13 @@ export class Studio {
     this.refreshOverlay();
   }
 
+  setLine(look: Partial<LineSettings>): void {
+    const { line } = this.state;
+    Object.assign(line, look);
+    if ("apart" in look && !look.apart) delete line.apart;
+    this.refreshOverlay();
+  }
+
   setSymbol(look: Partial<SymbolSettings>): void {
     const { symbol } = this.state;
     Object.assign(symbol, look);
@@ -789,9 +798,11 @@ export class Studio {
       const { field, standing } = this.cursor;
       const ground = this.groundOf(field);
       const draft = this.document.begin(ground.drawing);
-      // The cursor lands on the finer stops only when it is asked to, so its strokes can always use them.
-      const keys = { ...NO_KEYS, shift: this.tool.traces };
-      this.typed = { draft, stroke: this.tool.start(ground, draft, this.tool.cursor.point(ground, standing.place), keys) };
+      // A stroke by the keyboard walks the plain stops, as a drag does, unless it starts on a finer one. Shift and an
+      // arrow make it finer from there on, as Shift does during a drag.
+      const point = this.tool.cursor.point(ground, standing.place);
+      const keys = { ...NO_KEYS, shift: this.tool.traces && this.tool.cursor.near(ground, point) !== standing.place };
+      this.typed = { draft, stroke: this.tool.start(ground, draft, point, keys) };
     }
     this.refreshOverlay();
     return true;
@@ -811,7 +822,7 @@ export class Studio {
     const go = (to: Standing) => {
       this.cursor = { field, standing: to };
       const point = tool.cursor.point(ground, to.place);
-      this.typed?.stroke.move(point);
+      this.typed?.stroke.move(point, shift);
       this.reveal(toSheet(field, point));
     };
     const next = (place: Place, way: Point) => tool.cursor.next(ground, place, way, shift);
