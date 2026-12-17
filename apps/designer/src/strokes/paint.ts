@@ -1,8 +1,9 @@
 import type { Draft } from "../document/document";
 import { cutsOf, pieceAt, wedgeAt, type Divides } from "../document/pieces";
 import type { Lattice } from "../geometry/lattice";
-import type { Cell, Place, Point } from "../geometry/names";
+import { readPlace, type Cell, type Place, type Point } from "../geometry/names";
 import { depths, outlineOf, spokeEnd } from "../geometry/shape";
+import type { Decide } from "./steps";
 import { Stroke } from "./stroke";
 import { cellular, remember, sideOfLine, Walk, zeroOf, type Boundary, type Positions } from "./walk";
 
@@ -45,13 +46,18 @@ export function paintStroke(
   press: Point,
   shift: boolean,
   divides: Divides,
-  paint: (place: Place) => void,
+  paint: (place: Place, decide: Decide) => void,
 ): Stroke {
   const cell = lattice.cellAt(press);
   // The pressed cell counts even when it was pressed near its side, then and when the path comes back to that point.
   const depth = cell ? Math.min(...depths(outlineOf(lattice, cell), press)) / cellular(lattice)(cell).width : INSIDE;
   const start = cell ? { cell, depth: Math.min(INSIDE, depth - 0.02) } : null;
   const walk = (fine: boolean) => new Walk(lattice, paintPlaces(lattice, divides, fine, start), cell ?? undefined);
-  return new Stroke(draft, { plain: walk(false), fine: walk(true) }, press, shift, (steps, place) =>
-    steps.arrive(place, () => paint(place))).press();
+  return new Stroke(draft, { plain: walk(false), fine: walk(true) }, press, shift, (steps, place) => {
+    // Shift pressed during the drag turns it to wedges. In a cell that it took whole a wedge is that cell, so the drag
+    // stays there and can still back up through it.
+    const read = readPlace(place);
+    const whole = read?.kind === "part" && (read.cell === steps.last || read.cell === steps.before) ? read.cell : place;
+    steps.arrive(whole, () => paint(place, steps.decide));
+  }).press();
 }

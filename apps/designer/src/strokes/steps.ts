@@ -4,6 +4,9 @@ export interface Rewindable {
   rewind(length: number): void;
 }
 
+/** Asks for what the first step that draws decides for the whole drag, and gives what was decided. */
+export type Decide = <T>(work: () => T) => T;
+
 /**
  * The positions a drag has visited. Arriving at the one before the last takes the last step back, with everything it
  * changed. Arriving anywhere else is a new step. Positions are compared and not marks, because a path can pass the same
@@ -11,6 +14,8 @@ export interface Rewindable {
  */
 export class Steps {
   private readonly visited: { position: string; length: number }[] = [];
+  /** What the first step that draws decided, such as whether the drag erases, and how many steps there were then. */
+  private decided: { value: unknown; steps: number } | null = null;
 
   constructor(private readonly draft: Rewindable) {}
 
@@ -22,9 +27,17 @@ export class Steps {
     if (position === from) return;
     if (position === this.visited.at(-2)?.position) {
       this.draft.rewind(this.visited.pop()!.length);
+      // Taking back the step that decided takes back the decision, so the next first step decides anew.
+      if (this.decided && this.visited.length < this.decided.steps) this.decided = null;
       return;
     }
     this.visited.push({ position, length: this.draft.length });
     draw(from);
   }
+
+  /** Where a drag starts decides all of it. The first step that asks decides, and later ones get the same answer. */
+  readonly decide: Decide = <T>(work: () => T): T => {
+    this.decided ??= { value: work(), steps: this.visited.length };
+    return this.decided.value as T;
+  };
 }

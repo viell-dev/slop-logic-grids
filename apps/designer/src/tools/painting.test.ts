@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ClueBlock, GridEntry, Paint } from "../document/design";
 import { DesignDocument, type Draft } from "../document/document";
-import { rectangle } from "../document/newDesign";
-import type { Cell, Point } from "../geometry/names";
+import { newDesign, rectangle } from "../document/newDesign";
+import { spokeName, type Cell, type Point } from "../geometry/names";
 import { centreOf, outlineOf, widthOf } from "../geometry/shape";
 import { paintPlaces } from "../strokes/paint";
 import { Walk } from "../strokes/walk";
@@ -48,6 +48,17 @@ describe.each(samples())("Fill on $name", (sample) => {
     drag(navy, [path[0]!]);
     expect(drag(red, [path[0]!])).toEqual(painted([line[0]!], red));
     expect(drag(red, [path[0]!])).toEqual({});
+  });
+
+  it("backs up through the cells it took whole after Shift was pressed during the drag", () => {
+    const { open, fills } = sheet();
+    const { draft, stroke } = open(navy, path[0]!);
+    stroke.move(path[1]!);
+    stroke.move(path[2]!, true);
+    stroke.move(path[1]!);
+    stroke.move(path[0]!);
+    draft.commit();
+    expect(fills()).toEqual(painted([line[0]!], navy));
   });
 
   it("lets the first cell decide the whole drag", () => {
@@ -168,5 +179,43 @@ describe("Fill on clue slots thinner than a step along the path", () => {
     const [a, b, c] = ([[-1, -3], [1, -5], [27, -31]] as const).map(([x, y]): Point => [x / 56, y / 56]);
     expect(drag([a!, c!])).toContain("fill|t/f:0;0");
     expect(drag([a!, c!])).toEqual(drag([a!, b!, c!]));
+  });
+});
+
+describe("Fill on a square grid", () => {
+  const document = () => new DesignDocument(newDesign({ kind: "square", columns: 3, rows: 3 }));
+  const fillAlong = (points: readonly Point[]) => {
+    const own = document();
+    const ground: Ground = { document: own, drawing: "start", field: own.fields.list[0]! };
+    const draft = own.begin();
+    const stroke = fillTool({ paint: navy }).start(ground, draft, points[0]!, { ...NO_KEYS, shift: true });
+    for (const point of points.slice(1)) stroke.move(point);
+    draft.commit();
+    return [...own.marks("start").keys()];
+  };
+
+  it("takes the same wedges along a diagonal however the movement is split", () => {
+    // Pixels at 100% from the upper left corner of the second cell: every point lies on its diagonal.
+    const at = (x: number, y: number): Point => [1 + x / 56, y / 56];
+    const whole = fillAlong([at(6, 6), at(26, 26), at(6, 6)]);
+    expect(fillAlong([at(6, 6), at(26, 26), at(17, 17), at(6, 6)])).toEqual(whole);
+    expect(whole).toHaveLength(1);
+  });
+
+  it("goes slantwise with two arrows, and its cursor leaves a piece that undo has taken away", () => {
+    const own = document();
+    const field = own.fields.list[0]!;
+    const ground: Ground = { document: own, drawing: "start", field };
+    const { lattice } = field;
+    const tool = fillTool({ paint: navy });
+    expect(tool.cursor.next(ground, lattice.cell(0, 0), [Math.SQRT1_2, Math.SQRT1_2], false)).toBe(lattice.cell(1, 1));
+    // A piece of a cell that is no longer cut gives way to the cell.
+    const cell = lattice.cell(1, 1);
+    own.edit((draft) => [0, 4].forEach((spoke) => draft.set("start", `border|${spokeName(cell, spoke)}`, { look: { ink: "auto", width: 0.1, dash: "solid" } })));
+    const piece = tool.cursor.near(ground, [1.8, 1.2])!;
+    expect(piece).not.toBe(cell);
+    expect(tool.cursor.kept!(ground, piece)).toBe(piece);
+    own.undo();
+    expect(tool.cursor.kept!(ground, piece)).toBe(cell);
   });
 });

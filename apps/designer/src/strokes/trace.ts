@@ -1,6 +1,7 @@
 import type { Draft } from "../document/document";
 import type { Lattice } from "../geometry/lattice";
 import type { Place, Point } from "../geometry/names";
+import type { Decide } from "./steps";
 import { linkOf, traceStops } from "./stops";
 import { Stroke } from "./stroke";
 import { Walk } from "./walk";
@@ -14,19 +15,18 @@ export function traceStroke(
   lattice: Lattice,
   press: Point,
   shift: boolean,
-  draw: (place: Place) => void,
+  draw: (place: Place, decide: Decide) => void,
 ): Stroke {
   const near = lattice.cellAt(press) ?? undefined;
   const walk = (fine: boolean) => new Walk(lattice, traceStops(lattice, fine), near);
   return new Stroke(draft, { plain: walk(false), fine: walk(true) }, press, shift, (steps, stop) => {
+    const drawn = (from: string, to: string) => {
+      const link = linkOf(lattice, from, to);
+      if (link && "draws" in link) draw(link.draws, steps.decide);
+    };
     const { last } = steps;
     const link = last === undefined ? null : linkOf(lattice, last, stop);
     if (link && "passes" in link) steps.arrive(link.passes, (from) => drawn(from!, link.passes));
     steps.arrive(stop, (from) => from !== undefined && drawn(from, stop));
   });
-
-  function drawn(from: string, to: string): void {
-    const link = linkOf(lattice, from, to);
-    if (link && "draws" in link) draw(link.draws);
-  }
 }

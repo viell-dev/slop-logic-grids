@@ -3,7 +3,7 @@
  * them and puts the new one after the highest number there. A free text has a number of its own and replaces nothing.
  */
 import { readPlace, type Place } from "../geometry/names";
-import { keyOf, type Key, type TextMark } from "./design";
+import { keyOf, type Key, type MarkKind, type TextMark } from "./design";
 import type { DesignDocument, Draft, Drawing } from "./document";
 
 /** Where a text goes: a place of a grid, or a point of the sheet for a free one. */
@@ -13,12 +13,12 @@ export interface Target {
   key?: Key;
 }
 
-/** The key that a second text on a place gets: one after the highest number there. */
-export function keyBeside(document: DesignDocument, drawing: Drawing, place: Place): Key {
-  const keys = document.at(drawing, "text", place);
-  if (!keys.length) return keyOf("text", place);
+/** The key that another mark of a kind on a place gets: the plain one while it is free, or one after the highest number. */
+export function keyBeside(document: DesignDocument, drawing: Drawing, place: Place, kind: MarkKind = "text"): Key {
+  const keys = document.at(drawing, kind, place);
+  if (!keys.length) return keyOf(kind, place);
   const highest = Math.max(...keys.map((key) => (key.includes("~") ? Number(key.slice(key.lastIndexOf("~") + 1)) : 0)));
-  return `${keyOf("text", place)}~${highest + 1}`;
+  return `${keyOf(kind, place)}~${highest + 1}`;
 }
 
 /** Writes a text, or takes the texts away when there is none. */

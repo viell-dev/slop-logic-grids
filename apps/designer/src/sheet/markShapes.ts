@@ -38,7 +38,7 @@ export function markOutline(fields: Fields, key: Key, mark?: Mark): Point[] {
   const read = readPlace(place);
   if (kind === "text" && read?.kind === "free" && mark) return boxOf(layFree(mark as TextMark, read.at));
   const field = fields.of(place);
-  if (!field) return [];
+  if (!field || !onSheet(field, place)) return [];
   if (kind === "border") return borderLines(field, place).flat();
   if (kind === "text" && mark) return boxOf(layText(field, place, mark as TextMark)).map((p) => toSheet(field, p));
   if (kind !== "fill") return [];

@@ -50,12 +50,13 @@ export class Sheet {
     this.overlay = this.canvas();
     this.overlay.dataset.layer = "overlay";
     this.world.append(this.overlay);
+    // It is drawn before it goes on the page, so a design that cannot be drawn leaves the page as it was.
+    this.drawAll();
     host.prepend(this.world);
     // After every change the browser looks for what lies under the pointer. Above the marks it finds this at once.
     this.cover = host.ownerDocument.createElement("div");
     this.cover.className = "cover";
     host.append(this.cover);
-    this.drawAll();
     this.stop = document.onTouched((touched) => this.apply(touched));
   }
 

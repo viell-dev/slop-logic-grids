@@ -1,13 +1,17 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { GridEntry, Paint } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { setFill } from "../document/fills";
+import { wedgeAt } from "../document/pieces";
 import { newDesign, rectangle } from "../document/newDesign";
 import { Fields } from "../geometry/fields";
 import type { Point } from "../geometry/names";
 import { contrast, inkOn, seen } from "./contrast";
 import { gridShapes } from "./gridShapes";
-import { markShapes } from "./markShapes";
+import { readDesign } from "../document/readFile";
+import { markOutline, markShapes } from "./markShapes";
+import { pictureOf } from "./picture";
 import { boxOf, estimate, layText, plainText } from "./textShapes";
 import type { TextMark } from "../document/design";
 import { outlineOf } from "../geometry/shape";
@@ -207,6 +211,18 @@ describe("texts", () => {
   });
 });
 
+describe("marks on places that are not there", () => {
+  it("keeps a border on a clue line that the grid does not have, and draws everything else", () => {
+    const file = JSON.parse(readFileSync(new URL("../../examples/gaps-and-clues.json", import.meta.url), "utf8"));
+    // The grid has seven columns, so there is no clue line above an eighth one.
+    file.start["border|g1.top/e:8;0,A"] = { look: "l1" };
+    const document = new DesignDocument(readDesign(JSON.stringify(file)));
+    expect(markOutline(document.fields, "border|g1.top/e:8;0,A")).toEqual([]);
+    expect(pictureOf(document).length).toBeGreaterThan(0);
+    expect(document.marks("start").has("border|g1.top/e:8;0,A")).toBe(true);
+  });
+});
+
 describe("the look at the next mark", () => {
   it("shows the mark faintly, and paler paint where a click would only erase", () => {
     const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }));
@@ -215,11 +231,29 @@ describe("the look at the next mark", () => {
     const cell = lattice.cell(0, 0);
     const read = (key: string) => document.marks("start").get(key);
     const drawing = setFill(read, lattice, cell, { look: { paint: "#22335c" } });
-    const [added] = previewShapes(scene, drawing);
+    const [added] = previewShapes(scene, drawing, cell);
     expect(added!.attributes.opacity).toBeLessThan(0.5);
     expect(added!.children).toEqual(markShapes(scene, `fill|${cell}`, { look: { paint: "#22335c" } })!.shapes);
     document.edit((draft) => drawing.forEach(({ key, value }) => draft.set("start", key, value)));
-    const [erased] = previewShapes(scene, setFill(read, lattice, cell, undefined));
+    const [erased] = previewShapes(scene, setFill(read, lattice, cell, undefined), cell);
     expect(erased!.attributes).toMatchObject({ fill: "#fcfaf5", "fill-opacity": 0.55 });
+  });
+
+  it("shows only what a click does to its own piece, not the rest of the fill that it writes again", () => {
+    const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }));
+    const scene = sceneOf(document);
+    const { lattice } = document.fields.list[0]!;
+    const cell = lattice.cell(0, 0);
+    const read = (key: string) => document.marks("start").get(key);
+    document.edit((draft) => draft.set("start", `fill|${cell}`, { look: { paint: "#22335c" } }));
+    const piece = wedgeAt(lattice, cell, [0.5, 0.1]);
+    // Taking the piece out of the fill writes the rest again in its paint. The piece grows pale.
+    const erasing = setFill(read, lattice, piece, undefined);
+    expect(erasing.some(({ value }) => value !== undefined)).toBe(true);
+    const [pale] = previewShapes(scene, erasing, piece);
+    expect(pale!.attributes).toMatchObject({ "fill-opacity": 0.55 });
+    // Another paint shows on the piece alone.
+    const [faint] = previewShapes(scene, setFill(read, lattice, piece, { look: { paint: "#2f9c95" } }), piece);
+    expect(faint!.children).toEqual(markShapes(scene, `fill|${piece}`, { look: { paint: "#2f9c95" } })!.shapes);
   });
 });

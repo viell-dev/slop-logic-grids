@@ -78,6 +78,8 @@ const first = (names: readonly string[]): string => names.reduce((a, b) => (b < 
 export type Link = { draws: Place } | { passes: Corner } | null;
 
 export function linkOf(lattice: Lattice, from: string, to: string): Link {
+  // A stop met again is no step, and a side is not its own neighbour.
+  if (from === to) return null;
   const [a, b] = [kindOfStop(from), kindOfStop(to)];
   if (a === "side" && b === "corner") return lattice.ends(from as Side).includes(to) ? { draws: from } : null;
   if (a === "side" && b === "side") {

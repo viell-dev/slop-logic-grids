@@ -1,3 +1,4 @@
+import { writeBorder } from "../document/cuts";
 import { keyOf, type BorderLook, type BorderMark } from "../document/design";
 import { startsErasing } from "../document/rules";
 import { towards } from "../geometry/arrows";
@@ -16,12 +17,10 @@ export function borderTool(settings: BorderLook): DrawingTool {
     },
     // One side is not a stroke, and stray clicks are common.
     click: () => [],
-    start({ drawing, field }, draft, press, keys) {
-      let erase: boolean | null = null;
-      return traceStroke(draft, field.lattice, press, keys.shift, (place) => {
-        const key = keyOf("border", place);
-        erase ??= keys.erase || startsErasing(draft.get(drawing, key), next());
-        draft.set(drawing, key, erase ? undefined : next());
+    start({ document, drawing, field }, draft, press, keys) {
+      return traceStroke(draft, field.lattice, press, keys.shift, (place, decide) => {
+        const erase = decide(() => keys.erase || startsErasing(draft.get(drawing, keyOf("border", place)), next()));
+        writeBorder(document, draft, drawing, field.lattice, place, erase ? undefined : next());
       });
     },
     sample: next,
