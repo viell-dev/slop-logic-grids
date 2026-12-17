@@ -7,9 +7,8 @@ solve it.
 
 **Unreleased prototype.** [Prototype 21](https://github.com/viell-dev/slop-logic-grids/milestone/21)
 focuses on designing puzzles. The player and automated checking are outside this prototype. The
-[earlier
-prototypes](https://github.com/viell-dev/slop-logic-grids/tree/c54848e050360df7c17ebfe58a7b57393b3bd506)
-use a different file format. Keep those files and browser drafts separate.
+[earlier prototypes](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.20) use a
+different file format. Keep those files and browser drafts separate.
 
 ## Run locally
 

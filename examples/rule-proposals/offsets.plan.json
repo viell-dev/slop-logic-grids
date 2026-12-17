@@ -1,8 +1,0 @@
-{
-  "changes": [
-    { "op": "samePositionInBoxes" }
-  ],
-  "assumptions": [
-    "I used every position in a box, including both bottom corners."
-  ]
-}

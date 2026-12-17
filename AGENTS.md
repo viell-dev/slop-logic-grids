@@ -31,8 +31,8 @@ first slice of Prototype 22. Where the two differ, the plan counts for new work.
   placement and mark validation. Keep square-specific assumptions out of the shared format so that
   triangular, hexagonal and higher-dimensional grids can use different coordinates and layers.
 - The designer works locally with no private dependencies, solver or hosted service. Prioritize
-  desktop use. The previous application in `apps/web/`, its engine, formats and tests are
-  references. Evaluate ideas on their merits. There is no parity or migration requirement.
+  desktop use. Earlier prototypes are reachable by tag only. There is no parity or migration
+  requirement.
 - Develop the player after the editing workflow is satisfactory. Begin with the written rules and
   compare a submission to the author's supplied solution. Visual rule building, lightweight coding,
   automated solving and uniqueness checks are later, optional work.

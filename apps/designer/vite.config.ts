@@ -1,7 +1,7 @@
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vitest/config";
 
-// The designer is a standalone static app: no WebAssembly, workers, or shared puzzle packages.
+// The designer is a standalone static app without a server of its own.
 export default defineConfig({
   // Relative asset URLs let the static build run from any directory or URL subpath.
   base: "./",
@@ -9,7 +9,7 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    // Notices for bundled npm packages; scripts/designer-notices.mjs appends the project license.
+    // Notices for bundled npm packages; scripts/notices.mjs appends the project license.
     license: { fileName: "licenses.md" },
   },
   test: { include: ["src/**/*.test.ts"], environment: "node" },

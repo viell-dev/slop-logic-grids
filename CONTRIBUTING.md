@@ -30,30 +30,22 @@ npm test
 npm run test:e2e
 ```
 
-Run `npm run format:md` to format the root, package, fixture, and `docs/` Markdown files. Review the
+Run `npm run format:md` to format the Markdown files in the root and in `docs/`. Review the
 resulting diff.
 
 ### Earlier prototypes
 
-The [Prototype 20
-guide](https://github.com/viell-dev/slop-logic-grids/blob/c54848e050360df7c17ebfe58a7b57393b3bd506/README.md)
-describes the separate reference app in `apps/web/`. To work on that app, install Rust through
-rustup and use `npm run reference:dev` in this checkout. Its browser checks use the same commands as
-above with the `reference:` prefix on `typecheck`, `build`, `test` and `test:e2e`. Its native checks
-run separately.
-
-```sh
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
-```
+Every finished prototype has a tag, such as
+[`0.0.0-prototype.20`](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.20) with
+its rule engine and player. Their code is not kept on `main`. Check out the tag to run one and
+follow the README found there.
 
 ## Packages
 
 Package names are provisional. Keep `"private": true` in the root and every npm workspace package.
-Use `publish = false` for every Cargo package. The MIT source is public and the site is distributed
-as static files. No registry publication is part of the prototype. Check name availability on npm
-and crates.io before choosing public package names. The site's branding can be decided separately.
+The MIT source is public and the site is distributed as static files. No registry publication is
+part of the prototype. Check name availability on npm before choosing public package names. The
+site's branding can be decided separately.
 
 ## Pull requests
 
