@@ -1,0 +1,221 @@
+/** Line: how a drag traces, joins up with the lines there, cuts them and keeps apart. */
+import { describe, expect, it } from "vitest";
+import type { LineEnd, LineMark } from "../document/design";
+import { DesignDocument } from "../document/document";
+import { newDesign } from "../document/newDesign";
+import { readDesign } from "../document/readFile";
+import { compareKeys, writeDesign } from "../document/writeFile";
+import type { Point } from "../geometry/names";
+import { lineTool, type LineSettings } from "./line";
+import { NO_KEYS, type Ground, type Keys } from "./tool";
+
+const NAVY = "#22335c";
+const THIN: LineSettings = { ink: NAVY, width: 0.1, dash: "solid", ends: ["none", "none"], through: "auto" };
+const THERMOMETER: LineSettings = { ...THIN, ink: "#cfc8bb", width: 0.26, ends: ["bulb", "none"] };
+const ARROW: LineSettings = { ...THIN, ends: ["ring", "arrow"] };
+const RED: LineSettings = { ...THIN, ink: "#c8452f" };
+const APART: LineSettings = { ...THIN, apart: true };
+
+/** The centre of a cell of the grid. */
+const at = (column: number, row: number): Point => [column + 0.5, row + 0.5];
+
+function sheet() {
+  const document = new DesignDocument(newDesign({ kind: "square", columns: 5, rows: 5 }, { dots: true, lines: "dotted", frame: "thin" }));
+  const field = document.fields.list[0]!;
+  const ground: Ground = { document, drawing: "start", field };
+  /** A press of a button with Line at the first point, a drag through the others, and letting go. */
+  const drag = (settings: LineSettings, points: readonly Point[], held: Partial<Keys> = {}) => {
+    const draft = document.begin();
+    const stroke = lineTool(settings).start(ground, draft, points[0]!, { ...NO_KEYS, ...held });
+    for (const point of points.slice(1)) stroke.move(point);
+    draft.commit();
+  };
+  /** The lines of Start in the order they are drawn: their ink, their ends where there are any, and their runs. */
+  const lines = () => [...document.marks("start")].sort(([a], [b]) => compareKeys(a, b)).map(([, mark]) => {
+    const { look: { ink, ends }, runs } = mark as LineMark;
+    const shown = ends.some((end) => end !== "none") ? { ends } : {};
+    return { ink, ...shown, runs: runs.map((run) => run.map((stop) => stop.replace(/^g1\//, ""))) };
+  });
+  return { document, field, drag, lines };
+}
+
+const line = (runs: string[][], ink = NAVY, ends?: [LineEnd, LineEnd]) => ({ ink, ...(ends ? { ends } : {}), runs });
+const row = (...columns: number[]) => columns.map((column) => `f:${column},0`);
+
+describe("tracing", () => {
+  it("draws one line through the cells a drag passes, slantwise through a corner too", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(1, 0), at(2, 1), at(2, 2)]);
+    expect(lines()).toEqual([line([["f:0,0", "f:1,0", "f:2,1", "f:2,2"]])]);
+  });
+
+  it("takes no cell beside a corner that the path passes close to", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), [1.1, 0.95], at(1, 1)]);
+    expect(lines()).toEqual([line([["f:0,0", "f:1,1"]])]);
+  });
+
+  it("runs along corners when it starts on one, and closes where it began", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [[1.05, 1.05], [2, 1], [2, 2], [1, 2], [1, 1]]);
+    expect(lines()).toEqual([line([["v:1,1", "v:2,1", "v:2,2", "v:1,2", "v:1,1"]])]);
+  });
+
+  it("runs through the middles of sides when it starts on one", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [[0.5, 0.05], [1.5, 0], [2, 0.5], [2, 1.5]]);
+    expect(lines()).toEqual([line([["e:0,0,N", "e:1,0,N", "e:2,0,W", "e:2,1,W"]])]);
+  });
+
+  it("runs through cells, corners and middles alike with Shift", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), [1, 1], at(1, 1), [2, 1.5]], { shift: true });
+    expect(lines()).toEqual([line([["f:0,0", "v:1,1", "f:1,1", "e:2,1,W"]])]);
+  });
+
+  it("draws nothing on a click", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), [0.6, 0.55]]);
+    expect(lines()).toEqual([]);
+  });
+});
+
+describe("joining up", () => {
+  it("goes on from either end of a line of the same look", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(1, 0), at(2, 0)]);
+    drag(THIN, [at(2, 0), at(3, 0)]);
+    drag(THIN, [at(1, 0), at(0, 0)]);
+    expect(lines()).toEqual([line([row(0, 1, 2, 3)])]);
+  });
+
+  it("branches from the middle of a line of the same look", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(2, 0)]);
+    drag(THIN, [at(1, 0), at(1, 2)]);
+    expect(lines()).toEqual([line([row(0, 1, 2), ["f:1,0", "f:1,1", "f:1,2"]])]);
+  });
+
+  it("closes when it comes back to where it began, and branches beyond that", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(1, 1), at(2, 1), at(2, 2), at(1, 2), at(1, 1), at(1, 0)]);
+    expect(lines()).toEqual([line([["f:1,1", "f:2,1", "f:2,2", "f:1,2", "f:1,1"], ["f:1,1", "f:1,0"]])]);
+  });
+
+  it("begins a new line in another look, and goes on from no end of it", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(1, 0)]);
+    drag(THERMOMETER, [at(1, 0), at(2, 0)]);
+    expect(lines()).toEqual([line([row(0, 1)]), line([row(1, 2)], THERMOMETER.ink, ["bulb", "none"])]);
+  });
+});
+
+describe("what replaces what", () => {
+  it("erases the stretch it runs along in the same look, and the line falls in two", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(3, 0)]);
+    drag(THIN, [at(1, 0), at(2, 0)]);
+    expect(lines()).toEqual([line([row(0, 1)]), line([row(2, 3)])]);
+  });
+
+  it("leaves no bulb or arrow where it cut", () => {
+    const { drag, lines } = sheet();
+    drag(ARROW, [at(0, 0), at(3, 0)]);
+    drag(ARROW, [at(1, 0), at(2, 0)]);
+    expect(lines()).toEqual([line([row(0, 1)], NAVY, ["ring", "none"]), line([row(2, 3)], NAVY, ["none", "arrow"])]);
+  });
+
+  it("replaces the stretch they share in another look", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(3, 0)]);
+    drag(RED, [at(1, 0), at(2, 0)]);
+    expect(lines()).toEqual([line([row(0, 1)]), line([row(1, 2)], RED.ink), line([row(2, 3)])]);
+  });
+
+  it("lets a thermometer and a route through the same cells live together", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(3, 0)]);
+    drag(THERMOMETER, [at(0, 0), at(3, 0)]);
+    expect(lines()).toEqual([line([row(0, 1, 2, 3)]), line([row(0, 1, 2, 3)], THERMOMETER.ink, ["bulb", "none"])]);
+  });
+
+  it("keeps both with Ctrl", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(2, 0)]);
+    drag(RED, [at(0, 0), at(2, 0)], { ctrl: true });
+    drag(THIN, [at(0, 0), at(2, 0)], { ctrl: true });
+    expect(lines()).toEqual([line([row(0, 1, 2)]), line([row(0, 1, 2)], RED.ink), line([row(0, 1, 2)])]);
+  });
+
+  it("takes the stretch from the line drawn last with the right button, whatever its look", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(2, 0)]);
+    drag(THERMOMETER, [at(0, 0), at(2, 0)]);
+    drag(THIN, [at(1, 0), at(2, 0)], { erase: true });
+    expect(lines()).toEqual([line([row(0, 1, 2)]), line([row(0, 1)], THERMOMETER.ink, ["bulb", "none"])]);
+  });
+
+  it("opens a loop where it is cut once", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(1, 0), at(1, 1), at(0, 1), at(0, 0)]);
+    drag(THIN, [at(0, 0), at(1, 0)]);
+    expect(lines()).toEqual([line([["f:1,0", "f:1,1", "f:0,1", "f:0,0"]])]);
+  });
+
+  it("cuts a branch off, and keeps the far ends of branches without an end", () => {
+    const { drag, lines } = sheet();
+    drag(ARROW, [at(0, 0), at(2, 0)]);
+    drag(ARROW, [at(1, 0), at(1, 2)]);
+    drag(ARROW, [at(1, 0), at(1, 1)]);
+    expect(lines()).toEqual([line([row(0, 1, 2)], NAVY, ["ring", "arrow"]), line([["f:1,1", "f:1,2"]])]);
+  });
+});
+
+describe("each drag is its own line", () => {
+  it("never goes on from another line", () => {
+    const { drag, lines } = sheet();
+    drag(APART, [at(0, 0), at(2, 0)]);
+    drag(APART, [at(2, 0), at(3, 0)]);
+    expect(lines()).toEqual([line([row(0, 1, 2)]), line([row(2, 3)])]);
+  });
+
+  it("erases only exactly the same line, either way round", () => {
+    const { drag, lines } = sheet();
+    drag(APART, [at(0, 0), at(2, 0)]);
+    drag(APART, [at(1, 0), at(2, 0)]);
+    drag(APART, [at(0, 0), at(3, 0)]);
+    expect(lines()).toHaveLength(3);
+    drag(APART, [at(2, 0), at(0, 0)]);
+    expect(lines()).toEqual([line([row(1, 2)]), line([row(0, 1, 2, 3)])]);
+  });
+
+  it("replaces exactly the same line in another look, and lives beside lines that do not keep apart", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(2, 0)]);
+    drag(APART, [at(0, 0), at(2, 0)]);
+    drag({ ...APART, ink: RED.ink }, [at(0, 0), at(2, 0)]);
+    expect(lines()).toEqual([line([row(0, 1, 2)]), line([row(0, 1, 2)], RED.ink)]);
+  });
+
+  it("decides only when the drag ends, and not when it is dropped", () => {
+    const { document, field, lines } = sheet();
+    const ground: Ground = { document, drawing: "start", field };
+    for (const keep of [false, true]) {
+      const draft = document.begin();
+      const stroke = lineTool(APART).start(ground, draft, at(0, 0), NO_KEYS);
+      stroke.move(at(2, 0));
+      if (keep) draft.commit();
+      else draft.drop();
+    }
+    expect(lines()).toEqual([line([row(0, 1, 2)])]);
+  });
+});
+
+it("saves and opens lines with their ends, branches and loops", () => {
+  const { document, drag } = sheet();
+  drag(ARROW, [at(0, 0), at(2, 0)]);
+  drag(ARROW, [at(1, 0), at(1, 2)]);
+  drag(APART, [at(0, 3), at(1, 3), at(1, 4), at(0, 4), at(0, 3)]);
+  const design = document.toDesign();
+  expect(readDesign(writeDesign(design)).start).toEqual(design.start);
+});

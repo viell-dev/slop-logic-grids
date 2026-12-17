@@ -6,8 +6,8 @@ knows. You draw the puzzle, write its rules in your own words, and keep it as a 
 **An unreleased prototype in the making.** [Prototype
 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a new designer, written from the
 ground up in small steps. At the moment it makes grids of squares or triangles, paints their cells,
-traces borders, cuts cells into pieces, types text where a click puts the caret and places symbols.
-Lines and areas follow, as [the plan](./docs/plans/prototype-22.md) describes. [Prototype
+traces borders, cuts cells into pieces, types text where a click puts the caret, places symbols and
+draws lines. Areas follow, as [the plan](./docs/plans/prototype-22.md) describes. [Prototype
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
 regions on square grids and can still be run from its tag.
 
@@ -48,8 +48,12 @@ endless sheet, and you can paint on it, next to it and around it.
 | Place symbols            | Choose **Symbol** (S) and click a place, or drag to stamp each place. The same symbol again erases it          |
 | Pick a symbol            | Search the shapes, type any character, or click a block shape together on the 5 × 5 pad                        |
 | Aim arrows or chevrons   | They follow the pointer. R turns the next symbol one step, Shift+R turns it back                               |
-| Share a side             | Symbols of other shapes, texts and a border share a side. Ctrl keeps a second symbol of one shape              |
+| Share a side             | Symbols of other shapes, texts, a border and lines share a side. Ctrl keeps a second symbol of one shape       |
 | Bend a line into a sign  | Choose **On a line: Join** for a chevron across a side. The line beneath bends into it                         |
+| Draw a line              | Choose **Line** (L) and drag through cells, slantwise too. Start near a corner or a side to run along those    |
+| Grow or close a line     | Drag on from its end, or from its middle for a branch. Coming back to the start closes it                      |
+| Give a line its ends     | Pick a bulb, ring, arrow or bar for each end. A thermometer and a route can run through the same cells         |
+| Keep every drag apart    | Switch on **Each drag is its own line**, as for the words of a word search                                     |
 | Take back the last cells | Back up before you let go of the button. What was there before comes back                                      |
 | Erase                    | Drag with the right button, or start where the chosen look already is                                          |
 | Drop a stroke            | Press Esc before you let go                                                                                    |

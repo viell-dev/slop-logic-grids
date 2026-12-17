@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BorderLook, Look, Mark, Paint } from "../document/design";
+import type { BorderLook, LineMark, Look, Mark, Paint } from "../document/design";
 import { TOOLS } from "../ui/toolList";
 import { play } from "./play";
 import { HELP, type Row } from "./rows";
@@ -8,6 +8,7 @@ const N = "#22335c";
 const T = "#2f9c95";
 
 const K = "#1a2030";
+const G = "#cdc7ba";
 
 /** What every row leaves behind, as the places of each colour, with what a text says. The last frame shows this. */
 const ENDS: Record<string, Record<string, string>> = {
@@ -31,7 +32,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "The pointer aims arrows and chevrons.": { [K]: "e:1,0,W=chevron@90 e:2,0,W=chevron@270" },
   "R turns the next symbol one step.": { [K]: "f:0,0=arrow f:1,0=arrow@45" },
   "A black dot replaces a white one.": { [K]: "e:1,0,W=dot" },
-  "A wall, dot and sign share a side.": { [K]: "e:1,0,W e:1,0,W=dot e:1,0,W~1=chevron@90" },
+  "Thermometer, wall, dot and sign share a side.": { [K]: "e:1,0,W e:1,0,W=dot e:1,0,W~1=chevron@90", [G]: "line=f:0,0-f:1,0-f:2,0(bulb,none)" },
   "Ctrl keeps a second dot beside the first.": { [K]: "e:1,0,W=dot e:1,0,W~1=dot(open)" },
   "The right button erases any symbol.": {},
   "With Shift a symbol lands on a spot.": { [K]: "f:1,0#0=dot" },
@@ -51,9 +52,23 @@ const ENDS: Record<string, Record<string, string>> = {
   "Shift cuts through the centre of a cell.": { [N]: "r:1,1,0 r:1,1,4" },
   "Cuts stop at corners, centres and middles.": { [N]: "r:1,0,L,0 r:1,0,L,3 r:1,0,L,4" },
   "Shift stops at the middle of a side.": { [N]: "h:1,2,N,0 e:1,1,W h:1,1,N,0", [K]: "r:1,1,1 r:1,1,5" },
+  "Drag through cells to draw a line.": { [N]: "line=f:0,1-f:1,1-f:2,1-f:3,0" },
+  "Backing up takes the line back.": { [N]: "line=f:0,0-f:1,0-f:2,0" },
+  "From an end it goes on, else branches.": { [N]: "line=f:0,1-f:1,1-f:2,1-f:3,1-f:4,1+f:1,1-f:1,2" },
+  "Back where it began, the line closes.": { [N]: "line=f:1,0-f:2,0-f:2,1-f:1,1-f:1,0" },
+  "Same look erases a line, another replaces it.": { [N]: "line=f:2,0-f:3,0 line=f:0,1-f:1,1-f:2,1", [T]: "line=f:2,1-f:3,1" },
+  "Right button erases a line of any look.": {},
+  "Ctrl draws a second line over the first.": { [N]: "line=f:0,0-f:1,0-f:2,0-f:3,0-f:3,1", [G]: "line=f:0,0-f:1,0-f:2,0-f:3,0(bulb,none)" },
+  "Near a corner, it runs along corners.": { [N]: "line=v:1,1-v:2,1-v:3,2" },
+  "Shift mixes centres, corners and middles.": { [N]: "line=f:0,0-e:1,0,W-v:1,1-f:1,1" },
+  "Each drag is its own line.": { [N]: "line=f:0,0-f:1,0-f:2,0(none,arrow) line=f:2,0-f:2,1-f:3,1(none,arrow)" },
 };
 const colourOf = (look: Look): Paint => ("paint" in look ? look.paint : (look as BorderLook).ink);
+/** A line by its stops, its branches after a plus, and its ends where it has any. */
+const lineName = ({ runs, look: { ends } }: LineMark): string =>
+  `line=${runs.map((run) => run.map((stop) => stop.replace(/^g1\//, "")).join("-")).join("+")}${ends.some((end) => end !== "none") ? `(${ends.join(",")})` : ""}`;
 const named = (key: string, mark: Mark): string => {
+  if ("runs" in mark) return lineName(mark);
   const place = "at" in mark && mark.at ? mark.at : key.replace(/^.*\|g1\//, "");
   if ("text" in mark) return `${place}=${mark.text}`;
   if (!("shape" in mark.look)) return place;
@@ -96,5 +111,5 @@ describe.each(rows)("Help for %s: %s", (_, caption, tool, row) => {
 });
 
 it("has an expected end for every row of a tool that draws and no other", () => {
-  expect(Object.keys(ENDS).sort()).toEqual([...HELP.text, ...HELP.symbol, ...HELP.fill, ...HELP.border].map((row) => row.caption).sort());
+  expect(Object.keys(ENDS).sort()).toEqual([...HELP.text, ...HELP.symbol, ...HELP.fill, ...HELP.border, ...HELP.line].map((row) => row.caption).sort());
 });

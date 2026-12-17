@@ -29,6 +29,11 @@ export interface Draft {
   /** How many values have been set. Going back to a length puts back what was there at that moment. */
   readonly length: number;
   rewind(length: number): void;
+  /**
+   * Work that a drag can do only once it has ended, as comparing a whole line with the others. It runs when the draft is
+   * kept, as part of it, and not when it is dropped.
+   */
+  settle(work: () => void): void;
   commit(): void;
   drop(): void;
 }
@@ -104,6 +109,7 @@ export class DesignDocument {
   begin(drawing: Drawing = "start"): Draft {
     this.draft?.drop();
     const log: { map: MapName; key: string; value: Maps[MapName] | undefined }[] = [];
+    const settling: (() => void)[] = [];
     const close = () => {
       if (this.draft === draft) this.draft = null;
     };
@@ -126,7 +132,11 @@ export class DesignDocument {
         for (const { map, key, value } of undone) this.write(map, key, value);
         if (undone.length) this.tell(undone);
       },
+      settle: (work) => {
+        settling.push(work);
+      },
       commit: () => {
+        for (const work of settling.splice(0)) work();
         close();
         const first = new Map<string, Change>();
         for (const { map, key, value } of log) {

@@ -1,5 +1,5 @@
 /** The next mark on a small bit of grid, drawn as the sheet will draw it. */
-import { keyOf, type Key, type Mark, type TextMark } from "../document/design";
+import { keyOf, type Key, type LineMark, type Mark, type TextMark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
 import type { Lattice } from "../geometry/lattice";
@@ -23,6 +23,7 @@ const middleSide = (lattice: Lattice) => {
   return lattice.side(a!, b!)!;
 };
 
+/** Where the sample puts the next mark: on keys, or for a line, which has a number for a key, along stops. */
 const KEYS: Record<DrawingToolId, (lattice: Lattice, mark: Mark) => Key[]> = {
   // A text stands on the side in the middle, where both rows show. A backing of the whole place needs a cell.
   text(lattice, mark) {
@@ -37,7 +38,11 @@ const KEYS: Record<DrawingToolId, (lattice: Lattice, mark: Mark) => Key[]> = {
     const way = [corner(1, 1), corner(2, 1), corner(3, 1), corner(4, 1), corner(4, 2)];
     return way.slice(1).map((to, i) => keyOf("border", lattice.side(way[i]!, to)!));
   },
+  line: () => ["line|#1"],
 };
+
+/** The stops of the sample line: along the line between the two rows, where both its ends show. */
+const lineStops = (lattice: Lattice) => [1, 2, 3, 4].map((column) => lattice.corners(lattice.cell(1, column))[0]!);
 
 /** The next mark drawn on the sample, and the part of the sample that shows. */
 export function sampleOf(tool: DrawingToolId, mark: Mark): { shapes: Shape[]; box: string } {
@@ -45,6 +50,8 @@ export function sampleOf(tool: DrawingToolId, mark: Mark): { shapes: Shape[]; bo
     { kind: "square", columns: COLUMNS, rows: 2 },
     { dots: false, lines: "dotted", frame: "none", paper: "#f4efe3" },
   ));
-  document.edit((draft) => { for (const key of KEYS[tool](document.fields.list[0]!.lattice, mark)) draft.set("start", key, mark); });
+  const { lattice } = document.fields.list[0]!;
+  const placed = tool === "line" ? ({ ...mark, runs: [lineStops(lattice)] } as LineMark) : mark;
+  document.edit((draft) => { for (const key of KEYS[tool](lattice, placed)) draft.set("start", key, placed); });
   return { shapes: pictureOf(document), box: fillsCell(tool, mark) ? FIRST_ROW : BETWEEN_ROWS };
 }

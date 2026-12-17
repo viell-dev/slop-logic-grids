@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Ink } from "../document/design";
+import { lineTool } from "../tools/line";
 import { symbolMark } from "../tools/symbol";
 import { textMark } from "../tools/text";
 import { sampleOf } from "./sample";
@@ -8,6 +9,7 @@ import BorderSettings from "./BorderSettings.vue";
 import ColourLine from "./ColourLine.vue";
 import HelpPanel from "./HelpPanel.vue";
 import Icon from "./Icon.vue";
+import LineSettings from "./LineSettings.vue";
 import NewDialog from "./NewDialog.vue";
 import { Shapes } from "./Shapes";
 import { Studio } from "./studio";
@@ -38,6 +40,7 @@ const sample = computed(() => {
   if (state.tool === "fill") return sampleOf("fill", { look: { ...state.fill } });
   if (state.tool === "text") return sampleOf("text", textMark(state.text, "7"));
   if (state.tool === "symbol") return sampleOf("symbol", symbolMark(state.symbol));
+  if (state.tool === "line") return sampleOf("line", lineTool(state.line).sample());
   return state.tool === "border" ? sampleOf("border", { look: { ...state.border } }) : null;
 });
 const paint = computed({
@@ -250,9 +253,10 @@ onBeforeUnmount(() => {
         <BorderSettings v-else-if="state.tool === 'border'" :look="state.border" :own="state.colours" @change="studio.setBorder($event)" />
         <TextSettings v-else-if="state.tool === 'text'" :look="state.text" :own="state.colours" @change="studio.setText($event)" />
         <SymbolSettings v-else-if="state.tool === 'symbol'" :look="state.symbol" :own="state.colours" @change="studio.setSymbol($event)" />
+        <LineSettings v-else-if="state.tool === 'line'" :look="state.line" :own="state.colours" @change="studio.setLine($event)" />
       </section>
       <p v-if="state.unseen" class="note">
-        {{ state.unseen }} marks of this design are not shown. This version draws only the fills, borders, symbols and texts of the
+        {{ state.unseen }} marks of this design are not shown. This version draws only the fills, borders, lines, symbols and texts of the
         start. The others are kept and saved with the file.
       </p>
     </aside>

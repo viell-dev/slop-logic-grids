@@ -1,0 +1,63 @@
+import { expect, test, type Designer } from "./designer";
+
+/** A grid of 4 × 4 squares with Line chosen by its key. Sheet points are in cells, from the upper left corner of the grid. */
+const start = async (designer: Designer) => {
+  await designer.create("Squares", { Columns: 4, Rows: 4 });
+  await designer.page.keyboard.press("l");
+  await expect(designer.tool("Line")).toHaveAttribute("aria-pressed", "true");
+};
+
+interface Saved { looks: Record<string, { ends?: string[] }>; start: Record<string, { look: string; runs: string[][] }> }
+/** The lines of Start as the file has them: their runs, and the ends of their look. */
+async function saved(designer: Designer): Promise<{ runs: string[][]; ends: string[] | undefined }[]> {
+  const file = JSON.parse((await designer.save()).text) as Saved;
+  return Object.entries(file.start)
+    .filter(([key]) => key.startsWith("line|"))
+    .map(([, line]) => ({ runs: line.runs.map((run) => run.map((stop) => stop.replace(/^g1\//, ""))), ends: file.looks[line.look]?.ends }));
+}
+
+test("a drag through cells draws one line, which goes on from its end, branches, and the right button erases", async ({ designer }) => {
+  await start(designer);
+  await designer.drag([[0.5, 0.5], [2.5, 0.5], [3.5, 1.5]]);
+  await designer.expectMarks(["line|#1"]);
+  // On from its end, and a branch from its middle: still one line.
+  await designer.drag([[3.5, 1.5], [3.5, 2.5]]);
+  await designer.drag([[1.5, 0.5], [1.5, 2.5]]);
+  await designer.expectMarks(["line|#1"]);
+  expect((await saved(designer)).map(({ runs }) => runs)).toEqual([[["f:0,0", "f:1,0", "f:2,0", "f:3,1", "f:3,2"], ["f:1,0", "f:1,1", "f:1,2"]]]);
+  // The right button takes a piece of the top row away, and what is left falls into two lines.
+  await designer.drag([[1.5, 0.5], [2.5, 0.5]], "right");
+  await designer.expectMarks(["line|#1", "line|#2"]);
+  await designer.drag([[0.5, 2.5], [0.5, 3.5]]);
+  await designer.expectMarks(["line|#1", "line|#2", "line|#3"]);
+});
+
+test("the panel sets the stops and the ends, and Swap ends turns them round", async ({ designer, page }) => {
+  await start(designer);
+  await page.getByRole("radio", { name: "Corners" }).check();
+  await page.getByRole("group", { name: "Starts with" }).getByRole("button", { name: "Bulb" }).click();
+  await page.getByRole("group", { name: "Ends with" }).getByRole("button", { name: "Arrow" }).click();
+  await designer.drag([[1.05, 1.05], [2, 1], [3, 1], [3, 2]]);
+  await page.getByRole("button", { name: "Swap ends" }).click();
+  await expect(page.getByRole("group", { name: "Starts with" }).getByRole("button", { name: "Arrow" })).toHaveAttribute("aria-pressed", "true");
+  await designer.drag([[0.05, 3.05], [3, 3]]);
+  expect(await saved(designer)).toEqual([
+    { runs: [["v:1,1", "v:2,1", "v:3,1", "v:3,2"]], ends: ["bulb", "arrow"] },
+    { runs: [["v:0,3", "v:1,3", "v:2,3", "v:3,3"]], ends: ["arrow", "bulb"] },
+  ]);
+});
+
+test("the keyboard draws a line where the arrows go, and Shift with an arrow goes on to the middle of a side", async ({ designer, page }) => {
+  await start(designer);
+  await designer.sheet.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(designer.where()).toContainText("centre of");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Enter");
+  await designer.expectMarks(["line|#1"]);
+  const [line] = await saved(designer);
+  expect(line!.runs).toEqual([["f:0,0", "f:1,0", "f:1,1", "e:2,1,W"]]);
+});

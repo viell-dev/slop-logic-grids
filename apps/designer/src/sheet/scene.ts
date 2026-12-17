@@ -194,11 +194,14 @@ function touched(field: Field, place: Place): { cell: Cell; slices: number[] }[]
 export const cellsUnder = (field: Field, place: Place): Cell[] => touched(field, place).map(({ cell }) => cell);
 
 /** The ink for a mark on a place. Auto shows on whatever lies under it, on both sides of a line. */
-export function inkUnder(scene: Scene, field: Field, place: Place, ink: Ink): Ink {
+export const inkUnder = (scene: Scene, field: Field, place: Place, ink: Ink): Ink => inkUnderAll(scene, [[field, place]], ink);
+
+/** The ink for a mark on several places, as a line through them. Auto shows on all that lies under them. */
+export function inkUnderAll(scene: Scene, places: readonly (readonly [Field, Place])[], ink: Ink): Ink {
   if (ink !== "auto") return ink;
-  const beside = touched(field, place).flatMap(({ cell, slices }) => {
+  const beside = places.flatMap(([field, place]) => touched(field, place).flatMap(({ cell, slices }) => {
     const colours = coloursOf(scene, field, cell);
     return slices.map((slice) => colours[slice]!);
-  });
-  return inkOn(...beside);
+  }));
+  return inkOn(...(beside.length ? beside : [SHEET]));
 }

@@ -1,4 +1,4 @@
-import { kindOf, placeOf, type BorderMark, type FillMark, type Key, type Mark, type SymbolMark, type TextMark } from "../document/design";
+import { kindOf, placeOf, type BorderMark, type FillMark, type Key, type LineMark, type Mark, type SymbolMark, type TextMark } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import { slicesAt } from "../document/fills";
 import { inksOfPaint, SHEET } from "../document/inks";
@@ -9,7 +9,8 @@ import { borderLines, borderShapes } from "./borderShapes";
 import { inkOn } from "./contrast";
 import { paperOf } from "./gridShapes";
 import { paintShapes } from "./paintShapes";
-import { gapsOn, inkUnder, marksOf, onSide, rowOrder, sceneOf, type Scene } from "./scene";
+import { lineShapes } from "./lineShapes";
+import { gapsOn, inkUnder, inkUnderAll, marksOf, onSide, rowOrder, sceneOf, type Scene } from "./scene";
 import { path, type Shape } from "./shapes";
 import { symbolShapes } from "./symbolShapes";
 import { boxOf, layFree, layRow, layText, textShapes, type Laid, type RowMark } from "./textShapes";
@@ -20,11 +21,12 @@ export interface MarkShapes { shapes: Shape[]; at: Point }
 
 /** What lies above what, from the bottom up. */
 export const LAYERS = [
-  "paper", "start fill", "end fill", "printed", "start border", "start symbol", "end border", "end symbol", "start text", "end text",
+  "paper", "start fill", "end fill", "printed", "start line", "start border", "start symbol", "end line", "end border", "end symbol",
+  "start text", "end text",
 ] as const;
 export type Layer = (typeof LAYERS)[number];
 
-const DRAWN = new Set(["fill", "border", "symbol", "text"]);
+const DRAWN = new Set(["fill", "border", "line", "symbol", "text"]);
 
 /** The layer of a mark, or null for a kind that this version of the sheet does not draw yet. */
 export function layerOf(drawing: Drawing, key: Key): Layer | null {
@@ -39,6 +41,7 @@ export const placeOfMark = (key: Key, mark?: Mark): Place => (mark && "at" in ma
 export function markOutline(fields: Fields, key: Key, mark?: Mark): Point[] {
   const place = placeOfMark(key, mark);
   const kind = kindOf(key);
+  if (kind === "line") return (mark && linePoints(fields, mark as LineMark)?.flat()) ?? [];
   const read = readPlace(place);
   if (kind === "text" && read?.kind === "free" && mark) return boxOf(layFree(mark as TextMark, read.at));
   if (kind === "symbol" && read?.kind === "free" && mark) return squareAround(read.at, (mark as SymbolMark).look.size);
@@ -56,6 +59,7 @@ const squareAround = ([x, y]: Point, size: number): Point[] =>
 
 /** What a mark looks like, or null when its place is not on the sheet at the moment. */
 export function markShapes(scene: Scene, key: Key, mark: Mark, drawing: Drawing = "start"): MarkShapes | null {
+  if (kindOf(key) === "line") return lineMarkShapes(scene, mark as LineMark);
   if (kindOf(key) === "text") return writtenShapes(scene, key, mark as TextMark, drawing);
   if (kindOf(key) === "symbol") return symbolMarkShapes(scene, key, mark as SymbolMark, drawing);
   const place = placeOf(key);
@@ -72,6 +76,39 @@ export function markShapes(scene: Scene, key: Key, mark: Mark, drawing: Drawing 
   const { slices } = slicesAt(field.lattice, place);
   const { look, from } = mark as FillMark;
   return { shapes: paintShapes(look.paint, outline, slices, from, field.unit), at };
+}
+
+/** Where the stops of a line lie on the sheet, run by run, or null when one of them is not there at the moment. */
+function linePoints(fields: Fields, line: LineMark): Point[][] | null {
+  const points: Point[][] = [];
+  for (const run of line.runs) {
+    const own: Point[] = [];
+    for (const stop of run) {
+      const read = readPlace(stop);
+      const field = fields.of(stop);
+      if (read?.kind === "free") own.push(read.at);
+      else if (field && onSheet(field, stop)) own.push(toSheet(field, pointOf(field.lattice, stop)));
+      else return null;
+    }
+    points.push(own);
+  }
+  return points;
+}
+
+/** The grid or clue block of each stop of a line that has one. */
+export const stopsOnGrids = (fields: Fields, line: LineMark): [Field, Place][] =>
+  line.runs.flat().flatMap((stop) => {
+    const field = fields.of(stop);
+    return field ? [[field, stop] as [Field, Place]] : [];
+  });
+
+/** A line, in the cells of the grid it starts on. Auto shows on everything it runs over. */
+function lineMarkShapes(scene: Scene, line: LineMark): MarkShapes | null {
+  const points = linePoints(scene.fields, line);
+  if (!points) return null;
+  const unit = scene.fields.of(line.runs[0]![0]!)?.unit ?? 1;
+  const ink = inkUnderAll(scene, stopsOnGrids(scene.fields, line), line.look.ink);
+  return { shapes: lineShapes(line.look, points, unit, ink), at: points[0]![0]! };
 }
 
 /** Of the texts on a place of a drawing, the one drawn nearest to a point of the sheet, which a double click there edits. */

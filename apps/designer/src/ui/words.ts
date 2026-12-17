@@ -1,7 +1,8 @@
 /** Says in words where the pointer is and what is there. */
-import { keyOf, type BorderMark, type FillMark, type Paint, type SymbolLook, type SymbolMark, type TextMark } from "../document/design";
+import { keyOf, type BorderMark, type FillMark, type LineLook, type LineMark, type Paint, type SymbolLook, type SymbolMark, type TextMark } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import { fillAt } from "../document/fills";
+import { isOnLine, lineKeys } from "../document/lines";
 import { STANDARD } from "../document/inks";
 import type { Field } from "../geometry/fields";
 import { KINDS } from "../geometry/kinds";
@@ -78,6 +79,12 @@ export function shapeWords({ shape, open }: SymbolLook): string {
   return open ? `open ${name}` : name;
 }
 
+/** A line's look: `dashed red line with bulb`. */
+export function lineWords({ dash, ink, ends }: LineLook): string {
+  const shapes = [...new Set(ends.filter((end) => end !== "none"))];
+  return `${SOLID[dash]}${paintWords(ink)} line${shapes.length ? ` with ${shapes.join(" and ")}` : ""}`;
+}
+
 /** What is there of the sort that the tool draws. */
 export function contentWords(document: DesignDocument, drawing: Drawing, field: Field, place: Place, tool: DrawingToolId, traces: boolean): string {
   const marks = document.marks(drawing);
@@ -91,6 +98,11 @@ export function contentWords(document: DesignDocument, drawing: Drawing, field: 
     if (kind === "free") return "";
     const symbols = document.at(drawing, "symbol", place).map((key) => shapeWords((marks.get(key) as SymbolMark).look));
     return symbols.length ? symbols.join(" and ") : "no symbol";
+  }
+  if (tool === "line") {
+    if (kind === "free") return "";
+    const lines = lineKeys(marks).map((key) => marks.get(key) as LineMark).filter((line) => isOnLine(line, place));
+    return lines.length ? lines.map((line) => lineWords(line.look)).join(" and ") : "no line";
   }
   if (kind === "side") {
     const border = (one: Place) => marks.get(keyOf("border", one)) as BorderMark | undefined;
