@@ -146,9 +146,12 @@ test("help opens beside the drawing, follows the tool and shows every row", asyn
   await page.keyboard.press("F1");
   await expect(help.getByRole("heading", { level: 2 })).toHaveText("Fill");
   expect((await help.boundingBox())!.width).toBe(420);
-  await expect(help.getByRole("listitem")).toHaveCount(6);
+  await expect(help.getByRole("listitem")).toHaveCount(8);
   await designer.drag([[0.5, 0.5]]);
   await designer.expectMarks(["fill|g1/f:0,0"]);
+  await page.keyboard.press("b");
+  await expect(help.getByRole("heading", { level: 2 })).toHaveText("Border");
+  await expect(help.getByRole("listitem")).toHaveCount(6);
   await page.keyboard.press("h");
   await expect(help.getByRole("heading", { level: 2 })).toHaveText("Hand");
   await help.getByRole("button", { name: "Close" }).click();

@@ -130,6 +130,7 @@ button:disabled { color: #7b8492; cursor: default; }
 .sheet.hand:active, .sheet.panning:active { cursor: grabbing; }
 .world { position: absolute; top: 0; left: 0; transform-origin: 0 0; pointer-events: none; }
 .world svg { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; }
+.cover { position: absolute; inset: 0; }
 
 .doing { grid-area: sheet; overflow: hidden; pointer-events: none; }
 .doing span { display: inline-block; padding: 0.125rem 0.5rem; border-radius: 0.1875rem; background: var(--shell); font-size: 0.6875rem; font-weight: 600; }

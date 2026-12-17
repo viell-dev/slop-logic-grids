@@ -121,7 +121,7 @@ const tracing: Row[] = [
     says: "The left button is held from one corner along two sides to the next corners and then down. Every side on the way gets a border.",
     grid: wide,
     look: border(NAVY),
-    moves: [{ way: [[1, 1.05], [2.95, 0.95], [3.05, 2]], button: "left" }],
+    moves: [{ way: [[1, 0.84], [3.16, 0.84], [3.16, 2]], button: "left" }],
     frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }],
   },
   {
@@ -130,8 +130,8 @@ const tracing: Row[] = [
     grid: wide,
     before: marks("border", "e:3,1,N", border(TEAL)),
     look: border(NAVY),
-    moves: [{ way: [[1, 1], [4, 1], [2.9, 1.1]], button: "left" }],
-    frames: ["before", { move: 0, point: 1 }, { move: 0, point: 2 }],
+    moves: [{ way: [[1, 0.84], [4, 0.84], [4, 1.16], [2.9, 1.16]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }, { move: 0, point: 3 }],
   },
   {
     caption: "Same look erases. Another look replaces.",
@@ -139,7 +139,7 @@ const tracing: Row[] = [
     grid: { kind: "square", columns: 4, rows: 3 },
     before: { ...marks("border", "e:0,1,N e:1,1,N e:2,1,N e:3,1,N", border(NAVY)), ...marks("border", "e:0,2,N e:1,2,N e:2,2,N e:3,2,N", border(TEAL)) },
     look: border(NAVY),
-    moves: [{ way: [[0, 1], [3, 1]], button: "left" }, { way: [[0, 2], [3, 2]], button: "left" }],
+    moves: [{ way: [[0, 0.84], [3, 0.84]], button: "left" }, { way: [[0, 1.84], [3, 1.84]], button: "left" }],
     frames: ["before", { move: 0, point: 1 }, { move: 1, point: 1 }],
   },
   {
@@ -148,7 +148,7 @@ const tracing: Row[] = [
     grid: { kind: "square", columns: 3, rows: 2 },
     before: { ...marks("border", "e:0,1,N e:1,0,W", border(NAVY)), ...marks("border", "e:1,1,N", border(TEAL)), ...marks("border", "e:2,1,N", border(RED, 0.05)) },
     look: border(NAVY),
-    moves: [{ way: [[0, 1], [3, 1]], button: "right" }],
+    moves: [{ way: [[0, 1.16], [3, 1.16]], button: "right" }],
     frames: ["before", { move: 0, point: 1 }],
   },
   {
@@ -156,7 +156,7 @@ const tracing: Row[] = [
     says: "With Shift held, the trace goes from a corner to the centre of the cell and on to the corner across. The cell is cut in two.",
     grid: { kind: "square", columns: 3, rows: 3 },
     look: border(NAVY, 0.06),
-    moves: [{ way: [[1, 1], [1.5, 1.5], [2, 2]], button: "left", keys: ["Shift"] }],
+    moves: [{ way: [[1.07, 0.93], [1.57, 1.43], [2.07, 1.93]], button: "left", keys: ["Shift"] }],
     frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }],
   },
   {
@@ -164,8 +164,8 @@ const tracing: Row[] = [
     says: "On triangles a trace with Shift goes from a corner to the centre and on to the middle of the side across. A second one goes from that centre to another corner, so the cell has three pieces.",
     grid: { kind: "triangle", side: 1 },
     look: border(NAVY, 0.06),
-    moves: [{ way: [[1, 0], [1.75, 0.433]], button: "left", keys: ["Shift"] }, { way: [[1.5, 0.289], [1.5, 0.866]], button: "left", keys: ["Shift"] }],
-    frames: [{ move: 0, point: 1 }, { move: 1, point: 1 }],
+    moves: [{ way: [[1.01, 0.098], [1.46, 0.358], [1.71, 0.502]], button: "left", keys: ["Shift"] }, { way: [[1.42, 0.289], [1.42, 0.866]], button: "left", keys: ["Shift"] }],
+    frames: [{ move: 0, point: 2 }, { move: 1, point: 1 }],
   },
 ];
 

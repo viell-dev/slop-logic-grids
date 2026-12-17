@@ -6,8 +6,8 @@ import { sidesOf } from "../src/geometry/shape";
 const PAINTS = ["#1a2030", "#6b7280", "#cdc7ba", "#c8452f", "#2f9c95", "#2f6fbf", "#22335c", "#ffffff"] as const;
 
 /**
- * A grid with something everywhere: each cell has a fill, a number in Auto ink and borders on two sides, and fifty areas
- * of five cells lie across it. The same size always gives the same design.
+ * A grid with something everywhere: each cell has a fill, a number in Auto ink and borders on two sides, a third of them
+ * in Auto ink, and fifty areas of five cells lie across it. The same size always gives the same design.
  */
 export function denseDesign(side: number): Design {
   const design = newDesign({ kind: "square", columns: side, rows: side }, { dots: true, lines: "dotted", heavyEvery: 5, frame: "heavy", paper: "#f4efe3" });
@@ -19,7 +19,7 @@ export function denseDesign(side: number): Design {
       const n = row * 7 + column * 3;
       put(`fill|${cell}`, { look: { paint: PAINTS[n % PAINTS.length]! } });
       put(`text|${cell}`, { look: { ink: "auto", size: 0.5, weight: 400, face: "sans" }, text: String(n % 100) });
-      const border: Mark = { look: { ink: "#1a2030", width: n % 2 ? 0.08 : 0.04, dash: n % 5 ? "solid" : "dashed" } };
+      const border: Mark = { look: { ink: n % 3 ? "#1a2030" : "auto", width: n % 2 ? 0.08 : 0.04, dash: n % 5 ? "solid" : "dashed" } };
       const sides = sidesOf(lattice, cell);
       for (const side of [sides.at(0)!, sides.at(-1)!]) put(`border|${side}`, border);
     }

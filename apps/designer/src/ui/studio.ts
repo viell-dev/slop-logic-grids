@@ -13,6 +13,7 @@ import { cursorShapes, nearbyDots, previewShapes, stopShapes } from "../sheet/ov
 import { layerOf, markOutline } from "../sheet/markShapes";
 import { sceneOf } from "../sheet/scene";
 import { Sheet } from "../sheet/sheet";
+import type { Shape } from "../sheet/shapes";
 import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type Size, type View } from "../sheet/view";
 import type { Stroke } from "../strokes/stroke";
 import { stopWord } from "../strokes/stops";
@@ -72,6 +73,8 @@ export class Studio {
   private last: Field | null = null;
   private drag: Drag | null = null;
   private pointer: Point | null = null;
+  /** The dots near the pointer, which change only when it moves or the grid does. */
+  private dots: { field: Field; at: Point; shapes: Shape[] } | null = null;
   private keys: Keys = NO_KEYS;
   private space = false;
   /** Where the keyboard draws, the arrows that are held, and the stroke that Enter has begun. */
@@ -412,7 +415,9 @@ export class Studio {
     }
     const place = tool.aim(ground, own, this.keys);
     const preview = place ? previewShapes(sceneOf(this.document), tool.click(ground, place, this.keys)) : [];
-    sheet.setOverlay([...preview, ...nearbyDots(field, at), ...stops]);
+    const { dots } = this;
+    if (!dots || dots.field !== field || dots.at[0] !== at[0] || dots.at[1] !== at[1]) this.dots = { field, at, shapes: nearbyDots(field, at) };
+    sheet.setOverlay([...preview, ...this.dots!.shapes, ...stops]);
   }
 
   private groundOf = (field: Field): Ground => ({ document: this.document, drawing: "start", field });

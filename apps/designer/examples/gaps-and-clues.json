@@ -1,0 +1,118 @@
+{
+  "format": "logic-grids",
+  "version": 4,
+  "id": "example-gaps-and-clues",
+  "title": "Gaps and clue blocks",
+  "rules": "**Not a puzzle.** Two grids with gaps and clue blocks to draw borders and cuts in.",
+  "colours": ["#dcebe8", "#b8322a", "#e0a43a", "#e8c35a"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Squares with gaps", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 7], [1, 0, 7], [2, 0, 7], [3, 0, 7], [4, 0, 7], [5, 0, 7], [6, 0, 7]],
+      "gaps": [{ "axis": "x", "before": 4, "size": 0.25 }, { "axis": "y", "before": 3, "size": 0.5 }],
+      "look": { "dots": true, "lines": "solid", "frame": "heavy" }
+    },
+    "g1.top": {
+      "kind": "clues", "name": "Above", "of": "g1", "axis": "y", "end": "start",
+      "depth": 2, "slot": 1, "gap": 0.12, "together": true,
+      "look": { "boxes": "box" }
+    },
+    "g1.left": {
+      "kind": "clues", "name": "Left", "of": "g1", "axis": "x", "end": "start",
+      "depth": 3, "slot": 1, "gap": 0.12, "together": true,
+      "look": { "boxes": "box" }
+    },
+    "g2": {
+      "kind": "triangle", "name": "Triangles", "at": [12, 0.5], "unit": 1,
+      "cells": [[0, 5, 11], [1, 3, 11], [2, 1, 11], [3, 0, 10], [4, 0, 8], [5, 0, 6]],
+      "gaps": [{ "axis": "q", "before": 3, "size": 0.3 }],
+      "look": { "dots": true, "lines": "solid", "frame": "thin" }
+    },
+    "g2.rows": {
+      "kind": "clues", "name": "Rows", "of": "g2", "axis": "r", "end": "start",
+      "depth": 2, "slot": 1, "gap": 0.12, "together": true,
+      "look": { "boxes": "box" }
+    },
+    "g2.up": {
+      "kind": "clues", "name": "Rising", "of": "g2", "axis": "s", "end": "end",
+      "depth": 2, "slot": 1, "gap": 0.12, "together": true,
+      "look": { "boxes": "box" }
+    },
+    "g2.down": {
+      "kind": "clues", "name": "Falling", "of": "g2", "axis": "q", "end": "end",
+      "depth": 2, "slot": 1, "gap": 0.12, "together": true,
+      "look": { "boxes": "box" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "#1a2030", "width": 0.04, "dash": "solid" },
+    "l2": { "ink": "#b8322a", "width": 0.06, "dash": "dashed" },
+    "l3": { "ink": "#1a2030", "width": 0.1, "dash": "solid" },
+    "l4": { "ink": "auto", "width": 0.06, "dash": "dashed" },
+    "l5": { "paint": "#e8c35a" },
+    "l6": { "paint": "#dcebe8" },
+    "l7": { "paint": "#22335c" },
+    "l8": { "paint": "#2f9c95" },
+    "l9": { "paint": "#e0a43a" }
+  },
+  "tools": {},
+  "start": {
+    "border|g1.left/r:2;1,2": { "look": "l1" },
+    "border|g1.left/r:2;1,6": { "look": "l1" },
+    "border|g1.top/e:0;0,A": { "look": "l1" },
+    "border|g1.top/e:1;0,A": { "look": "l1" },
+    "border|g1.top/e:2;0,A": { "look": "l1" },
+    "border|g1.top/e:3;0,A": { "look": "l1" },
+    "border|g1.top/r:6;0,0": { "look": "l1" },
+    "border|g1.top/r:6;0,4": { "look": "l1" },
+    "border|g1/e:0,7,N": { "look": "l2" },
+    "border|g1/e:1,1,N": { "look": "l3" },
+    "border|g1/e:1,1,W": { "look": "l3" },
+    "border|g1/e:1,2,W": { "look": "l3" },
+    "border|g1/e:1,3,W": { "look": "l3" },
+    "border|g1/e:1,4,W": { "look": "l3" },
+    "border|g1/e:1,5,N": { "look": "l3" },
+    "border|g1/e:1,7,N": { "look": "l2" },
+    "border|g1/e:2,1,N": { "look": "l3" },
+    "border|g1/e:2,5,N": { "look": "l3" },
+    "border|g1/e:2,7,N": { "look": "l2" },
+    "border|g1/e:3,1,N": { "look": "l3" },
+    "border|g1/e:3,5,N": { "look": "l3" },
+    "border|g1/e:3,7,N": { "look": "l2" },
+    "border|g1/e:4,1,N": { "look": "l3" },
+    "border|g1/e:4,5,N": { "look": "l3" },
+    "border|g1/e:4,7,N": { "look": "l2" },
+    "border|g1/e:5,1,N": { "look": "l3" },
+    "border|g1/e:5,5,N": { "look": "l3" },
+    "border|g1/e:5,7,N": { "look": "l2" },
+    "border|g1/e:6,1,W": { "look": "l3" },
+    "border|g1/e:6,2,W": { "look": "l3" },
+    "border|g1/e:6,3,W": { "look": "l3" },
+    "border|g1/e:6,4,W": { "look": "l3" },
+    "border|g1/e:6,5,W": { "look": "l4" },
+    "border|g1/e:6,7,N": { "look": "l2" },
+    "border|g1/e:7,7,N": { "look": "l2" },
+    "border|g1/r:6,1,0": { "look": "l1" },
+    "border|g1/r:6,1,4": { "look": "l1" },
+    "border|g2.rows/r:2;0,2": { "look": "l1" },
+    "border|g2.rows/r:2;0,6": { "look": "l1" },
+    "border|g2/e:1,2,N": { "look": "l3" },
+    "border|g2/e:2,2,N": { "look": "l3" },
+    "border|g2/e:3,2,N": { "look": "l3" },
+    "border|g2/e:4,2,N": { "look": "l3" },
+    "border|g2/e:5,2,N": { "look": "l3" },
+    "border|g2/r:2,3,R,0": { "look": "l1" },
+    "border|g2/r:2,3,R,3": { "look": "l1" },
+    "fill|g1.top/p:6;0,0-3": { "look": "l5" },
+    "fill|g1/f:2,2": { "look": "l6" },
+    "fill|g1/f:3,2": { "look": "l6" },
+    "fill|g1/f:3,3": { "look": "l6" },
+    "fill|g1/f:5,5": { "look": "l7" },
+    "fill|g1/f:6,5": { "look": "l7" },
+    "fill|g1/p:6,1,0-3": { "look": "l8" },
+    "fill|g1/p:6,1,4-7": { "look": "l9" },
+    "fill|g2.rows/p:2;0,6-1": { "look": "l6" },
+    "fill|g2/p:2,3,R,0-2": { "look": "l8" }
+  },
+  "end": {}
+}

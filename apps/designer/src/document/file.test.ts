@@ -24,6 +24,17 @@ describe("the example file", () => {
   });
 });
 
+describe("the example with gaps and clue blocks", () => {
+  const text = readFileSync(new URL("../../examples/gaps-and-clues.json", import.meta.url), "utf8");
+
+  it("opens, and saving it gives the same bytes", () => {
+    const design = readDesign(text);
+    expect(writeDesign(design)).toBe(text);
+    expect([...design.grids.values()].map((grid) => grid.kind)).toEqual(["square", "clues", "clues", "triangle", "clues", "clues", "clues"]);
+    expect([...design.start.keys()].some((key) => key.startsWith("border|"))).toBe(true);
+  });
+});
+
 describe("a new design", () => {
   it.each([{ kind: "square", columns: 9, rows: 4 }, { kind: "triangle", side: 3 }] as const)("of $kind survives saving", (size) => {
     const design = newDesign(size);
