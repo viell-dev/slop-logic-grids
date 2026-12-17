@@ -1,0 +1,26 @@
+import type { Draft } from "../document/document";
+
+/**
+ * The positions a drag has visited. Arriving at the one before the last takes the last step back, with everything it
+ * changed. Arriving anywhere else is a new step. Positions are compared and not marks, because a path can pass the same
+ * mark twice.
+ */
+export class Steps {
+  private readonly visited: { position: string; length: number }[] = [];
+
+  constructor(private readonly draft: Draft) {}
+
+  get count(): number { return this.visited.length; }
+  get last(): string | undefined { return this.visited.at(-1)?.position; }
+
+  arrive(position: string, draw: (from: string | undefined) => void): void {
+    const from = this.last;
+    if (position === from) return;
+    if (position === this.visited.at(-2)?.position) {
+      this.draft.rewind(this.visited.pop()!.length);
+      return;
+    }
+    this.visited.push({ position, length: this.draft.length });
+    draw(from);
+  }
+}

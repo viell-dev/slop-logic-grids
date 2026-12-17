@@ -1,0 +1,58 @@
+import type { Lattice } from "./lattice";
+import type { Cell, Point } from "./names";
+import { add, around, centreOf, closest, depths, distance, dot, outlineOf, scale, subtract } from "./shape";
+
+/** Extra space before a line of cells, counted along its axis. */
+export interface Gap { axis: string; before: number; size: number }
+
+/** A lattice whose cells are pushed apart, each by the gaps its lines have passed and square to those lines. */
+export function withGaps(base: Lattice, gaps: readonly Gap[]): Lattice {
+  if (!gaps.length) return base;
+  const axes = base.axes
+    .map((axis) => ({ axis, normal: across(base, axis), gaps: gaps.filter((gap) => gap.axis === axis) }))
+    .filter((entry) => entry.gaps.length);
+
+  const push = (cell: Cell): Point => {
+    let moved: Point = [0, 0];
+    for (const { axis, normal, gaps: own } of axes) {
+      const lane = base.lane(cell, axis);
+      for (const gap of own) if (gap.before <= lane) moved = add(moved, scale(normal, gap.size));
+    }
+    return moved;
+  };
+  const point: Lattice["point"] = (corner, from) => add(base.point(corner, from), push(from));
+  const lattice: Lattice = {
+    ...base,
+    point,
+    cellAt(p, near) {
+      const cell = lattice.nearest(p, near);
+      return cell && depths(outlineOf(lattice, cell), p).every((depth) => depth >= 0) ? cell : null;
+    },
+    nearest(p, near) {
+      // Walk toward the point, always to the neighbour that is nearer. In a gap no neighbour is.
+      const first = near ?? base.cellAt(p);
+      if (!first) return null;
+      const measured = (cell: Cell) => ({ cell, away: distance(closest(outlineOf(lattice, cell), p), p) });
+      for (let here = measured(first); ; ) {
+        if (here.away === 0) return here.cell;
+        // The name decides between the edges of a gap when both are equally far.
+        const next = around(base, here.cell)
+          .map(measured)
+          .reduce((a, b) => (b.away < a.away - 1e-9 || (b.away < a.away + 1e-9 && b.cell < a.cell) ? b : a));
+        if (next.cell === here.cell) return here.cell;
+        here = next;
+      }
+    },
+  };
+  return lattice;
+}
+
+/** Square to the lines of an axis, toward the higher ones. */
+export function across(lattice: Lattice, axis: string): Point {
+  const [x, y] = lattice.heading(axis);
+  const normal: Point = [-y, x];
+  const cell = lattice.cell(0, 0);
+  const higher = around(lattice, cell).find((other) => lattice.lane(other, axis) > lattice.lane(cell, axis))!;
+  const toward = dot(subtract(centreOf(lattice, higher), centreOf(lattice, cell)), normal);
+  return toward < 0 ? scale(normal, -1) : normal;
+}

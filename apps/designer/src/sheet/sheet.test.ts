@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+import type { Paint } from "../document/design";
+import { DesignDocument } from "../document/document";
+import { setFill } from "../document/fills";
+import { newDesign } from "../document/newDesign";
+import type { Point } from "../geometry/names";
+import { contrast, inkOn, seen } from "./contrast";
+import { gridShapes } from "./gridShapes";
+import { markShapes } from "./markShapes";
+import { previewShapes } from "./overlay";
+import { paintShapes } from "./paintShapes";
+import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type View } from "./view";
+
+describe("the view", () => {
+  const view: View = { zoom: 0.8, x: 37, y: -12 };
+
+  it("goes from the window to the sheet and back", () => {
+    const [x, y] = fromPixel(view, toPixel(view, [3.2, -1.7]));
+    expect([x, y].map((value) => value.toFixed(9))).toEqual(["3.200000000", "-1.700000000"]);
+  });
+
+  it("keeps the point under the pointer while it zooms, also at the limits", () => {
+    const pixel: Point = [412, 93];
+    const before = fromPixel(view, pixel);
+    for (const zoom of [0.0001, 0.3, 2, 1000]) {
+      const after = zoomAt(view, pixel, zoom);
+      expect(after.zoom).toBeGreaterThanOrEqual(0.05);
+      expect(after.zoom).toBeLessThanOrEqual(8);
+      fromPixel(after, pixel).forEach((value, i) => expect(value).toBeCloseTo(before[i]!, 9));
+    }
+  });
+
+  it("shows bounds in the middle, whole, and no larger than asked", () => {
+    const window = { width: 1000, height: 600 };
+    const wide = show({ left: -10, top: 0, right: 40, bottom: 5 }, window);
+    expect(toPixel(wide, [-10, 0])[0]).toBeGreaterThan(0);
+    expect(toPixel(wide, [40, 5])[0]).toBeLessThan(1000);
+    expect(Math.abs(toPixel(wide, [15, 2.5])[0] - 500)).toBeLessThanOrEqual(1);
+    expect(show({ left: 0, top: 0, right: 2, bottom: 2 }, window).zoom).toBe(1.4);
+    expect(show({ left: 0, top: 0, right: 2, bottom: 2 }, window, 1).zoom).toBe(1);
+  });
+
+  it("goes through round steps with the buttons and undoes a turn of the wheel with the opposite one", () => {
+    expect(stepZoom(1, 1)).toBe(1.25);
+    expect(stepZoom(1, -1)).toBe(0.75);
+    expect(stepZoom(0.83, 1)).toBe(1);
+    expect(stepZoom(8, 1)).toBe(8);
+    expect(wheelZoom(wheelZoom(1, 100, false), -100, false)).toBeCloseTo(1, 9);
+  });
+});
+
+describe("contrast", () => {
+  it("gives black on white 21 and a colour on itself 1", () => {
+    expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
+    expect(contrast("#2f9c95", "#2f9c95")).toBe(1);
+  });
+
+  it("mixes see-through colours with what lies below before it compares", () => {
+    expect(seen(["#00000080", "#ffffff"])).toBe("#7f7f7f");
+    expect(seen(["#ffffff00"])).toBe("#fcfaf5");
+    expect(inkOn(seen(["#1a203010"]))).toBe("#1a2030");
+    expect(inkOn("#22335c")).toBe("#ffffff");
+    expect(inkOn("#cdc7ba")).toBe("#1a2030");
+  });
+});
+
+describe("what paint looks like", () => {
+  const square: Point[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  const all = [0, 1, 2, 3, 4, 5, 6, 7];
+  const ink = "#2f9c95";
+
+  it("covers the cell in one colour", () => {
+    const [shape, ...more] = paintShapes(ink, square, all);
+    expect(more).toEqual([]);
+    expect(shape!.attributes.fill).toBe(ink);
+    expect(shape!.attributes.d).toBe("M0 0L56 0L56 56L0 56Z");
+  });
+
+  it("does not thicken the edge of a see-through colour, where it would show", () => {
+    expect(paintShapes("#2f9c9580", square, all)[0]!.attributes).not.toHaveProperty("stroke");
+  });
+
+  it("puts two colours next to each other without a gap or an overlap", () => {
+    for (const from of all) {
+      const parts = paintShapes({ split: [ink, "#c8452f"] }, square, all, from);
+      expect(parts.map((part) => part.attributes.fill).sort()).toEqual([ink, "#c8452f"]);
+    }
+  });
+
+  it.each<Paint>([{ pattern: "hatch", ink }, { pattern: "cross", ink }, { pattern: "dots", ink }])("lays $pattern over a tint", (paint) => {
+    const [tint, lines] = paintShapes(paint, square, all);
+    expect(tint!.attributes["fill-opacity"]).toBeLessThan(0.3);
+    // A cell further along shows the same pattern moved with the sheet, so that it goes on.
+    const next = paintShapes(paint, square.map(([x, y]): Point => [x + 3, y]), all)[1]!;
+    expect(String(lines!.attributes.d).length).toBeGreaterThan(40);
+    expect(String(next.attributes.d).match(/M/g)!.length).toBe(String(lines!.attributes.d).match(/M/g)!.length);
+  });
+});
+
+describe("what a grid prints", () => {
+  const shapes = (look: Parameters<typeof newDesign>[1], size = { kind: "square", columns: 3, rows: 2 } as const) => {
+    const { paper, printed } = gridShapes(new DesignDocument(newDesign(size, look)).fields.list[0]!);
+    return { paper, printed: [...printed.values()].flat() };
+  };
+  const moves = (d: unknown) => String(d).match(/M/g)!.length;
+
+  it("is only dots at first", () => {
+    const { paper, printed } = shapes(undefined);
+    expect(paper).toEqual([]);
+    expect(printed).toHaveLength(1);
+    expect(moves(printed[0]!.attributes.d)).toBe(12);
+  });
+
+  it("is a line between every two cells, and a frame around all of them", () => {
+    const { paper, printed } = shapes({ dots: false, lines: "solid", frame: "thin", paper: "#f4efe3" });
+    expect(paper[0]!.attributes.fill).toBe("#f4efe3");
+    const [lines, frame] = printed;
+    expect(moves(lines!.attributes.d)).toBe(7);
+    expect(frame!.attributes.d).toMatch(/^M0 0L56 0(L[^LZ]+){8}Z$/);
+  });
+
+  it("makes every n-th line heavier, counted from the first printed one", () => {
+    const { printed } = shapes({ dots: false, lines: "dotted", frame: "none", heavyEvery: 2 });
+    expect(printed.map((shape) => moves(shape.attributes.d))).toEqual([5, 2]);
+  });
+});
+
+describe("the look at the next mark", () => {
+  it("shows the mark faintly, and paler paint where a click would only erase", () => {
+    const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }));
+    const { fields } = document;
+    const { lattice } = fields.list[0]!;
+    const cell = lattice.cell(0, 0);
+    const read = (key: string) => document.marks("start").get(key);
+    const drawing = setFill(read, lattice, cell, { look: { paint: "#22335c" } });
+    const [added] = previewShapes(fields, drawing);
+    expect(added!.attributes.opacity).toBeLessThan(0.5);
+    expect(added!.children).toEqual(markShapes(fields, `fill|${cell}`, { look: { paint: "#22335c" } })!.shapes);
+    document.edit((draft) => drawing.forEach(({ key, value }) => draft.set("start", key, value)));
+    const [erased] = previewShapes(fields, setFill(read, lattice, cell, undefined));
+    expect(erased!.attributes).toMatchObject({ fill: "#fcfaf5", "fill-opacity": 0.55 });
+  });
+});

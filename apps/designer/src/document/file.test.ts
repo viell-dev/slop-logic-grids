@@ -1,0 +1,124 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import type { Design, Mark } from "./design";
+import { DesignDocument } from "./document";
+import { hexagon, newDesign } from "./newDesign";
+import { readDesign } from "./readFile";
+import { compareKeys, writeDesign } from "./writeFile";
+
+const example = readFileSync(new URL("../../../../docs/plans/example-design.json", import.meta.url), "utf8");
+type Json = Record<string, any>;
+
+/** The example with something changed. */
+function changed(change: (file: Json) => void): string {
+  const file = JSON.parse(example) as Json;
+  change(file);
+  return JSON.stringify(file);
+}
+
+describe("the example file", () => {
+  it("opens, and saving it gives the same bytes every time", () => {
+    const saved = writeDesign(readDesign(example));
+    expect(saved).toBe(example);
+    expect(writeDesign(new DesignDocument(readDesign(saved)).toDesign())).toBe(saved);
+  });
+});
+
+describe("a new design", () => {
+  it.each([{ kind: "square", columns: 9, rows: 4 }, { kind: "triangle", side: 3 }] as const)("of $kind survives saving", (size) => {
+    const design = newDesign(size);
+    expect(readDesign(writeDesign(design))).toEqual(design);
+  });
+
+  it("of triangles has six equal sides", () => {
+    expect(hexagon(1)).toEqual([[0, 1, 3], [1, 0, 2]]);
+    expect(hexagon(3).reduce((sum, [, first, last]) => sum + last - first + 1, 0)).toBe(54);
+  });
+});
+
+describe("writing", () => {
+  const ink = "#c8452f";
+  const line = (runs: string[][]): Mark => ({ look: { ink, width: 0.1, dash: "solid", ends: ["none", "none"] }, runs });
+  const dot = (size: number): Mark => ({ look: { shape: "dot", ink, size } });
+  const withMarks = (start: [string, Mark][], more: Partial<Design> = {}): Design =>
+    ({ ...newDesign({ kind: "square", columns: 5, rows: 5 }), start: new Map(start), ...more });
+
+  it("shows nothing of what was deleted, redrawn or drawn in another order", () => {
+    const run = [["g1/f:0,0", "g1/f:1,0"]];
+    const one = withMarks([["line|#9", line(run)], ["symbol|g1/v:1,1~4", dot(0.3)], ["symbol|g1/v:1,1~2", dot(0.2)]]);
+    const two = withMarks([["symbol|g1/v:1,1", dot(0.2)], ["symbol|g1/v:1,1~1", dot(0.3)], ["line|#3", line(run)]], { id: one.id });
+    expect(writeDesign(one)).toBe(writeDesign(two));
+    expect([...readDesign(writeDesign(one)).start.keys()]).toEqual(["line|#1", "symbol|g1/v:1,1", "symbol|g1/v:1,1~1"]);
+  });
+
+  it("goes on counting in End", () => {
+    const end = new Map([["line|#1", line([["g1/f:0,0", "g1/f:1,0"]])]]);
+    const written = readDesign(writeDesign(withMarks([["line|#7", line([["g1/f:2,0", "g1/f:1,0"]])]], { end })));
+    expect([...written.start.keys(), ...written.end.keys()]).toEqual(["line|#1", "line|#2"]);
+  });
+
+  it("compares the numbers inside of names as numbers", () => {
+    const keys = ["fill|g1/f:10,2", "fill|g1/f:2,10", "fill|g1/f:-3,0", "fill|g1/f:2,9", "fill|g1/p:2,9,0-10", "fill|g1/p:2,9,0-3", "area|#10", "area|#9"];
+    expect(keys.sort(compareKeys)).toEqual([
+      "area|#9", "area|#10", "fill|g1/f:-3,0", "fill|g1/f:2,9", "fill|g1/f:2,10", "fill|g1/f:10,2", "fill|g1/p:2,9,0-3", "fill|g1/p:2,9,0-10",
+    ]);
+  });
+
+  it("leaves out own colours that nothing uses and adds those that are missing", () => {
+    const fill = (paint: "#aabbcc" | "#c8452f"): Mark => ({ look: { paint } });
+    const design = withMarks([["fill|g1/f:0,0", fill("#aabbcc")], ["fill|g1/f:1,0", fill("#c8452f")]], { colours: ["#123456"] });
+    expect(readDesign(writeDesign(design)).colours).toEqual([]);
+    const file = JSON.parse(writeDesign(new DesignDocument(design).toDesign())) as Json;
+    expect(file.colours).toEqual(["#aabbcc"]);
+  });
+
+  it("lists the same cells in the same stretches, however they were cut", () => {
+    const design = newDesign({ kind: "square", columns: 3, rows: 1 });
+    const grid = design.grids.get("g1")!;
+    if (grid.kind === "clues") throw new Error();
+    const cut = { ...design, grids: new Map([["g1", { ...grid, cells: [[0, 2, 2], [0, 0, 1]] as [number, number, number][] }]]) };
+    expect(writeDesign(cut)).toBe(writeDesign(design));
+  });
+});
+
+describe("a file that cannot be opened is refused with a reason", () => {
+  it.each<[string, string, RegExp]>([
+    ["text", "not a file", /damaged/],
+    ["a list", "[]", /must be an object/],
+    ["something else", "{}", /not a Logic Grids design/],
+    ["an earlier version", changed((f) => { f.version = 3; }), /earlier prototype/],
+    ["an earlier format", changed((f) => { f.format = "logic-grid-drawing"; }), /earlier prototype/],
+    ["a later version", changed((f) => { f.version = 5; }), /later version/],
+    ["an unknown kind of grid", changed((f) => { f.grids.g1.kind = "hexagon"; }), /kind this version does not know/],
+    ["an inherited kind of grid", changed((f) => { f.grids.g1.kind = "toString"; }), /kind this version does not know/],
+    ["an id that could be mistaken for a place", changed((f) => { f.grids["a/b"] = f.grids.g1; }), /letters, digits/],
+    ["clues of a grid that is gone", changed((f) => { delete f.grids.g2; f.grids["g1.top"].of = "g2"; }), /not there/],
+    ["clues of clues", changed((f) => { f.grids.x = { ...f.grids["g1.top"], of: "g1.top" }; }), /not there/],
+    ["clues in an unknown direction", changed((f) => { f.grids["g1.top"].axis = "q"; }), /unknown direction/],
+    ["a cell listed twice", changed((f) => { f.grids.g1.cells.push([0, 4, 6]); }), /cell twice/],
+    ["too many cells", changed((f) => { f.grids.g1.cells = [[0, 0, 250_000]]; }), /more than 250,000/],
+    ["a stretch that ends before it begins", changed((f) => { f.grids.g1.cells = [[0, 4, 1]]; }), /stretch of cells/],
+    ["half a cell", changed((f) => { f.grids.g1.cells = [[0, 0.5, 2]]; }), /whole number/],
+    ["a number out of reach", changed((f) => { f.grids.g1.at = [2_000_000, 0]; }), /from -1000000 to 1000000/],
+    ["a place of another kind", changed((f) => { f.start["fill|g1/f:0,0,L"] = { look: "l4" }; }), /not a place/],
+    ["a place of no grid", changed((f) => { f.start["fill|g9/f:0,0"] = { look: "l4" }; }), /not a place/],
+    ["another spelling of a place", changed((f) => { f.start["fill|g1/f:04,0"] = { look: "l4" }; }), /not a place/],
+    ["the other name of a shared side", changed((f) => { f.start["border|g1.top/e:2;0,H"] = { look: "l2" }; }), /not a place/],
+    ["a number out of reach in a name", changed((f) => { f.start["fill|g1/f:1000001,0"] = { look: "l4" }; }), /not a place/],
+    ["a fill on a side", changed((f) => { f.start["fill|g1/e:0,0,N"] = { look: "l4" }; }), /cannot hold a fill/],
+    ["two fills on one part", changed((f) => { f.start["fill|g1/p:4,0,0-3"] = { look: "l4" }; }), /lies on another fill/],
+    ["two borders on one side", changed((f) => { f.start["border|g1/e:2,0,W~1"] = { look: "l2" }; }), /second border/],
+    ["a mark of an unknown kind", changed((f) => { f.start["picture|g1/f:0,0"] = { look: "l4" }; }), /not the name of a mark/],
+    ["a look that is gone", changed((f) => { delete f.looks.l4; }), /look "l4"/],
+    ["a look of another kind", changed((f) => { f.start["fill|g1/f:3,0"] = { look: "l2" }; }), /look "l2"/],
+    ["a tool that is gone", changed((f) => { f.tools = {}; }), /tool "t1"/],
+    ["something that is no colour", changed((f) => { f.looks.l4.paint = "url(#x)"; }), /not a colour/],
+    ["a line with one end", changed((f) => { f.start["line|#2"].runs = [["g1/f:0,1"]]; }), /two ends/],
+    ["a branch beside its line", changed((f) => { f.start["line|#2"].runs.push(["g1/f:4,4", "g1/f:3,4"]); }), /does not begin on it/],
+    ["an empty area", changed((f) => { f.start["area|#1"].cells = []; }), /no cells/],
+    ["a number used twice", changed((f) => { f.end["line|#2"] = f.start["line|#2"]; }), /used twice/],
+    ["a free text without a place", changed((f) => { delete f.start["text|#5"].at; }), /must be text/],
+  ])("%s", (_, file, reason) => {
+    expect(() => readDesign(file)).toThrow(reason);
+  });
+});

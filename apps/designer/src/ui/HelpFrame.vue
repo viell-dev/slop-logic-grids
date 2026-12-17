@@ -1,0 +1,92 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import type { Paint } from "../document/design";
+import type { Point } from "../geometry/names";
+import type { Picture } from "../help/play";
+import { paintShapes } from "../sheet/paintShapes";
+import { UNIT } from "../sheet/units";
+import { Shapes } from "./Shapes";
+
+const props = defineProps<{
+  picture: Picture;
+  number: number;
+  /** What every frame of the row shows, in sheet units. */
+  bounds: { width: number; height: number };
+  paint?: Paint | undefined;
+  pans?: boolean;
+}>();
+
+const MARGIN = 26;
+const SIDE = 74;
+const box = computed(() => ({
+  width: props.bounds.width * UNIT + 2 * MARGIN,
+  height: Math.max(props.bounds.height * UNIT + 2 * MARGIN, 168),
+}));
+const pixel = ([x, y]: Point): Point => [x * UNIT, y * UNIT];
+const line = (points: readonly Point[]) => points.map(pixel).map(([x, y]) => `${x},${y}`).join(" ");
+
+/** The arrow stops short of the pointer, so that both can be seen. */
+const way = computed((): Point[] => {
+  const [a, b] = props.picture.way;
+  if (!a || !b) return [];
+  const t = Math.max(0, 1 - (props.pans ? 0.32 : 0.15) / Math.hypot(b[0] - a[0], b[1] - a[1]));
+  return [a, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]];
+});
+const head = computed(() => {
+  const [a, b] = way.value;
+  if (!a || !b) return "";
+  const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const side = (turn: number): Point => [b[0] - 0.25 * Math.cos(angle + turn), b[1] - 0.25 * Math.sin(angle + turn)];
+  return line([side(0.5), b, side(-0.5)]);
+});
+const press = computed(() => pixel(props.picture.gone[0] ?? props.picture.pointer));
+const pointer = computed(() => pixel(props.picture.pointer));
+/** The sheet as the hand has left it: moved, and zoomed where the pointer is. */
+const moved = computed(() => {
+  const [x, y] = pointer.value;
+  const [dx, dy] = pixel(props.picture.moved);
+  return `translate(${dx + x} ${dy + y}) scale(${props.picture.zoom}) translate(${-x} ${-y})`;
+});
+const sample = computed(() => props.paint
+  ? paintShapes(props.paint, [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]], [0, 1, 2, 3, 4, 5, 6, 7])
+  : []);
+const held = (button: string) => props.picture.button === button;
+
+const ARROW = "M0 0v17l4-4 3 7 3.400-1.400-3-7h5.600z";
+const HAND = "M-5 1v-6a1.600 1.600 0 0 1 3 0v-2a1.600 1.600 0 0 1 3 0v2a1.600 1.600 0 0 1 3 0v2a1.600 1.600 0 0 1 3 0v6"
+  + "a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-3-4a1.500 1.500 0 0 1 2.500-1.500z";
+</script>
+
+<template>
+  <svg class="frame" :viewBox="`0 0 ${box.width + SIDE} ${box.height}`" aria-hidden="true">
+    <svg :width="box.width" :height="box.height">
+      <g :transform="`translate(${MARGIN} ${(box.height - bounds.height * UNIT) / 2})`">
+        <g :transform="moved"><Shapes :shapes="picture.shapes" /></g>
+        <template v-if="picture.gone.length > 1">
+          <polyline :points="line(picture.gone)" class="halo" />
+          <polyline :points="line(picture.gone)" class="gone" />
+        </template>
+        <template v-if="way.length">
+          <polyline :points="line(way)" class="halo" /><polyline :points="head" class="halo" />
+          <polyline :points="line(way)" class="way" /><polyline :points="head" class="way" />
+        </template>
+        <circle v-if="picture.button && !held('wheel')" :cx="press[0]" :cy="press[1]" r="5" class="press" />
+        <path :transform="`translate(${pointer.join(' ')}) scale(1.9)`" :d="pans ? HAND : ARROW" class="pointer" />
+      </g>
+    </svg>
+    <g :transform="`translate(${box.width + 8} 20)`">
+      <path d="M26 0a20 20 0 0 1 20 20v22a20 20 0 0 1-40 0V20A20 20 0 0 1 26 0z" class="mouse" />
+      <path v-if="held('left')" d="M26 0v22H6v-2A20 20 0 0 1 26 0z" class="held" />
+      <path v-if="held('right')" d="M26 0v22h20v-2A20 20 0 0 0 26 0z" class="held" />
+      <path d="M6 22h40M26 0v22" class="mouse" />
+      <rect x="21" y="7" width="10" height="17" rx="5" :class="held('middle') || held('wheel') ? 'held' : 'wheel'" />
+      <path v-if="held('wheel')" d="m20 1 6-6 6 6M20 30l6 6 6-6" class="turn" />
+      <g v-for="(key, i) in picture.keys" :key="key" :transform="`translate(26 ${86 + i * 34})`">
+        <rect x="-31" y="-15" width="62" height="28" rx="5" class="key" />
+        <text y="5">{{ key }}</text>
+      </g>
+      <g v-if="!picture.keys.length && sample.length" transform="translate(12 78)"><Shapes :shapes="sample" /></g>
+    </g>
+    <circle cx="15" cy="15" r="13" class="number" /><text x="15" y="21" class="number">{{ number }}</text>
+  </svg>
+</template>
