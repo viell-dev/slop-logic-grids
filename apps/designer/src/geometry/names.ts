@@ -1,7 +1,8 @@
 /**
  * How places are spelled. Every kind of grid names its cells `f:…`, its sides `e:…` and its corners `v:…`, and only
  * the file of that kind reads what follows. Spokes, parts and spots are the cell's name with another letter in front
- * and numbers behind, the same for every kind, so they are put together and taken apart here.
+ * and numbers behind, the same for every kind, so they are put together and taken apart here. Half of a side is the
+ * side's name with `h` in front and the number of the end it reaches behind.
  */
 
 export type Place = string;
@@ -19,6 +20,7 @@ export type Spelled =
   | { kind: "spoke"; cell: Cell; spoke: number }
   | { kind: "part"; cell: Cell; first: number; last: number }
   | { kind: "side"; name: Side }
+  | { kind: "half"; side: Side; end: 0 | 1 }
   | { kind: "corner"; name: Corner }
   | { kind: "free"; at: Point };
 
@@ -39,6 +41,8 @@ export const spokeName = (cell: Cell, spoke: number): Place => `${relettered(cel
 export const spotName = (cell: Cell, spoke: number): Place => `${cell}#${spoke}`;
 export const partName = (cell: Cell, first: number, last: number): Place =>
   `${relettered(cell, "p")},${first}-${last}`;
+/** The half of a side between its middle and one of its ends, counted as the lattice lists them. */
+export const halfName = (side: Side, end: 0 | 1): Place => `${relettered(side, "h")},${end}`;
 export const freeName = ([x, y]: Point): Place => `@${number(x)},${number(y)}`;
 
 /** A number without noise from the arithmetic before it, and without a minus in front of zero. */
@@ -72,6 +76,10 @@ export function readPlace(place: Place): Spelled | null {
   };
   switch (place[at]) {
     case "e": return { kind: "side", name: place };
+    case "h": {
+      const [name, text] = behind(",");
+      return text === "0" || text === "1" ? { kind: "half", side: relettered(name, "e"), end: text === "0" ? 0 : 1 } : null;
+    }
     case "v": return { kind: "corner", name: place };
     case "f": {
       if (!place.includes("#")) return { kind: "cell", cell: place };

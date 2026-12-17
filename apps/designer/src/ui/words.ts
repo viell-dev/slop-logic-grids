@@ -5,7 +5,7 @@ import { fillAt } from "../document/fills";
 import { STANDARD } from "../document/inks";
 import type { Field } from "../geometry/fields";
 import { KINDS } from "../geometry/kinds";
-import { readPlace, type Cell, type Place, type Point } from "../geometry/names";
+import { halfName, readPlace, type Cell, type Place, type Point } from "../geometry/names";
 import { centreOf, middle, outlineOf, slicesFrom, slicesOf, spokeEnd, subtract } from "../geometry/shape";
 import type { DrawingToolId } from "../tools/toolbox";
 
@@ -82,10 +82,13 @@ export function contentWords(document: DesignDocument, drawing: Drawing, field: 
     return texts.length ? texts.map((text) => `“${text.replace(/\n/g, " ")}”`).join(" and ") : "no text";
   }
   if (kind === "side") {
-    const border = marks.get(keyOf("border", place)) as BorderMark | undefined;
-    if (!border) return "no border";
-    const { dash, ink } = border.look;
-    return dash === "blank" ? "blank border" : `${SOLID[dash]}${paintWords(ink)} border`;
+    const border = (one: Place) => marks.get(keyOf("border", one)) as BorderMark | undefined;
+    const look = ({ look: { dash, ink } }: BorderMark) => (dash === "blank" ? "blank" : `${SOLID[dash]}${paintWords(ink)}`);
+    const whole = border(place);
+    if (whole) return `${look(whole)} border`;
+    const halves = [border(halfName(place, 0)), border(halfName(place, 1))].filter((half) => half !== undefined);
+    if (!halves.length) return "no border";
+    return halves.length === 1 ? `${look(halves[0]!)} border on one half` : `${halves.map(look).join(" and ")} halves`;
   }
   if (traces || (kind !== "cell" && kind !== "part")) return "";
   const fill: FillMark | undefined = fillAt((key) => marks.get(key), field.lattice, place);

@@ -39,6 +39,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "Right button erases a border of any look.": { [N]: "e:1,0,W" },
   "Shift cuts through the centre of a cell.": { [N]: "r:1,1,0 r:1,1,4" },
   "Cuts stop at corners, centres and middles.": { [N]: "r:1,0,L,0 r:1,0,L,3 r:1,0,L,4" },
+  "Shift stops at the middle of a side.": { [N]: "h:1,2,N,0 e:1,1,W h:1,1,N,0", [K]: "r:1,1,1 r:1,1,5" },
 };
 const colourOf = (look: Look): Paint => ("paint" in look ? look.paint : (look as BorderLook).ink);
 const named = (key: string, mark: Mark): string => {

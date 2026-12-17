@@ -174,6 +174,15 @@ const tracing: Row[] = [
     moves: [{ way: [[1.01, 0.098], [1.46, 0.358], [1.71, 0.502]], button: "left", keys: ["Shift"] }, { way: [[1.42, 0.289], [1.42, 0.866]], button: "left", keys: ["Shift"] }],
     frames: [{ move: 0, point: 2 }, { move: 1, point: 1 }],
   },
+  {
+    caption: "Shift stops at the middle of a side.",
+    says: "A cell is cut from the middle of its top side to the middle of its bottom side. With Shift held, a trace goes from the bottom middle round the left half to the top middle. The top and bottom sides get a border on that half only.",
+    grid: { kind: "square", columns: 3, rows: 3 },
+    before: marks("border", "r:1,1,1 r:1,1,5", border(INK, 0.04)),
+    look: border(NAVY, 0.06),
+    moves: [{ way: [[1.5, 2], [1, 2], [1, 1], [1.5, 1]], button: "left", keys: ["Shift"] }],
+    frames: ["before", { move: 0, point: 2 }, { move: 0, point: 3 }],
+  },
 ];
 
 const hand: Row[] = [

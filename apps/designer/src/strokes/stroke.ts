@@ -19,7 +19,7 @@ export class Stroke {
     private at: Point,
     shift: boolean,
     /** What arriving at a position does. `steps` takes it and whatever was passed on the way there. */
-    private readonly visit: (steps: Steps, position: string) => void,
+    private readonly visit: (steps: Steps, position: string, fine: boolean) => void,
   ) {
     this.steps = new Steps(draft);
     this.fine = shift;
@@ -33,14 +33,14 @@ export class Stroke {
   /** Visits the pressed place at once, for tools that draw on a click too. */
   press(): this {
     const position = (this.fine ? this.walks.fine : this.walks.plain).at(this.at);
-    if (position !== null) this.visit(this.steps, position);
+    if (position !== null) this.visit(this.steps, position, this.fine);
     return this;
   }
 
   move(to: Point, shift = false): void {
     this.fine ||= shift;
     const walk = this.fine ? this.walks.fine : this.walks.plain;
-    for (const position of walk.passed(this.at, to)) this.visit(this.steps, position);
+    for (const position of walk.passed(this.at, to)) this.visit(this.steps, position, this.fine);
     this.at = to;
   }
 }

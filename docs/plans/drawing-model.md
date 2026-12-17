@@ -46,6 +46,7 @@ Every place has a short name that a person can read. `g1/` in front says which g
 | Cell                            | `f:3,4`              | `f:2,1,L`, `f:2,1,R`            | `f:3;0`                         |
 | Side                            | `e:3,4,N`, `e:3,4,W` | `e:2,1,N`, `e:2,1,W`, `e:2,1,E` | `e:3;0,A`, `e:3;0,L`, `e:3;0,H` |
 | Corner                          | `v:3,4`              | `v:2,1`                         | `v:3;0`, `v:3;0,H`              |
+| Half of a side at its first end | `h:3,4,N,0`          | `h:2,1,E,0`                     | `h:3;0,A,0`                     |
 | Spoke 2 of that cell            | `r:3,4,2`            | `r:2,1,L,2`                     | `r:3;0,2`                       |
 | Part: slices 0 to 3             | `p:3,4,0-3`          | `p:2,1,L,0-3`                   | `p:3;0,0-3`                     |
 | Spot in the cell toward spoke 2 | `f:3,4#2`            | `f:2,1,L#2`                     | `f:3;0#2`                       |
@@ -72,6 +73,9 @@ Every place has a short name that a person can read. `g1/` in front says which g
 - **Spokes** run from the centre of a cell. Even numbers go to corners, clockwise from the first
   corner: the top left one of a square, the left end of the flat side of `L`, the tip of `R`. Odd
   numbers go to the middles of sides. A square has eight, a triangle six.
+- **Half a side** runs from its middle to one of its ends: `0` to the end that the kind lists first,
+  `1` to the other. On squares the first end is the left or upper one. Only borders sit on halves,
+  and a side whose halves have the same border holds it under the name of the side.
 - **Slice** _i_ lies between spokes _i_ and _i_ + 1. A part lists its first and last slice,
   clockwise, and may run past zero: `6-1` is slices 6, 7, 0 and 1. Texts and symbols sit on a part
   between two drawn spokes. A fill may cover any run of slices, also when the cut beside it has
@@ -105,7 +109,7 @@ type LineEnd = "none" | "bulb" | "ring" | "arrow" | "bar";
 | Kind     | Key                        | Sits on                                                        |
 | -------- | -------------------------- | -------------------------------------------------------------- |
 | `fill`   | place                      | Cells and parts                                                |
-| `border` | place                      | Sides and spokes                                               |
+| `border` | place                      | Sides, halves of sides and spokes                              |
 | `symbol` | place, or number when free | Cells, sides, corners, parts, spots                            |
 | `text`   | place, or number when free | Cells, sides, corners, parts, spots                            |
 | `line`   | number                     | Runs of cells, corners, middles of sides, parts or free points |
@@ -326,7 +330,9 @@ Two machines, configured by the tools:
     draws that side. Going from one middle to that of a neighbouring side passes their corner.
   - **Border with Shift** also has the centre. Close to a side its stops are the ones without Shift,
     so a trace along a side never strays inward. Going between the centre and a corner or a middle
-    draws that spoke. From corner to middle nothing is drawn yet.
+    draws that spoke. Going between a corner and the middle of a side draws that half of the side,
+    so a border can stop at the end of a cut, and half a cell can be boxed in. Without Shift, from
+    corner to middle nothing is drawn yet.
   - **Line** has cells, corners or middles. Two that touch are joined.
   - Two stops in a row with no link draw nothing, and the trace goes on from the second. Border is
     the exception once its drag has been at a corner: two stops on the rim of one cell, as after

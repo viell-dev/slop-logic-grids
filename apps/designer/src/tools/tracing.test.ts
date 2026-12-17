@@ -1,12 +1,15 @@
 /**
  * How a border trace feels, case by case. Most cases were found in the use of Prototype 21. Sides are named as on the
- * square grid: `1,2,N` is above the cell in column 1 and row 2, `1,2,W` to its left.
+ * square grid: `1,2,N` is above the cell in column 1 and row 2, `1,2,W` to its left. `h1,2,N,0` is the half of `1,2,N`
+ * at its left end, `r1,2,1` the spoke of that cell to the middle of its top side.
  */
 import { describe, expect, it } from "vitest";
 import { kindOf, placeOf, type BorderLook, type BorderMark } from "../document/design";
 import { DesignDocument, type Draft } from "../document/document";
 import { newDesign } from "../document/newDesign";
-import type { Point } from "../geometry/names";
+import { halfName, type Point } from "../geometry/names";
+import { middle, sidesOf } from "../geometry/shape";
+import { samples } from "../testing/kinds";
 import { borderTool } from "./border";
 import { NO_KEYS } from "./tool";
 
@@ -17,11 +20,11 @@ function sheet(before: Record<string, BorderLook> = {}) {
   const document = new DesignDocument(newDesign({ kind: "square", columns: 5, rows: 4 }));
   const field = document.fields.list[0]!;
   document.edit((draft) => {
-    for (const [name, look] of Object.entries(before)) draft.set("start", `border|g1/e:${name}`, { look });
+    for (const [name, look] of Object.entries(before)) draft.set("start", `border|${placeNamed(name)}`, { look });
   });
   /** What is drawn, sides and spokes (`r` in front) alike. */
   const borders = () => Object.fromEntries([...document.marks("start")].filter(([key]) => kindOf(key) === "border").map(([key, mark]) =>
-    [placeOf(key).replace("g1/e:", "").replace("g1/r:", "r"), (mark as BorderMark).look]));
+    [placeOf(key).replace("g1/e:", "").replace("g1/r:", "r").replace("g1/h:", "h"), (mark as BorderMark).look]));
   let last: Draft | undefined;
   const press = (x: number, y: number, look = blue, shift = false) => {
     last?.commit();
@@ -43,6 +46,8 @@ function sheet(before: Record<string, BorderLook> = {}) {
   };
   return { borders, press };
 }
+/** The place of a short name: `1,2,N` is a side, `h1,2,N,0` half of one and `r1,2,1` a spoke. */
+const placeNamed = (name: string): string => (/^[hr]/.test(name) ? `g1/${name[0]}:${name.slice(1)}` : `g1/e:${name}`);
 const drag = (from: Point, ...points: Point[]) => sheet().press(...from).to(...points).names;
 const all = (look: BorderLook, ...names: string[]) => Object.fromEntries(names.map((name) => [name, look]));
 
@@ -259,5 +264,56 @@ describe("Cutting with Shift", () => {
     expect(borders()).toEqual(all(red, "r0,0,0", "r0,0,4"));
     press(0, 0, red).shift([1, 1]);
     expect(borders()).toEqual({});
+  });
+});
+
+describe("Half a side with Shift", () => {
+  it("goes between the middle of a side and a corner, either way", () => {
+    expect(sheet().press(1.5, 1, blue, true).shift([1, 1]).names).toEqual(["h1,1,N,0"]);
+    expect(sheet().press(1.5, 1, blue, true).shift([2, 1]).names).toEqual(["h1,1,N,1"]);
+    const pen = sheet().press(1, 1, blue, true).shift([1.5, 1]);
+    expect(pen.names).toEqual(["h1,1,N,0"]);
+    // Both halves of one look are the whole side, and the way back takes them back one by one.
+    expect(pen.shift([2, 1]).names).toEqual(["1,1,N"]);
+    expect(pen.shift([1.5, 1]).names).toEqual(["h1,1,N,0"]);
+    expect(pen.shift([1, 1]).names).toEqual([]);
+    // Without Shift the middle of a side still draws all of it, and only on the way to a corner.
+    expect(drag([1.5, 1], [1, 1])).toEqual(["1,1,N"]);
+    expect(drag([1, 1], [1.4, 1])).toEqual([]);
+  });
+
+  it("boxes in half of a cell that is cut through the middles of two sides", () => {
+    const { press, borders } = sheet();
+    press(1.5, 1, blue, true).shift([1.5, 1.5], [1.5, 2]);
+    press(1.5, 2, blue, true).shift([1, 2], [1, 1], [1.5, 1]);
+    expect(Object.keys(borders()).sort()).toEqual(["1,1,W", "h1,1,N,0", "h1,2,N,0", "r1,1,1", "r1,1,5"]);
+  });
+
+  it("erases and replaces half a side by the same rules as a side", () => {
+    expect(sheet(all(blue, "1,1,N")).press(1, 1, blue, true).shift([1.5, 1]).borders()).toEqual(all(blue, "h1,1,N,1"));
+    expect(sheet(all(red, "1,1,N")).press(1, 1, blue, true).shift([1.5, 1]).borders())
+      .toEqual({ ...all(blue, "h1,1,N,0"), ...all(red, "h1,1,N,1") });
+    // A trace without Shift over a side with halves draws the whole side again.
+    const halves = sheet({ ...all(blue, "h1,1,N,0"), ...all(red, "h1,1,N,1") });
+    expect(halves.press(1, 1, blue).to([2, 1]).borders()).toEqual(all(blue, "1,1,N"));
+  });
+
+  it("names the halves of a side on every kind of grid", () => {
+    for (const { name, document, field, start } of samples()) {
+      const { lattice } = field;
+      const side = sidesOf(lattice, start)[0]!;
+      const [a, b] = lattice.ends(side).map((corner) => lattice.point(corner, start)) as [Point, Point];
+      const traced = (...path: Point[]) => {
+        const draft = document.begin();
+        const stroke = borderTool(blue).start({ document, drawing: "start", field }, draft, path[0]!, { ...NO_KEYS, shift: true });
+        for (const point of path.slice(1)) stroke.move(point, true);
+        const drawn = [...document.marks("start").keys()].filter((key) => kindOf(key) === "border").map(placeOf);
+        draft.drop();
+        return drawn;
+      };
+      expect(traced(middle(a, b), a), name).toEqual([halfName(side, 0)]);
+      expect(traced(b, middle(a, b)), name).toEqual([halfName(side, 1)]);
+      expect(traced(a, middle(a, b), b), name).toEqual([side]);
+    }
   });
 });

@@ -3,10 +3,10 @@ import type { DesignDocument, Drawing } from "../document/document";
 import { fillsOn } from "../document/fills";
 import { SHEET } from "../document/inks";
 import type { Field, Fields } from "../geometry/fields";
-import { readPlace, type Cell, type Place, type Side } from "../geometry/names";
+import { halfName, readPlace, type Cell, type Place, type Side } from "../geometry/names";
 import { sidesOf, slicesFrom, slicesOf } from "../geometry/shape";
 import { inkOn, seen } from "./contrast";
-import { paperOf } from "./gridShapes";
+import { paperOf, type Covered } from "./gridShapes";
 import { inkAt } from "./paintShapes";
 
 /** What is on the sheet, for marks that depend on others: the grids, and the drawings that show from the bottom up. */
@@ -23,8 +23,11 @@ export const sceneOf = (document: DesignDocument, shown: readonly Drawing[] = ["
   row: (drawing, place) => document.at(drawing, "text", place),
 });
 
-/** Whether the printed line of a side has made room for a border. */
-export const isCovered = (scene: Scene) => (side: Side): boolean => scene.drawings.some((marks) => marks.has(`border|${side}`));
+/** Whether the printed line of a side has made room for a border, on each of its halves. */
+export const isCovered = (scene: Scene) => (side: Side): Covered => {
+  const has = (place: Place) => scene.drawings.some((marks) => marks.has(`border|${place}`));
+  return has(side) ? [true, true] : [has(halfName(side, 0)), has(halfName(side, 1))];
+};
 
 /** The colours that one slice of a cell shows, with everything mixed in that lies under it. */
 function coloursOf(scene: Scene, field: Field, cell: Cell): Ink[] {
@@ -52,6 +55,12 @@ function touched(field: Field, place: Place): { cell: Cell; slices: number[] }[]
     case "side": return lattice.beside(place).map((cell) => {
       const side = sidesOf(lattice, cell).indexOf(place);
       return { cell, slices: [2 * side, 2 * side + 1] };
+    });
+    case "half": return lattice.beside(read.side).map((cell) => {
+      // Side k runs clockwise from corner k, along slice 2k and then slice 2k + 1.
+      const side = sidesOf(lattice, cell).indexOf(read.side);
+      const first = lattice.corners(cell)[side] === lattice.ends(read.side)[read.end];
+      return { cell, slices: [first ? 2 * side : 2 * side + 1] };
     });
     default: return [];
   }

@@ -112,8 +112,8 @@ export const spotPoint = (outline: readonly Point[], spoke: number): Point => {
 };
 
 /**
- * Where a place of a grid lies: the centre of a cell, the middle of a piece, a spot, the middle of a side or a spoke,
- * or a corner. Where a gap shows a side or a corner twice, the middle between them.
+ * Where a place of a grid lies: the centre of a cell, the middle of a piece, a spot, the middle of a side, of half a side
+ * or of a spoke, or a corner. Where a gap shows a side or a corner twice, the middle between them.
  */
 export function pointOf(lattice: Lattice, place: Place): Point {
   const read = readPlace(place);
@@ -133,6 +133,11 @@ export function pointOf(lattice: Lattice, place: Place): Point {
       const ends = lattice.ends(place);
       return mean(lattice.beside(place).flatMap((cell) => ends.map((corner) => lattice.point(corner, cell))));
     }
+    case "half": {
+      // A quarter of the way along the side from its end.
+      const [near, far] = read.end === 0 ? lattice.ends(read.side) : lattice.ends(read.side).toReversed();
+      return mean(lattice.beside(read.side).flatMap((cell) => [near, near, near, far].map((corner) => lattice.point(corner!, cell))));
+    }
     default: throw new Error(`${place} is no place of a grid.`);
   }
 }
@@ -146,6 +151,7 @@ export function isPlace(lattice: Lattice, place: Place): boolean {
   const read = readPlace(place);
   if (!read || read.kind === "free") return false;
   if (read.kind === "side" || read.kind === "corner") return lattice.valid(place);
+  if (read.kind === "half") return lattice.valid(read.side);
   if (!lattice.valid(read.cell)) return false;
   if (read.kind === "cell") return true;
   const count = slicesOf(lattice, read.cell);

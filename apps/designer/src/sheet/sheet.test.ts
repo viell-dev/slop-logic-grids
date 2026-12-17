@@ -18,7 +18,7 @@ import { boxOf, estimate, layText, plainText, textShapes } from "./textShapes";
 import type { TextMark } from "../document/design";
 import { outlineOf } from "../geometry/shape";
 import { previewShapes } from "./overlay";
-import { sceneOf } from "./scene";
+import { isCovered, sceneOf } from "./scene";
 import { paintShapes } from "./paintShapes";
 import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type View } from "./view";
 
@@ -144,6 +144,20 @@ describe("what a grid prints", () => {
     const [lines, frame] = printed;
     expect(moves(lines!.attributes.d)).toBe(7);
     expect(frame!.attributes.d).toMatch(/^M0 0L56 0(L[^LZ]+){8}Z$/);
+  });
+
+  it("leaves out the half of a line or of the frame that half a border covers", () => {
+    const document = new DesignDocument(newDesign({ kind: "square", columns: 3, rows: 2 }, { dots: false, lines: "solid", frame: "thin" }));
+    const look = { ink: "#22335c", width: 0.1, dash: "blank" } as const;
+    document.edit((draft) => {
+      // The upper half of the line right of the first cell, and the right half of the frame above it.
+      draft.set("start", "border|g1/h:1,0,W,0", { look });
+      draft.set("start", "border|g1/h:0,0,N,1", { look });
+    });
+    const [lines, frame] = gridShapes(document.fields.list[0]!, isCovered(sceneOf(document))).printed;
+    expect(lines!.attributes.d).toContain("M56 28L56 56");
+    expect(lines!.attributes.d).not.toContain("M56 0L56 56");
+    expect(frame!.attributes.d).toBe("M56 0L112 0L168 0L168 56L168 112L112 112L56 112L0 112L0 56L0 0L28 0");
   });
 
   it("makes every n-th line heavier, counted from the first printed one", () => {

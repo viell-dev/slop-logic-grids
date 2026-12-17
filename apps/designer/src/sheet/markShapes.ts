@@ -3,7 +3,7 @@ import type { DesignDocument, Drawing } from "../document/document";
 import { slicesAt } from "../document/fills";
 import { inksOfPaint, SHEET } from "../document/inks";
 import { toSheet, type Field, type Fields } from "../geometry/fields";
-import { readPlace, spokeName, type Cell, type Place, type Point } from "../geometry/names";
+import { halfName, readPlace, spokeName, type Cell, type Place, type Point } from "../geometry/names";
 import { mean, outlineOf, sidesOf, slicesOf } from "../geometry/shape";
 import { borderLines, borderShapes } from "./borderShapes";
 import { inkOn } from "./contrast";
@@ -112,18 +112,21 @@ function writtenShapes(scene: Scene, key: Key, mark: TextMark, drawing: Drawing)
 function onSheet(field: Field, place: Place): boolean {
   const { lattice } = field;
   const read = readPlace(place);
-  if (read?.kind === "side") return lattice.beside(place).some((cell) => lattice.corners(cell).length > 0);
+  if (read?.kind === "side" || read?.kind === "half") {
+    return lattice.beside(read.kind === "half" ? read.side : place).some((cell) => lattice.corners(cell).length > 0);
+  }
   if (read?.kind === "corner") return lattice.cells(place).some((cell) => lattice.corners(cell).length > 0);
   return read !== null && read.kind !== "free" && lattice.corners(read.cell).length > 0;
 }
 
-/** The marks that take their colour from a cell: those on its sides and spokes. */
+/** The marks that take their colour from a cell: those on its sides, their halves and its spokes. */
 export function marksOnCell(fields: Fields, cell: Cell): Key[] {
   const field = fields.of(cell);
   if (!field) return [];
   const { lattice } = field;
   const spokes = Array.from({ length: slicesOf(lattice, cell) }, (_, spoke) => spokeName(cell, spoke));
-  return [...sidesOf(lattice, cell), ...spokes].map((place) => `border|${place}`);
+  const sides = sidesOf(lattice, cell).flatMap((side) => [side, halfName(side, 0), halfName(side, 1)]);
+  return [...sides, ...spokes].map((place) => `border|${place}`);
 }
 
 /** The cell that a fill belongs to. */

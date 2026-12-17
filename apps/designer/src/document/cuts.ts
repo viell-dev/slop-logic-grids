@@ -1,14 +1,16 @@
 /**
- * What a border on a spoke does besides itself. It can change how its cell is cut, and then the texts and symbols on
- * the parts of the cell follow the cuts in the same change. Fills keep the slices they cover.
+ * What a border does besides itself. On a spoke it can change how its cell is cut, and then the texts and symbols on
+ * the parts of the cell follow the cuts in the same change. Fills keep the slices they cover. On half a side it joins
+ * the other half when they look the same, so that a side has one name.
  */
 import type { Lattice } from "../geometry/lattice";
-import { partName, readPlace, type Cell, type Place } from "../geometry/names";
+import { halfName, partName, readPlace, type Cell, type Place, type Side } from "../geometry/names";
 import { slicesOf } from "../geometry/shape";
 import { keyOf, type BorderMark, type Mark, type MarkKind } from "./design";
 import type { DesignDocument, Draft, Drawing } from "./document";
 import { slicesAt } from "./fills";
 import { cutsIn, cutsOf, piecesOf, type Divides } from "./pieces";
+import { same } from "./same";
 import { keyBeside } from "./texts";
 
 /** The marks that stand on a part of a cell and go where the part goes. */
@@ -18,10 +20,27 @@ const FOLLOWING: readonly MarkKind[] = ["text", "symbol"];
 export const cutsSeen = (document: DesignDocument, drawing: Drawing): Divides =>
   cutsIn(drawing === "end" ? [document.marks("start"), document.marks("end")] : [document.marks("start")]);
 
+/** What each half of a side shows: the border of the whole side, or one of its own. */
+function halvesOf(draft: Draft, drawing: Drawing, side: Side): [BorderMark | undefined, BorderMark | undefined] {
+  const whole = draft.get(drawing, keyOf("border", side)) as BorderMark | undefined;
+  if (whole) return [whole, whole];
+  const half = (end: 0 | 1) => draft.get(drawing, keyOf("border", halfName(side, end))) as BorderMark | undefined;
+  return [half(0), half(1)];
+}
+
+/** The border that shows on a place. On half a side that may be the border of the whole side. */
+export function borderAt(draft: Draft, drawing: Drawing, place: Place): BorderMark | undefined {
+  const read = readPlace(place);
+  if (read?.kind === "half") return halvesOf(draft, drawing, read.side)[read.end];
+  return draft.get(drawing, keyOf("border", place)) as BorderMark | undefined;
+}
+
 /** Sets a border. Where that changes how a cell is cut, what stands on its parts follows in the same change. */
 export function writeBorder(document: DesignDocument, draft: Draft, drawing: Drawing, lattice: Lattice, place: Place, mark: BorderMark | undefined): void {
   const key = keyOf("border", place);
   const read = readPlace(place);
+  if (read?.kind === "side") return writeSide(draft, drawing, place, null, mark);
+  if (read?.kind === "half") return writeSide(draft, drawing, read.side, read.end, mark);
   if (read?.kind !== "spoke") return draft.set(drawing, key, mark);
   // A cut in Start cuts End as well. A cut in End cuts only End.
   const drawings: Drawing[] = drawing === "start" ? ["start", "end"] : ["end"];
@@ -31,6 +50,18 @@ export function writeBorder(document: DesignDocument, draft: Draft, drawing: Dra
     const divides = cutsSeen(document, one);
     if (cutsOf(lattice, divides, read.cell).join() !== before[i]) follow(document, draft, one, lattice, divides, read.cell);
   });
+}
+
+/**
+ * Sets the border of a whole side, or of one of its halves. A side whose halves look the same has one border under the
+ * name of the side, and halves that differ have one each, so that a side drawn in two halves is erased as one.
+ */
+function writeSide(draft: Draft, drawing: Drawing, side: Side, end: 0 | 1 | null, mark: BorderMark | undefined): void {
+  const [first, second] = halvesOf(draft, drawing, side).map((half, i) => (end === null || end === i ? mark : half));
+  const whole = first && second && same(first, second) ? first : undefined;
+  draft.set(drawing, keyOf("border", side), whole);
+  draft.set(drawing, keyOf("border", halfName(side, 0)), whole ? undefined : first);
+  draft.set(drawing, keyOf("border", halfName(side, 1)), whole ? undefined : second);
 }
 
 /**
