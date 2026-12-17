@@ -154,6 +154,9 @@ the pressed point.
   from its end or branches from its middle, and an area of the same look grows into the new cell. In
   another look a new line or area begins.
 
+Backing up to where the drag started takes the first step back, and what it decided with it. The
+next step decides again.
+
 ### What is the same sort
 
 ![One side with several things on it](./images/p22-together.png)
@@ -196,7 +199,7 @@ same at any zoom and on every shape. On a square the width is the side.
 | Tracing through cells (Line)         | Takes the cell the pointer is in. Where cells can touch at a corner only, it takes none within 0.28 of a corner, so diagonals are clean                                                                                            |
 | Landing on **Auto**                  | Within 0.22 of a corner: the corner. Within 0.2 of a side: the side. Otherwise the cell, or the piece of a cut cell. With Shift, the nearest spot, 0.6 of the way from the centre to a corner or the middle of a side              |
 | The finer stops (Shift)              | Within 0.2 of a side the same as without Shift, but the middle of a side counts only nearer to the side than to the cuts from the centre to its corners. Elsewhere the nearer of the corners and the centre                        |
-| Shift during a drag                  | Counts from the moment it is pressed until the drag ends, so letting go never strands a cut                                                                                                                                        |
+| Shift during a drag                  | Counts from the moment it is pressed until the drag ends, so letting go never strands a cut. A cell taken whole before stays whole, so backing up takes it back whole                                                              |
 | Starting just outside a grid         | Reaches the rim from 0.2 cell away                                                                                                                                                                                                 |
 
 **Where the pointer is decides the stop, and nothing else does.** No tool remembers how it got
