@@ -133,7 +133,7 @@ sense for a tool, never because another rule would be a little handier there.
    - Alt places without snapping: a text, a symbol, or a line in one straight piece. The tools that
      draw on cells and sides have nothing to do there and ignore it.
    - Ctrl adds a mark where it would otherwise replace one. Fill and Border ignore it: a cell has
-     one paint and a side has one line.
+     one paint, which may be a tile of two colours, and a side has one line.
 7. **A drag is one undo step.** Esc during a drag drops it.
 8. **What a click would place shows faintly first.** A tool that does nothing on a click shows
    nothing until it draws.
@@ -158,14 +158,14 @@ the pressed point.
 
 ![One side with several things on it](./images/p22-together.png)
 
-| Tool   | Replaces                                                        | Lives together                                   |
-| ------ | --------------------------------------------------------------- | ------------------------------------------------ |
-| Fill   | Any fill. A cell, or a piece of a cut cell, has one paint       |                                                  |
-| Border | Any border. A side has one line                                 |                                                  |
-| Text   | Any text at that place                                          |                                                  |
-| Symbol | In a cell any symbol. On a side or corner the same shape        | A dot and a greater-than sign on one side        |
-| Line   | A line with the same ends and dashes, on the stretch they share | A thermometer and a route through the same cells |
-| Area   | An area with the same kind of outline, in the cells they share  | A dashed cage across a solid region              |
+| Tool   | Replaces                                                                            | Lives together                                   |
+| ------ | ----------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Fill   | Any fill. A cell, or a piece of a cut cell, has one paint, which may be two colours |                                                  |
+| Border | Any border. A side has one line                                                     |                                                  |
+| Text   | Any text at that place                                                              |                                                  |
+| Symbol | In a cell any symbol. On a side or corner the same shape                            | A dot and a greater-than sign on one side        |
+| Line   | A line with the same ends and dashes, on the stretch they share                     | A thermometer and a route through the same cells |
+| Area   | An area with the same kind of outline, in the cells they share                      | A dashed cage across a solid region              |
 
 **Several clues on one side or corner make room for each other.** Texts and symbols there stand side
 by side along the side and shrink when they get too many. The faint preview shows the new
@@ -189,7 +189,7 @@ same at any zoom and on every shape. On a square the width is the side.
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Click or drag                        | Under 4 px of travel is a click                                                                                                                                                                  |
 | Between two pointer events           | The path is a straight line. Everything it crosses counts, in order, however briefly. [Work the crossings out](./drawing-model.md#7-strokes-and-changes) and do not look at points along the way |
-| Painting cells (Fill, Area)          | Takes a cell where the path gets 0.1 inside it                                                                                                                                                   |
+| Painting cells (Fill, Area)          | Takes a cell where the path gets 0.1 inside it. On a cut cell, or with Shift, Fill takes each piece as soon as the path enters it, one step for each                                             |
 | Painting other places (Symbol, Text) | Takes each place the pointer lands on, one step for each                                                                                                                                         |
 | Tracing sides (Border)               | The first 0.35 of the nearest side's length belongs to one corner, the last 0.35 to the other, the stretch between to its middle. A side is drawn on arriving at a corner from its middle        |
 | Reach of a trace                     | 0.35 from a side. Further inside a cell the trace waits                                                                                                                                          |
@@ -266,7 +266,7 @@ that shows which way typing goes.
 - Pasting several lines fills one line each. Tabs separate places. Pasted characters keep their
   columns, so a whole row can be pasted in End over its givens.
 - Settings: lands on, size, weight, face (Sans, Book, Mono), backing (None, Halo, Disc, Ring, Box,
-  Place), backing colour, turn, one character per place, ink. A number in a ring is one mark.
+  Place), the backing's paint, turn, one character per place, ink. A number in a ring is one mark.
 - Any Unicode text. Characters that also exist as a colour emoji, such as arrows, are drawn as plain
   text in the chosen ink unless the author typed the emoji form. Long text wraps, then shrinks to
   fit.
@@ -296,10 +296,37 @@ that shows which way typing goes.
 
 ### Fill
 
-Paint is a solid colour, a pattern (hatch, cross-hatch, dots) or **two colours** split along a
-diagonal, which is the tile coloured picture puzzles use. R turns the split. With Shift, Fill paints
-the piece of the cell between the cuts drawn in it. Without cuts it paints the wedge between the
-centre and the nearest side.
+![A solid colour, a pattern and two colours](./images/p22-fill.png)
+
+Paint is a solid colour, a pattern (hatch, cross-hatch, dots) or **two colours** split corner to
+corner, either way. A triangle is split from a corner to the middle of the side across. R turns the
+split. Coloured picture puzzles use such tiles in the picture and behind their clue numbers, so the
+backing of a text takes the same paints as Fill. With Shift, Fill paints the piece of the cell
+between the cuts drawn in it. Without cuts it paints the wedge between the centre and the nearest
+side.
+
+### Colours
+
+![The pipette taking a colour from a two-colour tile](./images/p22-colours.png)
+
+Many picture puzzles are made for their colours, so an own colour has to be as easy to use as a
+standard one. Every colour setting in every tool is the same line:
+
+- **The standard colours**, with **Auto** or **None** in front where it applies.
+- **This design:** the design's own colours, in the order in which they were first drawn with. They
+  are the same in every tool, so a colour mixed for a cell is at hand for its clue. One that nothing
+  uses any more stays until the design is closed, and is not saved.
+- **Own colour** opens a picker with a field, the opacity, and a code to type or paste. If the
+  drawing already uses the current colour, the picker also offers **Change it everywhere**, with the
+  number of marks. That recolours all of them in Start and End, cells and clues alike, as one undo
+  step.
+- **The pipette** takes a colour from the sheet. The next click takes the one under the pointer for
+  this line, draws nothing and puts the pipette away. It takes what lies on top: one half of a
+  two-colour tile, the ink of a number, a line, the paper. The colour and its code show beside the
+  pointer before the click. In End it takes colours of Start as well. Esc puts it away.
+
+How own colours, clues and toolsets fit together best has to be found by trying ([section
+15](#15-risks-and-the-cheapest-way-to-find-out)).
 
 ### Border and cuts
 
@@ -350,8 +377,8 @@ typing. The label is an ordinary text that can be moved on its own.
   drawing.
 - **Bring forward**, **Send back**, **Side by side / Over each other**, **Move to End**, **Move to
   Start**.
-- Hold **I** while no caret shows, or press the dropper in the panel, and click a mark to load its
-  look into the tool.
+- Hold **I** while no caret shows, or press **Copy a look** in the panel, and click a mark to load
+  its whole look into the tool. The [pipette](#colours) takes a single colour.
 
 ### Ready-made tools
 
@@ -362,9 +389,13 @@ never code**, so it can never do something the rail cannot.
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Basics          | Digit, letter, small number, fill, wall, thin line, dot, cage                                                                         |
 | Number grids    | Given digit, answer digit, small number, wall, cage, thermometer, arrow, white dot, black dot, greater than, ringed number, dark cell |
-| Picture clues   | Three colours as cell and as clue, ruled out, half cell, wall                                                                         |
+| Picture clues   | Three colours as cell and as clue, ruled out, half cell, half clue, wall                                                              |
 | Loops and walls | Wall, loop, cross, white pearl, black pearl, area number, dashed guide, shaded cell                                                   |
 | Words           | Letter, block, cut block, clue text, bend arrow, highlight                                                                            |
+
+**Picture clues follows the colours of the design.** It starts with navy, red and teal. Once cells
+are filled in other colours, it lists one cell and one clue for each colour in use, numbered in the
+order of their first use. This is a first attempt at making colourful pictures comfortable.
 
 Switching toolset changes the list and nothing else: no mark, no rail tool, no setting. **Save
 current as tool** keeps the current tool in **My tools** in this browser.
@@ -452,22 +483,59 @@ in empty clue slots the snapping places show faintly while editing and never in 
 - Drew on the wrong one? Select and **Move to End** or **Move to Start**.
 - One undo history for both. Undoing a change in the other drawing switches to it and says so.
 
-## 9. Files, saving and export
+## 9. Files, rules and export
 
 - **Every change is kept in this browser** shortly after it happens. **Open** lists those designs
   and files. **New** never discards anything. The same design open in two tabs never overwrites
   itself: the tab that is behind goes on as a copy and says so.
-- **Save** writes one readable JSON file with the title, rules, grids, Start and End.
-- **Export** makes a PNG of Start or of End, cut to what is drawn, without anything that only helps
-  editing.
-- Rules are plain text in the panel, always editable, never interpreted.
+- **Save** writes one readable JSON file with the title, rules, own colours, grids, Start and End.
 - A file from a later version, a damaged file or an unknown grid kind is refused with a reason and
   leaves the open design untouched. Opening a file never runs anything from it.
-- Files from Prototypes 1 to 21 are not opened. The message says that an earlier prototype made the
-  file.
+- **Files need not stay readable from one prototype to the next,** nor from one slice to the next.
+  That is promised only once the project aims for its first release, 0.1.0. Until then, when a
+  change makes the file better, change it and raise its version. A file from before is refused with
+  the message that an earlier prototype made it, and the puzzle is drawn again. Keep reading old
+  files only where that costs nothing. A design kept in the browser that no longer opens stays in
+  the list with the same message until the author deletes it. Files from Prototypes 1 to 21 are not
+  opened.
 
 [The drawing model](./drawing-model.md) defines the file, with [an example](./example-design.json)
 that holds every kind of mark.
+
+### The rules
+
+The rules are written in the panel. They show formatted, and a click on them opens the text as it
+was typed. Buttons for bold, italics and the two lists put the signs in, as do Ctrl+B and Ctrl+I.
+
+They use **a small part of CommonMark**: paragraphs, bold, italics, bulleted and numbered lists, and
+the backslash that turns a sign back into a character. One line break stays a line break. Every
+other sign stays as typed, so a rule may start with `>` or `#`, and headings, quotes, links,
+pictures and HTML do nothing. Bold and italics still work beside them. Use a tested CommonMark
+parser with the rest switched off, and build the text from what it returns, never from HTML.
+
+The program reads the formatting and nothing more. It never interprets a rule.
+
+### Export
+
+![The page as it will be exported, with the rules beside the puzzle](./images/p22-export.png)
+
+**Export** opens a preview. The sheet shows the page exactly as the picture will be, without
+anything that only helps editing, and the panel holds its settings. **Save PNG** writes it, Esc or
+**Close** goes back.
+
+| Setting    | Choices                                                  |
+| ---------- | -------------------------------------------------------- |
+| Drawing    | Start, End                                               |
+| Title      | on, off                                                  |
+| Rules      | none, right of the puzzle, below it                      |
+| Background | the sheet's colour, white, none                          |
+| Size       | once, twice or three times, with the pixels it will give |
+
+The page is cut to what is drawn. Its measures are in sheet units, so grids with other cell sizes do
+not change it, and at size one a unit is 56 px whatever the zoom. Rules on the right form a column
+up to seven units wide, rules below are as wide as the drawing and at least seven units, and their
+letters are a quarter of a unit high. The first time they stand on the right, or nowhere when there
+are none. After that a design keeps its last settings in this browser.
 
 ## 10. Grids of other shapes
 
@@ -521,7 +589,8 @@ Everything else is written new.
 
 - Every tool and every command in the top bar has a key, shown where the command is. Shortcuts never
   fire while a text field or the caret has the keyboard. Alt with a number on the sheet is the one
-  exception, and not while an input method is composing.
+  exception, and not while an input method is composing. The rules field has its own two keys for
+  bold and italics.
 - With the sheet focused, arrow keys move a visible cursor. Enter starts and ends a stroke, so Fill,
   Border, Line and Area can be drawn without a pointer. Esc leaves the sheet, and Tab then goes
   through the controls.
@@ -537,18 +606,19 @@ what it adds, and leaves `main` able to draw, save and reopen. **Trial** marks t
 is asked to use, in an issue that says what to look at. Go on with independent work while waiting.
 Expect to iterate: a finding about feel outranks the next slice.
 
-| #   | Slice                             | What can be tried at the end                                                                                           | Trial |
-| --- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----- |
-| 1   | **A clean start that can paint**  | Open a square or a triangle grid, pan, zoom, paint cells, back up, undo, save, reopen. Help shows the rows for Fill    |       |
-| 2   | **Borders and cuts**              | Trace, erase and replace borders. Cut a cell in two and paint its pieces. Draw in an example with gaps and clue blocks | yes   |
-| 3   | **Typing**                        | Type a Sudoku's givens, two totals in a cut cell, and clues in three directions, without opening a field               | yes   |
-| 4   | **Symbols and lines**             | Put a dot and a greater-than sign on the same side. Draw a thermometer, an arrow and a closed loop                     |       |
-| 5   | **Areas and ready-made tools**    | Draw labelled cages from a toolset, over everything from slice 4                                                       | yes   |
-| 6   | **Shape the grid**                | Pull sides, cut holes, open gaps, switch looks                                                                         |       |
-| 7   | **Clue blocks and several grids** | Pull out clue blocks, type stacks in reading order, add a second grid and join the two with a line                     | yes   |
-| 8   | **Select and revise**             | Pick the third mark down, recolour all thermometers, move and copy, erase by kind, save a tool of one's own            |       |
-| 9   | **Start, End and keeping work**   | Draw a solution over the puzzle, correct a clue, see what End adds, close the browser and find it again, export        | yes   |
-| 10  | **Proof**                         | The remaining proof puzzles, the six exercises, speed, documentation, the owner's remaining findings                   | yes   |
+| #   | Slice                                   | What can be tried at the end                                                                                                                                             | Trial |
+| --- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| 1   | **A clean start that can paint**        | Open a square or a triangle grid, pan, zoom, paint cells, back up, undo, save, reopen. Help shows the rows for Fill                                                      |       |
+| 2   | **Borders and cuts**                    | Trace, erase and replace borders. Cut a cell in two and paint its pieces. Draw in an example with gaps and clue blocks                                                   | yes   |
+| 3   | **Typing**                              | Type a Sudoku's givens, two totals in a cut cell, and clues in three directions, without opening a field                                                                 | yes   |
+| 4   | **Symbols and lines**                   | Put a dot and a greater-than sign on the same side. Draw a thermometer, an arrow and a closed loop                                                                       |       |
+| 5   | **Areas, colours and ready-made tools** | Draw labelled cages from a toolset, over everything from slice 4. Paint a small picture in own colours and two-colour tiles, and take a colour up again with the pipette | yes   |
+| 6   | **Shape the grid**                      | Pull sides, cut holes, open gaps, switch looks                                                                                                                           |       |
+| 7   | **Clue blocks and several grids**       | Pull out clue blocks, type stacks in reading order, add a second grid and join the two with a line                                                                       | yes   |
+| 8   | **Select and revise**                   | Pick the third mark down, recolour all thermometers, change a colour everywhere, move and copy, erase by kind, save a tool of one's own                                  |       |
+| 9   | **Start, End and keeping work**         | Draw a solution over the puzzle, correct a clue, see what End adds, close the browser and find it again                                                                  | yes   |
+| 10  | **Rules and export**                    | Write rules with bold words and a list, and see the page with the rules beside or below the puzzle before exporting it                                                   |       |
+| 11  | **Proof**                               | The remaining proof puzzles, the six exercises, speed, documentation, the owner's remaining findings                                                                     | yes   |
 
 **Slice 1 in detail.** Two pull requests.
 
@@ -558,14 +628,15 @@ Expect to iterate: a finding about feel outranks the next slice.
    ruleset for `main` requires checks by name: record the required names first and change them
    together with the workflow.
 2. Replace `apps/designer` with the new one, once it can paint on both grids, undo, save and reopen.
-   Rewrite the scope in `AGENTS.md`, `README.md` and `CONTRIBUTING.md` with it.
+   Rewrite the scope in `AGENTS.md`, `README.md` and `CONTRIBUTING.md` with it. It also says there
+   that files need not stay readable between prototypes yet.
 
 Both earlier prototypes stay reachable by tag.
 
 **Slices 2 and 3 decide the prototype.** Do not start on toolsets or panels before strokes and
 typing feel right on squares _and_ triangles.
 
-Draw each proof puzzle as soon as the tools for it exist, not at the end. Slice 10 is for what is
+Draw each proof puzzle as soon as the tools for it exist, not at the end. Slice 11 is for what is
 left.
 
 ## 14. Proof
@@ -618,7 +689,7 @@ properly so that Start and End agree. A check script belongs with each file.
 | 9   | Diagonal sums        | Cut dark cells with two totals, edited one at a time                                                                                |
 | 10  | Rectangle division   | Six areas, two touching ones of equal size                                                                                          |
 | 11  | Cut-out word search  | An irregular outline, three highlights that share letters and stay three, a separate word bank                                      |
-| 12  | Split-colour picture | Two-colour tiles in both directions, coloured clue chips, a heavier line every five                                                 |
+| 12  | Split-colour picture | Two-colour tiles in both directions, own colours, clue chips in one and in two colours, a heavier line every five                   |
 | 13  | Perforated window    | Offset holes, walls, diamonds on them, block shapes                                                                                 |
 | 14  | Crowded Latin board  | One side with a thermometer, a cage, a wall, a greater-than sign and a dot. Ringed numbers on corners, totals on every side, a pill |
 | 15  | Three-axis picture   | A triangle hexagon with clues in three directions and an empty line                                                                 |
@@ -626,45 +697,55 @@ properly so that Start and End agree. A check script belongs with each file.
 
 ## 15. Risks and the cheapest way to find out
 
-| Risk                                                                                  | Try first                                                                            | If it fails                                                   |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| Typing where the pointer is feels uncanny                                             | Slice 3: the owner types 25 givens and one clue block before any panel is built      | The caret moves only by click or key. Everything else stays   |
-| "Shift is finer" is too abstract                                                      | Slice 2: cut cells and fill pieces before any explanation exists                     | Show the extra stops already on hover while Shift is held     |
-| "The same sort" surprises: something stays or goes when the author expected the other | Slice 4: two dots, then a dot and a sign, on one side. Slice 5: two cages that cross | The preview shows what would be replaced, struck through      |
-| Clues that make room look untidy beside single ones                                   | Slice 4: ten sides with one clue and two with several                                | The first clue stays in the middle and others go next to it   |
-| Help rows explain the gestures but not when to use a tool                             | Slice 5: someone new copies a small puzzle with Help alone                           | Add one row per toolset that shows a finished clue being made |
-| The toolset becomes a second toolbar to manage                                        | Slice 5: two fixed toolsets, no saving. Watch which list the owner reaches for       | Fold ready-made tools into the panel of each rail tool        |
-| Triangles drift out of step while squares are polished                                | The shared list of kinds in every test                                               | Stop and repair before the next slice                         |
+| Risk                                                                                           | Try first                                                                                | If it fails                                                           |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Typing where the pointer is feels uncanny                                                      | Slice 3: the owner types 25 givens and one clue block before any panel is built          | The caret moves only by click or key. Everything else stays           |
+| "Shift is finer" is too abstract                                                               | Slice 2: cut cells and fill pieces before any explanation exists                         | Show the extra stops already on hover while Shift is held             |
+| "The same sort" surprises: something stays or goes when the author expected the other          | Slice 4: two dots, then a dot and a sign, on one side. Slice 5: two cages that cross     | The preview shows what would be replaced, struck through              |
+| Clues that make room look untidy beside single ones                                            | Slice 4: ten sides with one clue and two with several                                    | The first clue stays in the middle and others go next to it           |
+| Help rows explain the gestures but not when to use a tool                                      | Slice 5: someone new copies a small puzzle with Help alone                               | Add one row per toolset that shows a finished clue being made         |
+| A **Picture clues** list that follows the design's colours gets long or changes under the hand | Slice 5: the owner draws a picture with five own colours, two-colour tiles and its clues | One cell and one clue tool, and the colour line picks what they paint |
+| The toolset becomes a second toolbar to manage                                                 | Slice 5: two fixed toolsets, no saving. Watch which list the owner reaches for           | Fold ready-made tools into the panel of each rail tool                |
+| Triangles drift out of step while squares are polished                                         | The shared list of kinds in every test                                                   | Stop and repair before the next slice                                 |
 
 ## 16. Left out, and when to reconsider
 
-| Left out                                             | Reconsider when                                                                           |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Hexagons, layered or folded grids in the interface   | Someone designs a puzzle for one. Each kind is one more file in `geometry/`               |
-| Inserting or removing a line in the middle of a grid | Sides and Select are not enough. It needs a rule for every mark that crosses the new line |
-| End removing or changing something from Start        | A real puzzle's solution takes something away                                             |
-| Rectangle and flood fill                             | Painting large areas turns out slow in use                                                |
-| Saving several marks as one stamp                    | Copy and block shapes are not enough                                                      |
-| Lines of cells with their own width, merged cells    | A puzzle needs them and gaps or long slots will not do                                    |
-| Curves, pictures, freehand                           | Authors ask; none of the proof puzzles needs them                                         |
-| Turning or mirroring a selection or a grid           | After the player                                                                          |
-| Sharing toolsets, links, accounts, phones and touch  | When the project gets a service or a mobile goal                                          |
-| Rules the program understands                        | After authors can draw and players can play                                               |
+| Left out                                              | Reconsider when                                                                           |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Hexagons, layered or folded grids in the interface    | Someone designs a puzzle for one. Each kind is one more file in `geometry/`               |
+| Inserting or removing a line in the middle of a grid  | Sides and Select are not enough. It needs a rule for every mark that crosses the new line |
+| End removing or changing something from Start         | A real puzzle's solution takes something away                                             |
+| Rectangle and flood fill                              | Painting large areas turns out slow in use                                                |
+| Saving several marks as one stamp                     | Copy and block shapes are not enough                                                      |
+| Lines of cells with their own width, merged cells     | A puzzle needs them and gaps or long slots will not do                                    |
+| Curves, pictures, freehand                            | Authors ask; none of the proof puzzles needs them                                         |
+| Turning or mirroring a selection or a grid            | After the player                                                                          |
+| Files that every later version can read               | The project starts aiming for 0.1.0                                                       |
+| Headings, links and pictures in the rules             | Authors miss them                                                                         |
+| Palettes to keep or share, and colours from a picture | Authors of picture puzzles ask for them                                                   |
+| Sharing toolsets, links, accounts, phones and touch   | When the project gets a service or a mobile goal                                          |
+| Rules the program understands                         | After authors can draw and players can play                                               |
 
-## 17. Assumptions
+## 17. Decided with the owner
 
-Taken without asking, to be confirmed or changed by the owner. Each names what would change.
+Answers from 17 December 2026, recorded in
+[#106](https://github.com/viell-dev/slop-logic-grids/issues/106). A finding from a trial can still
+change any of them. Numbers 20 and 21 are how this plan takes up what the owner added while reading.
 
-| #   | Assumption                                                                                                                          | If not                                                                     |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| 1   | Typing starts where the pointer is, without a click                                                                                 | Section 6, Text; a click places the caret                                  |
-| 2   | Backing up puts back what was there before the drag, older borders and erased cells alike                                           | Section 5, rule 4; both stay empty as in Prototype 21                      |
-| 3   | A border with another width or dash is replaced, like one with another colour                                                       | Section 5, rule 2; only the colour decides, as in Prototype 21             |
-| 4   | Colour never makes a different sort, shape and kind of outline do. White and black dots replace each other, a dot and a sign do not | Section 5, the table of sorts                                              |
-| 5   | End only adds to Start                                                                                                              | Section 8; End can hide single marks of Start and still follows the others |
-| 6   | Toolsets and own tools are included, kept in the browser, without sharing                                                           | Slice 5 ships one fixed list                                               |
-| 7   | New offers Triangles, so that the owner can try them                                                                                | Triangles stay in tests and one example file                               |
-| 8   | Prototype 20's application, engine and checks leave `main`, as does Prototype 21's code; tags keep both                             | Slice 1 keeps them beside the new one                                      |
-| 9   | Files from Prototype 21 do not open                                                                                                 | Slice 9 adds an importer                                                   |
-| 10  | Snapping dots can be part of the finished look, not only an editing help                                                            | The look **Dots** disappears                                               |
-| 11  | Help opens beside the drawing in place of the panel, so that it can be read while drawing                                           | Section 4, Help; a page of its own                                         |
+| #   | Decision                                                                                                                                                   | Where              |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| 1   | Typing starts where the pointer is, without a click. The owner expects that it may feel odd and judges it in slice 3. If it does, a click places the caret | Section 6, Text    |
+| 2   | Backing up puts back what was there before the drag, older borders and erased cells alike                                                                  | Section 5, rule 4  |
+| 3   | A border with another width or dash is replaced, like one with another colour                                                                              | Section 5, rule 2  |
+| 4   | Colour never makes a different sort, shape and kind of outline do. White and black dots replace each other, a dot and a sign do not                        | Section 5, sorts   |
+| 5   | End only adds to Start                                                                                                                                     | Section 8          |
+| 6   | Toolsets and own tools are included, kept in the browser, without sharing                                                                                  | Section 6          |
+| 7   | New offers Triangles                                                                                                                                       | Section 7          |
+| 8   | Prototype 20's application, engine and checks leave `main`, as does Prototype 21's code; tags keep both                                                    | Slice 1            |
+| 9   | Files need not stay readable between prototypes until the project aims for 0.1.0                                                                           | Section 9          |
+| 10  | Snapping dots can be part of the finished look, not only an editing help                                                                                   | Section 7, Looks   |
+| 11  | Help opens beside the drawing in place of the panel, so that it can be read while drawing                                                                  | Section 4, Help    |
+| 20  | Own colours are as close at hand as the standard ones, with a pipette on every colour line. How they work with toolsets is tried out                       | Section 6, Colours |
+| 21  | Export opens a preview in which the rules can be added beside or below the puzzle. The rules may use a small part of CommonMark                            | Section 9          |
+
+Numbers 12 to 19 and 22 to 25 are in [Prototype 23](./prototype-23.md#13-decided-with-the-owner).

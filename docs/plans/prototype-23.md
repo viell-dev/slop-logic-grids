@@ -15,16 +15,16 @@ satisfied with drawing.
 Someone who has never seen a puzzle opens it, understands how to answer, solves it comfortably, and
 is told when their answer is the author's.
 
-| Goal                             | Evidence                                                                                               |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Puzzles are played as drawn      | The ten play puzzles in [section 10](#10-proof) are solved with the released player                    |
-| The solver knows what to do      | Someone new to an invented puzzle solves it without being told how                                     |
-| Solving feels as good as drawing | The owner plays the five scenarios in [section 10](#10-proof) and their findings are handled           |
-| Checking is never wrong          | The comparison cases in [section 6](#6-comparing-with-the-authors-answer) all pass, in both directions |
-| Nothing leaks by accident        | The author sees exactly what the solver will see, and nothing else from End goes into a solver's file  |
+| Goal                             | Evidence                                                                                                                      |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Puzzles are played as drawn      | The ten play puzzles in [section 10](#10-proof) are solved with the released player                                           |
+| The solver knows what to do      | Someone new to an invented puzzle solves it without being told how                                                            |
+| Solving feels as good as drawing | The owner plays the five scenarios in [section 10](#10-proof) and their findings are handled                                  |
+| Checking is never wrong          | The comparison cases in [section 6](#6-comparing-with-the-authors-answer) all pass, in both directions                        |
+| The solution stays out of sight  | A puzzle opened to play shows nothing of End except its answer tools, what Check says, and the helpers the solver switched on |
 
-**Outside this prototype:** rules, live conflicts, hints, showing mistakes, several accepted
-answers, proving that an answer is unique, timers, scores, accounts, links, phones and touch.
+**Outside this prototype:** rules, live conflicts, hints, several accepted answers, proving that an
+answer is unique, timers, scores, accounts, links, phones and touch.
 
 ## 2. How the program knows what a solver may do
 
@@ -35,9 +35,10 @@ End.
 > and can try it at once.
 
 An **answer tool** is one kind of mark with a list of choices. Marks of the same kind are gathered:
-three colours of filled cells become one tool, **Shade**, with three colours to pick from. The
-proposal is read from the marks themselves, so it also works for marks that were drawn without a
-ready-made tool, recoloured, or moved over from Start. A ready-made tool only lends its name.
+three colours of filled cells become one tool, **Shade**, with three colours to pick from. A tile of
+two colours is one more choice, and the same tile turned is another. The proposal is read from the
+marks themselves, so it also works for marks that were drawn without a ready-made tool, recoloured,
+or moved over from Start. A ready-made tool only lends its name.
 
 | End adds | Answer tool | The solver                                 | Compared as                 |
 | -------- | ----------- | ------------------------------------------ | --------------------------- |
@@ -50,11 +51,11 @@ ready-made tool, recoloured, or moved over from Start. A ready-made tool only le
 
 **One question, only when the drawing has two meanings.** Colours that cover the whole grid can be a
 picture, or a division where the colours mean nothing. Borders that split the grid can be a loop, or
-divide it into areas. On the first **Play** of such a design, two small pictures ask which it is:
-**The colours matter** (or **The loop matters**), or **It divides the grid**. The second makes it
-Divide. The answer is kept and can be changed. When End divides the grid, its borders belong to
-Divide. Trace is proposed beside it only for borders in a look of their own. Every border counts for
-one of the two, by its look, and never for both.
+divide it into areas. On the first **Play** of such a design in the designer, two small pictures ask
+which it is: **The colours matter** (or **The loop matters**), or **It divides the grid**. The
+second makes it Divide. The answer is kept and can be changed. When End divides the grid, its
+borders belong to Divide. Trace is proposed beside it only for borders in a look of their own. Every
+border counts for one of the two, by its look, and never for both.
 
 **Where the solver may answer.** Anywhere of that kind on the grids End draws on, never only in the
 right places. Showing which cells take an answer would give a picture puzzle away. A clue block
@@ -99,13 +100,17 @@ filled in from End, so a simple puzzle needs nothing more than pressing **Play**
 - **Spoilers are shown to the author before the solver can see them.** If End uses only 1, 2, 4 and
   7, a keypad with those four gives away that 3 never appears. Propose the natural set (digits 1 to
   9, or from 0 if 0 is used; A to Z). When there is none, list exactly what the solver will see.
-  Choices are listed in their natural order, never in the order End used them.
+  Choices are listed in their natural order, never by where End uses them. Colours go as on the
+  colour line, standard ones first, then those of **This design**, then two-colour tiles.
 - **Every mark in End has one place to go.** It belongs to exactly one answer tool, or the author
   leaves it out on purpose: "40 of 41 marks in End are covered. One text beside the grid is not."
 - **The answer can be reached.** Every covered mark is tried against its tool. Say what cannot be
   entered and why: a locked place, a character not on offer, two texts in one cell.
-- **Play without checking** until both are settled. The author can still play. Check says what is
-  missing and leads there.
+- **Play without checking** until both are settled. The author can still play, and Check says what
+  is missing and leads there. All of this belongs to the designer. Opened [under
+  Play](#8-opening-a-puzzle-to-play), the same puzzle asks nothing and explains nothing about End:
+  Check says that there is nothing to check, and where the question from section 2 is still open the
+  solver gets the plain reading, the colours or the loop.
 - Say so when Start alone already matches End.
 - **A division is settled before it is played.** A painted cell beside an untouched one without a
   border between them leaves open where that area ends. Show those cells, and offer to make one area
@@ -121,18 +126,18 @@ design.
 
 ![Tracing a loop, with the pictures for Trace opened](./images/p23-loop.png)
 
-| Part       | Holds                                                                                                           |
-| ---------- | --------------------------------------------------------------------------------------------------------------- |
-| Top bar    | Undo, Redo, **Start again**, title, zoom, Fit, Home. In the designer also Start / End / Play                    |
-| Left       | The answer tools with picture and name, notes, the characters or colours of the active tool, helpers, **Check** |
-| Sheet      | The puzzle as the author left it, and the solver's marks                                                        |
-| Right      | The rules, **How to answer**, the result of the last check                                                      |
-| Status bar | Keys and gestures of the active tool                                                                            |
+| Part       | Holds                                                                                                             |
+| ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| Top bar    | Undo, Redo, **Start again**, title, zoom, Fit, Home. In the designer also Start / End / Play                      |
+| Left       | The answer tools with picture and name, notes, the choices of the active tool with their keys, helpers, **Check** |
+| Sheet      | The puzzle as the author left it, and the solver's marks                                                          |
+| Right      | The rules, **How to answer**, the result of the last check                                                        |
+| Status bar | Keys and gestures of the active tool                                                                              |
 
-**How to answer** has one short line for each answer tool of this puzzle. **Show me** opens the
-picture rows from [the designer's help](./prototype-22.md#help) for just that tool, with the
-puzzle's own characters and colours. They are closed until asked for. It is the only instruction the
-program writes, and it never says anything about the rules.
+**How to answer** has one short line for each answer tool of this puzzle, and one for the right
+button. **Show me** opens the picture rows from [the designer's help](./prototype-22.md#help) for
+just that tool, with the puzzle's own characters and colours. They are closed until asked for. It is
+the only instruction the program writes, and it never says anything about the rules.
 
 ### Entering
 
@@ -148,20 +153,51 @@ sit on the grid, one of a sort. Only these differ:
 - Arrow keys move and select only the new cell, Shift and arrows extend, Tab goes to the next empty
   cell. Entering the sheet selects the first empty cell if nothing is selected. Esc leaves the
   sheet, and Tab then goes through the controls.
-- Number keys pick a colour or symbol. An arrow that can point several ways is offered once for each
-  way. With a pointer alone, the character buttons write into the selection.
-- **The right button takes away, and marks "not here" where there is nothing to take.** On an answer
-  it erases. On an empty place it puts a ✕. On a ✕ it removes it. Where the drag starts decides for
-  all of it.
-- Drawing an answer over a ✕ replaces it, as everywhere. Backing up brings it back.
-- **Divide** is drawing borders, with painting as a second way to do it. Both are at hand at the
-  same time and mix freely: **a drag that starts on a side or corner draws a border, a drag that
-  starts inside a cell paints an area.** The shape of the pointer says which it will be. The right
-  button follows the same split. Two buttons, Border and Paint, narrow it to one for solvers who
-  want that. Where two painted areas touch, the border between them appears by itself. It goes away
-  when the cells are repainted, not by erasing it. Tracing along it draws a border of its own there.
-  A cut through a cell is always drawn, because painting takes whole cells. Dragging from one area
-  into another takes over its cells, as in the designer.
+
+### Picking a colour or symbol
+
+- **Colours and symbols on offer have keys, printed on them:** 1 to 9, then a to z. Any beyond these
+  35 are picked in the panel or from a clue. The first choice is **Empty**, on 0. It clears what the
+  active tool put on a place, answers and ✕ alike, and nothing of other tools or notes. A tool with
+  a single choice needs none of this. The letters are free because only Write types characters, so
+  the active tool decides what a key means. Alt with a number picks an answer tool. An arrow that
+  can point several ways is offered once for each way. With a pointer alone, the character buttons
+  write into the selection.
+- **A click on a clue takes what it shows.** If it is among the choices of the active tool, that
+  choice becomes the active one. Shade looks at the paint behind the clue first, a two-colour tile
+  as a whole with its colours and its direction, and then at a coloured ink. Place looks for the
+  symbol and its direction. The pointer turns into a pipette where a click would take something, and
+  the click does nothing else. This works wherever the active tool cannot answer, such as in clue
+  blocks and beside the grid. Write has nothing to pick up.
+
+### The right button and erasing
+
+- **The right button marks ✕, "not here":** not shaded, no symbol, no border, not joined. A drag
+  that starts on a ✕ removes them, any other puts one at every place it passes. Givens stay as they
+  are. On a side or corner that can hold several symbols a ✕ stands for all of them: it replaces
+  every symbol the solver put there, and cannot be placed beside a given one. With Connect a ✕ says
+  that two cells are not joined. A right drag from one cell to the other sets it, and so does a
+  click within 0.2 of the side between them. At a corner, where several pairs meet, a click does
+  nothing.
+- **An answer and a ✕ replace each other,** as two fills do. Backing up brings back what was there.
+- **Answers are erased with the left button,** by starting on the same one, as in the designer, or
+  with **Empty**.
+- **Where "not here" means nothing, the right button erases,** as in the designer. That is so for
+  typed characters, answers or notes, whichever is being written, for colour notes and for painted
+  areas.
+
+### Dividing
+
+**Divide** is drawing borders, with painting as a second way to do it. Both are at hand at the same
+time and mix freely: **a drag that starts on a side or corner draws a border, a drag that starts
+inside a cell paints an area.** The shape of the pointer says which it will be. The right button
+follows the same split: on a side it marks ✕, inside a cell it clears the paint. Two buttons, Border
+and Paint, narrow it to one for solvers who want that. Where two painted areas touch, the border
+between them appears by itself. It goes away when the cells are repainted, not by erasing it.
+Tracing along it draws a border of its own there. A ✕ cannot stand on it, and one that was there
+goes when the border appears, as part of the same stroke. A cut through a cell is always drawn,
+because painting takes whole cells. Dragging from one area into another takes over its cells, as in
+the designer.
 
 ### Notes
 
@@ -174,48 +210,90 @@ Notes are a layer of their own and are **never compared**.
 - A cell's written notes hide while it holds written text and come back when it is cleared.
 - A ✕ belongs to the answer tool it was made with and is stored with it, so a digit does not remove
   the ✕ that says "not shaded", and one cell can hold a ✕ of two tools.
-- **A click that the active tool has no use for crosses out the clue under it,** and another brings
-  it back. That is any clue while tracing or connecting, and with every tool the clues outside the
-  grid and in cells that take no answer.
+- **A right click on a clue crosses it out,** and another brings it back. That works on clues
+  outside the grid and in cells that take no answer, and on any clue while tracing or connecting.
+  Where the active tool can mark a side, a click within its reach of that side marks ✕ there
+  instead: 0.2 for Trace and Connect, and for Divide the reach that the pointer shows.
 - **Hide notes** hides all of it except ✕, which would otherwise seem to block or vanish.
 
 ### Helpers
 
-Off unless switched on, remembered in the browser, and never part of the puzzle: show every line of
-cells through the cell under the pointer, in all directions the grid has; grey out used-up
-characters.
+![A picture puzzle with the lines through the pointer, keys on the colours, and a clue being clicked](./images/p23-picture.png)
+
+Each is a switch, off until the solver turns it on, remembered in the browser for all puzzles, and
+never part of the puzzle.
+
+| Helper                          | What it does                                                                                                                                                                 |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Lines through my selection**  | An amber wash over what **all** selected cells have in common. One cell: every line of cells through it. Several in one row: that row and no column. Nothing shared: nothing |
+| **Lines through the pointer**   | Thin blue lines along both edges of every line of cells through the cell under the pointer                                                                                   |
+| **With the region around it**   | Adds the region to both, for example a 3 × 3 box. Offered only when the puzzle has regions                                                                                   |
+| **Grey out used-up characters** | Dims a character that stands as often as the author set                                                                                                                      |
+| **Tell me when it is solved**   | Says **Solved!** by itself as soon as the answer matches, and nothing before that                                                                                            |
+| **Show mistakes at once**       | Marks what the saved answer does not have, see [checking](#5-checking)                                                                                                       |
+
+- A helper with nothing to work with in this puzzle is not shown. Only Write has a selection, and
+  only characters are greyed out. The switch uses the tool's own word, such as digits.
+- Lines run in all directions the grid has and on through the clues at their ends. Wash and lines
+  differ in shape as well as colour, so both can show at once.
+- The last two need a saved answer that can be compared. Without one they cannot be switched on.
+- **A region** is found by walking from cell to cell without crossing a border in Start or one of
+  the heavier printed lines. The puzzle has regions when that gives at least two. This needs no
+  rules. Where a heavier line every five is only there for counting, the solver leaves the switch
+  off.
 
 ### Undo, saving, starting again
 
 - Everything is saved in the browser after each change and comes back on reopening. It belongs to
-  the puzzle exactly as the solver sees it, so a changed clue or answer starts fresh.
+  the design, its grids, Start and answer tools, with everything those settle: the choices and what
+  is locked. A changed clue therefore starts fresh. A corrected rule does not, nor does a corrected
+  End that leaves the choices and locks as they were.
 - **Start again** is one undoable step.
-- There is no timer and no progress bar. A count of what is left would tell the solver which cells
-  matter.
+- There is no timer. It puts people under pressure who came to think. There is no progress bar
+  either. A count of what is left would tell the solver which cells matter.
 
 ## 5. Checking
 
-The comparison runs quietly after every change. When it matches, the player says so by itself.
-**Check** asks for the state now, and there are exactly three answers:
+**Check is a button.** Nothing is compared, and nothing hints at the answer, until it is pressed or
+the solver has switched on a helper that does. There are exactly three answers:
 
-| State            | What it says                                                                      |
-| ---------------- | --------------------------------------------------------------------------------- |
-| Match            | **Solved.** This matches the author's answer.                                     |
-| No match         | **Not the author's answer yet.** Compared: digits and shading. Notes are ignored. |
-| Nothing to match | **There is nothing to check.** The author did not include an answer.              |
+| State            | What it says                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Match            | **Solved!** This matches the saved answer.                                                                                                             |
+| No match         | **This does not match the saved answer.** Compared: digits and shading. Notes are ignored. It may be unfinished. The author's answer can be wrong too. |
+| Nothing to match | **There is nothing to check.** The puzzle has no saved answer that can be compared.                                                                    |
 
-- It says "the author's answer", never "wrong". Comparing cannot recognise another valid solution,
-  and it must not pretend to.
-- It does not say where, how much, or whether the puzzle is merely unfinished. Each of those leaks
-  whether a guess is right.
+- A puzzle has one correct answer, but the program cannot tell whether the author found it. So it
+  speaks of the saved answer and never calls the solver's wrong.
+- Other ways to draw the same answer do match, as [section 6](#6-comparing-with-the-authors-answer)
+  lists.
+- It does not say where, how much, or whether the puzzle is merely unfinished. Each of those tells
+  whether a guess is right, and a solver who wants that has a helper for it.
 - "Compared" is written from the answer tools, because a stray mark of the right kind blocks a
   match.
 - The next change clears an old result.
-- After a match, notes hide and input still works. **Show the picture alone** hides clue blocks and
-  printed lines.
-- A match does not wait for decoration. A division is solved as soon as it is settled, even with
+- **Only Check and Tell me when it is solved can say that a puzzle is solved.** What follows a match
+  happens then and not before: notes hide, and input still works. **Show the picture alone** hides
+  clue blocks and printed lines.
+- A match does not wait for decoration. A division matches once every border is settled, even with
   cells left uncoloured and borders only implied. The player then shows every border in full, in the
   solver's own look and without adding marks to their answer.
+
+**Show mistakes at once** works for every answer tool, because it uses the lists of section 6: **a
+mistake is something in the solver's list that is not in the author's.**
+
+- What is missing is never shown, and ✕ and notes never count. An answer that is only unfinished
+  therefore shows nothing: symbols on one place are looked at one by one, and where each line counts
+  separately a stretch of one of the author's lines is no mistake. It changes nothing else on the
+  sheet and never says that the puzzle is solved.
+- It compares when a stroke ends or a character is written. A longer text is compared when the
+  cursor leaves it.
+- The mark gets a red outline with pink behind it, the same for a digit, a cell, a symbol, a border
+  and a line. The outline matters because red may be one of the puzzle's colours.
+- In Divide a border that the author does not have is outlined, drawn or implied. Painting cells as
+  one area also says that they belong together. If the author keeps some of them apart, the whole
+  area is outlined, and not the place. Borders the solver has drawn split a painted area first, so a
+  division that matches is never outlined.
 
 ## 6. Comparing with the author's answer
 
@@ -272,7 +350,7 @@ interface AnswerTool {
   grids: string[];
   on: ("cell" | "side" | "corner" | "piece" | "spot" | "cut")[];
   choices: Choice[];                                              // in their natural order
-  given?: Look[]; scenery?: Look[];                               // where the author decided otherwise; in a solver's file always for Divide
+  given?: Look[]; scenery?: Look[];                               // where the author decided otherwise
   skip: Look[];                                                   // cells with these fills take no answer
   greyAfter?: number;
   long?: true;                                                    // Write: answers may have more than one character
@@ -280,62 +358,57 @@ interface AnswerTool {
 }
 type Choice = { text: string } | { look: Look; turn?: number; from?: number };
 
-/** What Save for solvers writes. */
-interface SolverFile {
-  format: "logic-grids-puzzle"; version: 5; id: string; title: string; rules: string;
-  grids: Design["grids"]; looks: Design["looks"]; start: Design["start"];
-  answers: AnswerTool[];
-  check?: string;                                                 // missing when there is no complete answer to compare with
-}
-
 /** A game in progress. Kept in the browser, never written into the design. */
 interface Progress {
-  puzzle: string;                                                 // a hash of everything in the solver's file
+  puzzle: string;                                                 // the design's id with a hash of its grids, Start, and the answer tools with locks and choices worked out
   marks: Record<Key, Mark>;                                       // same names and marks as Start and End
   selected: Place[];                                              // the last one has the cursor
-  notes: Record<"corner" | "centre" | "colour" | "crossed" | `not-${number}`, Record<Key, Mark>>; // `not-0`: the ✕ of the first answer tool
+  notes: Record<"corner" | "centre" | "colour" | "crossed" | `not-${number}`, Record<Key, Mark>>; // `not-0`: the ✕ of the first answer tool; for Connect a line of one step, drawn as ✕
 }
 ```
 
-The version becomes 5. Files from Prototype 22 open as they are.
+The version becomes 5. [Files from Prototype 22 need not
+open](./prototype-22.md#9-files-rules-and-export). If `play` is all that is new they can, since a
+missing list is proposed from End as for any new design. There is one kind of file, for the designer
+and for the player.
+
+`leftOut` names marks of End. Running numbers are written anew on saving, so rewrite these names
+with them, and drop those whose mark is gone. Colours in answer tools count as used, and **Change it
+everywhere** changes them there too. Two choices that become the same are one.
 
 The solver's marks use the same names, the same change lists and the same undo as the designer, in
 maps of their own. The player cannot write to grids, Start or End.
 
-**Save for solvers** writes a `SolverFile`. Its `check` is one hash made from the puzzle's `id` and
-all the lists of section 6, in the order of the answer tools. It is left out when End adds nothing
-or the setup is not settled, and Check then says that there is nothing to compare. For Divide the
-file lists the given looks, because the player cannot work them out without End. One hash for the
-whole answer is much harder to guess than one for each tool. Nothing from End, no left-out marks and
-no unused names go with it, and running numbers are written anew, so that a gap in them does not
-tell how much End holds. The puzzle can be handed to a tester without handing over the answer. It
-keeps an honest solver from stumbling over the solution. It is not protection, since short answers
-can be guessed by trying them all. Say so where the button is.
-
 ## 8. Opening a puzzle to play
 
-The first screen offers **Design** and **Play a file**. A solver's file opens straight into the
-player, without the designer. A design file opened this way shows no End, but the answer is still
-inside the file, and the player says so once. There are no links and nothing is uploaded.
+The first screen offers **Design** and **Play**. Each has an address of its own, so that a tester
+can be sent straight to Play. The same file opens on both sides, and **the side decides what can be
+done with it**:
 
-**See it as a solver** in the Answer tools panel opens exactly what Save for solvers would hand
-over, with no earlier progress.
+| Side       | What opens                                                                                                                                                             |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Play**   | Only the player. There is no Start / End switch, no way from here into the designer, and nothing of End on the page. The puzzles begun in this browser are listed here |
+| **Design** | The designer, with Start / End / Play. Play tries the puzzle in the same player and the switch leads back                                                              |
+
+Whoever wants to see the solution opens the file under Design. The file holds it in readable form,
+and the player does not pretend otherwise. This keeps an honest solver from stumbling over the
+solution, and that is all it has to do for now. Nothing is uploaded.
 
 ## 9. Building order
 
 Every slice brings its rows for **Show me**, its part of the proposal, and its part of "every mark
 has a place to go". So no slice leaves the author guessing.
 
-| #   | Slice                       | What can be tried at the end                                                                                        | Trial |
-| --- | --------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----- |
-| 1   | **Play a digit puzzle**     | Press Play in the designer, write digits, be told when it is solved. See which marks in End are covered             | yes   |
-| 2   | **Shade and place**         | Solve a picture and a star puzzle on squares and triangles, with ✕ on the right button                              |       |
-| 3   | **Trace and connect**       | Solve an edge loop, a pearl loop and a word search                                                                  | yes   |
-| 4   | **Divide**                  | Solve one area puzzle by painting, by drawing borders, and by both. Be asked once what the colours or borders mean  |       |
-| 5   | **Notes and keeping at it** | Notes in several cells at once, hidden under answers. Close the browser and go on later. Start again. Helpers       | yes   |
-| 6   | **The author's side**       | Change names, choices, places and switches. Spoiler check                                                           | yes   |
-| 7   | **Hand it to someone**      | Save for solvers, open a file to play, see it as a solver                                                           |       |
-| 8   | **Proof**                   | The remaining play puzzles and scenarios, a person new to the puzzle, documentation, the owner's remaining findings | yes   |
+| #   | Slice                       | What can be tried at the end                                                                                                                      | Trial |
+| --- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| 1   | **Play a digit puzzle**     | Press Play in the designer, write digits, press Check or be told when it is solved. See which marks in End are covered                            | yes   |
+| 2   | **Shade and place**         | Solve a picture and a star puzzle on squares and triangles, with ✕ on the right button, keys for the colours, and clicks on clues                 |       |
+| 3   | **Trace and connect**       | Solve an edge loop, a pearl loop and a word search                                                                                                | yes   |
+| 4   | **Divide**                  | Solve one area puzzle by painting, by drawing borders, and by both. Be asked once what the colours or borders mean                                |       |
+| 5   | **Notes and keeping at it** | Notes in several cells at once, hidden under answers. Close the browser and go on later. Start again. Lines through the selection and the pointer | yes   |
+| 6   | **The author's side**       | Change names, choices, places and switches. Spoiler check                                                                                         | yes   |
+| 7   | **Open it to play**         | Open a file on the Play side without meeting the solution. Show mistakes at once, for every answer tool                                           |       |
+| 8   | **Proof**                   | The remaining play puzzles and scenarios, a person new to the puzzle, documentation, the owner's remaining findings                               | yes   |
 
 If the prototype gets too large, slice 7 moves out first. A person can then be shown the player in
 the designer.
@@ -344,71 +417,83 @@ the designer.
 
 ### Five scenarios
 
-| #   | Scenario                                                                                                                                            | Passes when                                                                                           |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 1   | **Sudoku, 9 × 9.** The same note in six cells, a digit over notes, clear it. Reload halfway. Once by keyboard only, once by mouse only              | No click is needed to switch between digits and notes. The notes and the selection's place come back  |
-| 2   | **Picture, 15 × 15, one extra colour.** Overshoot by two cells and drag back. Mark empties with the right button                                    | The overshoot is gone, what was under it is back, one undo removes one run, ✕ never affects Check     |
-| 3   | **Edge loop, 7 × 7.** Long strokes, back out of a wrong turn without letting go, cross out sides, mouse only                                        | Nothing lights up on hover and no stray marks appear                                                  |
-| 4   | **Areas.** Solve by drawing borders only, by painting only, and half and half. Use other colours than the author, and one colour for two neighbours | All are Solved, the last one before everything is coloured. The remaining borders then appear         |
-| 5   | **An invented puzzle** with an unusual character and shading, played by someone who has never seen it                                               | They manage without being told how, using the rules and Show me, and understand what Check tells them |
+| #   | Scenario                                                                                                                                                                                                      | Passes when                                                                                                                                                            |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Sudoku, 9 × 9.** The same note in six cells, a digit over notes, clear it. Reload halfway. Both line helpers and regions on. Once by keyboard only, once by mouse only                                      | No click is needed to switch between digits and notes. The notes and the selection's place come back. The wash for three cells in one row covers the row and no column |
+| 2   | **Picture, 15 × 15, with own colours and two-colour tiles.** Pick colours by key and by clicking clues. Overshoot by two cells and drag back. Mark empties with the right button and cross out finished clues | The overshoot is gone, what was under it is back, one undo removes one run, ✕ never affects Check                                                                      |
+| 3   | **Edge loop, 7 × 7.** Long strokes, back out of a wrong turn without letting go, cross out sides, mouse only, all helpers off                                                                                 | Nothing lights up on hover and no stray marks appear                                                                                                                   |
+| 4   | **Areas.** Solve by drawing borders only, by painting only, and half and half. Use other colours than the author, and one colour for two neighbours                                                           | All are Solved, the last one before everything is coloured. The remaining borders then appear                                                                          |
+| 5   | **An invented puzzle** with an unusual character and shading, played by someone who has never seen it                                                                                                         | They manage without being told how, using the rules and Show me, and understand what Check tells them                                                                  |
 
 ### Ten play puzzles
 
 Original constructions, built on the proof puzzles of Prototype 22 where possible.
 
-| #   | Puzzle              | What it proves                                                                                          |
-| --- | ------------------- | ------------------------------------------------------------------------------------------------------- |
-| 1   | Binary strip        | A missing zero fails even with a pencilled zero                                                         |
-| 2   | Symbol Latin square | A changed character fails, a changed font passes                                                        |
-| 3   | Run clusters        | One extra shaded cell fails; zero, blank and repeated clues look different                              |
-| 4   | Edge loop           | Started elsewhere and drawn backwards passes; one missing side fails                                    |
-| 5   | Pearl loop          | Drawn in two strokes passes; crossing to the wrong side fails                                           |
-| 6   | One star per region | One moved star fails even though the counts still hold                                                  |
-| 7   | Rectangle division  | Borders, painting and a mix pass; an empty area without borders, a merged pair and an extra border fail |
-| 8   | Cut-out word search | Highlights that share letters stay separate; reversing one passes; two words drawn as one fail          |
-| 9   | Three-axis picture  | Played on triangles with clues in three directions; one wrong triangle fails                            |
-| 10  | Shaded Latin board  | Digits and shading must both match; change only one at a time                                           |
+| #   | Puzzle               | What it proves                                                                                                    |
+| --- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 1   | Binary strip         | A missing zero fails even with a pencilled zero                                                                   |
+| 2   | Symbol Latin square  | A changed character fails, a changed font passes                                                                  |
+| 3   | Split-colour picture | One extra shaded cell fails, and so does a tile turned the other way; a click on a clue takes its tile            |
+| 4   | Edge loop            | Started elsewhere and drawn backwards passes; one missing side fails                                              |
+| 5   | Pearl loop           | Drawn in two strokes passes; crossing to the wrong side fails                                                     |
+| 6   | One star per region  | One moved star fails even though the counts still hold                                                            |
+| 7   | Rectangle division   | Borders, painting and a mix pass; an empty area without borders, a merged pair and an extra border fail           |
+| 8   | Cut-out word search  | Highlights that share letters stay separate; reversing one passes; two words drawn as one fail                    |
+| 9   | Three-axis picture   | Played on triangles with clues in three directions, among them a zero and an empty line; one wrong triangle fails |
+| 10  | Shaded Latin board   | Digits and shading must both match; change only one at a time                                                     |
 
 For every puzzle keep one answer that must pass, one almost right answer that must not, and one that
 only looks different and must pass. Run them without a browser, together with every case in section
-6, and play each once in the browser.
+6, and play each once in the browser. Say for the almost right answer what **Show mistakes at once**
+must outline. That is nothing when it only lacks something, as for any unfinished answer.
 
 ## 11. Risks and the cheapest way to find out
 
-| Risk                                                                    | Try first                                                                                              | If it fails                                                              |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| Tools taken from End surprise the author                                | Before slice 1: run the proposal on the sixteen proof puzzles as a list, without a player, and read it | Ask once, on the first Play, with the proposal filled in                 |
-| "Not the author's answer yet" frustrates when a stray mark is the cause | Scenario 2 with one stray cell                                                                         | The author can allow **Show one difference**                             |
-| A ✕ that gives way to every stroke annoys in large pictures             | Slice 2: a 15 × 15 picture with many ✕                                                                 | A drag passes over ✕ unless it starts on one, as many picture players do |
-| Border and Paint get in each other's way near the edge of a cell        | Slice 4: the owner solves one area puzzle each way. Start with a side reaching 0.15 into the cell      | The two buttons decide, and starting place does not                      |
-| Ctrl and a digit is taken by the browser                                | Slice 5 in Chromium, Firefox and Safari                                                                | Space and the buttons remain                                             |
+| Risk                                                                                    | Try first                                                                                              | If it fails                                                                           |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Tools taken from End surprise the author                                                | Before slice 1: run the proposal on the sixteen proof puzzles as a list, without a player, and read it | Ask once, on the first Play, with the proposal filled in                              |
+| "This does not match" frustrates when a stray mark is the cause                         | Scenario 2 with one stray cell                                                                         | The result offers to switch on **Show mistakes at once**                              |
+| In large pictures a stroke that replaces ✕, or a ✕ that replaces answers, destroys work | Slice 2: a 15 × 15 picture with many ✕                                                                 | A drag passes over the other kind unless it starts on one, as in many picture players |
+| Wash and lines are lost on a colourful puzzle                                           | Slice 5: both on the split-colour picture                                                              | The wash becomes an outline too, in its own colour and width                          |
+| Border and Paint get in each other's way near the edge of a cell                        | Slice 4: the owner solves one area puzzle each way. Start with a side reaching 0.15 into the cell      | The two buttons decide, and starting place does not                                   |
+| Ctrl and a digit is taken by the browser                                                | Slice 5 in Chromium, Firefox and Safari                                                                | Space and the buttons remain                                                          |
 
 ## 12. Left out, and when to reconsider
 
-| Left out                                                      | Reconsider when                                                          |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Several accepted answers, "any" in a cell                     | Authors have puzzles that need them. The lists in section 6 have room    |
-| Opening or locking a single cell apart from its look          | A puzzle needs two cells that look the same to behave differently        |
-| Clearing notes a new digit rules out                          | Authors can say which cells exclude each other                           |
-| Live conflicts, hints, showing where it is wrong              | The program knows rules, or an author asks for it                        |
-| Trying out a guess and taking it back as one                  | After the basics; the change lists already make it cheap                 |
-| Joining distant places with one or two bridges, moving pieces | A play puzzle needs them. They can be drawn but not yet answered         |
-| Colouring the areas left empty once an area puzzle is solved  | The finished picture looks bare in use. It changes nothing about solving |
-| Joining two areas by dragging from one into the other         | Taking over cells turns out to be the wrong habit for area puzzles       |
-| Replay and solve time                                         | When solved puzzles are stored for players                               |
-| Links, accounts, protecting the answer                        | When there is a service                                                  |
+| Left out                                                              | Reconsider when                                                          |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Several accepted answers, "any" in a cell                             | Authors have puzzles that need them. The lists in section 6 have room    |
+| Opening or locking a single cell apart from its look                  | A puzzle needs two cells that look the same to behave differently        |
+| Clearing notes a new digit rules out                                  | Authors can say which cells exclude each other                           |
+| Live conflicts, hints                                                 | The program knows rules                                                  |
+| Choosing what the left and the right button do, as in a paint program | ✕ on the right is in the way, or pictures want a colour on each button   |
+| A timer                                                               | Someone asks for it. It would be a switch, off by default                |
+| Authors switching a helper off for their puzzle                       | Authors ask for it                                                       |
+| Trying out a guess and taking it back as one                          | After the basics; the change lists already make it cheap                 |
+| Joining distant places with one or two bridges, moving pieces         | A play puzzle needs them. They can be drawn but not yet answered         |
+| Colouring the areas left empty once an area puzzle is solved          | The finished picture looks bare in use. It changes nothing about solving |
+| Joining two areas by dragging from one into the other                 | Taking over cells turns out to be the wrong habit for area puzzles       |
+| Replay and solve time                                                 | When solved puzzles are stored for players                               |
+| Links, accounts, files that do not hold the answer                    | When there is a service                                                  |
 
-## 13. Assumptions
+## 13. Decided with the owner
 
-Continues the list in Prototype 22.
+Answers from 17 December 2026, recorded in
+[#106](https://github.com/viell-dev/slop-logic-grids/issues/106). They continue the list in
+[Prototype 22](./prototype-22.md#17-decided-with-the-owner), and a finding from a trial can still
+change any of them. Numbers 22 to 25 are how this plan takes up what the owner added while reading.
 
-| #   | Assumption                                                                               | If not                                                |
-| --- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| 12  | The solver may answer anywhere on the grid, and the author's tool list decides with what | Section 2; authors mark the cells that take an answer |
-| 13  | One correct answer per puzzle                                                            | Section 6 needs several Ends                          |
-| 14  | Check never says whether a puzzle is unfinished or contains a mistake, nor where         | Section 5; one switch for the author                  |
-| 15  | Drawing over a ✕ replaces it, because drawing over something does so everywhere          | Section 4; a drag passes over ✕                       |
-| 16  | The right button erases an answer and marks ✕ on an empty place                          | Section 4; ✕ becomes a tool of its own                |
-| 17  | A left click on a side draws no border in the player either                              | A player setting, off by default                      |
-| 18  | No timer                                                                                 | A player setting, off by default                      |
-| 19  | A copy without the answer can be saved for testers                                       | Slice 7 without it                                    |
+| #   | Decision                                                                                                                                                | Where              |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| 12  | The solver may answer anywhere on the grid, with the tools End was drawn with. Authors mark no cells. Once the program knows rules it can work out more | Section 2          |
+| 13  | One correct answer per puzzle for now. It can be reached and drawn in different ways                                                                    | Section 6          |
+| 14  | Check says that something does not match the saved answer, never that it is wrong, and not where                                                        | Section 5          |
+| 15  | Drawing over a ✕ replaces it, wherever a ✕ has a meaning                                                                                                | Section 4          |
+| 16  | The right button marks ✕ and removes it. Answers are erased with the left button. Choosing what each button does may come later                         | Section 4          |
+| 17  | A left click on a side draws no border in the player either. Borders are dragged                                                                        | Section 4          |
+| 18  | No timer. An option later, off by default                                                                                                               | Section 12         |
+| 19  | One kind of file. Opened under Play it cannot be edited and does not show the solution, opened under Design it can be edited, played and looked at      | Section 8          |
+| 22  | Check is pressed by hand. A switch makes the player say by itself when the puzzle is solved                                                             | Sections 4 and 5   |
+| 23  | Mistakes can be shown at once, as a switch that is off                                                                                                  | Section 5          |
+| 24  | Colours and symbols have keys, as far as keys go, and a click on a clue takes what it shows                                                             | Section 4          |
+| 25  | Lines through several selected cells show only what the cells share. The pointer has lines of its own, and regions can join in                          | Section 4, Helpers |

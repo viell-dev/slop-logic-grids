@@ -3,7 +3,8 @@
   "version": 4,
   "id": "example-all-marks",
   "title": "All kinds of marks",
-  "rules": "Not a puzzle. It holds all six kinds of mark on every kind of place, and some places hold several.",
+  "rules": "**Not a puzzle.** It holds all six kinds of mark on every kind of place, and some places hold several.",
+  "colours": ["#f5f1e6", "#e0a43a", "#6f7a86", "#cdc6b8", "#e8c35a", "#7a3b2e", "#1f7a74", "#fffefa"],
   "grids": {
     "g1": {
       "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
@@ -23,20 +24,21 @@
   },
   "looks": {
     "l1": { "outline": "dashes", "ink": "auto", "width": 0.04 },
-    "l2": { "ink": "#1b2030", "width": 0.09, "dash": "solid" },
+    "l2": { "ink": "#1a2030", "width": 0.09, "dash": "solid" },
     "l3": { "ink": "#f5f1e6", "width": 0.04, "dash": "solid" },
-    "l4": { "paint": "#1b2030" },
+    "l4": { "paint": "#1a2030" },
     "l5": { "paint": { "split": ["#22335c", "#e0a43a"] } },
     "l6": { "paint": { "pattern": "hatch", "ink": "#6f7a86" } },
     "l7": { "ink": "#cdc6b8", "width": 0.26, "dash": "solid", "ends": ["bulb", "none"] },
-    "l8": { "ink": "#1b2030", "width": 0.09, "dash": "solid", "ends": ["none", "arrow"] },
+    "l8": { "ink": "#1a2030", "width": 0.09, "dash": "solid", "ends": ["none", "arrow"] },
     "l9": { "ink": "#e8c35a", "width": 0.5, "dash": "solid", "ends": ["none", "none"], "apart": true },
-    "l10": { "shape": "dot", "ink": "#1b2030", "size": 0.24, "open": true },
+    "l10": { "shape": "dot", "ink": "#1a2030", "size": 0.24, "open": true },
     "l11": { "shape": "chevron", "ink": "auto", "size": 0.4, "line": "join" },
     "l12": { "shape": { "cells": [[0, 0], [0, 1], [1, 1]] }, "ink": "#7a3b2e", "size": 0.6 },
     "l13": { "ink": "auto", "size": 0.32, "weight": 400, "face": "book" },
-    "l14": { "ink": "auto", "size": 0.5, "weight": 700, "face": "sans", "backing": "place", "backingInk": "#22335c" },
-    "l15": { "ink": "#1f7a74", "size": 0.6, "weight": 400, "face": "sans" }
+    "l14": { "ink": "auto", "size": 0.5, "weight": 700, "face": "sans", "backing": "place", "backingPaint": "#22335c" },
+    "l15": { "ink": "auto", "size": 0.5, "weight": 700, "face": "sans", "backing": "place", "backingPaint": { "split": ["#22335c", "#e0a43a"] } },
+    "l16": { "ink": "#1f7a74", "size": 0.6, "weight": 400, "face": "sans" }
   },
   "tools": { "t1": { "name": "Navy clue" }, "t2": { "name": "Answer digit" } },
   "start": {
@@ -67,12 +69,13 @@
     "text|g1.top/f:0;0": { "look": "l14", "text": "2", "by": "t1" },
     "text|g1.top/f:0;1": { "look": "l14", "text": "1", "by": "t1" },
     "text|g1.top/f:1;0#0": { "look": "l13", "text": "a" },
+    "text|g1.top/f:4;0": { "look": "l15", "text": "4", "from": 2 },
     "text|g1/f:0,3#0": { "look": "l13", "text": "9" },
     "text|g1/p:4,0,0-3": { "look": "l13", "text": "17" },
     "text|g1/p:4,0,4-7": { "look": "l13", "text": "6" },
     "text|g2/f:0,1,R#2": { "look": "l13", "text": "3" }
   },
   "end": {
-    "text|g1/f:1,1": { "look": "l15", "text": "5", "by": "t2" }
+    "text|g1/f:1,1": { "look": "l16", "text": "5", "by": "t2" }
   }
 }

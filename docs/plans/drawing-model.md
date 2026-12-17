@@ -16,7 +16,8 @@ interface Design {
   version: 4;
   id: string;                           // random, made once, kept through every save
   title: string;
-  rules: string;                        // plain text, never interpreted
+  rules: string;                        // as typed, with a little CommonMark in it; never interpreted
+  colours: Ink[];                       // the design's own colours, in the order of their first use
   grids: Record<string, Grid | ClueBlock>;
   looks: Record<string, Look>;          // only in the file: equal looks are written once
   tools: Record<string, { name: string }>; // only in the file: the ready-made tools that marks name in `by`
@@ -28,6 +29,11 @@ interface Design {
 In memory every mark holds its look as a value that is never changed in place. Restyling gives the
 mark a new value. **Select same look** compares values. Sharing happens only when a file is written,
 so no look can be left over or missing.
+
+**Own colours** are all colours in marks and grids except the standard ones of the colour line. The
+list only keeps their order, so that they stand in the same place in the designer and the player.
+When a file is written, those that nothing uses are left out. When one is read, those that are
+missing are added in the order of the file.
 
 An End without marks counts as no End.
 
@@ -57,9 +63,10 @@ Every place has a short name that a person can read. `g1/` in front says which g
 - **One line on the sheet has one name.** Where sides or corners lie on each other, the grid's name
   counts, so the rim under a clue block is always the grid's. Then comes the clue block listed
   first, and inside a block `A` and `L` come before `H`. Two stacks that stand level therefore share
-  the `L` of the later one, and at a step in the outline each keeps its own. Lines that overlap only
-  in part stay two. With two names a border drawn from one side could not be erased from the other.
-  The names follow from the positions, so work them out once per change of the grid.
+  the `L` of the later one. At a step in the outline the same holds for slots of different number
+  whose sides lie exactly on each other. Lines that overlap only in part stay two. With two names a
+  border drawn from one side could not be erased from the other. The names follow from the
+  positions, so work them out once per change of the grid.
 - Coordinates may be negative. Cells are named by position on an endless lattice, so a place outside
   the grid already has a name, and adding lines on any side renames nothing.
 - **Spokes** run from the centre of a cell. Even numbers go to corners, clockwise from the first
@@ -85,9 +92,9 @@ type Ink = "auto" | `#${string}`;       // six or eight hex digits
 
 interface Common { look: string; z?: number; by?: string; share?: "beside" | "over" }  // `look` is a value in memory, an id in the file
 
-interface TextMark extends Common { text: string; turn?: number; at?: Place }   // `at` only for a free mark
+interface TextMark extends Common { text: string; turn?: number; from?: number; at?: Place }   // `at` only for a free mark
 interface SymbolMark extends Common { turn?: number; at?: Place }
-interface FillMark extends Common { from?: number }                             // the spoke where a split starts
+interface FillMark extends Common { from?: number }                             // the spoke where a two-colour paint starts, in a text its backing
 type BorderMark = Common;
 interface LineMark extends Common { runs: Place[][] }
 interface AreaMark extends Common { cells: Place[] }
@@ -117,7 +124,8 @@ type LineEnd = "none" | "bulb" | "ring" | "arrow" | "bar";
   arrows of one style whichever way they point. Where a drag starts the direction does count, and
   `from` too: another direction replaces, and only the same one erases. A shape says after how many
   degrees it looks the same again, and `turn` is stored below that: a bar turned half way round is
-  the same bar, and a dot has no turn.
+  the same bar, and a dot has no turn. A two-colour tile with its inks swapped and turned half way
+  round is the same tile too, so it is stored with the ink that sorts first in front.
 - `by` names the ready-made tool a mark was drawn with. It is only a hint for names. Nothing may
   depend on it being there.
 
@@ -152,16 +160,17 @@ does it the other way.
 ### Looks
 
 ```ts
+type Paint = Ink | { pattern: "hatch" | "cross" | "dots"; ink: Ink } | { split: [Ink, Ink] };
 interface TextLook {
   ink: Ink; size: number; weight: 400 | 700; face: "sans" | "book" | "mono";
-  backing?: "halo" | "disc" | "ring" | "box" | "place"; backingInk?: Ink;
+  backing?: "halo" | "disc" | "ring" | "box" | "place"; backingPaint?: Paint;
 }
 interface SymbolLook {
   shape: string | { character: string } | { cells: [x: number, y: number][] };
   ink: Ink; size: number; open?: true;  // open shapes are filled with the paper behind them
   line?: "cut" | "join" | "keep";       // on a side: interrupt the line there, bend it into the shape, or leave it
 }
-interface FillLook { paint: Ink | { pattern: "hatch" | "cross" | "dots"; ink: Ink } | { split: [Ink, Ink] } }
+interface FillLook { paint: Paint }
 interface BorderLook { ink: Ink; width: number; dash: Dash | "blank" }
 interface LineLook { ink: Ink; width: number; dash: Dash; ends: [LineEnd, LineEnd]; apart?: true }   // apart: every drag stays a line of its own
 interface AreaLook { outline: "dashes" | "line" | "sides" | "none"; ink: Ink; width: number; round?: true; wash?: Ink }
@@ -170,8 +179,10 @@ type Look = TextLook | SymbolLook | FillLook | BorderLook | LineLook | AreaLook;
 ```
 
 Lengths are in cells of the grid the mark belongs to, and in sheet units for free marks. A line that
-joins two grids uses the unit of the grid it starts on. A split fill gives the first ink to the half
-of the slices that start at `from`.
+joins two grids uses the unit of the grid it starts on. A two-colour paint gives the first ink to
+the half of the slices that start at `from`, which is a corner on squares and clue slots and any
+spoke on triangles. A tile and the backing of a clue are the same choice in the player when inks and
+`from` agree.
 
 ## 4. Grids
 
@@ -295,8 +306,8 @@ draws.
 
 Two machines, configured by the tools:
 
-- **Paint** visits the places the pointer passes, one step for each: cells for Fill and Area, and
-  whatever they land on for Symbol and Text.
+- **Paint** visits the places the pointer passes, one step for each: cells for Fill and Area, pieces
+  for Fill on a cut cell or with Shift, and whatever they land on for Symbol and Text.
 - **Trace** walks from stop to stop. The stop is a function of the pointer's position and nothing
   else, or none at all, and then the trace waits. Each step may draw one thing:
   - **Border** has corners and the middles of sides as stops. Arriving at a corner from a middle
@@ -340,6 +351,7 @@ What happens to marks that depend on something else:
 | A selection cannot take a step      | It takes the nearest step that works for all of it, such as an upright triangle that cannot become a hanging one                                                                                                                                                        |
 | A side or corner gets another name  | Its marks move along. This happens when the outline changes at a clue block                                                                                                                                                                                             |
 | A grid is deleted                   | Its clue blocks go with it, and every mark in Start and End that touches one of them, also a line to another grid                                                                                                                                                       |
+| A colour is changed everywhere      | One list with a new look for every mark in Start and End that has it, also inside patterns and two-colour paints, and for the paper of grids and clue blocks                                                                                                            |
 | A ready-made tool is deleted        | Nothing happens to marks. A file keeps the names it uses                                                                                                                                                                                                                |
 
 ## 8. Drawing
@@ -401,7 +413,10 @@ followed the other after 7.5 ms against 210 ms.
   is not finite or beyond 1,000,000. Two spellings of one place would put two marks on it, so a name
   counts only in the one spelling the grid itself would give. Expand at most 250,000 cells. Refusing
   leaves the open design untouched.
-- Nothing in a file is ever run, loaded from elsewhere or inserted as markup.
+- Raise `version` with every change that an older reader would get wrong. [Older files need not
+  open](./prototype-22.md#9-files-rules-and-export) while there are prototypes.
+- Nothing in a file is ever run, loaded from elsewhere or inserted as markup. The rules are parsed,
+  and the text is built from the result.
 - Every design has an entry in this browser under its `id`, with a counter that goes up at every
   save. A tab whose counter is behind, because another tab has saved since, goes on under a new `id`
   as a copy and says so. Nothing is overwritten and nothing is lost.
