@@ -110,6 +110,24 @@ describe.each(samples())("Typing on $name", (sample) => {
     expect(texts()).toEqual({ [text(begin)]: "2", [`${text(begin)}~1`]: "3" });
   });
 
+  it("lets the click that ends typing start a second text with Ctrl and a free text with Alt", () => {
+    const { typing, texts, rest } = sheet();
+    rest(begin);
+    typing.type("1");
+    const ctrl = { alt: false, ctrl: true };
+    expect(typing.press(field, begin, ctrl)).toBe(false);
+    typing.click(field, begin, ctrl, 0);
+    typing.type("2");
+    expect(texts()).toEqual({ [text(begin)]: "1", [`${text(begin)}~1`]: "2" });
+    const alt = { alt: true, ctrl: false };
+    const at = freeName([40, 40]);
+    expect(typing.press(field, at, alt)).toBe(false);
+    typing.click(field, at, alt, 1000);
+    typing.show("hi");
+    typing.write();
+    expect(Object.values(texts()).toSorted()).toEqual(["1", "2", "hi"]);
+  });
+
   it("turns the way on a click on the caret, through every line, and a double click turns once", () => {
     const { typing, rest } = sheet();
     rest(begin);
