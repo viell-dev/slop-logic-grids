@@ -6,8 +6,8 @@ them.
 
 ## Repository setup
 
-Use the Node.js version in [.nvmrc](./.nvmrc). Run commands from the repository root. The [desktop
-designer](./apps/designer/) is the active application.
+Use the Node.js version in [.nvmrc](./.nvmrc). Run commands from the repository root. The
+application is the [designer](./apps/designer/).
 
 ```sh
 npm ci --ignore-scripts
@@ -16,10 +16,7 @@ npm run dev
 
 ## Verification
 
-Run the production build before testing the browser workflow. Exercise drawing with actual pointer
-gestures. Check the result of correcting a stroke and the contents of the reopened file. Record
-editing friction separately from automated results in the [evaluation
-issue](https://github.com/viell-dev/slop-logic-grids/issues/66).
+The browser tests run against the production build, so build before you test.
 
 ```sh
 npm run check:md
@@ -33,12 +30,37 @@ npm run test:e2e
 Run `npm run format:md` to format the Markdown files in the root and in `docs/`. Review the
 resulting diff.
 
+### Where things are
+
+The [plan](./docs/plans/prototype-22.md#11-code) says what belongs in which folder of
+`apps/designer/src/`. Tests of geometry, strokes and tools run on every grid in
+`src/testing/kinds.ts`, so adding a kind there tests it. Browser tests are in `apps/designer/e2e/`
+and use real pointer and key events.
+
+### Speed
+
+`npm run speed` fills grids of 50 × 50 and 100 × 100 cells with marks and measures how long one
+pointer move, one step of zoom and one undo keep the browser busy. Build first and leave the
+computer alone while it runs. It fails above [the limits of the
+plan](./docs/plans/drawing-model.md#measuring). It is not part of the checks, because shared
+computers are too uneven for it. Run it when you change how the sheet is drawn, and put the numbers
+in the pull request.
+
+### Files
+
+[`docs/plans/example-design.json`](./docs/plans/example-design.json) holds every kind of mark on
+every kind of place, exactly as **Save** writes it, and a test compares the two. Files need not stay
+readable between prototypes yet, so there is no code that reads older versions. Raise the version
+with every change that an older reader would get wrong.
+
 ### Earlier prototypes
 
 Every finished prototype has a tag, such as
-[`0.0.0-prototype.20`](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.20) with
-its rule engine and player. Their code is not kept on `main`. Check out the tag to run one and
-follow the README found there.
+[`0.0.0-prototype.21`](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) with
+the previous designer and
+[`0.0.0-prototype.20`](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.20) with a
+rule engine and a player. Their code is not kept on `main`. Check out the tag to run one and follow
+the README found there.
 
 ## Packages
 

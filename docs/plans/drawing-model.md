@@ -113,6 +113,9 @@ type LineEnd = "none" | "bulb" | "ring" | "arrow" | "bar";
 
 - `~1`, `~2` after a key holds further marks of that kind at the same place. Which number a mark has
   means nothing except its order in the row.
+- **Fills** that lie next to each other in one cell and are the same become one mark, and a cell
+  that is the same all over has one fill for the whole cell. What can be seen then has one way to be
+  stored, however it was painted.
 - **Lines.** The first run goes from the first end to the second. Further runs are branches and
   start on a stop of an earlier run. A closed line has the same first and last stop. Two stops may
   be on different grids. Cutting a line in two gives the cut sides the end `none`, so each piece
@@ -214,6 +217,9 @@ interface ClueBlock {
 - A clue block has one stack per line, beyond the outermost cell of that line. Holes inside the grid
   make no extra stacks.
 - The axis and end of a clue block never change. `depth` cannot go below the slots in use.
+- The first corner of a slot is the highest one, and the one further left when two are as high. The
+  others follow clockwise. So spoke 0 is at the same end of every slot, whichever way the stack
+  runs.
 
 ## 5. What each kind of grid supplies
 
@@ -236,6 +242,7 @@ interface Lattice {
   point(corner: Corner, from: Cell): Point;
   /** Null where there are no cells at all. `near` keeps a drag on the layer it started on. */
   cellAt(p: Point, near?: Cell): Cell | null;
+  nearest(p: Point, near?: Cell): Cell | null;                  // the same, but in a gap a cell whose edge is closest
   side(a: Corner, b: Corner): Side | null;                      // one name for a shared side
   ends(side: Side): [Corner, Corner];
   beside(side: Side): Cell[];                                   // the two cells that share it, or one at a closed rim

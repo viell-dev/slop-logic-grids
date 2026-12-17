@@ -6,36 +6,32 @@ deployments, and releases; no person reviews the code. Read [README.md](./README
 
 ## Scope
 
-[Prototype 21](https://github.com/viell-dev/slop-logic-grids/milestone/21) starts over with a
-desktop drawing application in `apps/designer/`. Make inventing and revising a grid puzzle
-comfortable. Use [the editing evaluation](https://github.com/viell-dev/slop-logic-grids/issues/66)
-to judge progress. Record material decisions on the relevant issue or pull request. Changes to scope
-need an owner decision recorded in an issue.
+[Prototype 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a desktop designer for
+grid puzzles in `apps/designer/`. [Its plan](./docs/plans/prototype-22.md) says what it has to do
+and in which order it is built. [The drawing model](./docs/plans/drawing-model.md) says how places,
+marks, grids, strokes and files work. Read both and the issue before you change anything. They count
+over every older document and discussion. Where they contradict themselves or do not work in
+practice, choose what fits their principles, change them in the same pull request and say so there.
+Changes to scope need an owner decision recorded in an issue.
 
-The next work is planned in [Prototype 22](./docs/plans/prototype-22.md), a new designer, and
-[Prototype 23](./docs/plans/prototype-23.md), its player. Read the plan and the issue before
-starting on either. Everything else in this section describes Prototype 21 and is rewritten with the
-first slice of Prototype 22. Where the two differ, the plan counts for new work.
-
-- A puzzle can use mechanics the application has never seen. Give authors control of placement,
-  appearance, written instructions and the start and end drawings. Never require a particular
-  alphabet, puzzle type or rule interpretation. Opening a document must never execute its contents.
-- Use grid geometry to help authors draw. Keep marks separately editable when they overlap. The
-  first cell or traced edge starts an eraser only if its color matches the chosen ink. Retracing a
-  border erases those edges. Backing up while painting cells restores the previous fills. Respect
-  normal text editing and input method composition. Select moves labels. Leaving a text field
-  finishes the edit without starting another one.
-- Keep the alignment lattice independent of the visible cells. Grid shape and spacing are shared
-  across both drawings. Keep their marks independent and preserve coordinates when the grid changes.
-- Keep the file envelope independent of grid geometry. Each grid kind owns its addresses, adjacency,
-  placement and mark validation. Keep square-specific assumptions out of the shared format so that
-  triangular, hexagonal and higher-dimensional grids can use different coordinates and layers.
-- The designer works locally with no private dependencies, solver or hosted service. Prioritize
-  desktop use. Earlier prototypes are reachable by tag only. There is no parity or migration
-  requirement.
-- Develop the player after the editing workflow is satisfactory. Begin with the written rules and
-  compare a submission to the author's supplied solution. Visual rule building, lightweight coding,
-  automated solving and uniqueness checks are later, optional work.
+- A puzzle can use mechanics the application has never seen. The designer draws and never judges: no
+  puzzle types, no rules it understands, no solver. Opening a document must never execute its
+  contents.
+- Every drawing tool follows the same rules on every kind of grid. They live in `document/` and
+  `strokes/`, once. A tool file with its own idea of erasing or replacing is a defect.
+- Only `geometry/<kind>.ts` knows the shape of a cell or looks inside the name of one. Every test of
+  geometry, strokes and tools runs on all the grids in `src/testing/kinds.ts`.
+- Vue draws the shell. `sheet/` draws the marks, without Vue.
+- A tool is finished when help shows it. The rows of help are data that the tool itself carries out.
+- The designer works locally with no private dependencies and no hosted service. It is made for a
+  desktop with a mouse and a keyboard.
+- Files need not stay readable between prototypes yet. Raise the version in `writeFile.ts` with
+  every change that an older reader would get wrong.
+- Puzzles in this repository are original. Do not add puzzles, screenshots or layouts from other
+  people's games and sites, here or in issues and pull requests.
+- The player is [Prototype 23](./docs/plans/prototype-23.md). Do not build any of it yet. Open its
+  plan only to check that a choice made now does not get in its way.
+- Earlier prototypes are reachable by tag only. There is no parity or migration requirement.
 
 ## Repository workflow
 
