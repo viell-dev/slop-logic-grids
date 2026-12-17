@@ -201,3 +201,39 @@ describe("outlines", () => {
     ]);
   });
 });
+
+describe("gaps", () => {
+  it("lead the search for the nearest cell to an end, also when two of them are nearly as wide", () => {
+    const grid: GridEntry = {
+      kind: "square", name: "", at: [0, 0], unit: 1, cells: rectangle(2, 2), look: { dots: true, lines: "none", frame: "none" },
+      gaps: [{ axis: "x", before: 1, size: 0.4999999986 }, { axis: "y", before: 1, size: 0.4999999998 }],
+    };
+    const { lattice } = new Fields(new Map([["g", grid]])).list[0]!;
+    expect(lattice.nearest([1.25, 1.25])).toMatch(/^g\/f:[01],[01]$/);
+  });
+});
+
+describe("finding the grid", () => {
+  const look = { dots: true, lines: "none", frame: "none" } as const;
+  const block = (of: string, end: "start" | "end"): ClueBlock =>
+    ({ kind: "clues", name: "", of, axis: "y", end, depth: 2, slot: 1, gap: 0, together: true, look: { boxes: "none" } });
+  const fields = new Fields(new Map<string, GridEntry>([
+    ["g", { kind: "square", name: "", at: [0, 0], unit: 1, cells: rectangle(4, 4), gaps: [], look }],
+    ["top", block("g", "start")],
+    ["bottom", block("g", "end")],
+  ]));
+  const at = (p: Point, last?: string) => fields.at(p, last === undefined ? null : fields.get(last))?.id;
+
+  it("gives the rim between a grid and its clue block to the grid", () => {
+    expect(at([1.5, 0])).toBe("g");
+    expect(at([1.5, 4])).toBe("g");
+    expect(at([1.5, -0.5])).toBe("top");
+    expect(at([1.5, 4.5])).toBe("bottom");
+  });
+
+  it("continues the grid of a clue block, not the block, beyond the reach of both", () => {
+    expect(at([1.5, -2.5])).toBe("top");
+    expect(at([1.5, -10], "top")).toBe("g");
+    expect(at([30, 30], "bottom")).toBe("g");
+  });
+});

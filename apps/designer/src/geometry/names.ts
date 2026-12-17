@@ -44,6 +44,12 @@ export const freeName = ([x, y]: Point): Place => `@${number(x)},${number(y)}`;
 /** A number without noise from the arithmetic before it, and without a minus in front of zero. */
 export const number = (value: number): number => Math.round(value * 1e4) / 1e4 || 0;
 
+/** Whether a file can hold the numbers of a name. Far enough beyond its grid, the name of a place passes the limit. */
+export function withinLimit(place: Place): boolean {
+  const numbers = place.slice(letterAt(place)).match(/\d+/g) ?? [];
+  return numbers.every((digits) => digits.length <= 7 && Number(digits) <= LIMIT);
+}
+
 /** Whole numbers have one spelling: no sign on zero, no leading zeros, nothing beyond the limit. */
 export function readInteger(text: string): number | null {
   if (!/^(0|-?[1-9]\d{0,6})$/.test(text)) return null;

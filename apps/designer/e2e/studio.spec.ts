@@ -80,6 +80,23 @@ test("plain keys belong to the title while it has the keyboard", async ({ design
   await expect(title).toHaveValue("");
 });
 
+test("Save keeps what was typed in the title and the stroke that is being drawn", async ({ designer, page }) => {
+  await page.getByRole("textbox", { name: "Title" }).click();
+  await page.keyboard.type("Kept");
+  const typed = await designer.save();
+  expect(typed.name).toBe("Kept.json");
+  expect(typed.text).toContain('"title": "Kept"');
+  await designer.press([0.5, 0.5]);
+  await designer.move([1.5, 0.5]);
+  const held = await designer.save();
+  // The stroke ends where it was saved.
+  await designer.move([2.5, 0.5]);
+  await page.mouse.up();
+  expect(held.text).toContain('"fill|g1/f:1,0"');
+  await designer.expectMarks(["fill|g1/f:0,0", "fill|g1/f:1,0"]);
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+});
+
 test("asks before it drops work that is not saved", async ({ designer, page }) => {
   await designer.drag([[0.5, 0.5]]);
   await expect(page.getByText("Not saved")).toBeVisible();

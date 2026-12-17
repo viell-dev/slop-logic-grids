@@ -26,7 +26,7 @@ export interface GridShapes {
 /** What a grid or clue block shows before anything is drawn on it. */
 export function gridShapes(field: Field): GridShapes {
   const point = (p: Point) => toSheet(field, p);
-  if (field.block) return { paper: [], printed: boxes(field, field.block) };
+  if (field.block) return boxes(field, field.block);
   const { look } = field.grid;
   const outlines = look.paper || look.frame !== "none" ? outlinesOf(field.lattice, field.cells) : [];
   const whole = outlines.map((turns) => closedPath(turns.map((turn) => point(turn.point)))).join("");
@@ -132,21 +132,25 @@ function corners(field: Field, outlines: readonly Turn[][]): Shape {
   return path(d, { fill: "none", stroke: FRAME, "stroke-width": pixels(0.065 * field.unit) });
 }
 
-/** The slots of a clue block as trays, as boxes, or not at all. */
-function boxes(field: Field, { look }: ClueBlock): Map<string, Shape[]> {
-  const shapes = new Map<string, Shape[]>();
-  if (look.boxes === "none") return shapes;
+/**
+ * The slots of a clue block as trays, as boxes, or not at all. What fills them is paper, under the marks, and only the
+ * lines of the boxes are printed over them.
+ */
+function boxes(field: Field, { look }: ClueBlock): GridShapes {
+  const printed = new Map<string, Shape[]>();
+  if (look.boxes === "none") return { paper: [], printed };
+  const inset = look.boxes === "tray" ? 0.94 : 1;
+  let paper = "";
   for (const cell of field.cells) {
     const centre = centreOf(field.lattice, cell);
-    const inset = look.boxes === "tray" ? 0.94 : 1;
-    const outline = outlineOf(field.lattice, cell).map((p) =>
-      toSheet(field, [centre[0] + (p[0] - centre[0]) * inset, centre[1] + (p[1] - centre[1]) * inset]));
-    const attributes: Shape["attributes"] = look.boxes === "tray"
-      ? { fill: look.paper ?? TRAY }
-      : { fill: look.paper ?? "#ffffff", stroke: LINE, "stroke-width": pixels(0.026 * field.unit) };
+    const outline = closedPath(outlineOf(field.lattice, cell).map((p) =>
+      toSheet(field, [centre[0] + (p[0] - centre[0]) * inset, centre[1] + (p[1] - centre[1]) * inset])));
+    paper += outline;
+    if (look.boxes === "tray") continue;
     const block = blockAt(toSheet(field, centre));
-    shapes.set(block, [...(shapes.get(block) ?? []), path(closedPath(outline), attributes)]);
+    const line = path(outline, { fill: "none", stroke: LINE, "stroke-width": pixels(0.026 * field.unit) });
+    printed.set(block, [...(printed.get(block) ?? []), line]);
   }
-  return shapes;
+  return { paper: [path(paper, { fill: look.paper ?? (look.boxes === "tray" ? TRAY : "#ffffff") })], printed };
 }
 

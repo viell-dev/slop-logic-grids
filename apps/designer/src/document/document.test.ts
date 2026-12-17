@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { FillMark } from "./design";
 import { DesignDocument, type Touched } from "./document";
 import { newDesign } from "./newDesign";
+import { readDesign } from "./readFile";
+import { writeDesign } from "./writeFile";
 
 const navy: FillMark = { look: { paint: "#22335c" } };
 const own: FillMark = { look: { paint: "#8a3ffc" } };
@@ -55,6 +57,18 @@ describe("a draft", () => {
     expect(keys()).toEqual([key(0), key(2)]);
     document.undo();
     expect(keys()).toEqual([]);
+  });
+
+  it("puts no mark where a file could not name it, so that every save opens again", () => {
+    const { document, keys } = open();
+    document.edit((draft) => {
+      draft.set("start", key(999_999), navy);
+      draft.set("start", key(1_000_001), navy);
+      draft.set("start", "fill|g1/f:0,-12345678", navy);
+    });
+    expect(keys()).toEqual([key(999_999)]);
+    const copy = new DesignDocument(readDesign(writeDesign(document.toDesign())));
+    expect([...copy.marks("start").keys()]).toEqual([key(999_999)]);
   });
 });
 

@@ -40,14 +40,15 @@ for (const side of [50, 100]) {
     await page.keyboard.press("Control+0");
     await expect.poll(() => designer.marks().then((marks) => marks.length)).toBeGreaterThanOrEqual(side * side);
 
-    const report = (what: string, times: readonly number[], limits: { median: number; high: number }) => {
+    const report = (what: string, times: readonly number[], limits: { median?: number; high?: number; most?: number }) => {
       const [median, high, most] = [part(times, 0.5), part(times, 0.95), times.at(-1)!];
       console.log(`${side} × ${side}  ${what.padEnd(12)} median ${median.toFixed(1)} ms, 95th percentile ${high.toFixed(1)} ms, longest ${most.toFixed(1)} ms`);
-      expect.soft(median, `${what}, median`).toBeLessThan(limits.median);
-      expect.soft(high, `${what}, 95th percentile`).toBeLessThan(limits.high);
+      if (limits.median) expect.soft(median, `${what}, median`).toBeLessThan(limits.median);
+      if (limits.high) expect.soft(high, `${what}, 95th percentile`).toBeLessThan(limits.high);
+      if (limits.most) expect.soft(most, `${what}, longest`).toBeLessThan(limits.most);
     };
     // On the larger grid nothing may take longer than a tenth of a second. On the smaller one the plan is stricter.
-    const limits = (median: number) => (side === 50 ? { median, high: 2 * median } : { median: 100, high: 100 });
+    const limits = (median: number) => (side === 50 ? { median, high: 2 * median } : { most: 100 });
 
     report("nothing", await cost(page, session, async () => {}, 20), { median: 8, high: 16 });
 

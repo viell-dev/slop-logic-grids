@@ -601,9 +601,10 @@ Everything else is written new.
 ## 12. Keyboard and accessibility
 
 - Every tool and every command in the top bar has a key, shown where the command is. Shortcuts never
-  fire while a text field or the caret has the keyboard. Alt with a number on the sheet is the one
-  exception, and not while an input method is composing. The rules field has its own two keys for
-  bold and italics.
+  fire while a text field or the caret has the keyboard. New, Open, Save and Show everything (Alt+N,
+  Ctrl+O, Ctrl+S and Ctrl+0) are exceptions, and the first three keep what was typed. So is Alt with
+  a number on the sheet, but not while an input method is composing. The rules field has its own two
+  keys for bold and italics.
 - With the sheet focused, arrow keys move a visible cursor. Enter starts and ends a stroke, so Fill,
   Border, Line and Area can be drawn without a pointer. Esc leaves the sheet, and Tab then goes
   through the controls.

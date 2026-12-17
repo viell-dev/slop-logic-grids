@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Paint } from "../document/design";
+import type { GridEntry, Paint } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { setFill } from "../document/fills";
-import { newDesign } from "../document/newDesign";
+import { newDesign, rectangle } from "../document/newDesign";
+import { Fields } from "../geometry/fields";
 import type { Point } from "../geometry/names";
 import { contrast, inkOn, seen } from "./contrast";
 import { gridShapes } from "./gridShapes";
@@ -87,6 +88,23 @@ describe("what paint looks like", () => {
     }
   });
 
+  it("grows a pattern with the unit of the grid, so that a large cell holds no more of it", () => {
+    const moves = (d: unknown) => String(d).match(/M/g)!.length;
+    for (const pattern of ["dots", "cross"] as const) {
+      const small = paintShapes({ pattern, ink }, square, all)[1]!;
+      const large = paintShapes({ pattern, ink }, square.map(([x, y]): Point => [x * 1000, y * 1000]), all, 0, 1000)[1]!;
+      expect(moves(large.attributes.d)).toBe(moves(small.attributes.d));
+    }
+  });
+
+  it("keeps two colours to the piece they paint, when one of them reaches both of its ends", () => {
+    // The first colour has slices 7, 0, 1 and 2. In the piece of slices 2 to 7 it has the two ends, apart.
+    const parts = paintShapes({ split: [ink, "#c8452f"] }, square, [2, 3, 4, 5, 6, 7], 7);
+    expect(parts.map((part) => part.attributes.fill)).toEqual([ink, ink, "#c8452f"]);
+    // None of them reaches the middle of the top side, which lies outside the piece.
+    expect(parts.filter((part) => /[ML]28 0[LZ]/.test(String(part.attributes.d)))).toEqual([]);
+  });
+
   it.each<Paint>([{ pattern: "hatch", ink }, { pattern: "cross", ink }, { pattern: "dots", ink }])("lays $pattern over a tint", (paint) => {
     const [tint, lines] = paintShapes(paint, square, all);
     expect(tint!.attributes["fill-opacity"]).toBeLessThan(0.3);
@@ -122,6 +140,22 @@ describe("what a grid prints", () => {
   it("makes every n-th line heavier, counted from the first printed one", () => {
     const { printed } = shapes({ dots: false, lines: "dotted", frame: "none", heavyEvery: 2 });
     expect(printed.map((shape) => moves(shape.attributes.d))).toEqual([5, 2]);
+  });
+
+  it("fills the boxes and trays of clues as paper, under the marks, and prints only the lines of boxes", () => {
+    const look = { dots: true, lines: "none", frame: "none" } as const;
+    const clues = (boxes: "box" | "tray") => gridShapes(new Fields(new Map<string, GridEntry>([
+      ["g", { kind: "square", name: "", at: [0, 0], unit: 1, cells: rectangle(3, 2), gaps: [], look }],
+      ["t", { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 2, slot: 1, gap: 0, together: true, look: { boxes } }],
+    ])).get("t")!);
+    const box = clues("box");
+    expect(box.paper.map((shape) => [shape.attributes.fill, moves(shape.attributes.d)])).toEqual([["#ffffff", 6]]);
+    const lines = [...box.printed.values()].flat();
+    expect(lines).toHaveLength(6);
+    expect(lines.every((shape) => shape.attributes.fill === "none" && shape.attributes.stroke)).toBe(true);
+    const tray = clues("tray");
+    expect(tray.paper).toHaveLength(1);
+    expect(tray.printed.size).toBe(0);
   });
 });
 
