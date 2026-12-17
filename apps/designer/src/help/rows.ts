@@ -16,7 +16,10 @@ export interface Move {
   way: readonly Point[];
   button: Button;
   keys?: readonly string[];
-  /** Keys typed after the move, one character or the name of a key each: `Enter`, `Space`, `ArrowDown` and so on. */
+  /**
+   * Keys typed after the move, one character or the name of a key each: `Enter`, `Space`, `ArrowDown` and so on.
+   * `Shift+ArrowRight` holds Shift for that key alone.
+   */
   typed?: readonly string[];
 }
 
@@ -244,6 +247,14 @@ const text: Row[] = [
     look: TEXT,
     moves: [{ way: [[1.25, 0.25]], button: "none", keys: ["Shift"], typed: ["a"] }],
     frames: [{ move: 0, point: 0 }, { move: 0, key: 0 }],
+  },
+  {
+    caption: "Shift and the arrows reach every place.",
+    says: "The caret rests on the first cell of the top row. Shift and → go to the spot at its right, and again to the side between the first two cells, where > is typed.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: TEXT,
+    moves: [{ way: [[0.5, 0.5]], button: "none", typed: ["Shift+ArrowRight", "Shift+ArrowRight", ">"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 1 }, { move: 0, key: 2 }],
   },
   {
     caption: "Drag over places, then type into all.",

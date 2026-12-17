@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { GridEntry, Paint } from "../document/design";
+import type { GridEntry, Ink, Paint } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { setFill } from "../document/fills";
 import { wedgeAt } from "../document/pieces";
@@ -8,7 +8,8 @@ import { newDesign, rectangle } from "../document/newDesign";
 import { Fields, toSheet } from "../geometry/fields";
 import type { Point } from "../geometry/names";
 import { contrast, inkOn, seen } from "./contrast";
-import { gridShapes } from "./gridShapes";
+import { gridShapes, paperOf } from "./gridShapes";
+import { SHEET } from "../document/inks";
 import { readDesign } from "../document/readFile";
 import { markOutline, markShapes, nearestText } from "./markShapes";
 import { pictureOf } from "./picture";
@@ -209,6 +210,19 @@ describe("texts", () => {
     const fillOf = (place: string) => JSON.stringify(markShapes(scene, `text|${place}`, mark("5"))!.shapes).match(/"fill":"(#[0-9a-f]+)"/)?.[1];
     expect(fillOf(dark)).toBe("#ffffff");
     expect(fillOf(light)).not.toBe("#ffffff");
+  });
+
+  it("draws a halo of paper, and a dark one around white Auto ink on a dark fill", () => {
+    const own = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 1 }));
+    const { lattice } = own.fields.list[0]!;
+    const [dark, light] = [lattice.cell(0, 0), lattice.cell(0, 1)];
+    own.edit((draft) => draft.set("start", `fill|${dark}`, { look: { paint: "#1a2030" } }));
+    const scene = sceneOf(own);
+    const haloed = { ...mark("5"), look: { ...look, backing: "halo" } } as const;
+    const letters = (place: string) => markShapes(scene, `text|${place}`, haloed)!.shapes.find((shape) => shape.tag === "text")!.attributes;
+    expect(letters(dark).fill).toBe("#ffffff");
+    expect(contrast(letters(dark).stroke as Ink, "#ffffff")).toBeGreaterThan(4.5);
+    expect(letters(light).stroke).toBe(paperOf(own.fields.list[0]!, light) ?? SHEET);
   });
 
   it("picks Auto ink by the backing that is drawn: a disc of a free text, and no Place on a side", () => {

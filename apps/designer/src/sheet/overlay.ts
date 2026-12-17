@@ -67,16 +67,19 @@ export function caretShapes(field: Field, places: readonly Place[], way: Point, 
   const [first] = places;
   const shapes: Shape[] = outlines.flatMap((d) => [path(d, halo), path(d, line)]);
   if (first !== undefined && !first.startsWith("@")) {
-    // The tick sits inside the first place, at the side that typing goes toward.
+    // An arrow inside the first place points the way that typing goes. A shaft behind its head tells which end leads, also
+    // in a triangle.
     const read = readPlace(first);
     const cell = read && "cell" in read ? read.cell : lattice.nearest(pointOf(lattice, first));
     const centre = pointOf(lattice, first);
-    const reach = cell ? 0.36 * widthOf(lattice, cell) : 0.3;
-    const tip = add(centre, scale(way, reach + 0.08));
-    const back = add(centre, scale(way, reach - 0.06));
-    const across: Point = [-way[1] * 0.07, way[0] * 0.07];
-    const tick = closedPath([tip, add(back, across), subtract(back, across)].map((p) => toSheet(field, p)));
-    shapes.push(path(tick, { fill: HIGHLIGHT, stroke: "#ffffff", "stroke-width": pixels(0.02 * unit), "stroke-linejoin": "round" }));
+    const width = cell ? widthOf(lattice, cell) : 0.8;
+    const along = (share: number) => add(centre, scale(way, share * width));
+    const [tail, back, tip] = [along(0.12), along(0.27), along(0.45)];
+    const across = scale([-way[1], way[0]], 0.1 * width);
+    const shaft = openPath([tail, back].map((p) => toSheet(field, p)));
+    const head = closedPath([tip, add(back, across), subtract(back, across)].map((p) => toSheet(field, p)));
+    shapes.push(path(shaft, halo), path(shaft, line));
+    shapes.push(path(head, { fill: HIGHLIGHT, stroke: "#ffffff", "stroke-width": pixels(0.02 * unit), "stroke-linejoin": "round" }));
   }
   if (!bar) return shapes;
   const [x, y] = bar.at;

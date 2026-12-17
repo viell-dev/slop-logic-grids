@@ -146,7 +146,8 @@ button:disabled { color: #7b8492; cursor: default; }
 
 /* The panel */
 
-.panel { grid-area: panel; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
+/* Positioned, so that what it hides for screen readers scrolls inside it and not the window. */
+.panel { position: relative; grid-area: panel; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
 .panel > section { display: grid; gap: 0.75rem; padding: 0.75rem 0.875rem 1rem; border-bottom: 1px solid var(--line); }
 .panel h2 { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; font-weight: 600; }
 .panel h2 .eyebrow { flex: 1; }

@@ -39,9 +39,9 @@ endless sheet, and you can paint on it, next to it and around it.
 | Trace borders            | Choose **Border** (B) and drag along the sides, from corner to corner                                         |
 | Cut a cell into pieces   | Hold Shift while you trace: the trace goes through the centre of the cell. **Fill** paints each piece         |
 | Type digits and letters  | Choose **Text** (T), point and type. Each character goes into a place and the caret moves on                  |
-| Turn the way typing goes | Click the caret. Arrow keys move it and turn it too. Enter goes to the next line                              |
+| Turn the way typing goes | Click the caret. Arrow keys move and turn it, two held together slantwise. Enter goes to the next line        |
 | Type longer text         | Switch off **One character per place**. Enter or a click elsewhere writes it, Shift+Enter breaks the line     |
-| Type on a side or corner | Point near it. Shift lands on a spot inside the cell, Alt and a click anywhere on the sheet                   |
+| Type on a side or corner | Point near it, or Shift and an arrow. Shift lands on a spot in the cell, Alt-click anywhere on the sheet      |
 | Type into several places | Drag over them with **Text**, then type. A double click edits a text, Esc puts the caret away                 |
 | Paste rows of givens     | Point with **Text** and paste. Each line fills a line of cells, and tabs separate places                      |
 | Take back the last cells | Back up before you let go of the button. What was there before comes back                                     |

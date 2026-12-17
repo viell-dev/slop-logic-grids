@@ -160,6 +160,18 @@ test("help opens beside the drawing, follows the tool and shows every row", asyn
   await expect(help).toBeVisible();
 });
 
+test("help scrolls by itself, and the window stays where it is", async ({ designer, page }) => {
+  await expect(designer.sheet).toBeVisible();
+  await page.keyboard.press("t");
+  await page.keyboard.press("F1");
+  const help = page.getByRole("region", { name: "Help" });
+  await expect(help.getByRole("heading", { level: 2 })).toHaveText("Text");
+  await help.hover();
+  for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 500);
+  await expect.poll(() => help.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => [document.documentElement.scrollHeight, scrollY])).toEqual([await page.evaluate(() => innerHeight), 0]);
+});
+
 for (const [width, height, rail, panel] of [[1280, 720, 54, 256], [1440, 900, 58, 280], [2560, 1440, 58, 280]] as const) {
   test(`the sheet takes the room that is left at ${width} × ${height}`, async ({ designer, page }) => {
     await page.setViewportSize({ width, height });

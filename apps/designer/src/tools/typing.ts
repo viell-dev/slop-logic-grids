@@ -9,8 +9,9 @@ import { cutsIn } from "../document/pieces";
 import { keyBeside, textOf, writeText, type Target } from "../document/texts";
 import type { Field } from "../geometry/fields";
 import { freeName, readPlace, type Place, type Point } from "../geometry/names";
+import { dot } from "../geometry/shape";
 import type { Stroke } from "../strokes/stroke";
-import { arrowPlace, firstWay, nextLine, nextPlace, turned, wayOfArrow, type Way } from "./places";
+import { arrowPlace, firstWay, headingOf, nextLine, nextPlace, shiftedPlace, turned, wayOfArrow, wayOfSlant, type Way } from "./places";
 import { textMark, type TextSettings, type TextTool } from "./text";
 import type { Ground, Keys } from "./tool";
 
@@ -45,8 +46,8 @@ export class Typing {
   private pinned = false;
   /** What each character of this run was written on, for Backspace. */
   private written: Target[][] = [];
-  /** The way typing went last, which a caret keeps when it comes back after the pointer has left the sheet. */
-  private way: Way | null = null;
+  /** The last move of the arrows: where the caret went from, and which way, for a second arrow to make it slanted. */
+  private arrowed: { caret: Caret; from: Place; arrow: Point } | null = null;
   /** The way before a click on the caret turned it, for a double click to put back. */
   private turnedFrom: { way: Way; time: number; place: Place } | null = null;
 
@@ -77,7 +78,7 @@ export class Typing {
     this.pointed = field && place ? { field, place } : null;
     if (this.away || this.pending || this.pinned) return;
     if (this.pointed) this.follow(this.pointed.field, this.pointed.place);
-    else if (!this.written.length) this.putAway();
+    else if (!this.written.length) this.caret = null;
   }
 
   /**
@@ -164,8 +165,11 @@ export class Typing {
     for (const target of caret.targets) writeText(this.document, draft, this.drawing, target, text ? this.mark(target, text) : undefined);
   }
 
-  /** A key that typing uses. Tells whether it did; otherwise the hidden field takes it. */
-  key(name: string, shift: boolean): boolean {
+  /**
+   * A key that typing uses. Tells whether it did; otherwise the hidden field takes it. The slant is the way of two arrows
+   * held together, if they are.
+   */
+  key(name: string, shift: boolean, slant: Point | null = null): boolean {
     const { caret } = this;
     if (!caret) return false;
     const single = this.single;
@@ -192,7 +196,7 @@ export class Typing {
         this.write();
         this.away = true;
         this.end();
-        this.putAway();
+        this.caret = null;
         return true;
       case "Backspace": case "Delete": {
         if (this.pending?.text) return false;
@@ -212,10 +216,18 @@ export class Typing {
     const arrow = ARROWS[name];
     if (!arrow) return false;
     this.write();
-    const place = arrowPlace(caret.field, this.divides(), caret.targets[0]!.place, arrow);
+    const { field } = caret;
+    // Two arrows held together go slantwise: with Shift to any place that way, without it along a line of cells that
+    // runs that way, where one does. The first of them has already moved the caret, so that step is taken back.
+    const line = slant && !shift ? wayOfSlant(field.lattice, slant) : null;
+    const slanted = shift ? slant : line && headingOf(field.lattice, line);
+    const last = this.arrowed?.caret === caret ? this.arrowed : null;
+    const from = slanted && last && Math.abs(dot(last.arrow, slant!) - Math.SQRT1_2) < 1e-9 ? last.from : caret.targets[0]!.place;
+    const way = slanted ?? arrow;
+    const place = (shift ? shiftedPlace : arrowPlace)(field, this.divides(), from, way);
     if (place === null) return true;
-    const way = single ? wayOfArrow(caret.field.lattice, arrow) : caret.way;
-    this.caret = { field: caret.field, targets: [{ place }], way, run: place };
+    this.caret = { field, targets: [{ place }], way: single ? wayOfArrow(field.lattice, way) : caret.way, run: place };
+    this.arrowed = { caret: this.caret, from, arrow: slanted ? slant! : arrow };
     this.written = [];
     this.pinned = false;
     return true;
@@ -284,20 +296,17 @@ export class Typing {
     else if (field && place) this.follow(field, place);
   }
 
-  private putAway(): void {
-    this.way = this.caret?.way ?? this.way;
-    this.caret = null;
-  }
-
   private follow(field: Field, place: Place): void {
     this.caret = { field, targets: [{ place }], way: this.wayOn(field), run: place };
     this.written = [];
   }
 
-  /** The writing direction carries over to another place, and to another grid where it has the same lines. */
+  /**
+   * Where the pointer puts the caret, it writes the way the interface reads. Only the keys and a click on the caret turn
+   * it, so a way chosen for one run does not follow the pointer to the next.
+   */
   private wayOn(field: Field): Way {
-    const way = this.caret?.way ?? this.way;
-    return way && field.lattice.axes.includes(way.axis) ? way : firstWay(field.lattice);
+    return firstWay(field.lattice);
   }
 
   private divides() {

@@ -24,7 +24,7 @@ export function stepped(from: Standing, way: Point, next: (place: Place, way: Po
 }
 
 /** How nearly a place has to lie in a slanted way. A single arrow takes whatever lies more that way than not. */
-const SLANTED = 0.8;
+export const SLANTED = 0.8;
 
 /** The place that lies most nearly in a direction. Of two that lie equally so, the one that was given first. */
 export function towards(from: Point, way: Point, places: Iterable<readonly [Place, Point]>): Place | null {

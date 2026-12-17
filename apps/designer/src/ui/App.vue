@@ -25,6 +25,8 @@ const pointed = ref(false);
 /** What the title field holds while it is typed in. The design takes it when the field is left. */
 const title = ref(state.title);
 watch(() => state.title, (value) => { title.value = value; });
+// The sheet makes room for help as it opens, not when the browser next reports the new size, which can be a while later.
+watch(helpOpen, () => studio.resize(), { flush: "post" });
 
 const tool = computed(() => TOOLS.find((entry) => entry.id === state.tool)!);
 const kept = computed(() => (state.changed ? "Not saved" : state.file ? "Saved" : ""));

@@ -3,11 +3,11 @@
  * and the start of the next line. Nothing here looks inside a name; the lattice of the grid answers.
  */
 import { cutsOf, pieceAt, piecesOf, type Divides } from "../document/pieces";
-import { nearestTowards } from "../geometry/arrows";
+import { nearestTowards, SLANTED } from "../geometry/arrows";
 import type { Field } from "../geometry/fields";
 import type { Direction, Lattice } from "../geometry/lattice";
 import { readPlace, spotName, type Cell, type Place, type Point } from "../geometry/names";
-import { around, closest, cross, depths, distance, dot, outlineOf, pointOf, sidesOf, spokeEnd, spotPoint, subtract } from "../geometry/shape";
+import { around, closest, cross, depths, distance, dot, outlineOf, pointOf, scale, sidesOf, spokeEnd, spotPoint, subtract } from "../geometry/shape";
 import { cellular, circleOf, remember, TOUCH, zeroOf, type Boundary, type Positions } from "../strokes/walk";
 
 /** Which places Text lands on. Auto takes the corner, the side or the cell that the pointer is nearest to. */
@@ -118,7 +118,7 @@ export function turnsOf(lattice: Lattice): Way[] {
   });
 }
 
-/** The way that typing goes first: right where a line runs right, otherwise the first of the turns. */
+/** The way that typing goes first, the way the interface reads: right where a line runs right, otherwise the first of the turns. */
 export function firstWay(lattice: Lattice): Way {
   const ways = turnsOf(lattice);
   return ways.find((way) => headingOf(lattice, way)[0] > 1 - 1e-9) ?? ways[0]!;
@@ -140,6 +140,12 @@ export function wayOfArrow(lattice: Lattice, arrow: Point): Way {
     if (Math.abs(along) > most + 1e-9) [best, most] = [{ axis, dir: along < 0 ? -1 : 1 }, Math.abs(along)];
   }
   return best;
+}
+
+/** The line that runs within 37° of a slanted way, in that direction, or null where none does, as on squares. */
+export function wayOfSlant(lattice: Lattice, slant: Point): Way | null {
+  const way = wayOfArrow(lattice, slant);
+  return dot(headingOf(lattice, way), slant) >= SLANTED - 1e-9 ? way : null;
 }
 
 /** The cell a place belongs to, for moving it along a line: the cell itself, the cell of a part, or a cell beside it. */
@@ -346,3 +352,32 @@ export function arrowPlace(field: Field, divides: Divides, place: Place, arrow: 
   return null;
 }
 
+
+/**
+ * With Shift an arrow goes to a place of any sort around: the nearest that way, where a place that lies off that way
+ * counts as further, its distance divided by the cube of how nearly it lies that way. From the middle of a cell that is
+ * a spot, then the side, the spot across it and the next cell. Along a side it goes from corner to corner.
+ */
+export function shiftedPlace(field: Field, divides: Divides, place: Place, way: Point): Place | null {
+  const { lattice } = field;
+  const start = cellOfPlace(field, place);
+  if (!start || readPlace(place)?.kind === "free") return null;
+  const from = pointOf(lattice, place);
+  const ahead = scale(way, 1 / Math.hypot(...way));
+  const places = new Set(around(lattice, start).filter((cell) => field.cells.has(cell)).flatMap((cell) => [
+    ...piecesOf(lattice, divides, cell),
+    ...sidesOf(lattice, cell),
+    ...lattice.corners(cell),
+    ...lattice.corners(cell).flatMap((_, i) => [spotName(cell, 2 * i), spotName(cell, 2 * i + 1)]),
+  ]));
+  places.delete(place);
+  let best: Place | null = null;
+  let least = Infinity;
+  for (const other of [...places].sort()) {
+    const off = subtract(pointOf(lattice, other), from);
+    const [along, away] = [dot(off, ahead), Math.hypot(...off)];
+    const far = away / (along / away) ** 3;
+    if (along > 1e-9 && far < least - 1e-9) [best, least] = [other, far];
+  }
+  return best;
+}
