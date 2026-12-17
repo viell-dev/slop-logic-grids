@@ -19,6 +19,7 @@ export class Sheet {
   private readonly layers = new Map<Layer, HTMLElement>();
   private readonly blocks = new Map<string, SVGSVGElement>();
   private readonly overlay: SVGSVGElement;
+  private readonly cover: HTMLElement;
   private readonly drawn = new Map<string, SVGGElement>();
   private readonly waiting = new Map<string, Touched>();
   private readonly grids = new Map<string, PrintedGrid>();
@@ -26,6 +27,7 @@ export class Sheet {
   private readonly stop: () => void;
   private frame = 0;
   private settled = 0;
+  private shownOverlay = "[]";
 
   constructor(
     private readonly host: HTMLElement,
@@ -45,6 +47,10 @@ export class Sheet {
     this.overlay.dataset.layer = "overlay";
     this.world.append(this.overlay);
     host.prepend(this.world);
+    // After every change the browser looks for what lies under the pointer. Above the marks it finds this at once.
+    this.cover = host.ownerDocument.createElement("div");
+    this.cover.className = "cover";
+    host.append(this.cover);
     this.drawAll();
     this.stop = document.onTouched((touched) => this.apply(touched));
   }
@@ -66,6 +72,10 @@ export class Sheet {
 
   /** What helps while drawing and is not part of the design. */
   setOverlay(shapes: readonly Shape[]): void {
+    // A key that changes nothing, such as Ctrl on its way to Z, leaves the elements alone.
+    const text = JSON.stringify(shapes);
+    if (text === this.shownOverlay) return;
+    this.shownOverlay = text;
     this.overlay.replaceChildren(...shapes.map(toElement));
   }
 
@@ -74,6 +84,7 @@ export class Sheet {
     cancelAnimationFrame(this.frame);
     clearTimeout(this.settled);
     this.world.remove();
+    this.cover.remove();
   }
 
   private flush(): void {

@@ -5,9 +5,9 @@ knows. You draw the puzzle, write its rules in your own words, and keep it as a 
 
 **An unreleased prototype in the making.** [Prototype
 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a new designer, written from the
-ground up in small steps. At the moment it makes grids of squares or triangles and paints their
-cells. Borders, text, symbols, lines and areas follow, as [the plan](./docs/plans/prototype-22.md)
-describes. [Prototype 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has
+ground up in small steps. At the moment it makes grids of squares or triangles, paints their
+cells, traces borders and cuts cells into pieces. Text, symbols, lines and areas follow, as [the
+plan](./docs/plans/prototype-22.md) describes. [Prototype 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has
 text, borders and regions on square grids and can still be run from its tag.
 
 ![A turtle painted on a grid of triangles, with help for Fill open beside it](./docs/images/designer.png)
@@ -34,8 +34,11 @@ endless sheet, and you can paint on it, next to it and around it.
 | To do this               | Do this                                                                                                       |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------- |
 | Paint cells              | Choose **Fill** (F) and drag over them, or click one                                                          |
+| Paint part of a cell     | Hold Shift with **Fill**. A cell that is not cut gives the part at its nearest side                           |
+| Trace borders            | Choose **Border** (B) and drag along the sides, from corner to corner                                         |
+| Cut a cell into pieces   | Hold Shift while you trace: the trace goes through the centre of the cell. **Fill** paints each piece         |
 | Take back the last cells | Back up before you let go of the button. What was there before comes back                                     |
-| Erase                    | Drag with the right button, or start on a cell that already has the chosen colour                             |
+| Erase                    | Drag with the right button, or start where the chosen look already is                                         |
 | Drop a stroke            | Press Esc before you let go                                                                                   |
 | Undo and redo            | Ctrl+Z and Ctrl+Y. A drag is one step                                                                         |
 | Move the sheet           | Hold Space or the middle button and drag, choose **Hand** (H), or turn the wheel                              |
@@ -48,6 +51,9 @@ endless sheet, and you can paint on it, next to it and around it.
 **Save** (Ctrl+S) writes an editable JSON file, to a place you choose or as a download, depending on
 the browser. **Open** (Ctrl+O) reads it again. Designs are not kept in the browser yet, so save
 before you close the page. Undo lasts until you open or make another design.
+
+[`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
+grids with gaps and clue blocks, which the designer cannot make yet.
 
 **Files need not stay readable while there are prototypes.** This one writes version 4, and cannot
 open the files of earlier prototypes. A file with marks that this version cannot draw yet opens all
