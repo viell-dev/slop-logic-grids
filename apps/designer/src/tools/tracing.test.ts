@@ -161,12 +161,13 @@ describe("Backing up a border trace", () => {
     expect(pen.to([1, 2]).borders()).toEqual({ ...all(red, "2,2,N", "2,3,W"), ...all(blue, "1,2,N") });
   });
 
-  it("can go back to the start and another way, still erasing", () => {
+  it("decides again with the first step after backing up to the start", () => {
     const before = { "2,2,N": red, "2,2,W": blue, "2,1,W": blue };
     const pen = sheet(before).press(2, 2).to([2, 3]);
     expect(pen.borders()).toEqual({ "2,2,N": red, "2,1,W": blue });
-    // A side without a border is not drawn on the way.
-    expect(pen.to([2, 2], [1, 2]).borders()).toEqual(before);
+    // Backing up to the start takes back what the first step decided. A side without a border is drawn.
+    expect(pen.to([2, 2], [1, 2]).borders()).toEqual({ ...before, "1,2,N": blue });
+    // Back again, a side of the same look erases.
     expect(pen.to([2, 2], [2, 1]).borders()).toEqual({ "2,2,N": red, "2,2,W": blue });
   });
 
@@ -222,6 +223,17 @@ describe("Cutting with Shift", () => {
     const pen = sheet().press(0, 0).shift([0.5, 0.5]).to([1, 1], [2, 2]);
     expect(pen.names).toEqual(["r0,0,0", "r0,0,4", "r1,1,0", "r1,1,4"]);
     expect(pen.to([0, 0]).names).toEqual([]);
+  });
+
+  it("cuts from the middle of a border of the same look, however the movement is split", () => {
+    // The trace meets the middle of the top side again on its way into the cell. That is no step along the side.
+    for (const split of [[], [[1.5, 1.107]]] as Point[][]) {
+      const pen = sheet(all(blue, "1,1,N")).press(1.5, 1, blue, true).shift(...split, [1.5, 1.5], [1.5, 2]);
+      expect(pen.borders()).toEqual(all(blue, "1,1,N", "r1,1,1", "r1,1,5"));
+      // An older cut of another look is replaced, not erased.
+      const over = sheet({ ...all(blue, "1,1,N"), ...all(red, "r1,1,1", "r1,1,5") }).press(1.5, 1, blue, true);
+      expect(over.shift(...split, [1.5, 1.5], [1.5, 2]).borders()).toEqual(all(blue, "1,1,N", "r1,1,1", "r1,1,5"));
+    }
   });
 
   it("erases and replaces cuts by the same rules as sides", () => {

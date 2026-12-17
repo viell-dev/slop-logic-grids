@@ -109,6 +109,8 @@ export class Studio {
 
   private open(design: Design): void {
     const document = new DesignDocument(design);
+    // The new design is drawn before anything of the old one goes, so one that cannot be drawn changes nothing.
+    const sheet = this.host ? new Sheet(this.host, document) : null;
     this.document = document;
     this.last = null;
     this.cursor = null;
@@ -124,7 +126,7 @@ export class Studio {
     this.state.unseen = [...start.keys()].filter((key) => !layerOf("start", key)).length + end.size;
     document.onTouched(() => this.refresh());
     this.refresh();
-    if (this.host) this.show(this.host);
+    if (sheet) this.adopt(sheet);
   }
 
   create(size: GridSize): void {
@@ -203,6 +205,9 @@ export class Studio {
     this.typing.end();
     this.syncField();
     this.say(run() ? done : nothing);
+    const { cursor, tool } = this;
+    const kept = cursor && tool?.cursor.kept?.(this.groundOf(cursor.field), cursor.standing.place);
+    if (cursor && kept && kept !== cursor.standing.place) this.cursor = { field: cursor.field, standing: { place: kept } };
     this.refreshOverlay();
   }
 
@@ -224,10 +229,15 @@ export class Studio {
 
   /** Draws the design into an element of the page. */
   show(host: HTMLElement): void {
-    this.sheet?.dispose();
     this.host = host;
-    this.sheet = new Sheet(host, this.document);
-    this.window = { width: host.clientWidth, height: host.clientHeight };
+    this.adopt(new Sheet(host, this.document));
+  }
+
+  private adopt(sheet: Sheet): void {
+    const { host } = this;
+    this.sheet?.dispose();
+    this.sheet = sheet;
+    this.window = { width: host!.clientWidth, height: host!.clientHeight };
     this.home();
   }
 
@@ -473,7 +483,7 @@ export class Studio {
       return sheet.setOverlay(stops);
     }
     const place = tool.aim(ground, own, this.keys);
-    const preview = place ? previewShapes(sceneOf(this.document), tool.click(ground, place, this.keys)) : [];
+    const preview = place ? previewShapes(sceneOf(this.document), tool.click(ground, place, this.keys), place) : [];
     const { dots } = this;
     if (!dots || dots.field !== field || dots.at[0] !== at[0] || dots.at[1] !== at[1]) this.dots = { field, at, shapes: nearbyDots(field, at) };
     sheet.setOverlay([...preview, ...this.dots!.shapes, ...stops]);

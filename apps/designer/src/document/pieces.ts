@@ -19,12 +19,15 @@ export function cutsOf(lattice: Lattice, divides: Divides, cell: Cell): number[]
   return cuts.length < 2 ? [] : cuts;
 }
 
-/** The slice of a cell that a point of it lies in. */
+/** How near to a spoke a point counts as on it, which rounding must not decide. */
+const ON = 1e-9;
+
+/** The slice of a cell that a point of it lies in. A point on a spoke belongs to the slice after it. */
 function sliceAt(outline: readonly Point[], centre: Point, p: Point): number {
   const way = subtract(p, centre);
   const count = 2 * outline.length;
   const spokes = Array.from({ length: count }, (_, i) => subtract(spokeEnd(outline, i), centre));
-  const slice = spokes.findIndex((spoke, i) => cross(spoke, way) >= 0 && cross(way, spokes[(i + 1) % count]!) > 0);
+  const slice = spokes.findIndex((spoke, i) => cross(spoke, way) >= -ON && cross(way, spokes[(i + 1) % count]!) > ON);
   return Math.max(0, slice);
 }
 

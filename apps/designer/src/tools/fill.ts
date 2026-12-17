@@ -2,7 +2,7 @@ import type { FillMark, Paint } from "../document/design";
 import { fillAt, setFill, slicesAt, type Edit } from "../document/fills";
 import { cutsIn, pieceAt, piecesOf, wedgeAt } from "../document/pieces";
 import { startsErasing } from "../document/rules";
-import { cellTowards, nearestTowards } from "../geometry/arrows";
+import { cellTowards, nearestTowards, towards } from "../geometry/arrows";
 import type { Cell, Place, Point } from "../geometry/names";
 import { around, middleOfSlices, outlineOf } from "../geometry/shape";
 import { paintStroke } from "../strokes/paint";
@@ -39,9 +39,8 @@ export function fillTool(settings: { paint: Paint }): DrawingTool {
     },
     click: (ground, place, keys) => write(ground, place, erases(ground, place, keys)),
     start(ground, draft, press, keys) {
-      let erase: boolean | null = null;
-      return paintStroke(draft, ground.field.lattice, press, keys.shift, cuts(ground), (place) => {
-        erase ??= erases(ground, place, keys);
+      return paintStroke(draft, ground.field.lattice, press, keys.shift, cuts(ground), (place, decide) => {
+        const erase = decide(() => erases(ground, place, keys));
         for (const { key, value } of write(ground, place, erase)) draft.set(ground.drawing, key, value);
       });
     },
@@ -53,14 +52,20 @@ export function fillTool(settings: { paint: Paint }): DrawingTool {
       },
       point,
       next(ground, place, way) {
-        // A cell has neighbours in the four ways of the arrows and needs no slanted ones.
-        if (way[0] && way[1]) return null;
         const { lattice } = ground.field;
         const { cell } = slicesAt(lattice, place);
         const straight = cellTowards(lattice, cell, way);
         if (place === cell && straight && pieces(ground, straight).length === 1) return straight;
         const others = [cell, ...around(lattice, cell).filter((other) => other !== cell).sort()].flatMap((other) => pieces(ground, other));
-        return nearestTowards(point(ground, place), way, others.filter((other) => other !== place).map((other) => [other, point(ground, other)] as const));
+        const ahead = others.filter((other) => other !== place).map((other) => [other, point(ground, other)] as const);
+        // Two arrows go to what lies most nearly their slanted way, one arrow to the nearest place more that way than not.
+        return way[0] && way[1] ? towards(point(ground, place), way, ahead) : nearestTowards(point(ground, place), way, ahead);
+      },
+      // A piece that the cuts no longer make gives way to the one that now covers its middle.
+      kept: (ground, place) => {
+        const { lattice } = ground.field;
+        const { cell } = slicesAt(lattice, place);
+        return pieces(ground, cell).includes(place) ? place : pieceAt(lattice, cuts(ground), cell, point(ground, place));
       },
     },
     traces: false,

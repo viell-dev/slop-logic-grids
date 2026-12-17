@@ -12,17 +12,28 @@ import { circlePath, closedPath, openPath, pixels } from "./units";
 
 const HIGHLIGHT = "#d97a06";
 
-/** What a click would leave behind, faintly. Where it would only erase, what is there grows pale. */
-export function previewShapes(scene: Scene, edits: readonly Edit[]): Shape[] {
-  const added = edits.filter((edit): edit is { key: string; value: Mark } => edit.value !== undefined);
+/**
+ * What a click on a place would leave there, faintly. Where it would only erase, the place grows pale. What the click
+ * writes elsewhere, such as the rest of a fill that a piece is taken out of, looks as it did and is not shown.
+ */
+export function previewShapes(scene: Scene, edits: readonly Edit[], place: Place): Shape[] {
+  if (!edits.length) return [];
+  const field = scene.fields.of(place);
+  const added = edits.filter((edit): edit is { key: string; value: Mark } => edit.value !== undefined && covers(scene, placeOf(edit.key), place));
   if (added.length) {
     return [group(added.flatMap(({ key, value }) => markShapes(scene, key, value)?.shapes ?? []), { opacity: 0.4 })];
   }
-  return edits.flatMap(({ key }) => {
-    const place = placeOf(key);
-    const field = scene.fields.of(place);
-    return field ? [path(closedPath(pieceOutline(field, place)), { fill: field.grid.look.paper ?? SHEET, "fill-opacity": 0.55 })] : [];
-  });
+  return field ? [path(closedPath(pieceOutline(field, place)), { fill: field.grid.look.paper ?? SHEET, "fill-opacity": 0.55 })] : [];
+}
+
+/** Whether a mark on one place covers another: the same place, or a cell or run of slices that holds all of it. */
+function covers(scene: Scene, mark: Place, place: Place): boolean {
+  if (mark === place) return true;
+  const field = scene.fields.of(place);
+  const kinds = [readPlace(mark)?.kind, readPlace(place)?.kind];
+  if (!field || !kinds.every((kind) => kind === "cell" || kind === "part")) return false;
+  const [outer, inner] = [slicesAt(field.lattice, mark), slicesAt(field.lattice, place)];
+  return outer.cell === inner.cell && inner.slices.every((slice) => outer.slices.includes(slice));
 }
 
 /** The outline of a cell or a piece of one, on the sheet. */

@@ -102,12 +102,12 @@ const fill: Row[] = [
   },
   {
     caption: "A cut cell is painted piece by piece.",
-    says: "A cell is cut from corner to corner. A click paints the half under the pointer. A drag into the other half paints that too.",
+    says: "A cell is cut from corner to corner. A click paints the half under the pointer. A drag from the other half into the first paints that half too.",
     grid: { kind: "square", columns: 3, rows: 3 },
     before: marks("border", "r:1,1,0 r:1,1,4", border(INK, 0.04)),
     look: { paint: TEAL },
-    moves: [{ way: [[1.7, 1.3]], button: "left" }, { way: [[1.7, 1.3]], button: "left" }, { way: [[1.7, 1.3], [1.3, 1.75]], button: "left" }],
-    frames: ["before", { move: 0, point: 0 }, { move: 2, point: 1 }],
+    moves: [{ way: [[1.7, 1.3]], button: "left" }, { way: [[1.3, 1.75], [1.7, 1.3]], button: "left" }],
+    frames: ["before", { move: 0, point: 0 }, { move: 1, point: 1 }],
   },
   {
     caption: "Shift paints the part at one side.",

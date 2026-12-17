@@ -28,6 +28,8 @@ export interface DrawingTool {
     point(ground: Ground, place: Place): Point;
     /** The next place that way, with the finer ones too while Shift is held. */
     next(ground: Ground, place: Place, way: Point, shift: boolean): Place | null;
+    /** Where the cursor stands once the design has changed under it, as undo can. Without it the place stays. */
+    kept?(ground: Ground, place: Place): Place;
   };
   /**
    * Whether it goes from stop to stop, as a trace does, and not from cell to cell. Its places are then corners, sides for

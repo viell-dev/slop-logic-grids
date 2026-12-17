@@ -117,3 +117,59 @@ test("borders go on in grids with gaps and in clue blocks of the example", async
   await designer.drag([outline[0]!, outline[1]!]);
   await expect.poll(designer.marks).toContain(keyOf("border", sidesOf(grid.lattice, cell)[0]!));
 });
+
+test("two arrows held together trace a slanted side, also when the first arrow had begun on another side", async ({ designer, page }) => {
+  const slanted = async (first: string, second: string) => {
+    await designer.create("Triangles", { "Cells along a side": 3 });
+    await page.keyboard.press("b");
+    await designer.sheet.focus();
+    await page.keyboard.press("ArrowRight");
+    // A side of the same look lies to the right, so the first arrow alone would erase it.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    const [side] = await designer.marks();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    await page.keyboard.down(first);
+    await page.keyboard.down(second);
+    await page.keyboard.up(second);
+    await page.keyboard.up(first);
+    await page.keyboard.press("Enter");
+    const marks = await designer.marks();
+    expect(marks).toContain(side);
+    return marks;
+  };
+  const rightFirst = await slanted("ArrowRight", "ArrowDown");
+  expect(rightFirst).toHaveLength(2);
+  // The design before is left without saving.
+  page.once("dialog", (dialog) => dialog.accept());
+  expect(await slanted("ArrowDown", "ArrowRight")).toEqual(rightFirst);
+});
+
+test("undo takes the keyboard's cursor off a piece that is no longer there", async ({ designer, page }) => {
+  await designer.create("Squares", { Columns: 4, Rows: 4 });
+  await page.keyboard.press("b");
+  await page.keyboard.down("Shift");
+  await designer.drag([[1, 1], [1.5, 1.5], [2, 2]]);
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("f");
+  await designer.move([1.8, 1.2]);
+  await designer.sheet.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(designer.where()).toContainText("piece");
+  await page.keyboard.press("Control+z");
+  await expect(designer.where()).not.toContainText("piece");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await designer.expectMarks(["fill|g1/f:1,1"]);
+});
+
+test("a border on a clue line that the grid does not have is kept, and the rest opens", async ({ designer }) => {
+  const file = JSON.parse(await readFile(new URL("../examples/gaps-and-clues.json", import.meta.url), "utf8"));
+  file.start["border|g1.top/e:8;0,A"] = { look: "l1" };
+  await designer.load(JSON.stringify(file), "missing-line.json");
+  await expect(designer.message()).toHaveText("Opened missing-line.json");
+  await designer.page.keyboard.press("Control+0");
+  expect((await designer.save()).text).toContain('"border|g1.top/e:8;0,A"');
+});
