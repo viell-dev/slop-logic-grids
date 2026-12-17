@@ -132,6 +132,20 @@ test("a drag picks cells to type into, and the right button erases", async ({ de
   await expectTexts(designer, { "f:0,3": "0" });
 });
 
+test("a text in Auto takes the ink that shows on a new paint, and keeps its element", async ({ designer, page }) => {
+  await pointAt(designer, page, 0, 0);
+  await page.keyboard.type("5");
+  await page.keyboard.press("Escape");
+  const text = designer.sheet.locator('[data-key="text|g1/f:0,0"] text');
+  const before = await text.getAttribute("fill");
+  await text.evaluate((element) => element.setAttribute("data-kept", ""));
+  await page.keyboard.press("f");
+  await designer.drag([[0.5, 0.5]]);
+  await expect(text).not.toHaveAttribute("fill", before!);
+  // The browser need not lay the text out again.
+  await expect(text).toHaveAttribute("data-kept", "");
+});
+
 test("texts are saved and come back with the file", async ({ designer, page }) => {
   await pointAt(designer, page, 0, 0);
   await page.keyboard.type("7");

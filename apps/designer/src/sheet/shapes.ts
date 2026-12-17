@@ -17,5 +17,28 @@ export function toElement(shape: Shape): SVGElement {
   return element;
 }
 
+/** Whether two lists of shapes make the same elements, which may differ only in their attributes. */
+const sameBuild = (before: readonly Shape[], after: readonly Shape[]): boolean =>
+  before.length === after.length && before.every((shape, i) => {
+    const other = after[i]!;
+    return shape.tag === other.tag && shape.text === other.text && sameBuild(shape.children ?? [], other.children ?? []);
+  });
+
+function update(element: Element, before: Shape, after: Shape): void {
+  for (const name of Object.keys(before.attributes)) if (!(name in after.attributes)) element.removeAttribute(name);
+  for (const [name, value] of Object.entries(after.attributes)) if (before.attributes[name] !== value) element.setAttribute(name, String(value));
+  after.children?.forEach((child, i) => update(element.children[i]!, before.children![i]!, child));
+}
+
+/**
+ * Brings the elements of a parent that were made from some shapes up to date with others, when they make the same
+ * elements. Tells whether it could. A text that only changes its ink is then not laid out again by the browser.
+ */
+export function patch(parent: Element, before: readonly Shape[], after: readonly Shape[]): boolean {
+  if (!sameBuild(before, after)) return false;
+  after.forEach((shape, i) => update(parent.children[i]!, before[i]!, shape));
+  return true;
+}
+
 export const path = (d: string, attributes: Shape["attributes"]): Shape => ({ tag: "path", attributes: { d, ...attributes } });
 export const group = (children: readonly Shape[], attributes: Shape["attributes"] = {}): Shape => ({ tag: "g", attributes, children });

@@ -5,7 +5,7 @@ import { readPlace, type Cell, type Point } from "../geometry/names";
 import { blockAt, printedGrid, type PrintedGrid } from "./gridShapes";
 import { cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, type Layer } from "./markShapes";
 import { cellsUnder, isCovered, sceneOf, type Scene } from "./scene";
-import { toElement, type Shape } from "./shapes";
+import { patch, toElement, type Shape } from "./shapes";
 import type { View } from "./view";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -20,7 +20,8 @@ export class Sheet {
   private readonly blocks = new Map<string, SVGSVGElement>();
   private readonly overlay: SVGSVGElement;
   private readonly cover: HTMLElement;
-  private readonly drawn = new Map<string, SVGGElement>();
+  /** Each mark as it is drawn, and the shapes it was drawn from. */
+  private readonly drawn = new Map<string, { element: SVGGElement; shapes: readonly Shape[] }>();
   private readonly waiting = new Map<string, Touched>();
   private readonly grids = new Map<string, PrintedGrid>();
   /** The texts drawn on each cell, its sides and its corners, which take their ink from it. */
@@ -154,18 +155,25 @@ export class Sheet {
 
   private drawMark(drawing: Drawing, key: Key): void {
     const name = `${drawing} ${key}`;
-    this.drawn.get(name)?.remove();
-    this.drawn.delete(name);
     const mark = this.document.get(drawing, key);
     const layer = layerOf(drawing, key);
     const shown = mark && layer && markShapes(this.scene, key, mark, drawing);
     if (kindOf(key) === "text") this.noteText(name, shown ? key : null);
-    if (!shown) return;
+    const old = this.drawn.get(name);
+    const block = shown && layer && this.block(layer, blockAt(shown.at as Point));
+    // A mark that has only taken another ink, as Auto does on a new paint, keeps its elements.
+    if (old && shown && old.element.parentNode === block && patch(old.element, old.shapes, shown.shapes)) {
+      old.shapes = shown.shapes;
+      return;
+    }
+    old?.element.remove();
+    this.drawn.delete(name);
+    if (!shown || !block) return;
     const element = this.host.ownerDocument.createElementNS(SVG, "g");
     element.dataset.key = key;
     element.append(...shown.shapes.map(toElement));
-    this.drawn.set(name, element);
-    place(this.block(layer, blockAt(shown.at as Point)), element, key);
+    this.drawn.set(name, { element, shapes: shown.shapes });
+    place(block, element, key);
   }
 
   /** Keeps track of the cells that a text takes its ink from. */
