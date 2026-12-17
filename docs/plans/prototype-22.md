@@ -195,7 +195,7 @@ same at any zoom and on every shape. On a square the width is the side.
 | Reach of a trace                     | 0.35 from a side. Further inside a cell the trace waits                                                                                                                                                                            |
 | Tracing through cells (Line)         | Takes the cell the pointer is in. Where cells can touch at a corner only, it takes none within 0.28 of a corner, so diagonals are clean                                                                                            |
 | Landing on **Auto**                  | Within 0.22 of a corner: the corner. Within 0.2 of a side: the side. Otherwise the cell                                                                                                                                            |
-| The finer stops (Shift)              | Within 0.2 of a side the same as without Shift. Further in, the nearer of the corners and the centre                                                                                                                               |
+| The finer stops (Shift)              | Within 0.2 of a side the same as without Shift, but the middle of a side counts only nearer to the side than to the cuts from the centre to its corners. Elsewhere the nearer of the corners and the centre                        |
 | Shift during a drag                  | Counts from the moment it is pressed until the drag ends, so letting go never strands a cut                                                                                                                                        |
 | Starting just outside a grid         | Reaches the rim from 0.2 cell away                                                                                                                                                                                                 |
 
@@ -332,7 +332,8 @@ How own colours, clues and toolsets fit together best has to be found by trying 
 
 ![Cutting a cell in two](./images/p22-cuts.png)
 
-Solid, dashed, dotted or **blank** (hides the printed line), any width and ink.
+Solid, dashed, dotted or **blank**, any width and ink. A border takes the place of the printed line
+on its side, the frame included, and a blank one leaves the side empty.
 
 With Shift held the trace may also step on the **centre of a cell** and the **middles of its
 sides**. Corner, centre, opposite corner is a diagonal cut. An X, a Y or a straight cut through the
@@ -606,8 +607,10 @@ Everything else is written new.
   a number on the sheet, but not while an input method is composing. The rules field has its own two
   keys for bold and italics.
 - With the sheet focused, arrow keys move a visible cursor. Enter starts and ends a stroke, so Fill,
-  Border, Line and Area can be drawn without a pointer. Esc leaves the sheet, and Tab then goes
-  through the controls.
+  Border, Line and Area can be drawn without a pointer. Two arrows held together go slantwise, to a
+  place at most 37° off that way, and the opposite arrow always goes back. Border's cursor stands on
+  corners, with Shift also on middles and centres, and its strokes cut where they go. Esc leaves the
+  sheet, and Tab then goes through the controls.
 - The status bar says in words where the cursor is and what is there, and announces it politely.
 - Ink is checked against what is under it. **Auto** picks black or white part by part. Tools, Start
   and End, and selection differ by shape or text as well as colour. Interface text meets 4.5 : 1.
