@@ -1,4 +1,4 @@
-import type { Ink, Paint } from "../document/design";
+import type { FillMark, Ink, Paint } from "../document/design";
 import type { Point } from "../geometry/names";
 import { depths, sliceOutline, slicesFrom } from "../geometry/shape";
 import { inkOn } from "./contrast";
@@ -34,6 +34,13 @@ export function paintShapes(paint: Paint, cell: readonly Point[], run: readonly 
   const slopes = paint.pattern === "cross" ? [1, -1] as const : [1] as const;
   const lines = parts.flatMap((part) => slopes.map((slope) => hatch(part, slope, unit))).join("");
   return [tint, path(lines, { stroke: ink, "stroke-width": pixels(HATCH * unit), fill: "none" })];
+}
+
+/** The colour that a fill shows on one slice. Between the lines of a pattern that is nearly nothing. */
+export function inkAt({ look: { paint }, from = 0 }: FillMark, slice: number, count: number): Ink {
+  if (typeof paint === "string") return plain(paint);
+  if ("pattern" in paint) return `${plain(paint.ink).slice(0, 7)}24` as Ink;
+  return plain(paint.split[(slice - from + count) % count < count / 2 ? 0 : 1]);
 }
 
 const plain = (ink: Ink): Ink => (ink === "auto" ? inkOn(SHEET) : ink);

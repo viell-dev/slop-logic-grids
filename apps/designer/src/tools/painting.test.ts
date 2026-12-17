@@ -3,8 +3,10 @@ import type { Paint } from "../document/design";
 import { DesignDocument, type Draft } from "../document/document";
 import type { Cell, Point } from "../geometry/names";
 import { outlineOf, widthOf } from "../geometry/shape";
-import { cellsCrossed } from "../strokes/crossings";
+import { paintPlaces } from "../strokes/paint";
+import { Walk } from "../strokes/walk";
 import { centres, chance, lineOf, samples } from "../testing/kinds";
+import { chopped, wander } from "../testing/paths";
 import { fillTool } from "./fill";
 import { NO_KEYS, type Ground, type Keys } from "./tool";
 
@@ -106,7 +108,8 @@ describe.each(samples())("Fill on $name", (sample) => {
       p[0] + along[0] * length * t - along[1] * share * width,
       p[1] + along[1] * length * t + along[0] * share * width,
     ]) as [Point, Point];
-    const crossed = (share: number) => cellsCrossed(lattice, ...beside(share), () => 0.1, cell);
+    const places = paintPlaces(lattice, () => false, false, null);
+    const crossed = (share: number) => new Walk(lattice, places, cell).passed(...beside(share));
     expect(crossed(0.09)).not.toContain(cell);
     expect(crossed(0.11)).toContain(cell);
     expect(sheet().drag(navy, [beside(0.03)[0]])).toEqual(painted([cell!], navy));
@@ -116,24 +119,11 @@ describe.each(samples())("Fill on $name", (sample) => {
 
   it("leaves nothing behind on random paths out and back, however they are split into events", () => {
     const random = chance(7);
-    const cells = [...field.cells];
     for (let round = 0; round < 60; round++) {
-      const points = Array.from({ length: 2 + Math.floor(random() * 4) }, (): Point => {
-        const cell = outlineOf(field.lattice, cells[Math.floor(random() * cells.length)]!);
-        const weights = cell.map(() => random());
-        const total = weights.reduce((sum, weight) => sum + weight, 0);
-        return [0, 1].map((i) => cell.reduce((sum, p, j) => sum + (p[i]! * weights[j]!) / total, 0)) as unknown as Point;
-      });
-      const split = (from: Point[]) => from.flatMap((p, i) => {
-        const next = from[i + 1];
-        if (!next) return [p];
-        const stops = Array.from({ length: Math.floor(random() * 4) }, () => random()).sort();
-        return [p, ...stops.map((t): Point => [p[0] + (next[0] - p[0]) * t, p[1] + (next[1] - p[1]) * t])];
-      });
-      const { drag } = sheet();
-      const once = drag(navy, split(points));
-      expect(sheet().drag(navy, split(points))).toEqual(once);
-      const back = sheet().drag(navy, [...split(points), ...split(points.toReversed())]);
+      const points = wander(field, random);
+      const once = sheet().drag(navy, chopped(points, random));
+      expect(sheet().drag(navy, chopped(points, random))).toEqual(once);
+      const back = sheet().drag(navy, [...chopped(points, random), ...chopped(points.toReversed(), random)]);
       expect(Object.keys(back)).toHaveLength(1);
     }
   });

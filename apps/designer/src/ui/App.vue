@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { Ink } from "../document/design";
-import { DesignDocument } from "../document/document";
-import { newDesign } from "../document/newDesign";
-import { gridShapes } from "../sheet/gridShapes";
-import { markShapes } from "../sheet/markShapes";
-import { UNIT } from "../sheet/units";
+import { SAMPLE_BOX, sampleShapes } from "./sample";
+import BorderSettings from "./BorderSettings.vue";
 import ColourLine from "./ColourLine.vue";
 import HelpPanel from "./HelpPanel.vue";
 import Icon from "./Icon.vue";
@@ -26,14 +23,9 @@ const tool = computed(() => TOOLS.find((entry) => entry.id === state.tool)!);
 const kept = computed(() => (state.changed ? "Not saved" : state.file ? "Saved" : ""));
 const where = computed(() => [state.where, state.content].filter(Boolean).join(" · "));
 
-/** The next mark on a bit of grid, drawn as the sheet will draw it. */
-const SAMPLE = { kind: "square", columns: 5, rows: 1 } as const;
 const sample = computed(() => {
-  const bit = new DesignDocument(newDesign(SAMPLE, { dots: false, lines: "dotted", frame: "none", paper: "#f4efe3" }));
-  const field = bit.fields.list[0]!;
-  const { paper, printed } = gridShapes(field);
-  const mark = markShapes(bit.fields, `fill|${field.lattice.cell(0, 2)}`, { look: { paint: state.fill.paint } });
-  return [...paper, ...(mark?.shapes ?? []), ...[...printed.values()].flat()];
+  if (state.tool === "fill") return sampleShapes("fill", state.fill);
+  return state.tool === "border" ? sampleShapes("border", state.border) : null;
 });
 const paint = computed({
   get: (): Ink => (typeof state.fill.paint === "string" ? state.fill.paint : "auto"),
@@ -92,12 +84,21 @@ function onKeydown(event: KeyboardEvent) {
   if (key === "home") return run(() => studio.home());
   if (key === "+" || key === "=") return run(() => studio.zoom(1));
   if (key === "-") return run(() => studio.zoom(-1));
-  if (onSheet && studio.sheetKey(event.key)) return event.preventDefault();
+  if (onSheet && studio.sheetKey(event.key, event.shiftKey)) return event.preventDefault();
   const chosen = TOOLS.find((entry) => entry.key.toLowerCase() === key);
   if (chosen) run(() => studio.choose(chosen.id));
 }
-const onKeyup = (event: KeyboardEvent) => { if (event.key === " ") studio.holdSpace(false); };
-const onBlur = () => studio.holdSpace(false);
+function onKeyup(event: KeyboardEvent) {
+  if (event.key === " ") studio.holdSpace(false);
+  studio.releaseKey(event.key);
+}
+const MODIFIERS = ["Shift", "Alt", "Control", "Meta"];
+const onModifier = (event: KeyboardEvent) => { if (MODIFIERS.includes(event.key)) studio.hold(event); };
+/** The window does not hear of keys that are let go elsewhere. */
+function onBlur() {
+  studio.holdSpace(false);
+  studio.letGo();
+}
 const onBeforeUnload = (event: BeforeUnloadEvent) => { if (studio.unsaved) event.preventDefault(); };
 
 function onPress(event: PointerEvent) {
@@ -117,6 +118,7 @@ onMounted(() => {
   host.value!.addEventListener("wheel", (event) => studio.wheel(event), { passive: false, signal });
   window.addEventListener("keydown", onKeydown, { signal });
   window.addEventListener("keyup", onKeyup, { signal });
+  for (const type of ["keydown", "keyup"] as const) window.addEventListener(type, onModifier, { signal });
   window.addEventListener("blur", onBlur, { signal });
   window.addEventListener("beforeunload", onBeforeUnload, { signal });
 });
@@ -185,6 +187,10 @@ onBeforeUnmount(() => {
       @blur="pointed = false"
     />
 
+    <div v-if="state.doing" class="doing" aria-hidden="true">
+      <span :style="{ translate: `${state.doing.at[0] + 28}px ${state.doing.at[1] + 12}px` }">{{ state.doing.words }}</span>
+    </div>
+
     <HelpPanel v-if="helpOpen" class="panel" :tool="state.tool" @choose="studio.choose($event)" @close="helpOpen = false" />
     <aside v-else class="panel" aria-label="Settings">
       <section>
@@ -192,20 +198,19 @@ onBeforeUnmount(() => {
           <span class="eyebrow">{{ state.tool === "hand" ? "Sheet" : "Next mark" }}</span>{{ tool.name }}
           <button type="button" class="ask" :aria-label="`Help for ${tool.name}`" title="Help (F1)" @click="helpOpen = true">?</button>
         </h2>
-        <template v-if="state.tool === 'fill'">
-          <svg class="sample" :viewBox="`0 0 ${SAMPLE.columns * UNIT} ${UNIT}`" aria-hidden="true"><Shapes :shapes="sample" /></svg>
-          <ColourLine v-model="paint" label="Colour" :own="state.colours" />
-        </template>
+        <svg v-if="sample" class="sample" :viewBox="SAMPLE_BOX" aria-hidden="true"><Shapes :shapes="sample" /></svg>
+        <ColourLine v-if="state.tool === 'fill'" v-model="paint" label="Colour" :own="state.colours" />
+        <BorderSettings v-else-if="state.tool === 'border'" :look="state.border" :own="state.colours" @change="studio.setBorder($event)" />
       </section>
       <p v-if="state.unseen" class="note">
-        {{ state.unseen }} marks of this design are not shown. This version draws only the fills of the start. The others
-        are kept and saved with the file.
+        {{ state.unseen }} marks of this design are not shown. This version draws only the fills and borders of the start. The
+        others are kept and saved with the file.
       </p>
     </aside>
 
     <footer class="status">
-      <span v-for="hint in tool.hints" :key="hint.does" class="hint">
-        <kbd v-for="key in hint.keys" :key="key">{{ key }}</kbd>{{ hint.does }}
+      <span v-for="hint in tool.hints" :key="hint.does" class="hint" :class="{ held: hint.held && state.shift }">
+        <kbd v-for="key in hint.keys" :key="key">{{ key }}</kbd>{{ (state.shift && hint.held) || hint.does }}
       </span>
       <span role="status" class="message">{{ state.message }}</span>
       <strong class="drawing">Start</strong>

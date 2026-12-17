@@ -21,25 +21,34 @@ export function withGaps(base: Lattice, gaps: readonly Gap[]): Lattice {
     return moved;
   };
   const point: Lattice["point"] = (corner, from) => add(base.point(corner, from), push(from));
+  // The pointer asks for the same few cells all the time.
+  const known = new Map<Cell, { outline: Point[]; around: Cell[] }>();
+  const shape = (cell: Cell) => {
+    let entry = known.get(cell);
+    if (!entry) known.set(cell, (entry = { outline: outlineOf(lattice, cell), around: around(base, cell) }));
+    return entry;
+  };
   const lattice: Lattice = {
     ...base,
     point,
     cellAt(p, near) {
       const cell = lattice.nearest(p, near);
-      return cell && depths(outlineOf(lattice, cell), p).every((depth) => depth >= 0) ? cell : null;
+      return cell && depths(shape(cell).outline, p).every((depth) => depth >= 0) ? cell : null;
     },
     nearest(p, near) {
       // Walk toward the point, always to the neighbour that is nearer. In a gap no neighbour is.
-      const first = near ?? base.cellAt(p);
+      let first = base.cellAt(p, near);
+      // The cells were pushed, so the search begins where the point would be without that.
+      if (first) first = base.cellAt(subtract(p, push(first)), near);
       if (!first) return null;
-      const measured = (cell: Cell) => ({ cell, away: distance(closest(outlineOf(lattice, cell), p), p) });
+      const measured = (cell: Cell) => ({ cell, away: distance(closest(shape(cell).outline, p), p) });
       // Two distances that count as equal can still lead round in a circle, so no cell is visited twice.
       const seen = new Set<Cell>();
       for (let here = measured(first); ; ) {
         if (here.away === 0) return here.cell;
         seen.add(here.cell);
         // The name decides between the edges of a gap when both are equally far.
-        const next = around(base, here.cell)
+        const next = shape(here.cell).around
           .map(measured)
           .reduce((a, b) => (b.away < a.away - 1e-9 || (b.away < a.away + 1e-9 && b.cell < a.cell) ? b : a));
         if (seen.has(next.cell)) return here.cell;

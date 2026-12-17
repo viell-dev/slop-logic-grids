@@ -25,7 +25,7 @@ const ACROSS = "across";
 
 /** Where one stack stands. `low` is toward the line before and `high` toward the line after. */
 interface Stack { line: number; cell: Cell; low: Corner; high: Corner; rim: Side }
-interface Slot { cell: Cell; corners: Corner[]; points: Point[] }
+interface Slot { cell: Cell; corners: Corner[]; points: Point[]; rim: [Point, Point] | null }
 
 const key = ([x, y]: Point) => `${Math.round(x * 1e6)},${Math.round(y * 1e6)}`;
 const between = (a: string, b: string) => (a < b ? `${a} ${b}` : `${b} ${a}`);
@@ -156,7 +156,7 @@ export function clueBlocks(
           { corner: outer[1], point: add(high, reach(i + 1)) },
           { corner: outer[0], point: add(low, reach(i + 1)) },
         ]);
-        slots.set(cell, { cell, corners: ring.map((c) => c.corner), points: ring.map((c) => c.point) });
+        slots.set(cell, { cell, corners: ring.map((c) => c.corner), points: ring.map((c) => c.point), rim: i === 0 ? [low, high] : null });
         for (const { corner } of ring) push(cornerCells, corner, cell);
         const sides: [Side, Corner, Corner][] = [
           [named.get(e(stack.line, i - 1, "A"))!, inner[0], inner[1]],
@@ -222,6 +222,11 @@ export function clueBlocks(
           if (inReach(Math.floor(at))) return f(near.line, Math.floor(at));
         }
         return null;
+      },
+      // The space between the grid and its first slot belongs to that slot, up to the rim of the grid.
+      limits(cell) {
+        const rim = slots.get(cell)?.rim;
+        return rim ? [rim] : [];
       },
       side: (a, b) => sideBetween.get(between(a, b)) ?? null,
       ends: (side) => sideEnds.get(side)!,

@@ -1,0 +1,235 @@
+/**
+ * How a border trace feels, case by case. Most cases were found in the use of Prototype 21. Sides are named as on the
+ * square grid: `1,2,N` is above the cell in column 1 and row 2, `1,2,W` to its left.
+ */
+import { describe, expect, it } from "vitest";
+import { kindOf, placeOf, type BorderLook, type BorderMark } from "../document/design";
+import { DesignDocument, type Draft } from "../document/document";
+import { newDesign } from "../document/newDesign";
+import type { Point } from "../geometry/names";
+import { borderTool } from "./border";
+import { NO_KEYS } from "./tool";
+
+const blue: BorderLook = { ink: "#2f6fbf", width: 0.1, dash: "solid" };
+const red: BorderLook = { ink: "#c8452f", width: 0.25, dash: "solid" };
+
+function sheet(before: Record<string, BorderLook> = {}) {
+  const document = new DesignDocument(newDesign({ kind: "square", columns: 5, rows: 4 }));
+  const field = document.fields.list[0]!;
+  document.edit((draft) => {
+    for (const [name, look] of Object.entries(before)) draft.set("start", `border|g1/e:${name}`, { look });
+  });
+  /** What is drawn, sides and spokes (`r` in front) alike. */
+  const borders = () => Object.fromEntries([...document.marks("start")].filter(([key]) => kindOf(key) === "border").map(([key, mark]) =>
+    [placeOf(key).replace("g1/e:", "").replace("g1/r:", "r"), (mark as BorderMark).look]));
+  let last: Draft | undefined;
+  const press = (x: number, y: number, look = blue, shift = false) => {
+    last?.commit();
+    const draft = (last = document.begin());
+    const stroke = borderTool(look).start({ document, drawing: "start", field }, draft, [x, y], { ...NO_KEYS, shift });
+    const pen = {
+      to(...points: Point[]) {
+        for (const point of points) stroke.move(point);
+        return pen;
+      },
+      shift(...points: Point[]) {
+        for (const point of points) stroke.move(point, true);
+        return pen;
+      },
+      get names() { return Object.keys(borders()).sort(); },
+      borders,
+    };
+    return pen;
+  };
+  return { borders, press };
+}
+const drag = (from: Point, ...points: Point[]) => sheet().press(...from).to(...points).names;
+const all = (look: BorderLook, ...names: string[]) => Object.fromEntries(names.map((name) => [name, look]));
+
+describe("A border trace", () => {
+  it("draws nothing while the pointer only moves around where it was pressed", () => {
+    expect(drag([1.5, 2], [1.6, 2.05], [1.4, 1.95], [1.6, 2], [1.4, 2])).toEqual([]);
+    expect(drag([2, 2], [2.2, 2.1], [1.8, 1.9], [2, 2.2])).toEqual([]);
+    const { press, borders } = sheet(all(red, "1,2,N", "2,2,N"));
+    press(1.5, 2).to([1.6, 2.05], [1.4, 1.95]);
+    expect(borders()).toEqual(all(red, "1,2,N", "2,2,N"));
+  });
+
+  it("draws a side on arriving at a corner from its middle", () => {
+    const pen = sheet().press(1.5, 2).to([1.64, 2]);
+    expect(pen.names).toEqual([]);
+    expect(pen.to([1.66, 2]).names).toEqual(["1,2,N"]);
+    // It is taken back at the same point.
+    expect(pen.to([1.64, 2]).names).toEqual([]);
+  });
+
+  it("goes from corner to corner and leaves no spur at either end", () => {
+    expect(drag([1, 2], [3, 2])).toEqual(["1,2,N", "2,2,N"]);
+    expect(drag([0.8, 2.1], [3.2, 1.9])).toEqual(["1,2,N", "2,2,N"]);
+    expect(drag([2, 1.1], [2.1, 2.9])).toEqual(["2,1,W", "2,2,W"]);
+  });
+
+  it.each<[Point, Point, string]>([
+    [[1.5, 2], [2, 2], "1,2,N"],
+    [[1.5, 2], [1, 2], "1,2,N"],
+    [[3, 1.5], [3, 2], "3,1,W"],
+    [[3, 1.5], [3, 1], "3,1,W"],
+    [[1.4, 2.1], [2, 2], "1,2,N"],
+    [[1.6, 1.9], [1, 2], "1,2,N"],
+  ])("draws the side that is pressed in its middle, either way: %j to %j", (from, to, name) => {
+    expect(drag(from, to)).toEqual([name]);
+  });
+
+  it("does the same in the small movements of a slow hand", () => {
+    expect(drag([1.5, 2], ...Array.from({ length: 10 }, (_, i): Point => [1.55 + i * 0.05, 2]))).toEqual(["1,2,N"]);
+  });
+
+  it("starts at the corner when it is pressed toward the end of a side", () => {
+    expect(drag([1.3, 2], [0, 2])).toEqual(["0,2,N"]);
+    expect(drag([1.7, 2], [3, 2])).toEqual(["2,2,N"]);
+    expect(drag([2.15, 1.9], [2.1, 3])).toEqual(["2,2,W"]);
+    expect(drag([2.3, 2], [2, 3])).toEqual(["2,2,W"]);
+  });
+
+  it("stays connected round turns, in fast movements and with a hand that wobbles", () => {
+    expect(drag([0.4, 1], [2, 1], [2, 3], [4, 3])).toEqual(["0,1,N", "1,1,N", "2,1,W", "2,2,W", "2,3,N", "3,3,N"]);
+    expect(drag([0.4, 1], [1, 1.3], [2, 0.7], [3, 1.2])).toEqual(["0,1,N", "1,1,N", "2,1,N"]);
+  });
+
+  it("takes both sides of a corner that the path cuts short", () => {
+    expect(drag([1.1, 1], [2, 2])).toEqual(["1,1,N", "2,1,W"]);
+    const pen = sheet().press(0, 1).to([2, 1], [2, 2]);
+    expect(pen.names).toEqual(["0,1,N", "1,1,N", "2,1,W"]);
+    // The same way back takes both back. Through the middle of the cell the trace would wait and leave them.
+    expect(pen.to([1.1, 1]).names).toEqual(["0,1,N"]);
+  });
+
+  it("waits while the pointer is further inside a cell, and goes on where it comes out", () => {
+    const pen = sheet().press(1, 1).to([2, 1], [2.5, 1.5]);
+    expect(pen.names).toEqual(["1,1,N"]);
+    expect(pen.to([2, 1]).names).toEqual(["1,1,N"]);
+    // Out at the other end of the cell nothing joins the two.
+    expect(sheet().press(1, 1).to([2, 1], [2.5, 1.5], [2.5, 2], [3, 2]).names).toEqual(["1,1,N", "2,2,N"]);
+  });
+
+  it.each<[Point, string]>([[[3, 2], "2,2,N"], [[1, 2], "1,2,N"], [[2, 3], "2,2,W"], [[2, 1], "2,1,W"]])(
+    "lets the first way from a corner choose the side: to %j", (to, name) => {
+      expect(drag([2, 2], to)).toEqual([name]);
+      // A border on another side at that corner is neither erased nor a reason to erase.
+      const other = name === "2,2,N" ? "1,2,N" : "2,2,N";
+      const { press, borders } = sheet(all(blue, other));
+      press(2, 2).to(to);
+      expect(borders()).toEqual(all(blue, other, name));
+    });
+
+  it("draws in holes and outside of the grid like anywhere else", () => {
+    expect(drag([5, 2], [7, 2], [7, 3])).toEqual(["5,2,N", "6,2,N", "7,2,W"]);
+    expect(drag([0, 0], [-1, 0], [-1, -1])).toEqual(["-1,-1,W", "-1,0,N"]);
+  });
+
+  it("starts on the rim from a little way outside", () => {
+    expect(drag([-0.3, 0.5], [-0.3, 3])).toEqual(["0,0,W", "0,1,W", "0,2,W"]);
+    expect(drag([-0.5, 0.5], [-0.5, 3])).toEqual([]);
+  });
+});
+
+describe("Backing up a border trace", () => {
+  it("takes back side by side and brings back what was there", () => {
+    const pen = sheet(all(red, "1,1,N")).press(0.4, 1).to([3, 1]);
+    expect(pen.borders()).toEqual(all(blue, "0,1,N", "1,1,N", "2,1,N"));
+    expect(pen.to([2, 1]).borders()).toEqual(all(blue, "0,1,N", "1,1,N"));
+    expect(pen.to([1, 1]).borders()).toEqual({ ...all(blue, "0,1,N"), ...all(red, "1,1,N") });
+    expect(pen.to([3, 1]).borders()).toEqual(all(blue, "0,1,N", "1,1,N", "2,1,N"));
+    expect(pen.to([0.5, 1]).borders()).toEqual(all(red, "1,1,N"));
+  });
+
+  it("works within one fast movement", () => {
+    expect(drag([0, 1], [4, 1], [2, 1])).toEqual(["0,1,N", "1,1,N"]);
+  });
+
+  it("brings back what an erasing trace has erased, and goes on erasing", () => {
+    const pen = sheet({ "0,1,N": red, "1,1,N": blue, "2,1,W": blue }).press(0.4, 1, red).to([2, 1]);
+    expect(pen.borders()).toEqual(all(blue, "2,1,W"));
+    expect(pen.to([0.5, 1]).borders()).toEqual({ "0,1,N": red, "1,1,N": blue, "2,1,W": blue });
+    expect(pen.to([2, 1], [2, 2]).borders()).toEqual({});
+  });
+
+  it("can go back to the start and another way, still drawing", () => {
+    const pen = sheet(all(red, "2,2,N", "2,3,W", "1,2,N")).press(2, 2).to([2, 4]);
+    expect(pen.borders()).toEqual({ ...all(red, "2,2,N", "1,2,N"), ...all(blue, "2,2,W", "2,3,W") });
+    expect(pen.to([2, 2]).borders()).toEqual(all(red, "2,2,N", "2,3,W", "1,2,N"));
+    expect(pen.to([1, 2]).borders()).toEqual({ ...all(red, "2,2,N", "2,3,W"), ...all(blue, "1,2,N") });
+  });
+
+  it("can go back to the start and another way, still erasing", () => {
+    const before = { "2,2,N": red, "2,2,W": blue, "2,1,W": blue };
+    const pen = sheet(before).press(2, 2).to([2, 3]);
+    expect(pen.borders()).toEqual({ "2,2,N": red, "2,1,W": blue });
+    // A side without a border is not drawn on the way.
+    expect(pen.to([2, 2], [1, 2]).borders()).toEqual(before);
+    expect(pen.to([2, 2], [2, 1]).borders()).toEqual({ "2,2,N": red, "2,2,W": blue });
+  });
+
+  it("walks back along its own way when it has passed a side twice", () => {
+    const round: Point[] = [[2, 1], [2, 2], [1, 2], [1, 1], [2, 1]];
+    const pen = sheet().press(1.4, 1).to(...round);
+    const four = ["1,1,N", "1,1,W", "1,2,N", "2,1,W"];
+    expect(pen.names).toEqual(four);
+    // The first pass over the side is still there.
+    expect(pen.to([1, 1]).names).toEqual(four);
+    expect(pen.to([1, 2]).names).toEqual(["1,1,N", "1,2,N", "2,1,W"]);
+    expect(pen.to([2, 2], [2, 1]).names).toEqual(["1,1,N"]);
+    expect(pen.to([1.5, 1]).names).toEqual([]);
+  });
+});
+
+describe("Cutting with Shift", () => {
+  it("goes from a corner through the centre to the corner across", () => {
+    const pen = sheet().press(1, 1).shift([1.5, 1.5]);
+    expect(pen.names).toEqual(["r1,1,0"]);
+    expect(pen.shift([2, 2]).names).toEqual(["r1,1,0", "r1,1,4"]);
+    expect(pen.shift([1.5, 1.5]).names).toEqual(["r1,1,0"]);
+    expect(pen.shift([1, 1]).names).toEqual([]);
+  });
+
+  it("goes on into the next cells, also when the hand misses the corners between them", () => {
+    for (const offset of [-0.1, -0.05, 0, 0.05, 0.1]) {
+      const pen = sheet().press(1 + offset, 1 - offset).shift([4 + offset, 4 - offset]);
+      expect(pen.names).toEqual(["r1,1,0", "r1,1,4", "r2,2,0", "r2,2,4", "r3,3,0", "r3,3,4"]);
+      expect(pen.shift([1 + offset, 1 - offset]).names).toEqual([]);
+    }
+  });
+
+  it("goes straight through the middles of sides", () => {
+    expect(sheet().press(1.5, 1).shift([1.5, 3]).names).toEqual(["r1,1,1", "r1,1,5", "r1,2,1", "r1,2,5"]);
+    expect(sheet().press(1, 1.5).shift([2, 1.5]).names).toEqual(["r1,1,3", "r1,1,7"]);
+  });
+
+  it("makes a Y, and follows sides as without it", () => {
+    const { press, borders } = sheet();
+    press(1, 1).shift([1.5, 1.5], [2, 1]);
+    press(1.5, 1.5, blue, true).shift([1.5, 2]);
+    expect(Object.keys(borders()).sort()).toEqual(["r1,1,0", "r1,1,2", "r1,1,5"]);
+    expect(sheet().press(1, 1, blue, true).to([2, 1], [2, 2]).names).toEqual(["1,1,N", "2,1,W"]);
+  });
+
+  it("mixes sides and cuts in one stroke", () => {
+    const pen = sheet().press(1, 0).to([2, 0]).shift([3, 1], [4, 0]).to([4, 2]);
+    expect(pen.names).toEqual(["1,0,N", "4,0,W", "4,1,W", "r2,0,0", "r2,0,4", "r3,0,2", "r3,0,6"]);
+  });
+
+  it("counts until the drag ends, so a cut is never left half done", () => {
+    const pen = sheet().press(0, 0).shift([0.5, 0.5]).to([1, 1], [2, 2]);
+    expect(pen.names).toEqual(["r0,0,0", "r0,0,4", "r1,1,0", "r1,1,4"]);
+    expect(pen.to([0, 0]).names).toEqual([]);
+  });
+
+  it("erases and replaces cuts by the same rules as sides", () => {
+    const { press, borders } = sheet();
+    press(0, 0).shift([1, 1]);
+    press(0, 0, red).shift([1, 1]);
+    expect(borders()).toEqual(all(red, "r0,0,0", "r0,0,4"));
+    press(0, 0, red).shift([1, 1]);
+    expect(borders()).toEqual({});
+  });
+});

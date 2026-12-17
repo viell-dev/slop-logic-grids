@@ -1,43 +1,57 @@
 import type { Draft } from "../document/document";
+import { cutsOf, pieceAt, wedgeAt, type Divides } from "../document/pieces";
 import type { Lattice } from "../geometry/lattice";
 import type { Cell, Place, Point } from "../geometry/names";
-import { depths, outlineOf, widthOf } from "../geometry/shape";
-import { cellsCrossed } from "./crossings";
-import { Steps } from "./steps";
-import type { Stroke } from "./stroke";
+import { depths, outlineOf, spokeEnd } from "../geometry/shape";
+import { Stroke } from "./stroke";
+import { cellular, remember, sideOfLine, Walk, zeroOf, type Boundary, type Positions } from "./walk";
 
-/** How far into a cell the path has to get, as a part of the cell's width. */
+/** How far into a whole cell the path has to get, as a part of the cell's width. */
 const INSIDE = 0.1;
 
-/** Visits the cells that the pointer passes, one step for each. */
-export class PaintStroke implements Stroke {
-  private readonly steps: Steps;
-  private readonly start: Cell | null;
-  private readonly startDepth: number;
-  private at: Point;
+/**
+ * The places that Fill covers: cells, the pieces of a cut cell, and with Shift the wedge of a whole cell between its
+ * centre and a side. The path has to get a little way into a whole cell, so that a diagonal drag does not catch the
+ * corners beside it. A piece counts as soon as the path is in it.
+ */
+export function paintPlaces(lattice: Lattice, divides: Divides, fine: boolean, start: { cell: Cell; depth: number } | null): Positions {
+  const shape = cellular(lattice);
+  const needed = (cell: Cell) => (cell === start?.cell ? start.depth : INSIDE) * shape(cell).width;
+  const cuts = remember((cell) => cutsOf(lattice, divides, cell));
+  const boundaries = remember((cell): Boundary[] => {
+    const { outline, centre } = shape(cell);
+    const across = (spoke: number) => sideOfLine(centre, spokeEnd(outline, spoke));
+    if (cuts(cell).length) return cuts(cell).map(across);
+    if (fine) return outline.map((_, i) => across(2 * i));
+    return outline.map((_, i) => zeroOf((p) => depths(outline, p)[i]! - needed(cell)));
+  });
+  return {
+    boundaries,
+    at(cell, p) {
+      const { outline } = shape(cell);
+      const depth = Math.min(...depths(outline, p));
+      if (depth < 0) return null;
+      if (cuts(cell).length) return pieceAt(lattice, divides, cell, p);
+      if (fine) return wedgeAt(lattice, cell, p);
+      return depth >= needed(cell) ? cell : null;
+    },
+  };
+}
 
-  constructor(
-    draft: Draft,
-    private readonly lattice: Lattice,
-    press: Point,
-    private readonly paint: (place: Place) => void,
-  ) {
-    this.steps = new Steps(draft);
-    this.at = press;
-    this.start = lattice.cellAt(press);
-    // The pressed cell counts even when it was pressed near its side, then and when the path comes back to that point.
-    const depth = this.start ? Math.min(...depths(outlineOf(lattice, this.start), press)) / widthOf(lattice, this.start) : INSIDE;
-    this.startDepth = Math.min(INSIDE, depth - 0.02);
-    if (this.start) this.steps.arrive(this.start, () => this.paint(this.start!));
-  }
-
-  get count(): number { return this.steps.count; }
-
-  move(to: Point): void {
-    const depth = (cell: Cell) => (cell === this.start ? this.startDepth : INSIDE);
-    for (const cell of cellsCrossed(this.lattice, this.at, to, depth, this.start ?? undefined)) {
-      this.steps.arrive(cell, () => this.paint(cell));
-    }
-    this.at = to;
-  }
+/** Paints every cell or piece that the pointer passes, one step for each. */
+export function paintStroke(
+  draft: Draft,
+  lattice: Lattice,
+  press: Point,
+  shift: boolean,
+  divides: Divides,
+  paint: (place: Place) => void,
+): Stroke {
+  const cell = lattice.cellAt(press);
+  // The pressed cell counts even when it was pressed near its side, then and when the path comes back to that point.
+  const depth = cell ? Math.min(...depths(outlineOf(lattice, cell), press)) / cellular(lattice)(cell).width : INSIDE;
+  const start = cell ? { cell, depth: Math.min(INSIDE, depth - 0.02) } : null;
+  const walk = (fine: boolean) => new Walk(lattice, paintPlaces(lattice, divides, fine, start), cell ?? undefined);
+  return new Stroke(draft, { plain: walk(false), fine: walk(true) }, press, shift, (steps, place) =>
+    steps.arrive(place, () => paint(place))).press();
 }

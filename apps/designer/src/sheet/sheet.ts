@@ -1,9 +1,10 @@
-import type { Key } from "../document/design";
+import { kindOf, placeOf, type Key } from "../document/design";
 import type { DesignDocument, Drawing, Touched } from "../document/document";
 import { compareKeys } from "../document/writeFile";
-import type { Point } from "../geometry/names";
-import { blockAt, gridShapes } from "./gridShapes";
-import { LAYERS, layerOf, markShapes, type Layer } from "./markShapes";
+import { readPlace, type Point } from "../geometry/names";
+import { blockAt, printedGrid, type PrintedGrid } from "./gridShapes";
+import { cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, type Layer } from "./markShapes";
+import { isCovered, sceneOf, type Scene } from "./scene";
 import { toElement, type Shape } from "./shapes";
 import type { View } from "./view";
 
@@ -20,6 +21,8 @@ export class Sheet {
   private readonly overlay: SVGSVGElement;
   private readonly drawn = new Map<string, SVGGElement>();
   private readonly waiting = new Map<string, Touched>();
+  private readonly grids = new Map<string, PrintedGrid>();
+  private readonly scene: Scene;
   private readonly stop: () => void;
   private frame = 0;
   private settled = 0;
@@ -29,6 +32,7 @@ export class Sheet {
     private readonly document: DesignDocument,
     private readonly shown: readonly Drawing[] = ["start"],
   ) {
+    this.scene = sceneOf(document, shown);
     this.world = host.ownerDocument.createElement("div");
     this.world.className = "world";
     for (const layer of LAYERS) {
@@ -78,21 +82,50 @@ export class Sheet {
     this.waiting.clear();
     // A change to a grid can move every mark on it. It is rare and need not be clever.
     if (waiting.some((item) => item.map === "grids")) return this.drawAll();
-    for (const { map, key } of waiting) if (map !== "about" && map !== "grids" && this.shown.includes(map)) this.drawMark(map, key);
+    const marks = new Map<string, [Drawing, Key]>();
+    const printed = new Map<PrintedGrid, Set<string>>();
+    for (const { map, key } of waiting) {
+      if (map === "about" || map === "grids" || !this.shown.includes(map)) continue;
+      marks.set(`${map} ${key}`, [map, key]);
+      const cell = cellOfFill(key);
+      if (cell) for (const other of marksOnCell(this.document.fields, cell)) this.waitForInk(other, marks);
+      const grid = kindOf(key) === "border" && this.document.fields.of(placeOf(key));
+      if (!grid || readPlace(placeOf(key))?.kind !== "side") continue;
+      const own = this.grids.get(grid.id)!;
+      const blocks = printed.get(own) ?? new Set();
+      printed.set(own, blocks);
+      for (const block of own.blocksOf(placeOf(key))) blocks.add(block);
+    }
+    for (const [drawing, key] of marks.values()) this.drawMark(drawing, key);
+    for (const [id, grid] of this.grids) for (const block of printed.get(grid) ?? []) this.drawPrinted(id, grid, block);
+  }
+
+  /** Auto is another ink on another paint. */
+  private waitForInk(key: Key, marks: Map<string, [Drawing, Key]>): void {
+    for (const drawing of this.shown) {
+      const mark = this.document.get(drawing, key);
+      if (mark && "ink" in mark.look && mark.look.ink === "auto") marks.set(`${drawing} ${key}`, [drawing, key]);
+    }
   }
 
   private drawAll(): void {
     this.drawn.clear();
     this.blocks.clear();
     for (const layer of this.layers.values()) layer.replaceChildren();
+    this.grids.clear();
     for (const field of this.document.fields.list) {
-      const { paper, printed } = gridShapes(field);
-      if (paper.length) this.block("paper", "all").append(...paper.map(toElement));
-      for (const [block, shapes] of printed) this.block("printed", `${field.id} ${block}`).append(...shapes.map(toElement));
+      const grid = printedGrid(field);
+      this.grids.set(field.id, grid);
+      if (grid.paper.length) this.block("paper", "all").append(...grid.paper.map(toElement));
+      for (const block of grid.blocks) this.drawPrinted(field.id, grid, block);
     }
     for (const drawing of this.shown) {
       for (const key of [...this.document.marks(drawing).keys()].sort(compareKeys)) this.drawMark(drawing, key);
     }
+  }
+
+  private drawPrinted(id: string, grid: PrintedGrid, block: string): void {
+    this.block("printed", `${id} ${block}`).replaceChildren(...grid.draw(block, isCovered(this.scene)).map(toElement));
   }
 
   private drawMark(drawing: Drawing, key: Key): void {
@@ -101,7 +134,7 @@ export class Sheet {
     this.drawn.delete(name);
     const mark = this.document.get(drawing, key);
     const layer = layerOf(drawing, key);
-    const shown = mark && layer && markShapes(this.document.fields, key, mark);
+    const shown = mark && layer && markShapes(this.scene, key, mark);
     if (!shown) return;
     const element = this.host.ownerDocument.createElementNS(SVG, "g");
     element.dataset.key = key;

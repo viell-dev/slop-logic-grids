@@ -10,8 +10,8 @@ export class Steps {
 
   constructor(private readonly draft: Draft) {}
 
-  get count(): number { return this.visited.length; }
   get last(): string | undefined { return this.visited.at(-1)?.position; }
+  get before(): string | undefined { return this.visited.at(-2)?.position; }
 
   arrive(position: string, draw: (from: string | undefined) => void): void {
     const from = this.last;

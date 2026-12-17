@@ -1,11 +1,12 @@
 /** Says in words where the pointer is and what is there. */
-import type { FillMark, Paint } from "../document/design";
+import { keyOf, type BorderMark, type FillMark, type Paint } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import { fillAt } from "../document/fills";
 import { STANDARD } from "../document/inks";
 import type { Field } from "../geometry/fields";
 import { KINDS } from "../geometry/kinds";
-import type { Cell } from "../geometry/names";
+import { readPlace, type Cell, type Place, type Point } from "../geometry/names";
+import { centreOf, middle, outlineOf, slicesFrom, slicesOf, spokeEnd, subtract } from "../geometry/shape";
 
 const lowest = new WeakMap<Field, Record<string, number>>();
 
@@ -34,11 +35,50 @@ export function cellWords(field: Field, cell: Cell): string {
 
 export function paintWords(paint: Paint): string {
   if (typeof paint === "object") return "split" in paint ? `${paintWords(paint.split[0])} and ${paintWords(paint.split[1])}` : `${paintWords(paint.ink)} pattern`;
+  if (paint === "auto") return "automatic";
   return STANDARD.find((entry) => entry.ink === paint)?.name.toLowerCase() ?? paint;
 }
 
-export function contentWords(document: DesignDocument, drawing: Drawing, field: Field, cell: Cell): string {
+const SOLID = { solid: "", dashed: "dashed ", dotted: "dotted ", blank: "blank " } as const;
+
+/** Which way something lies from the middle of its cell: `top`, `upper right`, `right` and so on. */
+function wayWords([x, y]: Point): string {
+  const eighth = Math.round(Math.atan2(y, x) / (Math.PI / 4));
+  return ["right", "lower right", "bottom", "lower left", "left", "upper left", "top", "upper right"][(eighth + 8) % 8]!;
+}
+
+/** Where a tool is. For one that traces, a cell stands for its centre and a side for its middle. */
+export function placeWords(field: Field, place: Place, traces: boolean): string {
+  const read = readPlace(place);
+  const { lattice } = field;
+  if (read?.kind === "cell") return traces ? `centre of ${cellWords(field, place)}` : cellWords(field, place);
+  const cells = read?.kind === "corner" ? lattice.cells(place) : read?.kind === "side" ? lattice.beside(place) : read?.kind === "part" ? [read.cell] : [];
+  const cell = cells.find((other) => field.cells.has(other)) ?? cells[0];
+  if (!cell || !read || read.kind === "free") return "";
+  if (!field.cells.has(cell)) return cellWords(field, cell);
+  const centre = centreOf(lattice, cell);
+  const way = (at: Point) => wayWords(subtract(at, centre));
+  if (read.kind === "corner") return `${way(lattice.point(place, cell))} corner of ${cellWords(field, cell)}`;
+  if (read.kind === "side") {
+    const [a, b] = lattice.ends(place);
+    return `${way(middle(lattice.point(a, cell), lattice.point(b, cell)))} side of ${cellWords(field, cell)}`;
+  }
+  if (read.kind !== "part") return "";
+  const spokes = slicesFrom(read.first, read.last, slicesOf(lattice, cell)).slice(1);
+  return `${way(spokeEnd(outlineOf(lattice, cell), spokes[spokes.length >> 1] ?? read.first))} piece of ${cellWords(field, cell)}`;
+}
+
+/** What is there of the sort that the tool draws. */
+export function contentWords(document: DesignDocument, drawing: Drawing, field: Field, place: Place, traces: boolean): string {
   const marks = document.marks(drawing);
-  const fill: FillMark | undefined = fillAt((key) => marks.get(key), field.lattice, cell);
+  const kind = readPlace(place)?.kind;
+  if (kind === "side") {
+    const border = marks.get(keyOf("border", place)) as BorderMark | undefined;
+    if (!border) return "no border";
+    const { dash, ink } = border.look;
+    return dash === "blank" ? "blank border" : `${SOLID[dash]}${paintWords(ink)} border`;
+  }
+  if (traces || (kind !== "cell" && kind !== "part")) return "";
+  const fill: FillMark | undefined = fillAt((key) => marks.get(key), field.lattice, place);
   return fill ? paintWords(fill.look.paint) : "empty";
 }
