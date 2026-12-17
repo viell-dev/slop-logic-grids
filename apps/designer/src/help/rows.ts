@@ -257,8 +257,9 @@ const text: Row[] = [
     says: "With Alt held, a click below the grid puts the caret there. Typing H and i writes Hi, and Enter ends it.",
     grid: { kind: "square", columns: 3, rows: 2 },
     look: TEXT,
-    moves: [{ way: [[1.1, 2.45]], button: "left", keys: ["Alt"], typed: ["H", "i", "Enter"] }],
-    frames: [{ move: 0, point: 0 }, { move: 0, key: 1 }, { move: 0, key: 2 }],
+    // The hand moves aside, so that the text shows. The caret stays where the click put it.
+    moves: [{ way: [[1.1, 2.45]], button: "left", keys: ["Alt"] }, { way: [[2.4, 2.3]], button: "none", typed: ["H", "i", "Enter"] }],
+    frames: [{ move: 0, point: 0 }, { move: 1, key: 1 }, { move: 1, key: 2 }],
   },
   {
     caption: "On triangles a click turns three ways.",
