@@ -112,6 +112,15 @@ describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
     expect(drag(other, part(0))).toEqual({});
   });
 
+  it("ignores Ctrl, because a place holds one of its marks", () => {
+    const { drag } = sheet();
+    const ctrl = { ctrl: true };
+    drag(first, part(0));
+    expect(drag(other, part(0), ctrl)).toEqual(drawn(other, 0));
+    expect(drag(other, part(0), ctrl)).toEqual({});
+    expect(drag(first, path, ctrl)).toEqual(drawn(first, 0, 1, 2));
+  });
+
   it("lets the start decide the whole drag", () => {
     const { drag } = sheet();
     drag(other, part(1));
