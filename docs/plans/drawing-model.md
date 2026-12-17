@@ -325,7 +325,11 @@ Two machines, configured by the tools:
     so a trace along a side never strays inward. Going between the centre and a corner or a middle
     draws that spoke. From corner to middle nothing is drawn yet.
   - **Line** has cells, corners or middles. Two that touch are joined.
-  - Two stops in a row with no link draw nothing, and the trace goes on from the second.
+  - Two stops in a row with no link draw nothing, and the trace goes on from the second. Border is
+    the exception once its drag has been at a corner: two stops on the rim of one cell, as after
+    waiting inside it, are joined round that cell the shorter way, and of two equal ways the one
+    past the corner whose name sorts first. The way depends on the two stops alone, so the way back
+    takes it all back.
 
 Both keep a stack of visited positions with the value each step replaced. Arriving at the position
 before the last one pops the stack and puts that value back. Arriving anywhere else pushes. Because
