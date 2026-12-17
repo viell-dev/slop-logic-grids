@@ -38,7 +38,12 @@ const picture = computed(() => {
 function create() {
   if (!chosen.value) return;
   emit("create", chosen.value);
+  leave();
+}
+/** The browser tells a little late that a dialog has closed, and until then the keys would count for nothing. */
+function leave() {
   dialog.value?.close();
+  emit("close");
 }
 onMounted(() => dialog.value?.showModal());
 </script>
@@ -63,7 +68,7 @@ onMounted(() => dialog.value?.showModal());
         <svg v-if="picture" :viewBox="picture.box" aria-hidden="true"><Shapes :shapes="picture.shapes" /></svg>
       </div>
       <footer>
-        <button type="button" class="quiet" @click="dialog?.close()">Cancel</button>
+        <button type="button" class="quiet" @click="leave">Cancel</button>
         <button type="submit" class="main" :disabled="!chosen">Create</button>
       </footer>
     </form>

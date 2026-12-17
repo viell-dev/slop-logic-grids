@@ -57,6 +57,15 @@ test("Fit shows everything that is drawn and does not stretch a small grid", asy
   expect(Math.abs(left - right)).toBeLessThan(2);
 });
 
+test("keys count from the moment a design is created", async ({ designer, page }) => {
+  await designer.button("New").click();
+  await page.getByRole("button", { name: "Create" }).evaluate((create: HTMLElement) => {
+    create.click();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "F1", cancelable: true }));
+  });
+  await expect(page.getByRole("region", { name: "Help" })).toBeVisible();
+});
+
 test("plain keys belong to the title while it has the keyboard", async ({ designer, page }) => {
   await designer.drag([[0.5, 0.5]]);
   const title = page.getByRole("textbox", { name: "Title" });
