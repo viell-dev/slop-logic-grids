@@ -261,10 +261,13 @@ toolsets, Text on the rail starts with it on, so that givens can be typed from s
 - Nothing typed is ever thrown away. Esc writes it and puts the caret away. Undo removes it, one
   place at a time, and ends the typing, so the caret goes back to the pointer. A paste is one undo
   step.
-- Backspace takes back the place written last in the run and clears it. Delete clears the caret's
-  place. Tab writes and moves on one place.
-- A small movement of the mouse inside the same place changes nothing, so a bumped table does not
-  move the caret during a run of keys.
+- Backspace takes back the place written last in the run and clears it. With nothing written in the
+  run it clears the caret's place, as Delete always does. Tab writes and moves on one place.
+- Only the pointer moves the caret back to itself, when it moves, scrolls the sheet, or leaves it. A
+  key, such as Shift held or let go, or the sheet scrolling to show the caret, leaves the caret
+  where it is. A small movement of the mouse inside the same place changes nothing, so a bumped
+  table does not move the caret during a run of keys.
+- When keys move the caret, the sheet scrolls to show it and the status bar says where it went.
 - A **drag** that starts elsewhere while typing writes the text and then works as any drag. Only a
   click is swallowed.
 - A drag picks the places it passes, of the sort where it starts: cells and their pieces, sides,
@@ -277,12 +280,15 @@ toolsets, Text on the rail starts with it on, so that givens can be typed from s
 - A run skips holes and ends where its line of cells ends. The caret then goes to the next line,
   below where the run began, as Enter does. In End, typing also skips cells whose text belongs to
   Start. A small label in the corner of a cell does not count as its text.
-- On a piece of a cut cell Enter goes to the next piece of the same cell, then to the next cut cell.
-- Typing on an occupied place replaces what is there. Double-click edits it. Shift-Enter breaks the
-  line. Ctrl-click starts a second text beside the first.
-- Pasting several lines fills one line each. Tabs separate places. Pasted characters keep their
-  columns, so a whole row can be pasted in End over its givens, and what lies past the end of a line
-  is left out. In longer text a paste without tabs is part of the text.
+- On a piece of a cut cell Enter goes to the next piece of the same cell, then to the next cut cell,
+  with one character per place too. **Piece** on a cell that is not cut lands on the whole cell.
+- Typing on an occupied place replaces what is there. Double-click edits the text nearest to the
+  pointer and keeps its look. Shift-Enter breaks the line. Ctrl-click starts a second text beside
+  the first.
+- Pasting several lines fills one line each. Tabs separate places, and an empty one between two tabs
+  keeps its place. Pasted characters keep their columns, holes included, so a whole row can be
+  pasted in End over its givens, and what falls on a hole or past the end of a line is left out. In
+  longer text a paste without tabs is part of the text.
 - A free text keeps its size on the sheet: the size times the unit of the grid it was typed over.
   Enter goes on one line below it, as a text of its own.
 - Texts on a side or a corner stand in a row, along the side or from left to right, and shrink

@@ -43,6 +43,7 @@ endless sheet, and you can paint on it, next to it and around it.
 | Type longer text         | Switch off **One character per place**. Enter or a click elsewhere writes it, Shift+Enter breaks the line     |
 | Type on a side or corner | Point near it. Shift lands on a spot inside the cell, Alt and a click anywhere on the sheet                   |
 | Type into several places | Drag over them with **Text**, then type. A double click edits a text, Esc puts the caret away                 |
+| Paste rows of givens     | Point with **Text** and paste. Each line fills a line of cells, and tabs separate places                      |
 | Take back the last cells | Back up before you let go of the button. What was there before comes back                                     |
 | Erase                    | Drag with the right button, or start where the chosen look already is                                         |
 | Drop a stroke            | Press Esc before you let go                                                                                   |
