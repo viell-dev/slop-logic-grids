@@ -209,8 +209,10 @@ const hand: Row[] = [
   },
 ];
 
-/** Text as it starts: digits that go one to a place. */
-const TEXT: TextSettings = { ink: "auto", size: 0.6, weight: 400, face: "sans", lands: "auto", turn: 0, single: true };
+/** Text as it starts: digits that go one to a place, and a caret that stays where a click puts it. */
+const TEXT: TextSettings = { ink: "auto", size: 0.6, weight: 400, face: "sans", lands: "auto", turn: 0, single: true, continues: false };
+/** Text that continues in the next place, for runs of digits. */
+const CONTINUE: TextSettings = { ...TEXT, continues: true };
 /** Text with one character per place switched off, for longer text. */
 const LONGER: TextSettings = { ...TEXT, single: false };
 const written = (text: string, places: string): Record<Key, TextMark> =>
@@ -218,68 +220,76 @@ const written = (text: string, places: string): Record<Key, TextMark> =>
 
 const text: Row[] = [
   {
-    caption: "Point and type. The caret moves on.",
-    says: "The pointer rests on the first cell of the middle row. Typing 1, 2 and 3 writes one digit in each cell, and the caret moves on to the right.",
-    grid: wide,
+    caption: "Click a place and type. Enter ends it.",
+    says: "A click on the middle cell puts the caret there. Typing 5 writes it and the caret stays, so 6 replaces it. Enter ends the typing.",
+    grid: { kind: "square", columns: 3, rows: 3 },
     look: TEXT,
-    moves: [{ way: [[0.5, 1.5]], button: "none", typed: ["1", "2", "3"] }],
+    moves: [{ way: [[1.5, 1.5]], button: "left", typed: ["5", "6", "Enter"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 0 }, { move: 0, key: 1 }, { move: 0, key: 2 }],
+  },
+  {
+    caption: "A click elsewhere only ends the typing.",
+    says: "The caret is on the first cell, where 1 was typed. A click on the last cell ends the typing and does nothing more. A second click puts the caret there.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: TEXT,
+    moves: [{ way: [[0.5, 0.5]], button: "left", typed: ["1"] }, { way: [[2.5, 0.5]], button: "left" }, { way: [[2.5, 0.5]], button: "left" }],
+    frames: [{ move: 0, key: 0 }, { move: 1, point: 0 }, { move: 2, point: 0 }],
+  },
+  {
+    caption: "With Continue the caret moves on.",
+    says: "With Continue in the next place switched on, a click on the first cell of the middle row and 1, 2 and 3 write one digit in each cell. The caret moves on to the right.",
+    grid: wide,
+    look: CONTINUE,
+    moves: [{ way: [[0.5, 1.5]], button: "left", typed: ["1", "2", "3"] }],
     frames: [{ move: 0, point: 0 }, { move: 0, key: 2 }],
   },
   {
-    caption: "A click on the caret turns it.",
-    says: "A click on the cell under the caret turns the way typing goes from right to down. Typing 4 and 5 then writes them down the column.",
+    caption: "Dragging out of the place sets the way.",
+    says: "With Continue, a drag from the middle cell of the top row down into the cell below puts the caret on the first and points it down. Typing 4 and 5 writes them down the column.",
     grid: { kind: "square", columns: 3, rows: 3 },
-    look: TEXT,
-    moves: [{ way: [[1.5, 0.5]], button: "none" }, { way: [[1.5, 0.5]], button: "left", typed: ["4", "5"] }],
-    frames: [{ move: 0, point: 0 }, { move: 1, point: 0 }, { move: 1, key: 1 }],
+    look: CONTINUE,
+    moves: [{ way: [[1.5, 0.5], [1.5, 0.9], [1.5, 1.3]], button: "left", typed: ["4", "5"] }],
+    frames: [{ move: 0, point: 1 }, { move: 0, key: 0 }, { move: 0, key: 1 }],
   },
   {
     caption: "Space skips a place. Enter starts a line.",
-    says: "Typing 1, Space and 2 fills the first and the third cell of the top row. Enter goes to the start of the next row, where 3 is written.",
+    says: "With Continue, typing 1, Space and 2 fills the first and the third cell of the top row. Enter goes to the start of the next row, where 3 is written.",
     grid: { kind: "square", columns: 3, rows: 2 },
-    look: TEXT,
-    moves: [{ way: [[0.5, 0.5]], button: "none", typed: ["1", "Space", "2", "Enter", "3"] }],
+    look: CONTINUE,
+    moves: [{ way: [[0.5, 0.5]], button: "left", typed: ["1", "Space", "2", "Enter", "3"] }],
     frames: [{ move: 0, point: 0 }, { move: 0, key: 2 }, { move: 0, key: 4 }],
   },
   {
     caption: "Near a corner or side, it lands there.",
-    says: "The pointer rests near a corner where four cells meet, and 3 is typed there. Near the middle of a side, 2 stands on the side.",
+    says: "A click near a corner where four cells meet puts the caret there, 3 is typed and Enter ends it. A click near the middle of a side puts 2 on the side.",
     grid: { kind: "square", columns: 3, rows: 2 },
     look: TEXT,
-    moves: [{ way: [[1.08, 1.06]], button: "none", typed: ["3"] }, { way: [[1.93, 0.5]], button: "none", typed: ["2"] }],
-    frames: [{ move: 0, point: 0 }, { move: 0, key: 0 }, { move: 1, key: 0 }],
+    moves: [{ way: [[1.08, 1.06]], button: "left", typed: ["3", "Enter"] }, { way: [[1.93, 0.5]], button: "left", typed: ["2"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 1 }, { move: 1, key: 0 }],
   },
   {
     caption: "Shift lands on the spots of a cell.",
-    says: "With Shift held, the pointer near the upper left of a cell puts the caret on the spot there. Typing a writes a small a in that corner of the cell.",
+    says: "With Shift held, a click near the upper left of a cell puts the caret on the spot there. Typing a writes a small a in that corner of the cell.",
     grid: { kind: "square", columns: 3, rows: 2 },
     look: TEXT,
-    moves: [{ way: [[1.25, 0.25]], button: "none", keys: ["Shift"], typed: ["a"] }],
+    moves: [{ way: [[1.25, 0.25]], button: "left", keys: ["Shift"], typed: ["a"] }],
     frames: [{ move: 0, point: 0 }, { move: 0, key: 0 }],
   },
   {
     caption: "Shift and the arrows reach every place.",
-    says: "The caret rests on the first cell of the top row. Shift and → go to the spot at its right, and again to the side between the first two cells, where > is typed.",
+    says: "The caret is on the first cell of the top row. Shift and → go to the spot at its right, and again to the side between the first two cells, where > is typed.",
     grid: { kind: "square", columns: 3, rows: 2 },
     look: TEXT,
-    moves: [{ way: [[0.5, 0.5]], button: "none", typed: ["Shift+ArrowRight", "Shift+ArrowRight", ">"] }],
+    moves: [{ way: [[0.5, 0.5]], button: "left", typed: ["Shift+ArrowRight", "Shift+ArrowRight", ">"] }],
     frames: [{ move: 0, point: 0 }, { move: 0, key: 1 }, { move: 0, key: 2 }],
   },
   {
-    caption: "Drag over places, then type into all.",
-    says: "A drag over three cells of the top row picks them. Typing 0 writes it in all three at once.",
-    grid: { kind: "square", columns: 3, rows: 2 },
-    look: TEXT,
-    moves: [{ way: [[0.5, 0.5], [1.5, 0.5], [2.5, 0.5]], button: "left", typed: ["0"] }],
-    frames: [{ move: 0, point: 2 }, { move: 0, key: 0 }],
-  },
-  {
     caption: "Typing replaces. The right button erases.",
-    says: "The top row holds 7, 7 and 7. Typing 8 on the first replaces it. A drag with the right button over the other two takes them away.",
+    says: "The top row holds 7, 7 and 7. A click on the first and 8 replace it. A drag with the right button over the other two takes them away.",
     grid: { kind: "square", columns: 3, rows: 2 },
     before: written("7", "f:0,0 f:1,0 f:2,0"),
     look: TEXT,
-    moves: [{ way: [[0.5, 0.5]], button: "none", typed: ["8"] }, { way: [[1.5, 0.5], [2.5, 0.5]], button: "right" }],
+    moves: [{ way: [[0.5, 0.5]], button: "left", typed: ["8"] }, { way: [[1.5, 0.5], [2.5, 0.5]], button: "right" }],
     frames: ["before", { move: 0, key: 0 }, { move: 1, point: 1 }],
   },
   {
@@ -302,19 +312,19 @@ const text: Row[] = [
   },
   {
     caption: "Longer text waits until Enter.",
-    says: "With one character per place switched off, 1 and 2 wait together at the caret as 12. Enter writes them, and the caret goes on to the next cell.",
+    says: "With one character per place switched off, 1 and 2 wait together at the caret as 12. Enter writes them and ends the typing.",
     grid: { kind: "square", columns: 3, rows: 2 },
     look: LONGER,
-    moves: [{ way: [[0.5, 0.5]], button: "none", typed: ["1", "2", "Enter"] }],
+    moves: [{ way: [[0.5, 0.5]], button: "left", typed: ["1", "2", "Enter"] }],
     frames: [{ move: 0, point: 0 }, { move: 0, key: 1 }, { move: 0, key: 2 }],
   },
   {
     caption: "A cut cell takes two totals.",
-    says: "A cell is cut from corner to corner. With longer text, 16 typed in the upper piece and Enter go on to the lower piece, where 7 is written.",
+    says: "A cell is cut from corner to corner. With longer text and Continue, 16 typed in the lower piece and Enter go on to the upper piece, which lies ahead to the right, where 7 is written.",
     grid: { kind: "square", columns: 3, rows: 3 },
     before: marks("border", "r:1,1,0 r:1,1,4", border(INK, 0.04)),
-    look: LONGER,
-    moves: [{ way: [[1.75, 1.25]], button: "none", typed: ["1", "6", "Enter", "7", "Enter"] }],
+    look: { ...LONGER, continues: true },
+    moves: [{ way: [[1.25, 1.75]], button: "left", typed: ["1", "6", "Enter", "7", "Enter"] }],
     frames: [{ move: 0, point: 0 }, { move: 0, key: 2 }, { move: 0, key: 4 }],
   },
   {
@@ -327,12 +337,12 @@ const text: Row[] = [
     frames: [{ move: 0, point: 0 }, { move: 1, key: 1 }, { move: 1, key: 2 }],
   },
   {
-    caption: "On triangles a click turns three ways.",
-    says: "On triangles each click on the caret turns the way typing goes to the next of the three lines. After two clicks 1 and 2 follow the third line.",
+    caption: "On triangles a drag sets six ways.",
+    says: "On triangles a drag can set the way along each of the three lines, either way. A drag down to the left points the caret along that line, and 1, 2 and 3 follow it.",
     grid: { kind: "triangle", side: 2 },
-    look: TEXT,
-    moves: [{ way: [[1.5, 1.6]], button: "left" }, { way: [[1.5, 1.6]], button: "left", typed: ["1", "2"] }],
-    frames: [{ move: 0, point: 0 }, { move: 1, point: 0 }, { move: 1, key: 1 }],
+    look: CONTINUE,
+    moves: [{ way: [[3, 0.58], [2.85, 0.85], [2.7, 1.1]], button: "left", typed: ["1", "2", "3"] }],
+    frames: [{ move: 0, point: 1 }, { move: 0, key: 0 }, { move: 0, key: 2 }],
   },
 ];
 

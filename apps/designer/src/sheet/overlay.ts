@@ -56,22 +56,21 @@ export function cursorShapes(field: Field, place: Place, stop: Point | null, dra
 }
 
 /**
- * The caret of Text: a thin outline of each place it writes in, a small tick at the first one that points the way typing
- * goes, and a blinking bar where the next character appears. The bar is given on the sheet.
+ * The caret of Text: a thin outline of the place it writes in, a small tick inside that points the way typing goes, and a
+ * blinking bar where the next character appears. The bar is given on the sheet.
  */
-export function caretShapes(field: Field, places: readonly Place[], way: Point, bar: { at: Point; height: number } | null): Shape[] {
+export function caretShapes(field: Field, place: Place, way: Point, bar: { at: Point; height: number } | null): Shape[] {
   const { unit, lattice } = field;
   const line = { fill: "none", stroke: HIGHLIGHT, "stroke-width": pixels(0.035 * unit), "stroke-linejoin": "round", "stroke-linecap": "round" };
   const halo = { ...line, stroke: "#ffffff", "stroke-width": pixels(0.08 * unit) };
-  const outlines = places.map((place) => placeOutline(field, place));
-  const [first] = places;
-  const shapes: Shape[] = outlines.flatMap((d) => [path(d, halo), path(d, line)]);
-  if (first !== undefined && !first.startsWith("@")) {
-    // An arrow inside the first place points the way that typing goes. A shaft behind its head tells which end leads, also
-    // in a triangle.
-    const read = readPlace(first);
-    const cell = read && "cell" in read ? read.cell : lattice.nearest(pointOf(lattice, first));
-    const centre = pointOf(lattice, first);
+  const outline = placeOutline(field, place);
+  const shapes: Shape[] = [path(outline, halo), path(outline, line)];
+  if (!place.startsWith("@")) {
+    // An arrow inside the place points the way that typing goes. A shaft behind its head tells which end leads, also in a
+    // triangle.
+    const read = readPlace(place);
+    const cell = read && "cell" in read ? read.cell : lattice.nearest(pointOf(lattice, place));
+    const centre = pointOf(lattice, place);
     const width = cell ? widthOf(lattice, cell) : 0.8;
     const along = (share: number) => add(centre, scale(way, share * width));
     const [tail, back, tip] = [along(0.12), along(0.27), along(0.45)];
@@ -87,6 +86,12 @@ export function caretShapes(field: Field, places: readonly Place[], way: Point, 
     stroke: HIGHLIGHT, "stroke-width": pixels(0.04 * unit), "stroke-linecap": "round", class: "blink",
   }));
   return shapes;
+}
+
+/** Where a click of Text would put the caret: a faint outline of the place, as the caret draws it. */
+export function aimShapes(field: Field, place: Place): Shape[] {
+  const d = placeOutline(field, place);
+  return [path(d, { fill: "none", stroke: HIGHLIGHT, "stroke-opacity": "0.45", "stroke-width": pixels(0.03 * field.unit), "stroke-linejoin": "round", "stroke-linecap": "round" })];
 }
 
 /** The outline of a place for the caret: the cell or piece, a line along a side, or a ring around a point. */

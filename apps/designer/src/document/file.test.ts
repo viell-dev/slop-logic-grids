@@ -95,8 +95,8 @@ describe("writing", () => {
       const design = newDesign({ kind: "square", columns: 2, rows: 2 });
       design.grids.set("g1", { ...(design.grids.get("g1") as Grid), unit });
       const document = new DesignDocument(design);
-      const typing = new Typing(document, { ink: "auto", size, weight: 400, face: "sans", lands: "auto", turn: 0, single: true });
-      typing.click(document.fields.list[0]!, freeName([1, 1]), { alt: true, ctrl: false }, 0);
+      const typing = new Typing(document, { ink: "auto", size, weight: 400, face: "sans", lands: "auto", turn: 0, single: true, continues: false });
+      typing.click(document.fields.list[0]!, freeName([1, 1]), { alt: true, ctrl: false });
       typing.show("3");
       typing.write();
       typing.end();

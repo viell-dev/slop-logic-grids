@@ -3,7 +3,7 @@ import type { TextMark } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import type { Target } from "../document/texts";
 import { toSheet, type Field } from "../geometry/fields";
-import { readPlace, type Place, type Point } from "../geometry/names";
+import { readPlace, type Point } from "../geometry/names";
 import { pointOf } from "../geometry/shape";
 import { caretShapes } from "./overlay";
 import type { Shape } from "./shapes";
@@ -27,16 +27,15 @@ export function caretBar(document: DesignDocument, drawing: Drawing, field: Fiel
   return { at: toSheet(field, end.at), height: end.height * field.unit };
 }
 
-/** The caret on its places, pointing the way typing goes, with its bar at the first place. */
+/** The caret on its place, pointing the way typing goes, with its bar. */
 export function caretPicture(
   document: DesignDocument,
   drawing: Drawing,
-  caret: { field: Field; targets: readonly Target[]; heading: Point },
+  caret: { field: Field; target: Target; heading: Point },
   waits: boolean,
   size: number,
 ): { shapes: Shape[]; bar: Bar } {
-  const { field, targets, heading } = caret;
-  const bar = caretBar(document, drawing, field, targets[0]!, waits, size);
-  const places: Place[] = targets.map(({ place }) => place);
-  return { shapes: caretShapes(field, places, heading, bar), bar };
+  const { field, target, heading } = caret;
+  const bar = caretBar(document, drawing, field, target, waits, size);
+  return { shapes: caretShapes(field, target.place, heading, bar), bar };
 }

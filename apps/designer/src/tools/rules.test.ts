@@ -36,7 +36,7 @@ interface Subject {
   draws: boolean;
 }
 
-const TEXT: TextSettings = { ink: "#22335c", size: 0.6, weight: 400, face: "sans", lands: "cell", turn: 0, single: true };
+const TEXT: TextSettings = { ink: "#22335c", size: 0.6, weight: 400, face: "sans", lands: "cell", turn: 0, single: true, continues: false };
 
 const SUBJECTS: readonly Subject[] = [
   {

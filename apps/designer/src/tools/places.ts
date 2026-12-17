@@ -110,7 +110,7 @@ export const headingOf = (lattice: Lattice, { axis, dir }: Way): Point => {
   return [x * dir, y * dir];
 };
 
-/** The directions in which a click on the caret turns it: along each line, the way that runs down, or else right. */
+/** Along each line, the way that runs down, or else right. */
 export function turnsOf(lattice: Lattice): Way[] {
   return lattice.axes.map((axis) => {
     const [x, y] = lattice.heading(axis);
@@ -122,13 +122,6 @@ export function turnsOf(lattice: Lattice): Way[] {
 export function firstWay(lattice: Lattice): Way {
   const ways = turnsOf(lattice);
   return ways.find((way) => headingOf(lattice, way)[0] > 1 - 1e-9) ?? ways[0]!;
-}
-
-/** The next direction of the turns, after the one given. */
-export function turned(lattice: Lattice, way: Way): Way {
-  const ways = turnsOf(lattice);
-  const at = ways.findIndex((one) => one.axis === way.axis);
-  return ways[(at + 1) % ways.length]!;
 }
 
 /** The line that runs most nearly the way of an arrow, in that direction. Of two lines equally near, the first. */
@@ -162,21 +155,29 @@ export function cellOfPlace(field: Field, place: Place): Cell | null {
   }
 }
 
-/** The pieces of a cell in reading order: from the top, and from the left where two are as high. */
-export function piecesInOrder(lattice: Lattice, divides: Divides, cell: Cell): Place[] {
+/**
+ * The pieces of a cell in the order typing meets them: the one furthest back in the writing direction first. Where two
+ * are as far along, in reading order: from the top, and from the left where two are as high.
+ */
+export function piecesAlong(lattice: Lattice, divides: Divides, cell: Cell, way: Way): Place[] {
+  const heading = headingOf(lattice, way);
   return piecesOf(lattice, divides, cell)
     .map((piece) => ({ piece, at: pointOf(lattice, piece) }))
-    .sort((a, b) => (Math.abs(a.at[1] - b.at[1]) > 1e-6 ? a.at[1] - b.at[1] : a.at[0] - b.at[0]))
+    .map((one) => ({ ...one, along: dot(one.at, heading) }))
+    .sort((a, b) => {
+      if (Math.abs(a.along - b.along) > 1e-6) return a.along - b.along;
+      return Math.abs(a.at[1] - b.at[1]) > 1e-6 ? a.at[1] - b.at[1] : a.at[0] - b.at[0];
+    })
     .map(({ piece }) => piece);
 }
 
 /** The same sort of place on another cell, or null when it cannot lie there, as a corner of an upright triangle on a hanging one. */
-function carried(field: Field, divides: Divides, place: Place, from: Cell, to: Cell): Place | null {
+function carried(field: Field, divides: Divides, place: Place, from: Cell, to: Cell, way: Way): Place | null {
   const { lattice } = field;
   const read = readPlace(place);
   if (read?.kind === "cell" || read?.kind === "part") {
-    // Typing from cell to cell lands on the first piece of a cut one.
-    return piecesInOrder(lattice, divides, to)[0] ?? to;
+    // Typing from cell to cell lands on the first piece of a cut one that it meets.
+    return piecesAlong(lattice, divides, to, way)[0] ?? to;
   }
   if (read?.kind === "spot") {
     const cell = lattice.shift(read.cell, from, to);
@@ -227,8 +228,9 @@ function inReach(field: Field, cell: Cell): boolean {
 
 /**
  * The next place in the writing direction. A run on the grid skips holes and ends where its line of cells ends, which
- * gives null. Outside of the grid it goes on. On a cut cell it goes to the next piece, then to the next cut cell. To keep
- * columns, as a paste does, a hole is a place of its own as long as the line goes on beyond it, and says so.
+ * gives null. Outside of the grid it goes on. On a cut cell it goes to the next piece ahead in the writing direction,
+ * then to the next cut cell. To keep columns, as a paste does, a hole is a place of its own as long as the line goes on
+ * beyond it, and says so.
  */
 export function nextPlace(
   field: Field,
@@ -242,7 +244,7 @@ export function nextPlace(
   const start = cellOfPlace(field, place);
   if (!start) return null;
   if (read?.kind === "part") {
-    const pieces = piecesInOrder(lattice, divides, start);
+    const pieces = piecesAlong(lattice, divides, start, way);
     const next = pieces[pieces.indexOf(place) + 1];
     if (next) return { place: next, way };
   }
@@ -261,8 +263,9 @@ export function nextPlace(
       // A total goes on to the next cell that is cut, as long as the line has one.
       if (lineHasCut(field, divides, step, onGrid)) continue;
     }
-    const landed = carried(field, divides, place, start, step.cell);
-    if (landed !== null) return { place: landed, way: { axis: step.axis, dir: step.dir }, ...(hole ? { hole: true as const } : {}) };
+    const along: Way = { axis: step.axis, dir: step.dir };
+    const landed = carried(field, divides, place, start, step.cell, along);
+    if (landed !== null) return { place: landed, way: along, ...(hole ? { hole: true as const } : {}) };
   }
   return null;
 }
@@ -326,7 +329,7 @@ export function nextLine(field: Field, divides: Divides, start: Place, way: Way)
     }
     if (!field.cells.has(cell)) return null;
   }
-  return carried(field, divides, start, from, cell) ?? cell;
+  return carried(field, divides, start, from, cell, way) ?? cell;
 }
 
 /** One place along an arrow, whatever the writing direction. A piece goes to the nearest piece that way. */
@@ -346,7 +349,7 @@ export function arrowPlace(field: Field, divides: Divides, place: Place, arrow: 
   let step: { cell: Cell; axis: string; dir: Direction } | null = { cell: start, ...way };
   for (let tries = 0; tries < 2 && step; tries++) {
     step = lattice.step(step.cell, step.axis, step.dir);
-    const landed = step && carried(field, divides, place, start, step.cell);
+    const landed = step && carried(field, divides, place, start, step.cell, way);
     if (landed) return landed;
   }
   return null;
