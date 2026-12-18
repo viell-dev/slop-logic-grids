@@ -11,7 +11,7 @@ import { MOST_LINES } from "../document/newDesign";
 import { cellTowards, nearestTowards } from "../geometry/arrows";
 import { cellsOf, runsOf } from "../geometry/cells";
 import type { Field } from "../geometry/fields";
-import { across as lineNormal, type Gap } from "../geometry/gaps";
+import { across as lineNormal, opens, spanOf, type Gap } from "../geometry/gaps";
 import type { Lattice } from "../geometry/lattice";
 import type { Cell, Point } from "../geometry/names";
 import { across, add, around, dot, mean, outlineOf, scale, sidesOf, subtract } from "../geometry/shape";
@@ -71,20 +71,10 @@ export const gridNow = ({ document, field }: Ground): Grid => (document.grids.ge
 export const printedOf = (lattice: Lattice, grid: Grid): Set<Cell> => new Set(cellsOf(lattice, grid.cells));
 const withCells = (grid: Grid, lattice: Lattice, cells: Iterable<Cell>): Grid => ({ ...grid, cells: runsOf(lattice, cells) });
 
-/** The lowest and highest line of an axis that cells lie on. */
-function span(lattice: Lattice, cells: Iterable<Cell>, axis: string): [low: number, high: number] {
-  let [low, high] = [Infinity, -Infinity];
-  for (const cell of cells) {
-    const lane = lattice.lane(cell, axis);
-    [low, high] = [Math.min(low, lane), Math.max(high, lane)];
-  }
-  return [low, high];
-}
-
 /** Whether cells keep to at most as many lines of every axis as a new grid can have. */
 const fits = (lattice: Lattice, cells: Iterable<Cell>): boolean =>
   lattice.axes.every((axis) => {
-    const [low, high] = span(lattice, cells, axis);
+    const [low, high] = spanOf(lattice, cells, axis);
     return high - low < MOST_LINES;
   });
 
@@ -104,7 +94,7 @@ function findSideGrips(field: Field): SideGrip[] {
   if (field.block || !cells.size) return [];
   return lattice.axes.flatMap((axis) => {
     const normal = lineNormal(lattice, axis);
-    const [low, high] = span(lattice, cells, axis);
+    const [low, high] = spanOf(lattice, cells, axis);
     const some = cells.values().next().value!;
     const extent = outlineOf(lattice, some).map((p) => dot(p, normal));
     const spacing = Math.max(...extent) - Math.min(...extent);
@@ -158,7 +148,7 @@ function findGapGrips(field: Field): GapGrip[] {
         if (depth[i]! > high - 1e-6) keep(far, lane, p);
       });
     }
-    const [low, high] = span(lattice, cells, axis);
+    const [low, high] = spanOf(lattice, cells, axis);
     const grips: GapGrip[] = [];
     for (let before = low + 1; before <= high; before++) {
       const size = gapOf(grid, axis, before);
@@ -218,7 +208,7 @@ export function withGap(grid: Grid, lattice: Lattice, axis: string, before: numb
 export function resized(grid: Grid, lattice: Lattice, axis: string, end: 1 | -1, lines: number): Grid {
   const cells = printedOf(lattice, grid);
   for (let i = 0; i < Math.abs(lines); i++) {
-    const [low, high] = span(lattice, cells, axis);
+    const [low, high] = spanOf(lattice, cells, axis);
     const edge = end === 1 ? high : low;
     const onEdge = [...cells].filter((cell) => lattice.lane(cell, axis) === edge);
     if (lines < 0) {
@@ -235,7 +225,7 @@ export function resized(grid: Grid, lattice: Lattice, axis: string, end: 1 | -1,
 
 /** The cells of a new line beside the grid: those that touch it, and the cells of the line they lead to. */
 function newLine(lattice: Lattice, cells: ReadonlySet<Cell>, edge: readonly Cell[], axis: string, lane: number): Cell[] {
-  const others = lattice.axes.filter((other) => other !== axis).map((other) => [other, span(lattice, cells, other)] as const);
+  const others = lattice.axes.filter((other) => other !== axis).map((other) => [other, spanOf(lattice, cells, other)] as const);
   const takes = (cell: Cell) =>
     lattice.lane(cell, axis) === lane &&
     others.every(([other, [low, high]]) => {
@@ -270,15 +260,16 @@ export interface GridPanel {
 export function gridPanel(lattice: Lattice, grid: Grid, names: Readonly<Record<string, string>>, blocks: readonly ClueBlock[] = []): GridPanel {
   const cells = printedOf(lattice, grid);
   const lines = lattice.axes.map((axis) => {
-    const [low, high] = span(lattice, cells, axis);
+    const [low, high] = spanOf(lattice, cells, axis);
     return { axis, name: plural(names[axis] ?? axis, 2), low, count: high - low + 1 };
   });
   // A gap beyond the lines the grid has now waits for them to come back.
-  const gaps = grid.gaps.flatMap(({ axis, before, size }) => {
-    const line = lines.find((one) => one.axis === axis)!;
-    const after = before - line.low;
+  const gaps = grid.gaps.flatMap((gap) => {
+    const line = lines.find((one) => one.axis === gap.axis)!;
+    if (!opens(gap, [line.low, line.low + line.count - 1])) return [];
+    const after = gap.before - line.low;
     const name = line.name.charAt(0).toUpperCase() + line.name.slice(1);
-    return after >= 1 && after < line.count ? [{ axis, before, size, words: `${name} ${after} and ${after + 1}` }] : [];
+    return [{ ...gap, words: `${name} ${after} and ${after + 1}` }];
   });
   const boxes = blocks[0]?.look.boxes ?? null;
   return { name: grid.name, size: linesWords(lattice, grid, names), lines, gaps, look: grid.look, boxes };
@@ -288,7 +279,7 @@ export function gridPanel(lattice: Lattice, grid: Grid, names: Readonly<Record<s
 export function linesWords(lattice: Lattice, grid: Grid, names: Readonly<Record<string, string>>): string {
   const cells = printedOf(lattice, grid);
   const counts = lattice.axes.map((axis) => {
-    const [low, high] = span(lattice, cells, axis);
+    const [low, high] = spanOf(lattice, cells, axis);
     return `${high - low + 1} ${plural(names[axis] ?? axis, high - low + 1)}`;
   });
   return `${counts.join(" × ")}, ${cells.size} ${plural("cell", cells.size)}`;

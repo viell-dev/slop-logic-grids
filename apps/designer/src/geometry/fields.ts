@@ -1,7 +1,7 @@
 import type { ClueBlock, Grid, GridEntry } from "../document/design";
 import { cellsOf } from "./cells";
 import { clueBlocks, type ClueLattice } from "./clues";
-import { withGaps } from "./gaps";
+import { spacingOf, withGaps } from "./gaps";
 import { KINDS } from "./kinds";
 import type { Lattice } from "./lattice";
 import { gridOf, type Cell, type Place, type Point } from "./names";
@@ -38,8 +38,8 @@ export class Fields {
     for (const [id, grid] of grids) {
       if (grid.kind === "clues") continue;
       const base = KINDS[grid.kind].lattice(`${id}/`);
-      const lattice = withGaps(base, grid.gaps);
       const cells = new Set(cellsOf(base, grid.cells));
+      const lattice = withGaps(base, spacingOf(base, cells, grid.gaps));
       made.set(id, { id, lattice, at: grid.at, unit: grid.unit, cells, grid });
       const blocks = [...grids].filter((entry): entry is [string, ClueBlock] => isBlockOf(entry[1], id));
       const shapes = blocks.map(([blockId, block]) => ({ ...block, prefix: `${blockId}/` }));
