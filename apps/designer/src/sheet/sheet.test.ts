@@ -5,7 +5,7 @@ import { DesignDocument } from "../document/document";
 import { setFill } from "../document/fills";
 import { wedgeAt } from "../document/pieces";
 import { newDesign, rectangle } from "../document/newDesign";
-import { Fields, toSheet } from "../geometry/fields";
+import { toSheet } from "../geometry/fields";
 import type { Point } from "../geometry/names";
 import { contrast, inkOn, seen } from "./contrast";
 import { gridShapes, paperOf } from "./gridShapes";
@@ -17,7 +17,7 @@ import { pictureOf } from "./picture";
 import type { Shape } from "./shapes";
 import { boxOf, estimate, layText, plainText, textShapes } from "./textShapes";
 import type { TextMark } from "../document/design";
-import { outlineOf, pointOf } from "../geometry/shape";
+import { outlineOf, pointOf, sidesOf } from "../geometry/shape";
 import { previewShapes } from "./overlay";
 import { crowdAt, gapsOn, openings, sceneOf } from "./scene";
 import { paintShapes } from "./paintShapes";
@@ -167,21 +167,49 @@ describe("what a grid prints", () => {
   });
 
   it("fills the boxes and trays of clues as paper, under the marks, and prints only the lines of boxes", () => {
-    const look = { dots: true, lines: "none", frame: "none" } as const;
-    const clues = (boxes: "box" | "tray") => gridShapes(new Fields(new Map<string, GridEntry>([
-      ["g", { kind: "square", name: "", at: [0, 0], unit: 1, cells: rectangle(3, 2), gaps: [], look }],
-      ["t", { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 2, slot: 1, gap: 0, together: true, look: { boxes } }],
-    ])).get("t")!);
-    const box = clues("box");
+    const box = gridShapes(clues("box").document.fields.get("t")!);
     expect(box.paper.map((shape) => [shape.attributes.fill, moves(shape.attributes.d)])).toEqual([["#ffffff", 6]]);
-    const lines = box.printed;
-    expect(lines).toHaveLength(6);
-    expect(lines.every((shape) => shape.attributes.fill === "none" && shape.attributes.stroke)).toBe(true);
-    const tray = clues("tray");
+    // Each line once: nine across the stacks and eight along them.
+    expect(box.printed.reduce((sum, shape) => sum + moves(shape.attributes.d), 0)).toBe(17);
+    expect(box.printed.every((shape) => shape.attributes.fill === "none" && shape.attributes.stroke)).toBe(true);
+    const tray = gridShapes(clues("tray").document.fields.get("t")!);
     expect(tray.paper).toHaveLength(1);
     expect(tray.printed).toEqual([]);
   });
+
+  it("leaves the line of a clue box open under a border, also where the box stands on the rim of its grid", () => {
+    const { document, lines } = clues("box", 0.12);
+    const { lattice } = document.fields.get("t")!;
+    const all = lines();
+    const draw = (side: string) => {
+      document.edit((draft) => draft.set("start", `border|${side}`, { look: { ink: "auto", width: 0.1, dash: "blank" } }));
+      const now = lines();
+      document.undo();
+      return all.filter((line) => !now.includes(line));
+    };
+    // Between two stacks, and the end of a stack.
+    expect(draw("t/e:1;0,L")).toEqual(["M56 -6.72L56 -62.72"]);
+    expect(draw("t/e:1;1,A")).toEqual(["M56 -118.72L112 -118.72"]);
+    // The inner side of the first slot goes by the name of the grid's rim.
+    expect(sidesOf(lattice, "t/f:1;0")).toContain("g/e:1,0,N");
+    expect(draw("g/e:1,0,N")).toEqual(["M56 -6.72L112 -6.72"]);
+    expect(draw("g/e:1,1,N")).toEqual([]);
+  });
 });
+
+/** A 3 × 2 grid with a clue block on top, two slots deep, and the lines of its boxes one by one. */
+function clues(boxes: "box" | "tray", gap = 0) {
+  const look = { dots: true, lines: "none", frame: "none" } as const;
+  const design = newDesign({ kind: "square", columns: 3, rows: 2 });
+  design.grids = new Map<string, GridEntry>([
+    ["g", { kind: "square", name: "", at: [0, 0], unit: 1, cells: rectangle(3, 2), gaps: [], look }],
+    ["t", { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 2, slot: 1, gap, together: true, look: { boxes } }],
+  ]);
+  const document = new DesignDocument(design);
+  const lines = () => gridShapes(document.fields.get("t")!, openings(sceneOf(document))).printed
+    .flatMap((shape) => String(shape.attributes.d).split(/(?=M)/));
+  return { document, lines };
+}
 
 describe("the lines under texts, and under the marks on a corner", () => {
   /** A ruled 3 × 2 grid with some marks, and its printed lines: a side is 56 long, from 0 0 to 168 112. */

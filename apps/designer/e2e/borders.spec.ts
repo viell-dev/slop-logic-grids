@@ -119,6 +119,35 @@ test("borders go on in grids with gaps and in clue blocks of the example", async
   await expect.poll(designer.marks).toContain(keyOf("border", sidesOf(grid.lattice, cell)[0]!));
 });
 
+test("the keyboard traces along the slanted outer edge of a clue block, and Blank takes away the line of its boxes", async ({ designer, page }) => {
+  const text = await readFile(new URL("../examples/gaps-and-clues.json", import.meta.url), "utf8");
+  await designer.load(text, "gaps-and-clues.json");
+  await expect(designer.message()).toHaveText("Opened gaps-and-clues.json");
+  const before = await designer.marks();
+  const document = new DesignDocument(readDesign(text));
+  const { lattice, at: [left, top] } = document.fields.get("g2.down")!;
+  await page.keyboard.press("Control+0");
+  await page.keyboard.press("b");
+  await page.getByRole("radio", { name: "Blank" }).check({ force: true });
+  // The right corner of the first clue of the last strip. From there the stroke runs along the outer side of the block.
+  const line = Math.max(...[...document.fields.get("g2.down")!.cells].map((cell) => lattice.position(cell).line));
+  const corner = outlineOf(lattice, lattice.cell(line, 0)).toSorted((a, b) => b[0] - a[0])[0]!;
+  await page.mouse.move(...(await designer.at([left + corner[0], top + corner[1]])));
+  await designer.sheet.focus();
+  const boxes = () => designer.sheet.locator("[data-layer=printed] path").evaluateAll((paths) => paths.map((path) => path.getAttribute("d")).join(" "));
+  const printed = await boxes();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await designer.marks()).length).toBe(before.length + 1);
+  const [drawn] = (await designer.marks()).filter((key) => !before.includes(key));
+  expect(drawn).toBe(`border|g2.down/e:${line};1,H`);
+  await expect.poll(boxes).not.toBe(printed);
+  await page.keyboard.press("Control+z");
+  await expect.poll(boxes).toBe(printed);
+});
+
 test("two arrows held together trace a slanted side, also when the first arrow had begun on another side", async ({ designer, page }) => {
   const slanted = async (first: string, second: string) => {
     await designer.create("Triangles", { "Cells along a side": 3 });

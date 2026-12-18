@@ -337,10 +337,12 @@ Two machines, configured by the tools:
   - **Border** has corners and the middles of sides as stops. Arriving at a corner from a middle
     draws that side. Going from one middle to that of a neighbouring side passes their corner.
   - **Border with Shift** also has the centre. Close to a side its stops are the ones without Shift,
-    so a trace along a side never strays inward. Going between the centre and a corner or a middle
-    draws that spoke. Going between a corner and the middle of a side draws that half of the side,
-    so a border can stop at the end of a cut, and half a cell can be boxed in. Without Shift, from
-    corner to middle nothing is drawn yet.
+    so a trace along a side never strays inward. Further in, a corner counts from halfway between
+    the centre and it, measured along that way, so a straight cut through a long clue slot stays
+    straight. Going between the centre and a corner or a middle draws that spoke. Going between a
+    corner and the middle of a side draws that half of the side, so a border can stop at the end of
+    a cut, and half a cell can be boxed in. Without Shift, from corner to middle nothing is drawn
+    yet.
   - **Line** has the centres of cells, the corners or the middles of sides, one sort per drag. Cells
     are joined when they share a corner, so a line goes slantwise. Middles are joined when their
     sides share an end. Otherwise two stops are joined when one cell has both. Where places of the
@@ -429,6 +431,8 @@ interrupt every printed line and border that meets at the corner, from the corne
 reaches along it and 0.05 of a cell beyond. A symbol and a text in a disc or a ring reach as far as
 a circle around them, any other text as far as the box around its letters. Every border takes the
 place of the printed line on its side, the frame included, and a `blank` one leaves the side empty.
+The lines of clue boxes count as printed lines. The inner side of a first clue slot is the rim of
+the grid, so a border on the rim is drawn there once and takes the place of both lines.
 
 The outline of an area opens under every mark that interrupts the lines on a side or a corner of its
 cells, and under every text with a halo in its cells or on their spots, 0.05 of a cell beyond each.

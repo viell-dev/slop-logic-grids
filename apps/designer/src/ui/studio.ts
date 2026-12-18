@@ -9,7 +9,7 @@ import { writeDesign } from "../document/writeFile";
 import { isArrow, slantOf, stepped, wayOf, type Arrow, type Standing } from "../geometry/arrows";
 import { toField, toSheet, type Field } from "../geometry/fields";
 import { KINDS } from "../geometry/kinds";
-import type { Place, Point } from "../geometry/names";
+import { readPlace, type Place, type Point } from "../geometry/names";
 import { boundsOf, type Bounds } from "../geometry/outline";
 import { centreOf, distance, dot, outlineOf } from "../geometry/shape";
 import { caretBar, caretPicture } from "../sheet/caret";
@@ -1192,8 +1192,10 @@ export class Studio {
       // A stroke by the keyboard walks the plain stops, as a drag does, unless it starts on a finer one. Shift and an
       // arrow make it finer from there on, as Shift does during a drag.
       const point = this.tool.cursor.point(ground, standing.place);
-      const keys = { ...NO_KEYS, shift: this.tool.traces && this.tool.cursor.near(ground, point) !== standing.place };
+      const plain = this.tool.cursor.near(ground, point);
+      const keys = { ...NO_KEYS, shift: this.tool.traces && plain !== null && readPlace(plain)?.kind !== readPlace(standing.place)?.kind };
       this.typed = { draft, stroke: this.tool.start(ground, draft, point, keys) };
+      if (this.tool.traces) this.typed.stroke.go(standing.place);
     }
     this.refreshOverlay();
     return true;
@@ -1213,7 +1215,8 @@ export class Studio {
     const go = (to: Standing) => {
       this.cursor = { field, standing: to };
       const point = tool.cursor.point(ground, to.place);
-      this.typed?.stroke.move(point, shift);
+      if (tool.traces) this.typed?.stroke.go(to.place, shift);
+      else this.typed?.stroke.move(point, shift);
       this.reveal(toSheet(field, point));
     };
     const next = (place: Place, way: Point) => tool.cursor.next(ground, place, way, shift);

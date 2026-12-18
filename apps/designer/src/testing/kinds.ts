@@ -54,6 +54,13 @@ const designs: { name: string; grids: Record<string, GridEntry>; field: string; 
   { name: "clues to the left of triangles", grids: threeWays, field: "rows", start: [2, 2], axis: "r" },
   { name: "clues along the / strips of triangles", grids: threeWays, field: "up", start: [5, 1], axis: "s" },
   { name: "clues along the \\ strips of triangles", grids: threeWays, field: "down", start: [2, 1], axis: "q" },
+  { name: "a clue block with long slots", grids: { g: grid({}), top: block({ slot: 2 }) }, field: "top", start: [1, 1], axis: "across" },
+  { name: "a clue block with short slots", grids: { g: grid({}), left: block({ axis: "x", slot: 0.5 }) }, field: "left", start: [1, 2], axis: "across" },
+  {
+    name: "long clues along the / strips of triangles",
+    grids: { ...threeWays, up: block({ axis: "s", end: "end", slot: 1.7 }) },
+    field: "up", start: [5, 1], axis: "s",
+  },
   { name: "another size and place", grids: { g: grid({ unit: 0.7, at: [3.3, -2] }) }, field: "g", start: [2, 1], axis: "x" },
 ];
 
