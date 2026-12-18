@@ -4,6 +4,7 @@ import { TOOLS } from "../ui/toolList";
 import { play } from "./play";
 import type { ToolId } from "../tools/toolbox";
 import { HELP, type Row } from "./rows";
+import type { Run } from "../geometry/cells";
 
 const N = "#22335c";
 const T = "#2f9c95";
@@ -117,6 +118,8 @@ describe.each(rows)("Help for %s: %s", (_, caption, tool, row) => {
   for (const [key, mark] of document.marks("start")) (left[colourOf(mark.look) as string] ??= []).push(named(key, mark));
 
   it("leaves what the rule says", () => {
+    // Grid leaves the marks as they were, which its own test checks.
+    if (tool === "grid") return;
     const wanted = Object.entries(tool === "hand" ? {} : ENDS[caption]!).map(([colour, places]) => [colour, places.split(" ").sort()]);
     expect(Object.fromEntries(Object.entries(left).map(([colour, places]) => [colour, places.sort()]))).toEqual(Object.fromEntries(wanted));
   });
@@ -139,6 +142,25 @@ describe.each(rows)("Help for %s: %s", (_, caption, tool, row) => {
   it("shows something new in every frame", () => {
     const seen = pictures.map((picture) => JSON.stringify(picture));
     expect(new Set(seen).size).toBe(seen.length);
+  });
+});
+
+/** The cells of the grid that each row of Grid leaves, as runs of the file: line, first and last. */
+const SHAPES: Record<string, Run[]> = {
+  "A click cuts a cell or restores it.": [[0, 0, 2], [1, 0, 2], [2, 0, 2]],
+  "Drag over cells to cut them out.": [[0, 0, 4], [1, 4, 4], [2, 0, 4]],
+  "Dragging from a cut cell brings cells back.": [[0, 0, 4], [1, 0, 2], [1, 4, 4], [2, 0, 4]],
+  "Pull a grip out to add lines.": [[0, 0, 4], [1, 0, 4]],
+  "Push a grip in to take lines away.": [[0, 0, 3], [1, 0, 3]],
+  // A new bottom row under the old one, one cell narrower, so that the slanted sides beside it are longer.
+  "On triangles each of six sides has one.": [[0, 3, 7], [1, 1, 7], [2, 0, 6], [3, 0, 4], [4, 0, 2]],
+};
+
+describe.each(HELP.grid.map((row) => [row.caption, row] as const))("Help for Grid: %s", (caption, row) => {
+  it("leaves the grid in the shape the rule says, and moves no mark", () => {
+    const { document, field } = play("grid", row);
+    expect(document.fields.get(field.id)!.grid.cells).toEqual(SHAPES[caption]);
+    expect([...document.marks("start").keys()].sort()).toEqual(Object.keys(row.before ?? {}).map((key) => key.replace("|", "|g1/")).sort());
   });
 });
 

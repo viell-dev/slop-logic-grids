@@ -87,6 +87,16 @@ export const TOOLS: readonly ToolEntry[] = [
     ],
   },
   {
+    id: "grid", name: "Grid", key: "G", icon: "grid",
+    hints: [
+      { keys: ["Click"], does: "cut a cell out or bring it back" },
+      { keys: ["Drag"], does: "cut cells, or bring them back from a cut one" },
+      { keys: ["Drag a grip"], does: "add or take away lines" },
+      { keys: ["Right drag"], does: "cut" },
+      { keys: ["Space"], does: "pan" },
+    ],
+  },
+  {
     id: "hand", name: "Hand", key: "H", icon: "hand",
     hints: [
       { keys: ["Drag"], does: "move the sheet" },

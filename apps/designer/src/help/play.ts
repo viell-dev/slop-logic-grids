@@ -10,19 +10,21 @@ import { mean, outlineOf } from "../geometry/shape";
 import { paperOf } from "../sheet/gridShapes";
 import { inkAt } from "../sheet/paintShapes";
 import { caretPicture } from "../sheet/caret";
-import { caretShapes } from "../sheet/overlay";
+import { caretShapes, gripShapes } from "../sheet/overlay";
 import { nearestText } from "../sheet/markShapes";
 import { pictureOf } from "../sheet/picture";
 import type { Shape } from "../sheet/shapes";
+import { UNIT } from "../sheet/units";
 import { borderTool } from "../tools/border";
 import { fillTool, turnedOn, type FillSettings, type FillTool } from "../tools/fill";
 import { areaTool, LABEL, labelPlace, labelSettings, type AreaSettings, type AreaTool } from "../tools/area";
 import { lineTool, type LineSettings } from "../tools/line";
 import { symbolTool, type SymbolSettings, type SymbolTool } from "../tools/symbol";
+import { gridTool, gripsOf } from "../tools/grid";
 import { firstWay, headingOf } from "../tools/places";
 import { pictureColoursOf, toolsets } from "../tools/readyMade";
 import { textTool, type TextSettings, type TextTool } from "../tools/text";
-import { NO_KEYS, type DrawingTool, type Ground, type Keys } from "../tools/tool";
+import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool";
 import type { ToolId } from "../tools/toolbox";
 import { TextPress, Typing } from "../tools/typing";
 import type { Button, Moment, Move, Row } from "./rows";
@@ -84,6 +86,11 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   let typed: string[] = [];
 
   const shapes = (): Shape[] => {
+    // Grid shows its grips, where the grid is at that moment.
+    if (tool === "grid") {
+      const shaped = document.fields.get(field.id)!;
+      return [...pictureOf(document), ...gripShapes(shaped, gripsOf(shaped), 1 / UNIT, null)];
+    }
     const lands = held.press?.lands;
     if (lands) {
       const way = headingOf(field.lattice, lands.way ?? typing?.caret?.way ?? firstWay(field.lattice));
@@ -279,8 +286,9 @@ function caps(typed: readonly string[]): string[] {
   return run ? [...shown, run] : shown;
 }
 
-/** The tool with one look, or null for the hand, which draws nothing. */
-function toolWith(tool: ToolId, look: Row["look"]): DrawingTool | null {
+/** The tool with one look, or null for the hand, which changes nothing. */
+function toolWith(tool: ToolId, look: Row["look"]): PointerTool | null {
+  if (tool === "grid") return gridTool();
   if (tool === "fill") return fillTool(look as FillSettings);
   if (tool === "text") return textTool(look as TextSettings);
   if (tool === "symbol") return symbolTool(look as SymbolSettings);

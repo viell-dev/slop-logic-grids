@@ -3,8 +3,10 @@ import { SHEET } from "../document/inks";
 import { keyOf, kindOf, type Key, type Mark } from "../document/design";
 import { slicesAt, type Edit } from "../document/fills";
 import { toField, toSheet, type Field } from "../geometry/fields";
-import { halfName, readPlace, type Place, type Point } from "../geometry/names";
+import { halfName, readPlace, type Cell, type Place, type Point } from "../geometry/names";
 import { add, around, distance, outlineOf, pointOf, scale, sliceOutline, subtract, widthOf } from "../geometry/shape";
+import { outlinesOf } from "../geometry/outline";
+import { GRIP, gripCentre, type Grip } from "../tools/grid";
 import { markShapes, placeOfMark } from "./markShapes";
 import { marksOf, sceneAfter, type Scene } from "./scene";
 import { group, path, type Shape } from "./shapes";
@@ -161,4 +163,46 @@ export function nearbyDots(field: Field, p: Point, reach = 2.6): Shape[] {
     path(circlePath(toSheet(field, point), 0.032 * field.unit), {
       fill: "#8d8371", "fill-opacity": Math.round(45 * (1 - distance(point, own) / reach)) / 100,
     }));
+}
+
+/** Grips of the Grid tool: a short bar outside each side of a grid, the one under the pointer or being pulled brighter. */
+export function gripShapes(field: Field, grips: readonly Grip[], pixel: number, active: Grip | null): Shape[] {
+  const half = (GRIP.length / 2) * pixel;
+  const width = pixels(GRIP.thickness * pixel * field.unit);
+  return grips.flatMap((grip) => {
+    const centre = gripCentre(grip, pixel);
+    const along: Point = [-grip.out[1], grip.out[0]];
+    const d = openPath([add(centre, scale(along, -half)), add(centre, scale(along, half))].map((p) => toSheet(field, p)));
+    const on = active !== null && active.axis === grip.axis && active.end === grip.end;
+    const line = { fill: "none", "stroke-linecap": "round" };
+    return [
+      path(d, { ...line, stroke: "#ffffff", "stroke-width": width + pixels(3 * pixel * field.unit) }),
+      path(d, { ...line, stroke: on ? HIGHLIGHT : GRIP_INK, "stroke-width": width }),
+    ];
+  });
+}
+const GRIP_INK = "#5d6675";
+
+/** The rim of the printed cells, holes included, which Grid shows over any look of the grid. */
+export function rimShapes(field: Field, pixel: number): Shape[] {
+  let d = rims.get(field);
+  if (d === undefined) {
+    d = outlinesOf(field.lattice, field.cells).map((turns) => closedPath(turns.map(({ point }) => toSheet(field, point)))).join("");
+    rims.set(field, d);
+  }
+  const dash = pixels(4 * pixel * field.unit);
+  return [path(d, { fill: "none", stroke: GRIP_INK, "stroke-width": pixels(1.5 * pixel * field.unit), "stroke-dasharray": `${dash} ${dash}` })];
+}
+/** A field changes only with its grid, so its rim is kept. */
+const rims = new WeakMap<Field, string>();
+
+/** What a click of Grid does to a cell: a printed one is tinted before it is cut out, another shows the rim it gets. */
+export function shapingShapes(field: Field, cell: Cell, cuts: boolean): Shape[] {
+  const { unit } = field;
+  const d = closedPath(outlineOf(field.lattice, cell).map((p) => toSheet(field, p)));
+  const rim = {
+    fill: "none", stroke: HIGHLIGHT, "stroke-width": pixels(0.04 * unit), "stroke-linejoin": "round",
+    "stroke-dasharray": `${pixels(0.12 * unit)} ${pixels(0.08 * unit)}`,
+  };
+  return cuts ? [path(d, { fill: HIGHLIGHT, "fill-opacity": 0.18 }), path(d, rim)] : [path(d, rim)];
 }

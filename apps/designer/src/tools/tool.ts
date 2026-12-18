@@ -9,11 +9,17 @@ import type { Stroke } from "../strokes/stroke";
 export interface Keys { erase: boolean; shift: boolean; alt: boolean; ctrl: boolean }
 export const NO_KEYS: Keys = { erase: false, shift: false, alt: false, ctrl: false };
 
-/** Where a tool works: the design, the drawing that takes the marks, and the grid under the pointer. */
-export interface Ground { document: DesignDocument; drawing: Drawing; field: Field }
+/**
+ * Where a tool works: the design, the drawing that takes the marks, and the grid under the pointer. `pixel` is the size
+ * of a pixel of the screen in cells of that grid, for handles that the pointer has to hit.
+ */
+export interface Ground { document: DesignDocument; drawing: Drawing; field: Field; pixel?: number }
 
-/** A tool that draws. It says which places it lands on, which stroke visits them and what it writes there. */
-export interface DrawingTool {
+/**
+ * A tool that works on a grid with the pointer and the keyboard's cursor. It says which places it lands on, and which
+ * stroke a press starts.
+ */
+export interface PointerTool {
   /** The place under the pointer that the tool would land on. */
   aim(ground: Ground, at: Point, keys: Keys): Place | null;
   /** What a click there would write, with the pointer at a point of the grid. Empty when a click draws nothing. */
@@ -23,8 +29,6 @@ export interface DrawingTool {
    * button does something else, as Text's picks places to type into, changes nothing here without the right button.
    */
   start(ground: Ground, draft: Draft, press: Point, keys: Keys): Stroke;
-  /** What the next mark looks like, for the sample in the panel. */
-  sample(): Mark;
   /** Where the keyboard's cursor can stand. */
   cursor: {
     near(ground: Ground, at: Point): Place | null;
@@ -41,4 +45,10 @@ export interface DrawingTool {
   traces: boolean;
   /** The stops around the pointer, shown while Shift adds some. */
   stops?(ground: Ground, at: Point): { at: Point; added: boolean }[];
+}
+
+/** A tool that draws marks, which the panel shows a sample of. */
+export interface DrawingTool extends PointerTool {
+  /** What the next mark looks like, for the sample in the panel. */
+  sample(): Mark;
 }

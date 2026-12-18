@@ -526,10 +526,15 @@ current as tool** keeps the current tool in **My tools** in this browser. It com
 - **New** asks for cells (Squares or Triangles), a size, and optional clue blocks. The size can be
   typed or dragged over a picker. Triangles make a six-sided grid with a side length.
 - **Resize from any side.** Each side has a grip. Pull out to add lines, push in to remove them.
-  Nothing already drawn moves.
+  Nothing already drawn moves. A new line takes its cells within the lines of the other directions
+  that reach the grid along a side, so on triangles the two sides beside it grow longer. Pushing in
+  stops at the last line.
 - **Cut cells** by dragging on them, restore them by dragging from outside. The first cell decides,
-  as everywhere. The frame follows every edge, so a hole gets its rim without drawing it. Marks in
-  removed cells stay where they are.
+  as everywhere, and the right button only cuts. The frame follows every edge, so a hole gets its
+  rim without drawing it. Marks in removed cells stay where they are. A grid keeps at least one
+  cell.
+- **Grid shows the shape.** While it is chosen, a dashed rim shows the printed cells over any look,
+  so a hole shows on a grid of dots too, and a click shows what it would cut or bring back.
 - **Space between lines.** As in a spreadsheet, the frame has a grip between every two lines. Drag
   it to open a gap there, or type its size in the panel. Each gap has its own size, in any direction
   the grid has lines. A border at a gap is one border shown on both edges. A symbol sits in the

@@ -38,7 +38,10 @@ const tool = computed(() => TOOLS.find((entry) => entry.id === state.tool)!);
 const kept = computed(() => (state.changed ? "Not saved" : state.file ? "Saved" : ""));
 const where = computed(() => [state.where, state.content].filter(Boolean).join(" · "));
 
-const sample = computed(() => (state.tool === "hand" ? null : sampleOf(state.tool, nextMark({ tool: state.tool, settings: state[state.tool] } as Using))));
+const sample = computed(() =>
+  state.tool === "hand" || state.tool === "grid" ? null : sampleOf(state.tool, nextMark({ tool: state.tool, settings: state[state.tool] } as Using)));
+/** What the panel's heading says above the tool's name. */
+const eyebrow = computed(() => (state.tool === "hand" ? "Sheet" : state.tool === "grid" ? (state.grid?.name ?? "Grid") : "Next mark"));
 
 const sets = computed(() => toolsets(state.pictureColours));
 /** Whether the rail tool is a ready-made tool as it is: once a setting changes, it is the rail tool with other settings. */
@@ -224,7 +227,7 @@ onBeforeUnmount(() => {
     <main
       ref="host"
       class="sheet"
-      :class="[state.tool, { panning: state.panning, pointed, pipette: state.pipette !== null }]"
+      :class="[state.tool, { panning: state.panning, pointed, pipette: state.pipette !== null, gripped: state.gripped }]"
       tabindex="0"
       role="application"
       aria-label="Sheet"
@@ -271,7 +274,7 @@ onBeforeUnmount(() => {
     <aside v-else class="panel" aria-label="Settings">
       <section>
         <h2>
-          <span class="eyebrow">{{ state.tool === "hand" ? "Sheet" : "Next mark" }}</span>{{ tool.name }}
+          <span class="eyebrow">{{ eyebrow }}</span>{{ tool.name }}
           <button type="button" class="ask" :aria-label="`Help for ${tool.name}`" title="Help (F1)" @click="helpOpen = true">?</button>
         </h2>
         <svg v-if="sample" class="sample" :viewBox="sample.box" aria-hidden="true"><Shapes :shapes="sample.shapes" /></svg>
@@ -296,6 +299,7 @@ onBeforeUnmount(() => {
         <SymbolSettings v-else-if="state.tool === 'symbol'" :look="state.symbol" :own="state.colours" @change="studio.setSymbol($event)" />
         <LineSettings v-else-if="state.tool === 'line'" :look="state.line" :own="state.colours" @change="studio.setLine($event)" />
         <AreaSettings v-else-if="state.tool === 'area'" :look="state.area" :own="state.colours" @change="studio.setArea($event)" />
+        <p v-else-if="state.tool === 'grid' && state.grid" class="size" aria-live="polite">{{ state.grid.size }}</p>
       </section>
       <p v-if="state.unseen" class="note">
         {{ state.unseen }} marks of this design are not shown. This version draws only the fills, borders, lines, symbols, texts and areas
