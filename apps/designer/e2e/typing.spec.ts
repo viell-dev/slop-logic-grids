@@ -187,7 +187,8 @@ test("a text in Auto takes the ink that shows on a new paint, and keeps its elem
   await clickAt(designer, page, 0, 0);
   await page.keyboard.type("5");
   await page.keyboard.press("Escape");
-  const text = designer.sheet.locator('[data-key="text|g1/f:0,0"] text');
+  // A mark of one shape is that shape, and a mark of several is a group of them.
+  const text = designer.sheet.locator(':is(text[data-key="text|g1/f:0,0"], [data-key="text|g1/f:0,0"] text)');
   const before = await text.getAttribute("fill");
   await text.evaluate((element) => element.setAttribute("data-kept", ""));
   await page.keyboard.press("f");

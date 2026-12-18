@@ -31,12 +31,24 @@ function update(element: Element, before: Shape, after: Shape): void {
 }
 
 /**
- * Brings the elements of a parent that were made from some shapes up to date with others, when they make the same
+ * The element of a mark: its shape when it has one, and otherwise a group of its shapes. Most marks have one, and on a
+ * large grid the groups they need not have are thousands of elements for the browser to keep and to collect.
+ */
+export function markElement(shapes: readonly Shape[]): SVGElement {
+  if (shapes.length === 1) return toElement(shapes[0]!);
+  const element = document.createElementNS(SVG, "g");
+  element.append(...shapes.map(toElement));
+  return element;
+}
+
+/**
+ * Brings the element of a mark that was made from some shapes up to date with others, when they make the same
  * elements. Tells whether it could. A text that only changes its ink is then not laid out again by the browser.
  */
-export function patch(parent: Element, before: readonly Shape[], after: readonly Shape[]): boolean {
+export function patch(element: Element, before: readonly Shape[], after: readonly Shape[]): boolean {
   if (!sameBuild(before, after)) return false;
-  after.forEach((shape, i) => update(parent.children[i]!, before[i]!, shape));
+  if (after.length === 1) update(element, before[0]!, after[0]!);
+  else after.forEach((shape, i) => update(element.children[i]!, before[i]!, shape));
   return true;
 }
 

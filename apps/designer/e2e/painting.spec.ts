@@ -30,6 +30,15 @@ for (const { name, size, fields, row: [line, from] } of KINDS) {
       await designer.expectMarks(keys.slice(0, 2));
     });
 
+    test("a painted cell is one element on the sheet, which keeps the key of its mark", async ({ designer }) => {
+      await start(designer);
+      await designer.drag([centres[0]!, centres[2]!]);
+      await designer.expectMarks(keys.slice(0, 3));
+      // A mark of one shape is that shape, without a group around it: a large grid has thousands of them.
+      expect(await designer.sheet.locator('[data-key^="fill|"]').evaluateAll((marks) => marks.map((mark) => [mark.tagName, mark.childElementCount])))
+        .toEqual(keys.slice(0, 3).map(() => ["path", 0]));
+    });
+
     test("a click paints and clears, the right button only clears", async ({ designer }) => {
       await start(designer);
       await designer.drag([centres[1]!]);
