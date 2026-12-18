@@ -62,9 +62,10 @@ export class Designer {
     await this.page.mouse.up({ button });
   }
 
-  /** The keys of the marks that are drawn, in the order of the file. */
+  /** The keys of the marks that are drawn, in the order of the file. Fills and borders that look the same share a path. */
   marks = (): Promise<string[]> =>
-    this.sheet.locator("[data-key]").evaluateAll((marks) => marks.map((mark) => mark.getAttribute("data-key")!).sort());
+    this.sheet.locator("[data-key], [data-keys]").evaluateAll((marks) =>
+      marks.flatMap((mark) => mark.getAttribute("data-key") ?? mark.getAttribute("data-keys")!.split(" ")).sort());
 
   async expectMarks(keys: readonly string[]): Promise<void> {
     await expect.poll(this.marks).toEqual([...keys].sort());

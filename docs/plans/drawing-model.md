@@ -432,9 +432,12 @@ In **Auto** ink a line takes the ink that shows on everything it runs over.
 
 ### Updating
 
-SVG, one element per mark, updated by key. Inside each group, marks that sit on one place are
-divided into blocks of 10 × 10 cells so that a change repaints little. Lines, areas, free marks and
-marks with a `z` are not divided. Panning and zooming set one CSS transform on the wrapper.
+SVG, one element per mark, updated by key. Fills and borders that are one path each and look the
+same share one path in each block of their grid, which lists their keys: they are most of the marks
+on a dense grid, and tens of thousands of elements make the browser pause to collect them. Inside
+each group, marks that sit on one place are divided into blocks of 10 × 10 cells so that a change
+repaints little. Lines, areas, free marks and marks with a `z` are not divided. Panning and zooming
+set one CSS transform on the wrapper.
 
 Redraw the changed keys, and with them whatever takes its colour or visibility from the same cells:
 text in **Auto** ink, lines under symbols and blank borders, and the row a mark stands in. A change
