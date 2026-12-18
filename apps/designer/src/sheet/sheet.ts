@@ -1,5 +1,6 @@
-import { kindOf, placeOf, type AreaMark, type Key, type LineMark, type Mark } from "../document/design";
+import { kindOf, placeOf, type AreaMark, type Ink, type Key, type LineMark, type Mark } from "../document/design";
 import type { DesignDocument, Drawing, Touched } from "../document/document";
+import { readCode } from "../document/inks";
 import { compareKeys } from "../document/writeFile";
 import { halfName, readPlace, type Cell, type Point, type Side } from "../geometry/names";
 import { blockAt, printedGrid, type PrintedGrid } from "./gridShapes";
@@ -99,6 +100,25 @@ export class Sheet {
       const element = this.drawn.get(part)?.element;
       if (element) element.style.visibility = shown ? "" : "hidden";
     }
+  }
+
+  /**
+   * The colour that lies on top at a point of the window, as the pipette takes it: the line of a shape where it is drawn
+   * there, or else its fill, and the ink of a text anywhere on its characters. Null where nothing is drawn.
+   */
+  colourAt([x, y]: Point): Ink | null {
+    for (const layer of [...LAYERS].reverse()) {
+      for (const block of [...this.layers.get(layer)!.children].reverse()) {
+        for (const mark of [...block.children].reverse()) {
+          if ((mark as SVGElement).style.visibility === "hidden") continue;
+          const box = mark.getBoundingClientRect();
+          if (x < box.left - 1 || x > box.right + 1 || y < box.top - 1 || y > box.bottom + 1) continue;
+          const ink = colourIn(mark, new DOMPoint(x, y));
+          if (ink) return ink;
+        }
+      }
+    }
+    return null;
   }
 
   dispose(): void {
@@ -252,6 +272,29 @@ export class Sheet {
     svg.setAttribute("aria-hidden", "true");
     return svg;
   }
+}
+
+/** The colour of the shape on top under a point of the window, among an element and what it holds. */
+function colourIn(element: Element, client: DOMPoint): Ink | null {
+  for (const child of [...element.children].reverse()) {
+    const ink = colourIn(child, client);
+    if (ink) return ink;
+  }
+  if (!(element instanceof SVGGeometryElement) && !(element instanceof SVGTextElement)) return null;
+  const matrix = element.getScreenCTM();
+  if (!matrix) return null;
+  const point = client.matrixTransform(matrix.inverse());
+  const fill = paintOf(element, "fill");
+  if (element instanceof SVGTextElement) return element.getCharNumAtPosition(point) >= 0 ? fill : null;
+  const stroke = paintOf(element, "stroke");
+  if (stroke && element.isPointInStroke(point)) return stroke;
+  return fill && element.isPointInFill(point) ? fill : null;
+}
+
+/** A paint of an element or what it is in, as a code. None, and what is not a code, give null. */
+function paintOf(element: Element, name: "fill" | "stroke"): Ink | null {
+  const value = element.closest(`[${name}]`)?.getAttribute(name);
+  return value ? readCode(value) : null;
 }
 
 /** Puts a mark between its neighbours in the order of their keys. Most marks belong at the end. */

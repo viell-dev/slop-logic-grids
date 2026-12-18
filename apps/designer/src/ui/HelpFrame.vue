@@ -56,7 +56,8 @@ const moved = computed(() => {
   return `translate(${dx + x} ${dy + y}) scale(${props.picture.zoom}) translate(${-x} ${-y})`;
 });
 const sample = computed(() => {
-  const { look } = props;
+  // The pipette changes the look as the row goes on.
+  const look = props.picture.look ?? props.look;
   // Text shows the keys that were typed instead.
   if (!look || "face" in look) return [];
   if ("paint" in look) return paintShapes(look.paint, [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]], [0, 1, 2, 3, 4, 5, 6, 7]);
@@ -72,6 +73,8 @@ const sample = computed(() => {
 const held = (button: string) => props.picture.button === button || (button === "left" && props.picture.button === "double");
 
 const ARROW = "M0 0v17l4-4 3 7 3.400-1.400-3-7h5.600z";
+/** A pipette whose tip is at the point it takes from. */
+const PIPETTE = "M0 0l2-6 9-9 4 4-9 9zM10-16l3-3a2.800 2.800 0 0 1 4 4l-3 3z";
 const HAND = "M-5 1v-6a1.600 1.600 0 0 1 3 0v-2a1.600 1.600 0 0 1 3 0v2a1.600 1.600 0 0 1 3 0v2a1.600 1.600 0 0 1 3 0v6"
   + "a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-3-4a1.500 1.500 0 0 1 2.500-1.500z";
 </script>
@@ -90,7 +93,8 @@ const HAND = "M-5 1v-6a1.600 1.600 0 0 1 3 0v-2a1.600 1.600 0 0 1 3 0v2a1.600 1.
           <polyline :points="line(way)" class="way" /><polyline :points="head" class="way" />
         </template>
         <circle v-if="picture.button && !held('wheel')" :cx="press[0]" :cy="press[1]" r="5" class="press" />
-        <path :transform="`translate(${pointer.join(' ')}) scale(1.9)`" :d="pans ? HAND : ARROW" class="pointer" />
+        <path v-if="picture.pipette" :transform="`translate(${pointer.join(' ')}) scale(1.9)`" :d="PIPETTE" class="pointer" />
+        <path v-else :transform="`translate(${pointer.join(' ')}) scale(1.9)`" :d="pans ? HAND : ARROW" class="pointer" />
       </g>
     </svg>
     <g :transform="`translate(${box.width + 8} 20)`">

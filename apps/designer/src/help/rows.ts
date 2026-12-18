@@ -27,6 +27,8 @@ export interface Move {
    * `Shift+ArrowRight` holds Shift for that key alone.
    */
   typed?: readonly string[];
+  /** The pipette is picked up on the colour line before this click, which takes the colour there and draws nothing. */
+  pipette?: true;
 }
 
 /** One picture: before anything happens, after a move has gone as far as one of its points, or after a key it typed. */
@@ -146,6 +148,15 @@ const fill: Row[] = [
     look: { paint: { split: [TEAL, SAND] } },
     moves: [{ way: [[1.6, 1.3], [3, 1.3], [4.4, 1.3]], button: "left" }],
     frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "The pipette takes a colour from the sheet.",
+    says: "With the pipette picked up on the colour line, a click on the teal half of the tile takes teal and paints nothing. A drag along the bottom row then paints it teal.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: { ...painted({ split: [TEAL, SAND] }, "f:0,0"), ...painted(NAVY, "f:2,0") },
+    look: { paint: NAVY },
+    moves: [{ way: [[0.72, 0.28]], button: "left", pipette: true }, { way: [[0.5, 1.5], [1.5, 1.5], [2.5, 1.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 0 }, { move: 1, point: 2 }],
   },
   {
     caption: "Shift paints the part at one side.",
