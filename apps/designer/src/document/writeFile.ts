@@ -99,12 +99,13 @@ function pick(source: object, ...names: string[]): Record<string, unknown> {
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The parts of keys that were compared before. The sheet compares the same keys again with every mark it draws. */
-const parsed = new Map<Key, readonly string[]>();
-function partsOf(key: Key): readonly string[] {
+const parsed = new Map<Key, readonly (string | number)[]>();
+function partsOf(key: Key): readonly (string | number)[] {
   let parts = parsed.get(key);
   if (!parts) {
     if (parsed.size > 100_000) parsed.clear();
-    parsed.set(key, (parts = key.match(/(?<=[:,;@])-?\d+(\.\d+)?|\d+(\.\d+)?|\D/g) ?? []));
+    const texts = key.match(/(?<=[:,;@])-?\d+(\.\d+)?|\d+(\.\d+)?|\D/g) ?? [];
+    parsed.set(key, (parts = texts.map((text) => (/\d/.test(text) ? Number(text) : text))));
   }
   return parts;
 }
@@ -114,8 +115,7 @@ export function compareKeys(a: Key, b: Key): number {
   const [left, right] = [partsOf(a), partsOf(b)];
   for (let i = 0; i < Math.min(left.length, right.length); i++) {
     const [x, y] = [left[i]!, right[i]!];
-    const numbers = /\d/.test(x) && /\d/.test(y);
-    const order = numbers ? Number(x) - Number(y) : compare(x, y);
+    const order = typeof x === "number" && typeof y === "number" ? x - y : compare(String(x), String(y));
     if (order) return order;
   }
   return left.length - right.length;
