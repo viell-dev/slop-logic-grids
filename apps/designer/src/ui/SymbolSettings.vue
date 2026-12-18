@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import type { Ink, SymbolLook } from "../document/design";
 import { SHAPES, shapeKind } from "../document/symbols";
 import { blockPath, OUTLINES } from "../sheet/symbolShapes";
+import { LIMITS, slider } from "../tools/limits";
 import type { Lands } from "../tools/places";
 import type { SymbolSettings } from "../tools/symbol";
 import ColourLine from "./ColourLine.vue";
@@ -114,9 +115,7 @@ const aims = computed(() => shapeKind(props.look.shape)?.aims === true);
       type="range"
       aria-label="Size"
       :aria-valuetext="`${look.size.toFixed(2)} cell`"
-      min="0.1"
-      max="1.2"
-      step="0.02"
+      v-bind="slider(LIMITS.symbol.size)"
       :value="look.size"
       @input="$emit('change', { size: Number(($event.target as HTMLInputElement).value) })"
     />
@@ -127,9 +126,7 @@ const aims = computed(() => shapeKind(props.look.shape)?.aims === true);
       type="range"
       aria-label="Turn"
       :aria-valuetext="`${look.turn}°`"
-      min="-180"
-      max="180"
-      step="15"
+      v-bind="slider(LIMITS.symbol.turn)"
       :value="look.turn"
       @input="$emit('change', { turn: Number(($event.target as HTMLInputElement).value) })"
     />

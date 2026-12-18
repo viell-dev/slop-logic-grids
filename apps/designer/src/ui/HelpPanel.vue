@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { boundsOfCells } from "../geometry/outline";
 import { play } from "../help/play";
 import { HELP, type Row } from "../help/rows";
@@ -11,9 +11,13 @@ import { TOOLS } from "./toolList";
 const props = defineProps<{ tool: ToolId }>();
 defineEmits<{ choose: [tool: ToolId]; close: [] }>();
 
-const current = computed(() => TOOLS.find((entry) => entry.id === props.tool)!);
-const rows = computed(() => HELP[props.tool].map((row) => {
-  const { pictures, field } = play(props.tool, row);
+/** The rows shown: those of the active tool, which they follow, or those of the toolsets. */
+const section = ref<ToolId | "toolsets">(props.tool);
+watch(() => props.tool, (tool) => { section.value = tool; });
+const TOOLSETS = { name: "Toolsets", icon: "toolset", key: "1–0" } as const;
+const current = computed(() => (section.value === "toolsets" ? TOOLSETS : TOOLS.find((entry) => entry.id === section.value)!));
+const rows = computed(() => HELP[section.value].map((row) => {
+  const { pictures, field } = play(row.tool ?? (section.value as ToolId), row);
   const { right, bottom } = boundsOfCells(field.lattice, field.cells)!;
   return { ...row, pictures, bounds: { width: Math.max(right, furthest(row, 0)), height: Math.max(bottom, furthest(row, 1)) } };
 }));
@@ -36,9 +40,10 @@ const furthest = (row: Row, axis: 0 | 1) => Math.max(...row.moves.flatMap(({ way
         v-for="entry in TOOLS"
         :key="entry.id"
         type="button"
-        :aria-pressed="entry.id === tool"
-        @click="$emit('choose', entry.id)"
+        :aria-pressed="entry.id === section"
+        @click="entry.id === tool ? (section = tool) : $emit('choose', entry.id)"
       >{{ entry.name }}</button>
+      <button type="button" :aria-pressed="section === 'toolsets'" @click="section = 'toolsets'">{{ TOOLSETS.name }}</button>
     </nav>
     <ol>
       <li v-for="(row, i) in rows" :key="row.caption">
@@ -52,7 +57,7 @@ const furthest = (row: Row, axis: 0 | 1) => Math.max(...row.moves.flatMap(({ way
             :number="n + 1"
             :bounds="row.bounds"
             :look="row.look"
-            :pans="tool === 'hand'"
+            :pans="section === 'hand'"
           />
         </div>
       </li>

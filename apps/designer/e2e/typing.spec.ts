@@ -19,10 +19,14 @@ const expectTexts = (designer: Designer, wanted: Record<string, string>) => expe
 
 const caretField = (page: Page) => page.getByLabel("Text at the caret");
 
-/** Text is chosen, with Continue in the next place switched on or left off. */
+/**
+ * Text is chosen with One character per place, as the digit tools of the toolsets have it, and with Continue in the next
+ * place switched on or left off.
+ */
 async function chooseText(designer: Designer, page: Page, continues = false): Promise<void> {
   await page.keyboard.press("t");
   await expect(designer.tool("Text")).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("One character per place").check();
   if (continues) await page.getByLabel("Continue in the next place").check();
 }
 

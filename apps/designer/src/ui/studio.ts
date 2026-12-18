@@ -1,6 +1,6 @@
 import { reactive } from "vue";
-import type { AreaMark, BorderLook, Design, Ink } from "../document/design";
-import { DesignDocument, type Draft } from "../document/document";
+import type { AreaMark, BorderLook, Design, Ink, Mark } from "../document/design";
+import { DesignDocument, type Draft, type Touched } from "../document/document";
 import { SHEET } from "../document/inks";
 import { newDesign, type Size as GridSize } from "../document/newDesign";
 import { readDesign } from "../document/readFile";
@@ -22,8 +22,9 @@ import type { Stroke } from "../strokes/stroke";
 import { stopWord } from "../strokes/stops";
 import { LABEL, labelPlace, labelSettings, type AreaSettings } from "../tools/area";
 import { turnedOn, type FillSettings } from "../tools/fill";
-import { firstWay, headingOf } from "../tools/places";
 import type { LineSettings } from "../tools/line";
+import { firstWay, headingOf } from "../tools/places";
+import { NUMBER_GRIDS, paintedWith, pictureColoursOf, toolsets, type ReadyMade } from "../tools/readyMade";
 import type { SymbolSettings } from "../tools/symbol";
 import { turnedBacking, type TextSettings } from "../tools/text";
 import { toolbox, type DrawingToolId, type ToolId } from "../tools/toolbox";
@@ -58,7 +59,8 @@ type Drag =
 export class Studio {
   readonly state = reactive({
     tool: "fill" as ToolId,
-    text: { ink: "auto", size: 0.6, weight: 400, face: "sans", lands: "auto", turn: 0, single: true, continues: false } as TextSettings,
+    // One character per place belongs to the digit and letter tools of the toolsets.
+    text: { ink: "auto", size: 0.6, weight: 400, face: "sans", lands: "auto", turn: 0, single: false, continues: false } as TextSettings,
     symbol: { shape: "dot", ink: "auto", size: 0.3, line: "cut", lands: "auto", turn: 0, aims: true } as SymbolSettings,
     fill: { paint: "#22335c", facing: FACING } as FillSettings,
     border: { ink: "auto", width: 0.1, dash: "solid" } as BorderLook,
@@ -70,6 +72,9 @@ export class Studio {
     title: "",
     /** The design's own colours, for the colour lines. */
     colours: [] as Ink[],
+    /** The toolset whose ready-made tools the column lists, and the colours that Picture clues has cells and clues for. */
+    toolset: NUMBER_GRIDS.name,
+    pictureColours: [] as Ink[],
     /** The colour line that has the pipette, and what it would take where the pointer is in the window. */
     pipette: null as { line: string; ink: Ink | null; at: Point | null } | null,
     canUndo: false,
@@ -156,9 +161,13 @@ export class Studio {
     this.savedRevision = 0;
     this.state.file = "";
     this.state.colours = [...document.colours];
+    this.state.pictureColours = pictureColoursOf(document.marks("start"));
     const { start, end } = design;
     this.state.unseen = [...start.keys()].filter((key) => !layerOf("start", key)).length + end.size;
-    document.onTouched(() => this.refresh());
+    document.onTouched((touched) => {
+      this.notePainted(touched);
+      this.refresh();
+    });
     this.refresh();
     if (sheet) this.adopt(sheet);
   }
@@ -254,6 +263,17 @@ export class Studio {
     state.changed = document.revision !== this.savedRevision;
     // A design only ever gains colours.
     if (state.colours.length !== document.colours.length) state.colours = [...document.colours];
+  }
+
+  /** A colour that cells are painted with joins Picture clues at the end, and stays while the design is open. */
+  private notePainted(touched: readonly Touched[]): void {
+    const fills = touched.flatMap(({ map, key }): [string, Mark][] => {
+      const mark = map === "start" && key.startsWith("fill|") ? this.document.get("start", key) : undefined;
+      return mark ? [[key, mark]] : [];
+    });
+    if (!fills.length) return;
+    const colours = paintedWith(fills, this.state.pictureColours);
+    if (colours.length !== this.state.pictureColours.length) this.state.pictureColours = colours;
   }
 
   say(message: string): void {
@@ -744,6 +764,24 @@ export class Studio {
     this.refreshOverlay();
     if (this.typingKeys) this.focusField();
     else this.typingEnded();
+  }
+
+  /** Takes up a ready-made tool: its rail tool, with every setting as the ready-made tool has it. */
+  use(ready: ReadyMade): void {
+    this.choose(ready.tool);
+    // The tools hold on to the settings of the rail tool, so they change in place.
+    const settings = this.state[ready.tool] as unknown as Record<string, unknown>;
+    for (const key of Object.keys(settings)) delete settings[key];
+    Object.assign(settings, JSON.parse(JSON.stringify(ready.settings)));
+    this.say(ready.name);
+    this.refreshOverlay();
+  }
+
+  /** Takes up the ready-made tool at a place in the list of the toolset, from 0. */
+  pick(index: number): void {
+    const toolset = toolsets(this.state.pictureColours).find(({ name }) => name === this.state.toolset);
+    const ready = toolset?.tools[index];
+    if (ready) this.use(ready);
   }
 
   // ---- The pipette ---------------------------------------------------------------------------------------------------

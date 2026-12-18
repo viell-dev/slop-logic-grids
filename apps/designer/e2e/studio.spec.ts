@@ -172,10 +172,14 @@ test("help scrolls by itself, and the window stays where it is", async ({ design
   expect(await page.evaluate(() => [document.documentElement.scrollHeight, scrollY])).toEqual([await page.evaluate(() => innerHeight), 0]);
 });
 
-for (const [width, height, rail, panel] of [[1280, 720, 54, 256], [1440, 900, 58, 280], [2560, 1440, 58, 280]] as const) {
+for (const [width, height, rail, toolset, panel] of [[1280, 720, 54, 168, 256], [1440, 900, 58, 184, 280], [2560, 1440, 58, 184, 280]] as const) {
   test(`the sheet takes the room that is left at ${width} × ${height}`, async ({ designer, page }) => {
     await page.setViewportSize({ width, height });
-    await expect.poll(() => designer.sheet.boundingBox()).toEqual({ x: rail, y: 44, width: width - rail - panel, height: height - 44 - 26 });
+    const left = rail + toolset;
+    await expect.poll(() => designer.sheet.boundingBox()).toEqual({ x: left, y: 44, width: width - left - panel, height: height - 44 - 26 });
+    // Folded, the toolset gives its room to the sheet.
+    await page.getByRole("button", { name: "Fold the toolset" }).click();
+    await expect.poll(async () => (await designer.sheet.boundingBox())!.x).toBe(rail + 36);
   });
 }
 
@@ -186,5 +190,7 @@ test("no control is lost when the browser's letters are twice as large", async (
   for (const button of await page.getByRole("banner").getByRole("button").all()) await expect(button).toBeInViewport({ ratio: 1 });
   for (const tool of ["Fill", "Hand"]) await expect(designer.tool(tool)).toBeInViewport({ ratio: 1 });
   await expect(designer.button("White")).toBeInViewport({ ratio: 1 });
+  // The toolset shows its pictures and keys, and says the names.
+  await expect(page.getByRole("button", { name: "Given digit" })).toBeInViewport({ ratio: 1 });
   expect((await designer.sheet.boundingBox())!.width).toBeGreaterThan(400);
 });

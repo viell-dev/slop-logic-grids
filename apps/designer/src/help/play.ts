@@ -20,6 +20,7 @@ import { areaTool, LABEL, labelPlace, labelSettings, type AreaSettings, type Are
 import { lineTool, type LineSettings } from "../tools/line";
 import { symbolTool, type SymbolSettings, type SymbolTool } from "../tools/symbol";
 import { firstWay, headingOf } from "../tools/places";
+import { pictureColoursOf, toolsets } from "../tools/readyMade";
 import { textTool, type TextSettings, type TextTool } from "../tools/text";
 import { NO_KEYS, type DrawingTool, type Ground, type Keys } from "../tools/tool";
 import type { ToolId } from "../tools/toolbox";
@@ -113,6 +114,14 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   for (const moment of row.frames) if (moment === "before") take(moment, [row.moves[0]!.way[0]!], null);
 
   row.moves.forEach((move, index) => {
+    if (move.picks !== undefined && settings) {
+      // A number takes up a ready-made tool of the row's toolset, as on the sheet: the tool keeps its settings, changed.
+      const toolset = toolsets(pictureColoursOf(document.marks("start"))).find(({ name }) => name === row.toolset)!;
+      const changed = settings as Record<string, unknown>;
+      for (const key of Object.keys(changed)) delete changed[key];
+      Object.assign(changed, structuredClone(toolset.tools[(move.picks + 9) % 10]!.settings));
+      typed.push(String(move.picks));
+    }
     const keys = keysOf(move);
     const reach = (i: number) => {
       const moment = row.frames.find((frame) => typeof frame === "object" && "point" in frame && frame.move === index && frame.point === i);

@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
-import { SQUARE } from "../document/splits";
-import { areaTool } from "../tools/area";
-import { fillMark } from "../tools/fill";
-import { lineTool } from "../tools/line";
-import { symbolMark } from "../tools/symbol";
-import { textMark } from "../tools/text";
-import { sampleOf } from "./sample";
+import { sameSettings, toolsets, type ReadyMade } from "../tools/readyMade";
+import { nextMark, sampleOf, type Using } from "./sample";
 import AreaSettings from "./AreaSettings.vue";
 import BorderSettings from "./BorderSettings.vue";
 import HelpPanel from "./HelpPanel.vue";
@@ -14,12 +9,13 @@ import Icon from "./Icon.vue";
 import LineSettings from "./LineSettings.vue";
 import NewDialog from "./NewDialog.vue";
 import PaintSettings from "./PaintSettings.vue";
+import { PIPETTE } from "./pipette";
 import { Shapes } from "./Shapes";
 import { Studio } from "./studio";
 import SymbolSettings from "./SymbolSettings.vue";
 import TextSettings from "./TextSettings.vue";
 import { TOOLS } from "./toolList";
-import { PIPETTE } from "./pipette";
+import ToolsetColumn from "./ToolsetColumn.vue";
 
 const studio = new Studio();
 const { state } = studio;
@@ -28,6 +24,7 @@ const host = ref<HTMLElement>();
 /** Takes the keys of Text, and what input methods and dead keys put together. It has no visible box. */
 const caretField = ref<HTMLTextAreaElement>();
 const helpOpen = ref(false);
+const folded = ref(false);
 const asksNew = ref(false);
 /** Whether the pointer gave the sheet the keyboard. Only Tab has to show where it has gone. */
 const pointed = ref(false);
@@ -35,23 +32,23 @@ const pointed = ref(false);
 const title = ref(state.title);
 watch(() => state.title, (value) => { title.value = value; });
 // The sheet makes room for help as it opens, not when the browser next reports the new size, which can be a while later.
-watch(helpOpen, () => studio.resize(), { flush: "post" });
+watch([helpOpen, folded], () => studio.resize(), { flush: "post" });
 
 const tool = computed(() => TOOLS.find((entry) => entry.id === state.tool)!);
 const kept = computed(() => (state.changed ? "Not saved" : state.file ? "Saved" : ""));
 const where = computed(() => [state.where, state.content].filter(Boolean).join(" · "));
 
-const sample = computed(() => {
-  if (state.tool === "fill") return sampleOf("fill", fillMark(state.fill, SQUARE));
-  if (state.tool === "text") return sampleOf("text", textMark(state.text, "7"));
-  if (state.tool === "symbol") return sampleOf("symbol", symbolMark(state.symbol));
-  if (state.tool === "line") return sampleOf("line", lineTool(state.line).sample());
-  if (state.tool === "area") return sampleOf("area", areaTool(state.area).sample());
-  return state.tool === "border" ? sampleOf("border", { look: { ...state.border } }) : null;
-});
+const sample = computed(() => (state.tool === "hand" ? null : sampleOf(state.tool, nextMark({ tool: state.tool, settings: state[state.tool] } as Using))));
+
+const sets = computed(() => toolsets(state.pictureColours));
+/** Whether the rail tool is a ready-made tool as it is: once a setting changes, it is the rail tool with other settings. */
+const using = (ready: ReadyMade) => state.tool === ready.tool && sameSettings(state[ready.tool], ready.settings);
 
 const types = (target: EventTarget | null) =>
   target instanceof HTMLElement && target !== caretField.value && target.matches("input, textarea, select");
+/** Whether a control takes characters. A slider, a switch or a menu has no use for numbers. */
+const takesText = (target: EventTarget | null) =>
+  types(target) && (target as HTMLElement).matches('textarea, input:not([type="range"], [type="checkbox"], [type="radio"])');
 
 /** Lets a text field keep what was typed in it, as leaving it does, before the design is saved or left. */
 function keepTyping() {
@@ -85,8 +82,13 @@ function onKeydown(event: KeyboardEvent) {
     action();
   };
   if (key === "f1") return run(() => { helpOpen.value = !helpOpen.value; });
-  if (event.altKey) return key === "n" ? run(askNew) : undefined;
   const writes = types(event.target);
+  // A number takes up a ready-made tool of the toolset, 1 the first and 0 the tenth. With Alt it does so while the caret
+  // shows as well, and writes the text first.
+  const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1];
+  const picks = digit !== undefined && !takesText(event.target);
+  const pick = () => studio.pick((Number(digit) + 9) % 10);
+  if (event.altKey) return picks ? run(pick) : key === "n" ? run(askNew) : undefined;
   if (event.ctrlKey || event.metaKey) {
     if (key === "s") return run(save);
     if (key === "o") return run(openFile);
@@ -96,9 +98,11 @@ function onKeydown(event: KeyboardEvent) {
     if (key === "y") return run(() => studio.redo());
     return;
   }
+  const caretTakes = event.target === caretField.value && studio.typingKeys;
+  if (picks && !event.shiftKey && !caretTakes) return run(pick);
   if (writes) return;
   // While the caret shows, every character is text and never a shortcut.
-  if (event.target === caretField.value && studio.typingKeys) {
+  if (caretTakes) {
     if (studio.caretKey(event.key, event.shiftKey)) event.preventDefault();
     return;
   }
@@ -167,7 +171,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="studio" :class="{ 'with-help': helpOpen }">
+  <div class="studio" :class="{ 'with-help': helpOpen, folded }">
     <header class="top">
       <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20" />Logic Grids</span>
       <button type="button" title="New (Alt+N)" @click="askNew"><Icon name="new" />New</button>
@@ -206,6 +210,16 @@ onBeforeUnmount(() => {
         @click="studio.choose(entry.id)"
       ><Icon :name="entry.icon" /><span>{{ entry.name }}</span><kbd aria-hidden="true">{{ entry.key }}</kbd></button>
     </nav>
+
+    <ToolsetColumn
+      :toolsets="sets"
+      :current="state.toolset"
+      :using="using"
+      :folded="folded"
+      @use="studio.use($event)"
+      @toolset="state.toolset = $event"
+      @fold="folded = $event"
+    />
 
     <main
       ref="host"
