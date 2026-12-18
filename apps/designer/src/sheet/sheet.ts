@@ -3,6 +3,7 @@ import type { DesignDocument, Drawing, Touched } from "../document/document";
 import { readCode } from "../document/inks";
 import { compareKeys } from "../document/writeFile";
 import { halfName, readPlace, type Cell, type Point, type Side } from "../geometry/names";
+import { sidesAt } from "../geometry/shape";
 import { blockAt, printedGrid, type PrintedGrid } from "./gridShapes";
 import { areaParts, cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, stopsOnGrids, type Layer, type MarkShapes } from "./markShapes";
 import { cellsUnder, openings, sceneOf, type Scene } from "./scene";
@@ -150,12 +151,13 @@ export class Sheet {
       marks.set(`${map} ${key}`, [map, key]);
       const kind = kindOf(key);
       const read = readPlace(placeOf(key));
-      // The symbols and texts on a side or a corner make room for each other, and symbols interrupt the lines of a side.
-      let side: Side | null = null;
+      // The symbols and texts on a side or a corner make room for each other and interrupt the lines of the sides there.
+      let sides: Side[] = [];
       if ((kind === "text" || kind === "symbol") && (read?.kind === "side" || read?.kind === "corner")) {
         for (const drawing of this.shown) for (const other of this.scene.row(drawing, placeOf(key))) marks.set(`${drawing} ${other}`, [drawing, other]);
-        if (read.kind === "side") side = read.name;
-        for (const one of side ? [side, halfName(side, 0), halfName(side, 1)] : []) both(`border|${one}`);
+        const field = this.document.fields.of(read.name);
+        sides = read.kind === "side" ? [read.name] : field ? sidesAt(field.lattice, read.name) : [];
+        for (const one of sides.flatMap((side) => [side, halfName(side, 0), halfName(side, 1)])) both(`border|${one}`);
       }
       const cell = cellOfFill(key);
       if (cell) {
@@ -163,16 +165,16 @@ export class Sheet {
         for (const name of this.inked.get(cell) ?? []) this.waitForInk(name.slice(name.indexOf(" ") + 1), marks);
       }
       if (kind === "border") {
-        side = read?.kind === "side" ? read.name : read?.kind === "half" ? read.side : null;
+        sides = read?.kind === "side" ? [read.name] : read?.kind === "half" ? [read.side] : [];
         // A symbol joined into the line takes the look of the border.
-        for (const drawing of this.shown) for (const other of side ? this.document.at(drawing, "symbol", side) : []) marks.set(`${drawing} ${other}`, [drawing, other]);
+        for (const drawing of this.shown) for (const other of sides.flatMap((side) => this.document.at(drawing, "symbol", side))) marks.set(`${drawing} ${other}`, [drawing, other]);
       }
-      const grid = side !== null && this.document.fields.of(side);
-      if (!grid || side === null) continue;
+      const grid = sides[0] !== undefined && this.document.fields.of(sides[0]);
+      if (!grid) continue;
       const own = this.grids.get(grid.id)!;
       const blocks = printed.get(own) ?? new Set();
       printed.set(own, blocks);
-      for (const block of own.blocksOf(side)) blocks.add(block);
+      for (const block of sides.flatMap((side) => own.blocksOf(side))) blocks.add(block);
     }
     for (const [drawing, key] of marks.values()) this.drawMark(drawing, key);
     this.merged.draw(this.hidden);

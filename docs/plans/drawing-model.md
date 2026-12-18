@@ -179,7 +179,7 @@ interface TextLook {
 interface SymbolLook {
   shape: string | { character: string } | { cells: [x: number, y: number][] };
   ink: Ink; size: number; open?: true;  // open shapes are filled with the paper behind them
-  line?: "cut" | "join" | "keep";       // on a side: interrupt the line there, bend it into the shape, or leave it
+  line?: "cut" | "join" | "keep";       // interrupt the lines there, bend the line of a side into the shape, or leave them
 }
 interface FillLook { paint: Paint }
 interface BorderLook { ink: Ink; width: number; dash: Dash | "blank" }
@@ -423,8 +423,12 @@ either side, and keeps the other marks of its row that far off, unless its look 
 width. Only shapes that are drawn as one stroke, such as the chevron, can join, and only while they
 point across the side, within 30° of square to it. The line they bend is the border on top, or else
 the printed line. A blank border leaves nothing to bend, and a symbol that cannot join interrupts
-the line instead. Every border takes the place of the printed line on its side, the frame included,
-and a `blank` one leaves the side empty.
+the line instead. A text on a side interrupts the line the same way, 0.05 of a cell beyond its
+letters or its backing. A text on a corner, and a symbol there that does not `keep` the lines,
+interrupt every printed line and border that meets at the corner, from the corner as far as the row
+reaches along it and 0.05 of a cell beyond. A symbol and a text in a disc or a ring reach as far as
+a circle around them, any other text as far as the box around its letters. Every border takes the
+place of the printed line on its side, the frame included, and a `blank` one leaves the side empty.
 
 A line is one stroke with round caps and joins through the points of its stops. A bulb is a disc of
 radius 0.3 + 0.2 × width around its stop. A ring is the same circle drawn in the line's width, and

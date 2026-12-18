@@ -4,12 +4,12 @@ import { fillsOn, type Edit } from "../document/fills";
 import { SHEET } from "../document/inks";
 import { shapeKind } from "../document/symbols";
 import type { Field, Fields } from "../geometry/fields";
-import { halfName, readPlace, type Cell, type Place, type Point, type Side } from "../geometry/names";
-import { distance, dot, pointOf, sidesOf, slicesFrom, slicesOf, subtract } from "../geometry/shape";
+import { halfName, readPlace, type Cell, type Corner, type Place, type Point, type Side } from "../geometry/names";
+import { distance, dot, pointOf, scale, sidesOf, slicesFrom, slicesOf, subtract } from "../geometry/shape";
 import { inkOn, seen } from "./contrast";
 import { paperOf, printedLine, type Stretch } from "./gridShapes";
 import { inkAt } from "./paintShapes";
-import { layRow, type RowMark } from "./textShapes";
+import { layRow, ROOM, type RowMark } from "./textShapes";
 
 /** The marks of a drawing, as the sheet reads them. */
 export type Marks = Pick<ReadonlyMap<Key, Mark>, "get" | "has">;
@@ -78,29 +78,32 @@ const coveredHalves = (scene: Scene, side: Side): Stretch[] => {
   return [...(has(halfName(side, 0)) ? [[0, 0.5] as const] : []), ...(has(halfName(side, 1)) ? [[0.5, 1] as const] : [])];
 };
 
-/** Where a printed line leaves its side open: under a border, which takes its place, and where a symbol interrupts it. */
+/** Where a printed line leaves its side open: under a border, which takes its place, and where a symbol or a text interrupts it. */
 export const openings = (scene: Scene) => (side: Side): Stretch[] => [...coveredHalves(scene, side), ...gapsOn(scene, side)];
 
 /** How a symbol bends the line beneath it into its shape: from one end of its gap through its tip to the other, in cells. */
 export interface Joined { ink: string; width: number; ends: [Point, Point]; tip: Point }
 
-/** A symbol on a side: the stretch of the side it takes, in parts of its length, and how it joins the line beneath. */
+/**
+ * A symbol or a text on a side: the stretch of the side it takes, in parts of its length, and how a symbol joins the line
+ * beneath. A text never joins it, and takes 0.05 of a cell more on either side than its letters or its backing.
+ */
 export interface OnSide { key: Key; along: number; reach: number; joined: Joined | null }
 
-/** The symbols of a row on a side, laid out with the texts of the row. */
+/** The symbols and texts of a row on a side, laid out together, in the order of the row. */
 export function onSide(scene: Scene, field: Field, side: Side, { keys, marks }: { keys: readonly Key[]; marks: readonly RowMark[] }): OnSide[] {
-  if (!keys.some((key) => kindOf(key) === "symbol")) return [];
+  if (!keys.length) return [];
   const { lattice } = field;
   const [a, b] = lattice.ends(side).map((corner) => pointOf(lattice, corner)) as [Point, Point];
   const length = distance(a, b);
   const unit: Point = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
   const { marks: laid, shrink } = layRow(field, side, marks);
-  return keys.flatMap((key, i) => {
-    if (kindOf(key) !== "symbol") return [];
-    const mark = marks[i] as SymbolMark;
+  return keys.map((key, i) => {
+    const mark = marks[i]!;
     // A symbol that interrupts the line takes its room in the row, and the gap is that much wider than the symbol.
     const { at, extent } = laid[i]!;
     const along = dot(subtract(at, a), unit) / length;
+    if ("text" in mark) return { key, along, reach: (extent / 2 + ROOM * shrink) / length, joined: null };
     const half = (mark.look.size * shrink) / 2;
     const bend = mark.look.line === "join" ? joinable(scene, field, side, mark, unit, along) : null;
     const joined = bend && {
@@ -110,7 +113,7 @@ export function onSide(scene: Scene, field: Field, side: Side, { keys, marks }: 
       tip: [at[0] + bend.across[0] * half * 0.9, at[1] + bend.across[1] * half * 0.9] as Point,
     };
     const reach = (joined || mark.look.line === "keep" ? half : extent / 2) / length;
-    return [{ key, along, reach, joined }];
+    return { key, along, reach, joined };
   });
 }
 
@@ -141,16 +144,79 @@ function lineUnder(scene: Scene, field: Field, side: Side, along: number): { ink
   return printedLine(field, side);
 }
 
-/** The stretches of a side that the symbols standing on it interrupt, in every drawing that shows. */
+/** Whether a mark of a row interrupts the lines beneath it: every text does, and every symbol that does not keep them. */
+const interrupts = (mark: RowMark): boolean => "text" in mark || mark.look.line !== "keep";
+
+/**
+ * The stretches of a side that the symbols and texts standing on it interrupt, in every drawing that shows, and those
+ * that the rows on its two ends interrupt.
+ */
 export function gapsOn(scene: Scene, side: Side): Stretch[] {
   const field = scene.fields.of(side);
   if (!field || readPlace(side)?.kind !== "side") return [];
+  const ends = field.lattice.ends(side);
   return scene.shown.flatMap((drawing) => {
     const row = rowMarks(scene, drawing, side);
-    return onSide(scene, field, side, row)
-      .filter(({ key }) => (marksOf(scene, drawing)!.get(key) as SymbolMark).look.line !== "keep")
-      .map(({ along, reach }): Stretch => [along - reach, along + reach]);
+    return [
+      ...onSide(scene, field, side, row)
+        .filter((_, i) => interrupts(row.marks[i]!))
+        .map(({ along, reach }): Stretch => [along - reach, along + reach]),
+      ...ends.flatMap((corner, end) => fromCorner(field, side, corner, end, rowMarks(scene, drawing, corner).marks)),
+    ];
   });
+}
+
+/**
+ * The stretch of a side that the row on one of its ends interrupts: from that end as far as the row reaches along the
+ * side, and 0.05 of a cell beyond. A symbol, and a text in a disc or a ring, reach as far as a circle around them, any
+ * other text as far as the box around its letters.
+ */
+function fromCorner(field: Field, side: Side, corner: Corner, end: number, marks: readonly RowMark[]): Stretch[] {
+  if (!marks.some(interrupts)) return [];
+  const { lattice } = field;
+  const [from, to] = [pointOf(lattice, corner), pointOf(lattice, lattice.ends(side)[1 - end]!)];
+  const length = distance(from, to);
+  const toward = scale(subtract(to, from), 1 / length);
+  const { marks: laid, shrink, way } = layRow(field, corner, marks);
+  const reach = Math.max(0, ...laid.map(({ at, extent, across }, i) => {
+    const mark = marks[i]!;
+    if (!interrupts(mark)) return 0;
+    const round = !("text" in mark) || mark.look.backing === "disc" || mark.look.backing === "ring";
+    return (round ? leavesCircle(from, toward, at, across / 2) : leavesBox(from, toward, at, way, [extent / 2, across / 2])) ?? 0;
+  }));
+  if (reach === 0) return [];
+  const part = Math.min(1, (reach + ROOM * shrink) / length);
+  return [end === 0 ? [0, part] : [1 - part, 1]];
+}
+
+/** How far a ray from a point goes before it leaves a circle for good, or null when it never meets the circle. */
+function leavesCircle(from: Point, toward: Point, middle: Point, radius: number): number | null {
+  const off = subtract(from, middle);
+  const near = dot(off, toward);
+  const square = near * near - dot(off, off) + radius * radius;
+  if (square < 0) return null;
+  const out = -near + Math.sqrt(square);
+  return out > 0 ? out : null;
+}
+
+/**
+ * How far a ray from a point goes before it leaves a box for good, or null when it never meets the box. The box lies
+ * along the way of its row and reaches half its size from its middle each way.
+ */
+function leavesBox(from: Point, toward: Point, middle: Point, way: Point, [along, across]: readonly [number, number]): number | null {
+  const off = subtract(from, middle);
+  const normal: Point = [-way[1], way[0]];
+  let [low, high] = [-Infinity, Infinity];
+  for (const [axis, half] of [[way, along], [normal, across]] as const) {
+    const [start, step] = [dot(off, axis), dot(toward, axis)];
+    if (Math.abs(step) < 1e-12) {
+      if (Math.abs(start) > half) return null;
+      continue;
+    }
+    const [a, b] = [(-half - start) / step, (half - start) / step];
+    [low, high] = [Math.max(low, Math.min(a, b)), Math.min(high, Math.max(a, b))];
+  }
+  return high > 0 && high >= low ? high : null;
 }
 
 /** The colours that one slice of a cell shows, with everything mixed in that lies under it. */

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { GridEntry, Ink, Paint } from "../document/design";
+import type { GridEntry, Ink, Mark, Paint, TextLook } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { setFill } from "../document/fills";
 import { wedgeAt } from "../document/pieces";
@@ -19,7 +19,7 @@ import { boxOf, estimate, layText, plainText, textShapes } from "./textShapes";
 import type { TextMark } from "../document/design";
 import { outlineOf } from "../geometry/shape";
 import { previewShapes } from "./overlay";
-import { openings, sceneOf } from "./scene";
+import { gapsOn, openings, sceneOf } from "./scene";
 import { paintShapes } from "./paintShapes";
 import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type View } from "./view";
 
@@ -180,6 +180,51 @@ describe("what a grid prints", () => {
     const tray = clues("tray");
     expect(tray.paper).toHaveLength(1);
     expect(tray.printed).toEqual([]);
+  });
+});
+
+describe("the lines under texts, and under the marks on a corner", () => {
+  /** A ruled 3 × 2 grid with some marks, and its printed lines: a side is 56 long, from 0 0 to 168 112. */
+  const ruled = (marks: Record<string, Mark>) => {
+    const document = new DesignDocument(newDesign({ kind: "square", columns: 3, rows: 2 }, { dots: false, lines: "solid", frame: "thin" }));
+    document.edit((draft) => { for (const [key, mark] of Object.entries(marks)) draft.set("start", key, mark); });
+    const scene = sceneOf(document);
+    const near = (side: string) => gapsOn(scene, side).map((stretch) => stretch.map((end) => Number(end.toFixed(4))));
+    const shapes = (key: string) => markShapes(scene, key, document.marks("start").get(key)!)!.shapes;
+    return { lines: String(gridShapes(document.fields.list[0]!, openings(scene)).printed[0]!.attributes.d), near, shapes };
+  };
+  const text = (value: string, look: Partial<TextLook> = {}): Mark => ({ look: { ink: "#22335c", size: 0.5, weight: 400, face: "sans", ...look }, text: value });
+  const dot = (line?: "keep"): Mark => ({ look: { shape: "dot", ink: "#22335c", size: 0.3, ...(line ? { line } : {}) } });
+
+  it("opens the line under a text on a side, 0.05 of a cell beyond its letters", () => {
+    // Upright on an upright side, the 7 takes 0.4 of it, the height of its letters at size 0.5.
+    const { lines, near } = ruled({ "text|g1/e:1,0,W": text("7") });
+    expect(near("g1/e:1,0,W")).toEqual([[0.25, 0.75]]);
+    expect(lines).toContain("M56 0L56 14M56 42L56 56");
+  });
+
+  it("opens every line that meets at a corner as far as a ringed number there reaches, and a border too", () => {
+    const { lines, near, shapes } = ruled({ "text|g1/v:2,1": text("3", { backing: "ring" }), "border|g1/e:2,0,W": { look: { ink: "#c8452f", width: 0.1, dash: "solid" } } });
+    // The ring is 0.287 across from its middle, and 0.05 more stays open.
+    const reach = 0.337;
+    for (const side of ["g1/e:2,1,W", "g1/e:2,1,N"]) expect(near(side)).toEqual([[0, reach]]);
+    for (const side of ["g1/e:2,0,W", "g1/e:1,1,N"]) expect(near(side)).toEqual([[1 - reach, 1]]);
+    expect(lines).toContain("M56 56L93.13 56M130.87 56L168 56");
+    expect(lines).toContain("M112 74.87L112 112");
+    // The border stops short of the gap by half its width as well, so that its end stays out of it.
+    expect(shapes("border|g1/e:2,0,W").map((shape) => shape.attributes.d)).toEqual(["M112 0L112 34.33"]);
+  });
+
+  it("opens the lines at a corner as far as the box of a text without a backing, which is wider than it is high", () => {
+    const { near } = ruled({ "text|g1/v:1,1": text("12") });
+    // 12 is 0.58 wide and 0.4 high at size 0.5.
+    expect(near("g1/e:1,1,N")).toEqual([[0, 0.34]]);
+    expect(near("g1/e:1,1,W")).toEqual([[0, 0.25]]);
+  });
+
+  it("opens the lines at a corner around a symbol, unless the symbol keeps them", () => {
+    expect(ruled({ "symbol|g1/v:1,1": dot() }).near("g1/e:1,1,W")).toEqual([[0, 0.2]]);
+    expect(ruled({ "symbol|g1/v:1,1": dot("keep") }).near("g1/e:1,1,W")).toEqual([]);
   });
 });
 

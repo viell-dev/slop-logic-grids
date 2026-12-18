@@ -27,6 +27,11 @@ export function sidesOf(lattice: Lattice, cell: Cell): Side[] {
   return corners.map((corner, i) => lattice.side(corner, corners[(i + 1) % corners.length]!)!);
 }
 
+/** The sides that meet at a corner, of the cells around it that have a position. */
+export function sidesAt(lattice: Lattice, corner: Corner): Side[] {
+  return [...new Set(lattice.cells(corner).flatMap((cell) => sidesOf(lattice, cell).filter((side) => lattice.ends(side).includes(corner))))];
+}
+
 /** The cell on the other side, if there is one. */
 export const across = (lattice: Lattice, cell: Cell, side: Side): Cell | null =>
   lattice.beside(side).find((other) => other !== cell) ?? null;
