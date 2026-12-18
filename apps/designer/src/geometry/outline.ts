@@ -8,12 +8,12 @@ export interface Turn { corner: Corner; cell: Cell; point: Point }
 /**
  * The closed outlines of a group of cells, outer rims clockwise and the rims of holes the other way round. Where the
  * group meets itself only at a corner, the outlines stay apart. Across a gap inside the group an outline runs straight
- * from the one edge to the other.
+ * from the one edge to the other. Where the cells at the `edge` of the group are known, only they are looked at.
  */
-export function outlinesOf(lattice: Lattice, cells: Iterable<Cell>): Turn[][] {
+export function outlinesOf(lattice: Lattice, cells: Iterable<Cell>, edge: Iterable<Cell> = cells): Turn[][] {
   const group = new Set(cells);
   const edges = new Map<string, { cell: Cell; index: number }>();
-  for (const cell of group) {
+  for (const cell of edge) {
     sidesOf(lattice, cell).forEach((side, index) => {
       const other = across(lattice, cell, side);
       if (!other || !group.has(other)) edges.set(`${cell} ${index}`, { cell, index });

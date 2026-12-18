@@ -40,8 +40,8 @@ and use real pointer and key events.
 ### Speed
 
 `npm run speed` fills grids of 50 × 50 and 100 × 100 cells with marks and measures how long one
-pointer move, one step of zoom and one undo keep the browser busy. Build first and leave the
-computer alone while it runs. It fails above [the limits of the
+pointer move, one step of zoom, one undo and one step of a pull keep the browser busy. Build first
+and leave the computer alone while it runs. It fails above [the limits of the
 plan](./docs/plans/drawing-model.md#measuring). It is not part of the checks, because shared
 computers are too uneven for it. Run it when you change how the sheet is drawn, and put the numbers
 in the pull request.

@@ -20,7 +20,10 @@ export function reshape(document: DesignDocument, draft: Draft, entries: readonl
   // A clue block shares its names with its grid and with the other blocks of that grid.
   const owner = (id: string) => before.get(id)?.block?.of ?? document.fields.get(id)?.block?.of ?? id;
   const owners = new Set(changed.map(([id]) => owner(id)));
-  const touched = new Set([...before.list, ...document.fields.list].filter(({ id, block }) => owners.has(block?.of ?? id)).map(({ id }) => id));
+  const fields = [...before.list, ...document.fields.list].filter(({ id, block }) => owners.has(block?.of ?? id));
+  const touched = new Set(fields.map(({ id }) => id));
+  // Only where clues meet the grid or each other does a place have more than one name.
+  if (!fields.some(({ block }) => block) && [...touched].every((id) => document.fields.get(id))) return;
   for (const drawing of ["start", "end"] as const) follow(document, draft, drawing, before, touched);
 }
 

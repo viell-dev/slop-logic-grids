@@ -10,7 +10,8 @@ export function spanOf(lattice: Lattice, cells: Iterable<Cell>, axis: string): [
   let [low, high] = [Infinity, -Infinity];
   for (const cell of cells) {
     const lane = lattice.lane(cell, axis);
-    [low, high] = [Math.min(low, lane), Math.max(high, lane)];
+    if (lane < low) low = lane;
+    if (lane > high) high = lane;
   }
   return [low, high];
 }

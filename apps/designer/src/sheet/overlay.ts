@@ -5,9 +5,9 @@ import { slicesAt, type Edit } from "../document/fills";
 import { toField, toSheet, type Field } from "../geometry/fields";
 import { halfName, readPlace, type Cell, type Place, type Point } from "../geometry/names";
 import { add, around, distance, outlineOf, pointOf, scale, sliceOutline, subtract, widthOf } from "../geometry/shape";
-import { outlinesOf } from "../geometry/outline";
 import { TAB, tabCentre, type ClueGrip } from "../tools/clues";
 import { GRIP, gripCentre, isTab, leftOutWords, sameGrip, TICK, type Grip } from "../tools/grid";
+import { rimsOf } from "./gridShapes";
 import { markShapes, placeOfMark } from "./markShapes";
 import { marksOf, sceneAfter, type Scene } from "./scene";
 import { group, path, type Shape } from "./shapes";
@@ -253,16 +253,7 @@ export function rimShapes(field: Field, pixel: number): Shape[] {
   return [path(rimOf(field), { fill: "none", stroke: GRIP_INK, "stroke-width": pixels(1.5 * pixel * field.unit), "stroke-dasharray": `${dash} ${dash}` })];
 }
 
-/** A field changes only with its grid, so its rim is kept. */
-function rimOf(field: Field): string {
-  let d = rims.get(field);
-  if (d === undefined) {
-    d = outlinesOf(field.lattice, field.cells).map((turns) => closedPath(turns.map(({ point }) => toSheet(field, point)))).join("");
-    rims.set(field, d);
-  }
-  return d;
-}
-const rims = new WeakMap<Field, string>();
+const rimOf = (field: Field): string => rimsOf(field).map((turns) => closedPath(turns.map(({ point }) => toSheet(field, point)))).join("");
 
 /** The clue block that a click of Grid chooses for the panel. */
 export const choiceShapes = (field: Field): Shape[] => [path(rimOf(field), { fill: HIGHLIGHT, "fill-opacity": 0.1 })];

@@ -196,8 +196,10 @@ export function clueBlocks(
       counts(place) {
         if (place.startsWith(prefix)) return named.get(place) ?? null;
         // The grid's own name gives way only where the grid has that line no longer, and a slot does.
+        const isCorner = readPlace(place)?.kind === "corner";
+        if ((isCorner ? base.cells(place) : base.beside(place)).some((cell) => printed.has(cell))) return place;
         const where = (corner: Corner) => key(base.point(corner, base.cells(corner)[0]!));
-        if (readPlace(place)?.kind === "corner") return cornerNames.get(where(place)) ?? place;
+        if (isCorner) return cornerNames.get(where(place)) ?? place;
         const [a, b] = base.ends(place);
         return sideNames.get(between(where(a), where(b))) ?? place;
       },

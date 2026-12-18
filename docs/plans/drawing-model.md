@@ -459,7 +459,9 @@ set one CSS transform on the wrapper.
 
 Redraw the changed keys, and with them whatever takes its colour or visibility from the same cells:
 text in **Auto** ink, lines under symbols and blank borders, and the row a mark stands in. A change
-to a grid redraws that grid. It is rare and need not be clever.
+to a grid draws again what lies on the cells and clue slots that came, went or moved, as each step
+of a pull is such a change. Another size or look of a grid, and a gap between its lines, draw
+everything again.
 
 Keep the drawing module behind four calls (`apply changes`, `set view`, `mark at a point`,
 `dispose`) so that it can be replaced without touching tools.
