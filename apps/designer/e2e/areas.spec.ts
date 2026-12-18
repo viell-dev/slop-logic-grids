@@ -34,6 +34,29 @@ test("a drag draws a cage, the caret waits in its corner for the total, and the 
   });
 });
 
+test("Tab takes a total to the next corner of its cage, and a mark placed on that corner moves it aside", async ({ designer, page }) => {
+  await start(designer);
+  await designer.drag([[1.5, 1.5], [2.5, 1.5]]);
+  await page.keyboard.type("15");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  expect(await saved(designer)).toEqual({ areas: ["dashes f:1,1 f:2,1"], texts: { "f:2,1#2": "15" } });
+  /** Where the total stands, and how the outline of its cage runs. */
+  const drawn = async () => ({
+    total: Number(await designer.sheet.locator('[data-key="text|g1/f:2,1#2"]').getAttribute("x")),
+    cage: await designer.sheet.locator('[data-layer="start area"] path').first().getAttribute("d"),
+  });
+  const before = await drawn();
+  await page.keyboard.press("s");
+  await page.getByRole("radio", { name: "Corner" }).check();
+  await designer.drag([[3, 1]]);
+  await expect.poll(designer.marks).toContain("symbol|g1/v:3,1");
+  await expect.poll(async () => (await drawn()).total).toBeLessThan(before.total);
+  expect((await drawn()).cage).not.toBe(before.cage);
+  await page.keyboard.press("Control+z");
+  await expect.poll(drawn).toEqual(before);
+});
+
 test("a click while the caret waits only ends the typing, and a drag out of a cage grows it", async ({ designer, page }) => {
   await start(designer);
   await designer.drag([[0.5, 0.5], [1.5, 0.5]]);

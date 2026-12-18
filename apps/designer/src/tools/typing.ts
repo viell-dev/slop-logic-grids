@@ -256,6 +256,17 @@ export class Typing {
     this.caret = { field: caret.field, target: { place: after }, way, run: after };
   }
 
+  /** Takes the caret to another place with the text that waits at it, which shows there instead. */
+  carry(place: Place): void {
+    const { caret, pending } = this;
+    if (!caret || pending?.editing) return;
+    const text = pending?.text ?? "";
+    this.drop();
+    this.arrowed = null;
+    this.caret = { ...caret, target: { place }, run: place, held: false };
+    if (text) this.show(text);
+  }
+
   /** Writes what waits at the caret. */
   write(): void {
     const pending = this.pending;

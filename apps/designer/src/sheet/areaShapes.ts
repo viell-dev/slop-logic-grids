@@ -7,6 +7,7 @@ import type { AreaLook } from "../document/design";
 import type { Point } from "../geometry/names";
 import { add, cross, distance, dot, scale, subtract } from "../geometry/shape";
 import { dashes } from "./borderShapes";
+import { partedPath, roundedPath, unitOf } from "./outlinePath";
 import { path, type Shape } from "./shapes";
 import { pixels } from "./units";
 
@@ -29,20 +30,24 @@ export function washShapes(look: AreaLook, { rims, inner }: AreaRims): Shape[] {
   return [path(d, { fill: look.wash, "fill-rule": "evenodd", stroke: "none" })];
 }
 
-/** The outline of an area, in the ink it shows in. Nothing for an area without one. */
-export function outlineShapes(look: AreaLook, { rims, inner, unit }: AreaRims, ink: string): Shape[] {
+/**
+ * The outline of an area, in the ink it shows in, left open where it passes under the boxes given, as under a total with a
+ * halo. Nothing for an area without one.
+ */
+export function outlineShapes(look: AreaLook, { rims, inner, unit }: AreaRims, ink: string, boxes: readonly (readonly Point[])[] = []): Shape[] {
   if (look.outline === "none") return [];
   const inset = look.outline === "sides" ? 0 : AREA_INSET * unit;
   const side = Math.sign(rims.reduce((sum, rim) => sum + areaOf(rim), 0)) || 1;
   const loops = rims.map((rim) => insetBy(tidy(rim), inset, side));
   const radius = look.round ? Math.max(0, inner - inset) : 0;
   const width = pixels(look.width * unit);
-  return loops.map((loop) => {
+  return loops.flatMap((loop) => {
     const length = loop.reduce((sum, p, i) => sum + distance(p, loop[(i + 1) % loop.length]!), 0);
     const dashed = look.outline === "dashes" ? dashes("dashed", width, pixels(length)) : {};
-    return path(roundedPath(loop, radius), {
+    const d = (boxes.length ? partedPath(loop, radius, boxes) : null) ?? roundedPath(loop, radius);
+    return d ? [path(d, {
       fill: "none", stroke: ink, "stroke-width": width, "stroke-linejoin": look.outline === "sides" ? "miter" : "round", ...dashed,
-    });
+    })] : [];
   });
 }
 
@@ -57,8 +62,6 @@ function tidy(loop: readonly Point[]): Point[] {
     return Math.abs(cross(subtract(p, before), subtract(after, p))) > 1e-9 * distance(before, after) ** 2;
   });
 }
-
-const unitOf = (p: Point): Point => scale(p, 1 / Math.hypot(p[0], p[1]));
 
 /**
  * A loop moved inward by a distance. The cells lie on the same side of every loop of a group, because the rims of holes
@@ -77,22 +80,4 @@ function insetBy(loop: readonly Point[], by: number, side: number): Point[] {
     // Where the two sides meet once both have moved in.
     return add(p, scale(add(one, two), by / (1 + dot(one, two))));
   });
-}
-
-const at = ([x, y]: Point): string => `${pixels(x)} ${pixels(y)}`;
-
-/** A closed path along a loop, each corner turned in an arc of up to a radius, as far as half of each side allows. */
-function roundedPath(loop: readonly Point[], radius: number): string {
-  if (!radius) return `M${loop.map(at).join("L")}Z`;
-  const turns = loop.map((p, i) => {
-    const before = loop[(i + loop.length - 1) % loop.length]!;
-    const after = loop[(i + 1) % loop.length]!;
-    const [u, v] = [unitOf(subtract(p, before)), unitOf(subtract(after, p))];
-    // The arc touches both sides at the same distance from the corner, which a sharper turn makes longer.
-    const half = Math.tan(Math.acos(Math.max(-1, Math.min(1, dot(u, v)))) / 2);
-    const reach = Math.min(radius * half, distance(before, p) / 2, distance(p, after) / 2);
-    return { from: subtract(p, scale(u, reach)), to: add(p, scale(v, reach)), radius: reach / half, sweep: cross(u, v) > 0 ? 1 : 0 };
-  });
-  const r = (turn: (typeof turns)[number]) => pixels(turn.radius);
-  return `M${at(turns.at(-1)!.to)}${turns.map((turn) => `L${at(turn.from)}A${r(turn)} ${r(turn)} 0 0 ${turn.sweep} ${at(turn.to)}`).join("")}Z`;
 }

@@ -1,4 +1,4 @@
-import type { AreaMark, BorderLook, Ink, LineMark, Mark } from "../document/design";
+import type { AreaMark, BorderLook, Ink, Key, LineMark, Mark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { fillsOn } from "../document/fills";
 import { SHEET } from "../document/inks";
@@ -17,7 +17,7 @@ import type { Shape } from "../sheet/shapes";
 import { UNIT } from "../sheet/units";
 import { borderTool } from "../tools/border";
 import { fillTool, turnedOn, type FillSettings, type FillTool } from "../tools/fill";
-import { areaTool, LABEL, labelPlace, labelSettings, type AreaSettings, type AreaTool } from "../tools/area";
+import { areaTool, LABEL, labelKey, labelPlace, labelSettings, type AreaSettings, type AreaTool } from "../tools/area";
 import { lineTool, type LineSettings } from "../tools/line";
 import { symbolTool, type SymbolSettings, type SymbolTool } from "../tools/symbol";
 import { gridTool, gripsOf } from "../tools/grid";
@@ -77,6 +77,8 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   const drawing = toolWith(tool, settings);
   /** Text's typing, or the label of the area that Area has just drawn. */
   let typing = tool === "text" ? new Typing(document, row.look as TextSettings) : null;
+  /** The area whose label the caret waits for. */
+  let labelled: Key | null = null;
   const size = tool === "area" ? LABEL.size : (row.look as TextSettings | undefined)?.size ?? 0;
   /** A press of Text that is held, which shows where letting go puts the caret. */
   const held: { press: TextPress | null } = { press: null };
@@ -164,10 +166,11 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       if (place && !(ends && move.way.length === 1)) {
         typing = new Typing(document, labelSettings(settings as AreaSettings));
         typing.start(field, place);
+        labelled = begun;
       }
     }
     move.typed?.forEach((name, k) => {
-      if (typing) typeKey(typing, name);
+      if (typing) typeKey(typing, name, (key, shift) => labelled !== null && labelKey(typing!, document, labelled, key, shift));
       if (tool === "symbol" && (name === "R" || name === `${SHIFT}R`)) turn(drawing as SymbolTool, settings as SymbolSettings, ground, move, name !== "R");
       if (tool === "fill" && (name === "R" || name === `${SHIFT}R`)) turnSplit(drawing as FillTool, settings as FillSettings, ground, move, name !== "R");
       typed.push(name);
@@ -259,12 +262,15 @@ const SHIFT = "Shift+";
 const capOf = (name: string): string | undefined =>
   name.startsWith(SHIFT) ? `Shift ${capOf(name.slice(SHIFT.length)) ?? name.slice(SHIFT.length)}` : NAMED[name];
 
-/** A key as the hidden field of the sheet takes it: typing uses it, or it is a character of the text. */
-function typeKey(typing: Typing, typed: string): void {
+/**
+ * A key as the hidden field of the sheet takes it: the label of an area uses it, or typing does, or it is a character of
+ * the text.
+ */
+function typeKey(typing: Typing, typed: string, label: (key: string, shift: boolean) => boolean): void {
   const shift = typed.startsWith(SHIFT);
   const name = shift ? typed.slice(SHIFT.length) : typed;
   const key = name === "Space" ? " " : name;
-  if (typing.key(key, shift) || (name in NAMED && name !== "Space")) return;
+  if (label(key, shift) || typing.key(key, shift) || (name in NAMED && name !== "Space")) return;
   if (typing.single) typing.type(key);
   else typing.show(typing.text + key);
 }

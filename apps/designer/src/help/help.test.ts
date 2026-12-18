@@ -78,6 +78,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "Alt part way goes straight from there.": { [N]: "line=f:0,0-f:1,0-f:2,1-f:3,2-f:3,1" },
   "Alt draws one straight piece.": { [N]: "line=f:0,0-f:1,1-f:2,2 line=f:2,0-@3.6,0.8" },
   "Drag over cells, then type the total.": { [K]: "area=f:0,0+f:1,0+f:1,1 f:0,0#0=12 area=f:3,0+f:3,1+f:3,2 f:3,0#0=7" },
+  "Tab takes the total to another corner.": { [K]: "v:1,1=3 area=f:1,1+f:2,1+f:2,2 f:2,1#2=14" },
   "A drag out of a cage grows it.": { [K]: "area=f:0,0+f:1,0+f:2,0+f:2,1" },
   "A first step inside takes cells away.": { [K]: "area=f:0,0" },
   "Another look takes the cells it covers.": { [K]: "area=f:1,0+f:1,1", [R]: "area=f:0,0+f:2,0" },

@@ -3,7 +3,7 @@ import type { DesignDocument, Drawing } from "../document/document";
 import { slicesAt } from "../document/fills";
 import { inksOfPaint, SHEET } from "../document/inks";
 import { toSheet, type Field, type Fields } from "../geometry/fields";
-import { halfName, readPlace, spokeName, type Cell, type Place, type Point } from "../geometry/names";
+import { halfName, readPlace, spokeName, spotName, type Cell, type Place, type Point } from "../geometry/names";
 import { outlinesOf } from "../geometry/outline";
 import { add, mean, outlineOf, pointOf, scale, sidesOf, slicesOf, subtract, widthOf } from "../geometry/shape";
 import { outlineShapes, washShapes } from "./areaShapes";
@@ -12,10 +12,10 @@ import { inkOn } from "./contrast";
 import { paperOf } from "./gridShapes";
 import { paintShapes } from "./paintShapes";
 import { lineShapes } from "./lineShapes";
-import { gapsOn, inkUnder, inkUnderAll, marksOf, onSide, rowOrder, sceneOf, type Scene } from "./scene";
+import { crowdAt, gapsOn, inkUnder, inkUnderAll, interrupts, marksOf, onSide, rowMarks, rowOrder, sceneOf, type Scene } from "./scene";
 import { path, type Shape } from "./shapes";
 import { symbolShapes } from "./symbolShapes";
-import { boxOf, layFree, layRow, layText, textShapes, type Laid, type RowMark } from "./textShapes";
+import { boxOf, isRound, layFree, layRow, layText, ROOM, textShapes, type Laid, type RowMark } from "./textShapes";
 import { openPath, pixels } from "./units";
 
 /** One mark, drawn: where it belongs on the sheet and what it looks like. */
@@ -103,8 +103,48 @@ export function areaParts(scene: Scene, area: AreaMark): { wash: Shape[]; outlin
   const rims = areaRims(scene.fields, area);
   if (!rims) return null;
   const ink = inkUnderAll(scene, rims.cells.map((cell) => [rims.field, cell] as const), area.look.ink);
-  return { wash: washShapes(area.look, rims), outline: outlineShapes(area.look, rims, ink), at: rims.rims[0]![0]! };
+  const boxes = area.look.outline === "none" ? [] : partings(scene, rims.field, rims.cells, area.look.width);
+  return { wash: washShapes(area.look, rims), outline: outlineShapes(area.look, rims, ink, boxes), at: rims.rims[0]![0]! };
 }
+
+/**
+ * The convex outlines on the sheet that part the outline of an area over some cells: around the texts with a halo in the
+ * cells and on their spots, as the total of a cage has, and around the marks on their sides and corners that interrupt
+ * the lines there. Each leaves 0.05 of a cell of room, and half of the outline's width.
+ */
+function partings(scene: Scene, field: Field, cells: readonly Cell[], width: number): Point[][] {
+  const { lattice } = field;
+  const room = ROOM + width / 2;
+  const box = (at: Point, way: Point, half: Point): Point[] =>
+    ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([x, y]) =>
+      add(at, [x * half[0] * way[0] - y * half[1] * way[1], x * half[0] * way[1] + y * half[1] * way[0]]));
+  const circle = (at: Point, radius: number): Point[] => Array.from({ length: CIRCLE }, (_, i) => {
+    const angle = (2 * Math.PI * i) / CIRCLE;
+    return add(at, [radius * Math.cos(angle), radius * Math.sin(angle)]);
+  });
+  const borders = new Set(cells.flatMap((cell) => [...lattice.corners(cell), ...sidesOf(lattice, cell)]));
+  return scene.shown.flatMap((drawing) => {
+    const halos = cells.flatMap((cell) => [cell, ...lattice.corners(cell).flatMap((_, i) => [spotName(cell, 2 * i), spotName(cell, 2 * i + 1)])]
+      .flatMap((place) => rowMarks(scene, drawing, place).marks.flatMap((mark): Point[][] => {
+        if (!("text" in mark) || mark.look.backing !== "halo") return [];
+        const laid = layText(field, place, mark, [mark], undefined, crowdAt(scene, drawing, field, place));
+        const [low, , high] = boxOf(laid) as [Point, Point, Point, Point];
+        const turn = ((mark.turn ?? 0) * Math.PI) / 180;
+        return [box(laid.at, [Math.cos(turn), Math.sin(turn)], [(high[0] - low[0]) / 2 + room, (high[1] - low[1]) / 2 + room])];
+      })));
+    const rows = [...borders].flatMap((place) => {
+      const { marks } = rowMarks(scene, drawing, place);
+      if (!marks.some(interrupts)) return [];
+      const { marks: laid, way } = layRow(field, place, marks);
+      return laid.flatMap(({ at, extent, across }, i) => (!interrupts(marks[i]!) ? [] : isRound(marks[i]!)
+        ? [circle(at, across / 2 + room)] : [box(at, way, [extent / 2 + room, across / 2 + room])]));
+    });
+    return [...halos, ...rows].map((outline) => outline.map((p) => toSheet(field, p)));
+  });
+}
+
+/** How many sides stand in for a circle that parts an outline. */
+const CIRCLE = 32;
 
 /** Where the stops of a line lie on the sheet, run by run, or null when one of them is not there at the moment. */
 function linePoints(fields: Fields, line: LineMark): Point[][] | null {
@@ -211,7 +251,7 @@ function writtenShapes(scene: Scene, key: Key, mark: TextMark, drawing: Drawing)
   const field = scene.fields.of(place);
   if (!field || !read || read.kind === "spoke" || !onSheet(field, place)) return null;
   const row = read.kind === "side" || read.kind === "corner" ? rowWith(scene, drawing, place, key, mark).marks : [mark];
-  const laid: Laid = layText(field, place, mark, row);
+  const laid: Laid = layText(field, place, mark, row, undefined, crowdAt(scene, drawing, field, place));
   const ink = onBacking ?? inkUnder(scene, field, place, own);
   // Only a backing of the whole place needs its outline.
   const under = backing === "place" && (read.kind === "cell" || read.kind === "part")

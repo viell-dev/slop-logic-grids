@@ -9,7 +9,7 @@ import { distance, dot, pointOf, scale, sidesOf, slicesFrom, slicesOf, subtract 
 import { inkOn, seen } from "./contrast";
 import { paperOf, printedLine, type Stretch } from "./gridShapes";
 import { inkAt } from "./paintShapes";
-import { layRow, ROOM, type RowMark } from "./textShapes";
+import { isRound, layRow, ROOM, type RowMark } from "./textShapes";
 
 /** The marks of a drawing, as the sheet reads them. */
 export type Marks = Pick<ReadonlyMap<Key, Mark>, "get" | "has">;
@@ -69,6 +69,14 @@ export function rowMarks(scene: Scene, drawing: Drawing, place: Place): { keys: 
   const own = marksOf(scene, drawing);
   const keys = scene.row(drawing, place).filter((key) => own?.has(key));
   return { keys, marks: keys.map((key) => own!.get(key) as RowMark) };
+}
+
+/** The marks on the corner that a spot of a cell leans toward, which a text on the spot keeps clear of. */
+export function crowdAt(scene: Scene, drawing: Drawing, field: Field, place: Place): RowMark[] {
+  const read = readPlace(place);
+  if (read?.kind !== "spot" || read.spoke % 2) return [];
+  const corner = field.lattice.corners(read.cell)[read.spoke >> 1];
+  return corner === undefined ? [] : rowMarks(scene, drawing, corner).marks;
 }
 
 /** Whether the printed line of a side has made room for a border, on each of its halves. */
@@ -145,7 +153,7 @@ function lineUnder(scene: Scene, field: Field, side: Side, along: number): { ink
 }
 
 /** Whether a mark of a row interrupts the lines beneath it: every text does, and every symbol that does not keep them. */
-const interrupts = (mark: RowMark): boolean => "text" in mark || mark.look.line !== "keep";
+export const interrupts = (mark: RowMark): boolean => "text" in mark || mark.look.line !== "keep";
 
 /**
  * The stretches of a side that the symbols and texts standing on it interrupt, in every drawing that shows, and those
@@ -181,8 +189,7 @@ function fromCorner(field: Field, side: Side, corner: Corner, end: number, marks
   const reach = Math.max(0, ...laid.map(({ at, extent, across }, i) => {
     const mark = marks[i]!;
     if (!interrupts(mark)) return 0;
-    const round = !("text" in mark) || mark.look.backing === "disc" || mark.look.backing === "ring";
-    return (round ? leavesCircle(from, toward, at, across / 2) : leavesBox(from, toward, at, way, [extent / 2, across / 2])) ?? 0;
+    return (isRound(mark) ? leavesCircle(from, toward, at, across / 2) : leavesBox(from, toward, at, way, [extent / 2, across / 2])) ?? 0;
   }));
   if (reach === 0) return [];
   const part = Math.min(1, (reach + ROOM * shrink) / length);

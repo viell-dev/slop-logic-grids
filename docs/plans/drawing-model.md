@@ -430,6 +430,11 @@ reaches along it and 0.05 of a cell beyond. A symbol and a text in a disc or a r
 a circle around them, any other text as far as the box around its letters. Every border takes the
 place of the printed line on its side, the frame included, and a `blank` one leaves the side empty.
 
+The outline of an area opens under every mark that interrupts the lines on a side or a corner of its
+cells, and under every text with a halo in its cells or on their spots, 0.05 of a cell beyond each.
+A text on a spot toward a corner keeps 0.06 of a cell clear of the marks on that corner. It moves
+from its spot toward the middle of the cell until it does, and no further than the middle.
+
 A line is one stroke with round caps and joins through the points of its stops. A bulb is a disc of
 radius 0.3 + 0.2 × width around its stop. A ring is the same circle drawn in the line's width, and
 the line stops at its rim. An arrow has two open arms, 40° off the line on either side, 0.75 of that

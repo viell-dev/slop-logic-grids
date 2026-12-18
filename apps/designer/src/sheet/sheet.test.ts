@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { GridEntry, Ink, Mark, Paint, TextLook } from "../document/design";
+import type { AreaMark, GridEntry, Ink, Mark, Paint, TextLook } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { setFill } from "../document/fills";
 import { wedgeAt } from "../document/pieces";
@@ -11,15 +11,15 @@ import { contrast, inkOn, seen } from "./contrast";
 import { gridShapes, paperOf } from "./gridShapes";
 import { SHEET } from "../document/inks";
 import { readDesign } from "../document/readFile";
-import { markOutline, markShapes, nearestText } from "./markShapes";
+import { areaParts, markOutline, markShapes, nearestText } from "./markShapes";
 import { mergedLook } from "./merged";
 import { pictureOf } from "./picture";
 import type { Shape } from "./shapes";
 import { boxOf, estimate, layText, plainText, textShapes } from "./textShapes";
 import type { TextMark } from "../document/design";
-import { outlineOf } from "../geometry/shape";
+import { outlineOf, pointOf } from "../geometry/shape";
 import { previewShapes } from "./overlay";
-import { gapsOn, openings, sceneOf } from "./scene";
+import { crowdAt, gapsOn, openings, sceneOf } from "./scene";
 import { paintShapes } from "./paintShapes";
 import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type View } from "./view";
 
@@ -225,6 +225,45 @@ describe("the lines under texts, and under the marks on a corner", () => {
   it("opens the lines at a corner around a symbol, unless the symbol keeps them", () => {
     expect(ruled({ "symbol|g1/v:1,1": dot() }).near("g1/e:1,1,W")).toEqual([[0, 0.2]]);
     expect(ruled({ "symbol|g1/v:1,1": dot("keep") }).near("g1/e:1,1,W")).toEqual([]);
+  });
+});
+
+describe("the total of a cage", () => {
+  /** A cage with round corners over two cells, its total on a spot of the first, and other marks. */
+  const caged = (marks: Record<string, Mark> = {}) => {
+    const document = new DesignDocument(newDesign({ kind: "square", columns: 3, rows: 3 }));
+    const total: TextMark = { look: { ink: "#1a2030", size: 0.3, weight: 400, face: "sans", backing: "halo" }, text: "15" };
+    document.edit((draft) => {
+      draft.set("start", "area|#1", { look: { outline: "dashes", ink: "#1a2030", width: 0.04, round: true }, cells: ["g1/f:1,1", "g1/f:2,1"] });
+      draft.set("start", "text|g1/f:1,1#0", total);
+      for (const [key, mark] of Object.entries(marks)) draft.set("start", key, mark);
+    });
+    const scene = sceneOf(document);
+    const field = document.fields.list[0]!;
+    const laid = layText(field, "g1/f:1,1#0", total, [total], undefined, crowdAt(scene, "start", field, "g1/f:1,1#0"));
+    const outline = String(areaParts(scene, document.marks("start").get("area|#1") as AreaMark)!.outline[0]!.attributes.d);
+    return { field, laid, outline };
+  };
+  const ring: Mark = { look: { ink: "#1a2030", size: 0.4, weight: 400, face: "sans", backing: "ring" }, text: "2" };
+  const dot = (line?: "keep"): Mark => ({ look: { shape: "dot", ink: "#1a2030", size: 0.3, ...(line ? { line } : {}) } });
+
+  it("stands on its spot, and beside a mark on the corner it moves toward the middle of the cell until it is 0.06 clear", () => {
+    const { field, laid } = caged();
+    expect(laid.at).toEqual(pointOf(field.lattice, "g1/f:1,1#0"));
+    const beside = caged({ "text|g1/v:1,1": ring }).laid;
+    const [left, top] = boxOf(beside)[0]!;
+    // The ring reaches 0.2296 from the corner, which is at 1, 1.
+    expect(Math.hypot(left - 1, top - 1)).toBeCloseTo(0.2296 + 0.06, 3);
+    expect(beside.at[0] - laid.at[0]).toBeCloseTo(beside.at[1] - laid.at[1], 6);
+  });
+
+  it("opens the outline of its cage, round corners too, and so does a mark on a corner unless it keeps the lines", () => {
+    const { outline } = caged();
+    // Without the total the outline would be one closed path.
+    expect(outline).not.toMatch(/Z$/);
+    expect(outline.match(/M/g)).toHaveLength(1);
+    expect(caged({ "symbol|g1/v:2,2": dot() }).outline.match(/M/g)).toHaveLength(2);
+    expect(caged({ "symbol|g1/v:2,2": dot("keep") }).outline).toBe(outline);
   });
 });
 
