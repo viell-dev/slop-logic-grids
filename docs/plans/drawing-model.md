@@ -193,7 +193,9 @@ Lengths are in cells of the grid the mark belongs to, and in sheet units for fre
 joins two grids uses the unit of the grid it starts on. A two-colour paint gives the first ink to
 the half of the slices that start at `from`, which is a corner on squares and clue slots and any
 spoke on triangles. A tile and the backing of a clue are the same choice in the player when inks and
-`from` agree.
+`from` agree. In a text, `from` counts the spokes of the cell the text is in, or of a square where
+it is in none. A disc or a box is split from corner to corner of its own outline, the way that faces
+most nearly as that split. Two halves of one colour are stored as that colour.
 
 ## 4. Grids
 

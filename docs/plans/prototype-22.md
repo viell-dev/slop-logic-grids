@@ -351,11 +351,22 @@ stays there until a key or another click moves it or the typing ends. This is th
 ![A solid colour, a pattern and two colours](./images/p22-fill.png)
 
 Paint is a solid colour, a pattern (hatch, cross-hatch, dots) or **two colours** split corner to
-corner, either way. A triangle is split from a corner to the middle of the side across. R turns the
-split. Coloured picture puzzles use such tiles in the picture and behind their clue numbers, so the
-backing of a text takes the same paints as Fill. With Shift, Fill paints the piece of the cell
-between the cuts drawn in it. Without cuts it paints the wedge between the centre and the nearest
-side.
+corner, either way. A triangle is split from a corner to the middle of the side across. The panel
+offers **Solid**, **Pattern** and **Split**, and Split has a colour line for each colour and a
+button that turns the split.
+
+- **R turns the split** to the next one of the cell under the pointer, clockwise, and Shift+R turns
+  it back: four ways on squares, six on triangles. Fill keeps the way the first colour faces, and
+  each cell takes the split that faces most nearly that way, so a row of triangles that point up and
+  down shows one direction.
+- Coloured picture puzzles use such tiles in the picture and behind their clue numbers, so the
+  backing of a text takes the same paints as Fill. A backing of the whole place is split as a tile
+  of its cell. A disc or a box is split through its middle the way the split of the text's cell
+  faces, or a square's where the text stands on a side, a corner or the free sheet. R turns it as
+  well while no caret takes the keys.
+
+With Shift, Fill paints the piece of the cell between the cuts drawn in it. Without cuts it paints
+the wedge between the centre and the nearest side.
 
 ### Colours
 

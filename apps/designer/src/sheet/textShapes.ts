@@ -5,6 +5,7 @@
  */
 import type { Ink, Paint, SymbolMark, TextLook, TextMark } from "../document/design";
 import { slicesAt } from "../document/fills";
+import { facingOf, splitFrom, SQUARE } from "../document/splits";
 import type { Field } from "../geometry/fields";
 import { readPlace, type Place, type Point } from "../geometry/names";
 import { add, distance, outlineOf, pointOf, scale, sliceOutline, subtract, widthOf } from "../geometry/shape";
@@ -254,13 +255,14 @@ export function endOf({ lines, size, at }: Laid, look: TextLook, measured: Measu
 
 /**
  * The shapes of a laid text on the sheet. `toSheet` moves points of the layout there and `unit` scales its lengths.
- * `under` is the outline of the place, for a backing that fills it.
+ * `under` is the outline of the place, for a backing that fills it. `cell` is the outline of the cell the text is in,
+ * which a backing of two colours is split by.
  */
 export function textShapes(
   laid: Laid,
   mark: TextMark,
   ink: string,
-  sheet: { toSheet: (p: Point) => Point; unit: number; under?: { outline: Point[]; slices: number[] }; paper: string },
+  sheet: { toSheet: (p: Point) => Point; unit: number; under?: { outline: Point[]; slices: number[] }; cell?: Point[]; paper: string },
 ): Shape[] {
   const { look } = mark;
   const size = laid.size * sheet.unit;
@@ -298,15 +300,32 @@ function backing(laid: Laid, mark: TextMark, ink: string, sheet: Parameters<type
   const box = boxOf(laid).map(sheet.toSheet);
   const radius = Math.max(distance(box[0]!, box[2]!) / 2, ROUND.least * size) + ROUND.pad * size;
   if (kind === "ring") return [path(circlePath(at, radius), { fill: "none", stroke: ink, "stroke-width": pixels(0.07 * size) })];
-  if (kind === "disc") return [path(circlePath(at, radius), { fill: plainPaint(backingPaint, sheet.paper) })];
+  if (kind === "disc") {
+    if (typeof backingPaint === "string") return [path(circlePath(at, radius), { fill: backingPaint === "auto" ? sheet.paper : backingPaint })];
+    const round = Array.from({ length: DISC }, (_, i): Point => {
+      const angle = (2 * Math.PI * i) / DISC;
+      return [at[0] + radius * Math.cos(angle), at[1] + radius * Math.sin(angle)];
+    });
+    return painted(backingPaint, round, mark, sheet);
+  }
   const pad = BOX_PAD * size;
   const [w, h] = [box[1]![0] - box[0]![0] + 2 * pad, box[2]![1] - box[0]![1] + 2 * pad];
-  return [path(closedPath([[at[0] - w / 2, at[1] - h / 2], [at[0] + w / 2, at[1] - h / 2], [at[0] + w / 2, at[1] + h / 2], [at[0] - w / 2, at[1] + h / 2]]), {
-    fill: plainPaint(backingPaint, sheet.paper), stroke: ink, "stroke-width": pixels(0.04 * size), "stroke-linejoin": "round",
-  })];
+  const corners: Point[] = [[at[0] - w / 2, at[1] - h / 2], [at[0] + w / 2, at[1] - h / 2], [at[0] + w / 2, at[1] + h / 2], [at[0] - w / 2, at[1] + h / 2]];
+  const rim = { stroke: ink, "stroke-width": pixels(0.04 * size), "stroke-linejoin": "round" } as const;
+  if (typeof backingPaint === "string") return [path(closedPath(corners), { fill: backingPaint === "auto" ? sheet.paper : backingPaint, ...rim })];
+  return [...painted(backingPaint, corners, mark, sheet), path(closedPath(corners), { fill: "none", ...rim })];
 }
 
-/** A disc or a box takes the first colour of a paint. */
-const plainPaint = (paint: Paint, paper: string): string =>
-  typeof paint === "string" ? (paint === "auto" ? paper : paint) : "split" in paint ? paint.split[0] : paint.ink;
+/** How many corners the outline of a disc has that a pattern or two colours are laid in. */
+const DISC = 48;
+
+/**
+ * A pattern or two colours in a disc or a box. Two colours are split from corner to corner of it, the way that faces
+ * most nearly as the split of the text's cell, or of a square where it is in none.
+ */
+function painted(paint: Exclude<Paint, string>, outline: Point[], mark: TextMark, sheet: { cell?: Point[]; unit: number }): Shape[] {
+  const all = Array.from({ length: 2 * outline.length }, (_, i) => i);
+  const from = "split" in paint ? splitFrom(outline, facingOf(sheet.cell ?? SQUARE, mark.from ?? 0)) : 0;
+  return paintShapes(paint, outline, all, from, sheet.unit);
+}
 

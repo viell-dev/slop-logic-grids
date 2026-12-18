@@ -1,4 +1,4 @@
-import type { AreaMark, BorderLook, FillLook, LineMark, Mark } from "../document/design";
+import type { AreaMark, BorderLook, LineMark, Mark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
 import { toSheet, type Field } from "../geometry/fields";
@@ -9,7 +9,7 @@ import { nearestText } from "../sheet/markShapes";
 import { pictureOf } from "../sheet/picture";
 import type { Shape } from "../sheet/shapes";
 import { borderTool } from "../tools/border";
-import { fillTool } from "../tools/fill";
+import { fillTool, turnedOn, type FillSettings, type FillTool } from "../tools/fill";
 import { areaTool, LABEL, labelPlace, labelSettings, type AreaSettings, type AreaTool } from "../tools/area";
 import { lineTool, type LineSettings } from "../tools/line";
 import { symbolTool, type SymbolSettings, type SymbolTool } from "../tools/symbol";
@@ -137,6 +137,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     move.typed?.forEach((name, k) => {
       if (typing) typeKey(typing, name);
       if (tool === "symbol" && (name === "R" || name === `${SHIFT}R`)) turn(drawing as SymbolTool, settings as SymbolSettings, ground, move, name !== "R");
+      if (tool === "fill" && (name === "R" || name === `${SHIFT}R`)) turnSplit(drawing as FillTool, settings as FillSettings, ground, move, name !== "R");
       typed.push(name);
       const moment = row.frames.find((frame) => typeof frame === "object" && "key" in frame && frame.move === index && frame.key === k);
       if (moment) take(moment, [move.way.at(-1)!], "none");
@@ -149,6 +150,12 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
 function turn(tool: SymbolTool, settings: SymbolSettings, ground: Ground, move: Move, back: boolean): void {
   const step = tool.step(ground, tool.aim(ground, move.way.at(-1)!, keysOf(move)));
   settings.turn = ((((settings.turn + (back ? -step : step) + 180) % 360) + 360) % 360) - 180;
+}
+
+/** R turns two colours to the next split of the cell under the hand, as the sheet does. */
+function turnSplit(tool: FillTool, settings: FillSettings, ground: Ground, move: Move, back: boolean): void {
+  const place = tool.aim(ground, move.way.at(-1)!, keysOf(move)) ?? [...ground.field.cells][0]!;
+  settings.facing = turnedOn(settings, tool.outline(ground, place), back);
 }
 
 /** Whether the keys of a move are held at a point of its way. */
@@ -231,7 +238,7 @@ function caps(typed: readonly string[]): string[] {
 
 /** The tool with one look, or null for the hand, which draws nothing. */
 function toolWith(tool: ToolId, look: Row["look"]): DrawingTool | null {
-  if (tool === "fill") return fillTool(look as FillLook);
+  if (tool === "fill") return fillTool(look as FillSettings);
   if (tool === "text") return textTool(look as TextSettings);
   if (tool === "symbol") return symbolTool(look as SymbolSettings);
   if (tool === "line") return lineTool(look as LineSettings);

@@ -1,9 +1,11 @@
 import type { TextLook, TextMark } from "../document/design";
 import { cutsIn, type Divides } from "../document/pieces";
+import { FACING, paintOn, SQUARE, turnedFacing } from "../document/splits";
 import { eraseText } from "../document/texts";
 import { toSheet } from "../geometry/fields";
+import type { Lattice } from "../geometry/lattice";
 import { freeName, readPlace, type Place, type Point } from "../geometry/names";
-import { pointOf } from "../geometry/shape";
+import { outlineOf, pointOf } from "../geometry/shape";
 import { Stroke } from "../strokes/stroke";
 import { Walk } from "../strokes/walk";
 import { arrowPlace, landingPlaces, type Lands } from "./places";
@@ -11,21 +13,39 @@ import type { DrawingTool, Ground } from "./tool";
 
 /**
  * What Text writes with: the look of the next text, where it lands, how it is turned, one character per place, and
- * whether typing continues in the next place or the caret stays where a click put it.
+ * whether typing continues in the next place or the caret stays where a click put it. A backing of two colours faces
+ * as Fill's do.
  */
 export interface TextSettings extends TextLook {
   lands: Lands;
   turn: number;
   single: boolean;
   continues: boolean;
+  facing?: number;
 }
 
 export const textLook = ({ ink, size, weight, face, backing, backingPaint }: TextSettings): TextLook =>
   ({ ink, size, weight, face, ...(backing ? { backing, ...(backingPaint !== undefined && backing !== "halo" && backing !== "ring" ? { backingPaint } : {}) } : {}) });
 
-/** The next text with these settings. */
-export const textMark = (settings: TextSettings, text: string): TextMark =>
-  ({ look: textLook(settings), text, ...(settings.turn ? { turn: settings.turn } : {}) });
+/**
+ * The next text with these settings. A backing of two colours is split on the outline of the text's cell, or of a
+ * square where it stands in none, and `from` says where.
+ */
+export function textMark(settings: TextSettings, text: string, outline: readonly Point[] = SQUARE): TextMark {
+  const look = textLook(settings);
+  const { paint, from } = look.backingPaint === undefined ? { paint: undefined } : paintOn(look.backingPaint, outline, settings.facing ?? FACING);
+  return { look: paint === undefined ? look : { ...look, backingPaint: paint }, text, ...(settings.turn ? { turn: settings.turn } : {}), ...(from ? { from } : {}) };
+}
+
+/** What a backing of two colours is split on at a place: the cell the place is in, or a square. */
+export function backingOutline(lattice: Lattice, place: Place): readonly Point[] {
+  const read = readPlace(place);
+  return read && "cell" in read ? outlineOf(lattice, read.cell) : SQUARE;
+}
+
+/** The way a backing of two colours faces after R at a place. */
+export const turnedBacking = (settings: TextSettings, lattice: Lattice, place: Place | null, back: boolean): number =>
+  turnedFacing(place === null ? SQUARE : backingOutline(lattice, place), settings.facing ?? FACING, back);
 
 /** The tool that writes. A click does not draw: it puts the caret there, and the keys write. */
 export interface TextTool extends DrawingTool {

@@ -37,10 +37,12 @@ export function cellWords(field: Field, cell: Cell): string {
 }
 
 export function paintWords(paint: Paint): string {
-  if (typeof paint === "object") return "split" in paint ? `${paintWords(paint.split[0])} and ${paintWords(paint.split[1])}` : `${paintWords(paint.ink)} pattern`;
+  if (typeof paint === "object") return "split" in paint ? `${paintWords(paint.split[0])} and ${paintWords(paint.split[1])}` : `${paintWords(paint.ink)} ${PATTERNS[paint.pattern]}`;
   if (paint === "auto") return "automatic";
   return STANDARD.find((entry) => entry.ink === paint)?.name.toLowerCase() ?? paint;
 }
+
+const PATTERNS = { hatch: "hatch", cross: "cross-hatch", dots: "dots" } as const;
 
 const SOLID = { solid: "", dashed: "dashed ", dotted: "dotted ", blank: "blank " } as const;
 
@@ -49,6 +51,9 @@ function wayWords([x, y]: Point): string {
   const eighth = Math.round(Math.atan2(y, x) / (Math.PI / 4));
   return ["right", "lower right", "bottom", "lower left", "left", "upper left", "top", "upper right"][(eighth + 8) % 8]!;
 }
+
+/** The way something faces, in degrees clockwise from up: `top`, `upper right` and so on. */
+export const facingWords = (facing: number): string => wayWords([Math.sin((facing * Math.PI) / 180), -Math.cos((facing * Math.PI) / 180)]);
 
 /** Where a tool is. For one that traces, a cell stands for its centre and a side for its middle. */
 export function placeWords(field: Field, place: Place, traces: boolean): string {

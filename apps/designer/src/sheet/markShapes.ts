@@ -219,7 +219,8 @@ function writtenShapes(scene: Scene, key: Key, mark: TextMark, drawing: Drawing)
     : undefined;
   const cell = read.kind === "cell" ? place : "cell" in read ? read.cell : null;
   const paper = (cell && paperOf(field, cell)) ?? SHEET;
-  const shapes = textShapes(laid, mark, ink, { toSheet: (p) => toSheet(field, p), unit: field.unit, under, paper });
+  const outline = cell ? outlineOf(field.lattice, cell).map((p) => toSheet(field, p)) : undefined;
+  const shapes = textShapes(laid, mark, ink, { toSheet: (p) => toSheet(field, p), unit: field.unit, under, cell: outline, paper });
   return { shapes, at: toSheet(field, laid.at) };
 }
 

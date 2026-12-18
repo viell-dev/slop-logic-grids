@@ -1,19 +1,19 @@
-import type { BorderLook, FillLook } from "../document/design";
+import type { BorderLook } from "../document/design";
 import { areaTool, type AreaSettings, type AreaTool } from "./area";
 import { borderTool } from "./border";
-import { fillTool } from "./fill";
+import { fillTool, type FillSettings, type FillTool } from "./fill";
 import { lineTool, type LineSettings } from "./line";
 import { symbolTool, type SymbolSettings, type SymbolTool } from "./symbol";
 import { textTool, type TextSettings, type TextTool } from "./text";
 import type { DrawingTool } from "./tool";
 
 /** The settings that a drawing tool works with, which are the look of its next mark. */
-export interface Settings { text: TextSettings; symbol: SymbolSettings; fill: FillLook; border: BorderLook; line: LineSettings; area: AreaSettings }
+export interface Settings { text: TextSettings; symbol: SymbolSettings; fill: FillSettings; border: BorderLook; line: LineSettings; area: AreaSettings }
 export type DrawingToolId = keyof Settings;
 export type ToolId = DrawingToolId | "hand";
 
 /** Every tool that draws. They read their settings anew for each mark. */
-export const toolbox = (settings: Settings): Record<DrawingToolId, DrawingTool> & { text: TextTool; symbol: SymbolTool; area: AreaTool } => ({
+export const toolbox = (settings: Settings): Record<DrawingToolId, DrawingTool> & { text: TextTool; symbol: SymbolTool; fill: FillTool; area: AreaTool } => ({
   text: textTool(settings.text),
   symbol: symbolTool(settings.symbol),
   fill: fillTool(settings.fill),

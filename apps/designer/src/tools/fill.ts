@@ -2,15 +2,38 @@ import type { FillMark, Paint } from "../document/design";
 import { fillAt, setFill, slicesAt, type Edit } from "../document/fills";
 import { cutsIn, pieceAt, piecesOf, wedgeAt } from "../document/pieces";
 import { startsErasing } from "../document/rules";
+import { FACING, paintOn, SQUARE, turnedFacing } from "../document/splits";
 import { cellTowards, nearestTowards, towards } from "../geometry/arrows";
 import type { Cell, Place, Point } from "../geometry/names";
 import { around, middleOfSlices, outlineOf } from "../geometry/shape";
 import { paintStroke } from "../strokes/paint";
 import type { DrawingTool, Ground, Keys } from "./tool";
 
+/** What Fill paints with: a paint, and for two colours the way the first one faces, in degrees clockwise from up. */
+export interface FillSettings {
+  paint: Paint;
+  facing?: number;
+}
+
+/** The fill that a cell takes. Two colours are split as near the way they face as the cell allows. */
+export function fillMark({ paint, facing = FACING }: FillSettings, outline: readonly Point[]): FillMark {
+  const { paint: stored, from } = paintOn(paint, outline, facing);
+  return { look: { paint: stored }, ...(from ? { from } : {}) };
+}
+
+/** The way two colours face after R on a cell: its next split clockwise, or back. */
+export const turnedOn = ({ facing = FACING }: FillSettings, outline: readonly Point[], back: boolean): number =>
+  turnedFacing(outline, facing, back);
+
+export interface FillTool extends DrawingTool {
+  /** The outline of the cell of a place, which R turns the split on. */
+  outline(ground: Ground, place: Place): Point[];
+}
+
 /** Puts a paint on cells, and on the pieces that cuts make of them. */
-export function fillTool(settings: { paint: Paint }): DrawingTool {
-  const next = (): FillMark => ({ look: { paint: settings.paint } });
+export function fillTool(settings: FillSettings): FillTool {
+  const outline = ({ field: { lattice } }: Ground, place: Place) => outlineOf(lattice, slicesAt(lattice, place).cell);
+  const next = (ground: Ground, place: Place): FillMark => fillMark(settings, outline(ground, place));
   const read = ({ document, drawing }: Ground) => {
     const marks = document.marks(drawing);
     return (key: string) => marks.get(key);
@@ -19,9 +42,9 @@ export function fillTool(settings: { paint: Paint }): DrawingTool {
   const cuts = ({ document, drawing }: Ground) =>
     cutsIn(drawing === "end" ? [document.marks("start"), document.marks("end")] : [document.marks("start")]);
   const erases = (ground: Ground, place: Place, keys: Keys) =>
-    keys.erase || startsErasing(fillAt(read(ground), ground.field.lattice, place), next());
+    keys.erase || startsErasing(fillAt(read(ground), ground.field.lattice, place), next(ground, place));
   const write = (ground: Ground, place: Place, erase: boolean): Edit[] =>
-    setFill(read(ground), ground.field.lattice, place, erase ? undefined : next());
+    setFill(read(ground), ground.field.lattice, place, erase ? undefined : next(ground, place));
 
   const pieces = (ground: Ground, cell: Cell) => piecesOf(ground.field.lattice, cuts(ground), cell);
   const point = ({ field: { lattice } }: Ground, place: Place): Point => {
@@ -44,7 +67,7 @@ export function fillTool(settings: { paint: Paint }): DrawingTool {
         for (const { key, value } of write(ground, place, erase)) draft.set(ground.drawing, key, value);
       });
     },
-    sample: next,
+    sample: () => fillMark(settings, SQUARE),
     cursor: {
       near(ground, at) {
         const cell = ground.field.lattice.nearest(at);
@@ -69,5 +92,6 @@ export function fillTool(settings: { paint: Paint }): DrawingTool {
       },
     },
     traces: false,
+    outline,
   };
 }

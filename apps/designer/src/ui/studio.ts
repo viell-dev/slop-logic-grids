@@ -1,8 +1,9 @@
 import { reactive } from "vue";
-import type { AreaMark, BorderLook, Design, Ink, Paint } from "../document/design";
+import type { AreaMark, BorderLook, Design, Ink } from "../document/design";
 import { DesignDocument, type Draft } from "../document/document";
 import { newDesign, type Size as GridSize } from "../document/newDesign";
 import { readDesign } from "../document/readFile";
+import { FACING, SQUARE } from "../document/splits";
 import { writeDesign } from "../document/writeFile";
 import { isArrow, slantOf, stepped, wayOf, type Arrow, type Standing } from "../geometry/arrows";
 import { toField, toSheet, type Field } from "../geometry/fields";
@@ -19,15 +20,16 @@ import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type Size, type 
 import type { Stroke } from "../strokes/stroke";
 import { stopWord } from "../strokes/stops";
 import { LABEL, labelPlace, labelSettings, type AreaSettings } from "../tools/area";
+import { turnedOn, type FillSettings } from "../tools/fill";
 import { firstWay, headingOf } from "../tools/places";
 import type { LineSettings } from "../tools/line";
 import type { SymbolSettings } from "../tools/symbol";
-import type { TextSettings } from "../tools/text";
+import { turnedBacking, type TextSettings } from "../tools/text";
 import { toolbox, type DrawingToolId, type ToolId } from "../tools/toolbox";
 import { NO_KEYS, type DrawingTool, type Ground, type Keys } from "../tools/tool";
 import { TextPress, Typing } from "../tools/typing";
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
-import { contentWords, placeWords } from "./words";
+import { contentWords, facingWords, placeWords } from "./words";
 
 /** Fields of the page that keep the keyboard while the pointer goes over the sheet. */
 const TYPES_INTO = "textarea, select, input:not([type=checkbox], [type=radio], [type=range], [type=button])";
@@ -57,7 +59,7 @@ export class Studio {
     tool: "fill" as ToolId,
     text: { ink: "auto", size: 0.6, weight: 400, face: "sans", lands: "auto", turn: 0, single: true, continues: false } as TextSettings,
     symbol: { shape: "dot", ink: "auto", size: 0.3, line: "cut", lands: "auto", turn: 0, aims: true } as SymbolSettings,
-    fill: { paint: "#22335c" as Paint },
+    fill: { paint: "#22335c", facing: FACING } as FillSettings,
     border: { ink: "auto", width: 0.1, dash: "solid" } as BorderLook,
     line: { ink: "auto", width: 0.15, dash: "solid", ends: ["none", "none"], through: "auto" } as LineSettings,
     area: { outline: "dashes", ink: "auto", width: 0.04, label: true } as AreaSettings,
@@ -724,8 +726,32 @@ export class Studio {
     else this.typingEnded();
   }
 
-  setPaint(paint: Paint): void {
-    this.state.fill.paint = paint;
+  setFill(look: Partial<FillSettings>): void {
+    Object.assign(this.state.fill, look);
+    this.refreshOverlay();
+  }
+
+  /**
+   * R turns two colours to the next split of the cell under the pointer, clockwise, and Shift turns them back. Fill's
+   * paint turns, and Text's backing while no caret takes the keys.
+   */
+  turnSplit(back: boolean): void {
+    const at = this.pointer && fromPixel(this.view, this.pointer);
+    const [main] = this.document.fields.list;
+    const ground = (at && this.ground(at)) ?? (main ? this.groundOf(main) : null);
+    const aimed = (tool: DrawingTool) => (ground && at ? tool.aim(ground, toField(ground.field, at), this.keys) : null);
+    const settings = this.state.tool === "text" ? this.state.text : this.state.fill;
+    const paint = this.state.tool === "text" ? this.state.text.backingPaint : this.state.fill.paint;
+    if (typeof paint !== "object" || !("split" in paint)) return this.say("R turns a paint of two colours");
+    if (this.state.tool === "text") {
+      const place = aimed(this.tools.text);
+      settings.facing = ground ? turnedBacking(this.state.text, ground.field.lattice, place, back) : FACING;
+    } else {
+      const place = aimed(this.tools.fill);
+      const cell = place ?? (ground && [...ground.field.cells][0]);
+      settings.facing = turnedOn(this.state.fill, ground && cell ? this.tools.fill.outline(ground, cell) : SQUARE, back);
+    }
+    this.say(`The first colour faces ${facingWords(settings.facing ?? FACING)}`);
     this.refreshOverlay();
   }
 

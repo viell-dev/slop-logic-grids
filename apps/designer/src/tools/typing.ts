@@ -13,7 +13,7 @@ import type { Field } from "../geometry/fields";
 import { freeName, readPlace, type Place, type Point } from "../geometry/names";
 import { distance, dot, subtract } from "../geometry/shape";
 import { arrowPlace, firstWay, headingOf, nextLine, nextPlace, shiftedPlace, wayOfArrow, wayOfSlant, type Way } from "./places";
-import { textMark, type TextSettings, type TextTool } from "./text";
+import { backingOutline, textMark, type TextSettings, type TextTool } from "./text";
 import type { Ground, Keys } from "./tool";
 
 /** Where the next character goes. */
@@ -279,7 +279,8 @@ export class Typing {
     // An edited text keeps its look and all else it has. Only its words change.
     const edited = this.pending?.editing && target.key ? this.document.get(this.drawing, target.key) : undefined;
     if (edited) return { ...(edited as TextMark), text };
-    const mark = textMark(this.settings, text);
+    const field = this.document.fields.of(target.place);
+    const mark = textMark(this.settings, text, field && backingOutline(field.lattice, target.place));
     // A free text is measured on the sheet and keeps the size it had on the grid it was typed over.
     if (isFree(target.place) && this.caret) mark.look = { ...mark.look, size: mark.look.size * this.caret.field.unit };
     return mark;

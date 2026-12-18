@@ -2,10 +2,11 @@
  * What help shows, as data: a small grid, the way of the hand, what is held, and a caption. The frames are drawn by
  * running the tool along that way, so a row can never show something the tool no longer does.
  */
-import type { AreaMark, BorderLook, FillLook, Key, LineLook, LineMark, Look, Paint, SymbolLook, TextMark } from "../document/design";
+import type { AreaMark, BorderLook, Key, LineLook, LineMark, Look, Paint, SymbolLook, TextMark } from "../document/design";
 import type { Size } from "../document/newDesign";
 import type { Point } from "../geometry/names";
 import type { AreaSettings } from "../tools/area";
+import type { FillSettings } from "../tools/fill";
 import type { LineSettings } from "../tools/line";
 import { symbolLook, type SymbolSettings } from "../tools/symbol";
 import type { TextSettings } from "../tools/text";
@@ -42,7 +43,7 @@ export interface Row {
    */
   before?: Readonly<Record<Key, Look | TextMark | LineMark | AreaMark>>;
   /** The look that the tool draws with. */
-  look?: FillLook | BorderLook | TextSettings | SymbolSettings | LineSettings | AreaSettings;
+  look?: FillSettings | BorderLook | TextSettings | SymbolSettings | LineSettings | AreaSettings;
   moves: readonly Move[];
   frames: readonly Moment[];
 }
@@ -120,6 +121,31 @@ const fill: Row[] = [
     look: { paint: TEAL },
     moves: [{ way: [[1.7, 1.3]], button: "left" }, { way: [[1.3, 1.75], [1.7, 1.3]], button: "left" }],
     frames: ["before", { move: 0, point: 0 }, { move: 1, point: 1 }],
+  },
+  {
+    caption: "Patterns run on from cell to cell.",
+    says: "The top row has cross-hatching and dots. A drag along the bottom row paints it with teal hatching, whose lines run on across the cells.",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    before: { ...painted({ pattern: "cross", ink: NAVY }, "f:0,0 f:1,0"), ...painted({ pattern: "dots", ink: RED }, "f:2,0 f:3,0") },
+    look: { paint: { pattern: "hatch", ink: TEAL } },
+    moves: [{ way: [[0.5, 1.5], [2.5, 1.5], [3.5, 1.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "R turns two colours to the next split.",
+    says: "The paint is teal and sand, split from corner to corner. A click paints a cell and R turns the split a quarter round, four times along the row.",
+    grid: { kind: "square", columns: 4, rows: 1 },
+    look: { paint: { split: [TEAL, SAND] } },
+    moves: [0.5, 1.5, 2.5, 3.5].map((x, i) => ({ way: [[x, 0.5]], button: "left", ...(i < 3 ? { typed: ["R"] } : {}) })),
+    frames: [{ move: 0, key: 0 }, { move: 1, key: 0 }, { move: 2, key: 0 }, { move: 3, point: 0 }],
+  },
+  {
+    caption: "On triangles two colours split to a side.",
+    says: "A drag along a row of triangles paints teal and sand. Each triangle is split from a corner to the middle of the side across, and all face the same way.",
+    grid: { kind: "triangle", side: 2 },
+    look: { paint: { split: [TEAL, SAND] } },
+    moves: [{ way: [[1.6, 1.3], [3, 1.3], [4.4, 1.3]], button: "left" }],
+    frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }],
   },
   {
     caption: "Shift paints the part at one side.",
@@ -228,6 +254,15 @@ const written = (text: string, places: string): Record<Key, TextMark> =>
   Object.fromEntries(places.split(" ").map((place) => [`text|${place}`, { look: { ink: "auto", size: 0.6, weight: 400, face: "sans" }, text }]));
 
 const text: Row[] = [
+  {
+    caption: "A number can stand on two colours.",
+    says: "The backing is the whole place in teal and sand, split as a tile beside it is. A click on the empty cell and 3 write the number on such a tile.",
+    grid: { kind: "square", columns: 2, rows: 1 },
+    before: painted({ split: [TEAL, SAND] }, "f:0,0"),
+    look: { ...TEXT, backing: "place", backingPaint: { split: [TEAL, SAND] } },
+    moves: [{ way: [[1.5, 0.5]], button: "left", typed: ["3"] }],
+    frames: ["before", { move: 0, point: 0 }, { move: 0, key: 0 }],
+  },
   {
     caption: "Click and type. The place keeps it.",
     says: "A click on the middle cell puts the caret there. Typing 5 writes it, and the cell keeps it, so a 6 typed next is ignored. Backspace clears the cell, and then 6 is written.",
