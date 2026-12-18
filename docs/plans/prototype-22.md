@@ -379,14 +379,18 @@ standard one. Every colour setting in every tool is the same line:
 - **This design:** the design's own colours, in the order in which they were first drawn with. They
   are the same in every tool, so a colour mixed for a cell is at hand for its clue. One that nothing
   uses any more stays until the design is closed, and is not saved.
-- **Own colour** opens a picker with a field, the opacity, and a code to type or paste. If the
-  drawing already uses the current colour, the picker also offers **Change it everywhere**, with the
-  number of marks. That recolours all of them in Start and End, cells and clues alike, as one undo
-  step.
+- **Own colour** opens a picker under the line with a field, the hue, the opacity, and a code to
+  type or paste. The field has saturation across and brightness up. A code has three, four, six or
+  eight hex digits, with or without `#`. Every change is the line's colour at once. Until something
+  is drawn with it, the colour shows on the **Own colour** button and not yet under **This design**.
+  If the drawing already uses the current colour, the picker also offers **Change it everywhere**,
+  with the number of marks. That recolours all of them in Start and End, cells and clues alike, as
+  one undo step. It comes with selecting and revising in slice 8.
 - **The pipette** takes a colour from the sheet. The next click takes the one under the pointer for
   this line, draws nothing and puts the pipette away. It takes what lies on top: one half of a
   two-colour tile, the ink of a number, a line, the paper. The colour and its code show beside the
-  pointer before the click. In End it takes colours of Start as well. Esc puts it away.
+  pointer before the click. In End it takes colours of Start as well. Enter takes the colour at the
+  keyboard's cursor. Esc, the right button or another tool puts it away.
 
 How own colours, clues and toolsets fit together best has to be found by trying ([section
 15](#15-risks-and-the-cheapest-way-to-find-out)).

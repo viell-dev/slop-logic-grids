@@ -1,8 +1,14 @@
-import type { AreaMark, BorderLook, LineMark, Mark } from "../document/design";
+import type { AreaMark, BorderLook, Ink, LineMark, Mark } from "../document/design";
 import { DesignDocument } from "../document/document";
+import { fillsOn } from "../document/fills";
+import { SHEET } from "../document/inks";
 import { newDesign } from "../document/newDesign";
+import { sliceAt } from "../document/pieces";
 import { toSheet, type Field } from "../geometry/fields";
 import type { Point } from "../geometry/names";
+import { mean, outlineOf } from "../geometry/shape";
+import { paperOf } from "../sheet/gridShapes";
+import { inkAt } from "../sheet/paintShapes";
 import { caretPicture } from "../sheet/caret";
 import { caretShapes } from "../sheet/overlay";
 import { nearestText } from "../sheet/markShapes";
@@ -33,6 +39,9 @@ export interface Picture {
   keys: readonly string[];
   /** The keys typed since the picture before, as their caps say: characters together, named keys apart. */
   typed: readonly string[];
+  /** Whether the hand holds the pipette, and the look the tool has then, which the pipette changes. */
+  pipette: boolean;
+  look: Row["look"];
 }
 
 export const LOOK = { dots: false, lines: "dotted", frame: "thin", paper: "#f4efe3" } as const;
@@ -84,7 +93,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     const heading = headingOf(caret.field.lattice, caret.way);
     return [...pictureOf(document), ...caretPicture(document, "start", { ...caret, heading }, typing!.text !== "", size).shapes];
   };
-  const take = (moment: Moment, way: readonly Point[], button: Button | null, keys: readonly string[] = []) => {
+  const take = (moment: Moment, way: readonly Point[], button: Button | null, keys: readonly string[] = [], pipette = false) => {
     pictures.set(moment, {
       shapes: shapes(),
       moved,
@@ -96,6 +105,8 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       button: button === "none" ? null : button,
       keys,
       typed: caps(typed),
+      pipette,
+      look: settings && { ...settings },
     });
     typed = [];
   };
@@ -107,7 +118,12 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       const moment = row.frames.find((frame) => typeof frame === "object" && "point" in frame && frame.move === index && frame.point === i);
       if (moment) take(moment, move.way.slice(0, i + 1), move.button, holdsAt(move, i) ? move.keys : []);
     };
-    if (tool === "text" && typing) typeWith(typing, drawing as TextTool, ground, move, keys, held, reach);
+    if (move.pipette) {
+      // The rows that use it are Fill's, whose paint takes the colour.
+      if (settings && "paint" in settings) settings.paint = colourUnder(document, field, move.way[0]!);
+      const moment = row.frames.find((frame) => typeof frame === "object" && "point" in frame && frame.move === index && frame.point === 0);
+      if (moment) take(moment, move.way, move.button, [], true);
+    } else if (tool === "text" && typing) typeWith(typing, drawing as TextTool, ground, move, keys, held, reach);
     else if (move.button === "none") move.way.forEach((_, i) => reach(i));
     else {
       // A press while the caret waits for a label writes it, and a click does no more.
@@ -156,6 +172,24 @@ function turn(tool: SymbolTool, settings: SymbolSettings, ground: Ground, move: 
 function turnSplit(tool: FillTool, settings: FillSettings, ground: Ground, move: Move, back: boolean): void {
   const place = tool.aim(ground, move.way.at(-1)!, keysOf(move)) ?? [...ground.field.cells][0]!;
   settings.facing = turnedOn(settings, tool.outline(ground, place), back);
+}
+
+/**
+ * What the pipette takes at a point of the grid in help: the fill on top there, one half of two colours, or the paper.
+ * On the sheet it takes whatever is drawn on top. The rows of help point only at fills and paper.
+ */
+function colourUnder(document: DesignDocument, field: Field, at: Point): Ink {
+  const { lattice } = field;
+  const cell = lattice.cellAt(at);
+  if (!cell) return SHEET;
+  const outline = outlineOf(lattice, cell);
+  const count = 2 * outline.length;
+  const slice = sliceAt(outline, mean(outline), at);
+  const marks = document.marks("start");
+  const fill = fillsOn((key) => marks.get(key), cell, count)[slice];
+  if (!fill) return paperOf(field, cell) ?? SHEET;
+  const { paint } = fill.look;
+  return typeof paint === "string" ? paint : "pattern" in paint ? paint.ink : inkAt(fill, slice, count);
 }
 
 /** Whether the keys of a move are held at a point of its way. */

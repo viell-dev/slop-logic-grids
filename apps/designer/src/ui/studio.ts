@@ -1,6 +1,7 @@
 import { reactive } from "vue";
 import type { AreaMark, BorderLook, Design, Ink } from "../document/design";
 import { DesignDocument, type Draft } from "../document/document";
+import { SHEET } from "../document/inks";
 import { newDesign, type Size as GridSize } from "../document/newDesign";
 import { readDesign } from "../document/readFile";
 import { FACING, SQUARE } from "../document/splits";
@@ -29,7 +30,7 @@ import { toolbox, type DrawingToolId, type ToolId } from "../tools/toolbox";
 import { NO_KEYS, type DrawingTool, type Ground, type Keys } from "../tools/tool";
 import { TextPress, Typing } from "../tools/typing";
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
-import { contentWords, facingWords, placeWords } from "./words";
+import { contentWords, facingWords, paintWords, placeWords } from "./words";
 
 /** Fields of the page that keep the keyboard while the pointer goes over the sheet. */
 const TYPES_INTO = "textarea, select, input:not([type=checkbox], [type=radio], [type=range], [type=button])";
@@ -69,6 +70,8 @@ export class Studio {
     title: "",
     /** The design's own colours, for the colour lines. */
     colours: [] as Ink[],
+    /** The colour line that has the pipette, and what it would take where the pointer is in the window. */
+    pipette: null as { line: string; ink: Ink | null; at: Point | null } | null,
     canUndo: false,
     canRedo: false,
     zoom: 1,
@@ -111,6 +114,8 @@ export class Studio {
   private dots: { field: Field; at: Point; shapes: Shape[] } | null = null;
   private keys: Keys = NO_KEYS;
   private space = false;
+  /** Where the pipette puts the colour it takes. */
+  private taking: ((ink: Ink) => void) | null = null;
   /** Where the keyboard draws, the arrows that are held, and the stroke that Enter has begun. */
   private cursor: { field: Field; standing: Standing } | null = null;
   private readonly arrows = new Set<Arrow>();
@@ -348,6 +353,13 @@ export class Studio {
 
   press(event: PointerEvent): void {
     if (this.drag) return;
+    // The pipette takes a colour and draws nothing. The right button only puts it away.
+    if (this.state.pipette && !this.space && (event.button === 0 || event.button === 2)) {
+      event.preventDefault();
+      if (event.button === 0) this.takeColour(this.pixel(event));
+      else this.putPipetteAway();
+      return;
+    }
     this.finish();
     this.cursor = null;
     const pixel = this.pixel(event);
@@ -462,12 +474,14 @@ export class Studio {
   leave(): void {
     if (this.drag) return;
     this.pointer = null;
+    if (this.state.pipette) this.state.pipette.at = null;
     this.refreshOverlay();
   }
 
   private hover(pixel: Point, event?: PointerEvent): void {
     this.pointer = pixel;
     if (event) this.keys = heldIn(event);
+    this.aimPipette(pixel);
     if (!this.drag) this.refreshOverlay();
     // The keys go to the caret while it shows. A change of the settings leaves the keyboard where it is.
     if (this.typingKeys) this.focusField();
@@ -511,6 +525,11 @@ export class Studio {
     state.byKeyboard = cursor !== null;
     state.doing = null;
     state.caret = null;
+    // The pipette shows the colour it would take, beside the pointer, and nothing of the tool.
+    if (state.pipette && !cursor) {
+      [state.where, state.content] = ["", ""];
+      return sheet.setOverlay([]);
+    }
     if (state.tool === "text" || (state.tool === "area" && this.typing.caret)) return this.refreshCaret();
     const trail = drag?.kind === "draw" ? drag.stroke.trail : null;
     state.shift = this.keys.shift || trail?.fine === true;
@@ -705,6 +724,7 @@ export class Studio {
   // ---- The keyboard --------------------------------------------------------------------------------------------------
 
   choose(tool: ToolId): void {
+    this.putPipetteAway();
     this.finish();
     this.typing.end();
     this.syncField();
@@ -724,6 +744,52 @@ export class Studio {
     this.refreshOverlay();
     if (this.typingKeys) this.focusField();
     else this.typingEnded();
+  }
+
+  // ---- The pipette ---------------------------------------------------------------------------------------------------
+
+  /**
+   * Picks up the pipette for a colour line, or puts it away when that line has it. The next click on the sheet takes the
+   * colour on top there for the line and draws nothing. What was typed is written first.
+   */
+  pipette(line: string, take: (ink: Ink) => void): void {
+    if (this.state.pipette?.line === line) return this.putPipetteAway();
+    this.finish();
+    this.typing.end();
+    this.syncField();
+    this.typingEnded();
+    this.taking = take;
+    this.state.pipette = { line, ink: null, at: null };
+    this.say("Click a colour on the sheet. Esc puts the pipette away");
+    if (this.pointer) this.aimPipette(this.pointer);
+    this.refreshOverlay();
+  }
+
+  private putPipetteAway(): void {
+    if (!this.state.pipette) return;
+    this.taking = null;
+    this.state.pipette = null;
+    this.refreshOverlay();
+  }
+
+  /** What the pipette would take at a point of the sheet: what lies on top, or the sheet itself. */
+  private aimPipette(pixel: Point): void {
+    const { state: { pipette }, sheet, host } = this;
+    if (!pipette || !sheet || !host) return;
+    const { left, top } = host.getBoundingClientRect();
+    pipette.ink = sheet.colourAt([left + pixel[0], top + pixel[1]]) ?? SHEET;
+    pipette.at = pixel;
+  }
+
+  private takeColour(pixel: Point): void {
+    this.aimPipette(pixel);
+    const { taking } = this;
+    const ink = this.state.pipette?.ink;
+    this.putPipetteAway();
+    if (!ink || !taking) return;
+    taking(ink);
+    const name = paintWords(ink);
+    this.say(name === ink ? `Took ${ink}` : `Took ${name}, ${ink}`);
   }
 
   setFill(look: Partial<FillSettings>): void {
@@ -852,8 +918,13 @@ export class Studio {
     if (typed || drag?.kind === "draw") this.refreshOverlay();
   }
 
-  /** Drops the stroke in the making. Tells whether there was one, or a cursor to put away. */
+  /** Drops the stroke in the making. Tells whether there was one, or a cursor or the pipette to put away. */
   escape(): boolean {
+    if (this.state.pipette) {
+      this.putPipetteAway();
+      this.say("Pipette put away");
+      return true;
+    }
     if (this.drag?.kind === "draw") {
       this.drag.draft.drop();
       this.drag = { kind: "done", pointer: this.drag.pointer };
@@ -875,6 +946,16 @@ export class Studio {
   /** Arrow keys and Enter while the sheet has the keyboard. Tells whether the key was used. */
   sheetKey(key: string, shift: boolean): boolean {
     if (this.drag) return false;
+    // Enter takes the colour at the keyboard's cursor, or at the pointer. Text's arrows would put a caret down.
+    if (this.state.pipette && key === "Enter") {
+      const { cursor, tool } = this;
+      const pixel = cursor && tool
+        ? toPixel(this.view, toSheet(cursor.field, tool.cursor.point(this.groundOf(cursor.field), cursor.standing.place)))
+        : this.pointer;
+      if (pixel) this.takeColour(pixel);
+      return pixel !== null;
+    }
+    if (this.state.pipette && this.state.tool === "text") return false;
     // With Text the caret is the cursor. The arrows and Enter put it down where the pointer or the grid is.
     if (this.state.tool === "text") {
       if (!isArrow(key) && key !== "Enter") return false;

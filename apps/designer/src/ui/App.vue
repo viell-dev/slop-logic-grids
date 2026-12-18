@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { SQUARE } from "../document/splits";
 import { areaTool } from "../tools/area";
 import { fillMark } from "../tools/fill";
@@ -19,9 +19,11 @@ import { Studio } from "./studio";
 import SymbolSettings from "./SymbolSettings.vue";
 import TextSettings from "./TextSettings.vue";
 import { TOOLS } from "./toolList";
+import { PIPETTE } from "./pipette";
 
 const studio = new Studio();
 const { state } = studio;
+provide(PIPETTE, { line: computed(() => state.pipette?.line ?? null), pick: (line, take) => studio.pipette(line, take) });
 const host = ref<HTMLElement>();
 /** Takes the keys of Text, and what input methods and dead keys put together. It has no visible box. */
 const caretField = ref<HTMLTextAreaElement>();
@@ -208,7 +210,7 @@ onBeforeUnmount(() => {
     <main
       ref="host"
       class="sheet"
-      :class="[state.tool, { panning: state.panning, pointed }]"
+      :class="[state.tool, { panning: state.panning, pointed, pipette: state.pipette !== null }]"
       tabindex="0"
       role="application"
       aria-label="Sheet"
@@ -242,6 +244,11 @@ onBeforeUnmount(() => {
       @blur="studio.caretBlur()"
     />
 
+    <div v-if="state.pipette?.at && state.pipette.ink" class="doing" aria-hidden="true">
+      <span class="taking" :style="{ translate: `${state.pipette.at[0] + 28}px ${state.pipette.at[1] + 12}px` }">
+        <i :style="{ background: state.pipette.ink }" />{{ state.pipette.ink }}
+      </span>
+    </div>
     <div v-if="state.doing" class="doing" aria-hidden="true">
       <span :style="{ translate: `${state.doing.at[0] + 28}px ${state.doing.at[1] + 12}px` }">{{ state.doing.words }}</span>
     </div>

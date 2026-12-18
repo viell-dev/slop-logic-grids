@@ -23,7 +23,7 @@ export function cutsOf(lattice: Lattice, divides: Divides, cell: Cell): number[]
 const ON = 1e-9;
 
 /** The slice of a cell that a point of it lies in. A point on a spoke belongs to the slice after it. */
-function sliceAt(outline: readonly Point[], centre: Point, p: Point): number {
+export function sliceAt(outline: readonly Point[], centre: Point, p: Point): number {
   const way = subtract(p, centre);
   const count = 2 * outline.length;
   const spokes = Array.from({ length: count }, (_, i) => subtract(spokeEnd(outline, i), centre));

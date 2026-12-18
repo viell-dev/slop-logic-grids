@@ -18,6 +18,7 @@ const TS = `${T}/#cdc7ba`;
 const ENDS: Record<string, Record<string, string>> = {
   "A number can stand on two colours.": { [TS]: "f:0,0 f:1,0=3" },
   "Patterns run on from cell to cell.": { [`cross ${N}`]: "f:0,0 f:1,0", [`dots ${R}`]: "f:2,0 f:3,0", [`hatch ${T}`]: "f:0,1 f:1,1 f:2,1 f:3,1" },
+  "The pipette takes a colour from the sheet.": { [TS]: "f:0,0", [N]: "f:2,0", [T]: "f:0,1 f:1,1 f:2,1" },
   "R turns two colours to the next split.": { [TS]: "f:0,0 f:1,0>2 f:2,0>4 f:3,0>6" },
   "On triangles two colours split to a side.": { [TS]: "f:0,1,R>5 f:1,1,L f:1,1,R>5 f:2,1,L f:2,1,R>5 f:3,1,L f:3,1,R>5" },
   "Click and type. The place keeps it.": { auto: "f:1,1=6" },
