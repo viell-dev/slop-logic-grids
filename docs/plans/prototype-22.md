@@ -65,9 +65,9 @@ Use these words and no others.
 
 | Part       | 1440 × 900 | 1280 × 720 | Holds                                                                                                                                  |
 | ---------- | ---------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Top bar    | 44 high    | 44 high    | New, Open, Save, Export, Undo, Redo, title and save state, **Start / End**, zoom, Fit, Home, **Help**                                  |
+| Top bar    | 44 high    | 44 high    | Toolset button, New, Open, Save, Export, Undo, Redo, title and save state, **Start / End**, zoom, Fit, Home, **Help**                  |
 | Tool rail  | 58 wide    | 54 wide    | The ten tools with name and key, always all of them                                                                                    |
-| Toolset    | 184 wide   | 168 wide   | Toolset menu, its ready-made tools as picture and name, the first ten with a number key. Collapses to give room                        |
+| Toolset    | 184 wide   | 168 wide   | Toolset menu, its ready-made tools as picture and name, the first ten with a number key. The toolset button folds it away entirely     |
 | Sheet      | the rest   | the rest   | The drawing, nothing floating over it except End's tab                                                                                 |
 | Panel      | 280 wide   | 256 wide   | **Next mark**, or **Selected** with **Here**, or **Grid**. Then **Rules**. Scrolls on its own                                          |
 | Status bar | 26 high    | 26 high    | What click, drag, right button and the modifier keys do in this tool, and where the pointer is. A key without a use here is not listed |
@@ -881,6 +881,8 @@ properly so that Start and End agree. A check script belongs with each file.
 Answers from 17 December 2026, recorded in
 [#106](https://github.com/viell-dev/slop-logic-grids/issues/106). A finding from a trial can still
 change any of them. Numbers 20 and 21 are how this plan takes up what the owner added while reading.
+Numbers 26 to 28 are the owner's answers to the slice 5 trial in
+[#132](https://github.com/viell-dev/slop-logic-grids/issues/132).
 
 | #   | Decision                                                                                                                                                                                                                                                                                                                                                 | Where              |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
@@ -897,5 +899,8 @@ change any of them. Numbers 20 and 21 are how this plan takes up what the owner 
 | 11  | Help opens beside the drawing in place of the panel, so that it can be read while drawing                                                                                                                                                                                                                                                                | Section 4, Help    |
 | 20  | Own colours are as close at hand as the standard ones, with a pipette on every colour line. How they work with toolsets is tried out                                                                                                                                                                                                                     | Section 6, Colours |
 | 21  | Export opens a preview in which the rules can be added beside or below the puzzle under a title of their own, and the author's name after the puzzle's title. The rules may use a small part of CommonMark                                                                                                                                               | Section 9          |
+| 26  | **Picture clues** keeps following the colours of the design: a picture has a set palette, rarely of more than eight colours                                                                                                                                                                                                                              | Section 6          |
+| 27  | The rail has the raw tools and the toolset the common ones. The toolset folds away from a button in the top bar and keeps no bar of its own                                                                                                                                                                                                              | Section 4          |
+| 28  | A rail tool keeps the settings a ready-made tool gave it until they are changed                                                                                                                                                                                                                                                                          | Section 6          |
 
 Numbers 12 to 19 and 22 to 25 are in [Prototype 23](./prototype-23.md#13-decided-with-the-owner).

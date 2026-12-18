@@ -77,11 +77,14 @@ test("Picture clues has a cell and a clue for each colour that cells are painted
   });
 });
 
-test("the keys still work with the toolset folded", async ({ designer, page }) => {
-  await page.getByRole("button", { name: "Fold the toolset" }).click();
-  await expect(page.getByRole("combobox", { name: "Toolset" })).toHaveCount(0);
+test("the button in the top bar folds the toolset away, and its keys still work", async ({ designer, page }) => {
+  const button = page.getByRole("banner").getByRole("button", { name: "Toolset", exact: true });
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("navigation", { name: "Toolset" })).toHaveCount(0);
   await page.keyboard.press("6");
   await expect(designer.tool("Line")).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Show the toolset" }).click();
+  await button.click();
   await expect(ready(page, "Thermometer")).toHaveAttribute("aria-pressed", "true");
 });

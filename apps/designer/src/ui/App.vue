@@ -178,6 +178,9 @@ onBeforeUnmount(() => {
   <div class="studio" :class="{ 'with-help': helpOpen, folded }">
     <header class="top">
       <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20" />Logic Grids</span>
+      <button type="button" class="only-icon" aria-label="Toolset" :title="folded ? 'Show the toolset' : 'Fold the toolset away'" :aria-pressed="!folded" @click="folded = !folded">
+        <Icon name="toolset" />
+      </button>
       <button type="button" title="New (Alt+N)" @click="askNew"><Icon name="new" />New</button>
       <button type="button" title="Open (Ctrl+O)" @click="openFile"><Icon name="open" />Open</button>
       <button type="button" title="Save (Ctrl+S)" @click="save"><Icon name="save" />Save</button>
@@ -215,15 +218,7 @@ onBeforeUnmount(() => {
       ><Icon :name="entry.icon" /><span>{{ entry.name }}</span><kbd aria-hidden="true">{{ entry.key }}</kbd></button>
     </nav>
 
-    <ToolsetColumn
-      :toolsets="sets"
-      :current="state.toolset"
-      :using="using"
-      :folded="folded"
-      @use="studio.use($event)"
-      @toolset="state.toolset = $event"
-      @fold="folded = $event"
-    />
+    <ToolsetColumn v-if="!folded" :toolsets="sets" :current="state.toolset" :using="using" @use="studio.use($event)" @toolset="state.toolset = $event" />
 
     <main
       ref="host"
