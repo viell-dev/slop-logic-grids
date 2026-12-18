@@ -32,20 +32,23 @@ async function clickAt(designer: Designer, page: Page, column: number, row: numb
   await expect(caretField(page)).toBeFocused();
 }
 
-test("types where a click puts the caret, a second digit replaces the first, and Enter ends the typing", async ({ designer, page }) => {
+test("types where a click puts the caret, the cell keeps its digit, and Enter ends the typing", async ({ designer, page }) => {
   await chooseText(designer, page);
   await designer.move([1.5, 1.5]);
   await expect(caretField(page)).not.toBeFocused();
   await clickAt(designer, page, 1, 1);
-  await page.keyboard.type("12");
-  await expectTexts(designer, { "f:1,1": "2" });
+  // What is typed after the digit is ignored, and is no shortcut either.
+  await page.keyboard.type("1f");
+  await expectTexts(designer, { "f:1,1": "1" });
+  await expect(designer.tool("Text")).toHaveAttribute("aria-pressed", "true");
+  await expect(designer.message()).toContainText("keeps its character");
   await page.keyboard.press("Enter");
   await expect(caretField(page)).not.toBeFocused();
   // The letters are shortcuts again.
   await page.keyboard.press("f");
   await expect(designer.tool("Fill")).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Control+z");
-  await expectTexts(designer, { "f:1,1": "1" });
+  await expectTexts(designer, {});
 });
 
 test("with Continue types one digit to a cell, and each is a step of its own", async ({ designer, page }) => {
@@ -73,17 +76,19 @@ test("every key is text while the caret shows, and Esc ends the typing", async (
   await expectTexts(designer, { "f:0,0": "x", "f:1,0": "b" });
 });
 
-test("a click elsewhere only ends the typing, and with Continue a drag out of a cell turns the way", async ({ designer, page }) => {
+test("a click elsewhere moves the caret there, and with Continue a drag out of a cell turns the way, also slantwise", async ({ designer, page }) => {
   await chooseText(designer, page, true);
   await clickAt(designer, page, 2, 0);
   await page.keyboard.type("4");
-  await designer.drag([[0.5, 3.5]]);
-  await expect(caretField(page)).not.toBeFocused();
+  await clickAt(designer, page, 0, 3);
   await page.keyboard.type("9");
-  await expectTexts(designer, { "f:2,0": "4" });
+  await expectTexts(designer, { "f:2,0": "4", "f:0,3": "9" });
   await designer.drag([[2.5, 0.5], [2.5, 0.9], [2.5, 1.4]]);
   await page.keyboard.type("56");
-  await expectTexts(designer, { "f:2,0": "5", "f:2,1": "6" });
+  await expectTexts(designer, { "f:2,0": "5", "f:2,1": "6", "f:0,3": "9" });
+  await designer.drag([[4.5, 0.5], [4.8, 0.8], [5.1, 1.1]]);
+  await page.keyboard.type("78");
+  await expectTexts(designer, { "f:2,0": "5", "f:2,1": "6", "f:0,3": "9", "f:4,0": "7", "f:5,1": "8" });
 });
 
 test("the arrow keys and Enter put the caret down where the pointer is", async ({ designer, page }) => {
@@ -211,8 +216,8 @@ test("texts are saved and come back with the file", async ({ designer, page }) =
   await expectTexts(designer, { "f:0,0": "7" });
 });
 
-test("25 givens and the boxes of a 9 × 9 grid take at most 85 actions from New", async ({ designer, page }) => {
-  // An action is a click, a drag or a key. Each given takes a click, its digit and Enter.
+test("25 givens and the boxes of a 9 × 9 grid take at most 60 actions from New", async ({ designer, page }) => {
+  // An action is a click, a drag or a key. Each given takes a click and its digit, and Esc ends the typing at the end.
   let actions = 0;
   const act = async (run: () => Promise<unknown>) => {
     actions += 1;
@@ -229,18 +234,18 @@ test("25 givens and the boxes of a 9 × 9 grid take at most 85 actions from New"
       const [column, digit] = given.split(":") as [string, string];
       await act(() => clickAt(designer, page, Number(column), row));
       await act(() => page.keyboard.type(digit));
-      await act(() => page.keyboard.press("Enter"));
       wanted[`f:${column},${row}`] = digit;
     }
   }
   await expectTexts(designer, wanted);
   expect(Object.keys(wanted)).toHaveLength(25);
+  await act(() => page.keyboard.press("Escape"));
   await act(() => page.keyboard.press("b"));
   for (const [from, to] of [[[3, 0], [3, 9]], [[6, 0], [6, 9]], [[0, 3], [9, 3]], [[0, 6], [9, 6]]] as [Point, Point][]) {
     await act(() => designer.drag([from, to]));
   }
   await expect.poll(async () => (await designer.marks()).filter((key) => key.startsWith("border|")).length).toBe(36);
-  expect(actions).toBeLessThanOrEqual(85);
+  expect(actions).toBeLessThanOrEqual(60);
 });
 
 test("two totals go into the pieces of a cut cell, the one behind first", async ({ designer, page }) => {
@@ -333,7 +338,6 @@ test("a press while an input method composes writes what it has once, where it w
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.imeSetComposition", { text: "か", selectionStart: 1, selectionEnd: 1 });
   await expectTexts(designer, { "f:0,2": "か" });
-  await designer.drag([[3.5, 2.5]]);
   await clickAt(designer, page, 3, 2);
   await page.keyboard.type("1");
   await expectTexts(designer, { "f:0,2": "か", "f:3,2": "1" });

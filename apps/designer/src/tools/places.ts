@@ -104,14 +104,40 @@ const sideOfSpoke = (outline: readonly Point[], centre: Point, spoke: number): B
   return zeroOf((p) => cross(subtract(end, centre), subtract(p, centre)));
 };
 
-/** A writing direction: along a line of cells, one way or the other. */
-export interface Way { axis: string; dir: Direction }
+/**
+ * A writing direction: along a line of cells, one way or the other. Where no line runs a slanted way, as across the
+ * corners of squares, each step also goes one cell along a second line, so that the way goes from cell to cell across
+ * their corner.
+ */
+export interface Way { axis: string; dir: Direction; then?: { axis: string; dir: Direction } }
 
-/** That direction on the sheet. */
-export const headingOf = (lattice: Lattice, { axis, dir }: Way): Point => {
+/** That direction on the sheet, one unit long. */
+export const headingOf = (lattice: Lattice, { axis, dir, then }: Way): Point => {
   const [x, y] = lattice.heading(axis);
-  return [x * dir, y * dir];
+  if (!then) return [x * dir, y * dir];
+  const [u, v] = lattice.heading(then.axis);
+  const sum: Point = [x * dir + u * then.dir, y * dir + v * then.dir];
+  return scale(sum, 1 / Math.hypot(...sum));
 };
+
+/** One step along a way: to the next cell of its line, or of a slanted way the cell across the corner. */
+export function stepAlong(lattice: Lattice, cell: Cell, way: Way): { cell: Cell; way: Way } | null {
+  const one = lattice.step(cell, way.axis, way.dir);
+  if (!one || !way.then) return one && { cell: one.cell, way: { axis: one.axis, dir: one.dir } };
+  const two = lattice.step(one.cell, way.then.axis, way.then.dir);
+  return two && { cell: two.cell, way: { axis: one.axis, dir: one.dir, then: { axis: two.axis, dir: two.dir } } };
+}
+
+/**
+ * Every way that typing can go: along each line, both ways, and slantwise across corners, a step along two lines at once,
+ * where no line runs within 37° of that way. Squares have four such ways. On triangles a line runs near every slant.
+ */
+export function waysOf(lattice: Lattice): Way[] {
+  const along = lattice.axes.flatMap((axis): Way[] => [{ axis, dir: 1 }, { axis, dir: -1 }]);
+  const slants = along.flatMap((a, i) => along.slice(i).filter((b) => b.axis !== a.axis).map((b): Way => ({ ...a, then: b })));
+  const lonely = (way: Way) => along.every((line) => dot(headingOf(lattice, line), headingOf(lattice, way)) < SLANTED - 1e-9);
+  return [...along, ...slants.filter(lonely)];
+}
 
 /** Along each line, the way that runs down, or else right. */
 export function turnsOf(lattice: Lattice): Way[] {
@@ -127,18 +153,18 @@ export function firstWay(lattice: Lattice): Way {
   return ways.find((way) => headingOf(lattice, way)[0] > 1 - 1e-9) ?? ways[0]!;
 }
 
-/** The line that runs most nearly the way of an arrow, in that direction. Of two lines equally near, the first. */
+/** The way that runs most nearly the way of an arrow: along a line, or slantwise across corners. Of two equally near, the first. */
 export function wayOfArrow(lattice: Lattice, arrow: Point): Way {
   let best: Way = firstWay(lattice);
   let most = -Infinity;
-  for (const axis of lattice.axes) {
-    const along = dot(lattice.heading(axis), arrow);
-    if (Math.abs(along) > most + 1e-9) [best, most] = [{ axis, dir: along < 0 ? -1 : 1 }, Math.abs(along)];
+  for (const way of waysOf(lattice)) {
+    const along = dot(headingOf(lattice, way), arrow);
+    if (along > most + 1e-9) [best, most] = [way, along];
   }
   return best;
 }
 
-/** The line that runs within 37° of a slanted way, in that direction, or null where none does, as on squares. */
+/** The way that runs within 37° of a slanted way, along a line or across corners, or null where none does. */
 export function wayOfSlant(lattice: Lattice, slant: Point): Way | null {
   const way = wayOfArrow(lattice, slant);
   return dot(headingOf(lattice, way), slant) >= SLANTED - 1e-9 ? way : null;
@@ -232,15 +258,15 @@ function inReach(field: Field, cell: Cell): boolean {
 /**
  * The next place in the writing direction. A run on the grid skips holes and ends where its line of cells ends, which
  * gives null. Outside of the grid it goes on. On a cut cell it goes to the next piece ahead in the writing direction,
- * then to the next cut cell. To keep columns, as a paste does, a hole is a place of its own as long as the line goes on
- * beyond it, and says so.
+ * then to the next cell, or with `totals` past the cells that are not cut, as Enter does for the totals of cut cells. To
+ * keep columns, as a paste does, a hole is a place of its own as long as the line goes on beyond it, and says so.
  */
 export function nextPlace(
   field: Field,
   divides: Divides,
   place: Place,
   way: Way,
-  columns = false,
+  { columns = false, totals = false } = {},
 ): { place: Place; way: Way; hole?: true } | null {
   const { lattice } = field;
   const read = readPlace(place);
@@ -252,9 +278,9 @@ export function nextPlace(
     if (next) return { place: next, way };
   }
   const onGrid = field.cells.has(start);
-  let step: { cell: Cell; axis: string; dir: Direction } = { cell: start, ...way };
+  let step: { cell: Cell; way: Way } = { cell: start, way };
   for (let tries = 0; tries < stepsAlong(field); tries++) {
-    const next = lattice.step(step.cell, step.axis, step.dir);
+    const next = stepAlong(lattice, step.cell, step.way);
     if (!next || !lattice.corners(next.cell).length) return null;
     step = next;
     const hole = onGrid && !field.cells.has(step.cell);
@@ -262,22 +288,21 @@ export function nextPlace(
       if (!inReach(field, step.cell)) return null;
       if (!columns || !printedAhead(field, step)) continue;
     }
-    if (read?.kind === "part" && !cutsOf(lattice, divides, step.cell).length) {
+    if (totals && read?.kind === "part" && !cutsOf(lattice, divides, step.cell).length) {
       // A total goes on to the next cell that is cut, as long as the line has one.
       if (lineHasCut(field, divides, step, onGrid)) continue;
     }
-    const along: Way = { axis: step.axis, dir: step.dir };
-    const landed = carried(field, divides, place, start, step.cell, along);
-    if (landed !== null) return { place: landed, way: along, ...(hole ? { hole: true as const } : {}) };
+    const landed = carried(field, divides, place, start, step.cell, step.way);
+    if (landed !== null) return { place: landed, way: step.way, ...(hole ? { hole: true as const } : {}) };
   }
   return null;
 }
 
-/** Whether a printed cell lies further along a line. */
-function printedAhead(field: Field, from: { cell: Cell; axis: string; dir: Direction }): boolean {
+/** Whether a printed cell lies further along a way. */
+function printedAhead(field: Field, from: { cell: Cell; way: Way }): boolean {
   let step = from;
   for (let tries = 0; tries < stepsAlong(field); tries++) {
-    const next = field.lattice.step(step.cell, step.axis, step.dir);
+    const next = stepAlong(field.lattice, step.cell, step.way);
     if (!next || !inReach(field, next.cell)) return false;
     step = next;
     if (field.cells.has(step.cell)) return true;
@@ -285,10 +310,10 @@ function printedAhead(field: Field, from: { cell: Cell; axis: string; dir: Direc
   return false;
 }
 
-function lineHasCut(field: Field, divides: Divides, from: { cell: Cell; axis: string; dir: Direction }, onGrid: boolean): boolean {
+function lineHasCut(field: Field, divides: Divides, from: { cell: Cell; way: Way }, onGrid: boolean): boolean {
   let step = from;
   for (let tries = 0; tries < stepsAlong(field); tries++) {
-    const next = field.lattice.step(step.cell, step.axis, step.dir);
+    const next = stepAlong(field.lattice, step.cell, step.way);
     if (!next || (onGrid && !inReach(field, next.cell))) return false;
     step = next;
     if (cutsOf(field.lattice, divides, step.cell).length) return true;
@@ -305,12 +330,30 @@ function across(lattice: Lattice, way: Way): Point {
 
 /**
  * The start of the next line: the place of the same sort in the neighbouring line of cells, as near as that line
- * allows to where the run began. On the grid it is the first printed cell from there in the writing direction.
+ * allows to where the run began. A slanted way's next line starts in the cell below where the run began. On the grid it
+ * is the first printed cell from there in the writing direction.
  */
 export function nextLine(field: Field, divides: Divides, start: Place, way: Way): Place | null {
   const { lattice } = field;
   const from = cellOfPlace(field, start);
   if (!from) return null;
+  const below = way.then ? stepAlong(lattice, from, wayOfArrow(lattice, [0, 1]))?.cell : lineBelow(lattice, from, way);
+  if (!below || !lattice.corners(below).length) return null;
+  let cell = below;
+  if (field.cells.has(from)) {
+    // Holes at the start of the line are passed over. A line without a printed cell from there has no start.
+    for (let tries = 0; !field.cells.has(cell) && tries < stepsAlong(field); tries++) {
+      const next = stepAlong(lattice, cell, way);
+      if (!next || !inReach(field, next.cell)) return null;
+      cell = next.cell;
+    }
+    if (!field.cells.has(cell)) return null;
+  }
+  return carried(field, divides, start, from, cell, way) ?? cell;
+}
+
+/** The cell of the neighbouring line, below or else to the right, nearest to a cell across the writing direction. */
+function lineBelow(lattice: Lattice, from: Cell, way: Way): Cell | undefined {
   const lane = lattice.lane(from, way.axis);
   const centre = pointOf(lattice, from);
   const heading = headingOf(lattice, way);
@@ -320,19 +363,7 @@ export function nextLine(field: Field, divides: Divides, start: Place, way: Way)
     return Math.abs(other - lane) === 1 && lattice.corners(cell).length && dot(subtract(pointOf(lattice, cell), centre), down) > 1e-9;
   });
   const offset = (cell: Cell) => Math.abs(dot(subtract(pointOf(lattice, cell), centre), heading));
-  const below = candidates.sort((a, b) => offset(a) - offset(b) || (a < b ? -1 : 1))[0];
-  if (!below) return null;
-  let cell = below;
-  if (field.cells.has(from)) {
-    // Holes at the start of the line are passed over. A line without a printed cell from there has no start.
-    for (let tries = 0; !field.cells.has(cell) && tries < stepsAlong(field); tries++) {
-      const next = lattice.step(cell, way.axis, way.dir);
-      if (!next || !inReach(field, next.cell)) return null;
-      cell = next.cell;
-    }
-    if (!field.cells.has(cell)) return null;
-  }
-  return carried(field, divides, start, from, cell, way) ?? cell;
+  return candidates.sort((a, b) => offset(a) - offset(b) || (a < b ? -1 : 1))[0];
 }
 
 /** One place along an arrow, whatever the writing direction. A piece goes to the nearest piece that way. */
@@ -349,9 +380,9 @@ export function arrowPlace(field: Field, divides: Divides, place: Place, arrow: 
   }
   const way = wayOfArrow(lattice, arrow);
   // A side or a corner may land only on every second triangle.
-  let step: { cell: Cell; axis: string; dir: Direction } | null = { cell: start, ...way };
+  let step: { cell: Cell; way: Way } | null = { cell: start, way };
   for (let tries = 0; tries < 2 && step; tries++) {
-    step = lattice.step(step.cell, step.axis, step.dir);
+    step = stepAlong(lattice, step.cell, step.way);
     const landed = step && carried(field, divides, place, start, step.cell, way);
     if (landed) return landed;
   }

@@ -34,6 +34,9 @@ const TYPES_INTO = "textarea, select, input:not([type=checkbox], [type=radio], [
 /** Under this many pixels of travel a press and release is a click. */
 const CLICK = 4;
 
+/** What the status bar says when a place keeps its character and a key is ignored. */
+const KEPT = "This place keeps its character. Backspace clears it, and a click goes on.";
+
 const heldIn = (event: MouseEvent | KeyboardEvent): Keys =>
   ({ ...NO_KEYS, shift: event.shiftKey, alt: event.altKey, ctrl: event.ctrlKey || event.metaKey });
 
@@ -352,7 +355,7 @@ export class Studio {
 
   /**
    * A press of Text. It puts the caret on the place, and with Continue a drag out of the place sets the way. Anywhere but
-   * on the caret, while the caret shows, it ends the typing first, and a click there does nothing more.
+   * on the caret, while the caret shows, it writes what was typed first.
    */
   private pressText(event: PointerEvent, pixel: Point, ground: Ground, at: Point, keys: Keys): void {
     // What an input method is still composing is finished first, at the caret, as a click elsewhere writes what was typed.
@@ -416,7 +419,10 @@ export class Studio {
       const before = this.typing.caret;
       drag.stroke.release();
       // A caret that a click put down is not announced as one that keys moved.
-      if (this.typing.caret !== before) this.caretByKeys = false;
+      if (this.typing.caret !== before) {
+        this.caretByKeys = false;
+        this.kept(false);
+      }
       this.syncField();
     }
     this.typingEnded();
@@ -528,8 +534,8 @@ export class Studio {
       const place = this.tools.text.aim(ground, own, this.keys);
       return sheet.setOverlay(place === null ? [] : aimShapes(ground.field, place));
     }
-    const { field, target, way } = caret;
-    const { shapes, bar } = caretPicture(this.document, "start", { field, target, heading: headingOf(field.lattice, way) }, typing.text !== "", state.text.size);
+    const { field, target, way, held } = caret;
+    const { shapes, bar } = caretPicture(this.document, "start", { field, target, held, heading: headingOf(field.lattice, way) }, typing.text !== "", state.text.size);
     state.where = placeWords(field, target.place, false);
     state.content = contentWords(this.document, "start", field, target.place, "text", false);
     // Where the caret is in words is worth announcing once keys have moved it.
@@ -588,7 +594,8 @@ export class Studio {
     if (!typing.caret) field.value = "";
     else if (this.composing || !typing.single) typing.show(field.value);
     else {
-      typing.type(field.value);
+      // A place keeps the character written there, so that a key pressed by mistake after it changes nothing.
+      this.kept(typing.type(field.value));
       field.value = "";
     }
     if (typing.caret) this.keysMovedCaret();
@@ -623,6 +630,12 @@ export class Studio {
     this.refreshOverlay();
   }
 
+  /** Says that a key was ignored because the place keeps its character, and stops saying it once typing goes on. */
+  private kept(ignored: boolean): void {
+    if (ignored) this.say(KEPT);
+    else if (this.state.message === KEPT) this.say("");
+  }
+
   /** Writes the text that waits at the caret. */
   private writeTyping(): void {
     this.typing.write();
@@ -640,6 +653,7 @@ export class Studio {
     if (this.drag) return key === "Escape" && this.escape();
     if (isArrow(key)) this.arrows.add(key);
     if (!this.typingKeys || !this.typing.key(key, shift, slantOf(this.arrows))) return false;
+    this.kept(false);
     this.syncField();
     if (this.typing.caret) this.keysMovedCaret();
     this.refresh();

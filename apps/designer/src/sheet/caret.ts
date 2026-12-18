@@ -27,15 +27,18 @@ export function caretBar(document: DesignDocument, drawing: Drawing, field: Fiel
   return { at: toSheet(field, end.at), height: end.height * field.unit };
 }
 
-/** The caret on its place, pointing the way typing goes, with its bar. */
+/**
+ * The caret on its place, pointing the way typing goes, with its bar. A place that keeps the character written there
+ * shows no bar, since nothing more is typed into it.
+ */
 export function caretPicture(
   document: DesignDocument,
   drawing: Drawing,
-  caret: { field: Field; target: Target; heading: Point },
+  caret: { field: Field; target: Target; heading: Point; held?: boolean },
   waits: boolean,
   size: number,
 ): { shapes: Shape[]; bar: Bar } {
-  const { field, target, heading } = caret;
+  const { field, target, heading, held } = caret;
   const bar = caretBar(document, drawing, field, target, waits, size);
-  return { shapes: caretShapes(field, target.place, heading, bar), bar };
+  return { shapes: caretShapes(field, target.place, heading, held ? null : bar), bar };
 }

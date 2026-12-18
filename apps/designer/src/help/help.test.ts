@@ -12,10 +12,11 @@ const G = "#cdc7ba";
 
 /** What every row leaves behind, as the places of each colour, with what a text says. The last frame shows this. */
 const ENDS: Record<string, Record<string, string>> = {
-  "Click a place and type. Enter ends it.": { auto: "f:1,1=6" },
-  "A click elsewhere only ends the typing.": { auto: "f:0,0=1" },
+  "Click and type. The place keeps it.": { auto: "f:1,1=6" },
+  "A click elsewhere moves the caret there.": { auto: "f:0,0=1 f:2,0=2" },
   "With Continue the caret moves on.": { auto: "f:0,1=1 f:1,1=2 f:2,1=3" },
   "Dragging out of the place sets the way.": { auto: "f:1,0=4 f:1,1=5" },
+  "On squares a drag can go slantwise.": { auto: "f:0,0=1 f:1,1=2 f:2,2=3" },
   "Space skips a place. Enter starts a line.": { auto: "f:0,0=1 f:2,0=2 f:0,1=3" },
   "Near a corner or side, it lands there.": { auto: "v:1,1=3 e:2,0,W=2" },
   "Shift lands on the spots of a cell.": { auto: "f:1,0#0=a" },
