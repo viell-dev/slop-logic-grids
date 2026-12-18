@@ -30,13 +30,17 @@ for (const { name, size, fields, row: [line, from] } of KINDS) {
       await designer.expectMarks(keys.slice(0, 2));
     });
 
-    test("a painted cell is one element on the sheet, which keeps the key of its mark", async ({ designer }) => {
+    test("cells painted alike share one path on the sheet, which keeps the keys of their marks", async ({ designer }) => {
       await start(designer);
       await designer.drag([centres[0]!, centres[2]!]);
       await designer.expectMarks(keys.slice(0, 3));
-      // A mark of one shape is that shape, without a group around it: a large grid has thousands of them.
-      expect(await designer.sheet.locator('[data-key^="fill|"]').evaluateAll((marks) => marks.map((mark) => [mark.tagName, mark.childElementCount])))
-        .toEqual(keys.slice(0, 3).map(() => ["path", 0]));
+      // A dense grid has thousands of fills, and an element for each would be thousands for the browser to keep.
+      const paths = () => designer.sheet.locator("[data-keys]").evaluateAll((marks) => marks.map((mark) => [mark.tagName, mark.getAttribute("data-keys")]));
+      expect(await paths()).toEqual([["path", keys.slice(0, 3).join(" ")]]);
+      // One that is painted otherwise has a path of its own, and the others keep theirs.
+      await designer.button("Teal").click();
+      await designer.drag([centres[1]!]);
+      await expect.poll(paths).toEqual([["path", [keys[0], keys[2]].join(" ")], ["path", keys[1]]]);
     });
 
     test("a click paints and clears, the right button only clears", async ({ designer }) => {
@@ -142,3 +146,18 @@ for (const { name, size, fields, row: [line, from] } of KINDS) {
     });
   });
 }
+
+test("where two grids overlap, the paint of the later one lies on top, whichever grid was painted first", async ({ designer }) => {
+  await designer.create("Squares", { Columns: 3, Rows: 1 });
+  const file = JSON.parse((await designer.save()).text);
+  // A second grid over the last two cells of the first, with its first cell painted.
+  file.grids.g2 = { ...file.grids.g1, name: "Second grid", at: [1, 0], cells: [[0, 0, 2]] };
+  file.looks = { ...file.looks, l9: { paint: "#2f9c95" } };
+  file.start = { ...file.start, "fill|g2/f:0,0": { look: "l9" } };
+  await designer.load(JSON.stringify(file));
+  await designer.expectMarks(["fill|g2/f:0,0"]);
+  await designer.drag([[0.5, 0.5]]);
+  await designer.expectMarks(["fill|g1/f:0,0", "fill|g2/f:0,0"]);
+  const paths = await designer.sheet.locator("[data-keys]").evaluateAll((marks) => marks.map((mark) => mark.getAttribute("data-keys")));
+  expect(paths).toEqual(["fill|g1/f:0,0", "fill|g2/f:0,0"]);
+});

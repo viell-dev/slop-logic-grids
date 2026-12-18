@@ -6,23 +6,28 @@ import { halfName, readPlace, type Cell, type Point, type Side } from "../geomet
 import { blockAt, printedGrid, type PrintedGrid } from "./gridShapes";
 import { areaParts, cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, stopsOnGrids, type Layer, type MarkShapes } from "./markShapes";
 import { cellsUnder, openings, sceneOf, type Scene } from "./scene";
+import { mergedLook, MergedPaths } from "./merged";
 import { markElement, patch, toElement, type Shape } from "./shapes";
 import type { View } from "./view";
 
 const SVG = "http://www.w3.org/2000/svg";
 
 /**
- * Draws a design into an element, one element for every mark, and keeps it up to date by key. Every layer is divided into
- * blocks, so that a change repaints little. Nothing outside this file touches what it draws.
+ * Draws a design into an element, one element for every mark, and keeps it up to date by key. Fills and borders that
+ * look the same share one path in each block. Every layer is divided into blocks, so that a change repaints little.
+ * Nothing outside this file touches what it draws.
  */
 export class Sheet {
   private readonly world: HTMLElement;
   private readonly layers = new Map<Layer, HTMLElement>();
   private readonly blocks = new Map<string, SVGSVGElement>();
+  /** Where each block lies among the others of its layer: the grid of a block of merged paths, and 0 for the rest. */
+  private readonly order = new WeakMap<Element, number>();
   private readonly overlay: SVGSVGElement;
   private readonly cover: HTMLElement;
   /** Each mark as it is drawn, and the shapes it was drawn from. */
   private readonly drawn = new Map<string, { element: SVGElement; shapes: readonly Shape[] }>();
+  private readonly merged = new MergedPaths();
   private readonly waiting = new Map<string, Touched>();
   private readonly grids = new Map<string, PrintedGrid>();
   /** The texts, symbols and lines drawn on each cell, its sides and its corners, which take their ink from it. */
@@ -92,6 +97,7 @@ export class Sheet {
     for (const name of this.hidden) if (!hidden.has(name)) this.show(name, true);
     for (const name of hidden) this.show(name, false);
     this.hidden = hidden;
+    this.merged.draw(hidden);
   }
 
   private show(name: string, shown: boolean): void {
@@ -100,6 +106,7 @@ export class Sheet {
       const element = this.drawn.get(part)?.element;
       if (element) element.style.visibility = shown ? "" : "hidden";
     }
+    this.merged.touch(name);
   }
 
   /**
@@ -168,6 +175,7 @@ export class Sheet {
       for (const block of own.blocksOf(side)) blocks.add(block);
     }
     for (const [drawing, key] of marks.values()) this.drawMark(drawing, key);
+    this.merged.draw(this.hidden);
     for (const [id, grid] of this.grids) for (const block of printed.get(grid) ?? []) this.drawPrinted(id, grid, block);
   }
 
@@ -181,6 +189,7 @@ export class Sheet {
 
   private drawAll(): void {
     this.drawn.clear();
+    this.merged.clear();
     this.blocks.clear();
     this.inked.clear();
     this.inkCells.clear();
@@ -195,6 +204,7 @@ export class Sheet {
     for (const drawing of this.shown) {
       for (const key of [...this.document.marks(drawing).keys()].sort(compareKeys)) this.drawMark(drawing, key);
     }
+    this.merged.draw(this.hidden);
   }
 
   private drawPrinted(id: string, grid: PrintedGrid, block: string): void {
@@ -216,8 +226,19 @@ export class Sheet {
     const mark = this.document.get(drawing, key);
     if (!part && ["text", "symbol", "line", "area"].includes(kindOf(key))) this.noteInk(name, shown ? key : null, mark);
     const old = this.drawn.get(name);
-    // A line or an area can reach across many blocks, so it is not divided into them.
     const kind = kindOf(key);
+    const look = shown && layer && !part ? mergedLook(key, shown.shapes) : null;
+    if (look !== null && shown && layer) {
+      old?.element.remove();
+      this.drawn.delete(name);
+      // Each grid has its own, so that where grids overlap the later one lies on top.
+      const field = this.document.fields.of(placeOf(key));
+      const where = `${blockAt(shown.at as Point)} ${field?.id ?? ""} merged`;
+      const order = field ? this.document.fields.list.indexOf(field) : 0;
+      return this.merged.put(name, key, `${layer} ${where}`, this.block(layer, where, order), look, shown.shapes[0]!);
+    }
+    this.merged.take(name);
+    // A line or an area can reach across many blocks, so it is not divided into them.
     const block = shown && layer && this.block(layer, kind === "line" || kind === "area" ? `${kind}s` : blockAt(shown.at as Point));
     // A mark that has only taken another ink, as Auto does on a new paint, keeps its elements.
     if (old && shown && old.element.parentNode === block && patch(old.element, old.shapes, shown.shapes)) {
@@ -256,13 +277,16 @@ export class Sheet {
     }
   }
 
-  private block(layer: Layer, name: string): SVGSVGElement {
+  /** A block of a layer, made when it is first needed. Blocks lie in their order, and among equals as they were made. */
+  private block(layer: Layer, name: string, order = 0): SVGSVGElement {
     const id = `${layer} ${name}`;
     let block = this.blocks.get(id);
     if (!block) {
       block = this.canvas();
       this.blocks.set(id, block);
-      this.layers.get(layer)!.append(block);
+      this.order.set(block, order);
+      const parent = this.layers.get(layer)!;
+      parent.insertBefore(block, [...parent.children].find((other) => (this.order.get(other) ?? 0) > order) ?? null);
     }
     return block;
   }

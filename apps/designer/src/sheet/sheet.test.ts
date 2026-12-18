@@ -12,6 +12,7 @@ import { gridShapes, paperOf } from "./gridShapes";
 import { SHEET } from "../document/inks";
 import { readDesign } from "../document/readFile";
 import { markOutline, markShapes, nearestText } from "./markShapes";
+import { mergedLook } from "./merged";
 import { pictureOf } from "./picture";
 import type { Shape } from "./shapes";
 import { boxOf, estimate, layText, plainText, textShapes } from "./textShapes";
@@ -335,5 +336,27 @@ describe("the look at the next mark", () => {
     // Another paint shows on the piece alone.
     const [faint] = previewShapes(scene, setFill(read, lattice, piece, { look: { paint: "#2f9c95" } }), piece).shapes;
     expect(faint!.children).toEqual(markShapes(scene, `fill|${piece}`, { look: { paint: "#2f9c95" } })!.shapes);
+  });
+});
+
+describe("paths that marks share", () => {
+  const scene = sceneOf(new DesignDocument(newDesign({ kind: "square", columns: 3, rows: 1 })));
+  const fill = (cell: string, paint: Paint) => markShapes(scene, `fill|g1/f:${cell}`, { look: { paint } })!.shapes;
+  const border = (edge: string, ink: Ink) => markShapes(scene, `border|g1/e:${edge}`, { look: { ink, width: 0.1, dash: "solid" } })!.shapes;
+
+  it("are for fills and borders of one path that look the same, whatever their outlines", () => {
+    expect(mergedLook("fill|g1/f:0,0", fill("0,0", "#22335c"))).not.toBeNull();
+    expect(mergedLook("fill|g1/f:0,0", fill("0,0", "#22335c"))).toBe(mergedLook("fill|g1/f:1,0", fill("1,0", "#22335c")));
+    expect(mergedLook("fill|g1/f:0,0", fill("0,0", "#22335c"))).not.toBe(mergedLook("fill|g1/f:1,0", fill("1,0", "#2f9c95")));
+    expect(mergedLook("border|g1/e:1,0,W", border("1,0,W", "#22335c"))).not.toBeNull();
+    expect(mergedLook("border|g1/e:1,0,W", border("1,0,W", "#22335c"))).toBe(mergedLook("border|g1/e:2,0,W", border("2,0,W", "#22335c")));
+  });
+
+  it("are not for texts, marks of several shapes, or keys that a list of keys could not hold", () => {
+    const path = (d: string): Shape => ({ tag: "path", attributes: { d } });
+    expect(mergedLook("text|g1/f:0,0", [path("M0 0")])).toBeNull();
+    expect(mergedLook("fill|g1/f:0,0", [path("M0 0"), path("M1 1")])).toBeNull();
+    expect(mergedLook("fill|g1/f:0,0", [{ tag: "g", attributes: {}, children: [path("M0 0")] }])).toBeNull();
+    expect(mergedLook("fill|g1/f:0 0", [path("M0 0")])).toBeNull();
   });
 });

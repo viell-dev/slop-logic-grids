@@ -50,6 +50,8 @@ for (const side of [50, 100]) {
     // On the larger grid nothing may take longer than a tenth of a second. On the smaller one the plan is stricter.
     const limits = (median: number) => (side === 50 ? { median, high: 2 * median } : { most: 100 });
 
+    // The sheet is drawn sharp again a moment after the zoom of Ctrl+0, which is not part of doing nothing.
+    await page.waitForTimeout(400);
     report("nothing", await cost(page, session, async () => {}, 20), { median: 8, high: 16 });
 
     const way = Array.from({ length: 100 }, (_, i): [number, number] => [(i % 50) + 0.5, 10.5 + Math.floor(i / 50)]);
