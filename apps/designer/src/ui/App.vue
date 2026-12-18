@@ -303,8 +303,12 @@ onBeforeUnmount(() => {
         <GridSettings
           v-else-if="state.tool === 'grid' && state.grid"
           :grid="state.grid"
+          :own="state.colours"
           @gap="(axis, before, size) => studio.setGap(axis, before, size)"
           @open="(axis, before) => studio.openGap(axis, before)"
+          @look="studio.setGridLook($event)"
+          @boxes="studio.setClueBoxes($event)"
+          @preset="studio.usePreset($event)"
         />
       </section>
       <p v-if="state.unseen" class="note">

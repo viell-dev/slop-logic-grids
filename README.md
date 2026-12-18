@@ -31,8 +31,8 @@ keyboard.
 
 ## Draw
 
-**New** (Alt+N) asks for squares or triangles and for a size. The grid is a patch of dots on an
-endless sheet, and you can paint on it, next to it and around it.
+**New** (Alt+N) asks for squares or triangles and for a size, typed or dragged over its picture. The
+grid is a patch of dots on an endless sheet, and you can paint on it, next to it and around it.
 
 | To do this               | Do this                                                                                                        |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------- |
@@ -76,6 +76,7 @@ endless sheet, and you can paint on it, next to it and around it.
 | Zoom                     | Ctrl and the wheel, or + and −. **Fit** (Ctrl+0) shows everything, **Home** the main grid                      |
 | Cut cells out of a grid  | Choose **Grid** (G) and click or drag over cells. A drag that starts on a cut cell brings cells back           |
 | Add or take away lines   | With **Grid**, pull a grip outside a side out or push it in. Nothing that is drawn moves or goes               |
+| Change how a grid looks  | With **Grid**, pick **Dots**, **Ruled** or **Paper**, then switch the dots, lines, frame or paper on their own |
 | Space lines apart        | With **Grid**, drag a grip between two lines across them, or open a gap in the panel and type its size         |
 | Draw without a mouse     | Tab to the sheet, move with the arrow keys, Enter starts and ends a stroke. Esc leaves the sheet               |
 | Look up a tool           | Press F1 or the **?** beside the tool's name. The pictures show the hand, the keys and what they leave behind  |

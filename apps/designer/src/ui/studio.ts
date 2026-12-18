@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import type { AreaMark, BorderLook, Design, Ink, Mark } from "../document/design";
+import type { AreaMark, BorderLook, ClueBlock, Design, Grid, GridLook, Ink, Mark } from "../document/design";
 import { DesignDocument, type Draft, type Touched } from "../document/document";
 import { SHEET } from "../document/inks";
 import { newDesign, type Size as GridSize } from "../document/newDesign";
@@ -26,6 +26,7 @@ import { LABEL, labelPlace, labelSettings, type AreaSettings } from "../tools/ar
 import { turnedOn, type FillSettings } from "../tools/fill";
 import { gapOf, GapStroke, gapSize, gridPanel, gripAt, gripsOf, GripStroke, gridTool, plural, sameGrip, withGap, type Grip, type GridPanel } from "../tools/grid";
 import type { LineSettings } from "../tools/line";
+import { PRESETS, presetLook, withLook, type Boxes, type Preset } from "../tools/looks";
 import { firstWay, headingOf } from "../tools/places";
 import { NUMBER_GRIDS, paintedWith, pictureColoursOf, toolsets, type ReadyMade } from "../tools/readyMade";
 import type { SymbolSettings } from "../tools/symbol";
@@ -273,7 +274,7 @@ export class Studio {
     // A design only ever gains colours.
     if (state.colours.length !== document.colours.length) state.colours = [...document.colours];
     const field = this.shapedGrid();
-    const grid = field && gridPanel(field.lattice, field.grid, KINDS[field.grid.kind].lines);
+    const grid = field && gridPanel(field.lattice, field.grid, KINDS[field.grid.kind].lines, this.blocksOf(field.id).map(([, block]) => block));
     if (JSON.stringify(grid) !== JSON.stringify(state.grid)) state.grid = grid;
   }
 
@@ -957,13 +958,48 @@ export class Studio {
 
   /** Gives the grid that Grid shapes a gap of a size before a line, or closes the gap there with 0. One step to undo. */
   setGap(axis: string, before: number, size: number): void {
-    const field = this.shapedGrid();
-    if (!field || !Number.isFinite(size)) return;
+    if (!Number.isFinite(size)) return;
     this.settle();
+    const field = this.shapedGrid();
+    if (!field) return;
     const now = gapOf(field.grid, axis, before);
     const next = gapSize(size, now);
     if (next !== now) this.document.edit((draft) => draft.set("grids", field.id, withGap(field.grid, field.lattice, axis, before, next)));
     this.say(next ? `Gap ${next.toFixed(2)} cell` : "No gap");
+  }
+
+  /** Changes parts of the look of the grid that Grid shapes. One step to undo. */
+  setGridLook(change: Partial<GridLook>): void {
+    this.reshape((grid) => ({ ...grid, look: withLook(grid.look, change) }));
+  }
+
+  /** Gives the clue blocks of the grid that Grid shapes no boxes, trays or boxes. */
+  setClueBoxes(boxes: Boxes): void {
+    this.reshape((grid) => grid, boxes);
+  }
+
+  /** Sets the parts of the look as a preset has them, and the boxes of the clue blocks. One step to undo. */
+  usePreset(id: Preset["id"]): void {
+    const preset = PRESETS.find((one) => one.id === id)!;
+    this.reshape((grid) => ({ ...grid, look: presetLook(grid.look, preset) }), preset.boxes);
+    this.say(`${preset.name} look`);
+  }
+
+  /** The clue blocks of a grid, with their names in the design. */
+  private blocksOf(id: string): [string, ClueBlock][] {
+    return [...this.document.grids].filter((entry): entry is [string, ClueBlock] => entry[1].kind === "clues" && entry[1].of === id);
+  }
+
+  /** Changes the grid that Grid shapes, and the boxes of its clue blocks, in one step. A change to nothing is no step. */
+  private reshape(change: (grid: Grid) => Grid, boxes?: Boxes): void {
+    this.settle();
+    const field = this.shapedGrid();
+    if (!field) return;
+    const blocks = this.blocksOf(field.id);
+    this.document.edit((draft) => {
+      draft.set("grids", field.id, change(field.grid));
+      if (boxes) for (const [id, block] of blocks) draft.set("grids", id, { ...block, look: { ...block.look, boxes } });
+    });
   }
 
   /** Opens a gap of half a cell before a line, unless there is one. */

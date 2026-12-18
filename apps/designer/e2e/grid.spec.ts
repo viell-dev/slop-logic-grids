@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Designer } from "./designer";
 
 type Point = [number, number];
@@ -111,4 +112,77 @@ test("a grip between two lines opens a gap, the panel sizes it and closes it, an
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Control+z");
   await expect(size).toHaveValue("0.5");
+});
+
+test("New takes its size from a drag over its picture, on squares and on triangles", async ({ designer, page }) => {
+  await designer.button("New").click();
+  const dialog = page.getByRole("dialog", { name: "New design" });
+  const picture = dialog.locator(".picture svg");
+  /** Where a point of the picture is in the window: in cells from its upper left corner, or from its middle. */
+  const on = (point: Point, fromMiddle = false) =>
+    picture.evaluate((svg: SVGSVGElement, [[x, y], middle]) => {
+      const box = svg.viewBox.baseVal;
+      const [left, top] = middle ? [box.x + box.width / 2, box.y + box.height / 2] : [0, 0];
+      const p = new DOMPoint(left + x * 56, top + y * 56).matrixTransform(svg.getScreenCTM()!);
+      return [p.x, p.y] as Point;
+    }, [point, fromMiddle] as const);
+  await page.mouse.move(...(await on([0.5, 0.5])));
+  await page.mouse.down();
+  await page.mouse.move(...(await on([3.5, 2.5])));
+  await page.mouse.move(...(await on([6.5, 4.5])));
+  await page.mouse.up();
+  await expect(dialog.getByLabel("Columns")).toHaveValue("7");
+  await expect(dialog.getByLabel("Rows")).toHaveValue("5");
+  // On triangles the drag measures from the middle: two and a half cells out is a side of three.
+  await dialog.getByText("Triangles").click();
+  await page.mouse.move(...(await on([0, 0], true)));
+  await page.mouse.down();
+  await page.mouse.move(...(await on([2.5, 0], true)));
+  await page.mouse.up();
+  await expect(dialog.getByLabel("Cells along a side")).toHaveValue("3");
+  await dialog.getByText("Squares").click();
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByRole("complementary", { name: "Settings" })).toBeVisible();
+  await page.keyboard.press("g");
+  await expect(page.getByRole("complementary", { name: "Settings" })).toContainText("5 rows × 7 columns, 35 cells");
+});
+
+test("a preset sets the parts of the look, a part changes on its own, and each is one step without moving a mark", async ({ designer, page }) => {
+  await start(designer);
+  const panel = page.getByRole("complementary", { name: "Settings" });
+  const look = async () => (JSON.parse((await designer.save()).text) as { grids: { g1: { look: unknown } } }).grids.g1.look;
+  await expect(panel.getByRole("button", { name: "Dots" })).toHaveAttribute("aria-pressed", "true");
+  await panel.getByRole("button", { name: "Ruled" }).click();
+  expect(await look()).toEqual({ dots: false, lines: "solid", frame: "heavy" });
+  await panel.getByLabel(/Heavier every/).fill("2");
+  await panel.getByLabel(/Heavier every/).press("Enter");
+  await panel.getByRole("button", { name: "Paper" }).click();
+  // Heavier lines stay with another preset, which is still that preset.
+  expect(await look()).toEqual({ dots: false, lines: "dotted", heavyEvery: 2, frame: "heavy", paper: "#f4efe3" });
+  await expect(panel.getByRole("button", { name: "Paper" })).toHaveAttribute("aria-pressed", "true");
+  await panel.getByText("Corners").click();
+  await panel.getByRole("group", { name: "Paper" }).getByRole("button", { name: "None" }).click();
+  expect(await look()).toEqual({ dots: false, lines: "dotted", heavyEvery: 2, frame: "corners" });
+  await expect(panel.getByRole("button", { name: "Paper" })).toHaveAttribute("aria-pressed", "false");
+  expect((await saved(designer)).marks).toEqual(["fill|g1/f:1,1"]);
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Control+z");
+  expect(await look()).toEqual({ dots: false, lines: "solid", frame: "heavy" });
+});
+
+test("Paper gives the clue blocks of the grid trays, and the clue boxes change for that grid alone", async ({ designer, page }) => {
+  await designer.load(await readFile(new URL("../examples/gaps-and-clues.json", import.meta.url), "utf8"), "gaps-and-clues.json");
+  await page.keyboard.press("g");
+  const panel = page.getByRole("complementary", { name: "Settings" });
+  const boxes = async () => {
+    const { grids } = JSON.parse((await designer.save()).text) as { grids: Record<string, { look: { boxes?: string } }> };
+    return Object.fromEntries(Object.entries(grids).filter(([, grid]) => grid.look.boxes).map(([id, grid]) => [id, grid.look.boxes]));
+  };
+  await expect(panel.getByRole("group", { name: "Clue boxes" })).toBeVisible();
+  await panel.getByRole("button", { name: "Paper" }).click();
+  expect(await boxes()).toEqual({ "g1.top": "tray", "g1.left": "tray", "g2.rows": "box", "g2.up": "box", "g2.down": "box" });
+  await panel.getByRole("group", { name: "Clue boxes" }).getByText("None").click();
+  expect(await boxes()).toEqual({ "g1.top": "none", "g1.left": "none", "g2.rows": "box", "g2.up": "box", "g2.down": "box" });
+  await expect(panel.getByRole("button", { name: "Paper" })).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Control+z");
+  expect((await boxes())["g1.top"]).toBe("tray");
 });
