@@ -433,9 +433,24 @@ same look erases both or another look replaces the old one then.
 A set of cells drawn as one thing: a cage, a region, a tinted patch. Outline (inset dashes, inset
 line, along the sides, or none), round corners, wash, ink. A round one over two cells is a pill.
 
+Area takes whole cells, also on a cut cell, so Shift does not make it finer. A click on an area of
+the same look takes the cell out of it, and anywhere else draws an area of one cell. A drag that
+starts in an area of the same look decides with its first step: out of the area it grows it, and
+inside it takes cells out. An erasing drag takes its cells from every area with the same kind of
+outline, whatever their look, as an erasing Line does. A drag that comes back to the cell it was
+pressed in is a click there.
+
+The dashes and the line lie 0.1 of a cell inside the rim of the cells. Round corners turn in an arc
+of the widest circle that fits in a cell, less that inset. The wash covers the cells and lies under
+the fills, so a shaded cell shows in a tinted region.
+
 With **Label** on, the caret waits in the corner of the area's first cell in reading order, wherever
 the drag began. Type the total and go on: the next drag draws the next area, a click only ends the
-typing. The label is an ordinary text that can be moved on its own.
+typing. The label is an ordinary text that can be moved on its own. It stands on the spot towards
+the upper left corner of the cell, in the area's ink at 0.3 of a cell, and its halo parts the
+outline beneath. Several characters wait at the caret as with Text's **One character per place**
+off, until Enter, Tab, Esc or the next press writes them. **Label** is on at first, because cages
+with totals are the common case.
 
 ### Select
 

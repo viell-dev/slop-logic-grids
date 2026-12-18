@@ -75,6 +75,17 @@ export const TOOLS: readonly ToolEntry[] = [
     ],
   },
   {
+    id: "area", name: "Area", key: "A", icon: "area",
+    hints: [
+      { keys: ["Drag"], does: "draw an area over cells" },
+      { keys: ["Back up"], does: "takes back" },
+      { keys: ["Right drag"], does: "erase" },
+      { keys: ["Ctrl"], does: "keep both" },
+      { keys: ["Enter"], does: "end the label" },
+      { keys: ["Space"], does: "pan" },
+    ],
+  },
+  {
     id: "hand", name: "Hand", key: "H", icon: "hand",
     hints: [
       { keys: ["Drag"], does: "move the sheet" },

@@ -402,7 +402,7 @@ What happens to marks that depend on something else:
 ### What lies above what
 
 1. Paper
-2. Fills and the wash of areas: Start's, then End's
+2. The wash of areas, then fills: Start's, then End's
 3. Printed dots, lines and frame
 4. Start's outlines of areas, lines, borders, symbols
 5. End's outlines of areas, lines, borders, symbols

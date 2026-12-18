@@ -1,9 +1,9 @@
-import { kindOf, placeOf, type Key, type LineMark, type Mark } from "../document/design";
+import { kindOf, placeOf, type AreaMark, type Key, type LineMark, type Mark } from "../document/design";
 import type { DesignDocument, Drawing, Touched } from "../document/document";
 import { compareKeys } from "../document/writeFile";
 import { halfName, readPlace, type Cell, type Point, type Side } from "../geometry/names";
 import { blockAt, printedGrid, type PrintedGrid } from "./gridShapes";
-import { cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, stopsOnGrids, type Layer } from "./markShapes";
+import { areaParts, cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, stopsOnGrids, type Layer, type MarkShapes } from "./markShapes";
 import { cellsUnder, openings, sceneOf, type Scene } from "./scene";
 import { patch, toElement, type Shape } from "./shapes";
 import type { View } from "./view";
@@ -94,8 +94,11 @@ export class Sheet {
   }
 
   private show(name: string, shown: boolean): void {
-    const element = this.drawn.get(name)?.element;
-    if (element) element.style.visibility = shown ? "" : "hidden";
+    // The wash of an area goes and comes with it.
+    for (const part of [name, `${name} wash`]) {
+      const element = this.drawn.get(part)?.element;
+      if (element) element.style.visibility = shown ? "" : "hidden";
+    }
   }
 
   dispose(): void {
@@ -179,14 +182,23 @@ export class Sheet {
   }
 
   private drawMark(drawing: Drawing, key: Key): void {
-    const name = `${drawing} ${key}`;
     const mark = this.document.get(drawing, key);
-    const layer = layerOf(drawing, key);
-    const shown = mark && layer && markShapes(this.scene, key, mark, drawing);
-    if (kindOf(key) === "text" || kindOf(key) === "symbol" || kindOf(key) === "line") this.noteInk(name, shown ? key : null, mark);
+    if (kindOf(key) !== "area") return this.drawShapes(drawing, key, layerOf(drawing, key), mark && markShapes(this.scene, key, mark, drawing));
+    // The wash of an area lies under the fills, and its outline in a layer of its own above the printed lines.
+    const parts = mark && areaParts(this.scene, mark as AreaMark);
+    this.drawShapes(drawing, key, `${drawing} wash`, parts && { shapes: parts.wash, at: parts.at }, "wash");
+    this.drawShapes(drawing, key, layerOf(drawing, key), parts && { shapes: parts.outline, at: parts.at });
+  }
+
+  /** Draws one part of a mark in a layer, or takes it away. Most marks have one part, and an area two. */
+  private drawShapes(drawing: Drawing, key: Key, layer: Layer | null, shown: MarkShapes | null | undefined, part = ""): void {
+    const name = `${drawing} ${key}${part && ` ${part}`}`;
+    const mark = this.document.get(drawing, key);
+    if (!part && ["text", "symbol", "line", "area"].includes(kindOf(key))) this.noteInk(name, shown ? key : null, mark);
     const old = this.drawn.get(name);
-    // A line can reach across many blocks, so it is not divided into them.
-    const block = shown && layer && this.block(layer, kindOf(key) === "line" ? "lines" : blockAt(shown.at as Point));
+    // A line or an area can reach across many blocks, so it is not divided into them.
+    const kind = kindOf(key);
+    const block = shown && layer && this.block(layer, kind === "line" || kind === "area" ? `${kind}s` : blockAt(shown.at as Point));
     // A mark that has only taken another ink, as Auto does on a new paint, keeps its elements.
     if (old && shown && old.element.parentNode === block && patch(old.element, old.shapes, shown.shapes)) {
       old.shapes = shown.shapes;
@@ -199,18 +211,22 @@ export class Sheet {
     element.dataset.key = key;
     element.append(...shown.shapes.map(toElement));
     this.drawn.set(name, { element, shapes: shown.shapes });
-    if (this.hidden.has(name)) element.style.visibility = "hidden";
+    if (this.hidden.has(`${drawing} ${key}`)) element.style.visibility = "hidden";
     place(block, element, key);
   }
 
-  /** Keeps track of the cells that a text, a symbol or a line takes its ink from. */
+  /** Keeps track of the cells that a text, a symbol, a line or the outline of an area takes its ink from. */
   private noteInk(name: string, key: Key | null, mark: Mark | undefined): void {
     for (const cell of this.inkCells.get(name) ?? []) this.inked.get(cell)?.delete(name);
     this.inkCells.delete(name);
     if (key === null) return;
     const { fields } = this.document;
     const field = fields.of(placeOf(key));
-    const places = kindOf(key) === "line" ? stopsOnGrids(fields, mark as LineMark) : field ? [[field, placeOf(key)] as const] : [];
+    const places = kindOf(key) === "line"
+      ? stopsOnGrids(fields, mark as LineMark)
+      : kindOf(key) === "area"
+        ? (mark as AreaMark).cells.flatMap((cell) => (fields.of(cell) ? [[fields.of(cell)!, cell] as const] : []))
+        : field ? [[field, placeOf(key)] as const] : [];
     const cells = [...new Set(places.flatMap(([own, place]) => cellsUnder(own, place)))];
     if (!cells.length) return;
     this.inkCells.set(name, cells);

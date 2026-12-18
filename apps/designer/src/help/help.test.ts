@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { BorderLook, LineMark, Look, Mark, Paint } from "../document/design";
+import type { AreaMark, BorderLook, LineMark, Look, Mark, Paint } from "../document/design";
 import { TOOLS } from "../ui/toolList";
 import { play } from "./play";
 import { HELP, type Row } from "./rows";
 
 const N = "#22335c";
 const T = "#2f9c95";
+const R = "#c8452f";
 
 const K = "#1a2030";
 const G = "#cdc7ba";
@@ -64,6 +65,13 @@ const ENDS: Record<string, Record<string, string>> = {
   "Shift mixes centres, corners and middles.": { [N]: "line=f:0,0-e:1,0,W-v:1,1-f:1,1" },
   "Alt part way goes straight from there.": { [N]: "line=f:0,0-f:1,0-f:2,1-f:3,2-f:3,1" },
   "Alt draws one straight piece.": { [N]: "line=f:0,0-f:1,1-f:2,2 line=f:2,0-@3.6,0.8" },
+  "Drag over cells, then type the total.": { [K]: "area=f:0,0+f:1,0+f:1,1 f:0,0#0=12 area=f:3,0+f:3,1+f:3,2 f:3,0#0=7" },
+  "A drag out of a cage grows it.": { [K]: "area=f:0,0+f:1,0+f:2,0+f:2,1" },
+  "A first step inside takes cells away.": { [K]: "area=f:0,0" },
+  "Another look takes the cells it covers.": { [K]: "area=f:1,0+f:1,1", [R]: "area=f:0,0+f:2,0" },
+  "A region and a cage share cells.": { [K]: "area=f:1,0+f:1,1", [N]: "area=f:0,0+f:1,0+f:2,0" },
+  "Round corners over two cells make a pill.": { [N]: "area=f:0,0+f:1,0" },
+  "The right button takes cells from any area.": { [K]: "area=f:0,0+f:2,0", [N]: "area=f:0,1+f:2,1" },
   "Each drag is its own line.": { [N]: "line=f:0,0-f:1,0-f:2,0(none,arrow) line=f:2,0-f:2,1-f:3,1(none,arrow)" },
 };
 const colourOf = (look: Look): Paint => ("paint" in look ? look.paint : (look as BorderLook).ink);
@@ -72,6 +80,7 @@ const lineName = ({ runs, look: { ends } }: LineMark): string =>
   `line=${runs.map((run) => run.map((stop) => stop.replace(/^g1\//, "")).join("-")).join("+")}${ends.some((end) => end !== "none") ? `(${ends.join(",")})` : ""}`;
 const named = (key: string, mark: Mark): string => {
   if ("runs" in mark) return lineName(mark);
+  if ("cells" in mark) return `area=${(mark as AreaMark).cells.map((cell) => cell.replace(/^g1\//, "")).join("+")}`;
   const place = "at" in mark && mark.at ? mark.at : key.replace(/^.*\|g1\//, "");
   if ("text" in mark) return `${place}=${mark.text}`;
   if (!("shape" in mark.look)) return place;
@@ -114,5 +123,5 @@ describe.each(rows)("Help for %s: %s", (_, caption, tool, row) => {
 });
 
 it("has an expected end for every row of a tool that draws and no other", () => {
-  expect(Object.keys(ENDS).sort()).toEqual([...HELP.text, ...HELP.symbol, ...HELP.fill, ...HELP.border, ...HELP.line].map((row) => row.caption).sort());
+  expect(Object.keys(ENDS).sort()).toEqual([...HELP.text, ...HELP.symbol, ...HELP.fill, ...HELP.border, ...HELP.line, ...HELP.area].map((row) => row.caption).sort());
 });

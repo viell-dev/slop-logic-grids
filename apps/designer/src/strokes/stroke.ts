@@ -42,6 +42,11 @@ export class Stroke {
     return this;
   }
 
+  /** Whether the drag has gone on from the first position, and not come back to it. */
+  get moved(): boolean {
+    return this.steps.count > 1;
+  }
+
   /**
    * The pointer moves on. Alt matters only to a stroke that draws straight pieces, as Line's does: whether it is held
    * now, or left out where it has not changed.

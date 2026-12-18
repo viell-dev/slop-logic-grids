@@ -6,8 +6,9 @@ knows. You draw the puzzle, write its rules in your own words, and keep it as a 
 **An unreleased prototype in the making.** [Prototype
 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a new designer, written from the
 ground up in small steps. At the moment it makes grids of squares or triangles, paints their cells,
-traces borders, cuts cells into pieces, types text where a click puts the caret, places symbols and
-draws lines. Areas follow, as [the plan](./docs/plans/prototype-22.md) describes. [Prototype
+traces borders, cuts cells into pieces, types text where a click puts the caret, places symbols, and
+draws lines, cages and regions. Ready-made tools and own colours follow, as [the
+plan](./docs/plans/prototype-22.md) describes. [Prototype
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
 regions on square grids and can still be run from its tag.
 
@@ -55,6 +56,10 @@ endless sheet, and you can paint on it, next to it and around it.
 | Give a line its ends     | Pick a bulb, ring, arrow or bar for each end. A thermometer and a route can run through the same cells         |
 | Keep every drag apart    | Switch on **Each drag is its own line**, as for the words of a word search                                     |
 | Draw a straight line     | Hold Alt as you drag, from the start or part way. An end near a centre, corner or middle joins it, or is free  |
+| Draw a cage or a region  | Choose **Area** (A) and drag over cells. Pick dashes or a line inside them, the sides, or none, and a wash     |
+| Label a cage             | With **Label** on, type the total after the drag. The next drag writes it, a click only ends the typing        |
+| Grow or shrink an area   | Drag out of an area of the same look to grow it. A first step that stays inside takes cells away               |
+| Overlap areas            | Another look takes the cells it covers from areas with the same kind of outline. A cage and a region overlap   |
 | Take back the last cells | Back up before you let go of the button. What was there before comes back                                      |
 | Erase                    | Drag with the right button, or start where the chosen look already is                                          |
 | Drop a stroke            | Press Esc before you let go                                                                                    |

@@ -4,7 +4,7 @@
  * What only one tool does is tested beside it.
  */
 import { describe, expect, it } from "vitest";
-import { keyOf, type Key, type LineMark, type Mark } from "../document/design";
+import { keyOf, type AreaMark, type Key, type LineMark, type Mark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { lineKeys, stretchName } from "../document/lines";
 import { stopPoint, stopsFrom } from "../strokes/stops";
@@ -13,6 +13,8 @@ import { centreOf, cross, distance, sidesOf, subtract } from "../geometry/shape"
 import { towards } from "../geometry/arrows";
 import { centres, chance, lineOf, samples, type Sample } from "../testing/kinds";
 import { chopped, wander } from "../testing/paths";
+import { compareKeys } from "../document/writeFile";
+import { areaTool, type AreaSettings } from "./area";
 import { borderTool } from "./border";
 import { fillTool } from "./fill";
 import { lineTool, type LineSettings } from "./line";
@@ -37,8 +39,13 @@ interface Subject {
    * the exceptions of section 5 of the plan. The rules of the right button hold for it all the same.
    */
   draws: boolean;
-  /** Whether Ctrl keeps a second mark beside the one there, as Text, Symbol and Line do, where the others replace it. */
+  /** Whether Ctrl keeps a second mark beside the one there, as Text, Symbol, Line and Area do, where the others replace it. */
   ctrlAdds?: boolean;
+  /**
+   * Whether a drag that starts on its own look and steps out of it goes on from it, as an area grows. Areas are joined up,
+   * so their first step decides and not the press: only a first step that stays on the area erases.
+   */
+  grows?: boolean;
   /**
    * The marks as the rules see them, for a kind that is not kept by place: each place that a line runs along, with the
    * looks of the lines there in the order they were drawn. Others stay as they are.
@@ -53,6 +60,8 @@ const TEXT: TextSettings = { ink: "#22335c", size: 0.6, weight: 400, face: "sans
 const SYMBOL: SymbolSettings = { shape: "dot", ink: "#22335c", size: 0.3, lands: "cell", turn: 0, aims: true };
 
 const LINE: LineSettings = { ink: "#22335c", width: 0.1, dash: "solid", ends: ["none", "none"], through: "cell" };
+
+const AREA: AreaSettings = { outline: "dashes", ink: "#22335c", width: 0.04, label: false };
 
 const SUBJECTS: readonly Subject[] = [
   {
@@ -130,6 +139,28 @@ const SUBJECTS: readonly Subject[] = [
     },
     holds: (tools) => tools.map((tool) => tool.sample().look),
   },
+  {
+    tool: "Area",
+    first: areaTool(AREA),
+    other: areaTool({ ...AREA, ink: "#c8452f" }),
+    row(sample) {
+      const cells = lineOf(sample, 3);
+      const path = centres(sample, cells);
+      return { keys: cells, path, part: (place) => [path[place]!] };
+    },
+    clicks: true,
+    draws: true,
+    ctrlAdds: true,
+    grows: true,
+    // Each cell, with the looks of the areas there in the order they were drawn.
+    seen(marks) {
+      const seen: Record<string, unknown[]> = {};
+      const areas = Object.keys(marks).filter((key) => key.startsWith("area|")).sort(compareKeys);
+      for (const key of areas) for (const cell of (marks[key] as AreaMark).cells) (seen[cell] ??= []).push(marks[key]!.look);
+      return { ...Object.fromEntries(Object.entries(marks).filter(([key]) => !key.startsWith("area|"))), ...seen };
+    },
+    holds: (tools) => tools.map((tool) => tool.sample().look),
+  },
 ];
 
 /** Cells in a line, and where the grid has no line that long, one more that turns off at its end. */
@@ -163,7 +194,7 @@ const awayFromLine = (p: Point, a: Point, b: Point) => Math.abs(cross(subtract(b
 const cases = SUBJECTS.flatMap((subject) => samples().map((sample) => ({ subject, sample, tool: subject.tool, grid: sample.name })));
 
 describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
-  const { first, other, clicks, draws, ctrlAdds } = subject;
+  const { first, other, clicks, draws, ctrlAdds, grows } = subject;
   const { keys, path, part } = subject.row(sample);
   const { field } = sample;
   const seen = subject.seen ?? ((marks: Record<Key, Mark>) => marks);
@@ -252,8 +283,8 @@ describe.each(cases)("$tool on $grid", ({ subject, sample }) => {
     drag(other, part(1));
     expect(drag(first, path)).toEqual(drawn(first, 0, 1, 2));
     drag(other, part(1));
-    // It starts on its own look and erases, whatever it passes.
-    expect(drag(first, path)).toEqual({});
+    // It starts on its own look and erases, whatever it passes. A first step out of an area grows it instead.
+    expect(drag(first, path)).toEqual(grows ? drawn(first, 0, 1, 2) : {});
     drag(other, part(0));
     drag(first, part(1));
     // It starts on another look and draws, also over its own.

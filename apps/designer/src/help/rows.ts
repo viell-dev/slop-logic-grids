@@ -2,9 +2,10 @@
  * What help shows, as data: a small grid, the way of the hand, what is held, and a caption. The frames are drawn by
  * running the tool along that way, so a row can never show something the tool no longer does.
  */
-import type { BorderLook, FillLook, Key, LineLook, LineMark, Look, Paint, SymbolLook, TextMark } from "../document/design";
+import type { AreaMark, BorderLook, FillLook, Key, LineLook, LineMark, Look, Paint, SymbolLook, TextMark } from "../document/design";
 import type { Size } from "../document/newDesign";
 import type { Point } from "../geometry/names";
+import type { AreaSettings } from "../tools/area";
 import type { LineSettings } from "../tools/line";
 import { symbolLook, type SymbolSettings } from "../tools/symbol";
 import type { TextSettings } from "../tools/text";
@@ -39,9 +40,9 @@ export interface Row {
    * What is drawn before anything happens. The names leave out the grid, as in `fill|f:1,0`, and so do the stops of a
    * line. Lines are numbered in the order they are drawn, as `line|#1`.
    */
-  before?: Readonly<Record<Key, Look | TextMark | LineMark>>;
+  before?: Readonly<Record<Key, Look | TextMark | LineMark | AreaMark>>;
   /** The look that the tool draws with. */
-  look?: FillLook | BorderLook | TextSettings | SymbolSettings | LineSettings;
+  look?: FillLook | BorderLook | TextSettings | SymbolSettings | LineSettings | AreaSettings;
   moves: readonly Move[];
   frames: readonly Moment[];
 }
@@ -576,4 +577,80 @@ const symbols: Row[] = [
   },
 ];
 
-export const HELP: Record<ToolId, readonly Row[]> = { text, symbol: symbols, fill, border: tracing, line: lines, hand };
+const CAGE: AreaSettings = { outline: "dashes", ink: INK, width: 0.04, label: false };
+const caged = (look: AreaSettings, cells: string): AreaMark => {
+  const { label: _, ...own } = look;
+  return { look: own, cells: cells.split(" ") };
+};
+
+const areas: Row[] = [
+  {
+    caption: "Drag over cells, then type the total.",
+    says: "A drag over three cells draws a dashed cage, and the caret waits in the corner of its first cell. 12 is typed there. A drag down the last column draws the next cage, which writes the 12, and 7 is typed in its corner.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    look: { ...CAGE, label: true },
+    moves: [
+      { way: [[0.5, 0.5], [1.5, 0.5], [1.5, 1.5]], button: "left", typed: ["1", "2"] },
+      { way: [[3.5, 0.5], [3.5, 1.5], [3.5, 2.5]], button: "left", typed: ["7", "Enter"] },
+    ],
+    frames: [{ move: 0, point: 2 }, { move: 0, key: 1 }, { move: 1, point: 2 }, { move: 1, key: 1 }],
+  },
+  {
+    caption: "A drag out of a cage grows it.",
+    says: "A dashed cage covers two cells of the top row. A drag with the same look from its second cell, out to the right and down, adds the cells it passes to that cage.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: { "area|#1": caged(CAGE, "f:0,0 f:1,0") },
+    look: CAGE,
+    moves: [{ way: [[1.5, 0.5], [2.5, 0.5], [2.5, 1.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "A first step inside takes cells away.",
+    says: "A dashed cage covers four cells. A drag from its last cell up into the cell above, still inside the cage, takes both out, and going on to the left takes that cell too.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: { "area|#1": caged(CAGE, "f:0,0 f:1,0 f:2,0 f:2,1") },
+    look: CAGE,
+    moves: [{ way: [[2.5, 1.5], [2.5, 0.5], [1.5, 0.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "Another look takes the cells it covers.",
+    says: "A red cage covers three cells of the top row. A black cage drawn from below into its middle cell takes that cell from the red one, which stays one cage in two pieces.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: { "area|#1": caged({ ...CAGE, ink: RED }, "f:0,0 f:1,0 f:2,0") },
+    look: CAGE,
+    moves: [{ way: [[1.5, 1.5], [1.5, 0.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }],
+  },
+  {
+    caption: "A region and a cage share cells.",
+    says: "A dashed cage covers two cells of the second column. A navy region along the sides of the top row is drawn across it, and both stay, because their outlines are of different kinds.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: { "area|#1": caged(CAGE, "f:1,0 f:1,1") },
+    look: { outline: "sides", ink: NAVY, width: 0.08, label: false },
+    moves: [{ way: [[0.5, 0.5], [1.5, 0.5], [2.5, 0.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 2 }],
+  },
+  {
+    caption: "Round corners over two cells make a pill.",
+    says: "With round corners, a click draws a ring in one cell. Dragging on into the next cell makes it a pill over both.",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    look: { outline: "line", ink: NAVY, width: 0.06, round: true, label: false },
+    moves: [{ way: [[0.5, 0.5], [1.5, 0.5]], button: "left" }],
+    frames: [{ move: 0, point: 0 }, { move: 0, point: 1 }],
+  },
+  {
+    caption: "The right button takes cells from any area.",
+    says: "A dashed cage covers the top row and a navy region the middle row. A drag with the right button down the second column takes its cell out of each of them.",
+    grid: { kind: "square", columns: 3, rows: 3 },
+    before: {
+      "area|#1": caged(CAGE, "f:0,0 f:1,0 f:2,0"),
+      "area|#2": caged({ outline: "sides", ink: NAVY, width: 0.08, label: false }, "f:0,1 f:1,1 f:2,1"),
+    },
+    look: CAGE,
+    moves: [{ way: [[1.5, 0.5], [1.5, 1.5]], button: "right" }],
+    frames: ["before", { move: 0, point: 1 }],
+  },
+];
+
+export const HELP: Record<ToolId, readonly Row[]> = { text, symbol: symbols, fill, border: tracing, line: lines, area: areas, hand };
