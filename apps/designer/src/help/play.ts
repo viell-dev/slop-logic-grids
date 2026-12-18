@@ -20,7 +20,8 @@ import { fillTool, turnedOn, type FillSettings, type FillTool } from "../tools/f
 import { areaTool, LABEL, labelKey, labelPlace, labelSettings, type AreaSettings, type AreaTool } from "../tools/area";
 import { lineTool, type LineSettings } from "../tools/line";
 import { symbolTool, type SymbolSettings, type SymbolTool } from "../tools/symbol";
-import { gridTool, gripsOf } from "../tools/grid";
+import { ClueStroke } from "../tools/clues";
+import { gridTool, gripsOf, isTab, sameGrip } from "../tools/grid";
 import { firstWay, headingOf } from "../tools/places";
 import { pictureColoursOf, toolsets } from "../tools/readyMade";
 import { textTool, type TextSettings, type TextTool } from "../tools/text";
@@ -57,7 +58,7 @@ const NAMED: Readonly<Record<string, string>> = {
 
 /** Carries out a row and gives the picture of each of its moments, and the design as it is at the end. */
 export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: DesignDocument; field: Field } {
-  const document = new DesignDocument(newDesign(row.grid, LOOK));
+  const document = new DesignDocument(newDesign(row.grid, LOOK, row.clues));
   const field = document.fields.list[0]!;
   document.edit((draft) => {
     for (const [key, value] of Object.entries(row.before ?? {})) {
@@ -86,12 +87,15 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   let moved: Point = [0, 0];
   let zoom = 1;
   let typed: string[] = [];
+  /** The drag of Grid that pulls clues out or pushes them in, while it lasts. */
+  let pulled: ClueStroke | null = null;
 
   const shapes = (): Shape[] => {
-    // Grid shows its grips, where the grid is at that moment.
+    // Grid shows its grips, where the grid is at that moment, and which lines the clues describe that are being pulled.
     if (tool === "grid") {
       const shaped = document.fields.get(field.id)!;
-      return [...pictureOf(document), ...gripShapes(shaped, gripsOf(shaped), 1 / UNIT, null)];
+      const grips = gripsOf(shaped).filter((grip) => row.tabs || !isTab(grip));
+      return [...pictureOf(document), ...gripShapes(shaped, grips, 1 / UNIT, grips.find((grip) => pulled && sameGrip(grip, pulled.grip)) ?? null, true)];
     }
     const lands = held.press?.lands;
     if (lands) {
@@ -148,7 +152,9 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       const ends = tool === "area" && typing?.caret != null;
       if (tool === "area") typing?.end();
       const draft = document.begin();
-      const stroke = drawing?.start(ground, draft, move.way[0]!, keys);
+      // A move of Grid starts on the grid that the one before it has left.
+      const stroke = drawing?.start({ ...ground, field: document.fields.get(field.id)! }, draft, move.way[0]!, keys);
+      pulled = stroke instanceof ClueStroke ? stroke : null;
       move.way.forEach((point, i) => {
         // Shift and Alt count from where they are pressed, as on the sheet.
         const held = (key: string) => holdsAt(move, i) && (move.keys?.includes(key) ?? false);

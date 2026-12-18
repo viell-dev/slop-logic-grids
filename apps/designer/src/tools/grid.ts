@@ -3,21 +3,25 @@
  * back the cells it passes. A grip on each side pulls the grid out by whole lines or pushes it in, and a smaller one, a
  * tick on the frame between two lines, opens a gap there. Nothing that is drawn moves: places are named on the endless lattice, so adding
  * lines on any side renames nothing, and the marks in a cell that is cut out stay where they are. A gap belongs to its
- * lines in the same way, and stays when they are taken away.
+ * lines in the same way, and stays when they are taken away. Clue blocks have tabs and grips of their own, in `clues.ts`.
  */
-import type { ClueBlock, Grid, GridLook } from "../document/design";
+import { sideWords } from "../document/clueBlocks";
+import type { Grid, GridLook } from "../document/design";
 import type { Draft } from "../document/document";
 import { MOST_LINES } from "../document/newDesign";
+import { reshape } from "../document/reshape";
 import { cellTowards, nearestTowards } from "../geometry/arrows";
-import { cellsOf, runsOf } from "../geometry/cells";
+import { cellsOf, edgeCells, runsOf } from "../geometry/cells";
 import type { Field } from "../geometry/fields";
 import { across as lineNormal, opens, spanOf, type Gap } from "../geometry/gaps";
+import { lineWords, plural } from "../geometry/kinds";
 import type { Lattice } from "../geometry/lattice";
 import type { Cell, Point } from "../geometry/names";
-import { across, add, around, dot, mean, outlineOf, scale, sidesOf, subtract } from "../geometry/shape";
+import { across, add, around, centreOf, dot, mean, outlineOf, scale, sidesOf, subtract } from "../geometry/shape";
 import { UNIT } from "../sheet/units";
 import { paintStroke } from "../strokes/paint";
-import { Stroke, type Walking } from "../strokes/stroke";
+import { NOWHERE, Stroke } from "../strokes/stroke";
+import { awayFromTab, clueGripsOf, cluesAt, ClueStroke, TAB, tabCentre, type ClueGrip } from "./clues";
 import type { Boxes } from "./looks";
 import type { Ground, PointerTool } from "./tool";
 
@@ -32,18 +36,20 @@ export interface SideGrip {
   out: Point;
   /** How far apart two lines of the axis lie, along `out`. */
   spacing: number;
+  /** The space to the clues that stand there, in which the grip has to find room. */
+  room?: number;
 }
 
 /**
- * A handle on the frame where two lines of an axis meet, beyond their lowest end along the lines. Dragging it across the
- * lines opens a gap before the higher one, or changes its size.
+ * A handle on the frame where two lines of an axis meet, beyond their lowest end along the lines and the clues there.
+ * Dragging it across the lines opens a gap before the higher one, or changes its size.
  */
 export interface GapGrip {
   kind: "gap";
   axis: string;
   /** The line that the gap comes before. */
   before: number;
-  /** The frame there, on the edge of that line, and the way out of the grid along the lines, one unit long. */
+  /** The frame there, or the outer edge of the clues, on the edge of that line, and the way out along the lines. */
   at: Point;
   out: Point;
   /** Square to the lines, toward the higher ones: the way that opens the gap. */
@@ -52,7 +58,7 @@ export interface GapGrip {
   size: number;
 }
 
-export type Grip = SideGrip | GapGrip;
+export type Grip = SideGrip | GapGrip | ClueGrip;
 
 /** How a grip looks, and how near the pointer has to come, in pixels: its distance from the side, length and thickness. */
 export const GRIP = { off: 11, length: 26, thickness: 7, reach: 10 } as const;
@@ -63,7 +69,7 @@ export const GAP = { most: 4, step: 0.05 } as const;
 
 /** Two grips are the same while a drag changes the grid and the grips are found again. */
 export const sameGrip = (a: Grip, b: Grip): boolean =>
-  a.axis === b.axis && (a.kind === "side" ? b.kind === "side" && a.end === b.end : b.kind === "gap" && a.before === b.before);
+  a.axis === b.axis && a.kind === b.kind && (a.kind === "gap" ? a.before === (b as GapGrip).before : a.end === (b as SideGrip | ClueGrip).end);
 
 /** The grid of a field as the design has it now, also while a drag changes it. */
 export const gridNow = ({ document, field }: Ground): Grid => (document.grids.get(field.id) as Grid | undefined) ?? field.grid;
@@ -78,8 +84,8 @@ const fits = (lattice: Lattice, cells: Iterable<Cell>): boolean =>
     return high - low < MOST_LINES;
   });
 
-/** The grips of a grid: on its sides, and between its lines. */
-export const gripsOf = (field: Field): Grip[] => [...sideGripsOf(field), ...gapGripsOf(field)];
+/** The grips of a grid: on its sides, between its lines, and for clue blocks. */
+export const gripsOf = (field: Field): Grip[] => [...sideGripsOf(field), ...gapGripsOf(field), ...clueGripsOf(field)];
 
 /** The grips on the sides of a grid, two for each axis. A clue block has none. A field changes only with its grid, so they are kept. */
 export function sideGripsOf(field: Field): SideGrip[] {
@@ -90,23 +96,29 @@ export function sideGripsOf(field: Field): SideGrip[] {
 const sides = new WeakMap<Field, SideGrip[]>();
 
 function findSideGrips(field: Field): SideGrip[] {
-  const { lattice, cells } = field;
-  if (field.block || !cells.size) return [];
+  const { lattice } = field;
+  if (field.block || !field.cells.size) return [];
+  const cells = edgeCells(lattice, field.cells);
   return lattice.axes.flatMap((axis) => {
     const normal = lineNormal(lattice, axis);
     const [low, high] = spanOf(lattice, cells, axis);
-    const some = cells.values().next().value!;
+    const some = cells[0]!;
     const extent = outlineOf(lattice, some).map((p) => dot(p, normal));
     const spacing = Math.max(...extent) - Math.min(...extent);
     return ([-1, 1] as const).map((end): SideGrip => {
       const out = scale(normal, end);
       const along: Point = [-out[1], out[0]];
-      const edge = [...cells].filter((cell) => lattice.lane(cell, axis) === (end === 1 ? high : low));
+      const edge = cells.filter((cell) => lattice.lane(cell, axis) === (end === 1 ? high : low));
       const points = edge.flatMap((cell) => outlineOf(lattice, cell));
       const outward = Math.max(...points.map((p) => dot(p, out)));
       const lengthwise = points.map((p) => dot(p, along));
       const middle = (Math.min(...lengthwise) + Math.max(...lengthwise)) / 2;
-      return { kind: "side", axis, end, at: add(scale(out, outward), scale(along, middle)), out, spacing };
+      const at = add(scale(out, outward), scale(along, middle));
+      const clues = field.blocks.find(({ block, lattice: slots, cells: own }) => {
+        const slot = slots.cellAt(add(at, scale(out, block!.gap + block!.slot / 4)));
+        return slot !== null && own.has(slot);
+      });
+      return { kind: "side", axis, end, at, out, spacing, ...(clues && { room: clues.block!.gap }) };
     });
   });
 }
@@ -127,8 +139,9 @@ export function gapGripsOf(field: Field): GapGrip[] {
 const ticks = new WeakMap<Field, GapGrip[]>();
 
 function findGapGrips(field: Field): GapGrip[] {
-  const { lattice, cells, grid } = field;
-  if (field.block || !cells.size) return [];
+  const { lattice, grid } = field;
+  if (field.block || !field.cells.size) return [];
+  const cells = edgeCells(lattice, field.cells);
   return lattice.axes.flatMap((axis) => {
     const normal = lineNormal(lattice, axis);
     const heading = lattice.heading(axis);
@@ -149,6 +162,8 @@ function findGapGrips(field: Field): GapGrip[] {
       });
     }
     const [low, high] = spanOf(lattice, cells, axis);
+    const clues = field.blocks.find(({ block }) => block!.axis === axis && block!.end === "start")?.block;
+    const beyond = scale(heading, clues ? -(clues.gap + clues.depth * clues.slot) : 0);
     const grips: GapGrip[] = [];
     for (let before = low + 1; before <= high; before++) {
       const size = gapOf(grid, axis, before);
@@ -156,33 +171,53 @@ function findGapGrips(field: Field): GapGrip[] {
       const ends = [near.get(before), far.get(before - 1) && add(far.get(before - 1)!, scale(normal, size))].filter((p) => p !== undefined);
       if (!ends.length) continue;
       const at = ends.reduce((a, b) => (dot(b, heading) < dot(a, heading) ? b : a));
-      grips.push({ kind: "gap", axis, before, at, out: scale(heading, -1), across: normal, size });
+      grips.push({ kind: "gap", axis, before, at: add(at, beyond), out: scale(heading, -1), across: normal, size });
     }
     return grips;
   });
 }
 
-/** Where a grip shows: the middle of its bar, or of its tick. `pixel` is the size of a pixel in cells. */
-export const gripCentre = (grip: Grip, pixel: number): Point =>
-  add(grip.at, scale(grip.out, (grip.kind === "side" ? GRIP.off : (TICK.from + TICK.to) / 2) * pixel));
+/** Whether a grip is a tab that pulls out a new clue block. */
+export const isTab = (grip: Grip): grip is ClueGrip & { block: null } => grip.kind === "clues" && grip.block === null;
 
-/** The point of a grip furthest out of the grid, its white rim included. */
-export const gripEnd = (grip: Grip, pixel: number): Point =>
-  add(grip.at, scale(grip.out, (grip.kind === "side" ? GRIP.off + GRIP.thickness / 2 + 2 : TICK.to + TICK.thickness / 2 + 2) * pixel));
+/** How far the middle of a bar or a tick is from the edge it belongs to, in cells. Beside clues a bar keeps to the space before them. */
+const offOf = (grip: Grip, pixel: number): number =>
+  grip.kind === "gap" ? ((TICK.from + TICK.to) / 2) * pixel : Math.min(GRIP.off * pixel, (grip.kind === "side" && grip.room !== undefined ? grip.room : Infinity) / 2);
+
+/** Where a grip shows: the middle of its bar, its tick or its tab. `pixel` is the size of a pixel in cells. */
+export const gripCentre = (grip: Grip, pixel: number): Point =>
+  (isTab(grip) ? tabCentre(grip, pixel) : add(grip.at, scale(grip.out, offOf(grip, pixel))));
+
+/** Two points that a picture has to hold to show all of a grip, its white rim included. */
+export function gripBounds(grip: Grip, pixel: number): [Point, Point] {
+  const centre = gripCentre(grip, pixel);
+  if (isTab(grip)) {
+    const half = scale([TAB.width + 4, TAB.height + 4], pixel / 2);
+    return [subtract(centre, half), add(centre, half)];
+  }
+  const end = add(centre, scale(grip.out, (grip.kind === "gap" ? (TICK.to - TICK.from + TICK.thickness) / 2 + 2 : GRIP.thickness / 2 + 2) * pixel));
+  return [end, end];
+}
 
 /** The grip under a point of the grid, if the point is within reach of one. */
 export function gripAt(field: Field, p: Point, pixel: number): Grip | null {
   let best: { grip: Grip; away: number } | null = null;
   for (const grip of gripsOf(field)) {
-    const [length, reach] = grip.kind === "side" ? [GRIP.length, GRIP.reach] : [TICK.to - TICK.from, TICK.reach];
-    const offset = subtract(p, gripCentre(grip, pixel));
-    // A bar lies along its side, and a tick along its lines.
-    const [lengthwise, crosswise]: [Point, Point] = grip.kind === "side" ? [[-grip.out[1], grip.out[0]], grip.out] : [grip.out, grip.across];
-    const along = Math.max(0, Math.abs(dot(offset, lengthwise)) - (length / 2) * pixel);
-    const away = Math.hypot(along, dot(offset, crosswise));
-    if (away <= reach * pixel && (!best || away < best.away)) best = { grip, away };
+    const away = isTab(grip) ? awayFromTab(grip, p, pixel) : awayFromBar(grip, p, pixel);
+    if (away !== null && (!best || away < best.away)) best = { grip, away };
   }
   return best?.grip ?? null;
+}
+
+/** How far a point is from a bar or a tick, or null when it is out of reach. */
+function awayFromBar(grip: Grip, p: Point, pixel: number): number | null {
+  const [length, reach] = grip.kind === "gap" ? [TICK.to - TICK.from, TICK.reach] : [GRIP.length, GRIP.reach];
+  const offset = subtract(p, gripCentre(grip, pixel));
+  // A bar lies along its edge, and a tick along its lines.
+  const [lengthwise, crosswise]: [Point, Point] = grip.kind === "gap" ? [grip.out, grip.across] : [[-grip.out[1], grip.out[0]], grip.out];
+  const along = Math.max(0, Math.abs(dot(offset, lengthwise)) - (length / 2) * pixel);
+  const away = Math.hypot(along, dot(offset, crosswise));
+  return away <= reach * pixel ? away : null;
 }
 
 /**
@@ -245,8 +280,8 @@ function newLine(lattice: Lattice, cells: ReadonlySet<Cell>, edge: readonly Cell
 }
 
 /**
- * What the panel shows of a grid: its size, its lines, the gaps between them with lines counted from 1, its look, and
- * the boxes of its clue blocks when it has any.
+ * What the panel shows of a grid: its size, its lines, the gaps between them with lines counted from 1, its look, its clue
+ * blocks with their boxes, and the sides where another one could stand.
  */
 export interface GridPanel {
   name: string;
@@ -255,13 +290,19 @@ export interface GridPanel {
   gaps: { axis: string; before: number; size: number; words: string }[];
   look: GridLook;
   boxes: Boxes | null;
+  clues: CluePanel[];
+  free: { axis: string; end: "start" | "end"; name: string }[];
 }
 
-export function gridPanel(lattice: Lattice, grid: Grid, names: Readonly<Record<string, string>>, blocks: readonly ClueBlock[] = []): GridPanel {
-  const cells = printedOf(lattice, grid);
+/** A clue block in the panel: its name, its slots, and what it says about lines without a stack. */
+export interface CluePanel { id: string; name: string; depth: number; slot: number; gap: number; leftOut: string }
+
+export function gridPanel(field: Field): GridPanel {
+  const { lattice, grid } = field;
+  const cells = edgeCells(lattice, field.cells);
   const lines = lattice.axes.map((axis) => {
     const [low, high] = spanOf(lattice, cells, axis);
-    return { axis, name: plural(names[axis] ?? axis, 2), low, count: high - low + 1 };
+    return { axis, name: lineWords(grid.kind, axis, 2), low, count: high - low + 1 };
   });
   // A gap beyond the lines the grid has now waits for them to come back.
   const gaps = grid.gaps.flatMap((gap) => {
@@ -271,21 +312,37 @@ export function gridPanel(lattice: Lattice, grid: Grid, names: Readonly<Record<s
     const name = line.name.charAt(0).toUpperCase() + line.name.slice(1);
     return [{ ...gap, words: `${name} ${after} and ${after + 1}` }];
   });
-  const boxes = blocks[0]?.look.boxes ?? null;
-  return { name: grid.name, size: linesWords(lattice, grid, names), lines, gaps, look: grid.look, boxes };
+  const clues = field.blocks.map(({ id, block }): CluePanel => {
+    const { depth, slot, gap } = block!;
+    return { id, name: sideWords(grid.kind, block!), depth, slot, gap, leftOut: leftOutWords(field, id) };
+  });
+  const free = clueGripsOf(field).filter(isTab).map(({ axis, end }) => ({ axis, end, name: sideWords(grid.kind, { axis, end }) }));
+  const boxes = field.blocks[0]?.block!.look.boxes ?? null;
+  return { name: grid.name, size: linesWords(lattice, grid), lines, gaps, look: grid.look, boxes, clues, free };
+}
+
+/** Which lines of a clue block have no stack because it would lie on a cell or on other clues, or nothing. Lines count from 1. */
+export function leftOutWords(field: Field, id: string): string {
+  const found = field.blocks.find((one) => one.id === id);
+  const lines = found?.clues!.leftOut ?? [];
+  if (!found || !lines.length) return "";
+  const { axis } = found.block!;
+  const [low] = spanOf(field.lattice, edgeCells(field.lattice, field.cells), axis);
+  const name = lineWords(field.grid.kind, axis, lines.length);
+  if (lines.length > 4) return `No room at ${lines.length} ${name}`;
+  const numbers = lines.map((line) => line - low + 1);
+  return `No room at ${name} ${[numbers.slice(0, -1).join(", "), numbers.at(-1)].filter(Boolean).join(" and ")}`;
 }
 
 /** How a grid's size reads in the panel and while a grip is pulled. */
-export function linesWords(lattice: Lattice, grid: Grid, names: Readonly<Record<string, string>>): string {
+export function linesWords(lattice: Lattice, grid: Grid): string {
   const cells = printedOf(lattice, grid);
   const counts = lattice.axes.map((axis) => {
     const [low, high] = spanOf(lattice, cells, axis);
-    return `${high - low + 1} ${plural(names[axis] ?? axis, high - low + 1)}`;
+    return `${high - low + 1} ${lineWords(grid.kind, axis, high - low + 1)}`;
   });
   return `${counts.join(" × ")}, ${cells.size} ${plural("cell", cells.size)}`;
 }
-
-export const plural = (word: string, count: number): string => (count === 1 ? word : `${word}s`);
 
 /** A drag on a grip of a side. Every `spacing` that the pointer goes out adds a line, and every one it goes in takes one away. */
 export class GripStroke extends Stroke {
@@ -311,7 +368,7 @@ export class GripStroke extends Stroke {
     if (lines === this.lines) return;
     this.lines = lines;
     draft.rewind(0);
-    if (lines) draft.set("grids", ground.field.id, resized(gridNow(ground), ground.field.lattice, grip.axis, grip.end, lines));
+    if (lines) changeGrid(draft, ground, resized(gridNow(ground), ground.field.lattice, grip.axis, grip.end, lines));
   }
 }
 
@@ -340,34 +397,38 @@ export class GapStroke extends Stroke {
     if (size === this.size) return;
     this.size = size;
     draft.rewind(0);
-    if (size !== grip.size) draft.set("grids", ground.field.id, withGap(gridNow(ground), ground.field.lattice, grip.axis, grip.before, size));
+    if (size !== grip.size) changeGrid(draft, ground, withGap(gridNow(ground), ground.field.lattice, grip.axis, grip.before, size));
   }
 }
 
-const NOWHERE: Walking = { at: () => null, passed: () => [] };
+/** Gives the grid of a field another shape, and the marks beside it the names that their places have then. */
+const changeGrid = (draft: Draft, { document, field }: Ground, grid: Grid): void => reshape(document, draft, [[field.id, grid]]);
 
 /**
- * Cuts cells out of a grid and brings them back, pulls its sides out and pushes them in, and opens gaps between its
- * lines. A grid keeps at least one cell, and no more lines of an axis than a new one can have.
+ * Cuts cells out of a grid and brings them back, pulls its sides out and pushes them in, opens gaps between its lines, and
+ * pulls out clue blocks. A grid keeps at least one cell, and no more lines of an axis than a new one can have.
  */
 export function gridTool(): PointerTool {
   return {
-    aim: ({ field: { lattice } }, at) => lattice.cellAt(at),
+    aim: ({ field }, at) => (cluesAt(field, at) ? null : field.lattice.cellAt(at)),
     // What a click does shows in the shape of the grid, and leaves no mark.
     click: () => [],
     start(ground, draft, press, keys) {
       const grip = keys.erase ? null : gripAt(ground.field, press, ground.pixel ?? 1 / UNIT);
-      if (grip) return grip.kind === "side" ? new GripStroke(draft, ground, grip, press) : new GapStroke(draft, ground, grip, press);
-      const { lattice, id } = ground.field;
+      if (grip?.kind === "side") return new GripStroke(draft, ground, grip, press);
+      if (grip?.kind === "gap") return new GapStroke(draft, ground, grip, press);
+      if (grip) return new ClueStroke(draft, ground, grip, press);
+      const { lattice } = ground.field;
       // The first cell decides: a printed one cuts, any other brings cells back. The right button always cuts.
       return paintStroke(draft, lattice, press, false, () => false, (cell, decide) => {
         const grid = gridNow(ground);
         const cells = printedOf(lattice, grid);
         const cuts = decide(() => keys.erase || cells.has(cell));
         if (cuts !== cells.has(cell) || (cuts && cells.size === 1)) return;
+        if (!cuts && cluesAt(ground.field, centreOf(lattice, cell))) return;
         if (cuts) cells.delete(cell);
         else cells.add(cell);
-        if (cuts || fits(lattice, cells)) draft.set("grids", id, withCells(grid, lattice, cells));
+        if (cuts || fits(lattice, cells)) changeGrid(draft, ground, withCells(grid, lattice, cells));
       }, false);
     },
     cursor: {

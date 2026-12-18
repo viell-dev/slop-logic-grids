@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { gridPanel } from "../tools/grid";
 import { saveFile, type FileHandle } from "./files";
+import { changeLook } from "./gridEdits";
 import { Studio } from "./studio";
 
 vi.mock("./files", async (actual) => ({ ...(await actual<typeof import("./files")>()), saveFile: vi.fn() }));
@@ -37,7 +38,7 @@ describe("the Grid panel", () => {
     for (const cell of cells) studio.document.edit((draft) => draft.set("start", `fill|${cell}`, { look: { paint: "#22335c" } }));
     expect(vi.mocked(gridPanel).mock.calls.length).toBe(counted);
     expect(studio.state.grid).toBe(panel);
-    studio.setGridLook({ frame: "heavy" });
+    studio.editGrid(changeLook({ frame: "heavy" }));
     expect(studio.state.grid?.look.frame).toBe("heavy");
     studio.document.undo();
     expect(studio.state.grid?.look.frame).toBe(panel?.look.frame);

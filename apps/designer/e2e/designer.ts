@@ -25,7 +25,7 @@ export class Designer {
     await this.button("New").click();
     const dialog = this.page.getByRole("dialog", { name: "New design" });
     await dialog.getByText(kind).click();
-    for (const [label, value] of Object.entries(size)) await dialog.getByLabel(label).fill(String(value));
+    for (const [label, value] of Object.entries(size)) await dialog.getByLabel(label, { exact: true }).fill(String(value));
     await dialog.getByRole("button", { name: "Create" }).click();
     await expect(dialog).toBeHidden();
   }

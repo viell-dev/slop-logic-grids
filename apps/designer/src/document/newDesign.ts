@@ -1,6 +1,8 @@
 import type { Run } from "../geometry/cells";
+import type { ClueSide } from "../geometry/clues";
 import type { KindName } from "../geometry/kinds";
-import type { Design, Grid, GridLook } from "./design";
+import { blockId, boxesBeside, newBlock } from "./clueBlocks";
+import type { Design, Grid, GridEntry, GridLook } from "./design";
 
 /** A grid of triangles has six sides of one length, a grid of squares has columns and rows. */
 export type Size = { kind: "square"; columns: number; rows: number } | { kind: "triangle"; side: number };
@@ -23,13 +25,19 @@ export function newGrid(size: Size, look: GridLook = DOTS): Grid {
   return { kind, name: "Main grid", at: [0, 0], unit: 1, cells, gaps: [], look };
 }
 
-export function newDesign(size: Size, look?: GridLook): Design {
+/** The clue blocks that a new grid begins with: on which of its sides, and how many slots each line has there. */
+export interface NewClues { sides: readonly ClueSide[]; slots: number }
+
+export function newDesign(size: Size, look?: GridLook, clues: NewClues = { sides: [], slots: 1 }): Design {
+  const grid = newGrid(size, look);
+  const grids = new Map<string, GridEntry>([["g1", grid]]);
+  for (const side of clues.sides) grids.set(blockId(grids, "g1", size.kind, side), newBlock("g1", size.kind, side, clues.slots, boxesBeside(grid.look)));
   return {
     id: crypto.randomUUID(),
     title: "",
     rules: "",
     colours: [],
-    grids: new Map([["g1", newGrid(size, look)]]),
+    grids,
     start: new Map(),
     end: new Map(),
   };

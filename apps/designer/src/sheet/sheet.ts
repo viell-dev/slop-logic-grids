@@ -4,7 +4,7 @@ import { readCode } from "../document/inks";
 import { compareKeys } from "../document/writeFile";
 import { halfName, readPlace, spotName, type Cell, type Point, type Side } from "../geometry/names";
 import { sidesAt } from "../geometry/shape";
-import { blockAt, printedGrid, type PrintedGrid } from "./gridShapes";
+import { blockAt, clueDots, printedGrid, type PrintedGrid } from "./gridShapes";
 import { areaParts, cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, stopsOnGrids, type Layer, type MarkShapes } from "./markShapes";
 import { cellsUnder, openings, sceneOf, type Scene } from "./scene";
 import { mergedLook, MergedPaths } from "./merged";
@@ -115,7 +115,7 @@ export class Sheet {
    * there, or else its fill, and the ink of a text anywhere on its characters. Null where nothing is drawn.
    */
   colourAt([x, y]: Point): Ink | null {
-    for (const layer of [...LAYERS].reverse()) {
+    for (const layer of LAYERS.filter((one) => one !== "guides").reverse()) {
       for (const block of [...this.layers.get(layer)!.children].reverse()) {
         for (const mark of [...block.children].reverse()) {
           if ((mark as SVGElement).style.visibility === "hidden") continue;
@@ -222,6 +222,8 @@ export class Sheet {
       const grid = printedGrid(field);
       this.grids.set(field.id, grid);
       if (grid.paper.length) this.block("paper", "all").append(...grid.paper.map(toElement));
+      const guides = clueDots(field);
+      if (guides.length) this.block("guides", "all").append(...guides.map(toElement));
       for (const block of grid.blocks) this.drawPrinted(field.id, grid, block);
     }
     for (const drawing of this.shown) {

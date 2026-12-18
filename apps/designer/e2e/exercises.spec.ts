@@ -22,7 +22,7 @@ test("the layered 5 × 5 takes at most 100 actions from New, without its clue bl
 
   await act(() => designer.button("New").click());
   const dialog = page.getByRole("dialog", { name: "New design" });
-  await act(() => dialog.getByLabel("Columns").click());
+  await act(() => dialog.getByLabel("Columns", { exact: true }).click());
   await key("Control+a");
   await type("5");
   await key("Tab");

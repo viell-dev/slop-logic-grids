@@ -2,16 +2,19 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import type { GridLook } from "../document/design";
 import { DesignDocument } from "../document/document";
-import { MOST_LINES, newDesign, type Size } from "../document/newDesign";
+import { CLUES, sideWords } from "../document/clueBlocks";
+import { MOST_LINES, newDesign, type NewClues, type Size } from "../document/newDesign";
+import type { ClueSide } from "../geometry/clues";
 import type { Field } from "../geometry/fields";
 import type { Point } from "../geometry/names";
-import { boundsOfCells } from "../geometry/outline";
+import { boundsOf, boundsOfCells } from "../geometry/outline";
 import { gridShapes } from "../sheet/gridShapes";
 import { UNIT } from "../sheet/units";
+import { clueGripsOf } from "../tools/clues";
 import { CREAM } from "../tools/looks";
 import { Shapes } from "./Shapes";
 
-const emit = defineEmits<{ create: [size: Size]; close: [] }>();
+const emit = defineEmits<{ create: [size: Size, clues: NewClues]; close: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const kind = ref<Size["kind"]>("square");
 const size = reactive({ columns: 9, rows: 9, side: 4 });
@@ -23,6 +26,33 @@ const chosen = computed((): Size | null => {
   const { columns, rows } = size;
   return whole(columns, MOST_LINES) && whole(rows, MOST_LINES) ? { kind: "square", columns, rows } : null;
 });
+
+/**
+ * The sides that begin with clue blocks, for each kind of grid, and how many slots a line has there. On triangles the
+ * lines of two directions end at the same sides, so choosing one takes the other off the list. A small grid can tell which.
+ */
+const chosenSides = reactive<Record<Size["kind"], ClueSide[]>>({ square: [], triangle: [] });
+const slots = ref(1);
+const SMALL: Record<Size["kind"], Size> = { square: { kind: "square", columns: 2, rows: 2 }, triangle: { kind: "triangle", side: 2 } };
+const ORDER = ["top", "left", "upper left", "upper right", "right", "bottom", "lower left", "lower right"];
+const same = (a: ClueSide, b: ClueSide) => a.axis === b.axis && a.end === b.end;
+const sides = computed(() => {
+  const { lattice } = fieldOf(SMALL[kind.value], LOOK);
+  const taken = chosenSides[kind.value];
+  const free = clueGripsOf(fieldOf(SMALL[kind.value], LOOK, { sides: taken, slots: 1 }));
+  return lattice.axes.flatMap((axis) => (["start", "end"] as const).map((end) => {
+    const side = { axis, end };
+    const name = sideWords(kind.value, side);
+    return { side, name, chosen: taken.some((one) => same(one, side)), offered: free.some((grip) => same(grip, side)) };
+  })).sort((a, b) => ORDER.indexOf(a.name.split(", ")[1]!) - ORDER.indexOf(b.name.split(", ")[1]!));
+});
+function toggle(side: ClueSide): void {
+  const taken = chosenSides[kind.value];
+  const at = taken.findIndex((one) => same(one, side));
+  if (at < 0) taken.push(side);
+  else taken.splice(at, 1);
+}
+const clues = computed((): NewClues => ({ sides: chosenSides[kind.value], slots: Math.min(20, Math.max(1, Math.round(Number(slots.value)) || 1)) }));
 
 /**
  * The picture is a picker: dots of a larger grid, and the grid that a drag over them chooses. Squares count from the
@@ -40,7 +70,7 @@ const fitted = computed(() => {
 /** The size of the picture's grid, in cells: columns and rows of squares, or the side of the triangles. */
 const span = computed(() => reach.value ?? fitted.value);
 
-const fieldOf = (shape: Size, look: GridLook) => new DesignDocument(newDesign(shape, look)).fields.list[0]!;
+const fieldOf = (shape: Size, look: GridLook, clues?: NewClues) => new DesignDocument(newDesign(shape, look, clues)).fields.list[0]!;
 const middleOf = ({ lattice, cells }: Field): Point => {
   const { left, top, right, bottom } = boundsOfCells(lattice, cells)!;
   return [(left + right) / 2, (top + bottom) / 2];
@@ -55,18 +85,31 @@ const picture = computed(() => {
   const shown: Size | null = !wanted ? null : wanted.kind === "square"
     ? { kind: "square", columns: Math.min(span.value, wanted.columns), rows: Math.min(span.value, wanted.rows) }
     : { kind: "triangle", side: Math.min(span.value, wanted.side) };
-  const own = shown && fieldOf(shown, LOOK);
+  const own = shown && fieldOf(shown, LOOK, clues.value);
+  // On the paper of the picture the slots show as trays.
+  const trays = own?.blocks.flatMap((field) => gridShapes(field).paper) ?? [];
   const [middle, ownMiddle] = [middleOf(ghost), own && shown?.kind === "triangle" ? middleOf(own) : null];
   const shift: Point = ownMiddle ? [middle[0] - ownMiddle[0], middle[1] - ownMiddle[1]] : [0, 0];
   const { paper, printed } = own ? gridShapes(own) : { paper: [], printed: [] };
   return {
     ghost: gridShapes(ghost).printed,
-    chosen: [...paper, ...printed],
+    chosen: [...trays, ...paper, ...printed],
     shift: `translate(${shift[0] * UNIT} ${shift[1] * UNIT})`,
-    box: [left - 0.3, top - 0.3, right - left + 0.6, bottom - top + 0.6].map((value) => value * UNIT).join(" "),
+    box: boxAround([[left, top], [right, bottom], ...slotPoints(own, shift)]),
     middle,
   };
 });
+
+/** The corners of the slots in the picture, so that it makes room for them. */
+const slotPoints = (own: Field | null, [x, y]: Point): Point[] =>
+  (own?.blocks ?? []).flatMap((field) => {
+    const { left, top, right, bottom } = boundsOfCells(field.lattice, field.cells)!;
+    return [[left + x, top + y], [right + x, bottom + y]];
+  });
+function boxAround(points: readonly Point[]): string {
+  const { left, top, right, bottom } = boundsOf(points)!;
+  return [left - 0.3, top - 0.3, right - left + 0.6, bottom - top + 0.6].map((value) => value * UNIT).join(" ");
+}
 
 const svg = ref<SVGSVGElement>();
 /** Where the pointer is on the picture, in cells. */
@@ -104,7 +147,7 @@ function release(): void {
 
 function create() {
   if (!chosen.value) return;
-  emit("create", chosen.value);
+  emit("create", chosen.value, clues.value);
   leave();
 }
 /** The browser tells a little late that a dialog has closed, and until then the keys would count for nothing. */
@@ -131,6 +174,13 @@ onMounted(() => dialog.value?.showModal());
       <div v-else class="fields">
         <label>Cells along a side<input v-model.number="size.side" type="number" min="1" :max="MOST_SIDE" required /></label>
       </div>
+      <fieldset class="clue-sides">
+        <legend>Clue blocks</legend>
+        <label v-for="{ side, name, chosen: on, offered } in sides" :key="name" class="check" :title="on || offered ? undefined : 'Another direction has its clues there'">
+          <input type="checkbox" :checked="on" :disabled="!on && !offered" @change="toggle(side)" /><span>{{ name }}</span>
+        </label>
+        <label v-if="clues.sides.length" class="slots">Slots on a line<input v-model.number="slots" type="number" min="1" :max="Math.min(20, CLUES.slots)" required /></label>
+      </fieldset>
       <div class="picture" title="Drag over the dots to choose the size">
         <svg
           ref="svg"

@@ -1,7 +1,7 @@
 import type { ClueBlock, GridLook, Ink } from "../document/design";
 import type { Field } from "../geometry/fields";
 import { toSheet } from "../geometry/fields";
-import type { Cell, Point, Side } from "../geometry/names";
+import { gridOf, type Cell, type Point, type Side } from "../geometry/names";
 import { outlinesOf, type Turn } from "../geometry/outline";
 import { centreOf, distance, outlineOf, sidesOf } from "../geometry/shape";
 import { path, type Shape } from "./shapes";
@@ -64,6 +64,16 @@ export function printedGrid(field: Field): PrintedGrid {
       return look.frame !== "none" && cells.some(isPrinted) ? [FRAME_BLOCK] : [];
     },
   };
+}
+
+/** Faint dots at the corners of clue slots that print nothing, so that empty ones are found while editing. */
+export function clueDots(field: Field): Shape[] {
+  if (!field.block || field.block.look.boxes !== "none") return [];
+  // The inner corners of the first slots belong to the grid, which prints them in its own way.
+  const corners = new Map([...field.cells].flatMap((cell) => field.lattice.corners(cell)
+    .filter((corner) => gridOf(corner) === field.id)
+    .map((corner) => [corner, toSheet(field, field.lattice.point(corner, cell))] as const)));
+  return corners.size ? [path([...corners.values()].map((p) => circlePath(p, 0.032 * field.unit)).join(""), { fill: DOT, "fill-opacity": 0.5 })] : [];
 }
 
 /** All of it at once, for small pictures. */

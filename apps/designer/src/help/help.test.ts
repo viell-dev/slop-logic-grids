@@ -159,6 +159,15 @@ const SHAPES: Record<string, Run[]> = {
   "On triangles each of six sides has one.": [[0, 3, 7], [1, 1, 7], [2, 0, 6], [3, 0, 4], [4, 0, 2]],
   "A grip between two lines opens a gap.": rectangle(4, 2),
   "Gaps open between lines in every direction.": hexagon(2),
+  "Pull a + clues tab out for clues.": rectangle(4, 2),
+  "Their own grip makes clues deeper or shallower.": rectangle(3, 3),
+  "Triangles take clues in three directions.": hexagon(2),
+};
+
+/** The clue blocks that each row of Grid leaves, with how many slots each line has. */
+const CLUES: Record<string, Record<string, number>> = {
+  "Pull a + clues tab out for clues.": { "Columns, top": 2 },
+  "Triangles take clues in three directions.": { "Rows, left": 1, "/ strips, upper right": 1, "\\ strips, lower right": 1 },
 };
 
 /** The gaps that each row of Grid leaves. */
@@ -172,6 +181,8 @@ describe.each(HELP.grid.map((row) => [row.caption, row] as const))("Help for Gri
     const { document, field } = play("grid", row);
     expect(document.fields.get(field.id)!.grid.cells).toEqual(SHAPES[caption]);
     expect(document.fields.get(field.id)!.grid.gaps).toEqual(GAPS[caption] ?? []);
+    const { blocks } = document.fields.get(field.id)!;
+    expect(Object.fromEntries(blocks.map(({ block }) => [block!.name, block!.depth]))).toEqual(CLUES[caption] ?? {});
     expect([...document.marks("start").keys()].sort()).toEqual(Object.keys(row.before ?? {}).map((key) => key.replace("|", "|g1/")).sort());
   });
 });

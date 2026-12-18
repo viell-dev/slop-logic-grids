@@ -1,6 +1,7 @@
 /** The looks of a grid: parts that switch on their own, and the presets that set them. */
 import { describe, expect, it } from "vitest";
 import type { GridLook } from "../document/design";
+import { boxesBeside } from "../document/clueBlocks";
 import { CREAM, PRESETS, presetLook, presetOf, withLook } from "./looks";
 
 const preset = (id: string) => PRESETS.find((one) => one.id === id)!;
@@ -23,6 +24,8 @@ describe("Looks", () => {
   it("tell which preset they are, by the boxes of the clue blocks too when there are any", () => {
     for (const one of PRESETS) {
       expect(presetOf(one.look, null)).toBe(one.id);
+      // A first clue block keeps the look a preset.
+      expect(boxesBeside(one.look).boxes).toBe(one.boxes);
       expect(presetOf({ ...one.look, heavyEvery: 4 }, one.boxes)).toBe(one.id);
     }
     expect(presetOf(preset("paper").look, "box")).toBeNull();

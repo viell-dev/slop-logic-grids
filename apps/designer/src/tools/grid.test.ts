@@ -105,7 +105,7 @@ describe.each([
     const { field } = sheet(size, gaps);
     const { lattice, cells } = field();
     const ticks = gapGripsOf(field());
-    const lines = gridPanel(lattice, field().grid, {}).lines;
+    const lines = gridPanel(field()).lines;
     expect(ticks).toHaveLength(lines.reduce((sum, { count }) => sum + count - 1, 0));
     for (const tick of ticks) {
       for (const away of [TICK.from, (TICK.from + TICK.to) / 2, TICK.to]) {
@@ -159,11 +159,11 @@ describe.each([
     const step = (on: typeof lattice) => subtract(centreOf(on, outside), centreOf(on, edge));
     expect(step(lattice)[0]).toBeCloseTo(step(plain)[0], 9);
     expect(step(lattice)[1]).toBeCloseTo(step(plain)[1], 9);
-    expect(gridPanel(lattice, field().grid, {}).gaps).toEqual([]);
+    expect(gridPanel(field()).gaps).toEqual([]);
     // Pulled back out, the gap is there again and every cell stands where it stood.
     pull(gap.before);
     expect(centres()).toEqual(before.centres);
-    expect(gridPanel(field().lattice, field().grid, {}).gaps).toHaveLength(1);
+    expect(gridPanel(field()).gaps).toHaveLength(1);
     expect(marks()).toBe(before.marks);
   });
 
@@ -232,7 +232,7 @@ describe("Grid", () => {
     expect(resized(grid, lattice, "y", 1, 2).cells).toEqual(rectangle(6, 3));
     expect(resized(grid, lattice, "x", -1, 1).cells).toEqual([[-1, 0, 3], ...rectangle(4, 3)]);
     expect(resized(grid, lattice, "y", -1, -3).cells).toEqual(rectangle(4, 3).map(([row]) => [row, 3, 3]));
-    expect(linesWords(lattice, resized(grid, lattice, "y", 1, 2), { x: "row", y: "column" })).toBe("3 rows × 6 columns, 18 cells");
+    expect(linesWords(lattice, resized(grid, lattice, "y", 1, 2))).toBe("3 rows × 6 columns, 18 cells");
     expect(document.canUndo).toBe(true);
   });
 
@@ -255,8 +255,7 @@ describe("Grid", () => {
 
   it("keeps a gap when its lines go, and shows it again when they come back", () => {
     const { document, field, drag } = sheet(SQUARES, [{ axis: "y", before: 2, size: 0.5 }]);
-    const names = { x: "row", y: "column" };
-    const panel = () => gridPanel(field().lattice, field().grid, names);
+    const panel = () => gridPanel(field());
     expect(panel().gaps).toEqual([{ axis: "y", before: 2, size: 0.5, words: "Columns 2 and 3" }]);
     const right = sideGripsOf(field()).find((grip) => grip.axis === "y" && grip.end === 1)!;
     const press = gripCentre(right, PIXEL);

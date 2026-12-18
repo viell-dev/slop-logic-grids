@@ -298,12 +298,10 @@ onBeforeUnmount(() => {
         <GridSettings
           v-else-if="state.tool === 'grid' && state.grid"
           :grid="state.grid"
+          :chosen="state.clues"
           :own="state.colours"
-          @gap="(axis, before, size) => studio.setGap(axis, before, size)"
-          @open="(axis, before) => studio.openGap(axis, before)"
-          @look="studio.setGridLook($event)"
-          @boxes="studio.setClueBoxes($event)"
-          @preset="studio.usePreset($event)"
+          @edit="studio.editGrid($event)"
+          @choose="studio.chooseClues($event)"
         />
       </section>
       <p v-if="state.unseen" class="note">
@@ -313,14 +311,16 @@ onBeforeUnmount(() => {
     </aside>
 
     <footer class="status">
-      <span v-for="hint in tool.hints" :key="hint.does" class="hint" :class="{ held: hint.held && state.shift }">
-        <kbd v-for="key in hint.keys" :key="key">{{ key }}</kbd>{{ (state.shift && hint.held) || hint.does }}
-      </span>
+      <div class="hints">
+        <span v-for="hint in tool.hints" :key="hint.does" class="hint" :class="{ held: hint.held && state.shift }">
+          <kbd v-for="key in hint.keys" :key="key">{{ key }}</kbd>{{ (state.shift && hint.held) || hint.does }}
+        </span>
+      </div>
       <span role="status" class="message">{{ state.message }}</span>
       <strong class="drawing">Start</strong>
       <span id="where" class="where" :aria-live="state.byKeyboard ? 'polite' : 'off'">{{ where }}</span>
     </footer>
 
-    <NewDialog v-if="asksNew" @create="studio.create($event)" @close="asksNew = false" />
+    <NewDialog v-if="asksNew" @create="(size, clues) => studio.create(size, clues)" @close="asksNew = false" />
   </div>
 </template>

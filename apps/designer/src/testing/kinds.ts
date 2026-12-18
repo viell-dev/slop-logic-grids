@@ -81,7 +81,7 @@ function layered(): Sample {
   });
   const lattice = layers("g/");
   const cells = new Set([0, 1].flatMap((z) => Array.from({ length: 36 }, (_, i) => `g/f:${i % 6},${Math.floor(i / 6)},${z}`)));
-  const field: Field = { id: "g", lattice, at: [0, 0], unit: 1, cells, grid: grid({}) };
+  const field: Field = { id: "g", lattice, at: [0, 0], unit: 1, cells, grid: grid({}), blocks: [] };
   return { name: "two stacked layers", document, field, start: "g/f:1,2,1", axis: "x" };
 }
 

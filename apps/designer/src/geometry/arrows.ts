@@ -59,3 +59,9 @@ export function cellTowards(lattice: Lattice, cell: Cell, way: Point): Cell | nu
   const touching = around(lattice, cell).filter((other) => other !== cell).sort();
   return towards(centreOf(lattice, cell), way, touching.map((other) => [other, centreOf(lattice, other)] as const));
 }
+
+/** Which way something lies from a middle: `top`, `upper right`, `right` and so on. */
+export function wayWords([x, y]: Point): string {
+  const eighth = Math.round(Math.atan2(y, x) / (Math.PI / 4));
+  return ["right", "lower right", "bottom", "lower left", "left", "upper left", "top", "upper right"][(eighth + 8) % 8]!;
+}

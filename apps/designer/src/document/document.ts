@@ -51,6 +51,10 @@ export class DesignDocument {
   /** The keys with a number after `~`, by drawing and the key without it: the few places with more than one mark of a kind. */
   private readonly numbered = new Map<string, Set<Key>>();
   private placed: Fields | null = null;
+  /** The fields as they were lately. A drag on a grid goes back to those it started from before every step. */
+  private lately: readonly Fields[] = [];
+  /** The order of the grids and clue blocks. One that is taken away comes back in its old place, as names depend on it. */
+  private readonly listed = new Map<string, number>();
   private running: number;
   /** Goes up with every step that is kept, undone or redone. */
   revision = 0;
@@ -63,6 +67,7 @@ export class DesignDocument {
       end: new Map(design.end),
       about: new Map([["title", design.title], ["rules", design.rules]]),
     };
+    for (const id of this.maps.grids.keys()) this.listed.set(id, this.listed.size);
     for (const drawing of ["start", "end"] as const) for (const key of this.maps[drawing].keys()) this.number(drawing, key, true);
     this.ownColours = [...design.colours];
     this.noteColours([...this.maps.grids.values()].flatMap(inksOfGrid));
@@ -88,7 +93,11 @@ export class DesignDocument {
 
   /** Where the grids and clue blocks lie, worked out again only when one of them changes. */
   get fields(): Fields {
-    return (this.placed ??= new Fields(this.maps.grids));
+    if (!this.placed) {
+      this.placed = new Fields(this.maps.grids, this.lately);
+      this.lately = [this.placed, ...this.lately].slice(0, 3);
+    }
+    return this.placed;
   }
 
   get<M extends MapName>(map: M, key: string): Maps[M] | undefined {
@@ -207,10 +216,23 @@ export class DesignDocument {
   }
 
   private write<M extends MapName>(map: M, key: string, value: Maps[M] | undefined): void {
+    const returns = map === "grids" && value !== undefined && !this.maps.grids.has(key);
     if (value === undefined) this.maps[map].delete(key);
     else this.maps[map].set(key, value);
+    if (returns) this.list(key);
     if (map === "grids") this.placed = null;
     if (map === "start" || map === "end") this.number(map, key, value !== undefined);
+  }
+
+  /** Puts a grid or clue block that has just been added where it stood before, or a new one at the end. */
+  private list(id: string): void {
+    const { grids } = this.maps;
+    if (!this.listed.has(id)) this.listed.set(id, this.listed.size);
+    const place = (one: string) => this.listed.get(one)!;
+    const entries = [...grids].sort(([a], [b]) => place(a) - place(b));
+    if (entries.at(-1)![0] === id) return;
+    grids.clear();
+    for (const [one, grid] of entries) grids.set(one, grid);
   }
 
   private number(drawing: Drawing, key: Key, there: boolean): void {

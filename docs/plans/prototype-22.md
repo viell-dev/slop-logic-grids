@@ -530,10 +530,10 @@ current as tool** keeps the current tool in **My tools** in this browser. It com
 
 ![Adding a column; the clue block follows](./images/p22-grid.png)
 
-- **New** asks for cells (Squares or Triangles), a size, and optional clue blocks. The size can be
-  typed or dragged over a picker. Triangles make a six-sided grid with a side length. The picker
-  counts squares from its upper left corner and triangles from its middle, and a drag beyond it goes
-  on at the same scale.
+- **New** asks for cells (Squares or Triangles), a size, and optional clue blocks with a number of
+  slots. The size can be typed or dragged over a picker. Triangles make a six-sided grid with a side
+  length. The picker counts squares from its upper left corner and triangles from its middle, and a
+  drag beyond it goes on at the same scale.
 - **Resize from any side.** Each side has a grip. Pull out to add lines, push in to remove them.
   Nothing already drawn moves. A new line takes its cells within the lines of the other directions
   that reach the grid along a side, so on triangles the two sides beside it grow longer. Pushing in
@@ -556,8 +556,17 @@ current as tool** keeps the current tool in **My tools** in this browser. It com
 ### Clue blocks
 
 Pull the **+ clues** tab on a side. An arrow along the lines shows which lines it will describe. A
-clue block belongs to the lines that end there and follows them when the grid changes. Its slots are
-ordinary places: every tool works in them.
+press gives every line one slot, and each slot's length that it is pulled out adds one. A clue block
+belongs to the lines that end there and follows them when the grid changes. Its slots are ordinary
+places: every tool works in them.
+
+- **Deeper or shallower.** A clue block has a grip on its outer edge. Pushing it in stops at the
+  outermost slot in use, and takes away a block with nothing in it. The panel lists the blocks, sets
+  their slots and their space to the grid, and can take one away with everything in it. A click of
+  Grid on a block chooses it there. Grid prints no cell under clues, but in a notch a click brings
+  back the cell that was cut out.
+- **Lines that go take their clues along.** The clues hide, the status bar says how many, and they
+  come back with the line. A border between two stacks stays with the line that is left.
 
 - **Type in reading order.** In a block on the left or on top the earlier clues move outward as you
   add one, so the stack always ends against the grid. Space goes to the next clue, Enter to the next
@@ -568,9 +577,10 @@ ordinary places: every tool works in them.
 ![Typing clues in the third direction of a triangle grid](./images/p22-triangles.png)
 
 On triangles lines end in three directions, and a slot is a slanted box in the direction of its
-line. A side already used by one direction is not offered to another. At an inner corner, such as a
-notch, two stacks can still meet. A stack that would lie on a cell or on another stack where it is
-drawn, gaps included, is left out, and the block's tab says which line has none.
+line. A side already used by one direction is not offered to another: there is a tab only where more
+than half of the lines would find room for their clues. At an inner corner, such as a notch, two
+stacks can still meet. A stack that would lie on a cell or on another stack where it is drawn, gaps
+included, is left out, and the block's tab says which line has none.
 
 ### Looks
 
