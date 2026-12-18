@@ -1,8 +1,8 @@
 /**
  * The stops of Line: the centres of cells, the corners, or the middles of sides, and with Shift all three. Two stops that
  * touch are joined, also slantwise. Where the places of one sort meet only at a point, as the cells round a corner of a
- * square do, no stop lies near that point, so that a path through it goes straight across. With Alt a line is one straight
- * piece instead, whose ends land on stops only when they are close.
+ * square do, no stop lies near that point, so that a path through it goes straight across. While Alt is held a line goes
+ * on in one straight piece instead, whose far end lands on a stop only when it is close.
  */
 import type { Draft } from "../document/document";
 import { toField, toSheet, type Field, type Fields } from "../geometry/fields";
@@ -11,7 +11,7 @@ import { freeName, readPlace, type Cell, type Place, type Point } from "../geome
 import { closest, cross, depths, distance, dot, pointOf, sidesOf, subtract } from "../geometry/shape";
 import type { Decide } from "./steps";
 import { traceStops } from "./stops";
-import { Stroke, type Walking } from "./stroke";
+import { Stroke } from "./stroke";
 import { along, cellular, circleOf, remember, TOUCH, Walk, zeroOf, type Boundary, type Positions } from "./walk";
 
 /** The sort of stop a line runs through. */
@@ -130,25 +130,63 @@ export function stopsBeside(lattice: Lattice, stop: Place, fine: boolean): Place
 export const linePoint = (lattice: Lattice, stop: Place): Point => pointOf(lattice, stop);
 
 /**
- * Traces a line from stop to stop. Each stop that the pointer reaches from one it is joined to draws the stretch between
- * them. With Shift the stops of a border trace with Shift count, of every sort, so one line can run through cells,
- * corners and middles.
+ * A drag of Line. It traces from stop to stop: each stop that the pointer reaches from one it is joined to draws the
+ * stretch between them. With Shift the stops of a border trace with Shift count, of every sort, so one line can run
+ * through cells, corners and middles. While Alt is held, from the moment it is pressed, the line goes on in one straight
+ * piece from the last stop reached, or from the press, to where the pointer is. Letting go of Alt keeps the piece, and
+ * the trace goes on from its end, also from a free one. The stretches of a piece are steps of the drag as traced ones
+ * are, so backing up takes them back too, and the first stretch of the drag decides for all of it.
  */
-export function lineStroke(
-  draft: Draft,
-  lattice: Lattice,
-  press: Point,
-  sort: LineStop,
-  shift: boolean,
-  draw: (from: Place, to: Place, decide: Decide) => void,
-): Stroke {
-  const near = lattice.cellAt(press) ?? undefined;
-  const walks = { plain: new Walk(lattice, lineStops(lattice, sort), near), fine: new Walk(lattice, traceStops(lattice, true), near) };
-  return new Stroke(draft, walks, press, shift, (steps, stop) => {
-    steps.arrive(stop, (from) => {
-      if (from !== undefined && linked(lattice, from, stop)) draw(from, stop, steps.decide);
+export class LineStroke extends Stroke {
+  /** While Alt is held: how many steps came before the piece, where it starts, and where it ends now. */
+  private straight: { count: number; from: Place; to: Place } | null = null;
+  private readonly endOf: (p: Point) => Place;
+
+  constructor(
+    draft: Draft,
+    private readonly fields: Fields,
+    field: Field,
+    press: Point,
+    sort: LineStop,
+    keys: { shift: boolean; alt: boolean },
+    private readonly draw: (from: Place, to: Place, decide: Decide) => void,
+  ) {
+    const { lattice } = field;
+    const near = lattice.cellAt(press) ?? undefined;
+    const walks = { plain: new Walk(lattice, lineStops(lattice, sort), near), fine: new Walk(lattice, traceStops(lattice, true), near) };
+    super(draft, walks, press, keys.shift, (steps, stop) => {
+      steps.arrive(stop, (from) => {
+        // After a piece that ended on a free point the trace goes on from there, in a straight stretch.
+        if (from !== undefined && (readPlace(from)?.kind === "free" || linked(lattice, from, stop))) draw(from, stop, steps.decide);
+      });
     });
-  });
+    this.endOf = (p) => endAt(fields, toSheet(field, p), field);
+    if (keys.alt) this.straighten();
+  }
+
+  override move(to: Point, shift = false, alt?: boolean): void {
+    if (alt && !this.straight) this.straighten();
+    // Letting go of Alt keeps the piece, and the trace goes on from where the pointer was then.
+    if (alt === false) this.straight = null;
+    if (!this.straight) return super.move(to, shift);
+    this.at = to;
+    const end = this.endOf(to);
+    if (end === this.straight.to) return;
+    const { count, from } = this.straight;
+    this.straight.to = end;
+    // The piece is taken back and drawn anew, stretch by stretch through the stops it runs exactly through.
+    this.steps.backTo(count);
+    if (end === from) return;
+    const stops = [from, ...stopsBetween(this.fields, from, end), end];
+    for (let i = 1; i < stops.length; i++) this.steps.add(stops[i]!, () => this.draw(stops[i - 1]!, stops[i]!, this.steps.decide));
+  }
+
+  /** Alt is pressed: a piece starts from the last stop reached, or from the press where nothing was reached yet. */
+  private straighten(): void {
+    if (this.steps.last === undefined) this.steps.add(this.endOf(this.at), () => {});
+    const from = this.steps.last!;
+    this.straight = { count: this.steps.count, from, to: from };
+  }
 }
 
 /** How near a stop of a grid an end of a straight piece lands on it, as a part of the cell's width. */
@@ -214,27 +252,4 @@ export function stopsBetween(fields: Fields, a: Place, b: Place): Place[] {
     }
   }
   return [...found].sort((x, y) => x[1] - y[1]).map(([stop]) => stop);
-}
-
-/**
- * A line in one straight piece from where the drag starts to where the pointer is, as Alt draws it. Its ends land on
- * stops of any grid when they are close and are free otherwise, and the stops it runs exactly through join it. Every
- * move takes the piece back and draws it anew, stretch by stretch, and the first stretch decides as in a trace.
- */
-export function straightStroke(draft: Draft, fields: Fields, field: Field, press: Point, draw: (from: Place, to: Place, decide: Decide) => void): Stroke {
-  const endOf = (p: Point) => endAt(fields, toSheet(field, p), field);
-  const first = endOf(press);
-  const base = draft.length;
-  let last = first;
-  const walk: Walking = { at: endOf, passed: (_, to) => [endOf(to)] };
-  return new Stroke(draft, { plain: walk, fine: walk }, press, false, (_, end) => {
-    if (end === last) return;
-    last = end;
-    draft.rewind(base);
-    if (end === first) return;
-    const stops = [first, ...stopsBetween(fields, first, end), end];
-    let decided: { value: unknown } | null = null;
-    const decide: Decide = <T>(work: () => T): T => (decided ??= { value: work() }).value as T;
-    stops.slice(1).forEach((stop, i) => draw(stops[i]!, stop, decide));
-  });
 }

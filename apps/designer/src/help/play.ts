@@ -100,7 +100,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     const keys = keysOf(move);
     const reach = (i: number) => {
       const moment = row.frames.find((frame) => typeof frame === "object" && "point" in frame && frame.move === index && frame.point === i);
-      if (moment) take(moment, move.way.slice(0, i + 1), move.button, move.keys);
+      if (moment) take(moment, move.way.slice(0, i + 1), move.button, holdsAt(move, i) ? move.keys : []);
     };
     if (typing) typeWith(typing, drawing as TextTool, ground, move, keys, held, reach);
     else if (move.button === "none") move.way.forEach((_, i) => reach(i));
@@ -108,7 +108,9 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       const draft = document.begin();
       const stroke = drawing?.start(ground, draft, move.way[0]!, keys);
       move.way.forEach((point, i) => {
-        if (i > 0) stroke?.move(point);
+        // Shift and Alt count from where they are pressed, as on the sheet.
+        const held = (key: string) => holdsAt(move, i) && (move.keys?.includes(key) ?? false);
+        if (i > 0) stroke?.move(point, held("Shift"), held("Alt"));
         const before = move.way[i - 1];
         if (!drawing && before) moved = [moved[0] + point[0] - before[0], moved[1] + point[1] - before[1]];
         if (!drawing && move.keys?.includes("Ctrl")) [moved, zoom] = [[0, 0], 1.5];
@@ -133,8 +135,12 @@ function turn(tool: SymbolTool, settings: SymbolSettings, ground: Ground, move: 
   settings.turn = ((((settings.turn + (back ? -step : step) + 180) % 360) + 360) % 360) - 180;
 }
 
+/** Whether the keys of a move are held at a point of its way. */
+const holdsAt = ({ holds }: Move, point: number): boolean => !holds || (point >= holds.from && point < (holds.until ?? Infinity));
+
+/** The keys held where a move starts. */
 const keysOf = (move: Move): Keys => {
-  const held = (key: string) => move.keys?.includes(key) ?? false;
+  const held = (key: string) => holdsAt(move, 0) && (move.keys?.includes(key) ?? false);
   return { ...NO_KEYS, erase: move.button === "right", shift: held("Shift"), alt: held("Alt"), ctrl: held("Ctrl") };
 };
 

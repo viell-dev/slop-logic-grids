@@ -15,13 +15,13 @@ export interface Walks { plain: Walking; fine: Walking }
  * until the drag ends, so that letting go of it never strands a cut.
  */
 export class Stroke {
-  private readonly steps: Steps;
+  protected readonly steps: Steps;
   private fine: boolean;
 
   constructor(
     draft: Rewindable,
     private readonly walks: Walks,
-    private at: Point,
+    protected at: Point,
     shift: boolean,
     /** What arriving at a position does. `steps` takes it and whatever was passed on the way there. */
     private readonly visit: (steps: Steps, position: string, fine: boolean) => void,
@@ -42,7 +42,11 @@ export class Stroke {
     return this;
   }
 
-  move(to: Point, shift = false): void {
+  /**
+   * The pointer moves on. Alt matters only to a stroke that draws straight pieces, as Line's does: whether it is held
+   * now, or left out where it has not changed.
+   */
+  move(to: Point, shift = false, _alt?: boolean): void {
     this.fine ||= shift;
     const walk = this.fine ? this.walks.fine : this.walks.plain;
     for (const position of walk.passed(this.at, to)) this.visit(this.steps, position, this.fine);

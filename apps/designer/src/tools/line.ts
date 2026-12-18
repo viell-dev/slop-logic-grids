@@ -1,7 +1,8 @@
 /**
  * The tool that draws lines through the centres of cells, along corners, or through the middles of sides. One drag is one
  * line, however it turns. It goes on from the end of a line of the same look, branches from its middle, and closes when
- * it comes back to where it began. With Alt it draws one straight piece from the press to where the drag ends.
+ * it comes back to where it began. While Alt is held it goes on in one straight piece, from the last stop reached to
+ * where the pointer is.
  */
 import type { Key, LineLook, LineMark } from "../document/design";
 import type { Draft, Drawing } from "../document/document";
@@ -12,7 +13,7 @@ import { toSheet } from "../geometry/fields";
 import type { Lattice } from "../geometry/lattice";
 import type { Place, Point } from "../geometry/names";
 import { mean, middle, outlineOf } from "../geometry/shape";
-import { endAt, linePoint, lineStops, lineStroke, stopOf, stopsBeside, straightStroke, type LineStop } from "../strokes/lineStops";
+import { endAt, linePoint, LineStroke, lineStops, stopOf, stopsBeside, type LineStop } from "../strokes/lineStops";
 import { traceStops } from "../strokes/stops";
 import type { Decide } from "../strokes/steps";
 import type { Positions } from "../strokes/walk";
@@ -102,8 +103,7 @@ export function lineTool(settings: LineSettings): DrawingTool {
         if (line && !isOnLine(line, a)) return;
         draft.set(drawing, decided.key, withStretch(line, mark.look, a, b));
       };
-      if (keys.alt) return straightStroke(draft, document.fields, field, press, step);
-      return lineStroke(draft, field.lattice, press, sortAt(field.lattice, settings.through, press), keys.shift, step);
+      return new LineStroke(draft, document.fields, field, press, sortAt(field.lattice, settings.through, press), keys, step);
     },
     sample: next,
     cursor: {

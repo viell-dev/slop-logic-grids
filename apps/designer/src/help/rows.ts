@@ -18,6 +18,8 @@ export interface Move {
   way: readonly Point[];
   button: Button;
   keys?: readonly string[];
+  /** Where the keys are pressed and let go, as points of the way, when they are not held for the whole move. */
+  holds?: { from: number; until?: number };
   /**
    * Keys typed after the move, one character or the name of a key each: `Enter`, `Space`, `ArrowDown` and so on.
    * `Shift+ArrowRight` holds Shift for that key alone.
@@ -463,6 +465,14 @@ const lines: Row[] = [
       { way: [[2.45, 0.55], [3.3, 0.15], [3.6, 0.8]], button: "left", keys: ["Alt"] },
     ],
     frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }, { move: 1, point: 2 }],
+  },
+  {
+    caption: "Alt part way goes straight from there.",
+    says: "A drag traces from the first cell to the second. Alt is pressed there, and the line goes on straight to the last cell of the bottom row, through the cell between. Alt is let go, and the trace goes on up into the cell above.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    look: LINE,
+    moves: [{ way: [[0.5, 0.72], [1.5, 0.72], [1.62, 0.8], [3.5, 2.5], [3.72, 1.4]], button: "left", keys: ["Alt"], holds: { from: 2, until: 4 } }],
+    frames: [{ move: 0, point: 1 }, { move: 0, point: 3 }, { move: 0, point: 4 }],
   },
   {
     caption: "Each drag is its own line.",
