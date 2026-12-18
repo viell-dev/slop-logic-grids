@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { gridPanel } from "../tools/grid";
 import { saveFile, type FileHandle } from "./files";
 import { Studio } from "./studio";
 
 vi.mock("./files", async (actual) => ({ ...(await actual<typeof import("./files")>()), saveFile: vi.fn() }));
+vi.mock("../tools/grid", async (actual) => {
+  const real = await actual<typeof import("../tools/grid")>();
+  return { ...real, gridPanel: vi.fn(real.gridPanel) };
+});
 const saves = vi.mocked(saveFile);
 
 type Saved = Awaited<ReturnType<typeof saveFile>>;
@@ -20,6 +25,23 @@ const fills = (studio: Studio) => [...studio.document.toDesign().start.keys()].f
 afterEach(() => {
   saves.mockReset();
   vi.unstubAllGlobals();
+});
+
+describe("the Grid panel", () => {
+  it("counts the cells of a grid when the grid changes, not after every mark drawn on it", () => {
+    const studio = new Studio();
+    studio.create({ kind: "square", columns: 50, rows: 50 });
+    const panel = studio.state.grid;
+    const counted = vi.mocked(gridPanel).mock.calls.length;
+    const cells = [...studio.document.fields.list[0]!.cells].slice(0, 20);
+    for (const cell of cells) studio.document.edit((draft) => draft.set("start", `fill|${cell}`, { look: { paint: "#22335c" } }));
+    expect(vi.mocked(gridPanel).mock.calls.length).toBe(counted);
+    expect(studio.state.grid).toBe(panel);
+    studio.setGridLook({ frame: "heavy" });
+    expect(studio.state.grid?.look.frame).toBe("heavy");
+    studio.document.undo();
+    expect(studio.state.grid?.look.frame).toBe(panel?.look.frame);
+  });
 });
 
 describe("saving", () => {

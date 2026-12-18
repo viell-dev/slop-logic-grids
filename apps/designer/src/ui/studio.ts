@@ -122,6 +122,12 @@ export class Studio {
   private handle: FileHandle | undefined;
   private savedRevision = 0;
   private last: Field | null = null;
+  /**
+   * The Grid panel of each grid as it is. A change to any grid or clue block makes new fields, so a panel never outlives
+   * what it shows, and a mark drawn on a large grid does not count its cells again.
+   */
+  private readonly panels = new WeakMap<Field, GridPanel>();
+  private panel: GridPanel | null = null;
   private drag: Drag | null = null;
   private pointer: Point | null = null;
   /** The dots near the pointer, which change only when it moves or the grid does. */
@@ -274,8 +280,18 @@ export class Studio {
     // A design only ever gains colours.
     if (state.colours.length !== document.colours.length) state.colours = [...document.colours];
     const field = this.shapedGrid();
-    const grid = field && gridPanel(field.lattice, field.grid, KINDS[field.grid.kind].lines, this.blocksOf(field.id).map(([, block]) => block));
-    if (JSON.stringify(grid) !== JSON.stringify(state.grid)) state.grid = grid;
+    const grid = field && (this.panels.get(field) ?? this.panelOf(field));
+    if (grid !== this.panel) {
+      this.panel = grid;
+      if (JSON.stringify(grid) !== JSON.stringify(state.grid)) state.grid = grid;
+    }
+  }
+
+  /** The Grid panel of a grid, worked out once for each field. */
+  private panelOf(field: Field): GridPanel {
+    const panel = gridPanel(field.lattice, field.grid, KINDS[field.grid.kind].lines, this.blocksOf(field.id).map(([, block]) => block));
+    this.panels.set(field, panel);
+    return panel;
   }
 
   /** A grid that changes shape is a new field. What pointed at the old one points at the new one. */
