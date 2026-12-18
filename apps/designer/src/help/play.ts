@@ -1,4 +1,4 @@
-import type { BorderLook, FillLook, LineMark, Mark } from "../document/design";
+import type { AreaMark, BorderLook, FillLook, LineMark, Mark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
 import { toSheet, type Field } from "../geometry/fields";
@@ -10,6 +10,7 @@ import { pictureOf } from "../sheet/picture";
 import type { Shape } from "../sheet/shapes";
 import { borderTool } from "../tools/border";
 import { fillTool } from "../tools/fill";
+import { areaTool, LABEL, labelPlace, labelSettings, type AreaSettings, type AreaTool } from "../tools/area";
 import { lineTool, type LineSettings } from "../tools/line";
 import { symbolTool, type SymbolSettings, type SymbolTool } from "../tools/symbol";
 import { firstWay, headingOf } from "../tools/places";
@@ -52,6 +53,9 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
         // A line is named by its number, which the design gives out, and its stops are on the grid.
         const runs = value.runs.map((run) => run.map((stop) => `${field.id}/${stop}`));
         draft.set("start", `line|#${document.nextNumber()}`, { ...value, runs } satisfies LineMark);
+      } else if ("cells" in value) {
+        const cells = value.cells.map((cell) => `${field.id}/${cell}`);
+        draft.set("start", `area|#${document.nextNumber()}`, { ...value, cells } satisfies AreaMark);
       } else draft.set("start", key.replace("|", `|${field.id}/`), ("text" in value ? value : { look: value }) as Mark);
     }
   });
@@ -59,7 +63,9 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   // R changes the settings that a row starts with, so the tool works on a copy of them.
   const settings = row.look && { ...row.look };
   const drawing = toolWith(tool, settings);
-  const typing = tool === "text" ? new Typing(document, row.look as TextSettings) : null;
+  /** Text's typing, or the label of the area that Area has just drawn. */
+  let typing = tool === "text" ? new Typing(document, row.look as TextSettings) : null;
+  const size = tool === "area" ? LABEL.size : (row.look as TextSettings | undefined)?.size ?? 0;
   /** A press of Text that is held, which shows where letting go puts the caret. */
   const held: { press: TextPress | null } = { press: null };
   const pictures = new Map<Moment, Picture>();
@@ -76,7 +82,6 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     const caret = typing?.caret;
     if (!caret) return pictureOf(document);
     const heading = headingOf(caret.field.lattice, caret.way);
-    const size = (row.look as TextSettings).size;
     return [...pictureOf(document), ...caretPicture(document, "start", { ...caret, heading }, typing!.text !== "", size).shapes];
   };
   const take = (moment: Moment, way: readonly Point[], button: Button | null, keys: readonly string[] = []) => {
@@ -102,9 +107,12 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       const moment = row.frames.find((frame) => typeof frame === "object" && "point" in frame && frame.move === index && frame.point === i);
       if (moment) take(moment, move.way.slice(0, i + 1), move.button, holdsAt(move, i) ? move.keys : []);
     };
-    if (typing) typeWith(typing, drawing as TextTool, ground, move, keys, held, reach);
+    if (tool === "text" && typing) typeWith(typing, drawing as TextTool, ground, move, keys, held, reach);
     else if (move.button === "none") move.way.forEach((_, i) => reach(i));
     else {
+      // A press while the caret waits for a label writes it, and a click does no more.
+      const ends = tool === "area" && typing?.caret != null;
+      if (tool === "area") typing?.end();
       const draft = document.begin();
       const stroke = drawing?.start(ground, draft, move.way[0]!, keys);
       move.way.forEach((point, i) => {
@@ -116,7 +124,15 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
         if (!drawing && move.keys?.includes("Ctrl")) [moved, zoom] = [[0, 0], 1.5];
         reach(i);
       });
-      draft.commit();
+      if (ends && move.way.length === 1) draft.drop();
+      else draft.commit();
+      const begun = tool === "area" && (settings as AreaSettings).label ? (drawing as AreaTool).begun : null;
+      const area = begun === null ? undefined : (document.get("start", begun) as AreaMark | undefined);
+      const place = area && labelPlace(field.lattice, area);
+      if (place && !(ends && move.way.length === 1)) {
+        typing = new Typing(document, labelSettings(settings as AreaSettings));
+        typing.start(field, place);
+      }
     }
     move.typed?.forEach((name, k) => {
       if (typing) typeKey(typing, name);
@@ -219,5 +235,6 @@ function toolWith(tool: ToolId, look: Row["look"]): DrawingTool | null {
   if (tool === "text") return textTool(look as TextSettings);
   if (tool === "symbol") return symbolTool(look as SymbolSettings);
   if (tool === "line") return lineTool(look as LineSettings);
+  if (tool === "area") return areaTool(look as AreaSettings);
   return tool === "border" ? borderTool(look as BorderLook) : null;
 }

@@ -1,6 +1,7 @@
 import type { DesignDocument, Drawing } from "../document/document";
 import { gridShapes } from "./gridShapes";
-import { LAYERS, layerOf, markShapes } from "./markShapes";
+import type { AreaMark } from "../document/design";
+import { areaParts, LAYERS, layerOf, markShapes } from "./markShapes";
 import { openings, sceneOf } from "./scene";
 import type { Shape } from "./shapes";
 
@@ -11,8 +12,13 @@ export function pictureOf(document: DesignDocument, shown: readonly Drawing[] = 
   return LAYERS.flatMap((layer) => {
     if (layer === "paper") return grids.flatMap((grid) => grid.paper);
     if (layer === "printed") return grids.flatMap((grid) => grid.printed);
-    return shown.flatMap((drawing) => [...document.marks(drawing)]
-      .filter(([key]) => layerOf(drawing, key) === layer)
-      .flatMap(([key, mark]) => markShapes(scene, key, mark, drawing)?.shapes ?? []));
+    return shown.flatMap((drawing) => [...document.marks(drawing)].flatMap(([key, mark]) => {
+      // The wash of an area lies under the fills, and its outline in the area's own layer.
+      if (key.startsWith("area|")) {
+        if (layer === `${drawing} wash`) return areaParts(scene, mark as AreaMark)?.wash ?? [];
+        return layer === layerOf(drawing, key) ? (areaParts(scene, mark as AreaMark)?.outline ?? []) : [];
+      }
+      return layerOf(drawing, key) === layer ? (markShapes(scene, key, mark, drawing)?.shapes ?? []) : [];
+    }));
   });
 }

@@ -63,7 +63,10 @@ export function cellsBetween(lattice: Lattice, from: Cell, to: Cell): Cell[] {
   return ways.sort((a, b) => a.length - b.length || (least(a) < least(b) ? -1 : 1))[0] ?? [];
 }
 
-/** Paints every cell or piece that the pointer passes, one step for each. */
+/**
+ * Paints every cell or piece that the pointer passes, one step for each. Without `wedges` Shift makes it no finer, for a
+ * tool that takes whole cells only.
+ */
 export function paintStroke(
   draft: Draft,
   lattice: Lattice,
@@ -71,10 +74,12 @@ export function paintStroke(
   shift: boolean,
   divides: Divides,
   paint: (place: Place, decide: Decide) => void,
+  wedges = true,
 ): Stroke {
   const cell = lattice.cellAt(press);
   const walk = (fine: boolean) => new Walk(lattice, paintPlaces(lattice, divides, fine), cell ?? undefined);
-  return new Stroke(draft, { plain: walk(false), fine: walk(true) }, press, shift, (steps, place) => {
+  const plain = walk(false);
+  return new Stroke(draft, { plain, fine: wedges ? walk(true) : plain }, press, shift, (steps, place) => {
     // Shift pressed during the drag turns it to wedges. In a cell that it took whole a wedge is that cell, so the drag
     // stays there and can still back up through it.
     const read = readPlace(place);

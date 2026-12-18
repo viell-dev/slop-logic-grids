@@ -1,5 +1,5 @@
 /** The next mark on a small bit of grid, drawn as the sheet will draw it. */
-import { keyOf, type Key, type LineMark, type Mark, type TextMark } from "../document/design";
+import { keyOf, type AreaMark, type Key, type LineMark, type Mark, type TextMark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
 import type { Lattice } from "../geometry/lattice";
@@ -39,7 +39,11 @@ const KEYS: Record<DrawingToolId, (lattice: Lattice, mark: Mark) => Key[]> = {
     return way.slice(1).map((to, i) => keyOf("border", lattice.side(way[i]!, to)!));
   },
   line: () => ["line|#1"],
+  area: () => ["area|#1"],
 };
+
+/** The cells of the sample area: an L over both rows, so that its corners show. */
+const areaCells = (lattice: Lattice) => [lattice.cell(0, 1), lattice.cell(0, 2), lattice.cell(0, 3), lattice.cell(1, 3)];
 
 /** The stops of the sample line: along the line between the two rows, where both its ends show. */
 const lineStops = (lattice: Lattice) => [1, 2, 3, 4].map((column) => lattice.corners(lattice.cell(1, column))[0]!);
@@ -51,7 +55,11 @@ export function sampleOf(tool: DrawingToolId, mark: Mark): { shapes: Shape[]; bo
     { dots: false, lines: "dotted", frame: "none", paper: "#f4efe3" },
   ));
   const { lattice } = document.fields.list[0]!;
-  const placed = tool === "line" ? ({ ...mark, runs: [lineStops(lattice)] } as LineMark) : mark;
+  const placed = tool === "line"
+    ? ({ ...mark, runs: [lineStops(lattice)] } as LineMark)
+    : tool === "area" ? ({ ...mark, cells: areaCells(lattice) } as AreaMark) : mark;
   document.edit((draft) => { for (const key of KEYS[tool](lattice, placed)) draft.set("start", key, placed); });
-  return { shapes: pictureOf(document), box: fillsCell(tool, mark) ? FIRST_ROW : BETWEEN_ROWS };
+  // An area shows whole, over both rows.
+  const box = tool === "area" ? `0 0 ${COLUMNS * UNIT} ${2 * UNIT}` : fillsCell(tool, mark) ? FIRST_ROW : BETWEEN_ROWS;
+  return { shapes: pictureOf(document), box };
 }

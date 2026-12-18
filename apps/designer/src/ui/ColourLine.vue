@@ -2,9 +2,12 @@
 import type { Ink } from "../document/design";
 import { STANDARD } from "../document/inks";
 
-/** The same line for every colour setting of every tool: the standard colours, then the design's own. */
-defineProps<{ label: string; modelValue: Ink; own: readonly Ink[]; auto?: boolean }>();
-defineEmits<{ "update:modelValue": [ink: Ink] }>();
+/**
+ * The same line for every colour setting of every tool: the standard colours, then the design's own. Auto or None comes
+ * first where it applies. None is no colour at all.
+ */
+defineProps<{ label: string; modelValue: Ink | undefined; own: readonly Ink[]; auto?: boolean; none?: boolean }>();
+defineEmits<{ "update:modelValue": [ink: Ink | undefined] }>();
 </script>
 
 <template>
@@ -19,6 +22,14 @@ defineEmits<{ "update:modelValue": [ink: Ink] }>();
         :aria-pressed="modelValue === 'auto'"
         @click="$emit('update:modelValue', 'auto')"
       ><span aria-hidden="true" />Auto</button>
+      <button
+        v-if="none"
+        type="button"
+        class="auto none"
+        title="No colour"
+        :aria-pressed="modelValue === undefined"
+        @click="$emit('update:modelValue', undefined)"
+      ><span aria-hidden="true" />None</button>
       <button
         v-for="{ ink, name } in STANDARD"
         :key="ink"

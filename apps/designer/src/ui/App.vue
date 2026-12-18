@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Ink } from "../document/design";
+import { areaTool } from "../tools/area";
 import { lineTool } from "../tools/line";
 import { symbolMark } from "../tools/symbol";
 import { textMark } from "../tools/text";
 import { sampleOf } from "./sample";
+import AreaSettings from "./AreaSettings.vue";
 import BorderSettings from "./BorderSettings.vue";
 import ColourLine from "./ColourLine.vue";
 import HelpPanel from "./HelpPanel.vue";
@@ -41,6 +43,7 @@ const sample = computed(() => {
   if (state.tool === "text") return sampleOf("text", textMark(state.text, "7"));
   if (state.tool === "symbol") return sampleOf("symbol", symbolMark(state.symbol));
   if (state.tool === "line") return sampleOf("line", lineTool(state.line).sample());
+  if (state.tool === "area") return sampleOf("area", areaTool(state.area).sample());
   return state.tool === "border" ? sampleOf("border", { look: { ...state.border } }) : null;
 });
 const paint = computed({
@@ -258,10 +261,11 @@ onBeforeUnmount(() => {
         <TextSettings v-else-if="state.tool === 'text'" :look="state.text" :own="state.colours" @change="studio.setText($event)" />
         <SymbolSettings v-else-if="state.tool === 'symbol'" :look="state.symbol" :own="state.colours" @change="studio.setSymbol($event)" />
         <LineSettings v-else-if="state.tool === 'line'" :look="state.line" :own="state.colours" @change="studio.setLine($event)" />
+        <AreaSettings v-else-if="state.tool === 'area'" :look="state.area" :own="state.colours" @change="studio.setArea($event)" />
       </section>
       <p v-if="state.unseen" class="note">
-        {{ state.unseen }} marks of this design are not shown. This version draws only the fills, borders, lines, symbols and texts of the
-        start. The others are kept and saved with the file.
+        {{ state.unseen }} marks of this design are not shown. This version draws only the fills, borders, lines, symbols, texts and areas
+        of the start. The others are kept and saved with the file.
       </p>
     </aside>
 

@@ -19,6 +19,7 @@ const ICONS = {
   fill: ["M4 4h16v16H4z", "M4 4h8v8H4zM12 12h8v8h-8z"],
   border: ["M4 20h8v-8h8V4M4 4h.01M12 4h.01M4 12h.01M20 20h.01"],
   line: ["M9 15 14 10h6V4", "M3.5 17.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0"],
+  area: ["M4 4h3M10 4h4v3M14 10v3h3M20 13v3M20 19v1h-3M14 20h-3M8 20H4v-3M4 14v-3M4 8V4", "M6 6h3v3H6z"],
   hand: ["M8 12V6a1.5 1.5 0 0 1 3 0V5a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0v2a1.5 1.5 0 0 1 3 0v6a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.4L3.600 14a1.500 1.500 0 0 1 2.600-1.500L8 14.500M11 6v5M14 6v5M17 8v3"],
 } satisfies Record<string, [stroke: string, fill?: string]>;
 

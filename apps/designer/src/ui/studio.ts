@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import type { BorderLook, Design, Ink, Paint } from "../document/design";
+import type { AreaMark, BorderLook, Design, Ink, Paint } from "../document/design";
 import { DesignDocument, type Draft } from "../document/document";
 import { newDesign, type Size as GridSize } from "../document/newDesign";
 import { readDesign } from "../document/readFile";
@@ -18,6 +18,7 @@ import type { Shape } from "../sheet/shapes";
 import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type Size, type View } from "../sheet/view";
 import type { Stroke } from "../strokes/stroke";
 import { stopWord } from "../strokes/stops";
+import { LABEL, labelPlace, labelSettings, type AreaSettings } from "../tools/area";
 import { firstWay, headingOf } from "../tools/places";
 import type { LineSettings } from "../tools/line";
 import type { SymbolSettings } from "../tools/symbol";
@@ -43,7 +44,8 @@ const heldIn = (event: MouseEvent | KeyboardEvent): Keys =>
 /** A drag of a drawing tool, or of the sheet itself. */
 type Drag =
   | { kind: "pan"; pointer: number; at: Point }
-  | { kind: "draw"; pointer: number; from: Point; waiting: Point[] | null; ground: Ground; draft: Draft; stroke: Stroke }
+  /** `ends`: the press ended the typing of a label, so that as a click it does nothing more. */
+  | { kind: "draw"; pointer: number; from: Point; waiting: Point[] | null; ground: Ground; draft: Draft; stroke: Stroke; ends: boolean }
   /** A press of Text: a click that puts the caret down, or with Continue a drag out of a place that sets the way. */
   | { kind: "press"; pointer: number; from: Point; waiting: Point[] | null; ground: Ground; stroke: TextPress }
   /** A drag that Esc has dropped. Nothing more happens until the button is let go. */
@@ -58,6 +60,7 @@ export class Studio {
     fill: { paint: "#22335c" as Paint },
     border: { ink: "auto", width: 0.1, dash: "solid" } as BorderLook,
     line: { ink: "auto", width: 0.15, dash: "solid", ends: ["none", "none"], through: "auto" } as LineSettings,
+    area: { outline: "dashes", ink: "auto", width: 0.04, label: true } as AreaSettings,
     /** Whether Shift counts at the moment, and what a stroke with it is doing, where the pointer is in the window. */
     shift: false,
     doing: null as { words: string; at: Point } | null,
@@ -83,8 +86,12 @@ export class Studio {
   document!: DesignDocument;
 
   private readonly tools: ReturnType<typeof toolbox>;
-  /** Typing where a click put the caret, and the hidden field that takes the keys and what input methods put together. */
-  private typing!: Typing;
+  /**
+   * Typing where a click put the caret, and the label of an area that Area has just drawn. The hidden field takes the keys
+   * and what input methods put together.
+   */
+  private texts!: Typing;
+  private labels!: Typing;
   private field: HTMLTextAreaElement | null = null;
   private composing = false;
   /** Whether keys moved the caret last, and not a click. Where it is then is worth announcing. */
@@ -114,6 +121,16 @@ export class Studio {
     this.open(newDesign({ kind: "square", columns: 9, rows: 9 }));
   }
 
+  /** The typing of the tool in use: Text's, or Area's for a label. */
+  private get typing(): Typing {
+    return this.state.tool === "area" ? this.labels : this.texts;
+  }
+
+  /** How high the text at the caret is, in cells. */
+  private get caretSize(): number {
+    return this.state.tool === "area" ? LABEL.size : this.state.text.size;
+  }
+
   // ---- The design ----------------------------------------------------------------------------------------------------
 
   private open(design: Design): void {
@@ -125,7 +142,8 @@ export class Studio {
     this.cursor = null;
     // What was being drawn belongs to the design that is gone.
     this.typed = null;
-    this.typing = new Typing(document, this.state.text);
+    this.texts = new Typing(document, this.state.text);
+    this.labels = new Typing(document, labelSettings(this.state.area));
     if (this.drag) this.drag = { kind: "done", pointer: this.drag.pointer };
     this.handle = undefined;
     this.savedRevision = 0;
@@ -346,10 +364,13 @@ export class Studio {
     if (!ground || !this.tool) return;
     this.last = ground.field;
     if (this.state.tool === "text" && !keys.erase) return this.pressText(event, pixel, ground, toField(ground.field, at), keys);
+    // A press while the caret waits for a label writes it. A drag goes on to draw the next area, and a click does no more.
+    const ends = this.typing.caret !== null;
     this.typing.end();
+    this.syncField();
     const draft = this.document.begin(ground.drawing);
     const stroke = this.tool.start(ground, draft, toField(ground.field, at), keys);
-    this.drag = { kind: "draw", pointer: event.pointerId, from: pixel, waiting: [], ground, draft, stroke };
+    this.drag = { kind: "draw", pointer: event.pointerId, from: pixel, waiting: [], ground, draft, stroke, ends };
     this.refreshOverlay();
   }
 
@@ -414,7 +435,13 @@ export class Studio {
     if (!drag || drag.pointer !== event.pointerId) return;
     this.drag = null;
     this.state.panning = false;
-    if (drag.kind === "draw") drag.draft.commit();
+    if (drag.kind === "draw") {
+      if (drag.ends && drag.waiting) drag.draft.drop();
+      else {
+        drag.draft.commit();
+        this.labelArea();
+      }
+    }
     if (drag.kind === "press") {
       const before = this.typing.caret;
       drag.stroke.release();
@@ -482,7 +509,7 @@ export class Studio {
     state.byKeyboard = cursor !== null;
     state.doing = null;
     state.caret = null;
-    if (state.tool === "text") return this.refreshCaret();
+    if (state.tool === "text" || (state.tool === "area" && this.typing.caret)) return this.refreshCaret();
     const trail = drag?.kind === "draw" ? drag.stroke.trail : null;
     state.shift = this.keys.shift || trail?.fine === true;
     if (cursor && tool) {
@@ -544,7 +571,7 @@ export class Studio {
       return sheet.setOverlay(place === null ? [] : aimShapes(ground.field, place));
     }
     const { field, target, way, held } = caret;
-    const { shapes, bar } = caretPicture(this.document, "start", { field, target, held, heading: headingOf(field.lattice, way) }, typing.text !== "", state.text.size);
+    const { shapes, bar } = caretPicture(this.document, "start", { field, target, held, heading: headingOf(field.lattice, way) }, typing.text !== "", this.caretSize);
     state.where = placeWords(field, target.place, false);
     state.content = contentWords(this.document, "start", field, target.place, "text", false);
     // Where the caret is in words is worth announcing once keys have moved it.
@@ -569,7 +596,7 @@ export class Studio {
   private keysMovedCaret(): void {
     this.caretByKeys = true;
     const { caret, text } = this.typing;
-    if (caret) this.reveal(caretBar(this.document, "start", caret.field, caret.target, text !== "", this.state.text.size).at);
+    if (caret) this.reveal(caretBar(this.document, "start", caret.field, caret.target, text !== "", this.caretSize).at);
   }
 
   // ---- Typing ----------------------------------------------------------------------------------------------------------
@@ -653,7 +680,7 @@ export class Studio {
 
   /** Whether the caret shows, so that keys are text and not shortcuts. */
   get typingKeys(): boolean {
-    return this.state.tool === "text" && this.typing.caret !== null;
+    return (this.state.tool === "text" || this.state.tool === "area") && this.typing.caret !== null;
   }
 
   /** A key in the hidden field. Tells whether typing used it; otherwise the field takes it. */
@@ -707,6 +734,14 @@ export class Studio {
     this.refreshOverlay();
   }
 
+  setArea(look: Partial<AreaSettings>): void {
+    const { area } = this.state;
+    Object.assign(area, look);
+    if ("round" in look && !look.round) delete area.round;
+    if ("wash" in look && !look.wash) delete area.wash;
+    this.refreshOverlay();
+  }
+
   setLine(look: Partial<LineSettings>): void {
     const { line } = this.state;
     Object.assign(line, look);
@@ -756,7 +791,24 @@ export class Studio {
   private finish(): void {
     const { typed } = this;
     this.typed = null;
-    typed?.draft.commit();
+    if (!typed) return;
+    typed.draft.commit();
+    this.labelArea();
+  }
+
+  /** With Label on, the caret waits in the corner of the first cell of the area that Area has just begun, for its total. */
+  private labelArea(): void {
+    const { state, tools } = this;
+    const key = tools.area.begun;
+    if (state.tool !== "area" || !state.area.label || key === null) return;
+    const area = this.document.get("start", key) as AreaMark | undefined;
+    const field = area && this.document.fields.of(area.cells[0]!);
+    const place = field && labelPlace(field.lattice, area);
+    if (!field || !place) return;
+    this.labels = new Typing(this.document, labelSettings(state.area));
+    this.labels.start(field, place);
+    this.syncField();
+    this.focusField(true);
   }
 
   /**

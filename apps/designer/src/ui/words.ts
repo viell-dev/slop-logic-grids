@@ -1,5 +1,5 @@
 /** Says in words where the pointer is and what is there. */
-import { keyOf, type BorderMark, type FillMark, type LineLook, type LineMark, type Paint, type SymbolLook, type SymbolMark, type TextMark } from "../document/design";
+import { keyOf, type AreaLook, type AreaMark, type BorderMark, type FillMark, type LineLook, type LineMark, type Paint, type SymbolLook, type SymbolMark, type TextMark } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import { fillAt } from "../document/fills";
 import { isOnLine, lineKeys } from "../document/lines";
@@ -8,6 +8,7 @@ import type { Field } from "../geometry/fields";
 import { KINDS } from "../geometry/kinds";
 import { halfName, readPlace, type Cell, type Place, type Point } from "../geometry/names";
 import { centreOf, middle, outlineOf, slicesFrom, slicesOf, spokeEnd, subtract } from "../geometry/shape";
+import { areaKeys } from "../tools/area";
 import type { DrawingToolId } from "../tools/toolbox";
 
 const lowest = new WeakMap<Field, Record<string, number>>();
@@ -85,6 +86,13 @@ export function lineWords({ dash, ink, ends }: LineLook): string {
   return `${SOLID[dash]}${paintWords(ink)} line${shapes.length ? ` with ${shapes.join(" and ")}` : ""}`;
 }
 
+/** An area's look: `dashed black cage`, `navy region`, `teal patch`. */
+export function areaWords({ outline, ink, wash }: AreaLook): string {
+  if (outline === "none") return `${wash ? paintWords(wash) : "plain"} patch`;
+  const kind = outline === "sides" ? "region" : "cage";
+  return `${outline === "dashes" ? "dashed " : ""}${paintWords(ink)} ${kind}${wash ? ` on ${paintWords(wash)}` : ""}`;
+}
+
 /** What is there of the sort that the tool draws. */
 export function contentWords(document: DesignDocument, drawing: Drawing, field: Field, place: Place, tool: DrawingToolId, traces: boolean): string {
   const marks = document.marks(drawing);
@@ -98,6 +106,10 @@ export function contentWords(document: DesignDocument, drawing: Drawing, field: 
     if (kind === "free") return "";
     const symbols = document.at(drawing, "symbol", place).map((key) => shapeWords((marks.get(key) as SymbolMark).look));
     return symbols.length ? symbols.join(" and ") : "no symbol";
+  }
+  if (tool === "area") {
+    const here = areaKeys(marks).map((key) => marks.get(key) as AreaMark).filter((area) => area.cells.includes(place));
+    return here.length ? here.map((area) => areaWords(area.look)).join(" and ") : "no area";
   }
   if (tool === "line") {
     if (kind === "free") return "";
