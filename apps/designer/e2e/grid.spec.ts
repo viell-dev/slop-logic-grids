@@ -69,3 +69,46 @@ test("on triangles each of the six sides has a grip", async ({ designer, page })
   await designer.drag([bottom, [bottom[0], bottom[1] + height]]);
   await expect(panel).toContainText("5 rows × 4 \\ strips × 4 / strips, 27 cells");
 });
+
+/** Where the grip between two lines shows: 24 pixels out along them from the frame, whatever the zoom. */
+async function tick(designer: Designer, frame: Point, out: Point): Promise<Point> {
+  const { zoom } = await designer.view();
+  const off = 24 / (56 * zoom);
+  return [frame[0] + out[0] * off, frame[1] + out[1] * off];
+}
+
+test("a grip between two lines opens a gap, the panel sizes it and closes it, and the marks stay", async ({ designer, page }) => {
+  await start(designer);
+  const panel = page.getByRole("complementary", { name: "Settings" });
+  await expect(panel).toContainText("Drag a grip between two lines");
+  // The grip above the line between the second and third column, dragged right by half a cell.
+  const between = await tick(designer, [2, 0], [0, -1]);
+  await designer.press(between);
+  await designer.move([between[0] + 0.25, between[1]], [between[0] + 0.5, between[1]]);
+  await expect(page.locator(".doing")).toHaveText("Gap 0.50 cell");
+  await page.mouse.up();
+  const size = panel.getByLabel("Gap between columns 2 and 3, in cells");
+  await expect(size).toHaveValue("0.5");
+  // Typed in the panel, one step to undo. A row gap opens from the panel too.
+  await size.fill("1.25");
+  await size.press("Enter");
+  await panel.getByLabel("Lines of the new gap").selectOption({ label: "rows" });
+  await panel.getByLabel("After line").fill("3");
+  await panel.getByRole("button", { name: "Open" }).click();
+  await expect(panel.getByLabel("Gap between rows 3 and 4, in cells")).toHaveValue("0.5");
+  const file = JSON.parse((await designer.save()).text) as { grids: { g1: { gaps: unknown[] } }; start: Record<string, unknown> };
+  expect(file.grids.g1.gaps).toEqual([{ axis: "x", before: 3, size: 0.5 }, { axis: "y", before: 2, size: 1.25 }]);
+  expect(Object.keys(file.start)).toEqual(["fill|g1/f:1,1"]);
+  // The cell after the gap is drawn where the gap puts it, and a click there cuts it.
+  await designer.drag([[3.5, 0.5]]);
+  expect((await saved(designer)).cells).toEqual([[0, 0, 1], [0, 3, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]]);
+  await page.keyboard.press("Control+z");
+  await panel.getByRole("button", { name: "Close the gap between columns 2 and 3" }).click();
+  await expect(panel.getByLabel("Gap between columns 2 and 3, in cells")).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(size).toHaveValue("1.25");
+  // Before the row gap, and before the size was typed.
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await expect(size).toHaveValue("0.5");
+});

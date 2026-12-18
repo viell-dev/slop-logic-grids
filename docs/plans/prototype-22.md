@@ -535,10 +535,12 @@ current as tool** keeps the current tool in **My tools** in this browser. It com
   cell.
 - **Grid shows the shape.** While it is chosen, a dashed rim shows the printed cells over any look,
   so a hole shows on a grid of dots too, and a click shows what it would cut or bring back.
-- **Space between lines.** As in a spreadsheet, the frame has a grip between every two lines. Drag
-  it to open a gap there, or type its size in the panel. Each gap has its own size, in any direction
-  the grid has lines. A border at a gap is one border shown on both edges. A symbol sits in the
-  middle of the gap, and the pointer anywhere inside the gap is on that side.
+- **Space between lines.** As in a spreadsheet, the frame has a grip between every two lines, beyond
+  the end where the lines begin. Drag it across them to open a gap there, or open one in the panel
+  and type its size. Each gap has its own size, in any direction the grid has lines. A border at a
+  gap is one border shown on both edges. A symbol sits in the middle of the gap, and the pointer
+  anywhere inside the gap is on that side. A gap belongs to its lines: when they are taken away it
+  waits, and when they come back it is there again, so nothing that is drawn moves.
 - **Add grid** puts another one beside what is there, with its own cell size and look. Each has a
   name tag to drag it by.
 

@@ -5,6 +5,8 @@ import { play } from "./play";
 import type { ToolId } from "../tools/toolbox";
 import { HELP, type Row } from "./rows";
 import type { Run } from "../geometry/cells";
+import type { Gap } from "../geometry/gaps";
+import { hexagon, rectangle } from "../document/newDesign";
 
 const N = "#22335c";
 const T = "#2f9c95";
@@ -154,12 +156,21 @@ const SHAPES: Record<string, Run[]> = {
   "Push a grip in to take lines away.": [[0, 0, 3], [1, 0, 3]],
   // A new bottom row under the old one, one cell narrower, so that the slanted sides beside it are longer.
   "On triangles each of six sides has one.": [[0, 3, 7], [1, 1, 7], [2, 0, 6], [3, 0, 4], [4, 0, 2]],
+  "A grip between two lines opens a gap.": rectangle(4, 2),
+  "Gaps open between lines in every direction.": hexagon(2),
+};
+
+/** The gaps that each row of Grid leaves. */
+const GAPS: Record<string, Gap[]> = {
+  "A grip between two lines opens a gap.": [{ axis: "y", before: 2, size: 0.5 }],
+  "Gaps open between lines in every direction.": [{ axis: "s", before: 4, size: 0.5 }],
 };
 
 describe.each(HELP.grid.map((row) => [row.caption, row] as const))("Help for Grid: %s", (caption, row) => {
   it("leaves the grid in the shape the rule says, and moves no mark", () => {
     const { document, field } = play("grid", row);
     expect(document.fields.get(field.id)!.grid.cells).toEqual(SHAPES[caption]);
+    expect(document.fields.get(field.id)!.grid.gaps).toEqual(GAPS[caption] ?? []);
     expect([...document.marks("start").keys()].sort()).toEqual(Object.keys(row.before ?? {}).map((key) => key.replace("|", "|g1/")).sort());
   });
 });

@@ -4,6 +4,7 @@ import { sameSettings, toolsets, type ReadyMade } from "../tools/readyMade";
 import { nextMark, sampleOf, type Using } from "./sample";
 import AreaSettings from "./AreaSettings.vue";
 import BorderSettings from "./BorderSettings.vue";
+import GridSettings from "./GridSettings.vue";
 import HelpPanel from "./HelpPanel.vue";
 import Icon from "./Icon.vue";
 import LineSettings from "./LineSettings.vue";
@@ -299,7 +300,12 @@ onBeforeUnmount(() => {
         <SymbolSettings v-else-if="state.tool === 'symbol'" :look="state.symbol" :own="state.colours" @change="studio.setSymbol($event)" />
         <LineSettings v-else-if="state.tool === 'line'" :look="state.line" :own="state.colours" @change="studio.setLine($event)" />
         <AreaSettings v-else-if="state.tool === 'area'" :look="state.area" :own="state.colours" @change="studio.setArea($event)" />
-        <p v-else-if="state.tool === 'grid' && state.grid" class="size" aria-live="polite">{{ state.grid.size }}</p>
+        <GridSettings
+          v-else-if="state.tool === 'grid' && state.grid"
+          :grid="state.grid"
+          @gap="(axis, before, size) => studio.setGap(axis, before, size)"
+          @open="(axis, before) => studio.openGap(axis, before)"
+        />
       </section>
       <p v-if="state.unseen" class="note">
         {{ state.unseen }} marks of this design are not shown. This version draws only the fills, borders, lines, symbols, texts and areas

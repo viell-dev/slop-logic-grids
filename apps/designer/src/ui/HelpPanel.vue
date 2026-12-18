@@ -3,6 +3,8 @@ import { computed, ref, watch } from "vue";
 import { boundsOfCells } from "../geometry/outline";
 import { play } from "../help/play";
 import { HELP, type Row } from "../help/rows";
+import { UNIT } from "../sheet/units";
+import { gripEnd, gripsOf } from "../tools/grid";
 import type { ToolId } from "../tools/toolbox";
 import HelpFrame from "./HelpFrame.vue";
 import Icon from "./Icon.vue";
@@ -17,13 +19,23 @@ watch(() => props.tool, (tool) => { section.value = tool; });
 const TOOLSETS = { name: "Toolsets", icon: "toolset", key: "1–0" } as const;
 const current = computed(() => (section.value === "toolsets" ? TOOLSETS : TOOLS.find((entry) => entry.id === section.value)!));
 const rows = computed(() => HELP[section.value].map((row) => {
-  const { pictures, field } = play(row.tool ?? (section.value as ToolId), row);
+  const tool = row.tool ?? (section.value as ToolId);
+  const { pictures, field } = play(tool, row);
   const { right, bottom } = boundsOfCells(field.lattice, field.cells)!;
-  return { ...row, pictures, bounds: { width: Math.max(right, furthest(row, 0)), height: Math.max(bottom, furthest(row, 1)) } };
+  // The grips of Grid stand outside the grid.
+  const grips = tool === "grid" ? gripsOf(field).map((grip) => gripEnd(grip, 1 / UNIT)) : [];
+  const low = (axis: 0 | 1) => Math.min(0, ...grips.map((p) => p[axis]), ...reach(row, axis, -1));
+  const high = (axis: 0 | 1, edge: number) => Math.max(edge, ...grips.map((p) => p[axis]), ...reach(row, axis, 1));
+  const [left, top] = [low(0), low(1)];
+  return { ...row, pictures, bounds: { left, top, width: high(0, right) - left, height: high(1, bottom) - top } };
 }));
 
-/** A row can draw beyond the edge of its grid, and its frames must show that. */
-const furthest = (row: Row, axis: 0 | 1) => Math.max(...row.moves.flatMap(({ way }) => way.map((point) => point[axis] + 0.35)));
+/**
+ * A row can draw beyond the edge of its grid, and its frames must show that: how far the hand goes, either way. The margin
+ * of a frame is room enough for the hand on the left and at the top of the grid, unless it goes beyond.
+ */
+const reach = (row: Row, axis: 0 | 1, way: 1 | -1) =>
+  row.moves.flatMap(({ way: points }) => points.map((point) => point[axis]).filter((at) => way === 1 || at < 0).map((at) => at + way * 0.35));
 </script>
 
 <template>
