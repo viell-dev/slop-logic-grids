@@ -5,10 +5,10 @@ knows. You draw the puzzle, write its rules in your own words, and keep it as a 
 
 **An unreleased prototype in the making.** [Prototype
 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a new designer, written from the
-ground up in small steps. At the moment it makes grids of squares or triangles, paints their cells,
-traces borders, cuts cells into pieces, types text where a click puts the caret, places symbols, and
-draws lines, cages and regions. Ready-made tools and own colours follow, as [the
-plan](./docs/plans/prototype-22.md) describes. [Prototype
+ground up in small steps. At the moment it makes grids of squares or triangles, paints their cells
+in colours, patterns or two-colour tiles, traces borders, cuts cells into pieces, types text where a
+click puts the caret, places symbols, and draws lines, cages and regions. Ready-made tools and own
+colours follow, as [the plan](./docs/plans/prototype-22.md) describes. [Prototype
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
 regions on square grids and can still be run from its tag.
 
@@ -37,6 +37,9 @@ endless sheet, and you can paint on it, next to it and around it.
 | ------------------------ | -------------------------------------------------------------------------------------------------------------- |
 | Paint cells              | Choose **Fill** (F) and drag over them, or click one                                                           |
 | Paint part of a cell     | Hold Shift with **Fill**. A cell that is not cut gives the part at its nearest side                            |
+| Paint a pattern          | Choose **Pattern** under **Paint**: hatch, cross-hatch or dots. The lines run on from one cell to the next     |
+| Paint two colours        | Choose **Split** and both colours. R turns the split, Shift+R back. Triangles split from a corner to a side    |
+| Put a clue on a colour   | Give a text a disc, box or place **Backing** with any paint of **Fill**. R turns a split while no caret shows  |
 | Trace borders            | Choose **Border** (B) and drag along the sides, from corner to corner                                          |
 | Cut a cell into pieces   | Hold Shift and trace through the centre, or stop at the middle of a side. **Fill** paints each piece           |
 | Type digits and letters  | Choose **Text** (T), click a place and type. The place keeps it. Click the next place to go on                 |

@@ -3,9 +3,10 @@ import type { Ink, TextLook } from "../document/design";
 import type { TextSettings } from "../tools/text";
 import type { Lands } from "../tools/places";
 import ColourLine from "./ColourLine.vue";
+import PaintSettings from "./PaintSettings.vue";
 
 defineProps<{ look: TextSettings; own: readonly Ink[] }>();
-defineEmits<{ change: [look: Partial<TextSettings>] }>();
+defineEmits<{ change: [look: Partial<TextSettings>]; turn: [back: boolean] }>();
 
 const LANDS: readonly { lands: Lands; name: string; title: string }[] = [
   { lands: "auto", name: "Auto", title: "A corner or a side when the pointer is near it, otherwise the cell" },
@@ -30,7 +31,6 @@ const BACKINGS: readonly { backing: TextLook["backing"]; name: string; title: st
 ];
 /** A backing that has a paint of its own. */
 const painted = (backing: TextLook["backing"]) => backing === "disc" || backing === "box" || backing === "place";
-const paintOf = (look: TextSettings): Ink => (typeof look.backingPaint === "string" ? look.backingPaint : "#ffffff");
 </script>
 
 <template>
@@ -79,12 +79,15 @@ const paintOf = (look: TextSettings): Ink => (typeof look.backingPaint === "stri
       <input type="radio" name="backing" :checked="backing === look.backing" @change="$emit('change', { backing })" /><span>{{ name }}</span>
     </label>
   </fieldset>
-  <ColourLine
+  <PaintSettings
     v-if="painted(look.backing)"
-    :model-value="paintOf(look)"
-    label="Backing paint"
+    :paint="look.backingPaint ?? '#ffffff'"
+    :facing="look.facing"
     :own="own"
-    @update:model-value="$emit('change', { backingPaint: $event })"
+    label="Backing paint"
+    name="backing"
+    @paint="$emit('change', { backingPaint: $event })"
+    @turn="$emit('turn', $event)"
   />
   <label class="slider">
     <span>Turn</span><output>{{ look.turn }}°</output>

@@ -11,8 +11,15 @@ const R = "#c8452f";
 const K = "#1a2030";
 const G = "#cdc7ba";
 
+/** Teal and sand, as two colours store them. */
+const TS = `${T}/#cdc7ba`;
+
 /** What every row leaves behind, as the places of each colour, with what a text says. The last frame shows this. */
 const ENDS: Record<string, Record<string, string>> = {
+  "A number can stand on two colours.": { [TS]: "f:0,0 f:1,0=3" },
+  "Patterns run on from cell to cell.": { [`cross ${N}`]: "f:0,0 f:1,0", [`dots ${R}`]: "f:2,0 f:3,0", [`hatch ${T}`]: "f:0,1 f:1,1 f:2,1 f:3,1" },
+  "R turns two colours to the next split.": { [TS]: "f:0,0 f:1,0>2 f:2,0>4 f:3,0>6" },
+  "On triangles two colours split to a side.": { [TS]: "f:0,1,R>5 f:1,1,L f:1,1,R>5 f:2,1,L f:2,1,R>5 f:3,1,L f:3,1,R>5" },
   "Click and type. The place keeps it.": { auto: "f:1,1=6" },
   "A click elsewhere moves the caret there.": { auto: "f:0,0=1 f:2,0=2" },
   "With Continue the caret moves on.": { auto: "f:0,1=1 f:1,1=2 f:2,1=3" },
@@ -74,7 +81,13 @@ const ENDS: Record<string, Record<string, string>> = {
   "The right button takes cells from any area.": { [K]: "area=f:0,0+f:2,0", [N]: "area=f:0,1+f:2,1" },
   "Each drag is its own line.": { [N]: "line=f:0,0-f:1,0-f:2,0(none,arrow) line=f:2,0-f:2,1-f:3,1(none,arrow)" },
 };
-const colourOf = (look: Look): Paint => ("paint" in look ? look.paint : (look as BorderLook).ink);
+/** A colour, or a pattern by its name and colour, or two colours one after the other. */
+const colourOf = (look: Look): string => {
+  const paint: Paint = "paint" in look ? look.paint : "backingPaint" in look && look.backingPaint ? look.backingPaint : (look as BorderLook).ink;
+  return typeof paint === "string" ? paint : "split" in paint ? paint.split.join("/") : `${paint.pattern} ${paint.ink}`;
+};
+/** Where two colours start, when not at the first corner. */
+const fromOf = (mark: Mark): string => ("from" in mark && mark.from ? `>${mark.from}` : "");
 /** A line by its stops, its branches after a plus, and its ends where it has any. */
 const lineName = ({ runs, look: { ends } }: LineMark): string =>
   `line=${runs.map((run) => run.map((stop) => stop.replace(/^g1\//, "")).join("-")).join("+")}${ends.some((end) => end !== "none") ? `(${ends.join(",")})` : ""}`;
@@ -82,8 +95,8 @@ const named = (key: string, mark: Mark): string => {
   if ("runs" in mark) return lineName(mark);
   if ("cells" in mark) return `area=${(mark as AreaMark).cells.map((cell) => cell.replace(/^g1\//, "")).join("+")}`;
   const place = "at" in mark && mark.at ? mark.at : key.replace(/^.*\|g1\//, "");
-  if ("text" in mark) return `${place}=${mark.text}`;
-  if (!("shape" in mark.look)) return place;
+  if ("text" in mark) return `${place}=${mark.text}${fromOf(mark)}`;
+  if (!("shape" in mark.look)) return `${place}${fromOf(mark)}`;
   const { shape, open } = mark.look;
   const turn = "turn" in mark && mark.turn ? `@${mark.turn}` : "";
   return `${place}=${typeof shape === "string" ? shape : JSON.stringify(shape)}${open ? "(open)" : ""}${turn}`;

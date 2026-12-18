@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import type { Ink } from "../document/design";
+import { SQUARE } from "../document/splits";
 import { areaTool } from "../tools/area";
+import { fillMark } from "../tools/fill";
 import { lineTool } from "../tools/line";
 import { symbolMark } from "../tools/symbol";
 import { textMark } from "../tools/text";
 import { sampleOf } from "./sample";
 import AreaSettings from "./AreaSettings.vue";
 import BorderSettings from "./BorderSettings.vue";
-import ColourLine from "./ColourLine.vue";
 import HelpPanel from "./HelpPanel.vue";
 import Icon from "./Icon.vue";
 import LineSettings from "./LineSettings.vue";
 import NewDialog from "./NewDialog.vue";
+import PaintSettings from "./PaintSettings.vue";
 import { Shapes } from "./Shapes";
 import { Studio } from "./studio";
 import SymbolSettings from "./SymbolSettings.vue";
@@ -39,16 +40,12 @@ const kept = computed(() => (state.changed ? "Not saved" : state.file ? "Saved" 
 const where = computed(() => [state.where, state.content].filter(Boolean).join(" · "));
 
 const sample = computed(() => {
-  if (state.tool === "fill") return sampleOf("fill", { look: { ...state.fill } });
+  if (state.tool === "fill") return sampleOf("fill", fillMark(state.fill, SQUARE));
   if (state.tool === "text") return sampleOf("text", textMark(state.text, "7"));
   if (state.tool === "symbol") return sampleOf("symbol", symbolMark(state.symbol));
   if (state.tool === "line") return sampleOf("line", lineTool(state.line).sample());
   if (state.tool === "area") return sampleOf("area", areaTool(state.area).sample());
   return state.tool === "border" ? sampleOf("border", { look: { ...state.border } }) : null;
-});
-const paint = computed({
-  get: (): Ink => (typeof state.fill.paint === "string" ? state.fill.paint : "auto"),
-  set: (ink) => studio.setPaint(ink),
 });
 
 const types = (target: EventTarget | null) =>
@@ -112,6 +109,7 @@ function onKeydown(event: KeyboardEvent) {
   if (key === "-") return run(() => studio.zoom(-1));
   if (onSheet && studio.sheetKey(event.key, event.shiftKey)) return event.preventDefault();
   if (key === "r" && state.tool === "symbol") return run(() => studio.turnSymbol(event.shiftKey));
+  if (key === "r" && (state.tool === "fill" || state.tool === "text")) return run(() => studio.turnSplit(event.shiftKey));
   const chosen = TOOLS.find((entry) => entry.key.toLowerCase() === key);
   if (chosen) run(() => studio.choose(chosen.id));
 }
@@ -256,9 +254,24 @@ onBeforeUnmount(() => {
           <button type="button" class="ask" :aria-label="`Help for ${tool.name}`" title="Help (F1)" @click="helpOpen = true">?</button>
         </h2>
         <svg v-if="sample" class="sample" :viewBox="sample.box" aria-hidden="true"><Shapes :shapes="sample.shapes" /></svg>
-        <ColourLine v-if="state.tool === 'fill'" v-model="paint" label="Colour" :own="state.colours" />
+        <PaintSettings
+          v-if="state.tool === 'fill'"
+          :paint="state.fill.paint"
+          :facing="state.fill.facing"
+          :own="state.colours"
+          label="Paint"
+          name="fill"
+          @paint="studio.setFill({ paint: $event })"
+          @turn="studio.turnSplit($event)"
+        />
         <BorderSettings v-else-if="state.tool === 'border'" :look="state.border" :own="state.colours" @change="studio.setBorder($event)" />
-        <TextSettings v-else-if="state.tool === 'text'" :look="state.text" :own="state.colours" @change="studio.setText($event)" />
+        <TextSettings
+          v-else-if="state.tool === 'text'"
+          :look="state.text"
+          :own="state.colours"
+          @change="studio.setText($event)"
+          @turn="studio.turnSplit($event)"
+        />
         <SymbolSettings v-else-if="state.tool === 'symbol'" :look="state.symbol" :own="state.colours" @change="studio.setSymbol($event)" />
         <LineSettings v-else-if="state.tool === 'line'" :look="state.line" :own="state.colours" @change="studio.setLine($event)" />
         <AreaSettings v-else-if="state.tool === 'area'" :look="state.area" :own="state.colours" @change="studio.setArea($event)" />

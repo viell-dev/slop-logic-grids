@@ -49,6 +49,7 @@ export const TOOLS: readonly ToolEntry[] = [
       { keys: ["Back up"], does: "takes back" },
       { keys: ["Right drag"], does: "erase" },
       { keys: ["Shift"], does: "a piece of a cell", held: "held: the part of a cell at one side" },
+      { keys: ["R"], does: "turn the split" },
       { keys: ["Space"], does: "pan" },
     ],
   },

@@ -61,7 +61,7 @@ it("says what is in a cell", () => {
   document.edit((draft) => draft.set("start", `fill|${cell}`, { look: { paint: "#2f9c95" } }));
   expect(contentWords(document, "start", field!, cell, "fill", false)).toBe("teal");
   expect(paintWords({ split: ["#1a2030", "#123456"] })).toBe("black and #123456");
-  expect(paintWords({ pattern: "hatch", ink: "#c8452f" })).toBe("red pattern");
+  expect(paintWords({ pattern: "hatch", ink: "#c8452f" })).toBe("red hatch");
 });
 
 it("names the symbols at a place", () => {
