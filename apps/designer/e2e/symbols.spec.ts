@@ -1,3 +1,4 @@
+import type { Point } from "../src/geometry/names";
 import { expect, test, type Designer } from "./designer";
 
 /** A grid of 4 × 4 squares with Symbol chosen by its key. Sheet points are in cells, from the upper left corner of the grid. */
@@ -52,4 +53,36 @@ test("the keyboard places a symbol where the arrows go, and Alt places one off t
   await designer.drag([[2, 5]]);
   await page.keyboard.up("Alt");
   await expect.poll(async () => (await designer.marks()).filter((key) => /^symbol\|#\d+$/.test(key))).toHaveLength(1);
+});
+
+/** How close the printed lines come to a point of the sheet, in cells. */
+const nearestLine = (designer: Designer, [x, y]: Point): Promise<number> =>
+  designer.sheet.locator('[data-layer="printed"] path').evaluateAll((paths, [px, py]) => {
+    let nearest = Infinity;
+    for (const path of paths) {
+      for (const run of (path.getAttribute("d") ?? "").replace(/Z/g, "").split("M").slice(1)) {
+        const points = run.split("L").map((pair) => pair.trim().split(/[ ,]+/).map(Number) as [number, number]);
+        for (let i = 1; i < points.length; i++) {
+          const [[ax, ay], [bx, by]] = [points[i - 1]!, points[i]!];
+          const along = Math.max(0, Math.min(1, ((px! - ax) * (bx - ax) + (py! - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)));
+          nearest = Math.min(nearest, Math.hypot(ax + along * (bx - ax) - px!, ay + along * (by - ay) - py!));
+        }
+      }
+    }
+    return nearest / 56;
+  }, [x * 56, y * 56]);
+
+test("a symbol on a corner opens the printed lines that meet there, and Undo closes them again", async ({ designer, page }) => {
+  await designer.create("Squares", { Columns: 4, Rows: 4 });
+  await page.keyboard.press("g");
+  await page.getByRole("complementary", { name: "Settings" }).getByRole("button", { name: "Ruled" }).click();
+  await page.keyboard.press("s");
+  await page.getByRole("radio", { name: "Corner" }).check();
+  expect(await nearestLine(designer, [2, 2])).toBeCloseTo(0);
+  await designer.drag([[2, 2]]);
+  await designer.expectMarks(["symbol|g1/v:2,2"]);
+  // The dot is 0.3 of a cell across, and the lines stop 0.05 short of it.
+  await expect.poll(() => nearestLine(designer, [2, 2])).toBeCloseTo(0.2);
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => nearestLine(designer, [2, 2])).toBeCloseTo(0);
 });

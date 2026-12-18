@@ -30,7 +30,7 @@ const MARGIN = 0.06;
 /** How long a row on a side may be, as a part of the side, and the space between two marks in it, in cells. */
 const ROW = 0.9;
 const BETWEEN = 0.06;
-/** How much room a symbol that interrupts the line of its side leaves on either side of it, in cells. */
+/** How much room a symbol or a text that interrupts a line leaves on either side of it, in cells. */
 export const ROOM = 0.05;
 
 /**
@@ -164,8 +164,8 @@ function rowWay(field: Field, place: Place): { way: Point; length: number } {
 /** A mark that stands in a row on a side or a corner: symbols first, then texts. */
 export type RowMark = TextMark | SymbolMark;
 
-/** One mark of a row: where its middle is, in cells of its grid, and how far it reaches along the row. */
-export interface InRow { at: Point; extent: number }
+/** One mark of a row: where its middle is, in cells of its grid, and how far it reaches along the row and across it. */
+export interface InRow { at: Point; extent: number; across: number }
 
 /**
  * Where the marks of a row on a side or a corner stand, and how much the row shrinks to fit. Every text is measured with
@@ -175,21 +175,23 @@ export interface InRow { at: Point; extent: number }
 export function layRow(field: Field, place: Place, row: readonly RowMark[], measured: Measure = measure): { marks: InRow[]; shrink: number; way: Point; length: number } {
   const { way, length } = rowWay(field, place);
   const onSide = readPlace(place)?.kind === "side";
-  const extents = row.map((mark) => {
-    if (!("text" in mark)) return mark.look.size + (onSide && mark.look.line !== "keep" ? 2 * ROOM : 0);
+  const sizes = row.map((mark): [along: number, across: number] => {
+    if (!("text" in mark)) return [mark.look.size + (onSide && mark.look.line !== "keep" ? 2 * ROOM : 0), mark.look.size];
     const lines = mark.text.split("\n");
     const width = Math.max(...lines.map((line) => measured(line, mark.look)));
-    const [across, high] = backed(width, (lines.length - 1) * LINE + HIGH, mark.look.backing);
-    return (Math.abs(way[0]) * across + Math.abs(way[1]) * high) * mark.look.size;
+    const [wide, high] = backed(width, (lines.length - 1) * LINE + HIGH, mark.look.backing);
+    const [x, y] = [Math.abs(way[0]), Math.abs(way[1])];
+    return [(x * wide + y * high) * mark.look.size, (y * wide + x * high) * mark.look.size];
   });
+  const extents = sizes.map(([along]) => along);
   const total = extents.reduce((sum, extent) => sum + extent, 0) + BETWEEN * (row.length - 1);
   const shrink = Math.min(1, (ROW * length) / total);
   const from = add(pointOf(field.lattice, place), scale(way, (-total * shrink) / 2));
   let before = 0;
-  const marks = extents.map((extent) => {
+  const marks = sizes.map(([extent, across]) => {
     const at = add(from, scale(way, (before + extent / 2) * shrink));
     before += extent + BETWEEN;
-    return { at, extent: extent * shrink };
+    return { at, extent: extent * shrink, across: across * shrink };
   });
   return { marks, shrink, way, length };
 }

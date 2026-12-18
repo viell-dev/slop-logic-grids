@@ -313,7 +313,8 @@ stays there until a key or another click moves it or the typing ends. This is th
 - A free text keeps its size on the sheet: the size times the unit of the grid it was typed over.
   With Continue, Enter goes on one line below it, as a text of its own.
 - Texts on a side or a corner stand in a row, along the side or from left to right, and shrink
-  together when the row is longer than 0.9 of the side.
+  together when the row is longer than 0.9 of the side. The printed lines and borders there stop
+  short of them, so no line runs through a clue.
 - Settings: one character per place, continue in the next place, lands on, size, weight, face (Sans,
   Book, Mono), backing (None, Halo, Disc, Ring, Box, Place), the backing's paint, turn, ink. A
   number in a ring is one mark. A halo is an edge of paper around the letters, or a dark one around
@@ -344,7 +345,8 @@ stays there until a key or another click moves it or the typing ends. This is th
   step goes to the next corner or middle of a side: 45° on squares, 60° on triangles. On a side it
   flips the sign. Any other angle can be typed.
 - On a side the line under a symbol is interrupted, **joined** to it, or left alone. Joined, the
-  line itself bends into a greater-than sign, as Prototype 21's notches did.
+  line itself bends into a greater-than sign, as Prototype 21's notches did. On a corner the lines
+  that meet there are interrupted or left alone.
 
 ### Fill
 
