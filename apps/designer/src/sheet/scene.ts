@@ -226,12 +226,12 @@ function leavesBox(from: Point, toward: Point, middle: Point, way: Point, [along
   return high > 0 && high >= low ? high : null;
 }
 
-/** The colours that one slice of a cell shows, with everything mixed in that lies under it. */
-function coloursOf(scene: Scene, field: Field, cell: Cell): Ink[] {
+/** The colours that some slices of a cell show, each with everything mixed in that lies under it. */
+function coloursOf(scene: Scene, field: Field, cell: Cell, slices: readonly number[]): Ink[] {
   const count = slicesOf(field.lattice, cell);
   const paper = paperOf(field, cell) ?? SHEET;
   const fills: (FillMark | undefined)[][] = scene.drawings.map((marks) => fillsOn((key) => marks.get(key), cell, count));
-  return Array.from({ length: count }, (_, slice) =>
+  return slices.map((slice) =>
     seen([...fills.toReversed().flatMap((own) => (own[slice] ? [inkAt(own[slice], slice, count)] : [])), paper]));
 }
 
@@ -272,9 +272,6 @@ export const inkUnder = (scene: Scene, field: Field, place: Place, ink: Ink): In
 /** The ink for a mark on several places, as a line through them. Auto shows on all that lies under them. */
 export function inkUnderAll(scene: Scene, places: readonly (readonly [Field, Place])[], ink: Ink): Ink {
   if (ink !== "auto") return ink;
-  const beside = places.flatMap(([field, place]) => touched(field, place).flatMap(({ cell, slices }) => {
-    const colours = coloursOf(scene, field, cell);
-    return slices.map((slice) => colours[slice]!);
-  }));
+  const beside = places.flatMap(([field, place]) => touched(field, place).flatMap(({ cell, slices }) => coloursOf(scene, field, cell, slices)));
   return inkOn(...(beside.length ? beside : [SHEET]));
 }
