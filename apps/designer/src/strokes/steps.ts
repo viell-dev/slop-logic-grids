@@ -22,6 +22,9 @@ export class Steps {
   get last(): string | undefined { return this.visited.at(-1)?.position; }
   get before(): string | undefined { return this.visited.at(-2)?.position; }
 
+  /** How many positions the drag has visited. */
+  get count(): number { return this.visited.length; }
+
   arrive(position: string, draw: (from: string | undefined) => void): void {
     const from = this.last;
     if (position === from) return;
@@ -33,6 +36,22 @@ export class Steps {
     }
     this.visited.push({ position, length: this.draft.length });
     draw(from);
+  }
+
+  /** A step that is always new, also back to where the drag has just been, as a straight piece takes its stops. */
+  add(position: string, draw: (from: string | undefined) => void): void {
+    const from = this.last;
+    this.visited.push({ position, length: this.draft.length });
+    draw(from);
+  }
+
+  /** Takes back every step after the first `count`, with everything they changed, and the decision if they made it. */
+  backTo(count: number): void {
+    const after = this.visited[count];
+    if (!after) return;
+    this.draft.rewind(after.length);
+    this.visited.length = count;
+    if (this.decided && this.visited.length < this.decided.steps) this.decided = null;
   }
 
   /** Where a drag starts decides all of it. The first step that asks decides, and later ones get the same answer. */

@@ -410,13 +410,18 @@ slantwise. A drag that leaves a line of the same look goes on from its end, or e
 the stop it leaves. Only the first run has the line's two ends, and a branch ends plainly. A closed
 line has no ends, so going on past where it closed starts a branch.
 
-With Alt, a line is one straight piece from press to release. An end that lands on a stop belongs to
-it, also on another grid, and follows when that grid is moved. Stops that the piece runs exactly
-through belong to it as well, so it is the same line as one traced through them. They are the stops
-of the sorts its ends land on, of printed cells, so a piece between two centres does not take the
-corners between them. Until the button is let go, the piece follows the pointer, and its first
-stretch decides as in a trace: it goes on from the end of a line of the same look, erases along one,
-and replaces one of another look.
+Alt counts from the moment it is pressed, as Shift does. Held from the press, a line is one straight
+piece from press to release. Pressed during a drag, the line goes on in a straight piece from the
+last stop the trace reached. Letting go of Alt keeps the piece, and the trace goes on from its end,
+so one drag can mix traced and straight stretches and stays one line with one pair of ends. The
+owner asked for this after using Alt
+([#91](https://github.com/viell-dev/slop-logic-grids/issues/91)). An end that lands on a stop
+belongs to the line, also on another grid, and follows when that grid is moved. Stops that the piece
+runs exactly through belong to it as well, so it is the same line as one traced through them. They
+are the stops of the sorts its ends land on, of printed cells, so a piece between two centres does
+not take the corners between them. Until the button is let go, the piece follows the pointer, and
+its first stretch decides as in a trace: it goes on from the end of a line of the same look, erases
+along one, and replaces one of another look.
 
 **Each drag is its own line** keeps every drag apart, as word searches need. It is part of the
 line's look and not of the tool's mood, so a highlight stays apart whatever is drawn later. Whether

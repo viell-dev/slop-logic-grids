@@ -26,11 +26,14 @@ function sheet(second = false) {
   const document = new DesignDocument(design);
   const field = document.fields.list[0]!;
   const ground: Ground = { document, drawing: "start", field };
-  /** A press of a button with Line at the first point, a drag through the others, and letting go. */
-  const drag = (settings: LineSettings, points: readonly Point[], held: Partial<Keys> = {}) => {
+  /**
+   * A press of a button with Line at the first point, a drag through the others, and letting go. `alts` says for each
+   * point whether Alt is held there, as it is pressed and let go during the drag.
+   */
+  const drag = (settings: LineSettings, points: readonly Point[], held: Partial<Keys> = {}, alts?: readonly boolean[]) => {
     const draft = document.begin();
-    const stroke = lineTool(settings).start(ground, draft, points[0]!, { ...NO_KEYS, ...held });
-    for (const point of points.slice(1)) stroke.move(point);
+    const stroke = lineTool(settings).start(ground, draft, points[0]!, { ...NO_KEYS, ...held, alt: alts?.[0] ?? held.alt ?? false });
+    points.forEach((point, i) => i > 0 && stroke.move(point, held.shift, alts?.[i]));
     draft.commit();
   };
   /** The lines of Start in the order they are drawn: their ink, their ends where there are any, and their runs. */
@@ -211,6 +214,36 @@ describe("each drag is its own line", () => {
       else draft.drop();
     }
     expect(lines()).toEqual([line([row(0, 1, 2)])]);
+  });
+});
+
+describe("Alt during a drag", () => {
+  const [o, I] = [false, true];
+
+  it("goes straight from the last stop the trace reached, from the moment Alt is pressed", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(1, 0), [1.6, 0.7], at(3, 2)], {}, [o, o, I, I]);
+    expect(lines()).toEqual([line([["f:0,0", "f:1,0", "f:2,1", "f:3,2"]])]);
+  });
+
+  it("traces on from the end of the piece once Alt is let go, and goes straight again when it is pressed again", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), at(1, 0), [1.6, 0.7], at(3, 2), at(3, 3), [3.55, 3.45], at(0, 3)], {}, [o, o, I, I, o, I, I]);
+    expect(lines()).toEqual([line([["f:0,0", "f:1,0", "f:2,1", "f:3,2", "f:3,3", "f:2,3", "f:1,3", "f:0,3"]])]);
+  });
+
+  it("traces on from a free end, and backing up takes the stretches of a piece back one by one", () => {
+    const { drag, lines } = sheet();
+    drag(THIN, [at(0, 0), [2.2, 2.75], at(2, 3)], {}, [I, I, o]);
+    expect(lines()).toEqual([line([["f:0,0", "@2.2,2.75", "f:2,2", "f:2,3"]])]);
+    drag(RED, [at(4, 0), at(4, 1), at(4, 4), at(4, 3)], {}, [o, o, I, o]);
+    expect(lines().at(-1)).toEqual(line([["f:4,0", "f:4,1", "f:4,2", "f:4,3"]], "#c8452f"));
+  });
+
+  it("keeps one pair of ends however often Alt is pressed", () => {
+    const { drag, lines } = sheet();
+    drag(ARROW, [at(0, 4), at(1, 4), [1.6, 4.3], at(3, 2), at(3, 1)], {}, [o, o, I, I, o]);
+    expect(lines()).toEqual([line([["f:0,4", "f:1,4", "f:2,3", "f:3,2", "f:3,1"]], NAVY, ["ring", "arrow"])]);
   });
 });
 

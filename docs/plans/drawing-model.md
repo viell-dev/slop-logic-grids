@@ -347,11 +347,14 @@ Two machines, configured by the tools:
     of the rim.
   - **Line with Shift** has the stops of Border with Shift, so one line can run through centres,
     corners and middles.
-  - **Line with Alt** does not trace. At every move it takes back what the drag drew and draws one
-    straight piece from the end at the press to the end at the pointer, stretch by stretch through
-    the stops it runs exactly through, and its first stretch decides as a trace's does. An end is
-    the stop within 0.15 of it on a printed cell of the grid there, of any sort, or else a free
-    point.
+  - **Line with Alt** does not trace while Alt is held, from the moment it is pressed. At every move
+    it takes back the piece drawn since then and draws one straight piece from the last stop the
+    trace reached, or the end at the press, to the end at the pointer. It draws stretch by stretch
+    through the stops the piece runs exactly through, and those stretches are steps of the drag as
+    traced ones are. The first stretch of the drag decides as a trace's does, whichever draws it. An
+    end is the stop within 0.15 of it on a printed cell of the grid there, of any sort, or else a
+    free point. Once Alt is let go the trace goes on from the piece's end; from a free end its first
+    stretch is straight.
   - Two stops in a row with no link draw nothing, and the trace goes on from the second. Border is
     the exception once its drag has been at a corner: two stops on the rim of one cell, as after
     waiting inside it, are joined round that cell the shorter way, and of two equal ways the one

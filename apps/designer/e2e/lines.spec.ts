@@ -71,3 +71,23 @@ test("Alt draws one straight piece, through the cells it runs exactly through an
   await designer.expectMarks(["line|#1", "line|#2"]);
   expect((await saved(designer)).map(({ runs }) => runs)).toEqual([[["f:0,0", "f:1,1", "f:2,2"]], [["f:3,0", "@5.2,1.3"]]]);
 });
+
+test("Alt pressed during a drag goes straight from the last cell reached, and letting go of it traces on", async ({ designer, page }) => {
+  await start(designer);
+  await designer.press([0.5, 0.5]);
+  await designer.move([1.5, 0.5], [1.6, 0.7]);
+  // Alt during a drag is the line's alone: the browser does not also take it, to open its menu.
+  await page.evaluate(() => {
+    const seen: boolean[] = ((window as unknown as { altKept: boolean[] }).altKept = []);
+    for (const type of ["keydown", "keyup"]) window.addEventListener(type, (event) => seen.push((event as KeyboardEvent).defaultPrevented));
+  });
+  await page.keyboard.down("Alt");
+  await designer.move([3.5, 2.5]);
+  // Alt is let go with the pointer still, and the trace goes on from the end of the piece.
+  await page.keyboard.up("Alt");
+  expect(await page.evaluate(() => (window as unknown as { altKept: boolean[] }).altKept)).toEqual([true, true]);
+  await designer.move([3.5, 3.5]);
+  await page.mouse.up();
+  await designer.expectMarks(["line|#1"]);
+  expect((await saved(designer)).map(({ runs }) => runs)).toEqual([[["f:0,0", "f:1,0", "f:2,1", "f:3,2", "f:3,3"]]]);
+});

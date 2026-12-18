@@ -391,16 +391,16 @@ export class Studio {
       drag.at = pixel;
     } else if (drag.kind === "draw" || drag.kind === "press") {
       const merged = event.getCoalescedEvents?.() ?? [];
-      for (const one of merged.length ? merged : [event]) this.draw(drag, this.pixel(one), event.shiftKey);
+      for (const one of merged.length ? merged : [event]) this.draw(drag, this.pixel(one), event.shiftKey, event.altKey);
       this.pointer = pixel;
       this.refreshOverlay();
     }
   }
 
-  private draw(drag: Drag & { kind: "draw" | "press" }, pixel: Point, shift: boolean): void {
+  private draw(drag: Drag & { kind: "draw" | "press" }, pixel: Point, shift: boolean, alt: boolean): void {
     const { field } = drag.ground;
     const at = toField(field, fromPixel(this.view, pixel));
-    const move = (point: Point) => (drag.kind === "press" ? drag.stroke.move(point) : drag.stroke.move(point, shift));
+    const move = (point: Point) => (drag.kind === "press" ? drag.stroke.move(point) : drag.stroke.move(point, shift, alt));
     if (!drag.waiting) return move(at);
     // Until it is a drag, the way is kept and nothing follows it.
     drag.waiting.push(at);
@@ -444,10 +444,19 @@ export class Studio {
     if (this.typingKeys) this.focusField();
   }
 
-  /** Shift, Alt and Ctrl change what a click would do, also while the pointer rests. */
-  hold(event: KeyboardEvent): void {
-    this.keys = heldIn(event);
+  /**
+   * Shift, Alt and Ctrl change what a click would do, also while the pointer rests. During a drag Shift and Alt count
+   * from the moment they change, so that pressing or letting go of Alt with the pointer still turns a line straight or
+   * back to tracing. Tells whether a drag is drawing, so that Alt there is not also the browser's.
+   */
+  hold(event: KeyboardEvent): boolean {
+    const keys = heldIn(event);
+    const { drag, pointer } = this;
+    const changed = keys.shift !== this.keys.shift || keys.alt !== this.keys.alt;
+    this.keys = keys;
+    if (changed && drag?.kind === "draw" && pointer) this.draw(drag, pointer, keys.shift, keys.alt);
     this.refreshOverlay();
+    return drag?.kind === "draw";
   }
 
   letGo(): void {

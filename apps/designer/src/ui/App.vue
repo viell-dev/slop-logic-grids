@@ -117,7 +117,11 @@ function onKeyup(event: KeyboardEvent) {
   studio.releaseKey(event.key);
 }
 const MODIFIERS = ["Shift", "Alt", "Control", "Meta"];
-const onModifier = (event: KeyboardEvent) => { if (MODIFIERS.includes(event.key)) studio.hold(event); };
+const onModifier = (event: KeyboardEvent) => {
+  if (!MODIFIERS.includes(event.key)) return;
+  // Alt pressed and let go during a drag turns a line straight and back. It must not then also open the browser's menu.
+  if (studio.hold(event) && event.key === "Alt") event.preventDefault();
+};
 /** The window does not hear of keys that are let go elsewhere. */
 function onBlur() {
   studio.holdSpace(false);
