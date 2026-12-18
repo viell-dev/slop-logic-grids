@@ -117,6 +117,8 @@ test("a grip between two lines opens a gap, the panel sizes it and closes it, an
 test("New takes its size from a drag over its picture, on squares and on triangles", async ({ designer, page }) => {
   await designer.button("New").click();
   const dialog = page.getByRole("dialog", { name: "New design" });
+  // Nothing of the sheet shows through the window.
+  await expect(dialog).toHaveCSS("background-color", "rgb(39, 44, 52)");
   const picture = dialog.locator(".picture svg");
   /** Where a point of the picture is in the window: in cells from its upper left corner, or from its middle. */
   const on = (point: Point, fromMiddle = false) =>
