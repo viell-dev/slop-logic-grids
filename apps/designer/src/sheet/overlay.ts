@@ -6,7 +6,7 @@ import { toField, toSheet, type Field } from "../geometry/fields";
 import { halfName, readPlace, type Cell, type Place, type Point } from "../geometry/names";
 import { add, around, distance, outlineOf, pointOf, scale, sliceOutline, subtract, widthOf } from "../geometry/shape";
 import { outlinesOf } from "../geometry/outline";
-import { GRIP, gripCentre, type Grip } from "../tools/grid";
+import { GRIP, gripCentre, sameGrip, TICK, type Grip } from "../tools/grid";
 import { markShapes, placeOfMark } from "./markShapes";
 import { marksOf, sceneAfter, type Scene } from "./scene";
 import { group, path, type Shape } from "./shapes";
@@ -165,15 +165,21 @@ export function nearbyDots(field: Field, p: Point, reach = 2.6): Shape[] {
     }));
 }
 
-/** Grips of the Grid tool: a short bar outside each side of a grid, the one under the pointer or being pulled brighter. */
+/**
+ * Grips of the Grid tool: a short bar outside each side of a grid, and a tick where every two lines meet beyond them. The
+ * one under the pointer or being pulled is brighter.
+ */
 export function gripShapes(field: Field, grips: readonly Grip[], pixel: number, active: Grip | null): Shape[] {
-  const half = (GRIP.length / 2) * pixel;
-  const width = pixels(GRIP.thickness * pixel * field.unit);
   return grips.flatMap((grip) => {
+    // A bar lies along its side. A tick lies along its lines, beyond the bars.
+    const [lengthwise, length, thickness]: [Point, number, number] = grip.kind === "side"
+      ? [[-grip.out[1], grip.out[0]], GRIP.length, GRIP.thickness]
+      : [grip.out, TICK.to - TICK.from, TICK.thickness];
     const centre = gripCentre(grip, pixel);
-    const along: Point = [-grip.out[1], grip.out[0]];
-    const d = openPath([add(centre, scale(along, -half)), add(centre, scale(along, half))].map((p) => toSheet(field, p)));
-    const on = active !== null && active.axis === grip.axis && active.end === grip.end;
+    const half = (length / 2) * pixel;
+    const width = pixels(thickness * pixel * field.unit);
+    const d = openPath([add(centre, scale(lengthwise, -half)), add(centre, scale(lengthwise, half))].map((p) => toSheet(field, p)));
+    const on = active !== null && sameGrip(active, grip);
     const line = { fill: "none", "stroke-linecap": "round" };
     return [
       path(d, { ...line, stroke: "#ffffff", "stroke-width": width + pixels(3 * pixel * field.unit) }),

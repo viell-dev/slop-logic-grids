@@ -16,8 +16,8 @@ import { Shapes } from "./Shapes";
 const props = defineProps<{
   picture: Picture;
   number: number;
-  /** What every frame of the row shows, in sheet units. */
-  bounds: { width: number; height: number };
+  /** What every frame of the row shows, in sheet units, from the top left corner of the grid. */
+  bounds: { left: number; top: number; width: number; height: number };
   look?: Row["look"] | undefined;
   pans?: boolean;
 }>();
@@ -82,7 +82,7 @@ const HAND = "M-5 1v-6a1.600 1.600 0 0 1 3 0v-2a1.600 1.600 0 0 1 3 0v2a1.600 1.
 <template>
   <svg class="frame" :viewBox="`0 0 ${box.width + SIDE} ${box.height}`" aria-hidden="true">
     <svg :width="box.width" :height="box.height">
-      <g :transform="`translate(${MARGIN} ${(box.height - bounds.height * UNIT) / 2})`">
+      <g :transform="`translate(${MARGIN - bounds.left * UNIT} ${(box.height - bounds.height * UNIT) / 2 - bounds.top * UNIT})`">
         <g :transform="moved"><Shapes :shapes="picture.shapes" /></g>
         <template v-if="picture.gone.length > 1">
           <polyline :points="line(picture.gone)" class="halo" />

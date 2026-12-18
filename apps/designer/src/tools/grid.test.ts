@@ -1,4 +1,4 @@
-/** Grid: cutting cells out and bringing them back, and pulling and pushing the sides, without moving a mark. */
+/** Grid: cutting cells out and bringing them back, pulling and pushing the sides, and opening gaps, without moving a mark. */
 import { describe, expect, it } from "vitest";
 import type { Grid } from "../document/design";
 import { DesignDocument } from "../document/document";
@@ -7,8 +7,8 @@ import { writeDesign } from "../document/writeFile";
 import { cellsOf } from "../geometry/cells";
 import type { Gap } from "../geometry/gaps";
 import type { Point } from "../geometry/names";
-import { centreOf, dot, mean, outlineOf, subtract } from "../geometry/shape";
-import { gridTool, gripCentre, gripsOf, linesWords, printedOf, resized } from "./grid";
+import { add, centreOf, dot, mean, outlineOf, scale, subtract } from "../geometry/shape";
+import { gapGripsOf, gapSize, gridPanel, gridTool, gripAt, gripCentre, linesWords, printedOf, resized, sameGrip, sideGripsOf, TICK, withGap } from "./grid";
 import { NO_KEYS, type Ground, type Keys } from "./tool";
 
 const PIXEL = 1 / 56;
@@ -53,7 +53,7 @@ describe.each([
 ] as const)("Grid on %s", (_, size, gaps) => {
   it("has a grip outside the middle of each side, two for each axis", () => {
     const { field } = sheet(size, gaps);
-    const grips = gripsOf(field());
+    const grips = sideGripsOf(field());
     expect(grips).toHaveLength(2 * field().lattice.axes.length);
     const centre = mean([...field().cells].map((cell) => centreOf(field().lattice, cell)));
     for (const grip of grips) {
@@ -67,10 +67,10 @@ describe.each([
   it("adds lines on any side without renaming a cell or moving a mark, and one undo takes them away", () => {
     const { document, field, ground, drag, printed, marks } = sheet(size, gaps);
     const before = { cells: printed(), marks: marks() };
-    const count = gripsOf(field()).length;
+    const count = sideGripsOf(field()).length;
     for (let i = 0; i < count; i++) {
       // The grips follow the sides as they move.
-      const grip = gripsOf(field())[i]!;
+      const grip = sideGripsOf(field())[i]!;
       const grown = printed();
       const press = gripCentre(grip, PIXEL);
       drag([press, [press[0] + grip.out[0] * 2 * grip.spacing, press[1] + grip.out[1] * 2 * grip.spacing]]);
@@ -92,12 +92,59 @@ describe.each([
   it("pushes a side in line by line, keeps the marks there, and stops at the last line", () => {
     const { field, drag, printed, marks } = sheet(size, gaps);
     const before = marks();
-    const [grip] = gripsOf(field());
+    const [grip] = sideGripsOf(field());
     const press = gripCentre(grip!, PIXEL);
     drag([press, [press[0] - grip!.out[0] * 50 * grip!.spacing, press[1] - grip!.out[1] * 50 * grip!.spacing]]);
     const lanes = new Set([...printed()].map((cell) => field().lattice.lane(cell, grip!.axis)));
     expect(lanes.size).toBe(1);
     expect(marks()).toBe(before);
+  });
+
+  it("has a tick wherever two lines meet, beyond the grid, and each grip is the one found where it shows", () => {
+    const { field } = sheet(size, gaps);
+    const { lattice, cells } = field();
+    const ticks = gapGripsOf(field());
+    const lines = gridPanel(lattice, field().grid, {}).lines;
+    expect(ticks).toHaveLength(lines.reduce((sum, { count }) => sum + count - 1, 0));
+    for (const tick of ticks) {
+      for (const away of [TICK.from, (TICK.from + TICK.to) / 2, TICK.to]) {
+        const cell = lattice.cellAt(add(tick.at, scale(tick.out, away * PIXEL)));
+        expect(cell === null || !cells.has(cell)).toBe(true);
+      }
+    }
+    for (const grip of [...sideGripsOf(field()), ...ticks]) expect(sameGrip(gripAt(field(), gripCentre(grip, PIXEL), PIXEL)!, grip)).toBe(true);
+  });
+
+  it("opens a gap with a tick in every direction, without renaming a cell or moving a mark, and one undo closes it", () => {
+    const { document, field, drag, printed, marks } = sheet(size, gaps);
+    const before = { cells: printed(), marks: marks(), gaps: field().grid.gaps };
+    const { axes } = field().lattice;
+    for (const axis of axes) {
+      const ticks = gapGripsOf(field()).filter((tick) => tick.axis === axis);
+      const tick = ticks[Math.floor(ticks.length / 2)]!;
+      const press = gripCentre(tick, PIXEL);
+      drag([press, add(press, scale(tick.across, 0.53))]);
+      const size = gapSize(tick.size + 0.53);
+      expect(field().grid.gaps).toContainEqual({ axis, before: tick.before, size });
+      // The tick follows the edge of its line.
+      const moved = gapGripsOf(field()).find((one) => sameGrip(one, tick))!;
+      expect(dot(subtract(moved.at, tick.at), tick.across)).toBeCloseTo(size - tick.size, 9);
+    }
+    expect(printed()).toEqual(before.cells);
+    expect(marks()).toBe(before.marks);
+    for (const _ of axes) document.undo();
+    expect(field().grid.gaps).toEqual(before.gaps);
+  });
+
+  it("closes a gap when its tick is pushed back past none", () => {
+    const { field, drag } = sheet(size, gaps);
+    const [gap] = gaps;
+    if (!gap) return;
+    const tick = gapGripsOf(field()).find((one) => one.axis === gap.axis && one.before === gap.before)!;
+    expect(tick.size).toBe(gap.size);
+    const press = gripCentre(tick, PIXEL);
+    drag([press, add(press, scale(tick.across, -3))]);
+    expect(field().grid.gaps).toEqual([]);
   });
 
   it("cuts out the cells a drag passes, keeps what is drawn there, and restores them from a cut cell", () => {
@@ -146,6 +193,38 @@ describe("Grid", () => {
     expect(printed().size).toBe(1);
     drag([[3.5, 0.5], [2.5, 0.5]], { erase: true });
     expect(printed().size).toBe(1);
+  });
+
+  it("keeps a gap when its lines go, and shows it again when they come back", () => {
+    const { document, field, drag } = sheet(SQUARES, [{ axis: "y", before: 2, size: 0.5 }]);
+    const names = { x: "row", y: "column" };
+    const panel = () => gridPanel(field().lattice, field().grid, names);
+    expect(panel().gaps).toEqual([{ axis: "y", before: 2, size: 0.5, words: "Columns 2 and 3" }]);
+    const right = sideGripsOf(field()).find((grip) => grip.axis === "y" && grip.end === 1)!;
+    const press = gripCentre(right, PIXEL);
+    drag([press, add(press, scale(right.out, -2))]);
+    expect(panel().size).toBe("3 rows × 2 columns, 6 cells");
+    expect(panel().gaps).toEqual([]);
+    expect(field().grid.gaps).toEqual([{ axis: "y", before: 2, size: 0.5 }]);
+    const back = sideGripsOf(field()).find((grip) => grip.axis === "y" && grip.end === 1)!;
+    const from = gripCentre(back, PIXEL);
+    drag([from, add(from, scale(back.out, 2))]);
+    expect(panel().gaps).toHaveLength(1);
+    // The column after the gap stands where it stood.
+    const cell = field().lattice.cell(0, 2);
+    expect(centreOf(field().lattice, cell)).toEqual([3, 0.5]);
+    expect(document.canUndo).toBe(true);
+  });
+
+  it("sizes a gap in steps up to four cells, and keeps the gaps in order", () => {
+    expect([gapSize(0.53), gapSize(-1), gapSize(0.02), gapSize(9), gapSize(9, 6), gapSize(1.004)]).toEqual([0.55, 0, 0, 4, 6, 1]);
+    const { field } = sheet(SQUARES);
+    const { lattice } = field();
+    let grid = withGap(field().grid, lattice, "y", 3, 0.5);
+    grid = withGap(grid, lattice, "x", 2, 0.25);
+    grid = withGap(grid, lattice, "y", 1, 1);
+    expect(grid.gaps).toEqual([{ axis: "x", before: 2, size: 0.25 }, { axis: "y", before: 1, size: 1 }, { axis: "y", before: 3, size: 0.5 }]);
+    expect(withGap(grid, lattice, "y", 1, 0).gaps).toEqual([{ axis: "x", before: 2, size: 0.25 }, { axis: "y", before: 3, size: 0.5 }]);
   });
 
   it("names the printed cells the same way a new grid does", () => {

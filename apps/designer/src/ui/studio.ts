@@ -24,7 +24,7 @@ import type { Stroke } from "../strokes/stroke";
 import { stopWord } from "../strokes/stops";
 import { LABEL, labelPlace, labelSettings, type AreaSettings } from "../tools/area";
 import { turnedOn, type FillSettings } from "../tools/fill";
-import { gripAt, gripsOf, GripStroke, gridTool, linesWords, plural, type Grip } from "../tools/grid";
+import { gapOf, GapStroke, gapSize, gridPanel, gripAt, gripsOf, GripStroke, gridTool, plural, sameGrip, withGap, type Grip, type GridPanel } from "../tools/grid";
 import type { LineSettings } from "../tools/line";
 import { firstWay, headingOf } from "../tools/places";
 import { NUMBER_GRIDS, paintedWith, pictureColoursOf, toolsets, type ReadyMade } from "../tools/readyMade";
@@ -95,8 +95,8 @@ export class Studio {
     unseen: 0,
     /** Where the caret of Text is in the window, for the hidden field that takes the keys, and how high a line is. */
     caret: null as { left: number; top: number; height: number } | null,
-    /** The grid that Grid shapes, for the panel: its name, and how many lines and cells it has. */
-    grid: null as { name: string; size: string } | null,
+    /** The grid that Grid shapes, for the panel: its name, how many lines and cells it has, and its gaps. */
+    grid: null as GridPanel | null,
     /** Whether the pointer is on a grip of Grid, which a drag pulls. */
     gripped: false,
   });
@@ -273,8 +273,8 @@ export class Studio {
     // A design only ever gains colours.
     if (state.colours.length !== document.colours.length) state.colours = [...document.colours];
     const field = this.shapedGrid();
-    const grid = field && { name: field.grid.name, size: linesWords(field.lattice, field.grid, KINDS[field.grid.kind].lines) };
-    if (grid?.name !== state.grid?.name || grid?.size !== state.grid?.size) state.grid = grid;
+    const grid = field && gridPanel(field.lattice, field.grid, KINDS[field.grid.kind].lines);
+    if (JSON.stringify(grid) !== JSON.stringify(state.grid)) state.grid = grid;
   }
 
   /** A grid that changes shape is a new field. What pointed at the old one points at the new one. */
@@ -397,6 +397,9 @@ export class Studio {
 
   private ground(at: Point): Ground | null {
     const { fields } = this.document;
+    // The grips of Grid stand outside their grid, where another one may be nearer.
+    const gripped = this.state.tool === "grid" ? this.gripAt(at) : null;
+    if (gripped) return this.groundOf(gripped.field);
     const field = fields.at(at, this.last);
     // Grid shapes the grid itself, also from one of its clue blocks.
     const owner = field?.block && this.state.tool === "grid" ? fields.get(field.block.of) : field;
@@ -617,6 +620,11 @@ export class Studio {
     this.describe(ground, own);
     if (!tool || this.space) return sheet.setOverlay([]);
     const stops = state.shift && tool.stops ? stopShapes(field, tool.stops(ground, own)) : [];
+    if (drag?.kind === "draw" && drag.stroke instanceof GapStroke) {
+      const { size } = drag.stroke;
+      state.doing = { words: size ? `Gap ${size.toFixed(2)} cell` : "No gap", at: pointer };
+      return sheet.setOverlay([]);
+    }
     if (drag?.kind === "draw" && drag.stroke instanceof GripStroke) {
       const { grip: { axis }, lines } = drag.stroke;
       const names: Readonly<Record<string, string>> = KINDS[field.grid.kind].lines;
@@ -801,20 +809,29 @@ export class Studio {
   private gripUnder(): { field: Field; grip: Grip } | null {
     const { pointer, drag, state } = this;
     if (state.tool !== "grid" || !pointer || drag || this.cursor || this.space) return null;
-    const at = fromPixel(this.view, pointer);
-    const ground = this.ground(at);
-    const grip = ground && gripAt(ground.field, toField(ground.field, at), ground.pixel!);
-    return grip ? { field: ground.field, grip } : null;
+    return this.gripAt(fromPixel(this.view, pointer));
+  }
+
+  /** The grip of any grid at a point of the sheet, the topmost grid first. */
+  private gripAt(at: Point): { field: Field; grip: Grip } | null {
+    for (const field of this.document.fields.list.toReversed()) {
+      if (field.block) continue;
+      const grip = gripAt(field, toField(field, at), this.groundOf(field).pixel!);
+      if (grip) return { field, grip };
+    }
+    return null;
   }
 
   /** The rim and the grips of every grid, the grip under the pointer or being pulled brighter. */
   private gridGuides(under: { field: Field; grip: Grip } | null): Shape[] {
     const { drag } = this;
-    const pulled = drag?.kind === "draw" && drag.stroke instanceof GripStroke ? { field: drag.ground.field, grip: drag.stroke.grip } : under;
+    const pulled = drag?.kind === "draw" && (drag.stroke instanceof GripStroke || drag.stroke instanceof GapStroke)
+      ? { field: drag.ground.field, grip: drag.stroke.grip }
+      : under;
     return this.document.fields.list.filter((field) => !field.block).flatMap((field) => {
       const active = pulled?.field.id === field.id ? pulled.grip : null;
       const grips = gripsOf(field);
-      const matching = active && grips.find((grip) => grip.axis === active.axis && grip.end === active.end);
+      const matching = active && grips.find((grip) => sameGrip(grip, active));
       const { pixel } = this.groundOf(field);
       return [...rimShapes(field, pixel!), ...gripShapes(field, grips, pixel!, matching ?? null)];
     });
@@ -936,6 +953,24 @@ export class Studio {
     }
     this.say(`The first colour faces ${facingWords(settings.facing ?? FACING)}`);
     this.refreshOverlay();
+  }
+
+  /** Gives the grid that Grid shapes a gap of a size before a line, or closes the gap there with 0. One step to undo. */
+  setGap(axis: string, before: number, size: number): void {
+    const field = this.shapedGrid();
+    if (!field || !Number.isFinite(size)) return;
+    this.settle();
+    const now = gapOf(field.grid, axis, before);
+    const next = gapSize(size, now);
+    if (next !== now) this.document.edit((draft) => draft.set("grids", field.id, withGap(field.grid, field.lattice, axis, before, next)));
+    this.say(next ? `Gap ${next.toFixed(2)} cell` : "No gap");
+  }
+
+  /** Opens a gap of half a cell before a line, unless there is one. */
+  openGap(axis: string, before: number): void {
+    const field = this.shapedGrid();
+    if (field && gapOf(field.grid, axis, before)) this.say("There is a gap there already");
+    else this.setGap(axis, before, 0.5);
   }
 
   setBorder(look: Partial<BorderLook>): void {

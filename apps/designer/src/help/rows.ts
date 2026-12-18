@@ -238,6 +238,8 @@ const tracing: Row[] = [
 
 /** Grips sit 11 pixels outside a side, which at the size of help is about a fifth of a cell. */
 const GRIP_OFF = 0.2;
+/** The middle of a grip between two lines, 24 pixels out along them, which at the size of help is three sevenths of a cell. */
+const TICK_OFF = 3 / 7;
 /** How far apart the rows of a grid of triangles are. */
 const HEIGHT = Math.sqrt(3) / 2;
 
@@ -283,6 +285,25 @@ const shaping: Row[] = [
     says: "A grid of triangles has a grip on each of its six sides. The one below it is pulled down by one row, and the sides beside it grow longer.",
     grid: { kind: "triangle", side: 2 },
     moves: [{ way: [[3, 4 * HEIGHT + GRIP_OFF], [3, 5 * HEIGHT + GRIP_OFF]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }],
+  },
+  {
+    caption: "A grip between two lines opens a gap.",
+    says: "Above the grid a small grip stands where every two columns meet. The one between the second and third column is dragged right by half a cell, and a gap opens there. The teal border on that line shows on both edges.",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    before: marks("border", "e:2,0,W e:2,1,W", border(TEAL)),
+    moves: [{ way: [[2, -TICK_OFF], [2.25, -TICK_OFF], [2.5, -TICK_OFF]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "Gaps open between lines in every direction.",
+    says: "A grid of triangles has grips between its lines in all three directions. The one below it, between a teal and a navy / strip, is dragged across them by half a cell, and the strips part.",
+    grid: { kind: "triangle", side: 2 },
+    before: {
+      ...painted(TEAL, "f:2,0,R f:3,0,L f:1,1,R f:2,1,L f:0,2,R f:1,2,L f:0,3,L"),
+      ...painted(NAVY, "f:3,0,R f:2,1,R f:3,1,L f:1,2,R f:2,2,L f:0,3,R f:1,3,L"),
+    },
+    moves: [{ way: [[2 - TICK_OFF / 2, (4 + TICK_OFF) * HEIGHT], [2 - TICK_OFF / 2 + HEIGHT / 2, (4 + TICK_OFF) * HEIGHT + 0.25]], button: "left" }],
     frames: ["before", { move: 0, point: 1 }],
   },
 ];

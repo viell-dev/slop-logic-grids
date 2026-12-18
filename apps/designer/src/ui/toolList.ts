@@ -91,7 +91,7 @@ export const TOOLS: readonly ToolEntry[] = [
     hints: [
       { keys: ["Click"], does: "cut a cell out or bring it back" },
       { keys: ["Drag"], does: "cut cells, or bring them back from a cut one" },
-      { keys: ["Drag a grip"], does: "add or take away lines" },
+      { keys: ["Drag a grip"], does: "add or take away lines, or space them" },
       { keys: ["Right drag"], does: "cut" },
       { keys: ["Space"], does: "pan" },
     ],

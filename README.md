@@ -76,6 +76,7 @@ endless sheet, and you can paint on it, next to it and around it.
 | Zoom                     | Ctrl and the wheel, or + and −. **Fit** (Ctrl+0) shows everything, **Home** the main grid                      |
 | Cut cells out of a grid  | Choose **Grid** (G) and click or drag over cells. A drag that starts on a cut cell brings cells back           |
 | Add or take away lines   | With **Grid**, pull a grip outside a side out or push it in. Nothing that is drawn moves or goes               |
+| Space lines apart        | With **Grid**, drag a grip between two lines across them, or open a gap in the panel and type its size         |
 | Draw without a mouse     | Tab to the sheet, move with the arrow keys, Enter starts and ends a stroke. Esc leaves the sheet               |
 | Look up a tool           | Press F1 or the **?** beside the tool's name. The pictures show the hand, the keys and what they leave behind  |
 
@@ -86,8 +87,9 @@ the browser. **Open** (Ctrl+O) reads it again. Designs are not kept in the brows
 before you close the page. Undo lasts until you open or make another design.
 
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
-grids with gaps and clue blocks, which the designer cannot make yet, the same grids with texts on
-every sort of place, and the layered 5 × 5 exercise of the plan as the browser tests draw it.
+grids with gaps and with clue blocks, the same grids with texts on every sort of place, and the
+layered 5 × 5 exercise of the plan as the browser tests draw it. The designer cannot make clue
+blocks yet.
 
 **Files need not stay readable while there are prototypes.** This one writes version 5, and cannot
 open the files of earlier prototypes. A file with marks that this version cannot draw yet opens all
