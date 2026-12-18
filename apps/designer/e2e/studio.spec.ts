@@ -177,9 +177,9 @@ for (const [width, height, rail, toolset, panel] of [[1280, 720, 54, 168, 256], 
     await page.setViewportSize({ width, height });
     const left = rail + toolset;
     await expect.poll(() => designer.sheet.boundingBox()).toEqual({ x: left, y: 44, width: width - left - panel, height: height - 44 - 26 });
-    // Folded, the toolset gives its room to the sheet.
-    await page.getByRole("button", { name: "Fold the toolset" }).click();
-    await expect.poll(async () => (await designer.sheet.boundingBox())!.x).toBe(rail + 36);
+    // Folded, the toolset gives all its room to the sheet and keeps no bar of its own.
+    await page.getByRole("banner").getByRole("button", { name: "Toolset", exact: true }).click();
+    await expect.poll(async () => (await designer.sheet.boundingBox())!.x).toBe(rail);
   });
 }
 
