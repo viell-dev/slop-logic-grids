@@ -62,6 +62,14 @@ export class Fields {
     return id === null ? undefined : this.byId.get(id);
   }
 
+  /** Those that can have a place in common with the one a place is named by: itself, and the clue blocks of its grid. */
+  around(place: Place): Field[] {
+    const own = this.of(place);
+    if (!own) return [];
+    const grid = this.ownerOf(own);
+    return [own, ...this.list.filter((field) => field !== own && field.block?.of === grid.id)];
+  }
+
   /**
    * The grid or clue block for a point on the sheet: the last one drawn with a printed cell there, otherwise the
    * nearest within one unit, otherwise the grid used last, continued beyond its rim. On the rim between a grid and

@@ -178,12 +178,15 @@ export class Sheet {
         // A symbol joined into the line takes the look of the border.
         for (const drawing of this.shown) for (const other of sides.flatMap((side) => this.document.at(drawing, "symbol", side))) marks.set(`${drawing} ${other}`, [drawing, other]);
       }
-      const grid = sides[0] !== undefined && this.document.fields.of(sides[0]);
-      if (!grid) continue;
-      const own = this.grids.get(grid.id)!;
-      const blocks = printed.get(own) ?? new Set();
-      printed.set(own, blocks);
-      for (const block of sides.flatMap((side) => own.blocksOf(side))) blocks.add(block);
+      for (const side of sides) {
+        // The rim of a grid is also the inner side of the clue boxes there, and two clue blocks can share a side.
+        for (const field of this.document.fields.around(side)) {
+          const own = this.grids.get(field.id)!;
+          const blocks = printed.get(own) ?? new Set();
+          printed.set(own, blocks);
+          for (const block of own.blocksOf(side)) blocks.add(block);
+        }
+      }
     }
     for (const [drawing, key] of marks.values()) this.drawMark(drawing, key);
     this.merged.draw(this.hidden);

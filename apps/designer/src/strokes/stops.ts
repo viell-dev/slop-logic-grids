@@ -10,6 +10,8 @@ const REACH = 0.35;
 const FINE_REACH = 0.2;
 /** How much of a side belongs to the corner at each of its ends, as a part of its length. */
 const CORNER = 0.35;
+/** How far out from the centre a corner counts with Shift, as a part of the way there. */
+const HALFWAY = 0.5;
 
 /**
  * How far a point is from the line between a side's end and the centre, counted towards the side. With Shift the
@@ -21,6 +23,19 @@ function spokeDepths(a: Point, b: Point, centre: Point): [(p: Point) => number, 
   return [from(a, -1), from(b, 1)];
 }
 
+/**
+ * How far out toward a corner a point of a cell is: 0 at the centre, 1 at the corner, and the same everywhere along the way
+ * from the corner before it to the one after it. Past the half the corner counts, and not the centre. In a cell with
+ * equal sides that is whichever of the two is nearer. In a long one, such as a slot for words, a corner can be nearer than
+ * the centre to a point in the middle between two sides, where a straight cut has to pass.
+ */
+function shareOf(outline: readonly Point[], centre: Point, i: number): (p: Point) => number {
+  const n = outline.length;
+  const along = subtract(outline[(i + 1) % n]!, outline[(i + n - 1) % n]!);
+  const whole = cross(along, subtract(outline[i]!, centre));
+  return (p) => cross(along, subtract(p, centre)) / whole;
+}
+
 export function traceStops(lattice: Lattice, fine: boolean): Positions {
   const shape = cellular(lattice);
   const named = remember((cell) => ({ corners: lattice.corners(cell), sides: sidesOf(lattice, cell) }));
@@ -29,7 +44,7 @@ export function traceStops(lattice: Lattice, fine: boolean): Positions {
   const boundaries = remember((cell) => {
     const { outline, centre, width } = shape(cell);
     const depth = (i: number) => (p: Point) => depths(outline, p)[i]!;
-    const nearer = (a: Point, b: Point) => zeroOf((p) => distance(p, a) ** 2 - distance(p, b) ** 2);
+    const shares = outline.map((_, i) => shareOf(outline, centre, i));
     const all: Boundary[] = [];
     outline.forEach((a, i) => {
       const b = outline[(i + 1) % outline.length]!;
@@ -38,8 +53,8 @@ export function traceStops(lattice: Lattice, fine: boolean): Positions {
       for (let j = i + 1; j < outline.length; j++) all.push(zeroOf((p) => depth(i)(p) - depth(j)(p)));
       if (!fine) return;
       for (const spoke of spokeDepths(a, b, centre)) all.push(zeroOf((p) => depth(i)(p) - spoke(p)));
-      all.push(nearer(a, centre));
-      for (let j = i + 1; j < outline.length; j++) all.push(nearer(a, outline[j]!));
+      all.push(zeroOf((p) => shares[i]!(p) - HALFWAY));
+      for (let j = i + 1; j < outline.length; j++) all.push(zeroOf((p) => shares[i]!(p) - shares[j]!(p)));
     });
     return all;
   });
@@ -55,9 +70,9 @@ export function traceStops(lattice: Lattice, fine: boolean): Positions {
       const least = Math.min(...deep);
       const near = first(sides.filter((_, i) => deep[i]! <= least + TOUCH));
       const inner = () => {
-        const away = [distance(on, centre), ...outline.map((corner) => distance(on, corner))];
-        const nearest = Math.min(...away);
-        return first([cell, ...corners].filter((_, i) => away[i]! <= nearest + TOUCH));
+        const shares = [HALFWAY, ...outline.map((_, i) => shareOf(outline, centre, i)(on))];
+        const most = Math.max(...shares);
+        return first([cell, ...corners].filter((_, i) => shares[i]! >= most - TOUCH));
       };
       if (least > reach * width) return fine ? inner() : null;
       const i = sides.indexOf(near);

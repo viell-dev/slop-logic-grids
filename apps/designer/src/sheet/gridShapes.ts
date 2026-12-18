@@ -41,13 +41,10 @@ const FRAME_BLOCK = "frame";
 
 export function printedGrid(field: Field): PrintedGrid {
   const { look } = field.grid;
-  if (field.block) {
-    const { paper, printed } = boxes(field, field.block);
-    return { paper, blocks: [...printed.keys()], draw: (block) => printed.get(block) ?? [], blocksOf: () => [] };
-  }
+  if (field.block) return printedBlock(field, field.block);
   const outlines = look.paper || look.frame !== "none" ? outlinesOf(field.lattice, field.cells) : [];
   const { lines } = look;
-  const printed = lines === "none" ? new Map<string, PrintedLine[]>() : linesByBlock(field, look);
+  const printed = lines === "none" ? new Map<string, PrintedLine[]>() : linesByBlock(field, look.heavyEvery);
   const dotted = look.dots ? dots(field) : new Map<string, string>();
   const isPrinted = (cell: Cell) => field.cells.has(cell);
   return {
@@ -77,10 +74,10 @@ export function gridShapes(field: Field, opened?: Opened): { paper: Shape[]; pri
 
 /** The printed line of a side, which a symbol can bend into: between two printed cells, or on the frame. Widths in cells. */
 export function printedLine(field: Field, side: Side): { ink: string; width: number } | null {
-  if (field.block) return null;
   const { look } = field.grid;
   const cells = field.lattice.beside(side);
   const printed = cells.filter((cell) => field.cells.has(cell)).length;
+  if (field.block) return printed && field.block.look.boxes === "box" ? { ink: LINE, width: LINE_WIDTH } : null;
   if (printed === 2 && look.lines !== "none") {
     if (isHeavy(field, look.heavyEvery, cells as [Cell, Cell])) return { ink: FRAME, width: HEAVY_WIDTH };
     return { ink: look.lines === "dotted" ? DOTTED : LINE, width: LINE_WIDTH };
@@ -115,10 +112,10 @@ export function paperOf(field: Field, cell: Cell): Ink | undefined {
 const points = (field: Field, turns: readonly Turn[]): Point[] => turns.map((turn) => toSheet(field, turn.point));
 
 /** Where a side lies on the sheet: once, or on both edges of a gap. The same ends in the same order from either cell. */
-export function edgesOf(field: Field, side: Side): [Point, Point][] {
+export function edgesOf(field: Field, side: Side, cells: readonly Cell[] = field.lattice.beside(side)): [Point, Point][] {
   const { lattice } = field;
   const [a, b] = lattice.ends(side);
-  const edges = lattice.beside(side).map((cell): [Point, Point] =>
+  const edges = cells.map((cell): [Point, Point] =>
     [toSheet(field, lattice.point(a, cell)), toSheet(field, lattice.point(b, cell))]);
   return edges.filter(([p, q], i) => !edges.slice(0, i).some((other) => distance(other[0], p) + distance(other[1], q) < 1e-9));
 }
@@ -132,8 +129,11 @@ function uncovered(line: PrintedLine, open: readonly Stretch[]): PrintedLine[] {
   return parts.length ? [{ ...line, d: parts.map((part) => openPath(part)).join("") }] : [];
 }
 
-/** The sides between two printed cells. At a gap the line is printed on both of its edges. */
-function linesByBlock(field: Field, look: GridLook): Map<string, PrintedLine[]> {
+/**
+ * The sides of the printed cells that have a line: in a grid those between two of them, and in a clue block with boxes all
+ * of them, each once. At a gap the line is printed on both of its edges.
+ */
+function linesByBlock(field: Field, every?: number): Map<string, PrintedLine[]> {
   const { lattice, cells } = field;
   const blocks = new Map<string, PrintedLine[]>();
   const done = new Set<Side>();
@@ -141,10 +141,10 @@ function linesByBlock(field: Field, look: GridLook): Map<string, PrintedLine[]> 
     for (const side of sidesOf(lattice, cell)) {
       if (done.has(side)) continue;
       done.add(side);
-      const others = lattice.beside(side);
-      if (others.length < 2 || !others.every((other) => cells.has(other))) continue;
-      const heavy = isHeavy(field, look.heavyEvery, others as [Cell, Cell]);
-      for (const edge of edgesOf(field, side)) {
+      const printed = lattice.beside(side).filter((other) => cells.has(other));
+      if (!field.block && printed.length < 2) continue;
+      const heavy = !field.block && isHeavy(field, every, printed as [Cell, Cell]);
+      for (const edge of edgesOf(field, side, printed)) {
         const block = blockAt(edge[0]);
         const lines = blocks.get(block);
         const line = { side, edge, d: openPath(edge), heavy };
@@ -156,8 +156,10 @@ function linesByBlock(field: Field, look: GridLook): Map<string, PrintedLine[]> 
   return blocks;
 }
 
-function lineShapes({ unit }: Field, style: "dotted" | "solid", lines: readonly PrintedLine[]): Shape[] {
-  const colour: Shape["attributes"] = style === "dotted" ? { stroke: DOTTED, "stroke-dasharray": dashes(unit) } : { stroke: LINE };
+function lineShapes({ unit, block }: Field, style: "dotted" | "solid", lines: readonly PrintedLine[]): Shape[] {
+  // Boxes have no frame that would close their outer corners.
+  const solid = { stroke: LINE, ...(block ? { "stroke-linecap": "square" } : {}) };
+  const colour: Shape["attributes"] = style === "dotted" ? { stroke: DOTTED, "stroke-dasharray": dashes(unit) } : solid;
   const [plain, heavy] = [false, true].map((wanted) => lines.filter((line) => line.heavy === wanted).map((line) => line.d).join(""));
   return [
     ...(plain ? [path(plain, { fill: "none", ...colour, "stroke-width": pixels(LINE_WIDTH * unit) })] : []),
@@ -265,23 +267,27 @@ function corners(field: Field, outlines: readonly Turn[][], opened: Opened): Sha
 
 /**
  * The slots of a clue block as trays, as boxes, or not at all. What fills them is paper, under the marks, and only the
- * lines of the boxes are printed over them.
+ * lines of the boxes are printed over them. They leave a side open as the lines of a grid do. The inner side of the first
+ * slot has the name of the grid's rim, so a border there takes the place of the box's line as well as the frame's.
  */
-function boxes(field: Field, { look }: ClueBlock): { paper: Shape[]; printed: Map<string, Shape[]> } {
-  const printed = new Map<string, Shape[]>();
-  if (look.boxes === "none") return { paper: [], printed };
+function printedBlock(field: Field, { look }: ClueBlock): PrintedGrid {
+  if (look.boxes === "none" || !field.cells.size) return { paper: [], blocks: [], draw: () => [], blocksOf: () => [] };
   const inset = look.boxes === "tray" ? 0.94 : 1;
-  let paper = "";
-  for (const cell of field.cells) {
+  const paper = [...field.cells].map((cell) => {
     const centre = centreOf(field.lattice, cell);
-    const outline = closedPath(outlineOf(field.lattice, cell).map((p) =>
+    return closedPath(outlineOf(field.lattice, cell).map((p) =>
       toSheet(field, [centre[0] + (p[0] - centre[0]) * inset, centre[1] + (p[1] - centre[1]) * inset])));
-    paper += outline;
-    if (look.boxes === "tray") continue;
-    const block = blockAt(toSheet(field, centre));
-    const line = path(outline, { fill: "none", stroke: LINE, "stroke-width": pixels(0.026 * field.unit) });
-    printed.set(block, [...(printed.get(block) ?? []), line]);
-  }
-  return { paper: [path(paper, { fill: look.paper ?? (look.boxes === "tray" ? TRAY : BOX) })], printed };
+  }).join("");
+  const printed = look.boxes === "box" ? linesByBlock(field) : new Map<string, PrintedLine[]>();
+  return {
+    paper: [path(paper, { fill: look.paper ?? (look.boxes === "tray" ? TRAY : BOX) })],
+    blocks: [...printed.keys()],
+    draw: (block, opened = CLOSED) => lineShapes(field, "solid", (printed.get(block) ?? []).flatMap((line) => uncovered(line, opened(line.side)))),
+    blocksOf(side) {
+      if (look.boxes !== "box") return [];
+      const slots = field.lattice.beside(side).filter((cell) => field.cells.has(cell));
+      return slots.length ? edgesOf(field, side, slots).map(([from]) => blockAt(from)) : [];
+    },
+  };
 }
 

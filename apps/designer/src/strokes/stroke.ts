@@ -48,6 +48,15 @@ export class Stroke {
   }
 
   /**
+   * The keyboard goes on to a place that it knows by name. Its point would not do: on the outer edge of a clue block, or
+   * where a gap shows a corner twice, it can lie nearer to another place.
+   */
+  go(position: string, shift = false): void {
+    this.fine ||= shift;
+    this.visit(this.steps, position, this.fine);
+  }
+
+  /**
    * The pointer moves on. Alt matters only to a stroke that draws straight pieces, as Line's does: whether it is held
    * now, or left out where it has not changed.
    */

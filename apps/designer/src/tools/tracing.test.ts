@@ -267,6 +267,28 @@ describe("Cutting with Shift", () => {
   });
 });
 
+describe("A border by the keyboard", () => {
+  it("draws the side between two corners that the cursor stands on, on every kind of grid", () => {
+    for (const { name, document, field } of samples()) {
+      const { lattice, cells } = field;
+      const tool = borderTool(blue);
+      const ground = { document, drawing: "start", field } as const;
+      for (const side of new Set([...cells].flatMap((cell) => sidesOf(lattice, cell)))) {
+        const [a, b] = lattice.ends(side) as [string, string];
+        const draft = document.begin();
+        const stroke = tool.start(ground, draft, tool.cursor.point(ground, a), NO_KEYS);
+        stroke.go(a);
+        stroke.go(b);
+        expect([...document.marks("start").keys()].filter((key) => kindOf(key) === "border").map(placeOf), `${name}: ${side}`).toEqual([side]);
+        // Going back takes it away.
+        stroke.go(a);
+        expect([...document.marks("start").keys()].some((key) => kindOf(key) === "border"), `${name}: ${side}`).toBe(false);
+        draft.drop();
+      }
+    }
+  });
+});
+
 describe("Half a side with Shift", () => {
   it("goes between the middle of a side and a corner, either way", () => {
     expect(sheet().press(1.5, 1, blue, true).shift([1, 1]).names).toEqual(["h1,1,N,0"]);
