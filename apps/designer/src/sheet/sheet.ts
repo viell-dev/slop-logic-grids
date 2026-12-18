@@ -6,13 +6,13 @@ import { halfName, readPlace, type Cell, type Point, type Side } from "../geomet
 import { blockAt, printedGrid, type PrintedGrid } from "./gridShapes";
 import { areaParts, cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, stopsOnGrids, type Layer, type MarkShapes } from "./markShapes";
 import { cellsUnder, openings, sceneOf, type Scene } from "./scene";
-import { patch, toElement, type Shape } from "./shapes";
+import { markElement, patch, toElement, type Shape } from "./shapes";
 import type { View } from "./view";
 
 const SVG = "http://www.w3.org/2000/svg";
 
 /**
- * Draws a design into an element, one group for every mark, and keeps it up to date by key. Every layer is divided into
+ * Draws a design into an element, one element for every mark, and keeps it up to date by key. Every layer is divided into
  * blocks, so that a change repaints little. Nothing outside this file touches what it draws.
  */
 export class Sheet {
@@ -22,7 +22,7 @@ export class Sheet {
   private readonly overlay: SVGSVGElement;
   private readonly cover: HTMLElement;
   /** Each mark as it is drawn, and the shapes it was drawn from. */
-  private readonly drawn = new Map<string, { element: SVGGElement; shapes: readonly Shape[] }>();
+  private readonly drawn = new Map<string, { element: SVGElement; shapes: readonly Shape[] }>();
   private readonly waiting = new Map<string, Touched>();
   private readonly grids = new Map<string, PrintedGrid>();
   /** The texts, symbols and lines drawn on each cell, its sides and its corners, which take their ink from it. */
@@ -227,9 +227,8 @@ export class Sheet {
     old?.element.remove();
     this.drawn.delete(name);
     if (!shown || !block) return;
-    const element = this.host.ownerDocument.createElementNS(SVG, "g");
+    const element = markElement(shown.shapes);
     element.dataset.key = key;
-    element.append(...shown.shapes.map(toElement));
     this.drawn.set(name, { element, shapes: shown.shapes });
     if (this.hidden.has(`${drawing} ${key}`)) element.style.visibility = "hidden";
     place(block, element, key);
@@ -298,11 +297,11 @@ function paintOf(element: Element, name: "fill" | "stroke"): Ink | null {
 }
 
 /** Puts a mark between its neighbours in the order of their keys. Most marks belong at the end. */
-function place(block: SVGSVGElement, element: SVGGElement, key: Key): void {
+function place(block: SVGSVGElement, element: SVGElement, key: Key): void {
   let [low, high] = [0, block.children.length];
   while (low < high) {
     const middle = high === block.children.length ? high - 1 : (low + high) >> 1;
-    if (compareKeys((block.children[middle] as SVGGElement).dataset.key!, key) < 0) low = middle + 1;
+    if (compareKeys((block.children[middle] as SVGElement).dataset.key!, key) < 0) low = middle + 1;
     else high = middle;
   }
   block.insertBefore(element, block.children[low] ?? null);
