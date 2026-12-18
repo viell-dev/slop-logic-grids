@@ -524,7 +524,9 @@ current as tool** keeps the current tool in **My tools** in this browser. It com
 ![Adding a column; the clue block follows](./images/p22-grid.png)
 
 - **New** asks for cells (Squares or Triangles), a size, and optional clue blocks. The size can be
-  typed or dragged over a picker. Triangles make a six-sided grid with a side length.
+  typed or dragged over a picker. Triangles make a six-sided grid with a side length. The picker
+  counts squares from its upper left corner and triangles from its middle, and a drag beyond it goes
+  on at the same scale.
 - **Resize from any side.** Each side has a grip. Pull out to add lines, push in to remove them.
   Nothing already drawn moves. A new line takes its cells within the lines of the other directions
   that reach the grid along a side, so on triangles the two sides beside it grow longer. Pushing in
@@ -578,7 +580,9 @@ own:
 | Paper      | none or a colour                       |
 | Clue boxes | none, tray, box                        |
 
-Three settings of these parts have a name. They are starting points, not modes:
+The Grid panel sets them for the grid that Grid shapes, each change one step to undo. Clue boxes
+apply to every clue block of that grid. Three settings of these parts have a name. They are starting
+points, not modes, and how often lines are heavier stays when one is chosen:
 
 - **Dots:** only the dots.
 - **Ruled:** solid lines, every few of them heavier if wanted, and a heavy frame.

@@ -5,7 +5,7 @@
  * lines on any side renames nothing, and the marks in a cell that is cut out stay where they are. A gap belongs to its
  * lines in the same way, and stays when they are taken away.
  */
-import type { Grid } from "../document/design";
+import type { ClueBlock, Grid, GridLook } from "../document/design";
 import type { Draft } from "../document/document";
 import { MOST_LINES } from "../document/newDesign";
 import { cellTowards, nearestTowards } from "../geometry/arrows";
@@ -18,6 +18,7 @@ import { across, add, around, dot, mean, outlineOf, scale, sidesOf, subtract } f
 import { UNIT } from "../sheet/units";
 import { paintStroke } from "../strokes/paint";
 import { Stroke, type Walking } from "../strokes/stroke";
+import type { Boxes } from "./looks";
 import type { Ground, PointerTool } from "./tool";
 
 /** A handle on a side of a grid that adds lines there or takes them away. */
@@ -253,15 +254,20 @@ function newLine(lattice: Lattice, cells: ReadonlySet<Cell>, edge: readonly Cell
   return [...found];
 }
 
-/** What the panel shows of a grid: its size, its lines, and the gaps between them, with lines counted from 1. */
+/**
+ * What the panel shows of a grid: its size, its lines, the gaps between them with lines counted from 1, its look, and
+ * the boxes of its clue blocks when it has any.
+ */
 export interface GridPanel {
   name: string;
   size: string;
   lines: { axis: string; name: string; low: number; count: number }[];
   gaps: { axis: string; before: number; size: number; words: string }[];
+  look: GridLook;
+  boxes: Boxes | null;
 }
 
-export function gridPanel(lattice: Lattice, grid: Grid, names: Readonly<Record<string, string>>): GridPanel {
+export function gridPanel(lattice: Lattice, grid: Grid, names: Readonly<Record<string, string>>, blocks: readonly ClueBlock[] = []): GridPanel {
   const cells = printedOf(lattice, grid);
   const lines = lattice.axes.map((axis) => {
     const [low, high] = span(lattice, cells, axis);
@@ -274,7 +280,8 @@ export function gridPanel(lattice: Lattice, grid: Grid, names: Readonly<Record<s
     const name = line.name.charAt(0).toUpperCase() + line.name.slice(1);
     return after >= 1 && after < line.count ? [{ axis, before, size, words: `${name} ${after} and ${after + 1}` }] : [];
   });
-  return { name: grid.name, size: linesWords(lattice, grid, names), lines, gaps };
+  const boxes = blocks[0]?.look.boxes ?? null;
+  return { name: grid.name, size: linesWords(lattice, grid, names), lines, gaps, look: grid.look, boxes };
 }
 
 /** How a grid's size reads in the panel and while a grip is pulled. */
