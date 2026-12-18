@@ -11,11 +11,11 @@ import { UNIT } from "../sheet/units";
 const COLUMNS = 5;
 /** Half of each of two rows shows, with the line between them in the middle. */
 const BETWEEN_ROWS = `0 ${0.5 * UNIT} ${COLUMNS * UNIT} ${UNIT}`;
-/** The first row shows whole, for a mark that fills a cell. */
+/** The first row shows whole, for a mark that fills a cell, so that a split or a pattern shows as it will in a cell. */
 const FIRST_ROW = `0 0 ${COLUMNS * UNIT} ${UNIT}`;
 
-/** Whether a text fills its cell, so that the sample shows a whole one. */
-const fillsCell = (tool: DrawingToolId, mark: Mark) => tool === "text" && (mark as TextMark).look.backing === "place";
+/** Whether the mark fills its cell, a paint or a text with a backing of the whole place, so that the sample shows a whole one. */
+const fillsCell = (tool: DrawingToolId, mark: Mark) => tool === "fill" || (tool === "text" && (mark as TextMark).look.backing === "place");
 
 /** The side between the two rows in the middle, where both show. */
 const middleSide = (lattice: Lattice) => {
@@ -32,7 +32,8 @@ const KEYS: Record<DrawingToolId, (lattice: Lattice, mark: Mark) => Key[]> = {
   },
   // A symbol stands on the side as well, where it shows how it meets the line.
   symbol: (lattice) => [keyOf("symbol", middleSide(lattice))],
-  fill: (lattice) => [0, 1].map((row) => keyOf("fill", lattice.cell(row, 2))),
+  // A paint fills one whole cell in the middle of the first row.
+  fill: (lattice) => [keyOf("fill", lattice.cell(0, 2))],
   border(lattice) {
     const corner = (column: number, row: number) => lattice.corners(lattice.cell(row, column))[0]!;
     const way = [corner(1, 1), corner(2, 1), corner(3, 1), corner(4, 1), corner(4, 2)];
