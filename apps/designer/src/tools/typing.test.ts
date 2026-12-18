@@ -270,13 +270,19 @@ describe.each(samples())("Typing on $name", (sample) => {
     expect(texts()).toEqual({});
   });
 
-  it("goes on to the next place with Enter after longer text with Continue", () => {
-    const { typing, texts, put, caretAt } = sheet({ single: false, continues: true });
-    put(begin);
-    typing.show("ab");
-    typing.key("Enter", false);
-    expect(texts()).toEqual({ [text(begin)]: "ab" });
-    expect(caretAt()).toBe(line[1]);
+  it("goes on to the next place with Tab after longer text with Continue, and with Enter, or from a clue to the next line", () => {
+    for (const key of ["Tab", "Enter"]) {
+      const { typing, texts, put, caretAt } = sheet({ single: false, continues: true });
+      put(begin);
+      typing.show("ab");
+      typing.key(key, false);
+      expect(texts()).toEqual({ [text(begin)]: "ab" });
+      if (key === "Tab" || axis !== lattice.reads) expect(caretAt()).toBe(line[1]);
+      else {
+        const [from, to] = [begin, caretAt()!].map((cell) => lattice.position(cell));
+        expect([Math.abs(to!.line - from!.line), to!.at - from!.at]).toEqual([1, 0]);
+      }
+    }
   });
 
   it("never throws typed text away: a click elsewhere or Esc writes it", () => {

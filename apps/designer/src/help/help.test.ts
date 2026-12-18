@@ -31,6 +31,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "Dragging out of the place sets the way.": { auto: "f:1,0=4 f:1,1=5" },
   "On squares a drag can go slantwise.": { auto: "f:0,0=1 f:1,1=2 f:2,2=3" },
   "Space skips a place. Enter starts a line.": { auto: "f:0,0=1 f:2,0=2 f:0,1=3" },
+  "Clues move out for the next one.": { auto: "g1.top/f:0;1=3 g1.top/f:0;0=1 g1.top/f:1;0=2" },
   "Near a corner or side, it lands there.": { auto: "v:1,1=3 e:2,0,W=2" },
   "Shift lands on the spots of a cell.": { auto: "f:1,0#0=a" },
   "Shift and the arrows reach every place.": { auto: "e:1,0,W=>" },
@@ -102,7 +103,7 @@ const lineName = ({ runs, look: { ends } }: LineMark): string =>
 const named = (key: string, mark: Mark): string => {
   if ("runs" in mark) return lineName(mark);
   if ("cells" in mark) return `area=${(mark as AreaMark).cells.map((cell) => cell.replace(/^g1\//, "")).join("+")}`;
-  const place = "at" in mark && mark.at ? mark.at : key.replace(/^.*\|g1\//, "");
+  const place = "at" in mark && mark.at ? mark.at : key.replace(/^.*\|(g1\/)?/, "");
   if ("text" in mark) return `${place}=${mark.text}${fromOf(mark)}`;
   if (!("shape" in mark.look)) return `${place}${fromOf(mark)}`;
   const { shape, open } = mark.look;

@@ -336,11 +336,11 @@ dialog footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .clues li button[aria-pressed="true"] { border-color: var(--start); }
 .clues small, .clues .none, .clues .left-out { color: var(--quiet); }
 .clues .left-out { margin: 0.125rem 0.5rem 0.25rem; font-size: 0.75rem; }
-.clues .steps, .clues > label { display: flex; align-items: center; gap: 0.375rem; color: var(--quiet); font-weight: 600; }
-.clues .steps > span, .clues > label span { flex: 1; }
+.clues .steps, .clues > label:not(.check) { display: flex; align-items: center; gap: 0.375rem; color: var(--quiet); font-weight: 600; }
+.clues .steps > span, .clues > label:not(.check) span { flex: 1; }
 .clues .steps button { padding: 0.1875rem; border-color: var(--edge); }
 .clues .steps output { min-width: 1.75rem; color: var(--text); text-align: center; }
-.clues > label input { width: 4.25rem; padding: 0.1875rem 0.375rem; border: 1px solid var(--edge); border-radius: 0.1875rem; background: var(--deep); color: var(--text); font: inherit; }
+.clues > label:not(.check) input { width: 4.25rem; padding: 0.1875rem 0.375rem; border: 1px solid var(--edge); border-radius: 0.1875rem; background: var(--deep); color: var(--text); font: inherit; }
 .clues .icon { width: 0.875rem; height: 0.875rem; }
 .clues .remove { justify-self: end; padding: 0.1875rem 0.5rem; }
 .clues .add { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; }

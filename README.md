@@ -81,6 +81,7 @@ can begin with slots for clues on its sides.
 | Space lines apart        | With **Grid**, drag a grip between two lines across them, or open a gap in the panel and type its size         |
 | Put clues beside a grid  | With **Grid**, pull a **+ clues** tab out, one slot for each cell of the way. **New** can begin with clues     |
 | Change clue slots        | With **Grid**, pull the grip on their outer edge or push it in, or set them in the panel                       |
+| Type stacks of clues     | Use a clue tool of **Picture clues**, or **Continue**. Space adds the next clue, Enter starts the next line    |
 | Draw without a mouse     | Tab to the sheet, move with the arrow keys, Enter starts and ends a stroke. Esc leaves the sheet               |
 | Look up a tool           | Press F1 or the **?** beside the tool's name. The pictures show the hand, the keys and what they leave behind  |
 

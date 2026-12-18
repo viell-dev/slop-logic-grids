@@ -294,8 +294,8 @@ export interface GridPanel {
   free: { axis: string; end: "start" | "end"; name: string }[];
 }
 
-/** A clue block in the panel: its name, its slots, and what it says about lines without a stack. */
-export interface CluePanel { id: string; name: string; depth: number; slot: number; gap: number; leftOut: string }
+/** A clue block in the panel: its name, its slots, whether its clues stay together, and what it says about lines without a stack. */
+export interface CluePanel { id: string; name: string; depth: number; slot: number; gap: number; together: boolean; leftOut: string }
 
 export function gridPanel(field: Field): GridPanel {
   const { lattice, grid } = field;
@@ -313,8 +313,8 @@ export function gridPanel(field: Field): GridPanel {
     return [{ ...gap, words: `${name} ${after} and ${after + 1}` }];
   });
   const clues = field.blocks.map(({ id, block }): CluePanel => {
-    const { depth, slot, gap } = block!;
-    return { id, name: sideWords(grid.kind, block!), depth, slot, gap, leftOut: leftOutWords(field, id) };
+    const { depth, slot, gap, together } = block!;
+    return { id, name: sideWords(grid.kind, block!), depth, slot, gap, together, leftOut: leftOutWords(field, id) };
   });
   const free = clueGripsOf(field).filter(isTab).map(({ axis, end }) => ({ axis, end, name: sideWords(grid.kind, { axis, end }) }));
   const boxes = field.blocks[0]?.block!.look.boxes ?? null;

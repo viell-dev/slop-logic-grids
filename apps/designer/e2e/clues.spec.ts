@@ -17,7 +17,11 @@ async function off(designer: Designer, [x, y]: Point, [dx, dy]: Point, pixels: n
 const tab = (designer: Designer) => off(designer, [2, 0], [0, -1], 47);
 const grip = (designer: Designer, depth: number) => off(designer, [2, -0.12 - depth], [0, -1], 11);
 
-interface File { grids: Record<string, { depth?: number; slot?: number; gap?: number; cells?: number[][] }>; start: Record<string, unknown> }
+interface File {
+  grids: Record<string, { depth?: number; slot?: number; gap?: number; together?: boolean; cells?: number[][] }>;
+  looks: Record<string, { backingPaint?: unknown }>;
+  start: Record<string, { look: string; text?: string }>;
+}
 const saved = async (designer: Designer) => JSON.parse((await designer.save()).text) as File;
 
 test("a tab pulls clues out of a side, and the panel sets them and takes them away", async ({ designer, page }) => {
@@ -33,7 +37,9 @@ test("a tab pulls clues out of a side, and the panel sets them and takes them aw
   const listed = panel.getByRole("button", { name: "Columns, top 3 slots" });
   await expect(listed).toHaveAttribute("aria-pressed", "true");
 
-  // The slots are places like any other: a clue in the middle one keeps it from going.
+  // The slots are places like any other: where clues need not stay together, one in the middle slot keeps it from going.
+  await panel.getByLabel("Keep together").uncheck();
+  await expect(designer.message()).toHaveText("Every slot stays where it is");
   await page.keyboard.press("t");
   await designer.drag([[3.5, -1.62]]);
   await page.keyboard.type("7");
@@ -51,7 +57,7 @@ test("a tab pulls clues out of a side, and the panel sets them and takes them aw
   await panel.getByLabel("Gap to the grid").fill("9");
   await panel.getByLabel("Gap to the grid").press("Enter");
   await expect(panel.getByLabel("Gap to the grid")).toHaveValue("4");
-  expect((await saved(designer)).grids["g1.top"]).toMatchObject({ depth: 3, slot: 1.5, gap: 4 });
+  expect((await saved(designer)).grids["g1.top"]).toMatchObject({ depth: 3, slot: 1.5, gap: 4, together: false });
 
   await panel.getByRole("button", { name: "Add clues: Rows, left" }).click();
   await expect(panel.getByRole("button", { name: "Rows, left 1 slot" })).toHaveAttribute("aria-pressed", "true");
@@ -85,6 +91,97 @@ test("a clue hides with its line and comes back with it, and the status bar says
   const pushed = await off(designer, [3, 2], [1, 0], 11);
   await designer.drag([pushed, [pushed[0] + 1, 2]]);
   await designer.expectMarks(["text|g1.top/f:3;0"]);
+});
+
+/** The texts in the clue block above the grid, by line and slot. */
+const clues = async (designer: Designer) =>
+  Object.fromEntries(Object.entries((await saved(designer)).start).map(([key, { text }]) => [key.replace("text|g1.top/f:", ""), text]));
+
+test("clues are typed one after the other, end against the grid, and the block gets deeper for them", async ({ designer, page }) => {
+  await start(designer);
+  await designer.drag([await tab(designer)]);
+  await page.getByRole("combobox", { name: "Toolset" }).selectOption("Picture clues");
+  await page.keyboard.press("2");
+  // A click beyond the first slot lands on it, as nothing is written there yet.
+  await designer.drag([[0.5, -1.5]]);
+  await expect(designer.where()).toHaveText("column 1 · clue 1 from the grid · no text");
+  await expect(page.getByRole("contentinfo")).toContainText("Space the next clue Enter the next line Esc end the typing", { useInnerText: true });
+  await page.keyboard.type("3 12");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("2");
+  // Another colour for the next clue, which gets a slot of its own. A number is text here, and takes up no tool.
+  const colours = page.getByRole("complementary", { name: "Settings" }).getByRole("group", { name: "Colour" });
+  await colours.getByRole("button", { name: "Red" }).click();
+  await page.keyboard.type("4");
+  await colours.getByRole("button", { name: "Teal" }).click();
+  await page.keyboard.press("Space");
+  await expect(designer.where()).toHaveText("column 2 · clue 1 from the grid · no text");
+  await page.keyboard.press("Escape");
+  expect(await clues(designer)).toEqual({ "0;1": "3", "0;0": "12", "1;1": "2", "1;0": "4" });
+  const { start: marks, grids, looks } = await saved(designer);
+  expect(["1;1", "1;0"].map((slot) => looks[marks[`text|g1.top/f:${slot}`]!.look]!.backingPaint)).toEqual(["#22335c", "#c8452f"]);
+  expect(grids["g1.top"]!.depth).toBe(2);
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Control+z");
+  expect(await clues(designer)).toEqual({ "0;0": "3" });
+  expect((await saved(designer)).grids["g1.top"]!.depth).toBe(1);
+});
+
+test("a list of clues is pasted at once, and a double click on a clue beside an open slot edits it", async ({ designer, page }) => {
+  await start(designer);
+  await designer.drag([await tab(designer)]);
+  await page.keyboard.press("t");
+  await page.getByLabel("Continue in the next place").check();
+  await designer.drag([[0.5, -0.6]]);
+  await page.evaluate(() => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "1 3\n\n2\n4 5 6\n");
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  });
+  expect(await clues(designer)).toEqual({ "0;1": "1", "0;0": "3", "2;0": "2", "3;2": "4", "3;1": "5", "3;0": "6" });
+  await designer.drag([[2.5, -0.6]]);
+  await page.keyboard.press("Space");
+  await page.mouse.dblclick(...(await designer.at([2.5, -1.6])));
+  await page.keyboard.type("0");
+  await page.keyboard.press("Escape");
+  expect((await clues(designer))["2;0"]).toBe("20");
+});
+
+test("says when a line has no room for another clue, and when deeper clues hide those of another line", async ({ designer, page }) => {
+  await designer.create("Squares", { Columns: 5, Rows: 5 });
+  await page.keyboard.press("g");
+  const panel = page.getByRole("complementary", { name: "Settings" });
+  // Row 1 starts at column 4 and has room for one clue: the next one would lie on the clue of column 1.
+  await designer.drag([[0.5, 0.5], [2.5, 0.5], [2.5, 2.5], [1.5, 2.5], [1.5, 1.5]]);
+  for (const name of ["Columns, top", "Rows, left"]) await panel.getByRole("button", { name: `Add clues: ${name}` }).click();
+  await page.keyboard.press("t");
+  await page.getByLabel("Continue in the next place").check();
+  await designer.drag([[2.4, 0.5]]);
+  await page.keyboard.type("1 2");
+  await expect(designer.message()).toHaveText("There is no room for another clue on this line");
+  await page.keyboard.press("Escape");
+  // The clues of columns 2 and 3 stand below it, and get in its way with a second slot.
+  await designer.drag([[3.5, -0.6]]);
+  await page.keyboard.type("1 2");
+  await expect(designer.message()).toHaveText("1 clue hidden. It comes back when its line has room again");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+z");
+  expect(await clues(designer)).toEqual({ "3;0": "1", "text|g1.left/f:0;0": "1" });
+  expect((await saved(designer)).grids["g1.top"]!.depth).toBe(1);
+});
+
+test("a switch that was just clicked leaves the letters and Undo to the tools", async ({ designer, page }) => {
+  await start(designer);
+  await designer.drag([await tab(designer)]);
+  const together = page.getByRole("complementary", { name: "Settings" }).getByLabel("Keep together");
+  await expect(together).toBeChecked();
+  await together.click();
+  await page.keyboard.press("Control+z");
+  await expect(together).toBeChecked();
+  await expect(together).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(together).not.toBeChecked();
+  await page.keyboard.press("t");
+  await expect(designer.tool("Text")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a click of Grid on a clue block chooses it for the panel, also from the keyboard", async ({ designer, page }) => {

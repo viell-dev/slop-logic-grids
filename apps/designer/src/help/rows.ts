@@ -439,6 +439,15 @@ const text: Row[] = [
     frames: [{ move: 0, point: 0 }, { move: 0, key: 2 }, { move: 0, key: 4 }],
   },
   {
+    caption: "Clues move out for the next one.",
+    says: "Above the grid each column has two clue slots. With Continue, 3 is typed in the slot of the first column that touches the grid. Space moves it out by one slot and opens an empty one under it, where 1 is typed. Enter goes to the clues of the next column, where 2 is typed.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    clues: { sides: [{ axis: "y", end: "start" }], slots: 2 },
+    look: { ...CONTINUE, single: false },
+    moves: [{ way: [[0.5, -0.62]], button: "left", typed: ["3", "Space", "1", "Enter", "2"] }],
+    frames: [{ move: 0, key: 0 }, { move: 0, key: 1 }, { move: 0, key: 4 }],
+  },
+  {
     caption: "Near a corner or side, it lands there.",
     says: "A click near a corner where four cells meet puts the caret there, 3 is typed and Enter ends it. A click near the middle of a side puts 2 on the side.",
     grid: { kind: "square", columns: 3, rows: 2 },

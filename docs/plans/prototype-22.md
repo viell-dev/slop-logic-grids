@@ -267,6 +267,7 @@ stays there until a key or another click moves it or the typing ends. This is th
 | … with Continue      | It is written and the caret moves on one place                                        | The same as without                                          |
 | Space                | Leaves the place as it is. With Continue it skips a place                             | A space. In a clue block with Continue: the next clue        |
 | Enter or Tab         | Ends the typing. With Continue, Enter starts the next line and Tab moves on one place | Writes it and ends the typing. With Continue: the next place |
+| … in a clue block    | With Continue, Tab goes to the next clue and Enter to the next line                   | The same                                                     |
 | Arrow key            | Moves one place and turns the writing direction                                       | Writes it and moves one place                                |
 | A click elsewhere    | Puts the caret there at once. Where nothing lands, it ends the typing                 | Writes it, then the same                                     |
 
@@ -277,6 +278,7 @@ stays there until a key or another click moves it or the typing ends. This is th
   check of click-to-type ([#117](https://github.com/viell-dev/slop-logic-grids/issues/117)).
 - Nothing typed is ever thrown away. Esc writes it and ends the typing, as Enter does. Undo removes
   it, one place at a time, and ends the typing. A paste is one undo step.
+- What Space, Enter and Tab do to stacks of clues is in [Clue blocks](#clue-blocks).
 - With Continue, Backspace takes back the place written last in the run and clears it. Otherwise,
   and with nothing written in the run, it clears the caret's place, as Delete always does.
 - When keys move the caret, the sheet scrolls to show it and the status bar says where it went.
@@ -325,9 +327,11 @@ stays there until a key or another click moves it or the typing ends. This is th
   text in the chosen ink unless the author typed the emoji form. Long text wraps, then shrinks to
   fit.
 - While the caret shows, every character is text and never a shortcut, Space included, so the middle
-  button pans meanwhile. Once the typing ends, the single-letter keys work again until the next
-  click. The arrow keys and Enter on the sheet put the caret down where the pointer is, or on the
-  first cell. Alt with a number picks a ready-made tool even then, and writes the text first.
+  button pans meanwhile. A click on a control, such as another colour for the next clue, changes
+  nothing about that. Only a control that was reached with Tab keeps its keys. Once the typing ends,
+  the single-letter keys work again until the next click. The arrow keys and Enter on the sheet put
+  the caret down where the pointer is, or on the first cell. Alt with a number picks a ready-made
+  tool even then, and writes the text first.
 - Input methods and dead keys work. Take the guards from Prototype 21's input field and write the
   tests it lacks. The field has no visible box.
 
@@ -567,12 +571,33 @@ places: every tool works in them.
   back the cell that was cut out.
 - **Lines that go take their clues along.** The clues hide, the status bar says how many, and they
   come back with the line. A border between two stacks stays with the line that is left.
-
 - **Type in reading order.** In a block on the left or on top the earlier clues move outward as you
-  add one, so the stack always ends against the grid. Space goes to the next clue, Enter to the next
-  line, and Enter again leaves a line empty. The block gets deeper when a stack needs it.
-- **Keep together** is on by default. Off, every slot stays where it is, with empty ones between.
+  add one, so the stack always ends against the grid. With Continue, as in the clue tools of
+  **Picture clues**, Space goes to the next clue, Enter to the next line, and Enter again leaves a
+  line empty. The block gets deeper when a stack needs it.
+- **Keep together** is on by default. Off, every slot stays where it is, with empty ones between,
+  and Space goes to the next slot. Switching it on moves the clues together in the same step.
 - Slots can be longer than a cell, for words.
+
+With **Keep together** typing follows these rules:
+
+- Space or Tab behind the last clue opens a slot there, and between two clues it goes to the next
+  one. An open slot is part of the preview. It closes again when nothing is typed in it, so no stack
+  gets a hole and an unused Space is no step to undo. Space in an open slot does nothing.
+- With one character per place the caret waits behind the clue it wrote, and the next character gets
+  a slot of its own.
+- A click on an empty slot lands on the one against the clues, however far out it is. Beyond a full
+  stack it lands on the next slot, and the block gets deeper once something is typed there.
+- What lies in a slot moves with it: symbols, cuts and the texts on its pieces, in Start and End.
+  Where every slot of a block is painted, they stay painted.
+- Backspace or Delete takes a clue away, and the others close up. The caret waits in an open slot
+  where the clue was, so the next thing typed takes its place. Backspace in an open slot goes back
+  to the clue before.
+- A pasted list fills stacks: spaces or tabs separate the clues, and each line of the list goes to
+  the next line of the grid. An empty line leaves one empty.
+- A deeper block can get in the way of other stacks at an inner corner. Their clues hide as when it
+  is pulled, and the status bar says how many. Where the line that is typed in would find no room
+  itself, nothing is added and the status bar says so.
 
 ![Typing clues in the third direction of a triangle grid](./images/p22-triangles.png)
 
@@ -750,8 +775,9 @@ Everything else is written new.
 - Every tool and every command in the top bar has a key, shown where the command is. Shortcuts never
   fire while a text field or the caret has the keyboard. New, Open, Save and Show everything (Alt+N,
   Ctrl+O, Ctrl+S and Ctrl+0) are exceptions, and the first three keep what was typed. So is Alt with
-  a number on the sheet, but not while an input method is composing. The rules field has its own two
-  keys for bold and italics.
+  a number on the sheet, but not while an input method is composing. A switch or a slider that has
+  the keyboard keeps Space and the arrows and leaves letters and Undo to the tools. The rules field
+  has its own two keys for bold and italics.
 - With the sheet focused, arrow keys move a visible cursor. Enter starts and ends a stroke, so Fill,
   Border, Line and Area can be drawn without a pointer. Two arrows held together go slantwise, to a
   place at most 37° off that way, and the opposite arrow always goes back. Border's cursor stands on

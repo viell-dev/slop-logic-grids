@@ -6,6 +6,7 @@ import { blockId, CLUES, newBlock, sideWords } from "../document/clueBlocks";
 import type { ClueBlock, Grid, GridEntry, GridLook } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { reshape, slotsInUse, touching } from "../document/reshape";
+import { pack } from "../document/stacks";
 import type { ClueSide } from "../geometry/clues";
 import type { Field } from "../geometry/fields";
 import { plural } from "../geometry/kinds";
@@ -13,7 +14,7 @@ import { boxesFor } from "../tools/clues";
 import { gapOf, gapSize, withGap } from "../tools/grid";
 import { PRESETS, presetLook, withLook, type Boxes, type Preset } from "../tools/looks";
 
-/** What can be set about a clue block: its slots per line, how long a slot is, and its space to the grid. */
+/** What can be measured out about a clue block: its slots per line, how long a slot is, and its space to the grid. */
 export type ClueChange = Partial<Pick<ClueBlock, "depth" | "slot" | "gap">>;
 
 export const slotWords = (depth: number): string => (depth ? `${depth} ${plural("slot", depth)}` : "No clues");
@@ -86,6 +87,17 @@ export const setClues = (id: string, { depth, slot, gap }: ClueChange): GridEdit
   change(document, [[id, next]]);
   if (depth !== undefined) return next.depth > depth && depth >= 1 ? `Slot ${next.depth} is in use` : slotWords(next.depth);
   return slot === undefined ? `Gap to the grid ${next.gap.toFixed(2)} cell` : `Slots of ${next.slot.toFixed(1)} cells`;
+};
+
+/** Keeps the clues of a block together as they are typed, which first closes the slots between them, or lets every slot stay. */
+export const keepTogether = (id: string, together: boolean): GridEdit => (document, field) => {
+  const block = field.blocks.find((one) => one.id === id)?.block;
+  if (!block) return "";
+  document.edit((draft) => {
+    draft.set("grids", id, { ...block, together });
+    if (together) pack(document, draft, document.fields.get(id)!);
+  });
+  return together ? "Clues stay together" : "Every slot stays where it is";
 };
 
 /** Takes a clue block away with every mark in it. */

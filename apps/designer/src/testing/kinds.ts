@@ -11,8 +11,9 @@ import { layers } from "./layers";
 const look = { dots: true, lines: "none", frame: "none" } as const;
 const grid = (over: Partial<Grid>): Grid =>
   ({ kind: "square", name: "Grid", at: [0, 0], unit: 1, cells: rectangle(6, 6), gaps: [], look, ...over });
+/** Every slot stays where it is, as a cell does. Clues that stay together have tests of their own. */
 const block = (over: Partial<ClueBlock>): ClueBlock => ({
-  kind: "clues", name: "Clues", of: "g", axis: "y", end: "start", depth: 3, slot: 1, gap: 0.12, together: true, look: { boxes: "box" }, ...over,
+  kind: "clues", name: "Clues", of: "g", axis: "y", end: "start", depth: 3, slot: 1, gap: 0.12, together: false, look: { boxes: "box" }, ...over,
 });
 
 const steps: Run[] = [[0, 3, 5], [1, 1, 5], [2, 0, 5], [3, 0, 2], [4, 0, 5], [5, 2, 4]];

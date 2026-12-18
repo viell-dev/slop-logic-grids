@@ -5,7 +5,7 @@ import type { GridLook, Ink } from "../document/design";
 import { GAP, type GridPanel } from "../tools/grid";
 import { PRESETS, presetOf, type Boxes } from "../tools/looks";
 import ColourLine from "./ColourLine.vue";
-import { addClues, changeLook, openGap, removeClues, setBoxes, setClues, setGap, slotWords, usePreset, type ClueChange, type GridEdit } from "./gridEdits";
+import { addClues, changeLook, keepTogether, openGap, removeClues, setBoxes, setClues, setGap, slotWords, usePreset, type ClueChange, type GridEdit } from "./gridEdits";
 import Icon from "./Icon.vue";
 
 const props = defineProps<{
@@ -162,6 +162,10 @@ function change(next: ClueChange, event?: Event): void {
       <label title="In cells, between the grid and its clues">
         <span>Gap to the grid</span>
         <input type="number" min="0" :max="CLUES.gap.most" :step="CLUES.gap.step" :value="clues.gap" @change="change({ gap: sized($event) }, $event)" />
+      </label>
+      <label class="check" title="Clues that you type stand side by side against the grid, and the block gets deeper when a line needs it. Off, every slot stays where it is">
+        <input type="checkbox" :checked="clues.together" @change="emit('edit', keepTogether(clues.id, ($event.target as HTMLInputElement).checked))" />
+        <span>Keep together</span>
       </label>
       <button type="button" class="quiet remove" title="Takes the block away with everything in it" @click="emit('edit', removeClues(clues.id))"><Icon name="close" />Remove {{ clues.name }}</button>
       <fieldset class="segments three">
