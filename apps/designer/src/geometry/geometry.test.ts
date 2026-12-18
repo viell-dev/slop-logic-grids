@@ -178,6 +178,26 @@ describe("clue blocks", () => {
     expect(sidesOf(steps, "t/f:1;0")[1]).toBe("t/e:1;0,H");
   });
 
+  it("leave out a stack that a gap would put on a printed cell", () => {
+    const look = { dots: true, lines: "none", frame: "none" } as const;
+    const fields = (size: number) => new Fields(new Map<string, GridEntry>([
+      ["g", { kind: "triangle", name: "", at: [0, 0], unit: 1, cells: [[0, 0, 3], [1, 2, 3]], gaps: size ? [{ axis: "q", before: 1, size }] : [], look }],
+      ["t", { kind: "clues", name: "", of: "g", axis: "r", end: "start", depth: 3, slot: 1, gap: 0, together: true, look: { boxes: "none" } }],
+    ]));
+    expect((fields(0).get("t")!.lattice as ClueLattice).leftOut).toEqual([]);
+    const pushed = fields(1);
+    const { lattice } = pushed.get("t")!;
+    expect((lattice as ClueLattice).leftOut).toEqual([1]);
+    // No slot that is left lies on a printed cell.
+    const grid = pushed.get("g")!;
+    for (const line of (lattice as ClueLattice).lines) {
+      for (const slot of [0, 1, 2]) {
+        const cell = grid.lattice.cellAt(centreOf(lattice, `t/f:${line};${slot}`));
+        expect(cell === null || !grid.cells.has(cell)).toBe(true);
+      }
+    }
+  });
+
   it("keep the names of clues whose line is gone", () => {
     expect(clues("rows").valid("rows/f:40;1")).toBe(true);
     expect(clues("rows").corners("rows/f:40;1")).toEqual([]);
