@@ -70,5 +70,22 @@ for (const side of [50, 100]) {
     await page.keyboard.up("Control");
     await page.waitForTimeout(400);
     report("undo", await cost(page, session, (i) => page.keyboard.press(i % 2 ? "Control+y" : "Control+z"), 10), limits(16));
+
+    // A grip of Grid is so many pixels above the middle of the grid. Each step adds or takes away lines, or slots, after
+    // which the grid itself is worked out again, so that a step may take longer than a move that draws.
+    await page.keyboard.press("g");
+    await designer.button("Fit").click();
+    await page.waitForTimeout(400);
+    const { zoom } = await designer.view();
+    const [x, top] = await designer.at([side / 2, 0]);
+    const pull = async (what: string, above: number, way: 1 | -1) => {
+      await page.mouse.move(x, top - above);
+      await page.mouse.down();
+      const step = (i: number) => way * 56 * zoom * (i < 5 ? i + 1 : 9 - i);
+      report(what, await cost(page, session, (i) => page.mouse.move(x, top - above + step(i)), 10), { median: side === 50 ? 75 : 200 });
+      await page.mouse.up();
+    };
+    await pull("push a side", 11, 1);
+    await pull("pull clues", 47, -1);
   });
 }

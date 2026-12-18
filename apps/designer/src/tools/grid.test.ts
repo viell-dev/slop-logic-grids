@@ -9,7 +9,7 @@ import type { Gap } from "../geometry/gaps";
 import type { Point } from "../geometry/names";
 import { add, around, centreOf, dot, mean, outlineOf, scale, subtract } from "../geometry/shape";
 import type { ClueLattice } from "../geometry/clues";
-import { gapGripsOf, gapSize, gridPanel, gridTool, gripAt, gripCentre, linesWords, printedOf, resized, sameGrip, sideGripsOf, TICK, withGap } from "./grid";
+import { gapGripsOf, gapSize, gridPanel, gridTool, gripAt, gripCentre, printedOf, resized, sameGrip, sideGripsOf, TICK, withGap } from "./grid";
 import { NO_KEYS, type Ground, type Keys } from "./tool";
 
 const PIXEL = 1 / 56;
@@ -232,7 +232,8 @@ describe("Grid", () => {
     expect(resized(grid, lattice, "y", 1, 2).cells).toEqual(rectangle(6, 3));
     expect(resized(grid, lattice, "x", -1, 1).cells).toEqual([[-1, 0, 3], ...rectangle(4, 3)]);
     expect(resized(grid, lattice, "y", -1, -3).cells).toEqual(rectangle(4, 3).map(([row]) => [row, 3, 3]));
-    expect(linesWords(lattice, resized(grid, lattice, "y", 1, 2))).toBe("3 rows × 6 columns, 18 cells");
+    document.edit((draft) => draft.set("grids", "g1", resized(grid, lattice, "y", 1, 2)));
+    expect(gridPanel(field()).size).toBe("3 rows × 6 columns, 18 cells");
     expect(document.canUndo).toBe(true);
   });
 

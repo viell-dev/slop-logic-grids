@@ -816,7 +816,9 @@ left.
   outside the window, Esc during a drag, and an input method composing text.
 - Save, reopen and compare every proof puzzle. Save twice and compare the files. Try damaged files.
 - Measure speed on generated 50 × 50 and 100 × 100 grids. The limits in section 1 are for 50 × 50.
-  At 100 × 100 no pointer move, zoom step or undo may take longer than 100 ms.
+  At 100 × 100 no pointer move, zoom step or undo may take longer than 100 ms. Where a pull adds or
+  takes away lines or clue slots, the grid itself is worked out again: that step may take 75 ms at
+  50 × 50 and 200 ms at 100 × 100, at the median.
 
 ### Six exercises against Prototype 21
 

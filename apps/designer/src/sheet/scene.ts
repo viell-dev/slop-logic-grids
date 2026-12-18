@@ -7,7 +7,7 @@ import type { Field, Fields } from "../geometry/fields";
 import { halfName, readPlace, type Cell, type Corner, type Place, type Point, type Side } from "../geometry/names";
 import { distance, dot, pointOf, scale, sidesOf, slicesFrom, slicesOf, subtract } from "../geometry/shape";
 import { inkOn, seen } from "./contrast";
-import { paperOf, printedLine, type Stretch } from "./gridShapes";
+import { opensAll, paperOf, printedLine, type Stretch } from "./gridShapes";
 import { inkAt } from "./paintShapes";
 import { isRound, layRow, ROOM, type RowMark } from "./textShapes";
 
@@ -87,7 +87,10 @@ const coveredHalves = (scene: Scene, side: Side): Stretch[] => {
 };
 
 /** Where a printed line leaves its side open: under a border, which takes its place, and where a symbol or a text interrupts it. */
-export const openings = (scene: Scene) => (side: Side): Stretch[] => [...coveredHalves(scene, side), ...gapsOn(scene, side)];
+export const openings = (scene: Scene) => (side: Side): Stretch[] => {
+  const covered = coveredHalves(scene, side);
+  return opensAll(covered) ? covered : [...covered, ...gapsOn(scene, side)];
+};
 
 /** How a symbol bends the line beneath it into its shape: from one end of its gap through its tip to the other, in cells. */
 export interface Joined { ink: string; width: number; ends: [Point, Point]; tip: Point }

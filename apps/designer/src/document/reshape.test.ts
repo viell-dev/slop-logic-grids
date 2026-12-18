@@ -7,6 +7,7 @@ import { halfName, readPlace, type Place } from "../geometry/names";
 import { outlineOf, sidesOf, subtract } from "../geometry/shape";
 import { clueGripsOf } from "../tools/clues";
 import { printedOf, resized } from "../tools/grid";
+import { randomChange } from "../testing/changes";
 import { chance } from "../testing/kinds";
 import { blockId, newBlock } from "./clueBlocks";
 import { placeOf, type Grid, type GridEntry, type Key, type Mark } from "./design";
@@ -169,35 +170,6 @@ describe("A clue block", () => {
     for (const [corner, point] of before) expect(now.lattice.point(corner, now.lattice.cells(corner)[0]!)).toEqual(point);
   });
 });
-
-/** A change such as the Grid tool and its panel make, chosen by chance. */
-function randomChange(document: DesignDocument, random: () => number): [string, GridEntry | undefined] | null {
-  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
-  const now = grid(document);
-  const lattice = base(document);
-  const field = document.fields.get("g1")!;
-  const axis = pick(lattice.axes);
-  const kind = random();
-  if (kind < 0.3) return ["g1", resized(now, lattice, axis, pick([1, -1]), pick([1, 1, 2, -1, -1, -2]))];
-  if (kind < 0.65) {
-    const cells = printedOf(lattice, now);
-    const touched = pick([...cells]);
-    const other = pick([touched, ...lattice.axes.flatMap((way) => [1, -1].map((dir) => lattice.step(touched, way, dir as 1 | -1)!.cell))]);
-    if (cells.has(other) && cells.size > 1) cells.delete(other);
-    else cells.add(other);
-    return ["g1", { ...now, cells: runsOf(lattice, cells) }];
-  }
-  if (kind < 0.75) return ["g1", { ...now, gaps: random() < 0.5 ? [] : [{ axis, before: pick([1, 2, 3]), size: pick([0.3, 1]) }] }];
-  if (kind < 0.85 && field.blocks.length) {
-    const { id, block } = pick(field.blocks);
-    return [id, { ...block!, depth: Math.max(1, slotsInUse(document, id), pick([1, 2, 3])), gap: pick([0, 0.12]), slot: pick([1, 1, 0.5]) }];
-  }
-  if (kind < 0.9 && field.blocks.length > 1) return [pick(field.blocks).id, undefined];
-  const free = clueGripsOf(field).filter((grip) => !grip.block);
-  if (!free.length) return null;
-  const side = pick(free);
-  return [blockId(document.grids, "g1", now.kind, side), newBlock("g1", now.kind, side, pick([1, 2]), { boxes: "none" })];
-}
 
 /** Draws borders, texts and a line at places in and beside the clue blocks. */
 function scatter(document: DesignDocument, random: () => number): void {

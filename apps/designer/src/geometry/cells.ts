@@ -15,10 +15,15 @@ export function* cellsOf(lattice: Lattice, runs: readonly Run[]): Generator<Cell
 export function edgeCells(lattice: Lattice, cells: ReadonlySet<Cell>): readonly Cell[] {
   let edge = edges.get(cells);
   if (!edge) {
-    const inside = (cell: Cell) => lattice.axes.every((axis) => WAYS.every((dir) => {
-      const next = lattice.step(cell, axis, dir);
-      return next !== null && cells.has(next.cell);
-    }));
+    const inside = (cell: Cell) => {
+      for (const axis of lattice.axes) {
+        for (const dir of WAYS) {
+          const next = lattice.step(cell, axis, dir);
+          if (!next || !cells.has(next.cell)) return false;
+        }
+      }
+      return true;
+    };
     edges.set(cells, (edge = [...cells].filter((cell) => !inside(cell))));
   }
   return edge;

@@ -242,25 +242,25 @@ export function withGap(grid: Grid, lattice: Lattice, axis: string, before: numb
  */
 export function resized(grid: Grid, lattice: Lattice, axis: string, end: 1 | -1, lines: number): Grid {
   const cells = printedOf(lattice, grid);
-  for (let i = 0; i < Math.abs(lines); i++) {
-    const [low, high] = spanOf(lattice, cells, axis);
-    const edge = end === 1 ? high : low;
-    const onEdge = [...cells].filter((cell) => lattice.lane(cell, axis) === edge);
-    if (lines < 0) {
-      if (onEdge.length === cells.size) break;
-      for (const cell of onEdge) cells.delete(cell);
-      continue;
-    }
-    const added = newLine(lattice, cells, onEdge, axis, edge + end);
-    if (!added.length || !fits(lattice, [...cells, ...added])) break;
-    for (const cell of added) cells.add(cell);
+  if (lines < 0) {
+    const inward = [...new Set([...cells].map((cell) => lattice.lane(cell, axis)))].sort((a, b) => (b - a) * end);
+    const gone = new Set(inward.slice(0, Math.min(-lines, inward.length - 1)));
+    return withCells(grid, lattice, [...cells].filter((cell) => !gone.has(lattice.lane(cell, axis))));
+  }
+  // A new line keeps within the others, so their number stays as it is.
+  const others = lattice.axes.filter((other) => other !== axis).map((other) => [other, spanOf(lattice, cells, other)] as const);
+  const [low, high] = spanOf(lattice, cells, axis);
+  let edge = [...cells].filter((cell) => lattice.lane(cell, axis) === (end === 1 ? high : low));
+  for (let i = 1; i <= lines && high - low + i < MOST_LINES; i++) {
+    edge = newLine(lattice, edge, axis, (end === 1 ? high : low) + i * end, others);
+    if (!edge.length) break;
+    for (const cell of edge) cells.add(cell);
   }
   return withCells(grid, lattice, cells);
 }
 
-/** The cells of a new line beside the grid: those that touch it, and the cells of the line they lead to. */
-function newLine(lattice: Lattice, cells: ReadonlySet<Cell>, edge: readonly Cell[], axis: string, lane: number): Cell[] {
-  const others = lattice.axes.filter((other) => other !== axis).map((other) => [other, spanOf(lattice, cells, other)] as const);
+/** The cells of a new line beside the grid, within its lines of the other axes: those that touch it, and the cells of the line they lead to. */
+function newLine(lattice: Lattice, edge: readonly Cell[], axis: string, lane: number, others: readonly (readonly [axis: string, span: readonly [number, number]])[]): Cell[] {
   const takes = (cell: Cell) =>
     lattice.lane(cell, axis) === lane &&
     others.every(([other, [low, high]]) => {
@@ -318,7 +318,7 @@ export function gridPanel(field: Field): GridPanel {
   });
   const free = clueGripsOf(field).filter(isTab).map(({ axis, end }) => ({ axis, end, name: sideWords(grid.kind, { axis, end }) }));
   const boxes = field.blocks[0]?.block!.look.boxes ?? null;
-  return { name: grid.name, size: linesWords(lattice, grid), lines, gaps, look: grid.look, boxes, clues, free };
+  return { name: grid.name, size: `${linesWords(grid.kind, lines)}, ${field.cells.size} ${plural("cell", field.cells.size)}`, lines, gaps, look: grid.look, boxes, clues, free };
 }
 
 /** Which lines of a clue block have no stack because it would lie on a cell or on other clues, or nothing. Lines count from 1. */
@@ -334,15 +334,7 @@ export function leftOutWords(field: Field, id: string): string {
   return `No room at ${name} ${[numbers.slice(0, -1).join(", "), numbers.at(-1)].filter(Boolean).join(" and ")}`;
 }
 
-/** How a grid's size reads in the panel and while a grip is pulled. */
-export function linesWords(lattice: Lattice, grid: Grid): string {
-  const cells = printedOf(lattice, grid);
-  const counts = lattice.axes.map((axis) => {
-    const [low, high] = spanOf(lattice, cells, axis);
-    return `${high - low + 1} ${lineWords(grid.kind, axis, high - low + 1)}`;
-  });
-  return `${counts.join(" × ")}, ${cells.size} ${plural("cell", cells.size)}`;
-}
+const linesWords = (kind: Grid["kind"], lines: GridPanel["lines"]): string => lines.map(({ axis, count }) => `${count} ${lineWords(kind, axis, count)}`).join(" × ");
 
 /** A drag on a grip of a side. Every `spacing` that the pointer goes out adds a line, and every one it goes in takes one away. */
 export class GripStroke extends Stroke {
