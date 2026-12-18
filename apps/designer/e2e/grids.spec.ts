@@ -36,16 +36,16 @@ test("another grid goes beside the first, with cells of its own kind and size, a
   // The panel and the grips are those of the new grid.
   await expect(designer.button("Grid 2")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("4 rows × 4 \\ strips × 4 / strips, 24 cells")).toBeVisible();
-  await page.getByLabel("Name", { exact: true }).fill("Triangles below");
+  await page.getByLabel("Name", { exact: true }).fill("Lower");
   await page.keyboard.press("Enter");
-  await expect(tag(designer, "Triangles")).toBeVisible();
+  await expect(tag(designer, "Lower")).toBeVisible();
 
   const { text } = await designer.save();
   const saved = JSON.parse(text).grids;
   expect(Object.keys(saved)).toEqual(["g1", "g2"]);
-  expect(saved.g2).toMatchObject({ kind: "triangle", name: "Triangles below", unit: 1.5 });
+  expect(saved.g2).toMatchObject({ kind: "triangle", name: "Lower", unit: 1.5 });
   await designer.load(text);
-  await expect(designer.button("Triangles below")).toBeVisible();
+  await expect(designer.button("Lower")).toBeVisible();
 });
 
 test("a drag on its name moves a grid in half cells, and with Alt anywhere, and one undo takes it back", async ({ designer, page }) => {
