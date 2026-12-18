@@ -5,12 +5,13 @@ knows. You draw the puzzle, write its rules in your own words, and keep it as a 
 
 **An unreleased prototype in the making.** [Prototype
 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a new designer, written from the
-ground up in small steps. At the moment it makes grids of squares or triangles, paints their cells
-in colours, patterns or two-colour tiles, traces borders, cuts cells into pieces, types text where a
-click puts the caret, places symbols, and draws lines, cages and regions in standard or own colours,
-also from ready-made tools in two toolsets. [The plan](./docs/plans/prototype-22.md) describes what
-follows. [Prototype 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has
-text, borders and regions on square grids and can still be run from its tag.
+ground up in small steps. At the moment it makes grids of squares or triangles and reshapes them,
+paints their cells in colours, patterns or two-colour tiles, traces borders, cuts cells into pieces,
+types text where a click puts the caret, places symbols, and draws lines, cages and regions in
+standard or own colours, also from ready-made tools in two toolsets. [The
+plan](./docs/plans/prototype-22.md) describes what follows. [Prototype
+21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
+regions on square grids and can still be run from its tag.
 
 ![A turtle painted on a grid of triangles, with help for Fill open beside it](./docs/images/designer.png)
 
@@ -73,6 +74,8 @@ endless sheet, and you can paint on it, next to it and around it.
 | Undo and redo            | Ctrl+Z and Ctrl+Y. A drag is one step                                                                          |
 | Move the sheet           | Hold Space or the middle button and drag, choose **Hand** (H), or turn the wheel                               |
 | Zoom                     | Ctrl and the wheel, or + and −. **Fit** (Ctrl+0) shows everything, **Home** the main grid                      |
+| Cut cells out of a grid  | Choose **Grid** (G) and click or drag over cells. A drag that starts on a cut cell brings cells back           |
+| Add or take away lines   | With **Grid**, pull a grip outside a side out or push it in. Nothing that is drawn moves or goes               |
 | Draw without a mouse     | Tab to the sheet, move with the arrow keys, Enter starts and ends a stroke. Esc leaves the sheet               |
 | Look up a tool           | Press F1 or the **?** beside the tool's name. The pictures show the hand, the keys and what they leave behind  |
 

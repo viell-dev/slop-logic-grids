@@ -236,6 +236,57 @@ const tracing: Row[] = [
   },
 ];
 
+/** Grips sit 11 pixels outside a side, which at the size of help is about a fifth of a cell. */
+const GRIP_OFF = 0.2;
+/** How far apart the rows of a grid of triangles are. */
+const HEIGHT = Math.sqrt(3) / 2;
+
+const shaping: Row[] = [
+  {
+    caption: "A click cuts a cell or restores it.",
+    says: "A click on the middle cell of the grid cuts it out, and the grid has a hole with its own rim. A second click there brings the cell back.",
+    grid: { kind: "square", columns: 3, rows: 3 },
+    moves: [{ way: [[1.5, 1.5]], button: "left" }, { way: [[1.5, 1.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 0 }, { move: 1, point: 0 }],
+  },
+  {
+    caption: "Drag over cells to cut them out.",
+    says: "The left button is held from the first cell of the middle row to the fourth. Each cell it passes is cut out of the grid.",
+    grid: wide,
+    moves: [{ way: [[0.5, 1.5], [2.5, 1.5], [3.5, 1.5]], button: "left" }],
+    frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "Dragging from a cut cell brings cells back.",
+    says: "Four cells of the middle row are cut out. A drag that starts on the first of them brings back the cells it passes, the first three.",
+    grid: wide,
+    moves: [{ way: [[0.5, 1.5], [3.5, 1.5]], button: "left" }, { way: [[0.5, 1.5], [1.5, 1.5], [2.5, 1.5]], button: "left" }],
+    frames: [{ move: 0, point: 1 }, { move: 1, point: 1 }, { move: 1, point: 2 }],
+  },
+  {
+    caption: "Pull a grip out to add lines.",
+    says: "A grip sits outside each side of the grid. The one on the right is pulled out by two cells, and the grid gets two more columns.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    moves: [{ way: [[3 + GRIP_OFF, 1], [4.2, 1], [5.2, 1]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "Push a grip in to take lines away.",
+    says: "The grip below the grid is pushed up by one cell, and the bottom row goes. Painted cells there stay painted on the sheet.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: painted(NAVY, "f:1,2 f:2,2"),
+    moves: [{ way: [[2, 3 + GRIP_OFF], [2, 2.2]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }],
+  },
+  {
+    caption: "On triangles each of six sides has one.",
+    says: "A grid of triangles has a grip on each of its six sides. The one below it is pulled down by one row, and the sides beside it grow longer.",
+    grid: { kind: "triangle", side: 2 },
+    moves: [{ way: [[3, 4 * HEIGHT + GRIP_OFF], [3, 5 * HEIGHT + GRIP_OFF]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }],
+  },
+];
+
 const hand: Row[] = [
   {
     caption: "Drag to move the sheet.",
@@ -731,4 +782,4 @@ const toolsets: Row[] = [
 ];
 
 /** The rows of each tool, and of the toolsets, whose rows say which tool draws. */
-export const HELP: Record<ToolId | "toolsets", readonly Row[]> = { text, symbol: symbols, fill, border: tracing, line: lines, area: areas, hand, toolsets };
+export const HELP: Record<ToolId | "toolsets", readonly Row[]> = { text, symbol: symbols, fill, border: tracing, line: lines, area: areas, grid: shaping, hand, toolsets };

@@ -287,7 +287,7 @@ Written once on top, with no knowledge of any kind:
 | Lines of cells      | Walk `step` through printed cells, carrying on in the direction it hands back, and stop when back at the start                      |
 | Arrow keys          | Follow a line of cells where one runs that way, otherwise take the touching cell most nearly that way. The opposite arrow goes back |
 | Heavier every _n_   | Compare the `lane` of the two cells beside a side                                                                                   |
-| Resize grips        | Move the lowest or highest lane of one axis and add the cells that touch the grid and fit all bounds                                |
+| Resize grips        | Move the lowest or highest lane of an axis. A new lane takes its cells within the other axes that reach the grid along a side       |
 | Gaps                | One wrapper that gives back a `Lattice`: push each cell by the gaps its lanes have passed, square to those lines                    |
 | Clue block          | One more `Lattice`: the sides where a grid's lines end, pulled outward along the line                                               |
 | Width of a cell     | Twice the distance from its centre to its nearest side. All distances of the tools are fractions of it                              |

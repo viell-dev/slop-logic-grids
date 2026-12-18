@@ -8,27 +8,30 @@ import { FACING, SQUARE } from "../document/splits";
 import { writeDesign } from "../document/writeFile";
 import { isArrow, slantOf, stepped, wayOf, type Arrow, type Standing } from "../geometry/arrows";
 import { toField, toSheet, type Field } from "../geometry/fields";
+import { KINDS } from "../geometry/kinds";
 import type { Place, Point } from "../geometry/names";
 import { boundsOf, type Bounds } from "../geometry/outline";
 import { centreOf, distance, dot, outlineOf } from "../geometry/shape";
 import { caretBar, caretPicture } from "../sheet/caret";
-import { aimShapes, caretShapes, cursorShapes, nearbyDots, previewShapes, stopShapes } from "../sheet/overlay";
+import { aimShapes, caretShapes, cursorShapes, gripShapes, nearbyDots, previewShapes, rimShapes, shapingShapes, stopShapes } from "../sheet/overlay";
 import { layerOf, markOutline, nearestText } from "../sheet/markShapes";
 import { sceneOf } from "../sheet/scene";
 import { Sheet } from "../sheet/sheet";
 import type { Shape } from "../sheet/shapes";
+import { UNIT } from "../sheet/units";
 import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type Size, type View } from "../sheet/view";
 import type { Stroke } from "../strokes/stroke";
 import { stopWord } from "../strokes/stops";
 import { LABEL, labelPlace, labelSettings, type AreaSettings } from "../tools/area";
 import { turnedOn, type FillSettings } from "../tools/fill";
+import { gripAt, gripsOf, GripStroke, gridTool, linesWords, plural, type Grip } from "../tools/grid";
 import type { LineSettings } from "../tools/line";
 import { firstWay, headingOf } from "../tools/places";
 import { NUMBER_GRIDS, paintedWith, pictureColoursOf, toolsets, type ReadyMade } from "../tools/readyMade";
 import type { SymbolSettings } from "../tools/symbol";
 import { turnedBacking, type TextSettings } from "../tools/text";
 import { toolbox, type DrawingToolId, type ToolId } from "../tools/toolbox";
-import { NO_KEYS, type DrawingTool, type Ground, type Keys } from "../tools/tool";
+import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool";
 import { TextPress, Typing } from "../tools/typing";
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
 import { contentWords, facingWords, paintWords, placeWords } from "./words";
@@ -92,10 +95,15 @@ export class Studio {
     unseen: 0,
     /** Where the caret of Text is in the window, for the hidden field that takes the keys, and how high a line is. */
     caret: null as { left: number; top: number; height: number } | null,
+    /** The grid that Grid shapes, for the panel: its name, and how many lines and cells it has. */
+    grid: null as { name: string; size: string } | null,
+    /** Whether the pointer is on a grip of Grid, which a drag pulls. */
+    gripped: false,
   });
   document!: DesignDocument;
 
   private readonly tools: ReturnType<typeof toolbox>;
+  private readonly shaper = gridTool();
   /**
    * Typing where a click put the caret, and the label of an area that Area has just drawn. The hidden field takes the keys
    * and what input methods put together.
@@ -166,6 +174,7 @@ export class Studio {
     this.state.unseen = [...start.keys()].filter((key) => !layerOf("start", key)).length + end.size;
     document.onTouched((touched) => {
       this.notePainted(touched);
+      if (touched.some(({ map }) => map === "grids")) this.followGrids();
       this.refresh();
     });
     this.refresh();
@@ -263,6 +272,25 @@ export class Studio {
     state.changed = document.revision !== this.savedRevision;
     // A design only ever gains colours.
     if (state.colours.length !== document.colours.length) state.colours = [...document.colours];
+    const field = this.shapedGrid();
+    const grid = field && { name: field.grid.name, size: linesWords(field.lattice, field.grid, KINDS[field.grid.kind].lines) };
+    if (grid?.name !== state.grid?.name || grid?.size !== state.grid?.size) state.grid = grid;
+  }
+
+  /** A grid that changes shape is a new field. What pointed at the old one points at the new one. */
+  private followGrids(): void {
+    const { fields } = this.document;
+    if (this.last) this.last = fields.get(this.last.id) ?? null;
+    const { cursor } = this;
+    const field = cursor && fields.get(cursor.field.id);
+    this.cursor = cursor && field ? { ...cursor, field } : null;
+  }
+
+  /** The grid last drawn on, or the one a clue block last drawn in belongs to, or else the first grid. */
+  private shapedGrid(): Field | null {
+    const { fields } = this.document;
+    const id = this.last?.block?.of ?? this.last?.id;
+    return (id !== undefined ? fields.get(id) : undefined) ?? fields.list.find((field) => !field.block) ?? null;
   }
 
   /** A colour that cells are painted with joins Picture clues at the end, and stays while the design is open. */
@@ -362,13 +390,17 @@ export class Studio {
     return [event.clientX - left, event.clientY - top];
   }
 
-  private get tool(): DrawingTool | null {
-    return this.state.tool === "hand" ? null : this.tools[this.state.tool];
+  private get tool(): PointerTool | null {
+    const { tool } = this.state;
+    return tool === "hand" ? null : tool === "grid" ? this.shaper : this.tools[tool];
   }
 
   private ground(at: Point): Ground | null {
-    const field = this.document.fields.at(at, this.last);
-    return field && this.groundOf(field);
+    const { fields } = this.document;
+    const field = fields.at(at, this.last);
+    // Grid shapes the grid itself, also from one of its clue blocks.
+    const owner = field?.block && this.state.tool === "grid" ? fields.get(field.block.of) : field;
+    return owner ? this.groundOf(owner) : null;
   }
 
   press(event: PointerEvent): void {
@@ -535,21 +567,35 @@ export class Studio {
     const place = aimed ?? field.lattice.nearest(at);
     const traces = aimed ? tool!.traces : false;
     state.where = place ? placeWords(field, place, traces) : "";
-    state.content = place && this.state.tool !== "hand" ? contentWords(this.document, "start", field, place, this.state.tool, traces) : "";
+    state.content = place ? this.contentAt(field, place, traces) : "";
+  }
+
+  /** What there is on a place for the tool in use: its kind of mark, or for Grid whether the cell is printed. */
+  private contentAt(field: Field, place: Place, traces: boolean): string {
+    const { tool } = this.state;
+    if (tool === "hand") return "";
+    if (tool === "grid") return field.cells.has(place) ? "printed" : "not printed";
+    return contentWords(this.document, "start", field, place, tool, traces);
   }
 
   /** Shows what a click or Enter would do where the pointer or the cursor is. */
   private refreshOverlay(): void {
-    const { sheet, cursor, pointer, state, tool, drag } = this;
-    if (!sheet) return;
+    const { sheet: shown, cursor, pointer, state, tool, drag } = this;
+    if (!shown) return;
     state.byKeyboard = cursor !== null;
     state.doing = null;
     state.caret = null;
+    state.gripped = false;
     // The pipette shows the colour it would take, beside the pointer, and nothing of the tool.
     if (state.pipette && !cursor) {
       [state.where, state.content] = ["", ""];
-      return sheet.setOverlay([]);
+      return shown.setOverlay([]);
     }
+    // Grid shows the grips of every grid all the time.
+    const grip = this.gripUnder();
+    state.gripped = grip !== null;
+    const grips = state.tool === "grid" ? this.gridGuides(grip) : [];
+    const sheet = { setOverlay: (shapes: Shape[], hides?: Parameters<Sheet["setOverlay"]>[1]) => shown.setOverlay([...grips, ...shapes], hides) };
     if (state.tool === "text" || (state.tool === "area" && this.typing.caret)) return this.refreshCaret();
     const trail = drag?.kind === "draw" ? drag.stroke.trail : null;
     state.shift = this.keys.shift || trail?.fine === true;
@@ -557,7 +603,7 @@ export class Studio {
       const { field, standing: { place } } = cursor;
       const ground = this.groundOf(field);
       state.where = placeWords(field, place, tool.traces);
-      state.content = this.state.tool === "hand" ? "" : contentWords(this.document, "start", field, place, this.state.tool, tool.traces);
+      state.content = this.contentAt(field, place, tool.traces);
       return sheet.setOverlay(cursorShapes(field, place, tool.traces ? tool.cursor.point(ground, place) : null, this.typed !== null));
     }
     const at = pointer && fromPixel(this.view, pointer);
@@ -571,14 +617,24 @@ export class Studio {
     this.describe(ground, own);
     if (!tool || this.space) return sheet.setOverlay([]);
     const stops = state.shift && tool.stops ? stopShapes(field, tool.stops(ground, own)) : [];
+    if (drag?.kind === "draw" && drag.stroke instanceof GripStroke) {
+      const { grip: { axis }, lines } = drag.stroke;
+      const names: Readonly<Record<string, string>> = KINDS[field.grid.kind].lines;
+      const name = plural(names[axis] ?? axis, Math.abs(lines));
+      state.doing = { words: lines ? `${lines > 0 ? "+" : "−"}${Math.abs(lines)} ${name}` : "Pull out or push in", at: pointer };
+      return sheet.setOverlay([]);
+    }
     if (trail) {
       if (stops.length && trail.from && trail.at) {
         state.doing = { words: `${stopWord(trail.from)} → ${stopWord(trail.at)}`, at: pointer };
       }
       return sheet.setOverlay(stops);
     }
+    if (grip) return sheet.setOverlay([]);
     const place = tool.aim(ground, own, this.keys);
-    const preview = place ? previewShapes(sceneOf(this.document), tool.click(ground, place, this.keys, own), place) : { shapes: [], hides: [] };
+    const preview = place && state.tool === "grid"
+      ? { shapes: shapingShapes(field, place, field.cells.has(place)), hides: [] }
+      : place ? previewShapes(sceneOf(this.document), tool.click(ground, place, this.keys, own), place) : { shapes: [], hides: [] };
     const { dots } = this;
     if (!dots || dots.field !== field || dots.at[0] !== at[0] || dots.at[1] !== at[1]) this.dots = { field, at, shapes: nearbyDots(field, at) };
     sheet.setOverlay([...preview.shapes, ...this.dots!.shapes, ...stops], preview.hides);
@@ -739,7 +795,30 @@ export class Studio {
     return true;
   }
 
-  private groundOf = (field: Field): Ground => ({ document: this.document, drawing: "start", field });
+  private groundOf = (field: Field): Ground => ({ document: this.document, drawing: "start", field, pixel: 1 / (UNIT * this.view.zoom * field.unit) });
+
+  /** The grip of Grid under the pointer, while no drag is under way. */
+  private gripUnder(): { field: Field; grip: Grip } | null {
+    const { pointer, drag, state } = this;
+    if (state.tool !== "grid" || !pointer || drag || this.cursor || this.space) return null;
+    const at = fromPixel(this.view, pointer);
+    const ground = this.ground(at);
+    const grip = ground && gripAt(ground.field, toField(ground.field, at), ground.pixel!);
+    return grip ? { field: ground.field, grip } : null;
+  }
+
+  /** The rim and the grips of every grid, the grip under the pointer or being pulled brighter. */
+  private gridGuides(under: { field: Field; grip: Grip } | null): Shape[] {
+    const { drag } = this;
+    const pulled = drag?.kind === "draw" && drag.stroke instanceof GripStroke ? { field: drag.ground.field, grip: drag.stroke.grip } : under;
+    return this.document.fields.list.filter((field) => !field.block).flatMap((field) => {
+      const active = pulled?.field.id === field.id ? pulled.grip : null;
+      const grips = gripsOf(field);
+      const matching = active && grips.find((grip) => grip.axis === active.axis && grip.end === active.end);
+      const { pixel } = this.groundOf(field);
+      return [...rimShapes(field, pixel!), ...gripShapes(field, grips, pixel!, matching ?? null)];
+    });
+  }
 
   // ---- The keyboard --------------------------------------------------------------------------------------------------
 
@@ -843,7 +922,7 @@ export class Studio {
     const at = this.pointer && fromPixel(this.view, this.pointer);
     const [main] = this.document.fields.list;
     const ground = (at && this.ground(at)) ?? (main ? this.groundOf(main) : null);
-    const aimed = (tool: DrawingTool) => (ground && at ? tool.aim(ground, toField(ground.field, at), this.keys) : null);
+    const aimed = (tool: PointerTool) => (ground && at ? tool.aim(ground, toField(ground.field, at), this.keys) : null);
     const settings = this.state.tool === "text" ? this.state.text : this.state.fill;
     const paint = this.state.tool === "text" ? this.state.text.backingPaint : this.state.fill.paint;
     if (typeof paint !== "object" || !("split" in paint)) return this.say("R turns a paint of two colours");
@@ -1032,7 +1111,7 @@ export class Studio {
     if (isArrow(key)) this.arrows.delete(key);
   }
 
-  private moveCursor(tool: DrawingTool, arrow: Arrow, shift: boolean): void {
+  private moveCursor(tool: PointerTool, arrow: Arrow, shift: boolean): void {
     if (!this.cursor) {
       this.cursor = this.firstCursor(tool);
       return this.refreshOverlay();
@@ -1064,7 +1143,7 @@ export class Studio {
   }
 
   /** Where the pointer is, or the first cell of the grid. */
-  private firstCursor(tool: DrawingTool): { field: Field; standing: Standing } | null {
+  private firstCursor(tool: PointerTool): { field: Field; standing: Standing } | null {
     const at = this.pointer && fromPixel(this.view, this.pointer);
     const field = (at && this.document.fields.at(at, this.last)) ?? this.document.fields.list[0];
     if (!field) return null;

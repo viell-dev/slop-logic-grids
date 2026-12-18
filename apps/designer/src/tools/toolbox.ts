@@ -10,7 +10,8 @@ import type { DrawingTool } from "./tool";
 /** The settings that a drawing tool works with, which are the look of its next mark. */
 export interface Settings { text: TextSettings; symbol: SymbolSettings; fill: FillSettings; border: BorderLook; line: LineSettings; area: AreaSettings }
 export type DrawingToolId = keyof Settings;
-export type ToolId = DrawingToolId | "hand";
+/** Grid shapes the grid and draws no mark, and Hand only moves the sheet. */
+export type ToolId = DrawingToolId | "grid" | "hand";
 
 /** Every tool that draws. They read their settings anew for each mark. */
 export const toolbox = (settings: Settings): Record<DrawingToolId, DrawingTool> & { text: TextTool; symbol: SymbolTool; fill: FillTool; area: AreaTool } => ({
