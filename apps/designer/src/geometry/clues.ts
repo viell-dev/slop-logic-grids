@@ -1,7 +1,7 @@
 import { across } from "./gaps";
 import type { Direction, Lattice } from "./lattice";
 import { readInteger, type Cell, type Corner, type Place, type Point, type Side } from "./names";
-import { add, centreOf, depths, dot, scale, sidesOf, subtract } from "./shape";
+import { add, centreOf, depths, dot, outlineOf, scale, sidesOf, subtract } from "./shape";
 
 export interface ClueShape {
   prefix: string;
@@ -33,7 +33,8 @@ const between = (a: string, b: string) => (a < b ? `${a} ${b}` : `${b} ${a}`);
 /**
  * The clue blocks of one grid. Cells are `f:line;slot`, counted outward. One line on the sheet has one name, whichever
  * slot it is asked from: the grid's name counts, then the block listed first, then `A` and `L` before `H`. The names
- * follow from the positions without gaps, so they are worked out here once for every change of the grid.
+ * follow from the positions without gaps, so they are worked out here once for every change of the grid. Whether a stack
+ * fits is decided where it is drawn: one that would lie on a printed cell or on another stack is left out.
  */
 export function clueBlocks(
   base: Lattice,
@@ -61,7 +62,9 @@ export function clueBlocks(
     }
   }
 
-  const taken: Point[][] = [];
+  // What is drawn so far: the printed cells, and then each stack that fits.
+  const taken = new Taken();
+  for (const cell of printed) taken.add(outlineOf(shown, cell));
   return blocks.map((block) => {
     const dir: Direction = block.end === "start" ? -1 : 1;
     const outward = scale(base.heading(block.axis), dir);
@@ -70,17 +73,15 @@ export function clueBlocks(
 
     const placed: Stack[] = [];
     const leftOut: number[] = [];
-    const standing: Point[][] = [];
     for (const stack of all) {
-      const [low, high] = [base.point(stack.low, stack.cell), base.point(stack.high, stack.cell)];
+      const [low, high] = [shown.point(stack.low, stack.cell), shown.point(stack.high, stack.cell)];
       const ground = [low, high, add(high, reach(block.depth)), add(low, reach(block.depth))];
-      if (taken.some((other) => overlap(ground, other))) leftOut.push(stack.line);
+      if (taken.meets(ground)) leftOut.push(stack.line);
       else {
         placed.push(stack);
-        standing.push(ground);
+        taken.add(ground);
       }
     }
-    taken.push(...standing);
     return lattice(block, dir, outward, placed, leftOut);
   });
 
@@ -295,6 +296,33 @@ function stacksOf(
       const [low, high] = isLow(ends[0]) ? ends : [ends[1], ends[0]];
       return { line, cell, low, high, rim };
     });
+}
+
+/** Convex outlines on the sheet, sorted into squares one unit wide, so that a new one is compared only with those near it. */
+class Taken {
+  private readonly squares = new Map<string, (readonly Point[])[]>();
+
+  add(outline: readonly Point[]): void {
+    for (const square of squaresOf(outline)) {
+      const list = this.squares.get(square);
+      if (list) list.push(outline);
+      else this.squares.set(square, [outline]);
+    }
+  }
+
+  /** Whether an outline shares area with one that is taken. */
+  meets(outline: readonly Point[]): boolean {
+    return squaresOf(outline).some((square) => this.squares.get(square)?.some((other) => overlap(outline, other)));
+  }
+}
+
+function squaresOf(outline: readonly Point[]): string[] {
+  const [xs, ys] = [outline.map(([x]) => x), outline.map(([, y]) => y)];
+  const squares: string[] = [];
+  for (let x = Math.floor(Math.min(...xs)); x <= Math.floor(Math.max(...xs)); x++) {
+    for (let y = Math.floor(Math.min(...ys)); y <= Math.floor(Math.max(...ys)); y++) squares.push(`${x},${y}`);
+  }
+  return squares;
 }
 
 /** Turns a ring so that it runs clockwise and begins at its highest corner, the left one of two. */

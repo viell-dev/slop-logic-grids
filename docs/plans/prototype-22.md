@@ -558,8 +558,8 @@ ordinary places: every tool works in them.
 
 On triangles lines end in three directions, and a slot is a slanted box in the direction of its
 line. A side already used by one direction is not offered to another. At an inner corner, such as a
-notch, two stacks can still meet. A stack that would lie on a cell or on another stack is left out,
-and the block's tab says which line has none.
+notch, two stacks can still meet. A stack that would lie on a cell or on another stack where it is
+drawn, gaps included, is left out, and the block's tab says which line has none.
 
 ### Looks
 
