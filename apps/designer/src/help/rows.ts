@@ -719,6 +719,15 @@ const areas: Row[] = [
     frames: [{ move: 0, point: 2 }, { move: 0, key: 1 }, { move: 1, point: 2 }, { move: 1, key: 1 }],
   },
   {
+    caption: "Tab takes the total to another corner.",
+    says: "A ringed 3 stands on the corner of a dashed cage over three cells, and its total, 14, waits clear of it. Tab takes the total to the next corner where the outer wall of the cage turns, going clockwise, and Enter writes it there. Shift and Tab goes back.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: { "text|v:1,1": { look: { ink: INK, size: 0.4, weight: 400, face: "sans", backing: "ring" }, text: "3" } },
+    look: { ...CAGE, label: true },
+    moves: [{ way: [[1.5, 1.5], [2.5, 1.5], [2.5, 2.5]], button: "left", typed: ["1", "4", "Tab", "Enter"] }],
+    frames: [{ move: 0, key: 1 }, { move: 0, key: 2 }, { move: 0, key: 3 }],
+  },
+  {
     caption: "A drag out of a cage grows it.",
     says: "A dashed cage covers two cells of the top row. A drag with the same look from its second cell, out to the right and down, adds the cells it passes to that cage.",
     grid: { kind: "square", columns: 4, rows: 3 },

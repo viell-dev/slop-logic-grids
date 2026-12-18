@@ -8,8 +8,9 @@ import { compareKeys, writeDesign } from "../document/writeFile";
 import type { KindName } from "../geometry/kinds";
 import type { Point } from "../geometry/names";
 import { centreOf, pointOf } from "../geometry/shape";
-import { areaTool, labelPlace, type AreaSettings } from "./area";
+import { areaTool, labelKey, labelPlace, labelSettings, nextLabelPlace, type AreaSettings } from "./area";
 import { NO_KEYS, type Ground, type Keys } from "./tool";
+import { Typing } from "./typing";
 
 const CAGE: AreaSettings = { outline: "dashes", ink: "#1a2030", width: 0.04, label: false };
 const RED: AreaSettings = { ...CAGE, ink: "#c8452f" };
@@ -166,6 +167,57 @@ describe("the label", () => {
     expect(one.y).toBeLessThan(middle("g1/f:2,0,R")[1]);
     expect(two.y).toBeLessThan(middle("g1/f:2,0,L")[1]);
     expect(two.x).toBeLessThan(middle("g1/f:2,0,L")[0]);
+  });
+
+  /** The spots that Tab takes the label of an area to, one after another until it is back, without the grid. */
+  const round = ({ field, document }: ReturnType<typeof sheet>, key: string, back = false) => {
+    const area = document.get("start", key) as AreaMark;
+    const places = [labelPlace(field.lattice, area)!];
+    while (places.length < 20) {
+      const next = nextLabelPlace(field.lattice, area, places.at(-1)!, back)!;
+      if (next === places[0]) break;
+      places.push(next);
+    }
+    return places.map((place) => place.replace("g1/", ""));
+  };
+
+  it("goes round the corners where the outer wall turns outward, clockwise or back", () => {
+    const own = sheet();
+    // An L: (1, 1), (2, 1) and (2, 2). The wall turns inward at the corner between its arms, which the label passes over.
+    const begun = own.drag(CAGE, [at(1, 1), at(2, 1), at(2, 2)])!;
+    const clockwise = ["f:1,1#0", "f:2,1#2", "f:2,2#4", "f:2,2#6", "f:1,1#6"];
+    expect(round(own, begun)).toEqual(clockwise);
+    expect(round(own, begun, true)).toEqual([clockwise[0], ...clockwise.slice(1).reverse()]);
+  });
+
+  it("stays on the outer wall of an area with a hole, and goes round the corners of a triangle", () => {
+    const own = sheet();
+    const ring = own.drag(CAGE, [at(0, 0), at(1, 0), at(2, 0), at(2, 1), at(2, 2), at(1, 2), at(0, 2), at(0, 1)])!;
+    expect(round(own, ring)).toEqual(["f:0,0#0", "f:2,0#2", "f:2,2#4", "f:0,2#6"]);
+    const triangles = sheet("triangle");
+    const upright = triangles.drag(CAGE, [centreOf(triangles.field.lattice, "g1/f:2,0,R")])!;
+    const places = round(triangles, upright);
+    expect(places).toHaveLength(3);
+    expect(places.every((place) => place.startsWith("f:2,0,R#"))).toBe(true);
+  });
+
+  it("takes what waits at the caret along with Tab, and is still one step of the history", () => {
+    const { field, drag, document } = sheet();
+    const begun = drag(CAGE, [at(1, 1), at(2, 1)])!;
+    const typing = new Typing(document, labelSettings(CAGE));
+    typing.start(field, labelPlace(field.lattice, document.get("start", begun) as AreaMark)!);
+    const texts = () => [...document.marks("start")].flatMap(([key, mark]) => (key.startsWith("text|") ? [[key, (mark as { text: string }).text]] : []));
+    // Before anything is typed only the caret moves.
+    expect(labelKey(typing, document, begun, "Tab", false)).toBe(true);
+    expect(texts()).toEqual([]);
+    typing.show("15");
+    expect(labelKey(typing, document, begun, "Tab", false)).toBe(true);
+    expect(texts()).toEqual([["text|g1/f:2,1#4", "15"]]);
+    typing.key("Enter", false);
+    document.undo();
+    expect(texts()).toEqual([]);
+    // Other keys are for typing.
+    expect(labelKey(typing, document, begun, "Enter", false)).toBe(false);
   });
 });
 

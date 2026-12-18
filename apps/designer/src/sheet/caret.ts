@@ -6,6 +6,7 @@ import { toSheet, type Field } from "../geometry/fields";
 import { readPlace, type Point } from "../geometry/names";
 import { pointOf } from "../geometry/shape";
 import { caretShapes } from "./overlay";
+import { crowdAt, sceneOf } from "./scene";
 import type { Shape } from "./shapes";
 import { endOf, layFree, layText, LINE } from "./textShapes";
 
@@ -21,9 +22,15 @@ export function caretBar(document: DesignDocument, drawing: Drawing, field: Fiel
   const key = target.key ?? document.at(drawing, "text", target.place)[0];
   const mark = waits && key !== undefined ? (marks.get(key) as TextMark | undefined) : undefined;
   if (read?.kind === "free") return mark ? endOf(layFree(mark, read.at), mark.look) : { at: read.at, height: size * field.unit };
-  if (!mark) return { at: toSheet(field, pointOf(field.lattice, target.place)), height: LINE * size * field.unit };
+  const crowd = crowdAt(sceneOf(document, [drawing]), drawing, field, target.place);
+  if (!mark) {
+    // Beside marks on the corner of a spot the first character stands clear of them, and so does the bar before it.
+    const first: TextMark = { look: { ink: "auto", size, weight: 400, face: "sans" }, text: "0" };
+    const at = crowd.length ? layText(field, target.place, first, [first], undefined, crowd).at : pointOf(field.lattice, target.place);
+    return { at: toSheet(field, at), height: LINE * size * field.unit };
+  }
   const row = document.at(drawing, "text", target.place).map((other) => marks.get(other) as TextMark);
-  const end = endOf(layText(field, target.place, mark, row), mark.look);
+  const end = endOf(layText(field, target.place, mark, row, undefined, crowd), mark.look);
   return { at: toSheet(field, end.at), height: end.height * field.unit };
 }
 

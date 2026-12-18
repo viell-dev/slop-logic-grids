@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import type { AreaMark, BorderLook, ClueBlock, Design, Grid, GridLook, Ink, Mark } from "../document/design";
+import type { AreaMark, BorderLook, ClueBlock, Design, Grid, GridLook, Ink, Key, Mark } from "../document/design";
 import { DesignDocument, type Draft, type Touched } from "../document/document";
 import { SHEET } from "../document/inks";
 import { newDesign, type Size as GridSize } from "../document/newDesign";
@@ -22,7 +22,7 @@ import { UNIT } from "../sheet/units";
 import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type Size, type View } from "../sheet/view";
 import type { Stroke } from "../strokes/stroke";
 import { stopWord } from "../strokes/stops";
-import { LABEL, labelPlace, labelSettings, type AreaSettings } from "../tools/area";
+import { LABEL, labelKey, labelPlace, labelSettings, type AreaSettings } from "../tools/area";
 import { turnedOn, type FillSettings } from "../tools/fill";
 import { gapOf, GapStroke, gapSize, gridPanel, gripAt, gripsOf, GripStroke, gridTool, plural, sameGrip, withGap, type Grip, type GridPanel } from "../tools/grid";
 import type { LineSettings } from "../tools/line";
@@ -111,6 +111,8 @@ export class Studio {
    */
   private texts!: Typing;
   private labels!: Typing;
+  /** The area whose label the caret waits for. */
+  private labelled: Key | null = null;
   private field: HTMLTextAreaElement | null = null;
   private composing = false;
   /** Whether keys moved the caret last, and not a click. Where it is then is worth announcing. */
@@ -810,7 +812,9 @@ export class Studio {
     // Esc during a drag drops it, as with every tool.
     if (this.drag) return key === "Escape" && this.escape();
     if (isArrow(key)) this.arrows.add(key);
-    if (!this.typingKeys || !this.typing.key(key, shift, slantOf(this.arrows))) return false;
+    if (!this.typingKeys) return false;
+    const moved = this.state.tool === "area" && this.labelled !== null && labelKey(this.labels, this.document, this.labelled, key, shift);
+    if (!moved && !this.typing.key(key, shift, slantOf(this.arrows))) return false;
     this.kept(false);
     this.syncField();
     if (this.typing.caret) this.keysMovedCaret();
@@ -1103,6 +1107,7 @@ export class Studio {
     if (!field || !place) return;
     this.labels = new Typing(this.document, labelSettings(state.area));
     this.labels.start(field, place);
+    this.labelled = key;
     this.syncField();
     this.focusField(true);
   }

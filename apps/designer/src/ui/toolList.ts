@@ -83,6 +83,7 @@ export const TOOLS: readonly ToolEntry[] = [
       { keys: ["Right drag"], does: "erase" },
       { keys: ["Ctrl"], does: "keep both" },
       { keys: ["Enter"], does: "end the label" },
+      { keys: ["Tab"], does: "another corner for it" },
       { keys: ["Space"], does: "pan" },
     ],
   },

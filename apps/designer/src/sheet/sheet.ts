@@ -2,7 +2,7 @@ import { kindOf, placeOf, type AreaMark, type Ink, type Key, type LineMark, type
 import type { DesignDocument, Drawing, Touched } from "../document/document";
 import { readCode } from "../document/inks";
 import { compareKeys } from "../document/writeFile";
-import { halfName, readPlace, type Cell, type Point, type Side } from "../geometry/names";
+import { halfName, readPlace, spotName, type Cell, type Point, type Side } from "../geometry/names";
 import { sidesAt } from "../geometry/shape";
 import { blockAt, printedGrid, type PrintedGrid } from "./gridShapes";
 import { areaParts, cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, stopsOnGrids, type Layer, type MarkShapes } from "./markShapes";
@@ -158,7 +158,16 @@ export class Sheet {
         const field = this.document.fields.of(read.name);
         sides = read.kind === "side" ? [read.name] : field ? sidesAt(field.lattice, read.name) : [];
         for (const one of sides.flatMap((side) => [side, halfName(side, 0), halfName(side, 1)])) both(`border|${one}`);
+        // They open the outlines of the areas there, and a text on a spot keeps clear of the marks on the corner it leans toward.
+        for (const cell of field ? (read.kind === "side" ? field.lattice.beside(read.name) : field.lattice.cells(read.name)) : []) {
+          this.areasOver(cell, marks);
+          const at = field!.lattice.corners(cell).indexOf(read.name);
+          if (at < 0) continue;
+          for (const drawing of this.shown) for (const other of this.document.at(drawing, "text", spotName(cell, 2 * at))) marks.set(`${drawing} ${other}`, [drawing, other]);
+        }
       }
+      // A text with a halo opens the outlines of the areas under it.
+      if (kind === "text" && (read?.kind === "cell" || read?.kind === "spot")) this.areasOver(read.kind === "cell" ? placeOf(key) : read.cell, marks);
       const cell = cellOfFill(key);
       if (cell) {
         for (const other of marksOnCell(this.document.fields, cell)) this.waitForInk(other, marks);
@@ -179,6 +188,15 @@ export class Sheet {
     for (const [drawing, key] of marks.values()) this.drawMark(drawing, key);
     this.merged.draw(this.hidden);
     for (const [id, grid] of this.grids) for (const block of printed.get(grid) ?? []) this.drawPrinted(id, grid, block);
+  }
+
+  /** The areas that cover a cell are drawn again. */
+  private areasOver(cell: Cell, marks: Map<string, [Drawing, Key]>): void {
+    for (const name of this.inked.get(cell) ?? []) {
+      const at = name.indexOf(" ");
+      const key = name.slice(at + 1);
+      if (kindOf(key) === "area") marks.set(name, [name.slice(0, at) as Drawing, key]);
+    }
   }
 
   /** Auto is another ink on another paint. A symbol joined into a border takes the border's ink. */

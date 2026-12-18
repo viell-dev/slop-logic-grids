@@ -2,8 +2,9 @@
  * The tool that draws areas: cages, regions and tinted patches, each a set of whole cells. A drag that starts in an area
  * of the same look grows it where it leaves the area, and takes cells away where its first step stays inside. Anywhere
  * else a drag starts a new area, which takes the cells it covers from areas with the same kind of outline. With Label on
- * the caret waits in the corner of a new area's first cell for its total.
+ * the caret waits in the corner of a new area's first cell for its total, and Tab takes it to another corner.
  */
+import type { DesignDocument } from "../document/document";
 import { kindOf, type AreaLook, type AreaMark, type Key, type Mark } from "../document/design";
 import type { Edit } from "../document/fills";
 import type { Divides } from "../document/pieces";
@@ -11,12 +12,14 @@ import { looksLike, sameSort } from "../document/rules";
 import { compareKeys } from "../document/writeFile";
 import { cellTowards, nearestTowards } from "../geometry/arrows";
 import type { Lattice } from "../geometry/lattice";
-import { spotName, type Cell, type Place } from "../geometry/names";
-import { around, mean, outlineOf } from "../geometry/shape";
+import { readPlace, spotName, type Cell, type Corner, type Place } from "../geometry/names";
+import { outlinesOf } from "../geometry/outline";
+import { around, cross, mean, outlineOf, subtract } from "../geometry/shape";
 import { paintStroke } from "../strokes/paint";
 import type { Decide } from "../strokes/steps";
 import type { TextSettings } from "./text";
 import type { DrawingTool, Ground, Keys } from "./tool";
+import type { Typing } from "./typing";
 
 /** What Area draws with: the look of the next area, and whether the caret waits for its label after the drag. */
 export interface AreaSettings extends AreaLook { label: boolean }
@@ -192,4 +195,45 @@ export function labelPlace(lattice: Lattice, area: AreaMark): Place | null {
     if (y < cy - 1e-6 || (Math.abs(y - cy) <= 1e-6 && x < cx)) corner = i;
   });
   return spotName(cell, 2 * corner);
+}
+
+/** The corners where the outer walls of an area turn outward, wall by wall and clockwise, and the spots toward them. */
+function outwardCorners(lattice: Lattice, area: AreaMark): { corner: Corner; spot: Place }[][] {
+  return outlinesOf(lattice, area.cells).flatMap((wall) => {
+    const points = wall.map(({ point }) => point);
+    const next = (i: number) => points[(i + 1) % points.length]!;
+    // The walls of holes go round the other way.
+    if (points.reduce((sum, p, i) => sum + cross(p, next(i)), 0) <= 0) return [];
+    return [wall.flatMap(({ corner, cell, point }, i) =>
+      cross(subtract(point, points[(i + points.length - 1) % points.length]!), subtract(next(i), point)) > 1e-9
+        ? [{ corner, spot: spotName(cell, 2 * lattice.corners(cell).indexOf(corner)) }]
+        : [])];
+  });
+}
+
+/**
+ * Where a label on a spot toward a corner of an area's outer wall goes next: toward the next corner clockwise that the
+ * wall turns outward at, or back toward the one before. Null when it does not stand toward such a corner.
+ */
+export function nextLabelPlace(lattice: Lattice, area: AreaMark, place: Place, back: boolean): Place | null {
+  const read = readPlace(place);
+  const corner = read?.kind === "spot" && read.spoke % 2 === 0 ? lattice.corners(read.cell)[read.spoke >> 1] : undefined;
+  for (const corners of outwardCorners(lattice, area)) {
+    const i = corners.findIndex((one) => one.corner === corner);
+    if (i >= 0) return corners[(i + (back ? corners.length - 1 : 1)) % corners.length]!.spot;
+  }
+  return null;
+}
+
+/**
+ * A key while the caret waits for the label of an area. Tab takes it, with what waits there, toward the next corner of the
+ * area's outer wall, and Shift and Tab back. Tells whether it did.
+ */
+export function labelKey(typing: Typing, document: DesignDocument, area: Key, key: string, shift: boolean): boolean {
+  const { caret } = typing;
+  const mark = key === "Tab" && caret ? (document.get("start", area) as AreaMark | undefined) : undefined;
+  const place = mark && nextLabelPlace(caret!.field.lattice, mark, caret!.target.place, shift);
+  if (!place) return false;
+  typing.carry(place);
+  return true;
 }

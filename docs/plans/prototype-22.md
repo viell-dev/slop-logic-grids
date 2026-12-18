@@ -463,11 +463,14 @@ the fills, so a shaded cell shows in a tinted region.
 
 With **Label** on, the caret waits in the corner of the area's first cell in reading order, wherever
 the drag began. Type the total and go on: the next drag draws the next area, a click only ends the
-typing. The label is an ordinary text that can be moved on its own. It stands on the spot towards
-the upper left corner of the cell, in the area's ink at 0.3 of a cell, and its halo parts the
-outline beneath. Several characters wait at the caret as with Text's **One character per place**
-off, until Enter, Tab, Esc or the next press writes them. **Label** is on at first, because cages
-with totals are the common case.
+typing. Tab takes the caret, with what was typed, to the next corner where the area's outer wall
+turns outward, clockwise, and Shift+Tab takes it back. The label is an ordinary text that can be
+moved on its own. It stands on the spot towards the upper left corner of the cell, in the area's ink
+at 0.3 of a cell. Where another mark stands on that corner, it moves clear of it toward the middle
+of the cell. Its halo parts the outline beneath, round corners included, and so do the marks on the
+sides and corners of the area that interrupt the lines there. Several characters wait at the caret
+as with Text's **One character per place** off, until Enter, Esc or the next press writes them.
+**Label** is on at first, because cages with totals are the common case.
 
 ### Select
 
