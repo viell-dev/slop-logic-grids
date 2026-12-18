@@ -1,0 +1,32 @@
+{
+  "format": "logic-grids",
+  "version": 5,
+  "id": "help-alone-goal-2",
+  "title": "Goal 2 · Noughts and crosses",
+  "rules": "",
+  "colours": [],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 2], [1, 0, 2], [2, 0, 2]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "#c8452f", "width": 0.15, "dash": "solid", "ends": ["none", "none"] },
+    "l2": { "ink": "auto", "size": 0.6, "weight": 400, "face": "sans" }
+  },
+  "tools": {},
+  "start": {
+    "line|#1": { "look": "l1", "runs": [["g1/f:0,0", "g1/f:1,1", "g1/f:2,2"]] },
+    "text|g1/f:0,0": { "look": "l2", "text": "X" },
+    "text|g1/f:0,2": { "look": "l2", "text": "O" },
+    "text|g1/f:1,0": { "look": "l2", "text": "O" },
+    "text|g1/f:1,1": { "look": "l2", "text": "X" },
+    "text|g1/f:2,0": { "look": "l2", "text": "X" },
+    "text|g1/f:2,1": { "look": "l2", "text": "O" },
+    "text|g1/f:2,2": { "look": "l2", "text": "X" }
+  },
+  "end": {}
+}

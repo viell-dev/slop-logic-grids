@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { freeName } from "../geometry/names";
 import { Typing } from "../tools/typing";
@@ -34,6 +34,21 @@ describe("the example with gaps and clue blocks", () => {
     expect(writeDesign(design)).toBe(text);
     expect([...design.grids.values()].map((grid) => grid.kind)).toEqual(["square", "clues", "clues", "triangle", "clues", "clues", "clues"]);
     expect([...design.start.keys()].some((key) => key.startsWith("border|"))).toBe(true);
+  });
+});
+
+describe("the goals of the Help alone trial", () => {
+  const folder = new URL("../../../../docs/trials/help-alone/", import.meta.url);
+  const names = readdirSync(folder).filter((name) => name.endsWith(".json"));
+
+  it.each(names)("%s opens, and saving it gives the same bytes", (name) => {
+    const text = readFileSync(new URL(name, folder), "utf8");
+    expect(writeDesign(readDesign(text))).toBe(text);
+  });
+
+  it("are all there, each beside its picture", () => {
+    expect(names).toEqual([1, 2, 3, 4, 5].map((goal) => `goal-${goal}.json`));
+    expect(readdirSync(folder).filter((name) => name.endsWith(".png"))).toEqual(names.map((name) => name.replace(".json", ".png")));
   });
 });
 
