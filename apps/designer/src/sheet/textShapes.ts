@@ -25,6 +25,8 @@ export const FACES: Record<TextLook["face"], string> = {
 export const LINE = 1.15;
 const HIGH = 0.8;
 const MIDDLE = 0.36;
+/** How far the caret stands after the last character, in ems. */
+const AFTER = 0.06;
 /** How much room is left between a text and the edge of the cell, as a part of the cell's width. */
 const MARGIN = 0.06;
 /** How long a row on a side may be, as a part of the side, and the space between two marks in it, in cells. */
@@ -290,7 +292,14 @@ export function boxOf({ lines, size, at, width }: Laid): Point[] {
 export function endOf({ lines, size, at }: Laid, look: TextLook, measured: Measure = measure): { at: Point; height: number } {
   const last = lines.length - 1;
   const width = measured(lines[last]!, look) * size;
-  return { at: [at[0] + width / 2 + 0.06 * size, at[1] + (last * LINE * size) / 2], height: LINE * size };
+  return { at: [at[0] + width / 2 + AFTER * size, at[1] + (last * LINE * size) / 2], height: LINE * size };
+}
+
+/** The box around a laid text with its backing and the caret that stands after it, in the units of the layout. */
+export function aroundText({ lines, size, at: [x, y], width }: Laid, look: TextLook, room: number): Point[] {
+  const [wide, high] = backed(width, (lines.length - 1) * LINE + HIGH, look.backing);
+  const [w, h] = [Math.max(wide, width + 2 * AFTER), Math.max(high, lines.length * LINE)].map((length) => (length * size) / 2 + room) as [number, number];
+  return [[x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h]];
 }
 
 /**

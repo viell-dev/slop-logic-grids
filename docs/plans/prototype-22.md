@@ -245,9 +245,11 @@ a mark that is already selected, moves it.
 
 ### Text
 
-The caret **is** the preview. It is a thin outline of the place with a blinking bar and a small tick
-that shows which way typing goes. Before a click puts it down, a fainter outline shows the place
-that a click would take.
+The caret **is** the preview. It is a thin outline of the place with a blinking bar and a small
+arrow that shows which way typing goes. Before a click puts it down, a fainter outline shows the
+place that a click would take. Nothing of the caret lies on what is typed: once a text stands there,
+waiting or written, the arrow goes, and on any place smaller than a cell the outline goes round the
+text instead.
 
 **One character per place** is a switch, on in the digit and letter tools of the toolsets. Text on
 the rail starts with it off. **Continue in the next place** is a second switch below it, off at
