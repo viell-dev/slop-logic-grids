@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { BorderLook, Ink } from "../document/design";
+import { LIMITS, slider } from "../tools/limits";
 import ColourLine from "./ColourLine.vue";
 
 defineProps<{ look: BorderLook; own: readonly Ink[] }>();
@@ -20,9 +21,7 @@ const STYLES: readonly { dash: BorderLook["dash"]; name: string; title: string }
       type="range"
       aria-label="Width"
       :aria-valuetext="`${look.width.toFixed(2)} cell`"
-      min="0.02"
-      max="0.4"
-      step="0.01"
+      v-bind="slider(LIMITS.border.width)"
       :value="look.width"
       :disabled="look.dash === 'blank'"
       @input="$emit('change', { width: Number(($event.target as HTMLInputElement).value) })"

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AreaMark, BorderLook, LineMark, Look, Mark, Paint } from "../document/design";
 import { TOOLS } from "../ui/toolList";
 import { play } from "./play";
+import type { ToolId } from "../tools/toolbox";
 import { HELP, type Row } from "./rows";
 
 const N = "#22335c";
@@ -80,6 +81,8 @@ const ENDS: Record<string, Record<string, string>> = {
   "A region and a cage share cells.": { [K]: "area=f:1,0+f:1,1", [N]: "area=f:0,0+f:1,0+f:2,0" },
   "Round corners over two cells make a pill.": { [N]: "area=f:0,0+f:1,0" },
   "The right button takes cells from any area.": { [K]: "area=f:0,0+f:2,0", [N]: "area=f:0,1+f:2,1" },
+  "A number takes up a ready-made tool.": { auto: "area=f:0,0+f:1,0+f:1,1 f:0,0#0=9" },
+  "Picture clues follows the colours of the cells.": { "#e07a1f": "f:0,0 f:0,1 f:1,1 f:2,1", [N]: "f:2,0" },
   "Each drag is its own line.": { [N]: "line=f:0,0-f:1,0-f:2,0(none,arrow) line=f:2,0-f:2,1-f:3,1(none,arrow)" },
 };
 /** A colour, or a pattern by its name and colour, or two colours one after the other. */
@@ -103,7 +106,10 @@ const named = (key: string, mark: Mark): string => {
   return `${place}=${typeof shape === "string" ? shape : JSON.stringify(shape)}${open ? "(open)" : ""}${turn}`;
 };
 
-const rows = TOOLS.flatMap(({ id, name }) => HELP[id].map((row): [string, string, typeof id, Row] => [name, row.caption, id, row]));
+const rows = [
+  ...TOOLS.flatMap(({ id, name }) => HELP[id].map((row): [string, string, typeof id, Row] => [name, row.caption, id, row])),
+  ...HELP.toolsets.map((row): [string, string, ToolId, Row] => ["Toolsets", row.caption, row.tool!, row]),
+];
 
 describe.each(rows)("Help for %s: %s", (_, caption, tool, row) => {
   const { pictures, document } = play(tool, row);
@@ -137,5 +143,5 @@ describe.each(rows)("Help for %s: %s", (_, caption, tool, row) => {
 });
 
 it("has an expected end for every row of a tool that draws and no other", () => {
-  expect(Object.keys(ENDS).sort()).toEqual([...HELP.text, ...HELP.symbol, ...HELP.fill, ...HELP.border, ...HELP.line, ...HELP.area].map((row) => row.caption).sort());
+  expect(Object.keys(ENDS).sort()).toEqual([...HELP.text, ...HELP.symbol, ...HELP.fill, ...HELP.border, ...HELP.line, ...HELP.area, ...HELP.toolsets].map((row) => row.caption).sort());
 });

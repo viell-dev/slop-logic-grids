@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Ink, LineEnd, LineLook } from "../document/design";
+import { LIMITS, slider } from "../tools/limits";
 import type { LineSettings } from "../tools/line";
 import ColourLine from "./ColourLine.vue";
 
@@ -46,9 +47,7 @@ function setEnd(which: 0 | 1, end: LineEnd) {
       type="range"
       aria-label="Width"
       :aria-valuetext="`${look.width.toFixed(2)} cell`"
-      min="0.02"
-      max="0.6"
-      step="0.01"
+      v-bind="slider(LIMITS.line.width)"
       :value="look.width"
       @input="$emit('change', { width: Number(($event.target as HTMLInputElement).value) })"
     />

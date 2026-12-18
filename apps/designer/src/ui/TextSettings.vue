@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { Ink, TextLook } from "../document/design";
-import type { TextSettings } from "../tools/text";
+import { LIMITS, slider } from "../tools/limits";
 import type { Lands } from "../tools/places";
+import type { TextSettings } from "../tools/text";
 import ColourLine from "./ColourLine.vue";
 import PaintSettings from "./PaintSettings.vue";
 
@@ -54,9 +55,7 @@ const painted = (backing: TextLook["backing"]) => backing === "disc" || backing 
       type="range"
       aria-label="Size"
       :aria-valuetext="`${look.size.toFixed(2)} cell`"
-      min="0.15"
-      max="1.2"
-      step="0.05"
+      v-bind="slider(LIMITS.text.size)"
       :value="look.size"
       @input="$emit('change', { size: Number(($event.target as HTMLInputElement).value) })"
     />
@@ -95,9 +94,7 @@ const painted = (backing: TextLook["backing"]) => backing === "disc" || backing 
       type="range"
       aria-label="Turn"
       :aria-valuetext="`${look.turn}°`"
-      min="-180"
-      max="180"
-      step="15"
+      v-bind="slider(LIMITS.text.turn)"
       :value="look.turn"
       @input="$emit('change', { turn: Number(($event.target as HTMLInputElement).value) })"
     />

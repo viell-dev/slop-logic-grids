@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AreaLook, Ink } from "../document/design";
 import type { AreaSettings } from "../tools/area";
+import { LIMITS, slider } from "../tools/limits";
 import ColourLine from "./ColourLine.vue";
 
 defineProps<{ look: AreaSettings; own: readonly Ink[] }>();
@@ -27,9 +28,7 @@ const OUTLINES: readonly { outline: AreaLook["outline"]; name: string; title: st
       type="range"
       aria-label="Width"
       :aria-valuetext="`${look.width.toFixed(2)} cell`"
-      min="0.02"
-      max="0.3"
-      step="0.01"
+      v-bind="slider(LIMITS.area.width)"
       :value="look.width"
       :disabled="look.outline === 'none'"
       @input="$emit('change', { width: Number(($event.target as HTMLInputElement).value) })"

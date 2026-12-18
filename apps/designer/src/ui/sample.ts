@@ -2,11 +2,17 @@
 import { keyOf, type AreaMark, type Key, type LineMark, type Mark, type TextMark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
+import { SQUARE } from "../document/splits";
 import type { Lattice } from "../geometry/lattice";
-import type { DrawingToolId } from "../tools/toolbox";
 import { pictureOf } from "../sheet/picture";
 import type { Shape } from "../sheet/shapes";
 import { UNIT } from "../sheet/units";
+import { areaTool } from "../tools/area";
+import { fillMark } from "../tools/fill";
+import { lineTool } from "../tools/line";
+import { symbolMark } from "../tools/symbol";
+import { textMark } from "../tools/text";
+import type { DrawingToolId, Settings } from "../tools/toolbox";
 
 const COLUMNS = 5;
 /** Half of each of two rows shows, with the line between them in the middle. */
@@ -62,5 +68,40 @@ export function sampleOf(tool: DrawingToolId, mark: Mark): { shapes: Shape[]; bo
   document.edit((draft) => { for (const key of KEYS[tool](lattice, placed)) draft.set("start", key, placed); });
   // An area shows whole, over both rows.
   const box = tool === "area" ? `0 0 ${COLUMNS * UNIT} ${2 * UNIT}` : fillsCell(tool, mark) ? FIRST_ROW : BETWEEN_ROWS;
+  return { shapes: pictureOf(document), box };
+}
+
+/** A tool with its settings. */
+export type Using = { [Id in DrawingToolId]: { tool: Id; settings: Settings[Id] } }[DrawingToolId];
+
+/** The next mark of a tool with these settings. A text says what it is given. */
+export function nextMark(using: Using, text = "7"): Mark {
+  switch (using.tool) {
+    case "fill": return fillMark(using.settings, SQUARE);
+    case "text": return textMark(using.settings, text);
+    case "symbol": return symbolMark(using.settings);
+    case "line": return lineTool(using.settings).sample();
+    case "area": return areaTool(using.settings).sample();
+    case "border": return { look: { ...using.settings } };
+  }
+}
+
+/**
+ * A small picture of a ready-made tool: its next mark on one cell, on the side between two halves of cells, or over two
+ * by two cells for a mark that runs from cell to cell.
+ */
+export function thumbOf(using: Using): { shapes: Shape[]; box: string } {
+  const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }, { dots: false, lines: "dotted", frame: "none", paper: "#f4efe3" }));
+  const { lattice } = document.fields.list[0]!;
+  const mark = nextMark(using, using.tool === "text" && !using.settings.single ? "12" : "5");
+  const corner = (row: number, column: number, n = 0) => lattice.corners(lattice.cell(row, column))[n]!;
+  const run = [lattice.cell(0, 0), lattice.cell(0, 1), lattice.cell(1, 1)];
+  const onSide = using.tool === "symbol" && using.settings.lands === "side";
+  const placed: Record<Key, Mark> = using.tool === "line" ? { "line|#1": { ...(mark as LineMark), runs: [run] } }
+    : using.tool === "area" ? { "area|#1": { ...(mark as AreaMark), cells: run } }
+    : using.tool === "border" ? Object.fromEntries([[corner(1, 0), corner(1, 1)], [corner(1, 1), corner(1, 1, 3)]].map(([a, b]) => [keyOf("border", lattice.side(a!, b!)!), mark]))
+    : { [keyOf(using.tool, onSide ? lattice.side(corner(0, 1), corner(0, 1, 3))! : lattice.cell(0, 0))]: mark };
+  document.edit((draft) => { for (const [key, value] of Object.entries(placed)) draft.set("start", key, value); });
+  const box = ["line", "area", "border"].includes(using.tool) ? `0 0 ${2 * UNIT} ${2 * UNIT}` : onSide ? `${0.5 * UNIT} 0 ${UNIT} ${UNIT}` : `0 0 ${UNIT} ${UNIT}`;
   return { shapes: pictureOf(document), box };
 }

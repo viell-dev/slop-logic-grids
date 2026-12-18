@@ -249,9 +249,9 @@ The caret **is** the preview. It is a thin outline of the place with a blinking 
 that shows which way typing goes. Before a click puts it down, a fainter outline shows the place
 that a click would take.
 
-**One character per place** is a switch, on in the digit and letter tools. Until slice 5 brings
-toolsets, Text on the rail starts with it on, so that givens can be typed from slice 3. **Continue
-in the next place** is a second switch below it, off at first.
+**One character per place** is a switch, on in the digit and letter tools of the toolsets. Text on
+the rail starts with it off. **Continue in the next place** is a second switch below it, off at
+first.
 
 The caret moves only by a click or a key, never by pointing. A click puts it on one place, and it
 stays there until a key or another click moves it or the typing ends. This is the answer of section
@@ -495,12 +495,29 @@ never code**, so it can never do something the rail cannot.
 | Loops and walls | Wall, loop, cross, white pearl, black pearl, area number, dashed guide, shaded cell                                                   |
 | Words           | Letter, block, cut block, clue text, bend arrow, highlight                                                                            |
 
-**Picture clues follows the colours of the design.** It starts with navy, red and teal. Once cells
-are filled in other colours, it lists one cell and one clue for each colour in use, numbered in the
-order of their first use. This is a first attempt at making colourful pictures comfortable.
+Slice 5 brings **Number grids** and **Picture clues**, the two that its trial needs, and no saving.
+The other three follow once the trial shows that the toolsets get used ([section
+15](#15-risks-and-the-cheapest-way-to-find-out)). In Number grids the digits land in cells, small
+and ringed numbers where the pointer is, and the dots and the greater-than sign on sides. A
+thermometer is a sand line with a bulb, and an arrow a grey line from a ring.
+
+**Picture clues follows the colours of the design.** It starts with navy, red and teal. When a
+design is opened, it lists the colours that its cells are painted with, in their order, filled up to
+three with those. A colour that cells are painted with while the design is open joins at the end and
+stays until the design is closed, so that no colour moves under the hand. Each colour has its cell
+and then its clue, a number on a box of the colour, numbered in that order. A colour that joins
+takes the next number keys, and the colours already there keep theirs. Then come ruled out (a grey
+cross), a half cell and a half clue in the first two colours, and a wall. This is a first attempt at
+making colourful pictures comfortable.
+
+Taking up a ready-made tool chooses its rail tool and sets every setting as the ready-made tool has
+it. Once a setting changes, it is the rail tool with other settings and no longer shows as chosen.
+The first ten tools of the list have the keys 1 to 9 and 0, also while the column is folded, and Alt
+with a number works while the caret shows. With large letters the column shows the pictures and keys
+without the names.
 
 Switching toolset changes the list and nothing else: no mark, no rail tool, no setting. **Save
-current as tool** keeps the current tool in **My tools** in this browser.
+current as tool** keeps the current tool in **My tools** in this browser. It comes with slice 8.
 
 ## 7. The grid
 

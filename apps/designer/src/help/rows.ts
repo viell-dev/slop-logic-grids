@@ -10,7 +10,7 @@ import type { FillSettings } from "../tools/fill";
 import type { LineSettings } from "../tools/line";
 import { symbolLook, type SymbolSettings } from "../tools/symbol";
 import type { TextSettings } from "../tools/text";
-import type { ToolId } from "../tools/toolbox";
+import type { DrawingToolId, ToolId } from "../tools/toolbox";
 
 /** The button that is held, or none while the hand only points. A double click is the left button twice. */
 export type Button = "left" | "double" | "right" | "middle" | "wheel" | "none";
@@ -29,6 +29,8 @@ export interface Move {
   typed?: readonly string[];
   /** The pipette is picked up on the colour line before this click, which takes the colour there and draws nothing. */
   pipette?: true;
+  /** The number key that takes up a ready-made tool of the row's toolset before this move: 1 the first, 0 the tenth. */
+  picks?: number;
 }
 
 /** One picture: before anything happens, after a move has gone as far as one of its points, or after a key it typed. */
@@ -48,6 +50,9 @@ export interface Row {
   look?: FillSettings | BorderLook | TextSettings | SymbolSettings | LineSettings | AreaSettings;
   moves: readonly Move[];
   frames: readonly Moment[];
+  /** For a row of the toolsets: the rail tool that draws, and the toolset whose ready-made tools a number takes up. */
+  tool?: DrawingToolId;
+  toolset?: string;
 }
 
 const NAVY = "#22335c";
@@ -699,4 +704,31 @@ const areas: Row[] = [
   },
 ];
 
-export const HELP: Record<ToolId, readonly Row[]> = { text, symbol: symbols, fill, border: tracing, line: lines, area: areas, hand };
+const ORANGE = "#e07a1f";
+
+const toolsets: Row[] = [
+  {
+    caption: "A number takes up a ready-made tool.",
+    says: "In Number grids the key 5 takes up Cage: Area with a dashed outline in Auto and a label. The navy line that Area had is gone. A drag over three cells draws the cage, and 9 is its total.",
+    tool: "area",
+    toolset: "Number grids",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: { outline: "line", ink: NAVY, width: 0.06, label: false },
+    moves: [{ way: [[0.5, 0.5], [1.5, 0.5], [1.5, 1.5]], button: "left", picks: 5, typed: ["9"] }],
+    frames: ["before", { move: 0, point: 2 }, { move: 0, key: 0 }],
+  },
+  {
+    caption: "Picture clues follows the colours of the cells.",
+    says: "The first cell was painted in an own orange, so in Picture clues the first cell tool paints orange. The key 1 takes it up, and a drag paints the bottom row.",
+    tool: "fill",
+    toolset: "Picture clues",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: { ...painted(ORANGE, "f:0,0"), ...painted(NAVY, "f:2,0") },
+    look: { paint: TEAL },
+    moves: [{ way: [[0.5, 1.5], [1.5, 1.5], [2.5, 1.5]], button: "left", picks: 1 }],
+    frames: ["before", { move: 0, point: 2 }],
+  },
+];
+
+/** The rows of each tool, and of the toolsets, whose rows say which tool draws. */
+export const HELP: Record<ToolId | "toolsets", readonly Row[]> = { text, symbol: symbols, fill, border: tracing, line: lines, area: areas, hand, toolsets };

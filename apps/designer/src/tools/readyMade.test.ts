@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import type { Ink, Key, Mark } from "../document/design";
+import { LIMITS } from "./limits";
+import { NUMBER_GRIDS, paintedWith, pictureClues, pictureColoursOf, PICTURE_START, sameSettings, toolsets } from "./readyMade";
+
+const NAVY: Ink = "#22335c";
+const ORANGE: Ink = "#e07a1f";
+const PLUM: Ink = "#7a3e8f";
+const filled = (...paints: Mark["look"][]): [Key, Mark][] => paints.map((look, i) => [`fill|g1/f:${i},0`, { look } as Mark]);
+
+describe("ready-made tools", () => {
+  const every = toolsets([NAVY, ORANGE, PLUM, "#2f9c95", "#c8452f"]).flatMap(({ tools }) => tools);
+
+  it("set no number that the panel of their rail tool cannot set", () => {
+    for (const { name, tool, settings } of every) {
+      const limits: Record<string, readonly [number, number, number]> = tool in LIMITS ? LIMITS[tool as keyof typeof LIMITS] : {};
+      for (const [setting, [lowest, highest, step]] of Object.entries(limits)) {
+        const value = (settings as unknown as Record<string, number>)[setting]!;
+        const steps = (value - lowest) / step;
+        expect({ name, setting, within: value >= lowest && value <= highest && Math.abs(steps - Math.round(steps)) < 1e-9 })
+          .toEqual({ name, setting, within: true });
+      }
+    }
+  });
+
+  it("have names that differ within a toolset", () => {
+    for (const { tools } of toolsets(PICTURE_START)) expect(new Set(tools.map(({ name }) => name)).size).toBe(tools.length);
+  });
+
+  it("give Number grids the tools of the plan, the first ten with keys", () => {
+    expect(NUMBER_GRIDS.tools.map(({ name, tool }) => `${name}:${tool}`)).toEqual([
+      "Given digit:text", "Answer digit:text", "Small number:text", "Wall:border", "Cage:area", "Thermometer:line", "Arrow:line",
+      "White dot:symbol", "Black dot:symbol", "Greater than:symbol", "Ringed number:text", "Dark cell:fill",
+    ]);
+  });
+});
+
+describe("Picture clues", () => {
+  it("has a cell and its clue for each colour, in their order, then the rest", () => {
+    const { tools } = pictureClues([NAVY, ORANGE]);
+    expect(tools.map(({ name }) => name)).toEqual(["Cell 1", "Clue 1", "Cell 2", "Clue 2", "Ruled out", "Half cell", "Half clue", "Wall"]);
+    expect(tools[2]!.settings).toMatchObject({ paint: ORANGE });
+    expect(tools[3]!.settings).toMatchObject({ backing: "box", backingPaint: ORANGE, ink: "auto" });
+    expect(tools[5]!.settings).toMatchObject({ paint: { split: [NAVY, ORANGE] } });
+  });
+
+  it("starts with navy, red and teal, and fills a design's colours up to three with them", () => {
+    expect(pictureColoursOf([])).toEqual(PICTURE_START);
+    expect(pictureColoursOf(filled({ paint: ORANGE }))).toEqual([ORANGE, ...PICTURE_START.slice(0, 2)]);
+    expect(pictureColoursOf(filled({ paint: ORANGE }, { paint: { split: [PLUM, NAVY] } }))).toEqual([ORANGE, PLUM, NAVY]);
+  });
+
+  it("follows the fills only, and adds new colours at the end", () => {
+    const marks: [Key, Mark][] = [...filled({ paint: { pattern: "dots", ink: PLUM } }), ["border|g1/s:0,0,0", { look: { ink: ORANGE, width: 0.1, dash: "solid" } }]];
+    expect(paintedWith(marks, PICTURE_START)).toEqual([...PICTURE_START, PLUM]);
+    expect(paintedWith(filled({ paint: NAVY }), PICTURE_START)).toEqual(PICTURE_START);
+  });
+});
+
+describe("the same settings", () => {
+  it("count a setting that is not there as undefined, and compare lists by their items", () => {
+    expect(sameSettings({ ink: "auto", backing: undefined }, { ink: "auto" })).toBe(true);
+    expect(sameSettings({ ends: ["bulb", "none"] }, { ends: ["bulb", "none"] })).toBe(true);
+    expect(sameSettings({ ends: ["bulb", "none"] }, { ends: ["none", "bulb"] })).toBe(false);
+    expect(sameSettings({ size: 0.6 }, { size: 0.6, facing: 45 })).toBe(false);
+  });
+});
