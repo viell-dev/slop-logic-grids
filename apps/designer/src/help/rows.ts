@@ -226,20 +226,25 @@ const written = (text: string, places: string): Record<Key, TextMark> =>
 
 const text: Row[] = [
   {
-    caption: "Click a place and type. Enter ends it.",
-    says: "A click on the middle cell puts the caret there. Typing 5 writes it and the caret stays, so 6 replaces it. Enter ends the typing.",
+    caption: "Click and type. The place keeps it.",
+    says: "A click on the middle cell puts the caret there. Typing 5 writes it, and the cell keeps it, so a 6 typed next is ignored. Backspace clears the cell, and then 6 is written.",
     grid: { kind: "square", columns: 3, rows: 3 },
     look: TEXT,
-    moves: [{ way: [[1.5, 1.5]], button: "left", typed: ["5", "6", "Enter"] }],
-    frames: [{ move: 0, point: 0 }, { move: 0, key: 0 }, { move: 0, key: 1 }, { move: 0, key: 2 }],
+    moves: [{ way: [[1.5, 1.5]], button: "left", typed: ["5", "6", "Backspace", "6"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 1 }, { move: 0, key: 3 }],
   },
   {
-    caption: "A click elsewhere only ends the typing.",
-    says: "The caret is on the first cell, where 1 was typed. A click on the last cell ends the typing and does nothing more. A second click puts the caret there.",
+    caption: "A click elsewhere moves the caret there.",
+    says: "The caret is on the first cell, where 1 was typed. A click on the last cell puts the caret there at once, and 2 is typed.",
     grid: { kind: "square", columns: 3, rows: 2 },
     look: TEXT,
-    moves: [{ way: [[0.5, 0.5]], button: "left", typed: ["1"] }, { way: [[2.5, 0.5]], button: "left" }, { way: [[2.5, 0.5]], button: "left" }],
-    frames: [{ move: 0, key: 0 }, { move: 1, point: 0 }, { move: 2, point: 0 }],
+    // The hand moves aside before 2 is typed, so that it shows.
+    moves: [
+      { way: [[0.5, 0.5]], button: "left", typed: ["1"] },
+      { way: [[2.5, 0.5]], button: "left" },
+      { way: [[2.45, 1.6]], button: "none", typed: ["2"] },
+    ],
+    frames: [{ move: 0, key: 0 }, { move: 1, point: 0 }, { move: 2, key: 0 }],
   },
   {
     caption: "With Continue the caret moves on.",
@@ -256,6 +261,15 @@ const text: Row[] = [
     look: CONTINUE,
     moves: [{ way: [[1.5, 0.5], [1.5, 0.9], [1.5, 1.3]], button: "left", typed: ["4", "5"] }],
     frames: [{ move: 0, point: 1 }, { move: 0, key: 0 }, { move: 0, key: 1 }],
+  },
+  {
+    caption: "On squares a drag can go slantwise.",
+    says: "With Continue, a drag from the top left cell down to the right puts the caret there and points it across the corners. Typing 1, 2 and 3 writes them down the diagonal.",
+    grid: { kind: "square", columns: 3, rows: 3 },
+    look: CONTINUE,
+    // The hand moves aside before typing, so that the digits show.
+    moves: [{ way: [[0.5, 0.5], [0.75, 0.75], [1.05, 1.05]], button: "left" }, { way: [[2.55, 0.45]], button: "none", typed: ["1", "2", "3"] }],
+    frames: [{ move: 0, point: 2 }, { move: 1, key: 0 }, { move: 1, key: 2 }],
   },
   {
     caption: "Space skips a place. Enter starts a line.",

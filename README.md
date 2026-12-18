@@ -38,12 +38,12 @@ endless sheet, and you can paint on it, next to it and around it.
 | Paint part of a cell     | Hold Shift with **Fill**. A cell that is not cut gives the part at its nearest side                            |
 | Trace borders            | Choose **Border** (B) and drag along the sides, from corner to corner                                          |
 | Cut a cell into pieces   | Hold Shift and trace through the centre, or stop at the middle of a side. **Fill** paints each piece           |
-| Type digits and letters  | Choose **Text** (T), click a place and type. Another character replaces it, and Enter ends the typing          |
+| Type digits and letters  | Choose **Text** (T), click a place and type. The place keeps it. Click the next place to go on                 |
 | Type a run of digits     | Switch on **Continue in the next place**. The caret moves on, Space skips a place, Enter starts the next line  |
-| Turn the way typing goes | With **Continue**, drag out of the place that way. Arrow keys move and turn the caret, two held slantwise      |
+| Turn the way typing goes | With **Continue**, drag out of the place that way, slantwise too. Arrow keys move and turn the caret           |
 | Type longer text         | Switch off **One character per place**. Enter or a click elsewhere writes it, Shift+Enter breaks the line      |
 | Type on a side or corner | Click near it, or Shift and an arrow. Shift-click lands on a spot in the cell, Alt-click anywhere on the sheet |
-| Edit a text              | Double-click it. Enter, Tab, Esc or a click elsewhere ends the typing                                          |
+| Edit a text              | Double-click it. Enter, Tab, Esc or a click elsewhere writes it                                                |
 | Paste rows of givens     | Click with **Text** and paste. Each line fills a line of cells, and tabs separate places                       |
 | Place symbols            | Choose **Symbol** (S) and click a place, or drag to stamp each place. The same symbol again erases it          |
 | Pick a symbol            | Search the shapes, type any character, or click a block shape together on the 5 × 5 pad                        |

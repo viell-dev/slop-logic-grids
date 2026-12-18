@@ -254,20 +254,25 @@ toolsets, Text on the rail starts with it on, so that givens can be typed from s
 in the next place** is a second switch below it, off at first.
 
 The caret moves only by a click or a key, never by pointing. A click puts it on one place, and it
-stays there until a key moves it or the typing ends. This is the answer of section 15 to typing
-where the pointer is, which the owner chose after trying it in slice 3
+stays there until a key or another click moves it or the typing ends. This is the answer of section
+15 to typing where the pointer is, which the owner chose after trying it in slice 3
 ([#117](https://github.com/viell-dev/slop-logic-grids/issues/117)).
 
 | Moment               | One character per place                                                               | Longer text                                                  |
 | -------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | Nothing typed yet    | A click puts the caret on the place                                                   | The same                                                     |
-| A character is typed | It is written and the caret stays, so the next one replaces it                        | It waits at the caret                                        |
+| A character is typed | It is written and the caret stays. The place keeps it, and more are ignored           | It waits at the caret                                        |
 | … with Continue      | It is written and the caret moves on one place                                        | The same as without                                          |
 | Space                | Leaves the place as it is. With Continue it skips a place                             | A space. In a clue block with Continue: the next clue        |
 | Enter or Tab         | Ends the typing. With Continue, Enter starts the next line and Tab moves on one place | Writes it and ends the typing. With Continue: the next place |
 | Arrow key            | Moves one place and turns the writing direction                                       | Writes it and moves one place                                |
-| A click elsewhere    | Ends the typing and does nothing more. Another click puts the caret there             | Writes it and does nothing more                              |
+| A click elsewhere    | Puts the caret there at once. Where nothing lands, it ends the typing                 | Writes it, then the same                                     |
 
+- Without Continue a place keeps the character written there until Backspace or Delete clears it, so
+  a key pressed by mistake afterwards changes nothing and is no shortcut either. The caret then
+  shows no bar, and the status bar says why the key did nothing. Since a click on the next place
+  moves the caret there, a given costs a click and its character. The owner asked for both after the
+  check of click-to-type ([#117](https://github.com/viell-dev/slop-logic-grids/issues/117)).
 - Nothing typed is ever thrown away. Esc writes it and ends the typing, as Enter does. Undo removes
   it, one place at a time, and ends the typing. A paste is one undo step.
 - With Continue, Backspace takes back the place written last in the run and clears it. Otherwise,
@@ -277,22 +282,26 @@ where the pointer is, which the owner chose after trying it in slice 3
   once an interface reads that way. Only a drag with Continue and the arrow keys turn it, so a way
   chosen for one run does not carry over to the next. A click on the caret leaves it as it is.
 - With Continue a **drag** out of a place puts the caret there and points it the way the drag goes,
-  along the line that runs most nearly that way. On triangles that reaches all six ways. Without
-  Continue a drag counts as a click. Writing into several places at once is left out.
+  along the line that runs most nearly that way. Where no line runs within 37° of a slant, as across
+  the corners of squares, the caret goes slantwise from cell to cell across their corners instead.
+  That reaches eight ways on squares and six on triangles. A slanted run's next line starts in the
+  cell below where it began. Without Continue a drag counts as a click. Writing into several places
+  at once is left out.
 - The right button erases the last text on each place it passes, of the sort where it starts: cells
   and their pieces, sides, corners or spots. One over a row of cells passes the sides between them
   by.
 - **Shift and an arrow** go to the nearest place of any sort that way: a spot, a side, a corner or
-  the next cell. Two arrows held together go slantwise along a line of cells that runs that way, so
-  that on triangles all six ways can be reached.
+  the next cell. Two arrows held together go slantwise the same way a drag does: along a line of
+  cells that runs that way, or else across corners, so that every way can be reached.
 - With Continue a run skips holes and ends where its line of cells ends. The caret then goes to the
   next line, below where the run began, as Enter does. In End, typing also skips cells whose text
   belongs to Start. A small label in the corner of a cell does not count as its text.
 - A run into a cut cell takes first the piece that it meets first, and goes on from the piece that
   lies furthest ahead. Typing to the right through a cell cut from the upper left to the lower right
-  fills the lower piece, then the upper one, then the next cell. On a piece Enter with Continue goes
-  to the next piece of the same cell ahead, then to the next cut cell, with one character per place
-  too. **Piece** on a cell that is not cut lands on the whole cell.
+  fills the lower piece, then the upper one, then the next cell, cut or not. On a piece Enter with
+  Continue goes to the next piece of the same cell ahead, then past the cells that are not cut to
+  the next cut cell, with one character per place too. **Piece** on a cell that is not cut lands on
+  the whole cell.
 - Typing on an occupied place replaces what is there. Double-click edits the text nearest to the
   pointer and keeps its look. Shift-Enter breaks the line. Ctrl-click starts a second text beside
   the first, and Alt-click a free text, also when the click ends the typing.
@@ -742,12 +751,12 @@ repeated. The estimate is from paper, the limit is a ceiling.
 | Split sums 5 × 5: fourteen dark cells, nine cuts, thirteen totals                                                                                                                   | 84           | 46       | 60    |
 | Coloured picture 5 × 5: two clue blocks, two clue colours, sixteen numbers                                                                                                          | 100          | 53       | 65    |
 | Perforated grid: nine holes, walls with a diamond on each, sixteen small clues                                                                                                      | 185          | 89       | 100   |
-| 9 × 9 with 25 givens and boxes                                                                                                                                                      | 87           | 83       | 85    |
+| 9 × 9 with 25 givens and boxes                                                                                                                                                      | 87           | 59       | 60    |
 | Mixed 6 × 6: corner numbers, arrows, a path, inequality signs, a cage, a fill, then End and a correction                                                                            | 86           | 49       | 60    |
 
 The 9 × 9 estimate was 29 and its limit 40 while typing went where the pointer was. Since the caret
 moves only by a click or a key ([#117](https://github.com/viell-dev/slop-logic-grids/issues/117)),
-each given takes a click, its digit and Enter.
+each given takes a click and its digit, and one Esc ends the typing before the boxes are drawn.
 
 ### Sixteen proof puzzles
 

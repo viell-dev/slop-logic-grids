@@ -1,9 +1,9 @@
 /**
- * Typing where a click puts the caret. Without Continue the caret stays on its place: another character replaces the
- * one there, and Enter, Tab, Esc or a click elsewhere ends the typing. With Continue each character moves the caret on,
- * the way a drag out of the place set. With one character per place each character is written at once; longer text
- * waits at its place until a key or a click writes it. Every place written is one step of the history, and nothing typed
- * is ever thrown away.
+ * Typing where a click puts the caret. A click on another place moves it there, and Enter, Tab or Esc end the typing.
+ * Without Continue the caret stays on its place, which keeps the one character written there until Backspace clears it.
+ * With Continue each character moves the caret on, the way a drag out of the place set. With one character per place
+ * each character is written at once; longer text waits at its place until a key or a click writes it. Every place
+ * written is one step of the history, and nothing typed is ever thrown away.
  */
 import type { Key, TextMark } from "../document/design";
 import type { DesignDocument, Draft, Drawing } from "../document/document";
@@ -23,6 +23,8 @@ export interface Caret {
   way: Way;
   /** Where this line of the run began, for Enter with one character per place. */
   run: Place;
+  /** Whether the place keeps the character written there and further ones are ignored, as without Continue. */
+  held?: boolean;
 }
 
 /** How far a press moves, in cells, before a drag out of its place sets the way. */
@@ -66,14 +68,11 @@ export class Typing {
 
   /**
    * A press, before it is known whether it is a click or a drag. Anywhere but on the caret it writes what was typed and
-   * ends the typing. Tells whether a click there then does nothing more, which it does unless Alt or Ctrl ask for a text
-   * of their own.
+   * ends the typing, so that letting go puts the caret down there at once, or nowhere where nothing lands.
    */
-  press(field: Field, place: Place | null, keys: { alt: boolean; ctrl: boolean } = { alt: false, ctrl: false }): boolean {
+  press(field: Field, place: Place | null): void {
     const { caret } = this;
-    if (!caret || (caret.field === field && caret.target.place === place)) return false;
-    this.end();
-    return !keys.alt && !keys.ctrl;
+    if (caret && (caret.field !== field || caret.target.place !== place)) this.end();
   }
 
   /**
@@ -112,10 +111,15 @@ export class Typing {
     if (key) this.pending = { text: textOf(this.document, this.drawing, { place, key }), draft: null, editing: true };
   }
 
-  /** Characters that were typed or put together by an input method, with one character per place. */
-  type(text: string): void {
+  /**
+   * Characters that were typed or put together by an input method, with one character per place. Tells whether the place
+   * kept its character and some were ignored.
+   */
+  type(text: string): boolean {
     this.drop();
-    for (const character of characters(text)) this.one(character);
+    let ignored = false;
+    for (const character of characters(text)) ignored = !this.one(character) || ignored;
+    return ignored;
   }
 
   /** The text that waits at the caret, as the hidden field holds it. Longer text, or what an input method is composing. */
@@ -149,7 +153,7 @@ export class Typing {
         this.write();
         // On a piece of a cut cell Enter goes to the next piece, then to the next cut cell.
         if (single && readPlace(caret.target.place)?.kind !== "part") this.newLine();
-        else this.moveOn();
+        else this.moveOn(true);
         return true;
       case "Tab":
         if (shift) return false;
@@ -182,7 +186,8 @@ export class Typing {
           return true;
         }
         const back = name === "Backspace" && single && continues ? this.written.pop() : undefined;
-        if (back) this.caret = { ...caret, target: back };
+        // The place takes a character again.
+        this.caret = { ...caret, ...(back ? { target: back } : {}), held: false };
         this.document.edit((draft) => writeText(this.document, draft, this.drawing, this.caret!.target, undefined), this.drawing);
         return true;
       }
@@ -236,13 +241,17 @@ export class Typing {
           const target: Target = place === first.place ? first : { place };
           if (part.trim() && !hole) writeText(this.document, draft, this.drawing, target, this.mark(target, part));
           if (!hole) last = place;
-          const next = nextPlace(caret.field, this.divides(), place, way, true);
+          const next = nextPlace(caret.field, this.divides(), place, way, { columns: true });
           [place, way, hole] = next ? [next.place, next.way, next.hole ?? false] : [null, way, false];
         }
         start = nextLine(caret.field, this.divides(), start, way);
       }
     }, this.drawing);
-    if (!this.continues) return;
+    // Without Continue the caret's place keeps what was pasted there, as it keeps a character typed.
+    if (!this.continues) {
+      if (single && this.caret) this.caret = { ...this.caret, held: true };
+      return;
+    }
     const after = start ?? last ?? caret.run;
     this.caret = { field: caret.field, target: { place: after }, way, run: after };
   }
@@ -284,24 +293,42 @@ export class Typing {
     if (!this.pending.editing) this.pending = null;
   }
 
-  /** One character with one character per place: written at once, after which the caret moves on with Continue. */
-  private one(character: string): void {
+  /**
+   * One character with one character per place: written at once, after which the caret moves on with Continue. Without
+   * it the place keeps the character, and the next ones are ignored. Tells whether the character was taken.
+   */
+  private one(character: string): boolean {
     const { caret, continues } = this;
-    if (!caret) return;
-    if (character === " " || character === "\t") return continues ? this.moveOn() : undefined;
-    if (character === "\n" || character === "\r") return continues ? this.newLine() : this.end();
+    if (!caret) return true;
+    if (character === " " || character === "\t") {
+      if (continues) this.moveOn();
+      return true;
+    }
+    if (character === "\n" || character === "\r") {
+      if (continues) this.newLine();
+      else this.end();
+      return true;
+    }
+    if (caret.held) return false;
     const { target } = caret;
     this.document.edit((draft) => writeText(this.document, draft, this.drawing, target, this.mark(target, character)), this.drawing);
-    if (!continues) return;
+    if (!continues) {
+      this.caret = { ...caret, held: true };
+      return true;
+    }
     this.written.push(target);
     this.moveOn();
+    return true;
   }
 
-  /** The caret goes on to the next place, or to the start of the next line where its line ends. */
-  private moveOn(): void {
+  /**
+   * The caret goes on to the next place, or to the start of the next line where its line ends. With `totals`, as Enter
+   * on a piece of a cut cell, it goes past the cells that are not cut.
+   */
+  private moveOn(totals = false): void {
     const { caret } = this;
     if (!caret) return;
-    const next = isFree(caret.target.place) ? null : nextPlace(caret.field, this.divides(), caret.target.place, caret.way);
+    const next = isFree(caret.target.place) ? null : nextPlace(caret.field, this.divides(), caret.target.place, caret.way, { totals });
     if (!next) return this.newLine();
     this.caret = { ...caret, target: { place: next.place }, way: next.way };
   }
@@ -327,18 +354,17 @@ const isFree = (place: Place): boolean => place.startsWith("@");
 
 /**
  * A press of Text with the left button, as the sheet and help both take it. Anywhere but on the caret it ends the
- * typing at once. Let go as a click it then puts the caret there, unless it ended the typing. With Continue a drag out
- * of the place puts the caret there too, writing the way the drag went.
+ * typing at once. Let go as a click it then puts the caret there. With Continue a drag out of the place puts the caret
+ * there too, writing the way the drag went.
  */
 export class TextPress {
   readonly place: Place | null;
-  private readonly swallowed: boolean;
   private at: Point;
 
   constructor(private readonly typing: Typing, tool: TextTool, private readonly ground: Ground, private readonly from: Point, private readonly keys: Keys) {
     this.place = tool.aim(ground, from, keys);
     this.at = from;
-    this.swallowed = typing.press(ground.field, this.place, keys);
+    typing.press(ground.field, this.place);
   }
 
   move(to: Point): void {
@@ -352,11 +378,9 @@ export class TextPress {
     return wayOfArrow(this.ground.field.lattice, subtract(at, from));
   }
 
-  /** Whether a release now would put the caret down, and where and which way. */
+  /** Where a release now would put the caret down, and which way, if anywhere. */
   get lands(): { place: Place; way: Way | null } | null {
-    if (this.place === null) return null;
-    const way = this.way;
-    return way || !this.swallowed ? { place: this.place, way } : null;
+    return this.place === null ? null : { place: this.place, way: this.way };
   }
 
   /** Lets go. */
