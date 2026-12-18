@@ -27,6 +27,8 @@ export interface ClueStand {
 }
 
 export interface ClueLattice extends Lattice, ClueStand {
+  /** The direction of its lines, along which the clues of a line are read. */
+  readonly reads: string;
   /**
    * The name that counts now for a side or a corner, given one that a slot or the grid has for it. Null where no slot
    * gives such a name, as on a line without a stack.
@@ -206,6 +208,7 @@ export function clueBlocks(
       others: (place) => ownNames.get(place) ?? [],
       slotOf: (place) => read(place)[1],
       axes: [axis, ACROSS],
+      reads: axis,
       corners: (cell) => slots.get(cell)?.corners ?? [],
       cells: (corner) => cornerCells.get(corner) ?? [],
       point(corner, from) {

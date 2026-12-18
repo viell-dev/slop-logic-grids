@@ -43,6 +43,17 @@ export const partName = (cell: Cell, first: number, last: number): Place =>
   `${relettered(cell, "p")},${first}-${last}`;
 /** The half of a side between its middle and one of its ends, counted as the lattice lists them. */
 export const halfName = (side: Side, end: 0 | 1): Place => `${relettered(side, "h")},${end}`;
+/** The same place on another cell, for a name that has a cell in it. */
+export function onCell(place: Place, cell: Cell): Place {
+  const read = readPlace(place);
+  switch (read?.kind) {
+    case "cell": return cell;
+    case "spot": return spotName(cell, read.spoke);
+    case "spoke": return spokeName(cell, read.spoke);
+    case "part": return partName(cell, read.first, read.last);
+    default: return place;
+  }
+}
 export const freeName = ([x, y]: Point): Place => `@${number(x)},${number(y)}`;
 
 /** A number without noise from the arithmetic before it, and without a minus in front of zero. */

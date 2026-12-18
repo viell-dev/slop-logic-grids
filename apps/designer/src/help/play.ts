@@ -105,7 +105,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     const caret = typing?.caret;
     if (!caret) return pictureOf(document);
     const heading = headingOf(caret.field.lattice, caret.way);
-    return [...pictureOf(document), ...caretPicture(document, "start", { ...caret, heading }, typing!.text !== "", size).shapes];
+    return [...pictureOf(document), ...caretPicture(document, "start", { ...caret, heading }, typing!.behind, size).shapes];
   };
   const take = (moment: Moment, way: readonly Point[], button: Button | null, keys: readonly string[] = [], pipette = false) => {
     pictures.set(moment, {
@@ -145,7 +145,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       if (settings && "paint" in settings) settings.paint = colourUnder(document, field, move.way[0]!);
       const moment = row.frames.find((frame) => typeof frame === "object" && "point" in frame && frame.move === index && frame.point === 0);
       if (moment) take(moment, move.way, move.button, [], true);
-    } else if (tool === "text" && typing) typeWith(typing, drawing as TextTool, ground, move, keys, held, reach);
+    } else if (tool === "text" && typing) typeWith(typing, drawing as TextTool, { ...ground, field: document.fields.at(move.way[0]!)! }, move, keys, held, reach);
     else if (move.button === "none") move.way.forEach((_, i) => reach(i));
     else {
       // A press while the caret waits for a label writes it, and a click does no more.

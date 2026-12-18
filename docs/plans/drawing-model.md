@@ -230,6 +230,9 @@ interface ClueBlock {
 - A clue block has one stack per line, beyond the outermost cell of that line. Holes inside the grid
   make no extra stacks.
 - The axis and end of a clue block never change. `depth` cannot go below the slots in use.
+- With `together` the clues of a stack fill its slots from the grid outward. Typing keeps it that
+  way, by letting slots trade places with everything in them. Nothing is worked out when a design is
+  drawn or opened: a mark is where its name says.
 - The first corner of a slot is the highest one, and the one further left when two are as high. The
   others follow clockwise. So spoke 0 is at the same end of every slot, whichever way the stack
   runs.

@@ -46,6 +46,8 @@ const TYPES_INTO = "textarea, select, input:not([type=checkbox], [type=radio], [
 /** Under this many pixels of travel a press and release is a click. */
 const CLICK = 4;
 
+/** What the status bar says when a clue finds no slot, as its line cannot get another one. */
+const FULL = "There is no room for another clue on this line";
 /** What the status bar says when a place keeps its character and a key is ignored. */
 const KEPT = "This place keeps its character. Backspace clears it, and a click goes on.";
 
@@ -97,6 +99,8 @@ export class Studio {
     panning: false,
     /** Marks of the open design that this version keeps but does not draw. */
     unseen: 0,
+    /** Whether the caret goes from clue to clue, which the status bar then says the keys for. */
+    cluesOn: false,
     /** Where the caret of Text is in the window, for the hidden field that takes the keys, and how high a line is. */
     caret: null as { left: number; top: number; height: number } | null,
     /** The grid that Grid shapes, for the panel: its name, how many lines and cells it has, and its gaps. */
@@ -723,8 +727,9 @@ export class Studio {
     const { sheet, pointer, state, drag, typing } = this;
     if (!sheet) return;
     const { caret } = typing;
+    state.cluesOn = typing.continues && caret?.field.block !== undefined;
     const lands = drag?.kind === "press" ? drag.stroke.lands : null;
-    if (drag?.kind === "press" && lands && (lands.way || caret?.target.place !== lands.place || caret.field !== drag.ground.field)) {
+    if (drag?.kind === "press" && lands && (lands.way || caret?.target.place !== lands.place || caret.field.id !== drag.ground.field.id)) {
       const { field } = drag.ground;
       state.where = placeWords(field, lands.place, false);
       state.content = contentWords(this.document, "start", field, lands.place, "text", false);
@@ -743,7 +748,7 @@ export class Studio {
       return sheet.setOverlay(place === null ? [] : aimShapes(ground.field, place));
     }
     const { field, target, way, held } = caret;
-    const { shapes, bar } = caretPicture(this.document, "start", { field, target, held, heading: headingOf(field.lattice, way) }, typing.text !== "", this.caretSize);
+    const { shapes, bar } = caretPicture(this.document, "start", { field, target, held, heading: headingOf(field.lattice, way) }, typing.behind, this.caretSize);
     state.where = placeWords(field, target.place, false);
     state.content = contentWords(this.document, "start", field, target.place, "text", false);
     // Where the caret is in words is worth announcing once keys have moved it.
@@ -767,8 +772,8 @@ export class Studio {
   /** Keys moved the caret: the sheet moves to show it, and where it is gets announced. */
   private keysMovedCaret(): void {
     this.caretByKeys = true;
-    const { caret, text } = this.typing;
-    if (caret) this.reveal(caretBar(this.document, "start", caret.field, caret.target, text !== "", this.caretSize).at);
+    const { caret, behind } = this.typing;
+    if (caret) this.reveal(caretBar(this.document, "start", caret.field, caret.target, behind, this.caretSize).at);
   }
 
   // ---- Typing ----------------------------------------------------------------------------------------------------------
@@ -787,6 +792,12 @@ export class Studio {
     field.focus({ preventScroll: true });
   }
 
+  /** Gives the keys to the caret while a control that was clicked has them. Tells whether it got them. */
+  keysToCaret(): boolean {
+    this.focusField(true);
+    return this.field !== null && window.document.activeElement === this.field;
+  }
+
   /** The hidden field holds the text that waits, and nothing while characters go one to a place. */
   private syncField(): void {
     const { field } = this;
@@ -800,10 +811,13 @@ export class Studio {
     const { field, typing } = this;
     if (!field) return;
     if (!typing.caret) field.value = "";
-    else if (this.composing || !typing.single) typing.show(field.value);
-    else {
+    else if (this.composing || !typing.single) {
+      this.takeKeys(() => typing.show(field.value));
+      // Where there is no room for a clue, its text does not wait either.
+      if (typing.full) field.value = typing.text;
+    } else {
       // A place keeps the character written there, so that a key pressed by mistake after it changes nothing.
-      this.kept(typing.type(field.value));
+      this.kept(this.takeKeys(() => typing.type(field.value)));
       field.value = "";
     }
     if (typing.caret) this.keysMovedCaret();
@@ -818,13 +832,13 @@ export class Studio {
     if (!start) this.caretInput();
   }
 
-  /** Pasted text with one character per place, or with tabs between places, fills places. Otherwise it is text. */
+  /** Pasted text with one character per place, or with several places in it, fills places. Otherwise it is text. */
   caretPaste(event: ClipboardEvent): void {
     const text = event.clipboardData?.getData("text/plain");
     const { typing } = this;
-    if (!text || !typing.caret || (!typing.single && !text.includes("\t"))) return;
+    if (!text || !typing.caret || !typing.spreads(text)) return;
     event.preventDefault();
-    typing.paste(text);
+    this.takeKeys(() => typing.paste(text));
     this.syncField();
     this.keysMovedCaret();
     this.refresh();
@@ -842,6 +856,16 @@ export class Studio {
   private kept(ignored: boolean): void {
     if (ignored) this.say(KEPT);
     else if (this.state.message === KEPT) this.say("");
+  }
+
+  /** Lets typing take what was typed, and says when a clue found no room, or when clues that got deeper have hidden others. */
+  private takeKeys<T>(take: () => T): T {
+    const hidden = this.typing.caret?.field.block?.together ? hiddenClues(this.document) : Infinity;
+    const taken = take();
+    if (this.typing.full) this.say(FULL);
+    else if (this.state.message === FULL) this.say("");
+    this.sayHidden(hidden);
+    return taken;
   }
 
   /** Writes the text that waits at the caret. */
@@ -862,7 +886,7 @@ export class Studio {
     if (isArrow(key)) this.arrows.add(key);
     if (!this.typingKeys) return false;
     const moved = this.state.tool === "area" && this.labelled !== null && labelKey(this.labels, this.document, this.labelled, key, shift);
-    if (!moved && !this.typing.key(key, shift, slantOf(this.arrows))) return false;
+    if (!moved && !this.takeKeys(() => this.typing.key(key, shift, slantOf(this.arrows)))) return false;
     this.kept(false);
     this.syncField();
     if (this.typing.caret) this.keysMovedCaret();

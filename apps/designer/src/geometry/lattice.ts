@@ -7,6 +7,8 @@ import type { Cell, Corner, Place, Point, Side } from "./names";
 export interface Lattice {
   /** The directions a line of cells can run. */
   readonly axes: readonly string[];
+  /** The direction that is read first, where that need not be the one that runs right, as the clues of a line. */
+  readonly reads?: string;
   /** Clockwise, beginning where spoke 0 points. Empty for a cell that has no place on the sheet at the moment. */
   corners(cell: Cell): Corner[];
   /** Every cell that touches the corner. */

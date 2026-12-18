@@ -1,3 +1,4 @@
+import type { TextSettings } from "../tools/text";
 import type { ToolId } from "../tools/toolbox";
 import type { IconName } from "./Icon.vue";
 
@@ -22,7 +23,6 @@ export const TOOLS: readonly ToolEntry[] = [
     id: "text", name: "Text", key: "T", icon: "text",
     hints: [
       { keys: ["Click"], does: "type there" },
-      { keys: ["Drag"], does: "set the way to continue" },
       { keys: ["Right drag"], does: "erase" },
       { keys: ["Alt"], does: "free text" },
       { keys: ["Ctrl", "Click"], does: "a second text" },
@@ -107,3 +107,15 @@ export const TOOLS: readonly ToolEntry[] = [
     ],
   },
 ];
+
+/** The hints of Text. With Continue the keys go on from place to place, and in a clue block from clue to clue. */
+export function textHints({ hints }: ToolEntry, { continues, single }: TextSettings, clues: boolean): readonly Hint[] {
+  if (!continues) return hints;
+  const [click, ...rest] = hints.filter(({ keys }) => !keys.includes("Enter"));
+  const keys: Hint[] = [
+    ...(clues ? [{ keys: ["Space"], does: "the next clue" }] : []),
+    { keys: ["Enter"], does: clues || single ? "the next line" : "the next place" },
+    { keys: ["Esc"], does: "end the typing" },
+  ];
+  return [click!, ...keys, { keys: ["Drag"], does: "set the way to continue" }, ...rest];
+}

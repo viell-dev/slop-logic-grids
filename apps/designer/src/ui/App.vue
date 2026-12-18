@@ -15,7 +15,7 @@ import { Shapes } from "./Shapes";
 import { Studio } from "./studio";
 import SymbolSettings from "./SymbolSettings.vue";
 import TextSettings from "./TextSettings.vue";
-import { TOOLS } from "./toolList";
+import { textHints, TOOLS } from "./toolList";
 import ToolsetColumn from "./ToolsetColumn.vue";
 
 const studio = new Studio();
@@ -36,6 +36,7 @@ watch(() => state.title, (value) => { title.value = value; });
 watch([helpOpen, folded], () => studio.resize(), { flush: "post" });
 
 const tool = computed(() => TOOLS.find((entry) => entry.id === state.tool)!);
+const hints = computed(() => (state.tool === "text" ? textHints(tool.value, state.text, state.cluesOn) : tool.value.hints));
 const kept = computed(() => (state.changed ? "Not saved" : state.file ? "Saved" : ""));
 const where = computed(() => [state.where, state.content].filter(Boolean).join(" · "));
 
@@ -50,9 +51,19 @@ const using = (ready: ReadyMade) => state.tool === ready.tool && sameSettings(st
 
 const types = (target: EventTarget | null) =>
   target instanceof HTMLElement && target !== caretField.value && target.matches("input, textarea, select");
-/** Whether a control takes characters. A slider, a switch or a menu has no use for numbers. */
+/** Whether a control takes characters. A slider, a switch or a menu has no use for numbers or for Undo. */
 const takesText = (target: EventTarget | null) =>
   types(target) && (target as HTMLElement).matches('textarea, input:not([type="range"], [type="checkbox"], [type="radio"])');
+/** Whether a control has a use for this key. A slider or a switch keeps the arrows and Space, and lets the letters go. */
+const keepsKey = (target: EventTarget | null, key: string) =>
+  types(target) && (takesText(target) || (target as HTMLElement).matches("select") || !/^[a-z]$/.test(key));
+/**
+ * Whether a control has the keyboard only because it was clicked. Then what is typed next goes to the caret while it shows,
+ * as after the click on another colour. A control that was reached with Tab keeps its keys.
+ */
+let clicked = false;
+const forCaret = ({ target, key }: KeyboardEvent) =>
+  clicked && !takesText(target) && !(target instanceof HTMLSelectElement) && (key.length === 1 || ["Enter", "Backspace", "Delete", "Dead"].includes(key));
 
 /** Lets a text field keep what was typed in it, as leaving it does, before the design is saved or left. */
 function keepTyping() {
@@ -75,18 +86,18 @@ const openFile = () => {
 
 /**
  * New, Open, Save and Fit work everywhere, and the first three keep what was typed. The other keys belong to a text
- * field while it has the keyboard.
+ * field while it has the keyboard. A switch that was just clicked has it too, and must not keep the letters of the tools.
  */
 function onKeydown(event: KeyboardEvent) {
   // The keys of an input method belong to it.
   if (asksNew.value || event.isComposing || event.keyCode === 229) return;
   const key = event.key.toLowerCase();
+  if (key === "tab") clicked = false;
   const run = (action: () => unknown) => {
     event.preventDefault();
     action();
   };
   if (key === "f1") return run(() => { helpOpen.value = !helpOpen.value; });
-  const writes = types(event.target);
   // A number takes up a ready-made tool of the toolset, 1 the first and 0 the tenth. With Alt it does so while the caret
   // shows as well, and writes the text first.
   const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1];
@@ -97,14 +108,14 @@ function onKeydown(event: KeyboardEvent) {
     if (key === "s") return run(save);
     if (key === "o") return run(openFile);
     if (key === "0") return run(() => studio.fit());
-    if (writes) return;
+    if (takesText(event.target)) return;
     if (key === "z") return run(() => (event.shiftKey ? studio.redo() : studio.undo()));
     if (key === "y") return run(() => studio.redo());
     return;
   }
-  const caretTakes = event.target === caretField.value && studio.typingKeys;
+  const caretTakes = studio.typingKeys && (event.target === caretField.value || (forCaret(event) && studio.keysToCaret()));
   if (picks && !event.shiftKey && !caretTakes) return run(pick);
-  if (writes) return;
+  if (keepsKey(event.target, key)) return;
   // While the caret shows, every character is text and never a shortcut.
   if (caretTakes) {
     if (studio.caretKey(event.key, event.shiftKey)) event.preventDefault();
@@ -164,6 +175,7 @@ onMounted(() => {
   window.addEventListener("keydown", onKeydown, { signal });
   window.addEventListener("keyup", onKeyup, { signal });
   for (const type of ["keydown", "keyup"] as const) window.addEventListener(type, onModifier, { signal });
+  window.addEventListener("pointerdown", () => { clicked = true; }, { signal, capture: true });
   window.addEventListener("blur", onBlur, { signal });
   window.addEventListener("beforeunload", onBeforeUnload, { signal });
 });
@@ -312,7 +324,7 @@ onBeforeUnmount(() => {
 
     <footer class="status">
       <div class="hints">
-        <span v-for="hint in tool.hints" :key="hint.does" class="hint" :class="{ held: hint.held && state.shift }">
+        <span v-for="hint in hints" :key="hint.does" class="hint" :class="{ held: hint.held && state.shift }">
           <kbd v-for="key in hint.keys" :key="key">{{ key }}</kbd>{{ (state.shift && hint.held) || hint.does }}
         </span>
       </div>
