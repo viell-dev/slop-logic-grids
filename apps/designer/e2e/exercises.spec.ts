@@ -82,3 +82,68 @@ test("the layered 5 × 5 takes at most 100 actions from New, without its clue bl
   expect(actions).toBeLessThanOrEqual(100);
   test.info().annotations.push({ type: "actions", description: `${actions} actions, no pointing` });
 });
+
+test("the perforated grid takes at most 100 actions from New: nine holes, walls with a diamond on each, sixteen small clues", async ({ designer, page }) => {
+  let actions = 0;
+  const act = async (run: () => Promise<unknown>) => {
+    actions += 1;
+    await run();
+  };
+  const key = (name: string) => act(() => page.keyboard.press(name));
+  const click = (point: Point) => act(() => designer.drag([point]));
+  const drag = (...points: Point[]) => act(() => designer.drag(points));
+  const panel = page.getByRole("complementary", { name: "Settings" });
+
+  // Ten columns and nine rows, dragged over the picture of New from the first cell to the last.
+  await act(() => designer.button("New").click());
+  const dialog = page.getByRole("dialog", { name: "New design" });
+  const picture = dialog.locator(".picture svg");
+  const inPicture = ([x, y]: Point) =>
+    picture.evaluate((svg: SVGSVGElement, [x, y]) => {
+      const p = new DOMPoint(x * 56, y * 56).matrixTransform(svg.getScreenCTM()!);
+      return [p.x, p.y] as Point;
+    }, [x, y] as const);
+  const [from, to] = [await inPicture([0.5, 0.5]), await inPicture([9.5, 8.5])];
+  await act(async () => {
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(...to);
+    await page.mouse.up();
+  });
+  await act(() => dialog.getByRole("button", { name: "Create" }).click());
+
+  // Ruled, and nine holes in three rows, the middle row a column further on.
+  await key("g");
+  await act(() => panel.getByRole("button", { name: "Ruled" }).click());
+  for (const [x, y] of [[1, 1], [4, 1], [7, 1], [2, 4], [5, 4], [8, 4], [1, 7], [4, 7], [7, 7]] as Point[]) await click([x + 0.5, y + 0.5]);
+
+  // Twelve walls from Number grids, each one or three sides long, so that a side is in the middle of each.
+  const walls: [Point, Point][] = [
+    [[3, 0], [3, 1]], [[6, 0], [6, 3]], [[9, 1], [10, 1]], [[0, 3], [3, 3]], [[7, 3], [10, 3]], [[4, 3], [4, 4]],
+    [[7, 4], [7, 5]], [[0, 6], [1, 6]], [[3, 5], [3, 8]], [[5, 6], [8, 6]], [[9, 6], [9, 9]], [[6, 8], [6, 9]],
+  ];
+  await key("4");
+  for (const [start, end] of walls) await drag(start, end);
+  // A diamond on the middle of each wall, from Symbol with its shape chosen once. The wall stops at the diamond.
+  await key("s");
+  await act(() => panel.getByRole("button", { name: "diamond", exact: true }).click());
+  for (const [[a, b], [c, d]] of walls) await click([(a + c) / 2, (b + d) / 2]);
+
+  // Sixteen small numbers in cells. Each takes a click and its digit, and Esc ends the typing.
+  await key("3");
+  const clues: [Point, string][] = [
+    [[1, 0], "2"], [[8, 0], "1"], [[0, 2], "3"], [[5, 2], "1"], [[9, 2], "2"], [[3, 3], "1"], [[6, 3], "2"], [[1, 4], "2"],
+    [[4, 5], "3"], [[7, 5], "1"], [[9, 5], "2"], [[2, 6], "1"], [[6, 7], "2"], [[0, 8], "1"], [[3, 8], "2"], [[8, 8], "3"],
+  ];
+  for (const [[x, y], digit] of clues) {
+    await click([x + 0.5, y + 0.5]);
+    await key(digit);
+  }
+  await key("Escape");
+
+  const saved = JSON.parse((await designer.save()).text) as Record<string, unknown>;
+  const kept = JSON.parse(await readFile(new URL("../examples/perforated-grid.json", import.meta.url), "utf8")) as Record<string, unknown>;
+  expect({ ...saved, id: kept.id, title: kept.title, rules: kept.rules }).toEqual(kept);
+  expect(actions).toBeLessThanOrEqual(100);
+  test.info().annotations.push({ type: "actions", description: `${actions} actions, no pointing` });
+});

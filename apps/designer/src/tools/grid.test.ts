@@ -1,6 +1,6 @@
 /** Grid: cutting cells out and bringing them back, pulling and pushing the sides, and opening gaps, without moving a mark. */
 import { describe, expect, it } from "vitest";
-import type { Grid } from "../document/design";
+import type { ClueBlock, Grid } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign, rectangle, type Size } from "../document/newDesign";
 import { writeDesign } from "../document/writeFile";
@@ -8,6 +8,7 @@ import { cellsOf } from "../geometry/cells";
 import type { Gap } from "../geometry/gaps";
 import type { Point } from "../geometry/names";
 import { add, centreOf, dot, mean, outlineOf, scale, subtract } from "../geometry/shape";
+import type { ClueLattice } from "../geometry/clues";
 import { gapGripsOf, gapSize, gridPanel, gridTool, gripAt, gripCentre, linesWords, printedOf, resized, sameGrip, sideGripsOf, TICK, withGap } from "./grid";
 import { NO_KEYS, type Ground, type Keys } from "./tool";
 
@@ -167,6 +168,33 @@ describe.each([
 });
 
 describe("Grid", () => {
+  it.each([
+    ["squares", SQUARES, "y"],
+    ["triangles", TRIANGLES, "r"],
+  ] as const)("grows a grid of %s on every side after a clue is in its clue block, and the block follows", (_, size, axis) => {
+    const { document, field, drag, marks } = sheet(size);
+    const block: ClueBlock = { kind: "clues", name: "Clues", of: "g1", axis, end: "start", depth: 2, slot: 1, gap: 0.12, together: true, look: { boxes: "box" } };
+    const clues = () => document.fields.get("g1.clues")!;
+    const lines = () => (clues().lattice as ClueLattice).lines;
+    document.edit((draft) => draft.set("grids", "g1.clues", block));
+    const clue = [...clues().cells][0]!;
+    document.edit((draft) => draft.set("start", `text|g1.clues/${clue}`, { look: { ink: "auto", size: 0.6, weight: 400, face: "sans" }, text: "4" }));
+    const before = { marks: marks(), lines: lines() };
+    const count = sideGripsOf(field()).length;
+    for (let i = 0; i < count; i++) {
+      const grip = sideGripsOf(field())[i]!;
+      const press = gripCentre(grip, PIXEL);
+      drag([press, add(press, scale(grip.out, grip.spacing))]);
+    }
+    // The clue keeps its name and its place in the block, which has a stack for each new line along it.
+    expect(marks()).toBe(before.marks);
+    expect(clues().cells.has(clue)).toBe(true);
+    expect(lines().length).toBeGreaterThan(before.lines.length);
+    expect(before.lines.every((line) => lines().includes(line))).toBe(true);
+    for (let i = 0; i < count; i++) document.undo();
+    expect(lines()).toEqual(before.lines);
+  });
+
   it("pulls a grid of squares out by whole columns and rows, within the other lines", () => {
     const { document, field } = sheet(SQUARES);
     const grid = field().grid;

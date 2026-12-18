@@ -89,8 +89,8 @@ before you close the page. Undo lasts until you open or make another design.
 
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
 grids with gaps and with clue blocks, the same grids with texts on every sort of place, and the
-layered 5 × 5 exercise of the plan as the browser tests draw it. The designer cannot make clue
-blocks yet.
+layered 5 × 5 and perforated grid exercises of the plan as the browser tests draw them. The designer
+cannot make clue blocks yet.
 
 **Files need not stay readable while there are prototypes.** This one writes version 5, and cannot
 open the files of earlier prototypes. A file with marks that this version cannot draw yet opens all
