@@ -1,0 +1,59 @@
+{
+  "format": "logic-grids",
+  "version": 5,
+  "id": "example-layered-5x5",
+  "title": "Layered 5 × 5",
+  "rules": "**Not a puzzle.** The layered 5 × 5 exercise of the plan, without its clue blocks: four cages with totals, letters and dots on sides, ringed numbers on corners, a grey cell with four chevrons, two thermometers and a bent line. e2e/exercises.spec.ts draws it from New and counts the actions.",
+  "colours": [],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 4], [1, 0, 4], [2, 0, 4], [3, 0, 4], [4, 0, 4]],
+      "gaps": [],
+      "look": { "dots": true, "lines": "none", "frame": "none" }
+    }
+  },
+  "looks": {
+    "l1": { "outline": "dashes", "ink": "auto", "width": 0.04 },
+    "l2": { "paint": "#6b7280" },
+    "l3": { "ink": "auto", "width": 0.15, "dash": "solid", "ends": ["none", "none"] },
+    "l4": { "ink": "#cdc7ba", "width": 0.3, "dash": "solid", "ends": ["bulb", "none"] },
+    "l5": { "shape": "dot", "ink": "auto", "size": 0.24, "open": true },
+    "l6": { "shape": "dot", "ink": "#1a2030", "size": 0.24 },
+    "l7": { "shape": "chevron", "ink": "auto", "size": 0.3 },
+    "l8": { "ink": "auto", "size": 0.3, "weight": 400, "face": "sans" },
+    "l9": { "ink": "auto", "size": 0.3, "weight": 400, "face": "sans", "backing": "halo" },
+    "l10": { "ink": "auto", "size": 0.35, "weight": 400, "face": "sans", "backing": "ring" }
+  },
+  "tools": {},
+  "start": {
+    "area|#1": { "look": "l1", "cells": ["g1/f:0,0", "g1/f:1,0"] },
+    "area|#2": { "look": "l1", "cells": ["g1/f:3,0", "g1/f:4,0", "g1/f:4,1"] },
+    "area|#3": { "look": "l1", "cells": ["g1/f:0,3", "g1/f:0,4", "g1/f:1,4"] },
+    "area|#4": { "look": "l1", "cells": ["g1/f:3,4", "g1/f:4,3", "g1/f:4,4"] },
+    "fill|g1/f:2,2": { "look": "l2" },
+    "line|#5": { "look": "l3", "runs": [["g1/f:0,1", "g1/f:0,2", "g1/f:1,2"]] },
+    "line|#6": { "look": "l4", "runs": [["g1/f:1,1", "g1/f:2,1", "g1/f:3,1"]] },
+    "line|#7": { "look": "l4", "runs": [["g1/f:1,3", "g1/f:2,3", "g1/f:3,3"]] },
+    "symbol|g1/e:0,1,N": { "look": "l5" },
+    "symbol|g1/e:1,0,W": { "look": "l6" },
+    "symbol|g1/e:2,2,N": { "look": "l7" },
+    "symbol|g1/e:2,2,W": { "look": "l7", "turn": 270 },
+    "symbol|g1/e:2,3,N": { "look": "l7", "turn": 180 },
+    "symbol|g1/e:3,2,W": { "look": "l7", "turn": 90 },
+    "symbol|g1/e:3,4,N": { "look": "l6" },
+    "symbol|g1/e:4,2,N": { "look": "l5" },
+    "text|g1/e:0,3,N": { "look": "l8", "text": "X" },
+    "text|g1/e:2,0,W": { "look": "l8", "text": "X" },
+    "text|g1/e:2,4,N": { "look": "l8", "text": "V" },
+    "text|g1/e:4,3,W": { "look": "l8", "text": "V" },
+    "text|g1/f:0,0#0": { "look": "l9", "text": "3" },
+    "text|g1/f:0,3#0": { "look": "l9", "text": "11" },
+    "text|g1/f:3,0#0": { "look": "l9", "text": "15" },
+    "text|g1/f:4,3#0": { "look": "l9", "text": "8" },
+    "text|g1/v:1,3": { "look": "l10", "text": "2" },
+    "text|g1/v:3,4": { "look": "l10", "text": "1" },
+    "text|g1/v:4,1": { "look": "l10", "text": "4" }
+  },
+  "end": {}
+}
