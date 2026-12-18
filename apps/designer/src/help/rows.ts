@@ -3,7 +3,7 @@
  * running the tool along that way, so a row can never show something the tool no longer does.
  */
 import type { AreaMark, BorderLook, Key, LineLook, LineMark, Look, Paint, SymbolLook, TextMark } from "../document/design";
-import type { Size } from "../document/newDesign";
+import type { NewClues, Size } from "../document/newDesign";
 import type { Point } from "../geometry/names";
 import type { AreaSettings } from "../tools/area";
 import type { FillSettings } from "../tools/fill";
@@ -48,6 +48,9 @@ export interface Row {
   before?: Readonly<Record<Key, Look | TextMark | LineMark | AreaMark>>;
   /** The look that the tool draws with. */
   look?: FillSettings | BorderLook | TextSettings | SymbolSettings | LineSettings | AreaSettings;
+  /** For a row of Grid that is about clues: the tabs that pull them out show as well, and the clue blocks there are. */
+  tabs?: true;
+  clues?: NewClues;
   moves: readonly Move[];
   frames: readonly Moment[];
   /** For a row of the toolsets: the rail tool that draws, and the toolset whose ready-made tools a number takes up. */
@@ -240,6 +243,8 @@ const tracing: Row[] = [
 const GRIP_OFF = 0.2;
 /** The middle of a grip between two lines, 24 pixels out along them, which at the size of help is three sevenths of a cell. */
 const TICK_OFF = 3 / 7;
+/** How far above the side of a grid the middle of a tab for clues is, beyond the ticks. */
+const TAB_OFF = 47 / 56;
 /** How far apart the rows of a grid of triangles are. */
 const HEIGHT = Math.sqrt(3) / 2;
 
@@ -305,6 +310,34 @@ const shaping: Row[] = [
     },
     moves: [{ way: [[2 - TICK_OFF / 2, (4 + TICK_OFF) * HEIGHT], [2 - TICK_OFF / 2 + HEIGHT / 2, (4 + TICK_OFF) * HEIGHT + 0.25]], button: "left" }],
     frames: ["before", { move: 0, point: 1 }],
+  },
+  {
+    caption: "Pull a + clues tab out for clues.",
+    says: "Each side of the grid has a tab that says + clues. Pressing the one above the grid gives every column a clue slot there, with an arrow into the column. Pulling it out by one more cell gives every column a second slot.",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    tabs: true,
+    moves: [{ way: [[2, -TAB_OFF], [2, -TAB_OFF - 1]], button: "left" }],
+    frames: ["before", { move: 0, point: 0 }, { move: 0, point: 1 }],
+  },
+  {
+    caption: "Their own grip makes clues deeper or shallower.",
+    says: "The rows have two clue slots each on the left, with a grip on their outer edge. Pulled out by one cell it gives each row a third slot. Pushed all the way in it takes the clues away, as nothing is written in them.",
+    grid: { kind: "square", columns: 3, rows: 3 },
+    tabs: true,
+    clues: { sides: [{ axis: "x", end: "start" }], slots: 2 },
+    moves: [
+      { way: [[-2.12 - GRIP_OFF, 1.5], [-3.12 - GRIP_OFF, 1.5]], button: "left" },
+      { way: [[-3.12 - GRIP_OFF, 1.5], [-0.12 - GRIP_OFF, 1.5]], button: "left" },
+    ],
+    frames: ["before", { move: 0, point: 1 }, { move: 1, point: 1 }],
+  },
+  {
+    caption: "Triangles take clues in three directions.",
+    says: "A click on the tab at the left gives each row of triangles a clue slot. Two more clicks give one to the strips that end at the upper right, and to those that end at the lower right. The slots slant along their lines.",
+    grid: { kind: "triangle", side: 2 },
+    tabs: true,
+    moves: [{ way: [[-0.2, 1.73]], button: "left" }, { way: [[4.42, -0.73]], button: "left" }, { way: [[4.42, 4.19]], button: "left" }],
+    frames: ["before", { move: 0, point: 0 }, { move: 1, point: 0 }, { move: 2, point: 0 }],
   },
 ];
 

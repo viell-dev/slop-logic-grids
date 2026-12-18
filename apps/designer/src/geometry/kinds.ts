@@ -15,4 +15,11 @@ export const KINDS = {
 } satisfies Record<string, Kind>;
 
 export type KindName = keyof typeof KINDS;
+
+export const plural = (word: string, count: number): string => (count === 1 ? word : `${word}s`);
+/** What some lines of cells along an axis are called: `row`, `columns`. */
+export function lineWords(kind: KindName, axis: string, count = 1): string {
+  const names: Readonly<Record<string, string>> = KINDS[kind].lines;
+  return plural(names[axis] ?? axis, count);
+}
 export const isKind = (name: unknown): name is KindName => typeof name === "string" && Object.hasOwn(KINDS, name);

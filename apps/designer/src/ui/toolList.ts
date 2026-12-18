@@ -91,8 +91,9 @@ export const TOOLS: readonly ToolEntry[] = [
     id: "grid", name: "Grid", key: "G", icon: "grid",
     hints: [
       { keys: ["Click"], does: "cut a cell out or bring it back" },
-      { keys: ["Drag"], does: "cut cells, or bring them back from a cut one" },
-      { keys: ["Drag a grip"], does: "add or take away lines, or space them" },
+      { keys: ["Drag"], does: "the same for every cell it passes" },
+      { keys: ["Drag a grip"], does: "add, take away or space lines" },
+      { keys: ["+ clues"], does: "pull out slots for clues" },
       { keys: ["Right drag"], does: "cut" },
       { keys: ["Space"], does: "pan" },
     ],

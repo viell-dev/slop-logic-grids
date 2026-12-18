@@ -133,8 +133,8 @@ test("New takes its size from a drag over its picture, on squares and on triangl
   await page.mouse.move(...(await on([3.5, 2.5])));
   await page.mouse.move(...(await on([6.5, 4.5])));
   await page.mouse.up();
-  await expect(dialog.getByLabel("Columns")).toHaveValue("7");
-  await expect(dialog.getByLabel("Rows")).toHaveValue("5");
+  await expect(dialog.getByLabel("Columns", { exact: true })).toHaveValue("7");
+  await expect(dialog.getByLabel("Rows", { exact: true })).toHaveValue("5");
   // On triangles the drag measures from the middle: two and a half cells out is a side of three.
   await dialog.getByText("Triangles").click();
   await page.mouse.move(...(await on([0, 0], true)));

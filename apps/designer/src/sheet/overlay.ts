@@ -6,11 +6,13 @@ import { toField, toSheet, type Field } from "../geometry/fields";
 import { halfName, readPlace, type Cell, type Place, type Point } from "../geometry/names";
 import { add, around, distance, outlineOf, pointOf, scale, sliceOutline, subtract, widthOf } from "../geometry/shape";
 import { outlinesOf } from "../geometry/outline";
-import { GRIP, gripCentre, sameGrip, TICK, type Grip } from "../tools/grid";
+import { TAB, tabCentre, type ClueGrip } from "../tools/clues";
+import { GRIP, gripCentre, isTab, leftOutWords, sameGrip, TICK, type Grip } from "../tools/grid";
 import { markShapes, placeOfMark } from "./markShapes";
 import { marksOf, sceneAfter, type Scene } from "./scene";
 import { group, path, type Shape } from "./shapes";
-import { circlePath, closedPath, openPath, pixels } from "./units";
+import { FACES } from "./textShapes";
+import { circlePath, closedPath, openPath, pixels, UNIT } from "./units";
 
 const HIGHLIGHT = "#d97a06";
 
@@ -172,15 +174,21 @@ export function nearbyDots(field: Field, p: Point, reach = 2.6): Shape[] {
 }
 
 /**
- * Grips of the Grid tool: a short bar outside each side of a grid, and a tick where every two lines meet beyond them. The
- * one under the pointer or being pulled is brighter.
+ * Grips of the Grid tool: a short bar outside each side of a grid and on the outer edge of each clue block, a tick where
+ * every two lines meet beyond them, and a tab where a clue block can be pulled out. The one under the pointer or being
+ * pulled is brighter, and one for clues then shows which lines they describe. A tab under the pointer shows the slots it
+ * would give, and one that is being `pulled` only those there are.
  */
-export function gripShapes(field: Field, grips: readonly Grip[], pixel: number, active: Grip | null): Shape[] {
-  return grips.flatMap((grip) => {
-    // A bar lies along its side. A tick lies along its lines, beyond the bars.
-    const [lengthwise, length, thickness]: [Point, number, number] = grip.kind === "side"
-      ? [[-grip.out[1], grip.out[0]], GRIP.length, GRIP.thickness]
-      : [grip.out, TICK.to - TICK.from, TICK.thickness];
+export function gripShapes(field: Field, grips: readonly Grip[], pixel: number, active: Grip | null, pulled = false): Shape[] {
+  const guides = active?.kind === "clues" && (active.depth || !pulled) ? clueGuides(field, active) : [];
+  return guides.concat(grips.flatMap((grip) => {
+    if (isTab(grip)) return tabShapes(field, grip, "+ clues", TAB.width, pixel, active !== null && sameGrip(active, grip));
+    const missing = grip.kind === "clues" ? leftOutWords(field, grip.block!) : "";
+    const label = grip.kind === "clues" && missing ? tabShapes(field, grip, missing, 6.4 * missing.length + 16, pixel, false) : [];
+    // A bar lies along its edge. A tick lies along its lines, beyond the bars.
+    const [lengthwise, length, thickness]: [Point, number, number] = grip.kind === "gap"
+      ? [grip.out, TICK.to - TICK.from, TICK.thickness]
+      : [[-grip.out[1], grip.out[0]], GRIP.length, GRIP.thickness];
     const centre = gripCentre(grip, pixel);
     const half = (length / 2) * pixel;
     const width = pixels(thickness * pixel * field.unit);
@@ -188,25 +196,76 @@ export function gripShapes(field: Field, grips: readonly Grip[], pixel: number, 
     const on = active !== null && sameGrip(active, grip);
     const line = { fill: "none", "stroke-linecap": "round" };
     return [
+      ...label,
       path(d, { ...line, stroke: "#ffffff", "stroke-width": width + pixels(3 * pixel * field.unit) }),
       path(d, { ...line, stroke: on ? HIGHLIGHT : GRIP_INK, "stroke-width": width }),
     ];
-  });
+  }));
 }
 const GRIP_INK = "#5d6675";
 
+/** A tab with words on it: the one that pulls out clues, and the one of a clue block that says which lines have none. */
+function tabShapes(field: Field, grip: ClueGrip, words: string, wide: number, pixel: number, on: boolean): Shape[] {
+  const size = pixel * field.unit * UNIT;
+  const [x, y] = toSheet(field, tabCentre(grip, pixel, wide)).map((at) => at * UNIT) as [number, number];
+  const width = wide * size;
+  const ink = on ? HIGHLIGHT : GRIP_INK;
+  return [
+    {
+      tag: "rect",
+      attributes: {
+        x: x - width / 2, y: y - (TAB.height / 2) * size, width, height: TAB.height * size, rx: (TAB.height / 2) * size,
+        fill: on ? "#fff4e2" : "#ffffff", "fill-opacity": "0.94", stroke: ink, "stroke-width": size, "stroke-dasharray": `${4 * size} ${3 * size}`,
+      },
+    },
+    {
+      tag: "text",
+      attributes: { x, y: y + 4 * size, fill: ink, "font-size": 12 * size, "font-weight": 600, "text-anchor": "middle", "font-family": FACES.sans },
+      text: words,
+    },
+  ];
+}
+
+/** Which lines the clues describe: the slots they have, or the first ones of a new block, and an arrow into each line. */
+function clueGuides(field: Field, { stand: { rims, outward }, depth, slot, gap }: ClueGrip): Shape[] {
+  const out = (p: Point, cells: number) => toSheet(field, add(p, scale(outward, cells)));
+  const slots = rims.flatMap(([low, high]) => Array.from({ length: Math.max(1, depth) }, (_, i) =>
+    closedPath([out(low, gap + i * slot), out(high, gap + i * slot), out(high, gap + (i + 1) * slot), out(low, gap + (i + 1) * slot)]))).join("");
+  const side: Point = [-outward[1], outward[0]];
+  const arrows = rims.map(([low, high]) => {
+    const from = scale(add(low, high), 0.5);
+    const tip = add(from, scale(outward, -0.82));
+    const wing = (way: number) => toSheet(field, add(add(tip, scale(outward, 0.16)), scale(side, 0.11 * way)));
+    return openPath([out(from, -0.14), toSheet(field, tip)]) + openPath([wing(1), toSheet(field, tip), wing(-1)]);
+  }).join("");
+  const { unit } = field;
+  const line = { fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round" };
+  return [
+    path(slots, { fill: HIGHLIGHT, "fill-opacity": 0.08, stroke: HIGHLIGHT, "stroke-width": pixels(0.03 * unit), "stroke-dasharray": `${pixels(0.1 * unit)} ${pixels(0.08 * unit)}` }),
+    path(arrows, { ...line, stroke: "#ffffff", "stroke-width": pixels(0.13 * unit) }),
+    path(arrows, { ...line, stroke: HIGHLIGHT, "stroke-width": pixels(0.05 * unit) }),
+  ];
+}
+
 /** The rim of the printed cells, holes included, which Grid shows over any look of the grid. */
 export function rimShapes(field: Field, pixel: number): Shape[] {
+  const dash = pixels(4 * pixel * field.unit);
+  return [path(rimOf(field), { fill: "none", stroke: GRIP_INK, "stroke-width": pixels(1.5 * pixel * field.unit), "stroke-dasharray": `${dash} ${dash}` })];
+}
+
+/** A field changes only with its grid, so its rim is kept. */
+function rimOf(field: Field): string {
   let d = rims.get(field);
   if (d === undefined) {
     d = outlinesOf(field.lattice, field.cells).map((turns) => closedPath(turns.map(({ point }) => toSheet(field, point)))).join("");
     rims.set(field, d);
   }
-  const dash = pixels(4 * pixel * field.unit);
-  return [path(d, { fill: "none", stroke: GRIP_INK, "stroke-width": pixels(1.5 * pixel * field.unit), "stroke-dasharray": `${dash} ${dash}` })];
+  return d;
 }
-/** A field changes only with its grid, so its rim is kept. */
 const rims = new WeakMap<Field, string>();
+
+/** The clue block that a click of Grid chooses for the panel. */
+export const choiceShapes = (field: Field): Shape[] => [path(rimOf(field), { fill: HIGHLIGHT, "fill-opacity": 0.1 })];
 
 /** What a click of Grid does to a cell: a printed one is tinted before it is cut out, another shows the rim it gets. */
 export function shapingShapes(field: Field, cell: Cell, cuts: boolean): Shape[] {

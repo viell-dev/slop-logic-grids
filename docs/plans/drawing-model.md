@@ -72,7 +72,10 @@ Every place has a short name that a person can read. `g1/` in front says which g
   the grid already has a name, and adding lines on any side renames nothing.
 - **Spokes** run from the centre of a cell. Even numbers go to corners, clockwise from the first
   corner: the top left one of a square, the left end of the flat side of `L`, the tip of `R`. Odd
-  numbers go to the middles of sides. A square has eight, a triangle six.
+  numbers go to the middles of sides. A square has eight, a triangle six. A clue slot has eight, and
+  its first corner is the one on its `L` side that lies higher, or further left where both lie
+  level. That is the same corner in the whole block, also where the slots slant another way, so a
+  cut stays as it is when its stack comes to stand on another side of the grid.
 - **Half a side** runs from its middle to one of its ends: `0` to the end that the kind lists first,
   `1` to the other. On squares the first end is the left or upper one. Only borders sit on halves,
   and a side whose halves have the same border holds it under the name of the side.
@@ -398,8 +401,8 @@ What happens to marks that depend on something else:
 | Part of an area is taken by another | The rest stays one area with its label                                                                                                                                                                                                                                  |
 | A selection is moved                | One list that removes and inserts. What it lands on is replaced. One undo brings everything back                                                                                                                                                                        |
 | A selection cannot take a step      | It takes the nearest step that works for all of it, such as an upright triangle that cannot become a hanging one                                                                                                                                                        |
-| A side or corner gets another name  | Its marks move along. This happens when the outline changes at a clue block                                                                                                                                                                                             |
-| A grid is deleted                   | Its clue blocks go with it, and every mark in Start and End that touches one of them, also a line to another grid                                                                                                                                                       |
+| A side or corner gets another name  | Its marks move along. This happens when the outline changes at a clue block. Where two lines become one, the border that has the name already stays, unless it was hidden                                                                                               |
+| A grid or a clue block is deleted   | The clue blocks of a grid go with it, and so does every mark in Start and End that touches one of them, also a line to another grid. Undo gives them back in their old order, as names depend on it                                                                     |
 | A colour is changed everywhere      | One list with a new look for every mark in Start and End that has it, also inside patterns and two-colour paints, and for the paper of grids and clue blocks                                                                                                            |
 | A ready-made tool is deleted        | Nothing happens to marks. A file keeps the names it uses                                                                                                                                                                                                                |
 

@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
+import { CLUES } from "../document/clueBlocks";
 import type { GridLook, Ink } from "../document/design";
 import { GAP, type GridPanel } from "../tools/grid";
-import { PRESETS, presetOf, type Boxes, type Preset } from "../tools/looks";
+import { PRESETS, presetOf, type Boxes } from "../tools/looks";
 import ColourLine from "./ColourLine.vue";
+import { addClues, changeLook, openGap, removeClues, setBoxes, setClues, setGap, slotWords, usePreset, type ClueChange, type GridEdit } from "./gridEdits";
 import Icon from "./Icon.vue";
 
-const props = defineProps<{ grid: GridPanel; own: readonly Ink[] }>();
-const emit = defineEmits<{
-  gap: [axis: string, before: number, size: number];
-  open: [axis: string, before: number];
-  look: [change: Partial<GridLook>];
-  boxes: [boxes: Boxes];
-  preset: [id: Preset["id"]];
+const props = defineProps<{
+  grid: GridPanel;
+  /** The clue block that is set here, by its name in the design. Without one, or with one of another grid, the first. */
+  chosen: string | null;
+  own: readonly Ink[];
 }>();
+const emit = defineEmits<{ edit: [edit: GridEdit]; choose: [clues: string] }>();
+const look = (change: Partial<GridLook>) => emit("edit", changeLook(change));
 
 const LINES: readonly { lines: GridLook["lines"]; name: string }[] = [
   { lines: "none", name: "None" },
@@ -48,7 +50,17 @@ const sized = (event: Event) => Number((event.target as HTMLInputElement).value)
 function open(): void {
   if (!line.value) return;
   const { axis, low, count } = line.value;
-  emit("open", axis, low + Math.min(Math.max(1, Math.round(after.value) || 1), count - 1));
+  emit("edit", openGap(axis, low + Math.min(Math.max(1, Math.round(after.value) || 1), count - 1)));
+}
+
+const clues = computed(() => props.grid.clues.find(({ id }) => id === props.chosen) ?? props.grid.clues[0]);
+/** Sets the clue block. A field that asked for more than it got shows what it has. */
+function change(next: ClueChange, event?: Event): void {
+  const { id } = clues.value!;
+  emit("edit", setClues(id, next));
+  const field = event?.target as HTMLInputElement | undefined;
+  const [name] = Object.keys(next) as [keyof ClueChange];
+  if (field) void nextTick(() => { field.value = String(clues.value?.[name] ?? ""); });
 }
 </script>
 
@@ -57,19 +69,19 @@ function open(): void {
   <fieldset class="looks">
     <legend>Look</legend>
     <div class="presets">
-      <button v-for="one in PRESETS" :key="one.id" type="button" :title="one.title" :aria-pressed="one.id === preset" @click="emit('preset', one.id)">
+      <button v-for="one in PRESETS" :key="one.id" type="button" :title="one.title" :aria-pressed="one.id === preset" @click="emit('edit', usePreset(one.id))">
         {{ one.name }}
       </button>
     </div>
   </fieldset>
   <label class="check" title="Dots where things snap">
-    <input type="checkbox" :checked="grid.look.dots" @change="emit('look', { dots: ($event.target as HTMLInputElement).checked })" />
+    <input type="checkbox" :checked="grid.look.dots" @change="look({ dots: ($event.target as HTMLInputElement).checked })" />
     <span>Dots</span>
   </label>
   <fieldset class="segments three">
     <legend>Lines</legend>
     <label v-for="{ lines, name } in LINES" :key="lines">
-      <input type="radio" name="grid-lines" :value="lines" :checked="lines === grid.look.lines" @change="emit('look', { lines })" /><span>{{ name }}</span>
+      <input type="radio" name="grid-lines" :value="lines" :checked="lines === grid.look.lines" @change="look({ lines })" /><span>{{ name }}</span>
     </label>
   </fieldset>
   <label class="every" title="Every so many lines is heavier, counted from the first printed one. 0 makes none heavier">
@@ -81,23 +93,17 @@ function open(): void {
       step="1"
       :value="grid.look.heavyEvery ?? 0"
       :disabled="grid.look.lines === 'none'"
-      @change="emit('look', { heavyEvery: heavier($event) })"
+      @change="look({ heavyEvery: heavier($event) })"
     />
     <span>lines</span>
   </label>
   <fieldset class="segments four">
     <legend>Frame</legend>
     <label v-for="{ frame, name, title } in FRAMES" :key="frame" :title="title">
-      <input type="radio" name="grid-frame" :value="frame" :checked="frame === grid.look.frame" @change="emit('look', { frame })" /><span>{{ name }}</span>
+      <input type="radio" name="grid-frame" :value="frame" :checked="frame === grid.look.frame" @change="look({ frame })" /><span>{{ name }}</span>
     </label>
   </fieldset>
-  <ColourLine :model-value="grid.look.paper" label="Paper" none :own="own" @update:model-value="emit('look', { paper: $event })" />
-  <fieldset v-if="grid.boxes" class="segments three">
-    <legend>Clue boxes</legend>
-    <label v-for="{ boxes, name, title } in BOXES" :key="boxes" :title="title">
-      <input type="radio" name="grid-boxes" :value="boxes" :checked="boxes === grid.boxes" @change="emit('boxes', boxes)" /><span>{{ name }}</span>
-    </label>
-  </fieldset>
+  <ColourLine :model-value="grid.look.paper" label="Paper" none :own="own" @update:model-value="look({ paper: $event })" />
   <fieldset class="gaps">
     <legend>Gaps</legend>
     <ul v-if="grid.gaps.length">
@@ -111,10 +117,10 @@ function open(): void {
             :max="Math.max(GAP.most, gap.size)"
             :step="GAP.step"
             :value="gap.size"
-            @change="emit('gap', gap.axis, gap.before, sized($event))"
+            @change="emit('edit', setGap(gap.axis, gap.before, sized($event)))"
           />
         </label>
-        <button type="button" class="quiet" :aria-label="`Close the gap between ${gap.words.toLowerCase()}`" title="Close the gap" @click="emit('gap', gap.axis, gap.before, 0)">
+        <button type="button" class="quiet" :aria-label="`Close the gap between ${gap.words.toLowerCase()}`" title="Close the gap" @click="emit('edit', setGap(gap.axis, gap.before, 0))">
           <Icon name="close" />
         </button>
       </li>
@@ -131,4 +137,44 @@ function open(): void {
       <button type="button" class="quiet" @click="open">Open</button>
     </div>
   </fieldset>
+  <section class="clues" aria-labelledby="clues-title">
+    <h3 id="clues-title" class="eyebrow">Clue blocks</h3>
+    <ul v-if="clues">
+      <li v-for="one in grid.clues" :key="one.id">
+        <button type="button" :aria-pressed="one.id === clues.id" @click="emit('choose', one.id)">
+          <span>{{ one.name }}</span><small>{{ slotWords(one.depth) }}</small>
+        </button>
+        <p v-if="one.leftOut" class="left-out">{{ one.leftOut }}</p>
+      </li>
+    </ul>
+    <p v-else class="none">Pull the + clues tab on a side of the grid, or add a block here.</p>
+    <template v-if="clues">
+      <div class="steps">
+        <span id="slots-label">Slots on a line</span>
+        <button type="button" aria-label="One slot less" :disabled="clues.depth <= 1" @click="change({ depth: clues.depth - 1 })"><Icon name="minus" /></button>
+        <output aria-labelledby="slots-label">{{ clues.depth }}</output>
+        <button type="button" aria-label="One slot more" :disabled="clues.depth >= CLUES.slots" @click="change({ depth: clues.depth + 1 })"><Icon name="plus" /></button>
+      </div>
+      <label title="In cells, along the line. Longer slots have room for words">
+        <span>Length of a slot</span>
+        <input type="number" :min="CLUES.slot.least" :max="CLUES.slot.most" :step="CLUES.slot.step" :value="clues.slot" @change="change({ slot: sized($event) }, $event)" />
+      </label>
+      <label title="In cells, between the grid and its clues">
+        <span>Gap to the grid</span>
+        <input type="number" min="0" :max="CLUES.gap.most" :step="CLUES.gap.step" :value="clues.gap" @change="change({ gap: sized($event) }, $event)" />
+      </label>
+      <button type="button" class="quiet remove" title="Takes the block away with everything in it" @click="emit('edit', removeClues(clues.id))"><Icon name="close" />Remove {{ clues.name }}</button>
+      <fieldset class="segments three">
+        <legend>Clue boxes</legend>
+        <label v-for="{ boxes, name, title } in BOXES" :key="boxes" :title="title">
+          <input type="radio" name="grid-boxes" :value="boxes" :checked="boxes === grid.boxes" @change="emit('edit', setBoxes(boxes))" /><span>{{ name }}</span>
+        </label>
+      </fieldset>
+    </template>
+    <div v-if="grid.free.length" class="add">
+      <button v-for="side in grid.free" :key="side.name" type="button" :aria-label="`Add clues: ${side.name}`" @click="emit('edit', addClues({ axis: side.axis, end: side.end }))">
+        <Icon name="plus" />{{ side.name }}
+      </button>
+    </div>
+  </section>
 </template>

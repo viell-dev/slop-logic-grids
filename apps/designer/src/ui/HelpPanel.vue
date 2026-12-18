@@ -4,7 +4,7 @@ import { boundsOfCells } from "../geometry/outline";
 import { play } from "../help/play";
 import { HELP, type Row } from "../help/rows";
 import { UNIT } from "../sheet/units";
-import { gripEnd, gripsOf } from "../tools/grid";
+import { gripBounds, gripsOf, isTab } from "../tools/grid";
 import type { ToolId } from "../tools/toolbox";
 import HelpFrame from "./HelpFrame.vue";
 import Icon from "./Icon.vue";
@@ -20,11 +20,14 @@ const TOOLSETS = { name: "Toolsets", icon: "toolset", key: "1–0" } as const;
 const current = computed(() => (section.value === "toolsets" ? TOOLSETS : TOOLS.find((entry) => entry.id === section.value)!));
 const rows = computed(() => HELP[section.value].map((row) => {
   const tool = row.tool ?? (section.value as ToolId);
-  const { pictures, field } = play(tool, row);
-  const { right, bottom } = boundsOfCells(field.lattice, field.cells)!;
+  const { pictures, document, field } = play(tool, row);
+  // The clues that Grid has pulled out make the frames larger.
+  const parts = [field, ...field.blocks, ...document.fields.get(field.id)!.blocks].flatMap(({ lattice, cells }) => boundsOfCells(lattice, cells) ?? []);
+  const right = Math.max(...parts.map((part) => part.right));
+  const bottom = Math.max(...parts.map((part) => part.bottom));
   // The grips of Grid stand outside the grid.
-  const grips = tool === "grid" ? gripsOf(field).map((grip) => gripEnd(grip, 1 / UNIT)) : [];
-  const low = (axis: 0 | 1) => Math.min(0, ...grips.map((p) => p[axis]), ...reach(row, axis, -1));
+  const grips = tool === "grid" ? gripsOf(field).filter((grip) => row.tabs || !isTab(grip)).flatMap((grip) => gripBounds(grip, 1 / UNIT)) : [];
+  const low = (axis: 0 | 1) => Math.min(0, ...parts.map((part) => (axis ? part.top : part.left)), ...grips.map((p) => p[axis]), ...reach(row, axis, -1));
   const high = (axis: 0 | 1, edge: number) => Math.max(edge, ...grips.map((p) => p[axis]), ...reach(row, axis, 1));
   const [left, top] = [low(0), low(1)];
   return { ...row, pictures, bounds: { left, top, width: high(0, right) - left, height: high(1, bottom) - top } };

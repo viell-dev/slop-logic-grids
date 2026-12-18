@@ -1,0 +1,98 @@
+/**
+ * What the Grid panel does to the grid that Grid shapes and to its clue blocks. Each is one step to undo, and tells what
+ * the status bar says about it.
+ */
+import { blockId, CLUES, newBlock, sideWords } from "../document/clueBlocks";
+import type { ClueBlock, Grid, GridEntry, GridLook } from "../document/design";
+import type { DesignDocument } from "../document/document";
+import { reshape, slotsInUse, touching } from "../document/reshape";
+import type { ClueSide } from "../geometry/clues";
+import type { Field } from "../geometry/fields";
+import { plural } from "../geometry/kinds";
+import { boxesFor } from "../tools/clues";
+import { gapOf, gapSize, withGap } from "../tools/grid";
+import { PRESETS, presetLook, withLook, type Boxes, type Preset } from "../tools/looks";
+
+/** What can be set about a clue block: its slots per line, how long a slot is, and its space to the grid. */
+export type ClueChange = Partial<Pick<ClueBlock, "depth" | "slot" | "gap">>;
+
+export const slotWords = (depth: number): string => (depth ? `${depth} ${plural("slot", depth)}` : "No clues");
+
+const stepped = (value: number, { least, most, step }: { least: number; most: number; step: number }): number =>
+  Math.min(most, Math.max(least, Math.round(value / step) / Math.round(1 / step)));
+
+/** One change to a document and a grid of it, with what it says. A change to nothing is no step. */
+export type GridEdit = (document: DesignDocument, field: Field) => string;
+
+const change = (document: DesignDocument, entries: readonly (readonly [string, GridEntry | undefined])[]): void =>
+  document.edit((draft) => reshape(document, draft, entries));
+
+/** Gives the grid a gap of a size before a line, or closes the gap there with 0. */
+export const setGap = (axis: string, before: number, size: number): GridEdit => (document, { id, grid, lattice }) => {
+  const now = gapOf(grid, axis, before);
+  const next = Number.isFinite(size) ? gapSize(size, now) : now;
+  if (next !== now) change(document, [[id, withGap(grid, lattice, axis, before, next)]]);
+  return next ? `Gap ${next.toFixed(2)} cell` : "No gap";
+};
+
+/** Opens a gap of half a cell before a line, unless there is one. */
+export const openGap = (axis: string, before: number): GridEdit => (document, field) =>
+  (gapOf(field.grid, axis, before) ? "There is a gap there already" : setGap(axis, before, 0.5)(document, field));
+
+/** Changes the look of the grid, and the boxes of its clue blocks. */
+function setLook(document: DesignDocument, field: Field, look: GridLook, boxes?: Boxes): void {
+  const blocks = boxes === undefined ? [] : field.blocks.map(({ id, block }) => [id, { ...block!, look: { ...block!.look, boxes } }] as const);
+  const grid: Grid = { ...field.grid, look };
+  change(document, [[field.id, grid], ...blocks]);
+}
+
+/** Changes parts of the look of the grid. */
+export const changeLook = (part: Partial<GridLook>): GridEdit => (document, field) => {
+  setLook(document, field, withLook(field.grid.look, part));
+  return "";
+};
+
+/** Gives the clue blocks of the grid no boxes, trays or boxes. */
+export const setBoxes = (boxes: Boxes): GridEdit => (document, field) => {
+  setLook(document, field, field.grid.look, boxes);
+  return "";
+};
+
+/** Sets the parts of the look as a preset has them, and the boxes of the clue blocks. */
+export const usePreset = (id: Preset["id"]): GridEdit => (document, field) => {
+  const preset = PRESETS.find((one) => one.id === id)!;
+  setLook(document, field, presetLook(field.grid.look, preset), preset.boxes);
+  return `${preset.name} look`;
+};
+
+/** Adds a clue block of one slot on a side of the grid. */
+export const addClues = (side: ClueSide): GridEdit => (document, field) => {
+  const { kind } = field.grid;
+  change(document, [[blockId(document.grids, field.id, kind, side), newBlock(field.id, kind, side, 1, boxesFor(document.grids, field))]]);
+  return `Clues for ${sideWords(kind, side).toLowerCase()}`;
+};
+
+/** Sets a clue block. It keeps the slots that are in use. */
+export const setClues = (id: string, { depth, slot, gap }: ClueChange): GridEdit => (document, field) => {
+  const block = field.blocks.find((one) => one.id === id)?.block;
+  if (!block) return "";
+  const next = { ...block };
+  if (slot !== undefined && Number.isFinite(slot)) next.slot = stepped(slot, CLUES.slot);
+  if (gap !== undefined && Number.isFinite(gap)) next.gap = stepped(gap, { least: 0, ...CLUES.gap });
+  if (depth !== undefined && Number.isFinite(depth)) {
+    const least = Math.max(1, slotsInUse(document, id));
+    next.depth = Math.min(CLUES.slots, Math.max(least, Math.round(depth)));
+  }
+  change(document, [[id, next]]);
+  if (depth !== undefined) return next.depth > depth && depth >= 1 ? `Slot ${next.depth} is in use` : slotWords(next.depth);
+  return slot === undefined ? `Gap to the grid ${next.gap.toFixed(2)} cell` : `Slots of ${next.slot.toFixed(1)} cells`;
+};
+
+/** Takes a clue block away with every mark in it. */
+export const removeClues = (id: string): GridEdit => (document, field) => {
+  const block = field.blocks.find((one) => one.id === id)?.block;
+  if (!block) return "";
+  const marks = touching(document, id);
+  change(document, [[id, undefined]]);
+  return `${sideWords(field.grid.kind, block)} taken away${marks ? `, with ${marks} ${plural("mark", marks)}. Undo brings ${marks === 1 ? "it" : "them"} back` : ""}`;
+};

@@ -115,7 +115,7 @@ test("New does not make a grid of a size that is no size", async ({ designer, pa
   await page.keyboard.press("Alt+n");
   const dialog = page.getByRole("dialog", { name: "New design" });
   for (const value of ["0", "101", "2.5", ""]) {
-    await dialog.getByLabel("Columns").fill(value);
+    await dialog.getByLabel("Columns", { exact: true }).fill(value);
     await expect(dialog.getByRole("button", { name: "Create" })).toBeDisabled();
   }
   await page.keyboard.press("Escape");

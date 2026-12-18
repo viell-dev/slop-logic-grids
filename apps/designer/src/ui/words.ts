@@ -7,6 +7,7 @@ import { STANDARD } from "../document/inks";
 import type { Field } from "../geometry/fields";
 import { KINDS } from "../geometry/kinds";
 import { halfName, readPlace, type Cell, type Place, type Point } from "../geometry/names";
+import { wayWords } from "../geometry/arrows";
 import { centreOf, middle, outlineOf, slicesFrom, slicesOf, spokeEnd, subtract } from "../geometry/shape";
 import { areaKeys } from "../tools/area";
 import type { DrawingToolId } from "../tools/toolbox";
@@ -45,12 +46,6 @@ export function paintWords(paint: Paint): string {
 const PATTERNS = { hatch: "hatch", cross: "cross-hatch", dots: "dots" } as const;
 
 const SOLID = { solid: "", dashed: "dashed ", dotted: "dotted ", blank: "blank " } as const;
-
-/** Which way something lies from the middle of its cell: `top`, `upper right`, `right` and so on. */
-function wayWords([x, y]: Point): string {
-  const eighth = Math.round(Math.atan2(y, x) / (Math.PI / 4));
-  return ["right", "lower right", "bottom", "lower left", "left", "upper left", "top", "upper right"][(eighth + 8) % 8]!;
-}
 
 /** The way something faces, in degrees clockwise from up: `top`, `upper right` and so on. */
 export const facingWords = (facing: number): string => wayWords([Math.sin((facing * Math.PI) / 180), -Math.cos((facing * Math.PI) / 180)]);

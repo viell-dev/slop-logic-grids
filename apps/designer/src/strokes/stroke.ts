@@ -7,6 +7,9 @@ export interface Walking {
   passed(from: Point, to: Point): string[];
 }
 
+/** For a drag that visits no places, as one on a grip. */
+export const NOWHERE: Walking = { at: () => null, passed: () => [] };
+
 /** Which places a drag visits: the plain ones, and the finer ones from the moment Shift is held. */
 export interface Walks { plain: Walking; fine: Walking }
 

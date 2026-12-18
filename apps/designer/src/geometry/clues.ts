@@ -1,7 +1,8 @@
+import { edgeCells } from "./cells";
 import { across } from "./gaps";
 import type { Direction, Lattice } from "./lattice";
-import { readInteger, type Cell, type Corner, type Place, type Point, type Side } from "./names";
-import { add, centreOf, depths, dot, outlineOf, scale, sidesOf, subtract } from "./shape";
+import { readInteger, readPlace, type Cell, type Corner, type Place, type Point, type Side } from "./names";
+import { add, centreOf, dot, outlineOf, scale, sidesOf, subtract } from "./shape";
 
 export interface ClueShape {
   prefix: string;
@@ -13,11 +14,28 @@ export interface ClueShape {
   gap: number;
 }
 
-export interface ClueLattice extends Lattice {
+/** Which stacks of a clue block stand, or would stand, and where. */
+export interface ClueStand {
   /** The lines that have a stack, in order. */
   readonly lines: readonly number[];
   /** The lines whose stack would lie on another one, so that it is left out. */
   readonly leftOut: readonly number[];
+  /** The way out of the grid along the lines, one unit long. */
+  readonly outward: Point;
+  /** The side of the grid that each stack stands on, as it is drawn. */
+  readonly rims: readonly (readonly [Point, Point])[];
+}
+
+export interface ClueLattice extends Lattice, ClueStand {
+  /**
+   * The name that counts now for a side or a corner, given one that a slot or the grid has for it. Null where no slot
+   * gives such a name, as on a line without a stack.
+   */
+  counts(place: Place): Place | null;
+  /** Every name that the slots give to the side or the corner that goes by a name. */
+  others(place: Place): readonly Place[];
+  /** How far out the slot is that a name of this block speaks of, counted from 0 at the grid. */
+  slotOf(place: Place): number;
 }
 
 /** The second direction in a clue block: from a slot to the same slot of the next line. */
@@ -48,9 +66,9 @@ export function clueBlocks(
     if (!names.has(at)) names.set(at, name);
     return names.get(at)!;
   };
-  const centres = new Map<Cell, Point>();
-  for (const cell of printed) {
-    centres.set(cell, centreOf(base, cell));
+  if (!blocks.length) return [];
+  const edge = edgeCells(base, printed);
+  for (const cell of edge) {
     for (const side of sidesOf(base, cell)) {
       if (base.beside(side).every((other) => printed.has(other))) continue;
       const ends = base.ends(side).map((corner) => {
@@ -62,40 +80,17 @@ export function clueBlocks(
     }
   }
 
-  // What is drawn so far: the printed cells, and then each stack that fits.
-  const taken = new Taken();
-  for (const cell of printed) taken.add(outlineOf(shown, cell));
-  return blocks.map((block) => {
-    const dir: Direction = block.end === "start" ? -1 : 1;
-    const outward = scale(base.heading(block.axis), dir);
-    const all = stacksOf(base, centres, block.axis, dir, outward);
-    const reach = (edge: number) => scale(outward, block.gap + edge * block.slot);
+  const place = placer(base, shown, edge);
+  return blocks.map((block) => lattice(block, place(block)));
 
-    const placed: Stack[] = [];
-    const leftOut: number[] = [];
-    for (const stack of all) {
-      const [low, high] = [shown.point(stack.low, stack.cell), shown.point(stack.high, stack.cell)];
-      const ground = [low, high, add(high, reach(block.depth)), add(low, reach(block.depth))];
-      if (taken.meets(ground)) leftOut.push(stack.line);
-      else {
-        placed.push(stack);
-        taken.add(ground);
-      }
-    }
-    return lattice(block, dir, outward, placed, leftOut);
-  });
-
-  function lattice(
-    block: ClueShape,
-    dir: Direction,
-    outward: Point,
-    stacks: readonly Stack[],
-    leftOut: readonly number[],
-  ): ClueLattice {
+  function lattice(block: ClueShape, { stacks, stand }: { stacks: readonly Stack[]; stand: ClueStand }): ClueLattice {
     const { prefix, axis, depth, slot, gap } = block;
+    const { outward } = stand;
+    const dir = directionOf(block.end);
     const normal = across(base, axis);
     const reach = (edge: number) => scale(outward, gap + edge * slot);
     const slotNumbers = Array.from({ length: depth + 1 }, (_, i) => i);
+    const ringOf = ringFrom(normal, outward);
     const f = (line: number, at: number) => `${prefix}f:${line};${at}`;
     const v = (line: number, at: number, high = "") => `${prefix}v:${line};${at}${high}`;
     const e = (line: number, at: number, side: string) => `${prefix}e:${line};${at},${side}`;
@@ -151,7 +146,7 @@ export function clueBlocks(
         const cell = f(stack.line, i);
         const edge = (number: number) => [named.get(v(stack.line, number))!, named.get(v(stack.line, number, ",H"))!] as const;
         const [inner, outer] = [edge(i - 1), edge(i)];
-        const ring = clockwise([
+        const ring = ringOf([
           { corner: inner[0], point: add(low, reach(i)) },
           { corner: inner[1], point: add(high, reach(i)) },
           { corner: outer[1], point: add(high, reach(i + 1)) },
@@ -197,8 +192,17 @@ export function clueBlocks(
     };
 
     return {
-      lines: stacks.map((stack) => stack.line),
-      leftOut,
+      ...stand,
+      counts(place) {
+        if (place.startsWith(prefix)) return named.get(place) ?? null;
+        // The grid's own name gives way only where the grid has that line no longer, and a slot does.
+        const where = (corner: Corner) => key(base.point(corner, base.cells(corner)[0]!));
+        if (readPlace(place)?.kind === "corner") return cornerNames.get(where(place)) ?? place;
+        const [a, b] = base.ends(place);
+        return sideNames.get(between(where(a), where(b))) ?? place;
+      },
+      others: (place) => ownNames.get(place) ?? [],
+      slotOf: (place) => read(place)[1],
       axes: [axis, ACROSS],
       corners: (cell) => slots.get(cell)?.corners ?? [],
       cells: (corner) => cornerCells.get(corner) ?? [],
@@ -272,6 +276,60 @@ export function clueBlocks(
   }
 }
 
+const directionOf = (end: ClueShape["end"]): Direction => (end === "start" ? -1 : 1);
+
+/**
+ * Places the stacks of one block after another beside the printed cells. A stack that would lie on one of them or on a
+ * stack that is placed already is left out. `tries` only finds out, and leaves the ground free for the next block.
+ * The cells on the edge are enough to know: a stack begins outside, and cannot reach another cell but over one of them.
+ */
+function placer(base: Lattice, shown: Lattice, edge: readonly Cell[]) {
+  const taken = new Taken();
+  for (const cell of edge) taken.add(outlineOf(shown, cell));
+  const centres = new Map(edge.map((cell) => [cell, centreOf(base, cell)]));
+  return ({ axis, end, depth, slot, gap }: Omit<ClueShape, "prefix">, tries = false): { stacks: Stack[]; stand: ClueStand } => {
+    const dir = directionOf(end);
+    const outward = scale(base.heading(axis), dir);
+    const reach = (edge: number) => scale(outward, gap + edge * slot);
+    const stacks: Stack[] = [];
+    const leftOut: number[] = [];
+    const rims: [Point, Point][] = [];
+    for (const stack of stacksOf(base, centres, axis, dir, outward)) {
+      const [low, high] = [shown.point(stack.low, stack.cell), shown.point(stack.high, stack.cell)];
+      const ground = [low, high, add(high, reach(depth)), add(low, reach(depth))];
+      if (taken.meets(ground)) {
+        leftOut.push(stack.line);
+        continue;
+      }
+      stacks.push(stack);
+      rims.push([low, high]);
+      if (!tries) taken.add(ground);
+    }
+    return { stacks, stand: { lines: stacks.map((stack) => stack.line), leftOut, outward, rims } };
+  };
+}
+
+/** An end of the lines of one axis. A clue block stands there, or could. */
+export interface ClueSide { axis: string; end: ClueShape["end"] }
+
+/**
+ * The ends of lines that have no clue block yet, each with the stacks that a block of one slot would have there. Where
+ * the lines of one direction end beside those of another, on triangles and at notches, some would find no room.
+ */
+export function clueRoom(
+  base: Lattice,
+  shown: Lattice,
+  printed: ReadonlySet<Cell>,
+  blocks: readonly Omit<ClueShape, "prefix">[],
+  slot: { slot: number; gap: number },
+): (ClueSide & ClueStand)[] {
+  const place = placer(base, shown, edgeCells(base, printed));
+  for (const block of blocks) place(block);
+  return base.axes.flatMap((axis) => (["start", "end"] as const)
+    .filter((end) => !blocks.some((block) => block.axis === axis && block.end === end))
+    .map((end) => ({ axis, end, ...place({ axis, end, depth: 1, ...slot }, true).stand })));
+}
+
 /** One stack per line, beyond the outermost cell of that line. Holes inside the grid make no extra stacks. */
 function stacksOf(
   base: Lattice,
@@ -325,13 +383,20 @@ function squaresOf(outline: readonly Point[]): string[] {
   return squares;
 }
 
-/** Turns a ring so that it runs clockwise and begins at its highest corner, the left one of two. */
-function clockwise(ring: { corner: Corner; point: Point }[]): { corner: Corner; point: Point }[] {
-  const points = ring.map((entry) => entry.point);
-  if (depths(points, points[2]!)[0]! < 0) ring = [...ring].reverse();
-  const higher = (a: Point, b: Point) => a[1] < b[1] - 1e-9 || (a[1] < b[1] + 1e-9 && a[0] < b[0]);
-  const first = ring.reduce((best, entry, i) => (higher(entry.point, ring[best]!.point) ? i : best), 0);
-  return [...ring.slice(first), ...ring.slice(0, first)];
+/**
+ * Puts the corners of a slot in order: clockwise, from the one toward the line before that lies higher, or further left
+ * where both lie level. It is the same corner in every slot of a block. Cuts and spots are counted from it, and they
+ * stay where they are when a stack comes to stand on a side with another slant.
+ * Given are the corners from the inner one toward the line before, over the inner one toward the line after.
+ */
+function ringFrom(normal: Point, outward: Point): <T>(ring: readonly [T, T, T, T]) => T[] {
+  const clockwise = normal[0] * outward[1] - normal[1] * outward[0] > 0;
+  const outerFirst = outward[1] < -1e-9 || (outward[1] < 1e-9 && outward[0] < 0);
+  return ([innerLow, innerHigh, outerHigh, outerLow]) => {
+    const ring = clockwise ? [innerLow, innerHigh, outerHigh, outerLow] : [innerLow, outerLow, outerHigh, innerHigh];
+    const first = outerFirst ? ring.indexOf(outerLow) : 0;
+    return [...ring.slice(first), ...ring.slice(0, first)];
+  };
 }
 
 /** Whether two convex outlines share area. Touching along a line is not sharing. */

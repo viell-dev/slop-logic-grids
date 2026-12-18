@@ -21,9 +21,9 @@ import { openPath, pixels } from "./units";
 /** One mark, drawn: where it belongs on the sheet and what it looks like. */
 export interface MarkShapes { shapes: Shape[]; at: Point }
 
-/** What lies above what, from the bottom up. */
+/** What lies above what, from the bottom up. The guides help while editing, and no picture of the design has them. */
 export const LAYERS = [
-  "paper", "start wash", "start fill", "end wash", "end fill", "printed", "start area", "start line", "start border", "start symbol", "end area", "end line",
+  "paper", "guides", "start wash", "start fill", "end wash", "end fill", "printed", "start area", "start line", "start border", "start symbol", "end area", "end line",
   "end border", "end symbol", "start text", "end text",
 ] as const;
 export type Layer = (typeof LAYERS)[number];

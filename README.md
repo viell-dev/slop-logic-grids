@@ -32,7 +32,8 @@ keyboard.
 ## Draw
 
 **New** (Alt+N) asks for squares or triangles and for a size, typed or dragged over its picture. The
-grid is a patch of dots on an endless sheet, and you can paint on it, next to it and around it.
+grid is a patch of dots on an endless sheet, and you can paint on it, next to it and around it. It
+can begin with slots for clues on its sides.
 
 | To do this               | Do this                                                                                                        |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------- |
@@ -78,6 +79,8 @@ grid is a patch of dots on an endless sheet, and you can paint on it, next to it
 | Add or take away lines   | With **Grid**, pull a grip outside a side out or push it in. Nothing that is drawn moves or goes               |
 | Change how a grid looks  | With **Grid**, pick **Dots**, **Ruled** or **Paper**, then switch the dots, lines, frame or paper on their own |
 | Space lines apart        | With **Grid**, drag a grip between two lines across them, or open a gap in the panel and type its size         |
+| Put clues beside a grid  | With **Grid**, pull a **+ clues** tab out, one slot for each cell of the way. **New** can begin with clues     |
+| Change clue slots        | With **Grid**, pull the grip on their outer edge or push it in, or set them in the panel                       |
 | Draw without a mouse     | Tab to the sheet, move with the arrow keys, Enter starts and ends a stroke. Esc leaves the sheet               |
 | Look up a tool           | Press F1 or the **?** beside the tool's name. The pictures show the hand, the keys and what they leave behind  |
 
@@ -89,8 +92,7 @@ before you close the page. Undo lasts until you open or make another design.
 
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
 grids with gaps and with clue blocks, the same grids with texts on every sort of place, and the
-layered 5 × 5 and perforated grid exercises of the plan as the browser tests draw them. The designer
-cannot make clue blocks yet.
+layered 5 × 5 and perforated grid exercises of the plan as the browser tests draw them.
 
 **Files need not stay readable while there are prototypes.** This one writes version 5, and cannot
 open the files of earlier prototypes. A file with marks that this version cannot draw yet opens all

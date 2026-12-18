@@ -1,0 +1,155 @@
+import type { Point } from "../src/geometry/names";
+import { expect, test, type Designer } from "./designer";
+
+/** A grid of 4 × 4 squares with Grid chosen. Sheet points are in cells. */
+async function start(designer: Designer) {
+  await designer.create("Squares", { Columns: 4, Rows: 4 });
+  await designer.page.keyboard.press("g");
+}
+
+/** A point so many pixels out from another one, whatever the zoom. */
+async function off(designer: Designer, [x, y]: Point, [dx, dy]: Point, pixels: number): Promise<Point> {
+  const { zoom } = await designer.view();
+  const cells = pixels / (56 * zoom);
+  return [x + dx * cells, y + dy * cells];
+}
+/** The tab above the grid, beyond the ticks that open gaps, and the grip on the outer edge of clues there. */
+const tab = (designer: Designer) => off(designer, [2, 0], [0, -1], 47);
+const grip = (designer: Designer, depth: number) => off(designer, [2, -0.12 - depth], [0, -1], 11);
+
+interface File { grids: Record<string, { depth?: number; slot?: number; gap?: number; cells?: number[][] }>; start: Record<string, unknown> }
+const saved = async (designer: Designer) => JSON.parse((await designer.save()).text) as File;
+
+test("a tab pulls clues out of a side, and the panel sets them and takes them away", async ({ designer, page }) => {
+  await start(designer);
+  const panel = page.getByRole("complementary", { name: "Settings" });
+  await expect(panel).toContainText("Pull the + clues tab on a side of the grid");
+  const [x, y] = await tab(designer);
+  await designer.press([x, y]);
+  await expect(page.locator(".doing")).toHaveText("Columns, top: 1 slot");
+  await designer.move([x, y - 1], [x, y - 2]);
+  await expect(page.locator(".doing")).toHaveText("Columns, top: 3 slots");
+  await page.mouse.up();
+  const listed = panel.getByRole("button", { name: "Columns, top 3 slots" });
+  await expect(listed).toHaveAttribute("aria-pressed", "true");
+
+  // The slots are places like any other: a clue in the middle one keeps it from going.
+  await page.keyboard.press("t");
+  await designer.drag([[3.5, -1.62]]);
+  await page.keyboard.type("7");
+  await designer.tool("Grid").click();
+  const outer = await grip(designer, 3);
+  await designer.press(outer);
+  await designer.move([outer[0], outer[1] + 3]);
+  await expect(page.locator(".doing")).toHaveText("Columns, top: 2 slots, all in use");
+  await page.mouse.up();
+  await panel.getByRole("button", { name: "One slot less" }).click();
+  await expect(designer.message()).toHaveText("Slot 2 is in use");
+  await panel.getByRole("button", { name: "One slot more" }).click();
+  await panel.getByLabel("Length of a slot").fill("1.5");
+  await panel.getByLabel("Length of a slot").press("Enter");
+  await panel.getByLabel("Gap to the grid").fill("9");
+  await panel.getByLabel("Gap to the grid").press("Enter");
+  await expect(panel.getByLabel("Gap to the grid")).toHaveValue("4");
+  expect((await saved(designer)).grids["g1.top"]).toMatchObject({ depth: 3, slot: 1.5, gap: 4 });
+
+  await panel.getByRole("button", { name: "Add clues: Rows, left" }).click();
+  await expect(panel.getByRole("button", { name: "Rows, left 1 slot" })).toHaveAttribute("aria-pressed", "true");
+  await panel.getByRole("button", { name: "Columns, top 3 slots" }).click();
+  await panel.getByRole("button", { name: "Remove Columns, top" }).click();
+  await expect(designer.message()).toHaveText("Columns, top taken away, with 1 mark. Undo brings it back");
+  const left = await saved(designer);
+  expect([Object.keys(left.grids), left.start]).toEqual([["g1", "g1.left"], {}]);
+  await page.keyboard.press("Control+z");
+  expect(Object.keys((await saved(designer)).grids)).toEqual(["g1", "g1.top", "g1.left"]);
+  await designer.expectMarks(["text|g1.top/f:3;1"]);
+});
+
+test("a clue hides with its line and comes back with it, and the status bar says so", async ({ designer, page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await start(designer);
+  await designer.drag([await tab(designer)]);
+  await page.keyboard.press("t");
+  await designer.drag([[3.5, -0.62]]);
+  await page.keyboard.type("7");
+  await designer.tool("Grid").click();
+  const right = await off(designer, [4, 2], [1, 0], 11);
+  await designer.drag([right, [right[0] - 1, 2]]);
+  await expect(designer.message()).toHaveText("1 clue hidden. It comes back when its line has room again");
+  // The hints of the tool give way to it, and to where the pointer is.
+  const bar = (await page.getByRole("contentinfo").boundingBox())!;
+  expect(await designer.message().evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const where = (await page.locator("#where").boundingBox())!;
+  expect(where.x + where.width).toBeLessThanOrEqual(bar.x + bar.width);
+  await designer.expectMarks([]);
+  const pushed = await off(designer, [3, 2], [1, 0], 11);
+  await designer.drag([pushed, [pushed[0] + 1, 2]]);
+  await designer.expectMarks(["text|g1.top/f:3;0"]);
+});
+
+test("a click of Grid on a clue block chooses it for the panel, also from the keyboard", async ({ designer, page }) => {
+  await start(designer);
+  await designer.drag([await tab(designer)]);
+  const panel = page.getByRole("complementary", { name: "Settings" });
+  await panel.getByRole("button", { name: "Add clues: Rows, left" }).click();
+  const [top, left] = ["Columns, top 1 slot", "Rows, left 1 slot"].map((name) => panel.getByRole("button", { name }));
+  await expect(left!).toHaveAttribute("aria-pressed", "true");
+  const before = (await saved(designer)).grids;
+
+  await designer.drag([[0.5, -0.6]]);
+  await expect(top!).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("contentinfo")).toContainText("column 1 · clue 1 from the grid");
+  await designer.move([-0.6, 0.5]);
+  await designer.sheet.focus();
+  await page.keyboard.press("Enter");
+  await expect(left!).toHaveAttribute("aria-pressed", "true");
+  expect((await saved(designer)).grids).toEqual(before);
+});
+
+test("at a step a border between two stacks is erased from either side", async ({ designer, page }) => {
+  await start(designer);
+  const [x, y] = await tab(designer);
+  await designer.drag([[x, y], [x, y - 1]]);
+  // Without its first cell the third column has its clues one cell lower.
+  await designer.drag([[2.5, 0.5]]);
+  await page.keyboard.press("b");
+  const along = (beside: number): Point[] => [-1.12, -0.12].map((at) => [2 + beside, at]);
+  await designer.drag(along(-0.1));
+  await designer.expectMarks(["border|g1.top/e:2;1,L"]);
+  await designer.drag(along(0.1));
+  await designer.expectMarks([]);
+});
+
+test("Fit leaves room for the tabs while Grid is chosen", async ({ designer, page }) => {
+  await designer.create("Squares", { Columns: 30, Rows: 30 });
+  await page.keyboard.press("g");
+  await designer.button("Fit").click();
+  const tabs = designer.sheet.getByText("+ clues");
+  await expect(tabs).toHaveCount(4);
+  const window = (await designer.sheet.boundingBox())!;
+  for (const tab of await tabs.all()) {
+    const { x, y, width, height } = (await tab.boundingBox())!;
+    expect([x > window.x, y > window.y, x + width < window.x + window.width, y + height < window.y + window.height]).toEqual([true, true, true, true]);
+  }
+  // Without it the grid takes as much of the window as it can.
+  const { zoom } = await designer.view();
+  await page.keyboard.press("f");
+  await designer.button("Fit").click();
+  expect((await designer.view()).zoom).toBeGreaterThan(zoom);
+});
+
+test("New can begin with clues, on triangles in three directions", async ({ designer, page }) => {
+  await designer.button("New").click();
+  const dialog = page.getByRole("dialog", { name: "New design" });
+  await dialog.getByText("Triangles").click();
+  await dialog.getByLabel("Rows, left").check();
+  // Lines of another direction end at the same sides.
+  await expect(dialog.getByLabel("\\ strips, upper left")).toBeDisabled();
+  await dialog.getByLabel("/ strips, upper right").check();
+  await dialog.getByLabel("\\ strips, lower right").check();
+  await expect(dialog.getByLabel("Rows, right")).toBeDisabled();
+  await dialog.getByLabel("Slots on a line").fill("2");
+  await dialog.getByRole("button", { name: "Create" }).click();
+  const { grids } = await saved(designer);
+  expect(Object.entries(grids).map(([id, { depth }]) => [id, depth])).toEqual([["g1", undefined], ["g1.left", 2], ["g1.upper-right", 2], ["g1.lower-right", 2]]);
+});

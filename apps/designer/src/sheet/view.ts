@@ -25,10 +25,11 @@ export function zoomAt(view: View, [x, y]: Point, zoom: number): View {
   return { zoom: next, x: x - (x - view.x) * ratio, y: y - (y - view.y) * ratio };
 }
 
-/** Centres bounds in the window, as large as they fit and no larger than `most`. */
-export function show(bounds: Bounds, window: Size, most = FIT_MOST): View {
-  const [width, height] = [bounds.right - bounds.left + 2 * MARGIN, bounds.bottom - bounds.top + 2 * MARGIN];
-  const zoom = clamp(Math.min(window.width / width, window.height / height) / UNIT, LEAST, most);
+/** Centres bounds in the window, as large as they fit and no larger than `most`, with at least so many pixels of `room` on each side. */
+export function show(bounds: Bounds, window: Size, most = FIT_MOST, room: Size = { width: 0, height: 0 }): View {
+  const [width, height] = [bounds.right - bounds.left, bounds.bottom - bounds.top];
+  const zoomOf = (space: number, least: number, length: number) => Math.min(space / (length + 2 * MARGIN), (space - 2 * least) / length) / UNIT;
+  const zoom = clamp(Math.min(zoomOf(window.width, room.width, width), zoomOf(window.height, room.height, height)), LEAST, most);
   const centre: Point = [(bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2];
   // Whole pixels keep thin lines as sharp in the middle of the window as anywhere else.
   return {
