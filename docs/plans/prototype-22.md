@@ -856,7 +856,8 @@ left.
 - Measure speed on generated 50 × 50 and 100 × 100 grids. The limits in section 1 are for 50 × 50.
   At 100 × 100 no pointer move, zoom step or undo may take longer than 100 ms. Where a pull adds or
   takes away lines or clue slots, the grid itself is worked out again: that step may take 75 ms at
-  50 × 50 and 200 ms at 100 × 100, at the median.
+  50 × 50 and 200 ms at 100 × 100, at the median. A step of moving a whole grid may take 75 ms and
+  100 ms.
 
 ### Six exercises against Prototype 21
 
