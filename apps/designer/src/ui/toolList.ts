@@ -94,6 +94,8 @@ export const TOOLS: readonly ToolEntry[] = [
       { keys: ["Drag"], does: "the same for every cell it passes" },
       { keys: ["Drag a grip"], does: "add, take away or space lines" },
       { keys: ["+ clues"], does: "pull out slots for clues" },
+      { keys: ["Drag the name"], does: "move the grid" },
+      { keys: ["Alt"], does: "without snapping" },
       { keys: ["Right drag"], does: "cut" },
       { keys: ["Space"], does: "pan" },
     ],

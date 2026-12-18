@@ -7,6 +7,7 @@ import { halfName, readPlace, type Cell, type Place, type Point } from "../geome
 import { add, around, distance, outlineOf, pointOf, scale, sliceOutline, subtract, widthOf } from "../geometry/shape";
 import { TAB, tabCentre, type ClueGrip } from "../tools/clues";
 import { GRIP, gripCentre, isTab, leftOutWords, sameGrip, TICK, type Grip } from "../tools/grid";
+import { TAG, tagOf } from "../tools/tags";
 import { rimsOf } from "./gridShapes";
 import { markShapes, placeOfMark } from "./markShapes";
 import { marksOf, sceneAfter, type Scene } from "./scene";
@@ -225,6 +226,30 @@ function tabShapes(field: Field, grip: ClueGrip, words: string, wide: number, pi
     },
   ];
 }
+
+/**
+ * The name tag of a grid, with a sign that it can be dragged. That of the grid that Grid shapes is filled, and one under the
+ * pointer has a brighter rim.
+ */
+export function tagShapes(field: Field, pixel: number, chosen: boolean, on: boolean): Shape[] {
+  const { words, left, top, width, height } = tagOf(field, pixel);
+  const size = pixel * field.unit * UNIT;
+  const [x, y] = toSheet(field, [left, top]).map((at) => at * UNIT) as [number, number];
+  const [wide, high] = [width * field.unit * UNIT, height * field.unit * UNIT];
+  const ink = chosen ? "#ffffff" : on ? HIGHLIGHT : GRIP_INK;
+  const dots = [0, 1].flatMap((column) => [-1, 0, 1].map((row) => circlePath([(x + (9 + 4.5 * column) * size) / UNIT, (y + high / 2 + 4.5 * row * size) / UNIT], (1.4 * size) / UNIT)));
+  return [
+    { tag: "rect", attributes: { x, y, width: wide, height: high, rx: 4 * size, fill: chosen ? TAG_INK : "#ffffff", "fill-opacity": chosen ? 1 : "0.94", stroke: on ? HIGHLIGHT : chosen ? "#ffffff" : GRIP_INK, "stroke-width": (on ? 2 : 1) * size } },
+    path(dots.join(""), { fill: ink }),
+    {
+      tag: "text",
+      attributes: { x: x + TAG.before * size, y: y + high / 2 + 4.2 * size, fill: ink, "font-size": TAG.letters * size, "font-weight": 700, "font-family": FACES.sans },
+      text: words,
+    },
+  ];
+}
+/** Dark enough for white letters. */
+const TAG_INK = "#a85a00";
 
 /** Which lines the clues describe: the slots they have, or the first ones of a new block, and an arrow into each line. */
 function clueGuides(field: Field, { stand: { rims, outward }, depth, slot, gap }: ClueGrip): Shape[] {

@@ -19,6 +19,7 @@ export const hexagon = (side: number): Run[] =>
   Array.from({ length: 2 * side }, (_, row): Run =>
     row < side ? [row, 2 * (side - row) - 1, 4 * side - 1] : [row, 0, 2 * (3 * side - 1 - row)]);
 
+/** A grid of the usual size at the origin of the sheet. */
 export function newGrid(size: Size, look: GridLook = DOTS): Grid {
   const kind: KindName = size.kind;
   const cells = size.kind === "square" ? rectangle(size.columns, size.rows) : hexagon(size.side);

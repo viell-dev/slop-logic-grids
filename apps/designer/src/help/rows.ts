@@ -42,6 +42,11 @@ export interface Row {
   says: string;
   grid: Size;
   /**
+   * Another grid on the sheet, Grid 2, with the size of its cells and its upper left corner. With Grid the names of both
+   * show then, and not their grips.
+   */
+  second?: { grid: Size; unit: number; at: Point };
+  /**
    * What is drawn before anything happens. The names leave out the grid, as in `fill|f:1,0`, and so do the stops of a
    * line. Lines are numbered in the order they are drawn, as `line|#1`.
    */
@@ -339,6 +344,14 @@ const shaping: Row[] = [
     moves: [{ way: [[-0.2, 1.73]], button: "left" }, { way: [[4.42, -0.73]], button: "left" }, { way: [[4.42, 4.19]], button: "left" }],
     frames: ["before", { move: 0, point: 0 }, { move: 1, point: 0 }, { move: 2, point: 0 }],
   },
+  {
+    caption: "Drag its name to move a grid.",
+    says: "Two grids lie on the sheet, each with its name at its upper left corner. The name of the main grid is filled, as Grid shapes that one. Pressing the name of Grid 2 chooses it, and the drag takes it one and a half cells to the right, in steps of half a cell.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    second: { grid: { kind: "square", columns: 2, rows: 2 }, unit: 1.25, at: [0, 3] },
+    moves: [{ way: [[-1.05, 2.8], [0.5, 2.84]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }],
+  },
 ];
 
 const hand: Row[] = [
@@ -631,6 +644,15 @@ const lines: Row[] = [
       { way: [[2.45, 0.55], [3.3, 0.15], [3.6, 0.8]], button: "left", keys: ["Alt"] },
     ],
     frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }, { move: 1, point: 2 }],
+  },
+  {
+    caption: "Alt joins two grids with one line.",
+    says: "With Alt held, a drag from a cell of the main grid to a cell of a smaller grid beside it draws one straight line between them. Its end stays on that cell when one of the grids is moved.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    second: { grid: { kind: "square", columns: 2, rows: 2 }, unit: 0.6, at: [4, 1] },
+    look: { ...LINE, ends: ["none", "arrow"] },
+    moves: [{ way: [[2.5, 0.5], [3.4, 1.2], [4.95, 1.35]], button: "left", keys: ["Alt"] }],
+    frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }],
   },
   {
     caption: "Alt part way goes straight from there.",

@@ -2,11 +2,12 @@ import { kindOf, placeOf, type AreaMark, type Ink, type Key, type LineMark, type
 import type { DesignDocument, Drawing, Touched } from "../document/document";
 import { readCode } from "../document/inks";
 import { compareKeys } from "../document/writeFile";
-import type { Field, Fields } from "../geometry/fields";
-import { halfName, readPlace, spotName, type Cell, type Place, type Point, type Side } from "../geometry/names";
+import type { Field } from "../geometry/fields";
+import { gridOf, halfName, readPlace, spotName, type Cell, type Place, type Point, type Side } from "../geometry/names";
 import { sidesAt } from "../geometry/shape";
-import { bendsAnother, cellsChanged, liesOn, placesAt } from "./gridChanges";
+import { bendsAnother, cellsChanged, liesOn, placesAt, reaches } from "./gridChanges";
 import { blockAt, FRAME_BLOCK, printedGrid, type PrintedGrid } from "./gridShapes";
+import { homeOf, wayFromHome, type Home } from "./home";
 import { areaParts, cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, stopsOnGrids, type Layer, type MarkShapes } from "./markShapes";
 import { cellsUnder, openings, sceneOf, type Scene } from "./scene";
 import { mergedLook, MergedPaths } from "./merged";
@@ -17,28 +18,32 @@ const SVG = "http://www.w3.org/2000/svg";
 
 /**
  * Draws a design into an element, one element for every mark, and keeps it up to date by key. Fills and borders that
- * look the same share one path in each block. Every layer is divided into blocks, so that a change repaints little.
+ * look the same share one path in each block. Every layer is divided into blocks, so that a change repaints little. What
+ * lies on a grid or clue block is drawn at home, in an element for that grid that takes it to its place. Only what can reach
+ * from one grid to another, or lies on none, is drawn where it is: lines, areas and free marks.
  * Nothing outside this file touches what it draws.
  */
 export class Sheet {
   private readonly world: HTMLElement;
   private readonly layers = new Map<Layer, HTMLElement>();
   private readonly blocks = new Map<string, SVGSVGElement>();
-  /** The grid whose printed lines, frame or merged paths a block holds. Other blocks lie with those of the first one. */
-  private readonly gridOfBlock = new WeakMap<Element, { grid: string; frame: boolean }>();
+  /** In each layer, the element that takes what is drawn on a grid or clue block to its place. */
+  private readonly places = new Map<string, { element: HTMLElement; layer: Layer; grid: string }>();
   private readonly overlay: SVGSVGElement;
   private readonly cover: HTMLElement;
   /** Each mark as it is drawn, and the shapes it was drawn from. */
   private readonly drawn = new Map<string, { element: SVGElement; shapes: readonly Shape[] }>();
   private readonly merged = new MergedPaths();
   private readonly waiting = new Map<string, Touched>();
-  /** The grids and clue blocks as they are drawn. */
-  private fields: Fields;
+  /** The grids and clue blocks as they are drawn, and where they lie. */
+  private home: Home;
+  private at: readonly Field[];
   private readonly grids = new Map<string, PrintedGrid>();
   /** The texts, symbols and lines drawn on each cell, its sides and its corners, which take their ink from it. */
   private readonly inked = new Map<Cell, Set<string>>();
   private readonly inkCells = new Map<string, Cell[]>();
   private readonly scene: Scene;
+  private readonly homeScene: Scene;
   private readonly stop: () => void;
   private frame = 0;
   private settled = 0;
@@ -52,7 +57,11 @@ export class Sheet {
     private readonly shown: readonly Drawing[] = ["start"],
   ) {
     this.scene = sceneOf(document, shown);
-    this.fields = document.fields;
+    this.home = homeOf(document);
+    this.at = document.fields.list;
+    const { drawings, row } = this.scene;
+    const fields = () => this.home.fields;
+    this.homeScene = { get fields() { return fields(); }, shown, drawings, row };
     this.world = host.ownerDocument.createElement("div");
     this.world.className = "world";
     for (const layer of LAYERS) {
@@ -121,7 +130,7 @@ export class Sheet {
    */
   colourAt([x, y]: Point): Ink | null {
     for (const layer of LAYERS.filter((one) => one !== "guides").reverse()) {
-      for (const block of [...this.layers.get(layer)!.children].reverse()) {
+      for (const block of [...this.layers.get(layer)!.querySelectorAll(":scope > svg, :scope > div > svg")].reverse()) {
         for (const mark of [...block.children].reverse()) {
           if ((mark as SVGElement).style.visibility === "hidden") continue;
           const box = mark.getBoundingClientRect();
@@ -148,15 +157,15 @@ export class Sheet {
     this.waiting.clear();
     const marks = new Map<string, [Drawing, Key]>();
     const printed = new Map<PrintedGrid, Set<string>>();
-    const before = this.fields;
+    const before = this.home.fields;
     if (waiting.some((item) => item.map === "grids")) {
       const moved = this.changeGrids(marks, printed);
-      // Another size, look or gap can change every mark.
+      // Another look or gap can change every mark.
       if (!moved) return this.drawAll();
       waiting.push(...moved);
     }
     // A mark makes room where it is, and where it was before its grid changed.
-    const having = (place: Place) => [...new Set([...before.around(place), ...this.fields.around(place)])].map(({ lattice }) => lattice);
+    const having = (place: Place) => [...new Set([...before.around(place), ...this.home.fields.around(place)])].map(({ lattice }) => lattice);
     const both = (key: Key) => { for (const drawing of this.shown) marks.set(`${drawing} ${key}`, [drawing, key]); };
     for (const { map, key } of waiting) {
       if (map === "about" || map === "grids" || !this.shown.includes(map)) continue;
@@ -191,7 +200,7 @@ export class Sheet {
       }
       for (const side of sides) {
         // The rim of a grid is also the inner side of the clue boxes there, and two clue blocks can share a side.
-        for (const field of this.document.fields.around(side)) {
+        for (const field of this.home.fields.around(side)) {
           const own = this.grids.get(field.id)!;
           const blocks = printed.get(own) ?? new Set();
           printed.set(own, blocks);
@@ -202,20 +211,23 @@ export class Sheet {
     for (const [drawing, key] of marks.values()) this.drawMark(drawing, key);
     this.merged.draw(this.hidden);
     for (const [id, grid] of this.grids) for (const block of printed.get(grid) ?? []) this.drawPrinted(id, grid, block);
+    this.dropPlaces();
   }
 
   /**
    * Takes over the grids and clue blocks as they are now, and draws their paper. Notes what else has to be drawn again:
    * the blocks of printed lines that have changed, and the marks that take their ink from a cell that has. Gives the marks
-   * on slots of clue blocks that have moved, come or gone, and the symbols that bend another printed line, or null when a
-   * change leaves nothing as it was.
+   * on slots of clue blocks that have moved, come or gone, the symbols that bend another printed line, and the lines and
+   * areas on a grid that lies elsewhere, or null when a change leaves nothing as it was.
    */
   private changeGrids(marks: Map<string, [Drawing, Key]>, printed: Map<PrintedGrid, Set<string>>): Touched[] | null {
-    const [before, after] = [this.fields, this.document.fields];
+    const home = homeOf(this.document, this.home);
+    const [before, after] = [this.home.fields, home.fields];
     const changed = [...new Set([...before.list, ...after.list].map(({ id }) => id))]
       .flatMap((id) => (before.get(id) === after.get(id) ? [] : [{ id, old: before.get(id), now: after.get(id), cells: cellsChanged(before.get(id), after.get(id)) }]));
     if (changed.some(({ cells }) => !cells)) return null;
-    this.fields = after;
+    this.home = home;
+    const moved = this.moveGrids();
     for (const { id, now, cells } of changed) this.changePrinted(id, now, cells!, printed);
     this.drawPaper();
     const slots = changed.filter(({ old, now }) => (now ?? old)!.clues);
@@ -228,10 +240,19 @@ export class Sheet {
     const touched: Touched[] = [];
     for (const map of this.shown) {
       for (const [key, mark] of this.document.marks(map)) {
-        if ((places.size && liesOn(key, mark, places, blocks)) || changed.some(({ old, now }) => bendsAnother(key, mark, old, now))) touched.push({ map, key });
+        if ((moved.size && reaches(key, mark, moved)) || (places.size && liesOn(key, mark, places, blocks)) || changed.some(({ old, now }) => bendsAnother(key, mark, old, now))) touched.push({ map, key });
       }
     }
     return touched;
+  }
+
+  /** Takes what is drawn on each grid and clue block to where it lies now. Gives those that lay elsewhere before. */
+  private moveGrids(): ReadonlySet<string> {
+    const before = new Map(this.at.map((field) => [field.id, wayFromHome(field)]));
+    this.at = this.document.fields.list;
+    const moved = new Set(this.at.filter((field) => before.has(field.id) && before.get(field.id) !== wayFromHome(field)).map(({ id }) => id));
+    for (const { element, grid } of this.places.values()) if (moved.has(grid)) element.style.transform = wayFromHome(this.document.fields.get(grid)!);
+    return moved;
   }
 
   /** Notes the blocks where a grid prints something else now, and takes away those where it prints nothing any more. */
@@ -242,7 +263,7 @@ export class Sheet {
     else this.grids.delete(id);
     const blocks = new Set(grid?.blocks);
     for (const block of before?.blocks ?? []) {
-      if (!blocks.has(block)) this.dropBlock("printed", `${id} ${block}`);
+      if (!blocks.has(block)) this.dropBlock("printed", block, id);
       else if (!grid!.differs(block, before!)) blocks.delete(block);
     }
     if (grid) printed.set(grid, blocks);
@@ -275,12 +296,14 @@ export class Sheet {
     this.drawn.clear();
     this.merged.clear();
     this.blocks.clear();
+    this.places.clear();
     this.inked.clear();
     this.inkCells.clear();
     for (const layer of this.layers.values()) layer.replaceChildren();
     this.grids.clear();
-    this.fields = this.document.fields;
-    for (const field of this.fields.list) this.grids.set(field.id, printedGrid(field));
+    this.home = homeOf(this.document, this.home);
+    this.at = this.document.fields.list;
+    for (const field of this.home.fields.list) this.grids.set(field.id, printedGrid(field));
     this.drawPaper();
     for (const [id, grid] of this.grids) for (const block of grid.blocks) this.drawPrinted(id, grid, block);
     for (const drawing of this.shown) {
@@ -291,25 +314,33 @@ export class Sheet {
 
   /** The paper of every grid, and the dots that show empty clue slots. */
   private drawPaper(): void {
-    const grids = this.fields.list.map(({ id }) => this.grids.get(id)!);
-    for (const layer of ["paper", "guides"] as const) {
-      const shapes = grids.flatMap((grid) => grid[layer]);
-      if (shapes.length) this.block(layer, "all").replaceChildren(...shapes.map(toElement));
-      else this.dropBlock(layer, "all");
+    for (const { id } of this.home.fields.list) {
+      for (const layer of ["paper", "guides"] as const) {
+        const shapes = this.grids.get(id)![layer];
+        if (shapes.length) this.block(layer, "all", id).replaceChildren(...shapes.map(toElement));
+        else this.dropBlock(layer, "all", id);
+      }
     }
   }
 
   private drawPrinted(id: string, grid: PrintedGrid, block: string): void {
-    this.block("printed", `${id} ${block}`, id, block === FRAME_BLOCK).replaceChildren(...grid.draw(block, openings(this.scene)).map(toElement));
+    this.block("printed", block, id).replaceChildren(...grid.draw(block, openings(this.homeScene)).map(toElement));
   }
 
   private drawMark(drawing: Drawing, key: Key): void {
     const mark = this.document.get(drawing, key);
-    if (kindOf(key) !== "area") return this.drawShapes(drawing, key, layerOf(drawing, key), mark && markShapes(this.scene, key, mark, drawing));
+    const scene = this.ownerOf(key) === undefined ? this.scene : this.homeScene;
+    if (kindOf(key) !== "area") return this.drawShapes(drawing, key, layerOf(drawing, key), mark && markShapes(scene, key, mark, drawing));
     // The wash of an area lies under the fills, and its outline in a layer of its own above the printed lines.
-    const parts = mark && areaParts(this.scene, mark as AreaMark);
+    const parts = mark && areaParts(scene, mark as AreaMark);
     this.drawShapes(drawing, key, `${drawing} wash`, parts && { shapes: parts.wash, at: parts.at }, "wash");
     this.drawShapes(drawing, key, layerOf(drawing, key), parts && { shapes: parts.outline, at: parts.at });
+  }
+
+  /** The grid or clue block at whose home a mark is drawn. Lines, areas and free marks have none. */
+  private ownerOf(key: Key): string | undefined {
+    const kind = kindOf(key);
+    return kind === "line" || kind === "area" ? undefined : gridOf(placeOf(key)) ?? undefined;
   }
 
   /** Draws one part of a mark in a layer, or takes it away. Most marks have one part, and an area two. */
@@ -323,14 +354,12 @@ export class Sheet {
     if (look !== null && shown && layer) {
       old?.element.remove();
       this.drawn.delete(name);
-      // Each grid has its own, so that where grids overlap the later one lies on top.
-      const field = this.document.fields.of(placeOf(key));
-      const where = `${blockAt(shown.at as Point)} ${field?.id ?? ""} merged`;
-      return this.merged.put(name, key, `${layer} ${where}`, this.block(layer, where, field?.id), look, shown.shapes[0]!);
+      const [grid, where] = [this.ownerOf(key), `${blockAt(shown.at as Point)} merged`];
+      return this.merged.put(name, key, `${layer} ${grid} ${where}`, this.block(layer, where, grid), look, shown.shapes[0]!);
     }
     this.merged.take(name);
     // A line or an area can reach across many blocks, so it is not divided into them.
-    const block = shown && layer && this.block(layer, kind === "line" || kind === "area" ? `${kind}s` : blockAt(shown.at as Point));
+    const block = shown && layer && this.block(layer, kind === "line" || kind === "area" ? `${kind}s` : blockAt(shown.at as Point), this.ownerOf(key));
     // A mark that has only taken another ink, as Auto does on a new paint, keeps its elements.
     if (old && shown && old.element.parentNode === block && patch(old.element, old.shapes, shown.shapes)) {
       old.shapes = shown.shapes;
@@ -368,29 +397,54 @@ export class Sheet {
     }
   }
 
-  /** A block of a layer, made when it is first needed. They lie in the order of their grids, each frame last, and else as they were made. */
-  private block(layer: Layer, name: string, grid?: string, frame = false): SVGSVGElement {
-    const id = `${layer} ${name}`;
+  /** A block of a layer, made when it is first needed. Those of a grid lie in its place there, the frame last, and those of none lie below all grids. */
+  private block(layer: Layer, name: string, grid?: string): SVGSVGElement {
+    const id = blockId(layer, name, grid);
     let block = this.blocks.get(id);
     if (!block) {
       block = this.canvas();
       this.blocks.set(id, block);
-      const parent = this.layers.get(layer)!;
-      if (grid !== undefined) this.gridOfBlock.set(block, { grid, frame });
-      const rank = (other: Element): number => {
-        const of = this.gridOfBlock.get(other);
-        return of ? this.fields.list.findIndex(({ id }) => id === of.grid) + (of.frame ? 0.5 : 0) : 0;
-      };
-      const own = rank(block);
-      parent.insertBefore(block, [...parent.children].find((other) => rank(other) > own) ?? null);
+      const parent = grid === undefined ? this.layers.get(layer)! : this.placeFor(layer, grid);
+      const above = grid === undefined ? this.placesIn(layer)[0]?.element : name === FRAME_BLOCK ? null : this.blocks.get(blockId(layer, FRAME_BLOCK, grid));
+      parent.insertBefore(block, above ?? null);
     }
     return block;
   }
 
-  private dropBlock(layer: Layer, name: string): void {
-    const id = `${layer} ${name}`;
+  private dropBlock(layer: Layer, name: string, grid: string): void {
+    const id = blockId(layer, name, grid);
     this.blocks.get(id)?.remove();
     this.blocks.delete(id);
+  }
+
+  /** The element of a layer that takes what is drawn on a grid to its place. They lie in the order of the grids, so that a later one is on top. */
+  private placeFor(layer: Layer, grid: string): HTMLElement {
+    const id = `${layer} ${grid}`;
+    const known = this.places.get(id)?.element;
+    if (known) return known;
+    const element = this.host.ownerDocument.createElement("div");
+    element.style.transform = wayFromHome(this.document.fields.get(grid)!);
+    const order = this.at.map((field) => field.id);
+    const above = this.placesIn(layer).find((other) => order.indexOf(other.grid) > order.indexOf(grid));
+    this.layers.get(layer)!.insertBefore(element, above?.element ?? null);
+    this.places.set(id, { element, layer, grid });
+    return element;
+  }
+
+  /** The places of the grids in a layer, from the bottom up. */
+  private placesIn(layer: Layer): { element: HTMLElement; grid: string }[] {
+    const order = this.at.map((field) => field.id);
+    return [...this.places.values()].filter((place) => place.layer === layer).sort((a, b) => order.indexOf(a.grid) - order.indexOf(b.grid));
+  }
+
+  /** Takes away what was the place of a grid or clue block that is gone. Its marks have gone already. */
+  private dropPlaces(): void {
+    for (const [id, { element, grid }] of this.places) {
+      if (this.home.fields.get(grid)) continue;
+      element.remove();
+      this.places.delete(id);
+      for (const [name, block] of this.blocks) if (block.parentNode === element) this.blocks.delete(name);
+    }
   }
 
   private canvas(): SVGSVGElement {
@@ -399,6 +453,8 @@ export class Sheet {
     return svg;
   }
 }
+
+const blockId = (layer: Layer, name: string, grid = ""): string => `${layer} ${grid} ${name}`;
 
 /** The colour of the shape on top under a point of the window, among an element and what it holds. */
 function colourIn(element: Element, client: DOMPoint): Ink | null {

@@ -4,18 +4,19 @@ import { sideWords } from "../document/clueBlocks";
 import { DesignDocument, type Draft, type Touched } from "../document/document";
 import { SHEET } from "../document/inks";
 import { newDesign, type NewClues, type Size as GridSize } from "../document/newDesign";
+import { besideOf, boundsOn, cornerOf, gridBeside, gridsOf, placedBy, type Beside } from "../document/placing";
 import { hiddenClues } from "../document/reshape";
 import { readDesign } from "../document/readFile";
 import { FACING, SQUARE } from "../document/splits";
 import { writeDesign } from "../document/writeFile";
 import { isArrow, slantOf, stepped, wayOf, type Arrow, type Standing } from "../geometry/arrows";
-import { toField, toSheet, type Field } from "../geometry/fields";
+import { toField, toSheet, type Field, type Fields } from "../geometry/fields";
 import { lineWords, plural } from "../geometry/kinds";
 import { readPlace, type Place, type Point } from "../geometry/names";
 import { boundsOf, type Bounds } from "../geometry/outline";
 import { centreOf, distance, dot, outlineOf } from "../geometry/shape";
 import { caretBar, caretPicture } from "../sheet/caret";
-import { aimShapes, caretShapes, choiceShapes, cursorShapes, gripShapes, nearbyDots, previewShapes, rimShapes, shapingShapes, stopShapes } from "../sheet/overlay";
+import { aimShapes, caretShapes, choiceShapes, cursorShapes, gripShapes, nearbyDots, previewShapes, rimShapes, shapingShapes, stopShapes, tagShapes } from "../sheet/overlay";
 import { layerOf, markOutline, nearestText } from "../sheet/markShapes";
 import { sceneOf } from "../sheet/scene";
 import { Sheet } from "../sheet/sheet";
@@ -32,11 +33,12 @@ import type { LineSettings } from "../tools/line";
 import { firstWay, headingOf } from "../tools/places";
 import { NUMBER_GRIDS, paintedWith, pictureColoursOf, toolsets, type ReadyMade } from "../tools/readyMade";
 import type { SymbolSettings } from "../tools/symbol";
+import { MoveStroke, onTag } from "../tools/tags";
 import { turnedBacking, type TextSettings } from "../tools/text";
 import { toolbox, type DrawingToolId, type ToolId } from "../tools/toolbox";
 import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool";
 import { TextPress, Typing } from "../tools/typing";
-import { slotWords, type GridEdit } from "./gridEdits";
+import { besideWords, slotWords, type GridEdit } from "./gridEdits";
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
 import { contentWords, facingWords, paintWords, placeWords } from "./words";
 
@@ -61,7 +63,7 @@ type Drag =
   | { kind: "draw"; pointer: number; from: Point; waiting: Point[] | null; ground: Ground; draft: Draft; stroke: Stroke; ends: boolean; hidden: number }
   /** A press of Text: a click that puts the caret down, or with Continue a drag out of a place that sets the way. */
   | { kind: "press"; pointer: number; from: Point; waiting: Point[] | null; ground: Ground; stroke: TextPress }
-  /** A drag that Esc has dropped. Nothing more happens until the button is let go. */
+  /** A drag that Esc has dropped, or a press that only chose a grid. Nothing more happens until the button is let go. */
   | { kind: "done"; pointer: number };
 
 /** Ties the document, the sheet and the tools to the pointer and the keyboard. Vue sees only `state`. */
@@ -105,9 +107,12 @@ export class Studio {
     caret: null as { left: number; top: number; height: number } | null,
     /** The grid that Grid shapes, for the panel: its name, how many lines and cells it has, and its gaps. */
     grid: null as GridPanel | null,
+    /** All the grids, to choose the one that Grid shapes, and where that one lies beside the one it is placed by. */
+    grids: [] as { id: string; name: string }[],
+    beside: null as (Beside & { name: string }) | null,
     /** The clue block that the panel sets, by its name in the design. Without one it is the first of the grid. */
     clues: null as string | null,
-    /** Whether the pointer is on a grip of Grid, which a drag pulls. */
+    /** Whether the pointer is on a grip or a name tag of Grid, which a drag pulls. */
     gripped: false,
   });
   document!: DesignDocument;
@@ -139,6 +144,8 @@ export class Studio {
    */
   private readonly panels = new WeakMap<Field, GridPanel>();
   private panel: GridPanel | null = null;
+  /** The grids as the panel lists them. */
+  private listed: Fields | null = null;
   private drag: Drag | null = null;
   private pointer: Point | null = null;
   /** The dots near the pointer, which change only when it moves or the grid does. */
@@ -293,10 +300,16 @@ export class Studio {
     if (state.colours.length !== document.colours.length) state.colours = [...document.colours];
     const field = this.shapedGrid();
     const grid = field && (this.panels.get(field) ?? this.panelOf(field));
-    if (grid !== this.panel) {
-      this.panel = grid;
-      if (JSON.stringify(grid) !== JSON.stringify(state.grid)) state.grid = grid;
-    }
+    if (grid === this.panel && document.fields === this.listed) return;
+    this.panel = grid;
+    this.listed = document.fields;
+    const by = field && placedBy(document, field);
+    const set = <Name extends "grid" | "grids" | "beside">(name: Name, value: (typeof state)[Name]) => {
+      if (JSON.stringify(value) !== JSON.stringify(state[name])) state[name] = value;
+    };
+    set("grid", grid);
+    set("grids", gridsOf(document).map(({ id, grid: { name } }) => ({ id, name })));
+    set("beside", by ? { ...besideOf(by, cornerOf(field)), name: by.grid.name } : null);
   }
 
   /** The Grid panel of a grid, worked out once for each field. */
@@ -430,15 +443,57 @@ export class Studio {
     return tool === "hand" ? null : tool === "grid" ? this.shaper : this.tools[tool];
   }
 
+  /** What the tool draws on at a point of the sheet. Grid shapes the chosen grid wherever the pointer is, also from one of its clue blocks. */
   private ground(at: Point): Ground | null {
-    const { fields } = this.document;
-    // The grips of Grid stand outside their grid, where another one may be nearer.
-    const gripped = this.state.tool === "grid" ? this.gripAt(at) : null;
-    if (gripped) return this.groundOf(gripped.field);
-    const field = fields.at(at, this.last);
-    // Grid shapes the grid itself, also from one of its clue blocks.
-    const owner = field?.block && this.state.tool === "grid" ? fields.get(field.block.of) : field;
-    return owner ? this.groundOf(owner) : null;
+    const field = this.state.tool === "grid" ? this.shapedGrid() : this.document.fields.at(at, this.last);
+    return field ? this.groundOf(field) : null;
+  }
+
+  /**
+   * What Grid finds at a point before it shapes the chosen grid there: the name tag of any grid, or the cells or clues of
+   * another one, which a click chooses.
+   */
+  private otherGrid(at: Point): { field: Field; tag: boolean } | null {
+    if (this.state.tool !== "grid") return null;
+    const { document } = this;
+    const { fields } = document;
+    const chosen = this.shapedGrid();
+    const tagged = [...(chosen ? [chosen] : []), ...gridsOf(document).toReversed()].find((field) => onTag(field, toField(field, at), this.groundOf(field).pixel!));
+    if (tagged) return { field: tagged, tag: true };
+    if (this.gripAt(at)) return null;
+    const owners = fields.printedAt(at).map((field) => fields.get(field.block?.of ?? field.id)!);
+    return owners[0] && !owners.includes(chosen!) ? { field: owners[0], tag: false } : null;
+  }
+
+  /** The grid that Grid shapes from now on. It is shown when none of it is in the window. */
+  chooseGrid(id: string): void {
+    this.settle();
+    const field = this.document.fields.get(id);
+    if (!field) return;
+    this.last = field;
+    if (this.cursor?.field.id !== id) this.cursor = null;
+    this.refresh();
+    this.bringInto(field);
+    this.refreshOverlay();
+  }
+
+  /** Puts another grid beside the others, which Grid then shapes. It looks like the one that was shaped before. */
+  addGrid(size: GridSize, clues: NewClues, unit: number): void {
+    this.settle();
+    const like = this.shapedGrid();
+    if (!like) return;
+    const { id, entries } = gridBeside(this.document, like, size, unit, clues);
+    this.document.edit((draft) => { for (const [name, entry] of entries) draft.set("grids", name, entry); });
+    this.chooseGrid(id);
+    this.say(`${this.document.fields.get(id)!.grid.name} added`);
+  }
+
+  /** Shows everything when a part of a grid is outside the window. */
+  private bringInto(field: Field): void {
+    const bounds = boundsOn([field, ...field.blocks]);
+    if (!bounds) return;
+    const [[left, top], [right, bottom]] = [toPixel(this.view, [bounds.left, bounds.top]), toPixel(this.view, [bounds.right, bounds.bottom])];
+    if (left < 0 || top < 0 || right > this.window.width || bottom > this.window.height) this.fit();
   }
 
   press(event: PointerEvent): void {
@@ -464,6 +519,8 @@ export class Studio {
     if (event.button !== 0 && event.button !== 2) return;
     const keys: Keys = { ...heldIn(event), erase: event.button === 2 };
     const at = fromPixel(this.view, pixel);
+    const other = this.otherGrid(at);
+    if (other) return this.pressOther(event, pixel, other, toField(other.field, at));
     const ground = this.ground(at);
     if (!ground || !this.tool) return;
     this.last = ground.field;
@@ -477,6 +534,20 @@ export class Studio {
     const draft = this.document.begin(ground.drawing);
     const stroke = this.tool.start(ground, draft, toField(ground.field, at), keys);
     this.drag = { kind: "draw", pointer: event.pointerId, from: pixel, waiting: [], ground, draft, stroke, ends, hidden };
+    this.refreshOverlay();
+  }
+
+  /** A press of Grid on a name tag or on another grid chooses that grid and shapes nothing. A drag on the tag moves it. */
+  private pressOther(event: PointerEvent, pixel: Point, { field, tag }: { field: Field; tag: boolean }, at: Point): void {
+    this.last = field;
+    this.refresh();
+    this.drag = { kind: "done", pointer: event.pointerId };
+    if (tag && event.button === 0) {
+      const ground = this.groundOf(field);
+      const draft = this.document.begin(ground.drawing);
+      const stroke = new MoveStroke(draft, ground, at);
+      this.drag = { kind: "draw", pointer: event.pointerId, from: pixel, waiting: [], ground, draft, stroke, ends: false, hidden: hiddenClues(this.document) };
+    }
     this.refreshOverlay();
   }
 
@@ -620,16 +691,22 @@ export class Studio {
     const aimed = tool?.aim(ground, at, this.keys);
     const place = aimed ?? field.lattice.nearest(at);
     const traces = aimed ? tool!.traces : false;
-    state.where = place ? placeWords(field, place, traces) : "";
+    state.where = place ? this.whereWords(field, place, traces) : "";
     state.content = place ? this.contentAt(field, place, traces) : "";
     return null;
+  }
+
+  /** A place in words, with the name of its grid when there are several. */
+  private whereWords(field: Field, place: Place, traces = false): string {
+    const words = placeWords(field, place, traces);
+    return words && gridsOf(this.document).length > 1 && readPlace(place)?.kind !== "free" ? `${field.grid.name} · ${words}` : words;
   }
 
   private describeClues(field: Field, at: Point): Field | null {
     const { state } = this;
     const clues = state.tool === "grid" ? cluesAt(field, at) : null;
     if (!clues) return null;
-    state.where = placeWords(clues.field, clues.slot, false);
+    state.where = this.whereWords(clues.field, clues.slot);
     state.content = sideWords(field.grid.kind, clues.field.block!);
     return clues.field;
   }
@@ -669,7 +746,7 @@ export class Studio {
       const point = tool.cursor.point(ground, place);
       const clues = this.describeClues(field, point);
       if (!clues) {
-        state.where = placeWords(field, place, tool.traces);
+        state.where = this.whereWords(field, place, tool.traces);
         state.content = this.contentAt(field, place, tool.traces);
       }
       return sheet.setOverlay([...(clues ? choiceShapes(clues) : []), ...cursorShapes(field, place, tool.traces ? point : null, this.typed !== null)]);
@@ -682,9 +759,22 @@ export class Studio {
     }
     const { field } = ground;
     const own = toField(field, at);
+    const other = drag || this.space ? null : this.otherGrid(at);
+    if (other) {
+      state.gripped = other.tag;
+      [state.where, state.content] = [other.field.grid.name, ""];
+      return sheet.setOverlay(other.tag ? [] : choiceShapes(other.field));
+    }
     const clues = this.describe(ground, own);
     if (!tool || this.space) return sheet.setOverlay([]);
     const stops = state.shift && tool.stops ? stopShapes(field, tool.stops(ground, own)) : [];
+    if (drag?.kind === "draw" && drag.stroke instanceof MoveStroke) {
+      const { place, by, beside } = drag.stroke;
+      const words = besideWords(place, beside ? by : undefined) || "Not moved";
+      state.doing = { words, at: pointer };
+      [state.where, state.content] = [field.grid.name, words];
+      return sheet.setOverlay([]);
+    }
     if (drag?.kind === "draw" && drag.stroke instanceof GapStroke) {
       const { size } = drag.stroke;
       state.doing = { words: size ? `Gap ${size.toFixed(2)} cell` : "No gap", at: pointer };
@@ -731,7 +821,7 @@ export class Studio {
     const lands = drag?.kind === "press" ? drag.stroke.lands : null;
     if (drag?.kind === "press" && lands && (lands.way || caret?.target.place !== lands.place || caret.field.id !== drag.ground.field.id)) {
       const { field } = drag.ground;
-      state.where = placeWords(field, lands.place, false);
+      state.where = this.whereWords(field, lands.place);
       state.content = contentWords(this.document, "start", field, lands.place, "text", false);
       return sheet.setOverlay(caretShapes(field, lands.place, headingOf(field.lattice, lands.way ?? firstWay(field.lattice)), null));
     }
@@ -749,7 +839,7 @@ export class Studio {
     }
     const { field, target, way, held } = caret;
     const { shapes, bar } = caretPicture(this.document, "start", { field, target, held, heading: headingOf(field.lattice, way) }, typing.behind, this.caretSize);
-    state.where = placeWords(field, target.place, false);
+    state.where = this.whereWords(field, target.place);
     state.content = contentWords(this.document, "start", field, target.place, "text", false);
     // Where the caret is in words is worth announcing once keys have moved it.
     state.byKeyboard = this.caretByKeys;
@@ -902,32 +992,41 @@ export class Studio {
   private gripUnder(): { field: Field; grip: Grip } | null {
     const { pointer, drag, state } = this;
     if (state.tool !== "grid" || !pointer || drag || this.cursor || this.space) return null;
-    return this.gripAt(fromPixel(this.view, pointer));
+    const at = fromPixel(this.view, pointer);
+    return this.otherGrid(at) ? null : this.gripAt(at);
   }
 
-  /** The grip of any grid at a point of the sheet, the topmost grid first. */
+  /** The grip of the chosen grid at a point of the sheet. */
   private gripAt(at: Point): { field: Field; grip: Grip } | null {
-    for (const field of this.document.fields.list.toReversed()) {
-      if (field.block) continue;
-      const grip = gripAt(field, toField(field, at), this.groundOf(field).pixel!);
-      if (grip) return { field, grip };
-    }
-    return null;
+    const field = this.shapedGrid();
+    const grip = field && gripAt(field, toField(field, at), this.groundOf(field).pixel!);
+    return grip ? { field, grip } : null;
   }
 
-  /** The rim of every grid and clue block, and the grips, the one under the pointer or being pulled brighter. */
+  /**
+   * The rim and the name of every grid with its clue blocks, and the grips of the chosen one, with the one under the pointer
+   * or being pulled brighter. While a grid is moved only the rims and names show.
+   */
   private gridGuides(under: { field: Field; grip: Grip } | null): Shape[] {
-    const { drag } = this;
+    const { drag, document } = this;
+    const moves = drag?.kind === "draw" && drag.stroke instanceof MoveStroke;
+    const chosen = this.shapedGrid();
+    const at = this.pointer && !this.cursor && !drag && !this.space ? fromPixel(this.view, this.pointer) : null;
+    const other = at && this.otherGrid(at);
+    const tagged = moves ? chosen : other?.tag ? other.field : null;
     const pulled = drag?.kind === "draw" && (drag.stroke instanceof GripStroke || drag.stroke instanceof GapStroke || drag.stroke instanceof ClueStroke)
       ? { field: drag.ground.field, grip: drag.stroke.grip }
       : under;
-    return this.document.fields.list.filter((field) => !field.block).flatMap((field) => {
-      const active = pulled?.field.id === field.id ? pulled.grip : null;
-      const grips = gripsOf(field);
-      const matching = active && grips.find((grip) => sameGrip(grip, active));
-      const { pixel } = this.groundOf(field);
-      return [field, ...field.blocks].flatMap((one) => rimShapes(one, pixel!)).concat(gripShapes(field, grips, pixel!, matching ?? null, pulled !== under));
-    });
+    const grids = gridsOf(document);
+    const pixel = (field: Field) => this.groundOf(field).pixel!;
+    const rims = grids.flatMap((field) => [field, ...field.blocks].flatMap((one) => rimShapes(one, pixel(one))));
+    const grips = chosen && !moves ? gripsOf(chosen) : [];
+    const active = pulled && grips.find((grip) => sameGrip(grip, pulled.grip));
+    return [
+      ...rims,
+      ...(chosen ? gripShapes(chosen, grips, pixel(chosen), active ?? null, pulled !== under) : []),
+      ...grids.flatMap((field) => tagShapes(field, pixel(field), field === chosen, field === tagged)),
+    ];
   }
 
   // ---- The keyboard --------------------------------------------------------------------------------------------------
@@ -941,9 +1040,12 @@ export class Studio {
     this.state.tool = tool;
     // The cursor stays about where it is, on a place that this tool knows.
     if (cursor && before && this.tool) {
-      const ground = this.groundOf(cursor.field);
-      const place = this.tool.cursor.near(ground, before.cursor.point(ground, cursor.standing.place));
-      this.cursor = place === null ? null : { field: cursor.field, standing: { place } };
+      const point = before.cursor.point(this.groundOf(cursor.field), cursor.standing.place);
+      // Grid shapes the grid itself, also from one of its clue blocks, which lies in the same cells.
+      const field = (tool === "grid" && this.document.fields.get(cursor.field.block?.of ?? "")) || cursor.field;
+      if (tool === "grid") this.last = field;
+      const place = this.tool.cursor.near(this.groundOf(field), point);
+      this.cursor = place === null ? null : { field, standing: { place } };
     } else this.cursor = null;
     // The keyboard's cursor of another tool becomes the caret.
     if (tool === "text" && this.cursor) {
@@ -1237,6 +1339,7 @@ export class Studio {
       // arrow make it finer from there on, as Shift does during a drag.
       const point = this.tool.cursor.point(ground, standing.place);
       if (this.pressClues(ground, point)) return true;
+      this.last = field;
       const plain = this.tool.cursor.near(ground, point);
       const keys = { ...NO_KEYS, shift: this.tool.traces && plain !== null && readPlace(plain)?.kind !== readPlace(standing.place)?.kind };
       const draft = this.document.begin(ground.drawing);
@@ -1286,7 +1389,7 @@ export class Studio {
   /** Where the pointer is, or the first cell of the grid. */
   private firstCursor(tool: PointerTool): { field: Field; standing: Standing } | null {
     const at = this.pointer && fromPixel(this.view, this.pointer);
-    const field = (at && this.ground(at)?.field) ?? this.document.fields.list[0];
+    const field = (at && this.ground(at)?.field) ?? this.shapedGrid();
     if (!field) return null;
     const [first] = field.cells;
     const place = (at && tool.cursor.near(this.groundOf(field), toField(field, at)))

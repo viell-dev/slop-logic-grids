@@ -61,6 +61,14 @@ function scatter(document: DesignDocument, random: () => number): void {
   });
 }
 
+/** Moves one of the two grids, gives it cells of another size, or both. */
+function placed(document: DesignDocument, random: () => number): [string, Grid] {
+  const id = random() < 0.5 ? "g1" : "g2";
+  const grid = document.grids.get(id) as Grid;
+  const at = [Math.round(random() * 8) / 2, Math.round(random() * 8) / 2] as const;
+  return [id, { ...grid, ...(random() < 0.7 ? { at } : {}), ...(random() < 0.5 ? { unit: random() < 0.5 ? 0.5 : 1.25 } : {}) }];
+}
+
 /** What has been drawn, whatever the order in which blocks that do not overlap were made, and the lines and dots of one path. */
 const sorted = (host: HTMLElement) => Object.fromEntries(Object.entries(drawnIn(host)).map(([layer, blocks]) => [layer, blocks.map((block) => {
   if (layer === "printed") return block.replaceAll(/ d="([^"]*)"/g, (_, d: string) => ` d="${d.split(/(?=M)/).sort().join("")}"`);
@@ -85,7 +93,7 @@ describe.each(Object.entries(SIZES))("A sheet with %s", (_, size) => {
       scatter(document, random);
       // Now and then a change of the grid comes in the same frame as marks do.
       if (random() < 0.7) compare();
-      const change = randomChange(document, random);
+      const change = random() < 0.25 ? placed(document, random) : randomChange(document, random);
       steps.push(JSON.stringify(change));
       if (change) document.edit((draft) => reshape(document, draft, [change]));
       compare();
@@ -95,6 +103,29 @@ describe.each(Object.entries(SIZES))("A sheet with %s", (_, size) => {
         compare();
       }
     }
+  });
+});
+
+describe("A grid that is moved", () => {
+  it("takes along what is drawn on it, and only its lines and areas are drawn again", () => {
+    const page = fakePage();
+    const document = design({ kind: "square", columns: 20, rows: 20 });
+    document.edit((draft) => {
+      for (const cell of document.fields.get("g1")!.cells) draft.set("start", `text|${cell}`, { look: { ink: "auto", size: 0.5, weight: 400, face: "sans" }, text: "7" } as Mark);
+      const line = { look: { ink: "auto", width: 0.1, dash: "solid", ends: ["none", "none"] }, runs: [["g1/f:19,3", "g2/f:0,0"]] } as unknown as Mark;
+      draft.set("start", "line|#1", line);
+    });
+    const host = page.host();
+    new Sheet(host, document);
+    const line = () => drawnIn(host)["start line"]!.join("");
+    const [before, texts] = [line(), drawnIn(host)["start text"]!.map((block) => block.replace(/^.*?</, "<"))];
+    const made = vi.spyOn(globalThis.document, "createElementNS");
+    document.edit((draft) => reshape(document, draft, [["g1", { ...(document.grids.get("g1") as Grid), at: [-30, 2], unit: 0.75 }]]));
+    page.frame();
+    expect(made.mock.calls.length).toBeLessThan(5);
+    expect(line()).not.toBe(before);
+    expect(drawnIn(host)["start text"]!.map((block) => block.replace(/^.*?</, "<"))).toEqual(texts);
+    expect(drawnIn(host)["start text"]!.every((block) => block.startsWith("translate(-1680px, 112px) scale(0.75) "))).toBe(true);
   });
 });
 

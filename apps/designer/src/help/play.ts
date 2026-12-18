@@ -2,15 +2,16 @@ import type { AreaMark, BorderLook, Ink, Key, LineMark, Mark } from "../document
 import { DesignDocument } from "../document/document";
 import { fillsOn } from "../document/fills";
 import { SHEET } from "../document/inks";
-import { newDesign } from "../document/newDesign";
+import { newDesign, newGrid } from "../document/newDesign";
+import { gridsOf } from "../document/placing";
 import { sliceAt } from "../document/pieces";
-import { toSheet, type Field } from "../geometry/fields";
+import { toField, toSheet, type Field } from "../geometry/fields";
 import type { Point } from "../geometry/names";
 import { mean, outlineOf } from "../geometry/shape";
 import { paperOf } from "../sheet/gridShapes";
 import { inkAt } from "../sheet/paintShapes";
 import { caretPicture } from "../sheet/caret";
-import { caretShapes, gripShapes } from "../sheet/overlay";
+import { caretShapes, gripShapes, tagShapes } from "../sheet/overlay";
 import { nearestText } from "../sheet/markShapes";
 import { pictureOf } from "../sheet/picture";
 import type { Shape } from "../sheet/shapes";
@@ -24,6 +25,7 @@ import { ClueStroke } from "../tools/clues";
 import { gridTool, gripsOf, isTab, sameGrip } from "../tools/grid";
 import { firstWay, headingOf } from "../tools/places";
 import { pictureColoursOf, toolsets } from "../tools/readyMade";
+import { MoveStroke, onTag } from "../tools/tags";
 import { textTool, type TextSettings, type TextTool } from "../tools/text";
 import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool";
 import type { ToolId } from "../tools/toolbox";
@@ -56,10 +58,19 @@ const NAMED: Readonly<Record<string, string>> = {
   ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓",
 };
 
-/** Carries out a row and gives the picture of each of its moments, and the design as it is at the end. */
-export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: DesignDocument; field: Field } {
-  const document = new DesignDocument(newDesign(row.grid, LOOK, row.clues));
-  const field = document.fields.list[0]!;
+/** The size of a pixel in the cells of a grid, as help draws it. */
+export const pixelOf = ({ unit }: Field): number => 1 / (UNIT * unit);
+
+/**
+ * Carries out a row and gives the picture of each of its moments, the design as it is at the end, and the grids and clue
+ * blocks as they lay at first.
+ */
+export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: DesignDocument; field: Field; before: readonly Field[] } {
+  const design = newDesign(row.grid, LOOK, row.clues);
+  if (row.second) design.grids.set("g2", { ...newGrid(row.second.grid, LOOK), name: "Grid 2", unit: row.second.unit, at: row.second.at });
+  const document = new DesignDocument(design);
+  const before = document.fields.list;
+  const field = before[0]!;
   document.edit((draft) => {
     for (const [key, value] of Object.entries(row.before ?? {})) {
       if ("runs" in value) {
@@ -89,9 +100,12 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   let typed: string[] = [];
   /** The drag of Grid that pulls clues out or pushes them in, while it lasts. */
   let pulled: ClueStroke | null = null;
+  /** The grid that Grid shapes. */
+  let chosen = field.id;
 
   const shapes = (): Shape[] => {
     // Grid shows its grips, where the grid is at that moment, and which lines the clues describe that are being pulled.
+    if (tool === "grid" && row.second) return [...pictureOf(document), ...gridsOf(document).flatMap((one) => tagShapes(one, pixelOf(one), one.id === chosen, false))];
     if (tool === "grid") {
       const shaped = document.fields.get(field.id)!;
       const grips = gripsOf(shaped).filter((grip) => row.tabs || !isTab(grip));
@@ -153,12 +167,17 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       if (tool === "area") typing?.end();
       const draft = document.begin();
       // A move of Grid starts on the grid that the one before it has left.
-      const stroke = drawing?.start({ ...ground, field: document.fields.get(field.id)! }, draft, move.way[0]!, keys);
+      const named = row.second && tool === "grid" ? gridsOf(document).find((one) => onTag(one, toField(one, move.way[0]!), pixelOf(one))) : undefined;
+      const own = (point: Point) => (named ? toField(named, point) : point);
+      const stroke = named
+        ? new MoveStroke(draft, { ...ground, field: named }, own(move.way[0]!))
+        : drawing?.start({ ...ground, field: document.fields.get(field.id)! }, draft, move.way[0]!, keys);
+      chosen = named?.id ?? chosen;
       pulled = stroke instanceof ClueStroke ? stroke : null;
       move.way.forEach((point, i) => {
         // Shift and Alt count from where they are pressed, as on the sheet.
         const held = (key: string) => holdsAt(move, i) && (move.keys?.includes(key) ?? false);
-        if (i > 0) stroke?.move(point, held("Shift"), held("Alt"));
+        if (i > 0) stroke?.move(own(point), held("Shift"), held("Alt"));
         const before = move.way[i - 1];
         if (!drawing && before) moved = [moved[0] + point[0] - before[0], moved[1] + point[1] - before[1]];
         if (!drawing && move.keys?.includes("Ctrl")) [moved, zoom] = [[0, 0], 1.5];
@@ -184,7 +203,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       if (moment) take(moment, [move.way.at(-1)!], "none");
     });
   });
-  return { pictures: row.frames.map((moment) => pictures.get(moment)!), document, field };
+  return { pictures: row.frames.map((moment) => pictures.get(moment)!), document, field, before };
 }
 
 /** R turns the next symbol one step on the place under the hand, as the sheet does. */

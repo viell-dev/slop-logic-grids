@@ -122,7 +122,7 @@ describe("A clue block", () => {
   it("takes every mark that touches it away with it, and Undo brings all back as it was", () => {
     const document = design(squares(3, 3), [TOP, LEFT], 2, marks);
     const before = writeDesign(document.toDesign());
-    expect(touching(document, "g1.top")).toBe(2);
+    expect(touching(document, ["g1.top"])).toBe(2);
     set(document, ["g1.top", undefined]);
     expect(keys(document)).toEqual(["fill|g1/f:0,0"]);
     expect([...document.grids.keys()]).toEqual(["g1", "g1.left"]);

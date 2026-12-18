@@ -87,5 +87,13 @@ for (const side of [50, 100]) {
     };
     await pull("push a side", 11, 1);
     await pull("pull clues", 47, -1);
+
+    // The name of the grid takes it along. Each step is half a cell, so that every one of them moves it.
+    const name = (await designer.sheet.locator("[data-layer=overlay] text", { hasText: "grid" }).boundingBox())!;
+    const [left, middle] = [name.x + name.width / 2, name.y + name.height / 2];
+    await page.mouse.move(left, middle);
+    await page.mouse.down();
+    report("move a grid", await cost(page, session, (i) => page.mouse.move(left + 28 * zoom * (i + 1), middle), 20), { median: side === 50 ? 75 : 100 });
+    await page.mouse.up();
   });
 }

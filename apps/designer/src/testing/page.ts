@@ -64,9 +64,13 @@ export function fakePage(): { host: () => HTMLElement; frame: () => void } {
   };
 }
 
-/** What a sheet has drawn in an element: every block of each layer that holds something, in the order in which they lie. */
+/**
+ * What a sheet has drawn in an element: every block of each layer that holds something, in the order in which they lie. A
+ * block of a grid says first where the grid is.
+ */
 export function drawnIn(host: HTMLElement): Record<string, string[]> {
   const world = (host as unknown as FakeElement).children[0]!;
   return Object.fromEntries(world.children.filter(({ dataset }) => dataset.layer !== "overlay")
-    .map(({ dataset, children }) => [dataset.layer!, children.filter((block) => block.children.length).map((block) => block.text)]));
+    .map(({ dataset, children }) => [dataset.layer!, children.flatMap((child): [FakeElement, string][] =>
+      (child.tag === "div" ? child.children.map((block) => [block, `${child.style.transform} `]) : [[child, ""]])).filter(([block]) => block.children.length).map(([block, place]) => place + block.text)]));
 }
