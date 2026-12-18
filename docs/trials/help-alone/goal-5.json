@@ -1,0 +1,33 @@
+{
+  "format": "logic-grids",
+  "version": 5,
+  "id": "help-alone-goal-5",
+  "title": "Goal 5 · A triangle of triangles",
+  "rules": "",
+  "colours": [],
+  "grids": {
+    "g1": {
+      "kind": "triangle", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 3, 7], [1, 1, 7], [2, 0, 6], [3, 0, 4]],
+      "gaps": [],
+      "look": { "dots": true, "lines": "none", "frame": "none" }
+    }
+  },
+  "looks": {
+    "l1": { "paint": "#2f9c95" },
+    "l2": { "paint": "#cdc7ba" }
+  },
+  "tools": {},
+  "start": {
+    "fill|g1/f:0,2,R": { "look": "l1" },
+    "fill|g1/f:1,1,R": { "look": "l2" },
+    "fill|g1/f:1,2,L": { "look": "l2" },
+    "fill|g1/f:1,2,R": { "look": "l2" },
+    "fill|g1/f:2,0,R": { "look": "l1" },
+    "fill|g1/f:2,1,L": { "look": "l2" },
+    "fill|g1/f:2,1,R": { "look": "l2" },
+    "fill|g1/f:2,2,L": { "look": "l2" },
+    "fill|g1/f:2,2,R": { "look": "l1" }
+  },
+  "end": {}
+}

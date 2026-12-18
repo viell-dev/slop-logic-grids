@@ -1,0 +1,56 @@
+{
+  "format": "logic-grids",
+  "version": 5,
+  "id": "help-alone-goal-1",
+  "title": "Goal 1 · A house",
+  "rules": "",
+  "colours": [],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 6], [1, 0, 6], [2, 0, 6], [3, 0, 6], [4, 0, 6], [5, 0, 6]],
+      "gaps": [],
+      "look": { "dots": true, "lines": "none", "frame": "none" }
+    }
+  },
+  "looks": {
+    "l1": { "paint": "#c8452f" },
+    "l2": { "paint": "#cdc7ba" },
+    "l3": { "paint": "#2f9c95" },
+    "l4": { "paint": "#22335c" },
+    "l5": { "paint": "#6b7280" }
+  },
+  "tools": {},
+  "start": {
+    "fill|g1/f:1,1": { "look": "l1" },
+    "fill|g1/f:1,2": { "look": "l2" },
+    "fill|g1/f:1,3": { "look": "l2" },
+    "fill|g1/f:1,4": { "look": "l2" },
+    "fill|g1/f:1,5": { "look": "l2" },
+    "fill|g1/f:2,0": { "look": "l1" },
+    "fill|g1/f:2,1": { "look": "l1" },
+    "fill|g1/f:2,2": { "look": "l2" },
+    "fill|g1/f:2,3": { "look": "l3" },
+    "fill|g1/f:2,4": { "look": "l2" },
+    "fill|g1/f:2,5": { "look": "l2" },
+    "fill|g1/f:3,0": { "look": "l1" },
+    "fill|g1/f:3,1": { "look": "l1" },
+    "fill|g1/f:3,2": { "look": "l2" },
+    "fill|g1/f:3,3": { "look": "l2" },
+    "fill|g1/f:3,4": { "look": "l4" },
+    "fill|g1/f:3,5": { "look": "l4" },
+    "fill|g1/f:4,0": { "look": "l1" },
+    "fill|g1/f:4,1": { "look": "l1" },
+    "fill|g1/f:4,2": { "look": "l2" },
+    "fill|g1/f:4,3": { "look": "l3" },
+    "fill|g1/f:4,4": { "look": "l2" },
+    "fill|g1/f:4,5": { "look": "l2" },
+    "fill|g1/f:5,0": { "look": "l5" },
+    "fill|g1/f:5,1": { "look": "l1" },
+    "fill|g1/f:5,2": { "look": "l2" },
+    "fill|g1/f:5,3": { "look": "l2" },
+    "fill|g1/f:5,4": { "look": "l2" },
+    "fill|g1/f:5,5": { "look": "l2" }
+  },
+  "end": {}
+}
