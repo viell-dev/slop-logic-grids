@@ -294,7 +294,9 @@ Written once on top, with no knowledge of any kind:
 | Stacks that collide | A stack whose slots share area with a printed cell or an earlier stack is not placed                                                |
 
 A mark on a side or corner that shows in several places, because of a gap, is drawn in the middle
-between them. A border there is drawn on each.
+between them. A border there is drawn on each. A gap whose lines are not both printed waits: one
+past the highest lane pushes nothing, and one at or below the lowest pushes every cell alike, so the
+grid stays where it stood and the lattice beyond its edge goes on without the gap.
 
 **What a third dimension would still need.** `lane` gives one number, and so do `line` in the file
 and `before` in a gap. That is enough while the lines of one direction lie side by side. In a stack

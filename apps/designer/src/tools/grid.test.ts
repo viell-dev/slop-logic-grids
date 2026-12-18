@@ -7,7 +7,7 @@ import { writeDesign } from "../document/writeFile";
 import { cellsOf } from "../geometry/cells";
 import type { Gap } from "../geometry/gaps";
 import type { Point } from "../geometry/names";
-import { add, centreOf, dot, mean, outlineOf, scale, subtract } from "../geometry/shape";
+import { add, around, centreOf, dot, mean, outlineOf, scale, subtract } from "../geometry/shape";
 import type { ClueLattice } from "../geometry/clues";
 import { gapGripsOf, gapSize, gridPanel, gridTool, gripAt, gripCentre, linesWords, printedOf, resized, sameGrip, sideGripsOf, TICK, withGap } from "./grid";
 import { NO_KEYS, type Ground, type Keys } from "./tool";
@@ -135,6 +135,36 @@ describe.each([
     expect(marks()).toBe(before.marks);
     for (const _ of axes) document.undo();
     expect(field().grid.gaps).toEqual(before.gaps);
+  });
+
+  it("lets a gap wait while the near side is pushed in past it: the grid stays, the lattice beyond goes on without it", () => {
+    const { field, drag, printed, marks } = sheet(size, gaps);
+    const [gap] = gaps;
+    if (!gap) return;
+    const centres = () => new Map([...printed()].map((cell) => [cell, centreOf(field().lattice, cell)]));
+    const before = { centres: centres(), marks: marks() };
+    const pull = (lines: number) => {
+      const grip = sideGripsOf(field()).find((one) => one.axis === gap.axis && one.end === -1)!;
+      const press = gripCentre(grip, PIXEL);
+      drag([press, add(press, scale(grip.out, (lines + 0.3 * Math.sign(lines)) * grip.spacing))]);
+    };
+    pull(-gap.before);
+    const { lattice } = field();
+    expect(Math.min(...[...printed()].map((cell) => lattice.lane(cell, gap.axis)))).toBe(gap.before);
+    for (const [cell, centre] of centres()) expect(centre).toEqual(before.centres.get(cell));
+    // The cell beside the near edge lies as close to it as on a grid that never had a gap.
+    const plain = new DesignDocument(newDesign(size)).fields.get("g1")!.lattice;
+    const edge = [...printed()].find((cell) => around(lattice, cell).some((other) => lattice.lane(other, gap.axis) < gap.before))!;
+    const outside = around(lattice, edge).find((other) => lattice.lane(other, gap.axis) < gap.before)!;
+    const step = (on: typeof lattice) => subtract(centreOf(on, outside), centreOf(on, edge));
+    expect(step(lattice)[0]).toBeCloseTo(step(plain)[0], 9);
+    expect(step(lattice)[1]).toBeCloseTo(step(plain)[1], 9);
+    expect(gridPanel(lattice, field().grid, {}).gaps).toEqual([]);
+    // Pulled back out, the gap is there again and every cell stands where it stood.
+    pull(gap.before);
+    expect(centres()).toEqual(before.centres);
+    expect(gridPanel(field().lattice, field().grid, {}).gaps).toHaveLength(1);
+    expect(marks()).toBe(before.marks);
   });
 
   it("closes a gap when its tick is pushed back past none", () => {

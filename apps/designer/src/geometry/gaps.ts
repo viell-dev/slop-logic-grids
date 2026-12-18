@@ -5,6 +5,34 @@ import { add, around, centreOf, closest, depths, distance, dot, outlineOf, scale
 /** Extra space before a line of cells, counted along its axis. */
 export interface Gap { axis: string; before: number; size: number }
 
+/** The lowest and highest line of an axis that cells lie on. */
+export function spanOf(lattice: Lattice, cells: Iterable<Cell>, axis: string): [low: number, high: number] {
+  let [low, high] = [Infinity, -Infinity];
+  for (const cell of cells) {
+    const lane = lattice.lane(cell, axis);
+    [low, high] = [Math.min(low, lane), Math.max(high, lane)];
+  }
+  return [low, high];
+}
+
+/** Whether a gap lies between two lines that a grid prints, given the lowest and highest of them. Only there does it open. */
+export const opens = (gap: Gap, [low, high]: readonly [number, number]): boolean => low < gap.before && gap.before <= high;
+
+/**
+ * The gaps of a grid as they space its lattice. A gap belongs to its lines, and while one of them is taken away it waits.
+ * It spaces nothing then, and the grid stays where it stood: one past the highest line is left out, and one at or below
+ * the lowest moves every line alike.
+ */
+export function spacingOf(base: Lattice, cells: ReadonlySet<Cell>, gaps: readonly Gap[]): Gap[] {
+  const spans = new Map<string, [number, number]>();
+  return gaps.flatMap((gap) => {
+    let span = spans.get(gap.axis);
+    if (!span) spans.set(gap.axis, (span = spanOf(base, cells, gap.axis)));
+    if (opens(gap, span)) return [gap];
+    return gap.before <= span[0] ? [{ ...gap, before: -Infinity }] : [];
+  });
+}
+
 /** A lattice whose cells are pushed apart, each by the gaps its lines have passed and square to those lines. */
 export function withGaps(base: Lattice, gaps: readonly Gap[]): Lattice {
   if (!gaps.length) return base;
