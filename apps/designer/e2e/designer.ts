@@ -64,7 +64,7 @@ export class Designer {
 
   /** The keys of the marks that are drawn, in the order of the file. */
   marks = (): Promise<string[]> =>
-    this.sheet.locator("[data-key]").evaluateAll((marks) => marks.map((mark) => (mark as SVGElement).dataset.key!).sort());
+    this.sheet.locator("[data-key]").evaluateAll((marks) => marks.map((mark) => mark.getAttribute("data-key")!).sort());
 
   async expectMarks(keys: readonly string[]): Promise<void> {
     await expect.poll(this.marks).toEqual([...keys].sort());

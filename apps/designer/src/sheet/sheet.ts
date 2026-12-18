@@ -228,7 +228,8 @@ export class Sheet {
     this.drawn.delete(name);
     if (!shown || !block) return;
     const element = markElement(shown.shapes);
-    element.dataset.key = key;
+    // Through dataset each element would keep an object of its own for its data attributes.
+    element.setAttribute("data-key", key);
     this.drawn.set(name, { element, shapes: shown.shapes });
     if (this.hidden.has(`${drawing} ${key}`)) element.style.visibility = "hidden";
     place(block, element, key);
@@ -301,7 +302,7 @@ function place(block: SVGSVGElement, element: SVGElement, key: Key): void {
   let [low, high] = [0, block.children.length];
   while (low < high) {
     const middle = high === block.children.length ? high - 1 : (low + high) >> 1;
-    if (compareKeys((block.children[middle] as SVGElement).dataset.key!, key) < 0) low = middle + 1;
+    if (compareKeys(block.children[middle]!.getAttribute("data-key")!, key) < 0) low = middle + 1;
     else high = middle;
   }
   block.insertBefore(element, block.children[low] ?? null);
