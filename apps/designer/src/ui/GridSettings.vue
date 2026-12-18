@@ -2,19 +2,26 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { CLUES } from "../document/clueBlocks";
 import type { GridLook, Ink } from "../document/design";
+import { UNIT_SIZE, type Beside } from "../document/placing";
 import { GAP, type GridPanel } from "../tools/grid";
 import { PRESETS, presetOf, type Boxes } from "../tools/looks";
 import ColourLine from "./ColourLine.vue";
-import { addClues, changeLook, keepTogether, openGap, removeClues, setBoxes, setClues, setGap, slotWords, usePreset, type ClueChange, type GridEdit } from "./gridEdits";
+import {
+  addClues, changeLook, keepTogether, openGap, placeGrid, removeClues, removeGrid, renameGrid, setBoxes, setClues, setGap, sizeCells, slotWords, usePreset,
+  type ClueChange, type GridEdit,
+} from "./gridEdits";
 import Icon from "./Icon.vue";
 
 const props = defineProps<{
   grid: GridPanel;
+  /** Every grid of the design, and where this one lies beside the one it is placed by. */
+  grids: readonly { id: string; name: string }[];
+  beside: (Beside & { name: string }) | null;
   /** The clue block that is set here, by its name in the design. Without one, or with one of another grid, the first. */
   chosen: string | null;
   own: readonly Ink[];
 }>();
-const emit = defineEmits<{ edit: [edit: GridEdit]; choose: [clues: string] }>();
+const emit = defineEmits<{ edit: [edit: GridEdit]; choose: [clues: string]; shape: [grid: string]; add: [] }>();
 const look = (change: Partial<GridLook>) => emit("edit", changeLook(change));
 
 const LINES: readonly { lines: GridLook["lines"]; name: string }[] = [
@@ -53,18 +60,56 @@ function open(): void {
   emit("edit", openGap(axis, low + Math.min(Math.max(1, Math.round(after.value) || 1), count - 1)));
 }
 
+/** Asks for an edit that can take less than was typed, and then shows in the field what there is. */
+function settle(edit: GridEdit, event: Event, now: () => number | string): void {
+  emit("edit", edit);
+  const field = event.target as HTMLInputElement;
+  void nextTick(() => { field.value = String(now()); });
+}
+const typed = (event: Event) => (event.target as HTMLInputElement).value;
+
 const clues = computed(() => props.grid.clues.find(({ id }) => id === props.chosen) ?? props.grid.clues[0]);
 /** Sets the clue block. A field that asked for more than it got shows what it has. */
 function change(next: ClueChange, event?: Event): void {
   const { id } = clues.value!;
-  emit("edit", setClues(id, next));
-  const field = event?.target as HTMLInputElement | undefined;
   const [name] = Object.keys(next) as [keyof ClueChange];
-  if (field) void nextTick(() => { field.value = String(clues.value?.[name] ?? ""); });
+  if (event) settle(setClues(id, next), event, () => clues.value?.[name] ?? "");
+  else emit("edit", setClues(id, next));
 }
 </script>
 
 <template>
+  <section class="grids" aria-label="Grids">
+    <ul v-if="grids.length > 1">
+      <li v-for="one in grids" :key="one.id">
+        <button type="button" :aria-pressed="one.id === grid.id" @click="emit('shape', one.id)"><Icon name="grid" />{{ one.name }}</button>
+      </li>
+    </ul>
+    <label>
+      <span>Name</span>
+      <input type="text" maxlength="60" :value="grid.name" @change="settle(renameGrid(typed($event)), $event, () => grid.name)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
+    </label>
+    <label title="1 is the usual size. The upper left corner of the grid stays where it is">
+      <span>Size of a cell</span>
+      <input type="number" :min="UNIT_SIZE.least" :max="UNIT_SIZE.most" :step="UNIT_SIZE.step" :value="grid.unit" @change="settle(sizeCells(sized($event)), $event, () => grid.unit)" />
+    </label>
+    <template v-if="beside">
+      <label :title="`In cells of ${beside.name}, between the upper left corners`">
+        <span>Right of {{ beside.name }}</span>
+        <input type="number" step="0.5" :value="beside.right" @change="settle(placeGrid({ right: sized($event) }), $event, () => beside?.right ?? 0)" />
+      </label>
+      <label :title="`In rows of ${beside.name}, between the upper left corners`">
+        <span>Below {{ beside.name }}</span>
+        <input type="number" step="0.5" :value="beside.down" @change="settle(placeGrid({ down: sized($event) }), $event, () => beside?.down ?? 0)" />
+      </label>
+    </template>
+    <div class="buttons">
+      <button type="button" class="quiet" title="Puts another grid beside the others, with cells of its own kind and size" @click="emit('add')"><Icon name="plus" />Add grid</button>
+      <button v-if="grids.length > 1" type="button" class="quiet" title="Takes the grid away with its clues and everything drawn on it" @click="emit('edit', removeGrid())">
+        <Icon name="close" /><span>Remove {{ grid.name }}</span>
+      </button>
+    </div>
+  </section>
   <p class="size" aria-live="polite">{{ grid.size }}</p>
   <fieldset class="looks">
     <legend>Look</legend>

@@ -58,8 +58,8 @@ export class Fields {
         continue;
       }
       const base = KINDS[grid.kind].lattice(`${id}/`);
-      // While a clue block is pulled, the grid itself stays as it is.
-      const still = earlier.map((fields) => fields.groups.get(id)).find((group) => group?.grid === grid)?.fields[0];
+      // While a clue block is pulled or the grid is moved, its cells stay as they are.
+      const still = earlier.map((fields) => fields.groups.get(id)).find((group) => group && sameCells(group.grid, grid))?.fields[0];
       const cells = still?.cells ?? new Set(cellsOf(base, grid.cells));
       const lattice = still?.lattice ?? withGaps(base, spacingOf(base, cells, grid.gaps));
       const { at, unit } = grid;
@@ -124,18 +124,22 @@ export class Fields {
     return keeps;
   }
 
+  /** The grids and clue blocks that print a cell at a point on the sheet, the one on top first. */
+  printedAt(p: Point): Field[] {
+    return this.list.toReversed().filter((field) => {
+      const cell = field.lattice.cellAt(toField(field, p));
+      return cell !== null && field.cells.has(cell);
+    });
+  }
+
   /**
    * The grid or clue block for a point on the sheet: the last one drawn with a printed cell there, otherwise the
    * nearest within one unit, otherwise the grid used last, continued beyond its rim. On the rim between a grid and
    * one of its clue blocks the grid wins.
    */
   at(p: Point, last?: Field | null): Field | null {
-    const prints = (field: Field) => {
-      const cell = field.lattice.cellAt(toField(field, p));
-      return cell !== null && field.cells.has(cell);
-    };
-    for (const field of this.list.toReversed()) {
-      if (!prints(field)) continue;
+    const [field] = this.printedAt(p);
+    if (field) {
       const owner = this.ownerOf(field);
       return owner !== field && this.distance(owner, p) < RIM ? owner : field;
     }
@@ -170,6 +174,8 @@ export class Fields {
 }
 
 const NET: Point[] = [-1, -0.5, 0, 0.5, 1].flatMap((x) => [-1, -0.5, 0, 0.5, 1].map((y): Point => [x, y]));
+
+const sameCells = (a: Grid, b: Grid): boolean => a.kind === b.kind && a.cells === b.cells && a.gaps === b.gaps;
 
 const isBlockOf = (entry: GridEntry, id: string): entry is ClueBlock => entry.kind === "clues" && entry.of === id;
 

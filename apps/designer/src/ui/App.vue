@@ -26,7 +26,8 @@ const host = ref<HTMLElement>();
 const caretField = ref<HTMLTextAreaElement>();
 const helpOpen = ref(false);
 const folded = ref(false);
-const asksNew = ref(false);
+/** What the window for a size asks for: a new design, or another grid beside the one that Grid shapes. */
+const asks = ref<"design" | "grid" | null>(null);
 /** Whether the pointer gave the sheet the keyboard. Only Tab has to show where it has gone. */
 const pointed = ref(false);
 /** What the title field holds while it is typed in. The design takes it when the field is left. */
@@ -72,7 +73,7 @@ function keepTyping() {
 
 function askNew() {
   keepTyping();
-  if (studio.mayLeave()) asksNew.value = true;
+  if (studio.mayLeave()) asks.value = "design";
 }
 
 const save = () => {
@@ -90,7 +91,7 @@ const openFile = () => {
  */
 function onKeydown(event: KeyboardEvent) {
   // The keys of an input method belong to it.
-  if (asksNew.value || event.isComposing || event.keyCode === 229) return;
+  if (asks.value || event.isComposing || event.keyCode === 229) return;
   const key = event.key.toLowerCase();
   if (key === "tab") clicked = false;
   const run = (action: () => unknown) => {
@@ -310,10 +311,14 @@ onBeforeUnmount(() => {
         <GridSettings
           v-else-if="state.tool === 'grid' && state.grid"
           :grid="state.grid"
+          :grids="state.grids"
+          :beside="state.beside"
           :chosen="state.clues"
           :own="state.colours"
           @edit="studio.editGrid($event)"
           @choose="studio.chooseClues($event)"
+          @shape="studio.chooseGrid($event)"
+          @add="asks = 'grid'"
         />
       </section>
       <p v-if="state.unseen" class="note">
@@ -333,6 +338,12 @@ onBeforeUnmount(() => {
       <span id="where" class="where" :aria-live="state.byKeyboard ? 'polite' : 'off'">{{ where }}</span>
     </footer>
 
-    <NewDialog v-if="asksNew" @create="(size, clues) => studio.create(size, clues)" @close="asksNew = false" />
+    <NewDialog v-if="asks === 'design'" @create="(size, clues) => studio.create(size, clues)" @close="asks = null" />
+    <NewDialog
+      v-else-if="asks === 'grid' && state.grid"
+      :beside="{ kind: state.grid.kind, unit: state.grid.unit }"
+      @create="(size, clues, unit) => studio.addGrid(size, clues, unit)"
+      @close="asks = null"
+    />
   </div>
 </template>

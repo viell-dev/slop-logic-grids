@@ -77,6 +77,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "Near a corner, it runs along corners.": { [N]: "line=v:1,1-v:2,1-v:3,2" },
   "Shift mixes centres, corners and middles.": { [N]: "line=f:0,0-e:1,0,W-v:1,1-f:1,1" },
   "Alt part way goes straight from there.": { [N]: "line=f:0,0-f:1,0-f:2,1-f:3,2-f:3,1" },
+  "Alt joins two grids with one line.": { [N]: "line=f:2,0-g2/f:1,0(none,arrow)" },
   "Alt draws one straight piece.": { [N]: "line=f:0,0-f:1,1-f:2,2 line=f:2,0-@3.6,0.8" },
   "Drag over cells, then type the total.": { [K]: "area=f:0,0+f:1,0+f:1,1 f:0,0#0=12 area=f:3,0+f:3,1+f:3,2 f:3,0#0=7" },
   "Tab takes the total to another corner.": { [K]: "v:1,1=3 area=f:1,1+f:2,1+f:2,2 f:2,1#2=14" },
@@ -163,6 +164,7 @@ const SHAPES: Record<string, Run[]> = {
   "Pull a + clues tab out for clues.": rectangle(4, 2),
   "Their own grip makes clues deeper or shallower.": rectangle(3, 3),
   "Triangles take clues in three directions.": hexagon(2),
+  "Drag its name to move a grid.": rectangle(3, 2),
 };
 
 /** The clue blocks that each row of Grid leaves, with how many slots each line has. */
@@ -186,6 +188,11 @@ describe.each(HELP.grid.map((row) => [row.caption, row] as const))("Help for Gri
     expect(Object.fromEntries(blocks.map(({ block }) => [block!.name, block!.depth]))).toEqual(CLUES[caption] ?? {});
     expect([...document.marks("start").keys()].sort()).toEqual(Object.keys(row.before ?? {}).map((key) => key.replace("|", "|g1/")).sort());
   });
+});
+
+it("moves the second grid in the row about names, and leaves the first where it was", () => {
+  const { document } = play("grid", HELP.grid.find(({ second }) => second)!);
+  expect(["g1", "g2"].map((id) => document.fields.get(id)!.at)).toEqual([[0, 0], [1.5, 3]]);
 });
 
 it("has an expected end for every row of a tool that draws and no other", () => {

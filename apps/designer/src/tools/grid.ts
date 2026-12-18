@@ -284,7 +284,11 @@ function newLine(lattice: Lattice, edge: readonly Cell[], axis: string, lane: nu
  * blocks with their boxes, and the sides where another one could stand.
  */
 export interface GridPanel {
+  id: string;
+  kind: Grid["kind"];
   name: string;
+  /** The size of a cell, where 1 is that of a new design. */
+  unit: number;
   size: string;
   lines: { axis: string; name: string; low: number; count: number }[];
   gaps: { axis: string; before: number; size: number; words: string }[];
@@ -318,7 +322,7 @@ export function gridPanel(field: Field): GridPanel {
   });
   const free = clueGripsOf(field).filter(isTab).map(({ axis, end }) => ({ axis, end, name: sideWords(grid.kind, { axis, end }) }));
   const boxes = field.blocks[0]?.block!.look.boxes ?? null;
-  return { name: grid.name, size: `${linesWords(grid.kind, lines)}, ${field.cells.size} ${plural("cell", field.cells.size)}`, lines, gaps, look: grid.look, boxes, clues, free };
+  return { id: field.id, kind: grid.kind, name: grid.name, unit: grid.unit, size: `${linesWords(grid.kind, lines)}, ${field.cells.size} ${plural("cell", field.cells.size)}`, lines, gaps, look: grid.look, boxes, clues, free };
 }
 
 /** Which lines of a clue block have no stack because it would lie on a cell or on other clues, or nothing. Lines count from 1. */

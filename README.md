@@ -5,11 +5,11 @@ knows. You draw the puzzle, write its rules in your own words, and keep it as a 
 
 **An unreleased prototype in the making.** [Prototype
 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a new designer, written from the
-ground up in small steps. At the moment it makes grids of squares or triangles and reshapes them,
-paints their cells in colours, patterns or two-colour tiles, traces borders, cuts cells into pieces,
-types text where a click puts the caret, places symbols, and draws lines, cages and regions in
-standard or own colours, also from ready-made tools in two toolsets. [The
-plan](./docs/plans/prototype-22.md) describes what follows. [Prototype
+ground up in small steps. At the moment it makes grids of squares or triangles, several on one sheet
+if you like, and reshapes them, paints their cells in colours, patterns or two-colour tiles, traces
+borders, cuts cells into pieces, types text where a click puts the caret, places symbols, and draws
+lines, cages and regions in standard or own colours, also from ready-made tools in two toolsets.
+[The plan](./docs/plans/prototype-22.md) describes what follows. [Prototype
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
 regions on square grids and can still be run from its tag.
 
@@ -82,6 +82,9 @@ can begin with slots for clues on its sides.
 | Put clues beside a grid  | With **Grid**, pull a **+ clues** tab out, one slot for each cell of the way. **New** can begin with clues     |
 | Change clue slots        | With **Grid**, pull the grip on their outer edge or push it in, or set them in the panel                       |
 | Type stacks of clues     | Use a clue tool of **Picture clues**, or **Continue**. Space adds the next clue, Enter starts the next line    |
+| Add another grid         | With **Grid**, click **Add grid**: other cells, another size. Drag its name to move it, with Alt anywhere      |
+| Shape another grid       | With **Grid**, click it, its name or its entry in the panel, where it can be named, sized, placed and removed  |
+| Join two grids           | Hold Alt and drag a **Line** from one to the other. Its ends follow when a grid is moved                       |
 | Draw without a mouse     | Tab to the sheet, move with the arrow keys, Enter starts and ends a stroke. Esc leaves the sheet               |
 | Look up a tool           | Press F1 or the **?** beside the tool's name. The pictures show the hand, the keys and what they leave behind  |
 

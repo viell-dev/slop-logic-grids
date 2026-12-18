@@ -5,6 +5,7 @@
 import { blockId, CLUES, newBlock, sideWords } from "../document/clueBlocks";
 import type { ClueBlock, Grid, GridEntry, GridLook } from "../document/design";
 import type { DesignDocument } from "../document/document";
+import { besideOf, cornerBeside, cornered, cornerOf, gridsOf, placedBy, UNIT_SIZE, type Beside } from "../document/placing";
 import { reshape, slotsInUse, touching } from "../document/reshape";
 import { pack } from "../document/stacks";
 import type { ClueSide } from "../geometry/clues";
@@ -104,7 +105,48 @@ export const keepTogether = (id: string, together: boolean): GridEdit => (docume
 export const removeClues = (id: string): GridEdit => (document, field) => {
   const block = field.blocks.find((one) => one.id === id)?.block;
   if (!block) return "";
-  const marks = touching(document, id);
-  change(document, [[id, undefined]]);
-  return `${sideWords(field.grid.kind, block)} taken away${marks ? `, with ${marks} ${plural("mark", marks)}. Undo brings ${marks === 1 ? "it" : "them"} back` : ""}`;
+  return takeAway(document, sideWords(field.grid.kind, block), [id]);
 };
+
+/** Takes some grids and clue blocks away with every mark that touches them. */
+function takeAway(document: DesignDocument, name: string, ids: readonly string[]): string {
+  const marks = touching(document, ids);
+  change(document, ids.map((id) => [id, undefined]));
+  return `${name} taken away${marks ? `, with ${marks} ${plural("mark", marks)}. Undo brings ${marks === 1 ? "it" : "them"} back` : ""}`;
+}
+
+// ---- Several grids ---------------------------------------------------------------------------------------------------
+
+/** Gives the grid a name. Without one it keeps the one it has. */
+export const renameGrid = (name: string): GridEdit => (document, { id, grid }) => {
+  if (name.trim()) change(document, [[id, { ...grid, name: name.trim() }]]);
+  return "";
+};
+
+/** Gives the grid cells of another size. Its upper left corner stays where it is. */
+export const sizeCells = (unit: number): GridEdit => (document, field) => {
+  if (!Number.isFinite(unit)) return "";
+  const next = stepped(unit, UNIT_SIZE);
+  if (next !== field.unit) change(document, [[field.id, cornered(field, cornerOf(field), next)]]);
+  return `Cells of ${next.toFixed(2)}`;
+};
+
+/** Puts the grid elsewhere beside the one it is placed by. */
+export const placeGrid = (place: Partial<Beside>): GridEdit => (document, field) => {
+  const by = placedBy(document, field);
+  if (!by || !Object.values(place).every(Number.isFinite)) return "";
+  const next = { ...besideOf(by, cornerOf(field)), ...place };
+  change(document, [[field.id, cornered(field, cornerBeside(by, next))]]);
+  return besideWords(next, by);
+};
+
+/** Where a grid lies beside another, or how far it has moved: `3 to the right and 1.5 down from Main grid`. */
+export const besideWords = ({ right, down }: Beside, by?: Field): string => {
+  const part = (value: number, more: string, less: string) => (value ? [`${Math.abs(value)} ${value > 0 ? more : less}`] : []);
+  const words = [...part(right, "to the right", "to the left"), ...part(down, "down", "up")].join(" and ");
+  return by ? (words ? `${words} from ${by.grid.name}` : `On ${by.grid.name}`) : words;
+};
+
+/** Takes the grid away with its clue blocks and every mark that touches them. The last one stays. */
+export const removeGrid = (): GridEdit => (document, { id, grid, blocks }) =>
+  (gridsOf(document).length > 1 ? takeAway(document, grid.name, [id, ...blocks.map((block) => block.id)]) : "");

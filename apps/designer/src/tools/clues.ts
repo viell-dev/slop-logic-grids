@@ -36,8 +36,8 @@ export interface ClueGrip extends ClueSide {
 /** How a tab looks, in pixels: its size, and how far its near edge is from the side, beyond the ticks between lines. */
 export const TAB = { width: 62, height: 22, off: 22, beyondTicks: 36, reach: 3 } as const;
 
-/** The room in pixels that the tabs need beside a grid, the ticks between lines included. */
-export const ROOM = { width: TAB.beyondTicks + TAB.width + 6, height: TAB.beyondTicks + TAB.height + 6 } as const;
+/** The room in pixels that the tabs need beside a grid, the ticks between lines included, and that its name tag does. */
+export const ROOM = { width: TAB.beyondTicks + TAB.width + 18, height: TAB.beyondTicks + TAB.height + 6 } as const;
 
 /**
  * The clue block on each side of a grid, and the sides where one could stand. A side is not offered when half of its lines

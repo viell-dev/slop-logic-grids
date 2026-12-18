@@ -554,8 +554,20 @@ current as tool** keeps the current tool in **My tools** in this browser. It com
   gap is one border shown on both edges. A symbol sits in the middle of the gap, and the pointer
   anywhere inside the gap is on that side. A gap belongs to its lines: when they are taken away it
   waits, and when they come back it is there again, so nothing that is drawn moves.
-- **Add grid** puts another one beside what is there, with its own cell size and look. Each has a
-  name tag to drag it by.
+- **Add grid** puts another one to the right of everything, level with the first. Its window is that
+  of **New** with a size for the cells, where 1 is the usual size. It takes the look of the grid
+  that was shaped before.
+- **Each grid has a name tag** at its upper left corner while Grid is chosen. Dragging the tag moves
+  the grid with everything on it, and a line that ends there follows. A free mark belongs to the
+  sheet and stays. The move goes in half cells and half rows of the first other grid, from corner to
+  corner, so that grids of one size can share their lines. With Alt it goes anywhere.
+- **One grid is shaped at a time.** It has the filled tag, the grips and the panel. A click on
+  another grid, on its clues or on its tag chooses that one and cuts nothing. The panel lists the
+  grids, names them, sets the size of their cells, places them by two numbers without a pointer, and
+  takes one away with everything that touches it. The last one stays.
+- **A line joins two grids** with Alt, in one straight piece from a place on one to a place on the
+  other. It can also be the last stretch of a trace, which by itself stays on the grid it started
+  on.
 
 ### Clue blocks
 

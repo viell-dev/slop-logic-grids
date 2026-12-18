@@ -405,6 +405,7 @@ What happens to marks that depend on something else:
 | A selection is moved                | One list that removes and inserts. What it lands on is replaced. One undo brings everything back                                                                                                                                                                        |
 | A selection cannot take a step      | It takes the nearest step that works for all of it, such as an upright triangle that cannot become a hanging one                                                                                                                                                        |
 | A side or corner gets another name  | Its marks move along. This happens when the outline changes at a clue block. Where two lines become one, the border that has the name already stays, unless it was hidden                                                                                               |
+| A grid is moved or gets other cells | Only `at` and `unit` change. No place gets another name, so no mark changes. A line to another grid is drawn anew, and a free mark stays where it is on the sheet                                                                                                       |
 | A grid or a clue block is deleted   | The clue blocks of a grid go with it, and so does every mark in Start and End that touches one of them, also a line to another grid. Undo gives them back in their old order, as names depend on it                                                                     |
 | A colour is changed everywhere      | One list with a new look for every mark in Start and End that has it, also inside patterns and two-colour paints, and for the paper of grids and clue blocks                                                                                                            |
 | A ready-made tool is deleted        | Nothing happens to marks. A file keeps the names it uses                                                                                                                                                                                                                |
@@ -459,6 +460,12 @@ on a dense grid, and tens of thousands of elements make the browser pause to col
 each group, marks that sit on one place are divided into blocks of 10 × 10 cells so that a change
 repaints little. Lines, areas, free marks and marks with a `z` are not divided. Panning and zooming
 set one CSS transform on the wrapper.
+
+What lies on one place of a grid or clue block is drawn as if that grid lay at the origin with cells
+of size 1, and one CSS transform for each grid puts it where it is. Moving or sizing a grid sets
+those transforms and draws only its lines and areas again, so that a full 100 × 100 grid can be
+dragged. Lines, areas and free marks are drawn where they are on the sheet, below the marks of their
+group that lie on one place.
 
 Redraw the changed keys, and with them whatever takes its colour or visibility from the same cells:
 text in **Auto** ink, lines under symbols and blank borders, and the row a mark stands in. A change

@@ -103,10 +103,10 @@ export function slotsInUse(document: DesignDocument, id: string): number {
   return Math.min(most, field.block.depth);
 }
 
-/** How many marks lie on a grid or clue block, or touch it, as a line to another grid does. */
-export const touching = (document: DesignDocument, id: string): number =>
+/** How many marks lie on some grids and clue blocks, or touch them, as a line to another grid does. */
+export const touching = (document: DesignDocument, ids: readonly string[]): number =>
   (["start", "end"] as const).reduce((sum, drawing) =>
-    sum + [...document.marks(drawing)].filter(([key, mark]) => placesOf(key, mark).some((place) => gridOf(place) === id)).length, 0);
+    sum + [...document.marks(drawing)].filter(([key, mark]) => placesOf(key, mark).some((place) => ids.includes(gridOf(place) ?? ""))).length, 0);
 
 /** How many clues do not show at the moment, because their line is gone from the grid or has no room for a stack. */
 export function hiddenClues(document: DesignDocument): number {

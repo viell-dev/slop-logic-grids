@@ -15,14 +15,14 @@ import { printedLine } from "./gridShapes";
 /**
  * The cells that lie elsewhere after a change, came to the sheet or went from it, or show other paper. A grid that was
  * not there or is gone has none of them where they were. Null when a change of a grid touches all its cells at once, also
- * those that are not printed, as another size or another gap does.
+ * those that are not printed, as another gap does.
  */
 export function cellsChanged(before: Field | undefined, after: Field | undefined): Cell[] | null {
   if (before === after) return [];
   if (!before || !after) return allCells((before ?? after)!);
   if (before.clues && after.clues) return slotsChanged(before, after);
   const [old, now] = [before.grid, after.grid];
-  if (old.kind !== now.kind || old.unit !== now.unit || !same(old.at, now.at) || !same(old.look, now.look) || !same(openGaps(before), openGaps(after))) return null;
+  if (old.kind !== now.kind || !same(old.look, now.look) || !same(openGaps(before), openGaps(after))) return null;
   return old.cells === now.cells ? [] : [...before.cells].filter((cell) => !after.cells.has(cell)).concat([...after.cells].filter((cell) => !before.cells.has(cell)));
 }
 
@@ -64,6 +64,12 @@ export function placesAt(slots: Iterable<Cell>, fields: readonly Field[]): Reado
     for (const corner of corners) for (const place of [corner, ...sidesAt(lattice, corner)]) places.add(place);
   }
   return places;
+}
+
+/** Whether a line or an area touches one of some grids and clue blocks. What lies on a single place goes along with its grid. */
+export function reaches(key: Key, mark: Mark, grids: ReadonlySet<string>): boolean {
+  const places = kindOf(key) === "line" ? (mark as LineMark).runs.flat() : kindOf(key) === "area" ? (mark as AreaMark).cells : [];
+  return places.some((place) => grids.has(gridOf(place) ?? ""));
 }
 
 /** Whether a mark lies on some places of clue blocks. A line reaches over many, so that one anywhere on a block counts. */

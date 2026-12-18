@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from "vue";
 import type { GridLook } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { CLUES, sideWords } from "../document/clueBlocks";
+import { UNIT_SIZE } from "../document/placing";
 import { MOST_LINES, newDesign, type NewClues, type Size } from "../document/newDesign";
 import type { ClueSide } from "../geometry/clues";
 import type { Field } from "../geometry/fields";
@@ -14,9 +15,12 @@ import { clueGripsOf } from "../tools/clues";
 import { CREAM } from "../tools/looks";
 import { Shapes } from "./Shapes";
 
-const emit = defineEmits<{ create: [size: Size, clues: NewClues]; close: [] }>();
+/** Without `beside` it asks for a new design, and with it for another grid, which first has cells as the one beside it. */
+const props = defineProps<{ beside?: { kind: Size["kind"]; unit: number } }>();
+const emit = defineEmits<{ create: [size: Size, clues: NewClues, unit: number]; close: [] }>();
 const dialog = ref<HTMLDialogElement>();
-const kind = ref<Size["kind"]>("square");
+const kind = ref<Size["kind"]>(props.beside?.kind ?? "square");
+const unit = ref(props.beside?.unit ?? 1);
 const size = reactive({ columns: 9, rows: 9, side: 4 });
 const MOST_SIDE = MOST_LINES / 2;
 
@@ -147,7 +151,7 @@ function release(): void {
 
 function create() {
   if (!chosen.value) return;
-  emit("create", chosen.value, clues.value);
+  emit("create", chosen.value, clues.value, unit.value);
   leave();
 }
 /** The browser tells a little late that a dialog has closed, and until then the keys would count for nothing. */
@@ -161,7 +165,7 @@ onMounted(() => dialog.value?.showModal());
 <template>
   <dialog ref="dialog" aria-labelledby="new-title" @close="$emit('close')">
     <form @submit.prevent="create">
-      <h2 id="new-title">New design</h2>
+      <h2 id="new-title">{{ beside ? "Add grid" : "New design" }}</h2>
       <fieldset class="segments">
         <legend>Cells</legend>
         <label><input v-model="kind" type="radio" name="kind" value="square" /><span>Squares</span></label>
@@ -173,6 +177,9 @@ onMounted(() => dialog.value?.showModal());
       </div>
       <div v-else class="fields">
         <label>Cells along a side<input v-model.number="size.side" type="number" min="1" :max="MOST_SIDE" required /></label>
+      </div>
+      <div v-if="beside" class="fields">
+        <label title="1 is the usual size">Size of a cell<input v-model.number="unit" type="number" :min="UNIT_SIZE.least" :max="UNIT_SIZE.most" :step="UNIT_SIZE.step" required /></label>
       </div>
       <fieldset class="clue-sides">
         <legend>Clue blocks</legend>
@@ -197,7 +204,7 @@ onMounted(() => dialog.value?.showModal());
       </div>
       <footer>
         <button type="button" class="quiet" @click="leave">Cancel</button>
-        <button type="submit" class="main" :disabled="!chosen">Create</button>
+        <button type="submit" class="main" :disabled="!chosen">{{ beside ? "Add" : "Create" }}</button>
       </footer>
     </form>
   </dialog>
