@@ -159,6 +159,56 @@ test("a stack is typed from three slots out, the next line begins as far out, an
   await expect(designer.message()).toHaveText("There are no gaps between these clues");
 });
 
+test("a wrong number key loses nothing: the caret comes back behind its clue, and Fill paints clues over", async ({ designer, page }) => {
+  await start(designer);
+  const [x, y] = await tab(designer);
+  await designer.drag([[x, y], [x, y - 1]]);
+  await page.getByRole("combobox", { name: "Toolset" }).selectOption("Picture clues");
+  const keys = page.getByRole("navigation", { name: "Toolset" }).locator("kbd");
+  const paint = async (slot: string) => {
+    const { start: marks, looks } = await saved(designer);
+    return looks[marks[`text|g1.top/f:${slot}`]!.look]!.backingPaint;
+  };
+  await page.keyboard.press("2");
+  await expect(keys.first()).toHaveText("1");
+  await designer.drag([[0.5, -1.5]]);
+  await expect(keys.first()).toHaveText("Alt 1");
+  await page.keyboard.type("3");
+  // Alt and 1 is a cell and no clue. Alt and the right number goes on behind the 3.
+  await page.keyboard.press("Alt+1");
+  await expect(designer.tool("Fill")).toHaveAttribute("aria-pressed", "true");
+  await expect(keys.first()).toHaveText("1");
+  await page.keyboard.press("2");
+  await expect(keys.first()).toHaveText("Alt 1");
+  // So it does once the pipette is put away.
+  await page.getByRole("button", { name: "Pipette" }).first().click();
+  await expect(keys.first()).toHaveText("1");
+  await page.keyboard.press("Escape");
+  await page.keyboard.type("4");
+  expect(await clues(designer)).toEqual({ "0;1": "3", "0;0": "4" });
+  // After a stroke of another tool, or Esc, the caret is gone for good.
+  await page.keyboard.press("Alt+1");
+  await designer.drag([[0.5, 0.5]]);
+  await page.keyboard.press("2");
+  await expect(keys.first()).toHaveText("1");
+  await designer.drag([[1.5, -0.5]]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("1");
+  await page.keyboard.press("2");
+  await expect(keys.first()).toHaveText("1");
+
+  // Fill gives both clues another colour with one drag, and takes it off again.
+  await page.keyboard.press("f");
+  await page.getByRole("button", { name: "Red", exact: true }).click();
+  await designer.drag([[0.5, -0.5], [0.5, -1.5]]);
+  expect([await paint("0;0"), await paint("0;1")]).toEqual(["#c8452f", "#c8452f"]);
+  await designer.move([0.5, -1.5]);
+  await expect(designer.where()).toHaveText("column 1 · clue 2 from the grid · red with “3”");
+  await designer.drag([[0.5, -1.5]]);
+  expect([await paint("0;0"), await paint("0;1")]).toEqual(["#c8452f", undefined]);
+  expect((await clues(designer))["0;1"]).toBe("3");
+});
+
 test("Space leaves a clue without a number, and Alt and R turn the two colours of the clue being typed", async ({ designer, page }) => {
   await start(designer);
   await designer.drag([await tab(designer)]);

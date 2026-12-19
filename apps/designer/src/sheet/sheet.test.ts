@@ -459,6 +459,17 @@ describe("the look at the next mark", () => {
     expect(erased!.attributes).toMatchObject({ fill: "#fcfaf5", "fill-opacity": 0.55 });
   });
 
+  it("keeps the number of a clue as it is where a click would only take its paint off", () => {
+    const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }));
+    const look = { ink: "auto", size: 0.6, weight: 700, face: "sans" } as const;
+    document.edit((draft) => draft.set("start", "text|g1/f:0,0", { look: { ...look, backing: "place", backingPaint: "#22335c" }, text: "3" }));
+    const scene = sceneOf(document);
+    const bare = { look, text: "3" };
+    const [pale, ...number] = previewShapes(scene, [{ key: "text|g1/f:0,0", value: bare }], "g1/f:0,0").shapes;
+    expect(pale!.attributes).toMatchObject({ fill: "#fcfaf5", "fill-opacity": 0.55 });
+    expect(number).toEqual(markShapes(scene, "text|g1/f:0,0", bare)!.shapes);
+  });
+
   it("shows only what a click does to its own piece, not the rest of the fill that it writes again", () => {
     const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }));
     const scene = sceneOf(document);

@@ -1,12 +1,14 @@
-import type { FillMark, Paint } from "../document/design";
+import type { FillMark, Key, Paint, TextMark } from "../document/design";
 import { fillAt, setFill, slicesAt, type Edit } from "../document/fills";
 import { cutsIn, pieceAt, piecesOf, wedgeAt } from "../document/pieces";
 import { startsErasing } from "../document/rules";
 import { FACING, paintOn, SQUARE, turnedFacing } from "../document/splits";
+import { fillsPlace, paintOf, repaint } from "../document/texts";
 import { cellTowards, nearestTowards, towards } from "../geometry/arrows";
 import type { Cell, Place, Point } from "../geometry/names";
 import { around, middleOfSlices, outlineOf } from "../geometry/shape";
 import { paintStroke } from "../strokes/paint";
+import { remember } from "../strokes/walk";
 import type { DrawingTool, Ground, Keys } from "./tool";
 
 /** What Fill paints with: a paint, and for two colours the way the first one faces, in degrees clockwise from up. */
@@ -21,6 +23,8 @@ export function fillMark({ paint, facing = FACING }: FillSettings, outline: read
   return { look: { paint: stored }, ...(from ? { from } : {}) };
 }
 
+const textAt = ({ document, drawing }: Ground, key: Key) => document.get(drawing, key) as TextMark | undefined;
+
 /** The way two colours face after R on a cell: its next split clockwise, or back. */
 export const turnedOn = ({ facing = FACING }: FillSettings, outline: readonly Point[], back: boolean): number =>
   turnedFacing(outline, facing, back);
@@ -30,7 +34,13 @@ export interface FillTool extends DrawingTool {
   outline(ground: Ground, place: Place): Point[];
 }
 
-/** Puts a paint on cells, and on the pieces that cuts make of them. */
+/** A text whose backing fills its cell or piece, and which of them. */
+interface Clue { key: Key; on: Place }
+
+/**
+ * Puts a paint on cells, and on the pieces that cuts make of them. Where the backing of a text fills a place, as that of a
+ * clue in colour does, that is the paint of the place, so Fill changes it or takes it off and leaves the number.
+ */
 export function fillTool(settings: FillSettings): FillTool {
   const outline = ({ field: { lattice } }: Ground, place: Place) => outlineOf(lattice, slicesAt(lattice, place).cell);
   const next = (ground: Ground, place: Place): FillMark => fillMark(settings, outline(ground, place));
@@ -41,12 +51,31 @@ export function fillTool(settings: FillSettings): FillTool {
   /** In End the cuts of Start count as well. */
   const cuts = ({ document, drawing }: Ground) =>
     cutsIn(drawing === "end" ? [document.marks("start"), document.marks("end")] : [document.marks("start")]);
-  const erases = (ground: Ground, place: Place, keys: Keys) =>
-    keys.erase || startsErasing(fillAt(read(ground), ground.field.lattice, place), next(ground, place));
-  const write = (ground: Ground, place: Place, erase: boolean): Edit[] =>
-    setFill(read(ground), ground.field.lattice, place, erase ? undefined : next(ground, place));
-
   const pieces = (ground: Ground, cell: Cell) => piecesOf(ground.field.lattice, cuts(ground), cell);
+  const cluesIn = (ground: Ground, cell: Cell): Clue[] =>
+    [...new Set([cell, ...pieces(ground, cell)])].flatMap((on) =>
+      ground.document.at(ground.drawing, "text", on).filter((key) => fillsPlace(key, textAt(ground, key)!)).map((key) => ({ key, on })));
+  /** The clues whose paint is that of a place. A clue that fills the whole cell is that of each part of it. */
+  const cluesAt = (clues: readonly Clue[], cell: Cell, place: Place) => clues.filter(({ on }) => on === place || on === cell);
+
+  const erases = (ground: Ground, place: Place, keys: Keys) => {
+    const { cell } = slicesAt(ground.field.lattice, place);
+    const clue = cluesAt(cluesIn(ground, cell), cell, place).at(-1);
+    const there = clue ? paintOf(textAt(ground, clue.key)!) : fillAt(read(ground), ground.field.lattice, place);
+    return keys.erase || startsErasing(there, next(ground, place));
+  };
+  /** A drag hands over the clues that a cell had before it came, so that it does not paint under one that it has just bared. */
+  const write = (ground: Ground, place: Place, erase: boolean, before?: (cell: Cell) => Clue[]): Edit[] => {
+    const { cell } = slicesAt(ground.field.lattice, place);
+    const fill = erase ? undefined : next(ground, place);
+    const clues = cluesAt(before?.(cell) ?? cluesIn(ground, cell), cell, place);
+    if (!clues.length) return setFill(read(ground), ground.field.lattice, place, fill);
+    return clues.flatMap(({ key }) => {
+      const text = textAt(ground, key);
+      return text && fillsPlace(key, text) ? [{ key, value: repaint(text, fill) }] : [];
+    });
+  };
+
   const point = ({ field: { lattice } }: Ground, place: Place): Point => {
     const { cell, slices } = slicesAt(lattice, place);
     return middleOfSlices(outlineOf(lattice, cell), slices);
@@ -58,13 +87,14 @@ export function fillTool(settings: FillSettings): FillTool {
       const cell = lattice.cellAt(at);
       if (!cell) return null;
       const piece = pieceAt(lattice, cuts(ground), cell, at);
-      return keys.shift && piece === cell ? wedgeAt(lattice, cell, at) : piece;
+      return keys.shift && piece === cell && !cluesIn(ground, cell).length ? wedgeAt(lattice, cell, at) : piece;
     },
     click: (ground, place, keys) => write(ground, place, erases(ground, place, keys)),
     start(ground, draft, press, keys) {
+      const before = remember((cell: Cell) => cluesIn(ground, cell));
       return paintStroke(draft, ground.field.lattice, press, keys.shift, cuts(ground), (place, decide) => {
         const erase = decide(() => erases(ground, place, keys));
-        for (const { key, value } of write(ground, place, erase)) draft.set(ground.drawing, key, value);
+        for (const { key, value } of write(ground, place, erase, before)) draft.set(ground.drawing, key, value);
       });
     },
     sample: () => fillMark(settings, SQUARE),

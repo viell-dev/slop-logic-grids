@@ -2,6 +2,7 @@
 import { SHEET } from "../document/inks";
 import { keyOf, kindOf, type Key, type Mark } from "../document/design";
 import { slicesAt, type Edit } from "../document/fills";
+import { fillsPlace } from "../document/texts";
 import { toField, toSheet, type Field } from "../geometry/fields";
 import { halfName, readPlace, type Cell, type Place, type Point } from "../geometry/names";
 import { add, around, distance, outlineOf, pointOf, scale, sliceOutline, subtract, widthOf } from "../geometry/shape";
@@ -50,11 +51,20 @@ export function previewShapes(scene: Scene, edits: readonly Edit[], place: Place
     ];
     return { shapes, hides: [...borders, ...scene.row("start", place)] };
   }
+  const pale = field && kind !== "free" ? [path(closedPath(pieceOutline(field, place)), { fill: field.grid.look.paper ?? SHEET, "fill-opacity": 0.55 })] : [];
   if (added.length) {
+    // A clue that only loses its paint keeps its number, which stays as it is over the place that grows pale.
+    const bared = added.filter(({ key, value }) => "text" in value && !fillsPlace(key, value) && loses(scene, key));
+    if (bared.length) return { shapes: [...pale, ...bared.flatMap(({ key, value }) => markShapes(scene, key, value)?.shapes ?? [])], hides: [] };
     return { shapes: [group(added.flatMap(({ key, value }) => markShapes(scene, key, value)?.shapes ?? []), { opacity: FAINT })], hides: [] };
   }
-  const pale = field && kind !== "free" ? [path(closedPath(pieceOutline(field, place)), { fill: field.grid.look.paper ?? SHEET, "fill-opacity": 0.55 })] : [];
   return { shapes: kind === "cell" || kind === "part" ? pale : [], hides: [] };
+}
+
+/** Whether a text fills its place with a paint as it is now. */
+function loses(scene: Scene, key: Key): boolean {
+  const mark = marksOf(scene, "start")?.get(key);
+  return mark !== undefined && "text" in mark && fillsPlace(key, mark);
 }
 
 /** Whether a mark on one place covers another: the same place, or a cell or run of slices that holds all of it. */

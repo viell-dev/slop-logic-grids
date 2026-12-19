@@ -32,6 +32,9 @@ export interface Caret {
   after?: boolean;
 }
 
+/** Typing that was left off: the caret as it stood, and what Backspace goes back over. */
+export interface LeftOff { caret: Caret; written: Pick<Caret, "target" | "run">[]; revision: number }
+
 /** A change that shows and is not kept yet. */
 interface Making {
   draft: Draft;
@@ -343,6 +346,19 @@ export class Typing {
     this.written = [];
     this.arrowed = null;
     this.caret = null;
+  }
+
+  /** Ends the typing as `end` does, and tells where it was, for `resume`. */
+  leaveOff(): LeftOff | null {
+    this.write();
+    const { caret, written } = this;
+    this.end();
+    return caret && { caret, written, revision: this.document.revision };
+  }
+
+  /** Goes on where the typing was left off, while the design is still the same. */
+  resume({ caret, written, revision }: LeftOff): void {
+    if (revision === this.document.revision) [this.caret, this.written] = [caret, written];
   }
 
   private divides() {

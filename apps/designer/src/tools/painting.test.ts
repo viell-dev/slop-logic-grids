@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ClueBlock, GridEntry, Paint } from "../document/design";
+import type { ClueBlock, FillMark, GridEntry, Paint, TextMark } from "../document/design";
 import { DesignDocument, type Draft } from "../document/document";
 import { newDesign, rectangle } from "../document/newDesign";
 import { spokeName, type Cell, type Point } from "../geometry/names";
@@ -252,5 +252,69 @@ describe("Fill on a square grid", () => {
     expect(tool.cursor.kept!(ground, piece)).toBe(piece);
     own.undo();
     expect(tool.cursor.kept!(ground, piece)).toBe(cell);
+  });
+});
+
+describe("Fill on a text that fills its cell with a paint", () => {
+  const look = { ink: "auto", size: 0.6, weight: 700, face: "sans" } as const;
+  const clue = (text: string, backingPaint: Paint = navy): TextMark => ({ look: { ...look, backing: "place", backingPaint }, text });
+  /** Three cells in a row: the middle one has the text. */
+  function sheet(text: TextMark) {
+    const document = new DesignDocument(newDesign({ kind: "square", columns: 3, rows: 1 }));
+    const ground: Ground = { document, drawing: "start", field: document.fields.list[0]! };
+    document.edit((draft) => draft.set("start", "text|g1/f:1,0", text));
+    const drag = (paint: Paint, points: readonly Point[], keys: Partial<Keys> = {}) => {
+      const draft = document.begin();
+      const stroke = fillTool({ paint }).start(ground, draft, points[0]!, { ...NO_KEYS, ...keys });
+      for (const point of points.slice(1)) stroke.move(point);
+      draft.commit();
+      return Object.fromEntries(document.marks("start"));
+    };
+    return { document, ground, drag };
+  }
+  const key = "text|g1/f:1,0";
+
+  it("gives it another paint, and takes the same paint off and leaves the number", () => {
+    const { drag, document } = sheet(clue("3"));
+    expect(drag(red, [[1.5, 0.5]])).toEqual({ [key]: clue("3", red) });
+    expect(drag(red, [[1.5, 0.5]])).toEqual({ [key]: { look, text: "3" } });
+    document.undo();
+    document.undo();
+    expect(Object.fromEntries(document.marks("start"))).toEqual({ [key]: clue("3") });
+    // With the paint off, Fill paints the cell below the number.
+    drag(navy, [[1.5, 0.5]], { erase: true });
+    expect(drag(red, [[1.5, 0.5]])).toEqual({ [key]: { look, text: "3" }, "fill|g1/f:1,0": { look: { paint: red } } });
+  });
+
+  it("takes a clue without a number away with its paint", () => {
+    expect(sheet(clue("")).drag(red, [[1.5, 0.5]], { erase: true })).toEqual({});
+  });
+
+  it("splits two colours as it does in a cell, also where the press is on a wedge of it", () => {
+    const split: Paint = { split: [navy, red] };
+    const { drag, ground } = sheet(clue("3"));
+    expect(fillTool({ paint: navy }).aim(ground, [1.5, 0.1], { ...NO_KEYS, shift: true })).toBe("g1/f:1,0");
+    const turned = fillTool({ paint: { split: [red, navy] } }).click(ground, "g1/f:1,0", NO_KEYS, [1.5, 0.5]);
+    expect(turned).toEqual([{ key, value: { ...clue("3", split), from: 4 } }]);
+    expect(drag(split, [[1.5, 0.1]], { shift: true })).toEqual({ [key]: clue("3", split) });
+  });
+
+  it("takes it along in a drag over cells, and backs out of it", () => {
+    const { drag } = sheet(clue("3"));
+    const filled = { look: { paint: red } };
+    expect(drag(red, [[0.5, 0.5], [1.5, 0.5], [0.5, 0.5]])).toEqual({ [key]: clue("3"), "fill|g1/f:0,0": filled });
+    expect(drag(red, [[2.5, 0.5], [0.5, 0.5]])).toEqual({ [key]: clue("3", red), "fill|g1/f:0,0": filled, "fill|g1/f:2,0": filled });
+  });
+
+  it("leaves a fill that lies hidden under it alone, however much of the cell one drag passes", () => {
+    const { drag, document } = sheet(clue("3"));
+    const below: FillMark = { look: { paint: red } };
+    document.edit((draft) => draft.set("start", "fill|g1/f:1,0", below));
+    expect(drag(navy, [[1.5, 0.1], [1.9, 0.5], [1.5, 0.9], [1.1, 0.5]], { erase: true, shift: true })).toEqual({ [key]: { look, text: "3" }, "fill|g1/f:1,0": below });
+  });
+
+  it("paints below a text with any other backing", () => {
+    const disc: TextMark = { look: { ...look, backing: "disc", backingPaint: navy }, text: "3" };
+    expect(sheet(disc).drag(red, [[1.5, 0.5]])).toEqual({ [key]: disc, "fill|g1/f:1,0": { look: { paint: red } } });
   });
 });

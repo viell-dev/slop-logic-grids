@@ -80,7 +80,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       } else if ("cells" in value) {
         const cells = value.cells.map((cell) => `${field.id}/${cell}`);
         draft.set("start", `area|#${document.nextNumber()}`, { ...value, cells } satisfies AreaMark);
-      } else draft.set("start", key.replace("|", `|${field.id}/`), ("text" in value ? value : { look: value }) as Mark);
+      } else draft.set("start", key.replace(/\|(?=(\.?))/, (_, block) => `|${field.id}${block ? "" : "/"}`), ("text" in value ? value : { look: value }) as Mark);
     }
   });
   const ground: Ground = { document, drawing: "start", field };
@@ -171,7 +171,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       const own = (point: Point) => (named ? toField(named, point) : point);
       const stroke = named
         ? new MoveStroke(draft, { ...ground, field: named }, own(move.way[0]!))
-        : drawing?.start({ ...ground, field: document.fields.get(field.id)! }, draft, move.way[0]!, keys);
+        : drawing?.start({ ...ground, field: (tool === "grid" ? document.fields.get(field.id) : document.fields.at(move.way[0]!))! }, draft, move.way[0]!, keys);
       chosen = named?.id ?? chosen;
       pulled = stroke instanceof ClueStroke ? stroke : null;
       move.way.forEach((point, i) => {
