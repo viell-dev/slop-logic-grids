@@ -1,5 +1,6 @@
 /** Typing clues that make room: from the grid or from any slot further out, on each side of squares and triangles. */
 import { describe, expect, it } from "vitest";
+import { BARE } from "../document/clueBlocks";
 import { keyOf, type ClueBlock, type Grid, type GridEntry, type Ink, type Mark, type SymbolMark, type TextMark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { hexagon, rectangle } from "../document/newDesign";
@@ -25,7 +26,7 @@ const KEY = /^(Enter|Escape|Tab|Backspace|Delete|Arrow\w+)$/;
 const grid = (over: Partial<Grid>): Grid =>
   ({ kind: "square", name: "Grid", at: [0, 0], unit: 1, cells: rectangle(4, 4), gaps: [], look: { dots: true, lines: "none", frame: "none" }, ...over });
 const block = (axis: string, end: "start" | "end", over: Partial<ClueBlock> = {}): ClueBlock =>
-  ({ kind: "clues", name: "Clues", of: "g", axis, end, depth: 1, slot: 1, gap: 0.12, shifts: true, look: { boxes: "none" }, ...over });
+  ({ kind: "clues", name: "Clues", of: "g", axis, end, depth: 1, slot: 1, gap: 0.12, shifts: true, look: BARE, ...over });
 
 /** A design with a clue block `c`, and typing in it. */
 function sheet(clues: ClueBlock, over: Partial<Grid> = {}, settings = CLUES, more: Record<string, GridEntry> = {}) {

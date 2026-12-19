@@ -46,7 +46,7 @@ function gridText(grid: GridEntry): string {
     ? [
         { kind: grid.kind, name: grid.name, of: grid.of, axis: grid.axis, end: grid.end },
         { depth: grid.depth, slot: grid.slot, gap: grid.gap, shifts: grid.shifts },
-        { look: pick(grid.look, "boxes", "paper") },
+        { look: pick(grid.look, "lines", "frame", "paper") },
       ]
     : [
         { kind: grid.kind, name: grid.name, at: grid.at.map(number), unit: grid.unit },

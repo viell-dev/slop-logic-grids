@@ -1,7 +1,7 @@
 import type { Run } from "../geometry/cells";
 import type { ClueSide } from "../geometry/clues";
 import type { KindName } from "../geometry/kinds";
-import { blockId, boxesBeside, newBlock } from "./clueBlocks";
+import { blockId, clueLookBeside, newBlock } from "./clueBlocks";
 import type { Design, Grid, GridEntry, GridLook } from "./design";
 
 /** A grid of triangles has six sides of one length, a grid of squares has columns and rows. */
@@ -32,7 +32,7 @@ export interface NewClues { sides: readonly ClueSide[]; slots: number }
 export function newDesign(size: Size, look?: GridLook, clues: NewClues = { sides: [], slots: 1 }): Design {
   const grid = newGrid(size, look);
   const grids = new Map<string, GridEntry>([["g1", grid]]);
-  for (const side of clues.sides) grids.set(blockId(grids, "g1", size.kind, side), newBlock("g1", size.kind, side, clues.slots, boxesBeside(grid.look)));
+  for (const side of clues.sides) grids.set(blockId(grids, "g1", size.kind, side), newBlock("g1", size.kind, side, clues.slots, clueLookBeside(grid.look)));
   return {
     id: crypto.randomUUID(),
     title: "",

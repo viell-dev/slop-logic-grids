@@ -9,7 +9,7 @@ import { add, around, distance, outlineOf, pointOf, scale, sliceOutline, subtrac
 import { TAB, tabCentre, type ClueGrip } from "../tools/clues";
 import { GRIP, gripCentre, isTab, leftOutWords, sameGrip, TICK, type Grip } from "../tools/grid";
 import { TAG, tagOf } from "../tools/tags";
-import { rimsOf } from "./gridShapes";
+import { paperOf, rimsOf } from "./gridShapes";
 import { markShapes, placeOfMark } from "./markShapes";
 import { marksOf, sceneAfter, type Scene } from "./scene";
 import { group, path, type Shape } from "./shapes";
@@ -51,7 +51,7 @@ export function previewShapes(scene: Scene, edits: readonly Edit[], place: Place
     ];
     return { shapes, hides: [...borders, ...scene.row("start", place)] };
   }
-  const pale = field && kind !== "free" ? [path(closedPath(pieceOutline(field, place)), { fill: field.grid.look.paper ?? SHEET, "fill-opacity": 0.55 })] : [];
+  const pale = field && kind !== "free" ? [path(closedPath(pieceOutline(field, place)), { fill: paperOf(field, slicesAt(field.lattice, place).cell) ?? SHEET, "fill-opacity": 0.55 })] : [];
   if (added.length) {
     // A clue that only loses its paint keeps its number, which stays as it is over the place that grows pale.
     const bared = added.filter(({ key, value }) => "text" in value && !fillsPlace(key, value) && loses(scene, key));

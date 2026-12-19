@@ -18,6 +18,8 @@ export interface Field {
   /** The grid itself, or the one the clue block belongs to. */
   grid: Grid;
   block?: ClueBlock;
+  /** The grid that a clue block belongs to, where it lies. */
+  owner?: Field;
   /** The lattice of a clue block, with what only such a block can tell. */
   clues?: ClueLattice;
   /** The clue blocks of a grid, in the order in which they are listed. A clue block has none. */
@@ -26,6 +28,9 @@ export interface Field {
 
 export const toSheet = (field: Field, [x, y]: Point): Point => [field.at[0] + x * field.unit, field.at[1] + y * field.unit];
 export const toField = (field: Field, [x, y]: Point): Point => [(x - field.at[0]) / field.unit, (y - field.at[1]) / field.unit];
+
+/** The grid itself, or the grid that a clue block belongs to. */
+export const ownerOf = (field: Field): Field => field.owner ?? field;
 
 /** How far from a grid, in sheet units, the pointer still belongs to it rather than to the one last used. */
 const NEAR = 1;
@@ -64,11 +69,13 @@ export class Fields {
       const lattice = still?.lattice ?? withGaps(base, spacingOf(base, cells, grid.gaps));
       const { at, unit } = grid;
       const shapes = entries.map(([blockId, block]) => ({ ...block, prefix: `${blockId}/` }));
-      const blocks = clueBlocks(base, lattice, cells, shapes).map((clues, i): Field => {
+      const blocks: Field[] = [];
+      const owner: Field = { id, lattice, at, unit, cells, grid, blocks };
+      for (const [i, clues] of clueBlocks(base, lattice, cells, shapes).entries()) {
         const [blockId, block] = entries[i]!;
-        return { id: blockId, lattice: clues, at, unit, cells: slotsOf(clues, block), grid, block, clues, blocks: [] };
-      });
-      keep(id, { grid, entries, fields: [{ id, lattice, at, unit, cells, grid, blocks }, ...blocks] });
+        blocks.push({ id: blockId, lattice: clues, at, unit, cells: slotsOf(clues, block), grid, block, owner, clues, blocks: [] });
+      }
+      keep(id, { grid, entries, fields: [owner, ...blocks] });
     }
     this.list = [...grids.keys()].map((id) => made.get(id)!);
     this.byId = made;
@@ -87,7 +94,7 @@ export class Fields {
   /** Those that can have a place in common with the one a place is named by: itself, and the clue blocks of its grid. */
   around(place: Place): Field[] {
     const own = this.of(place);
-    return own ? [own, ...this.ownerOf(own).blocks.filter((field) => field !== own)] : [];
+    return own ? [own, ...ownerOf(own).blocks.filter((field) => field !== own)] : [];
   }
 
   /**
@@ -116,7 +123,7 @@ export class Fields {
     if (read.kind !== "side" && read.kind !== "corner") return keeps;
     if (!own.clues) return there ? this.byId.get(own.id)!.blocks[0]?.clues!.counts(place) ?? place : null;
     // Its line may have no stack now, while the one beside it still has that side.
-    const names = [place, ...before.ownerOf(own).blocks.flatMap((block) => block.clues!.others(place))];
+    const names = [place, ...ownerOf(own).blocks.flatMap((block) => block.clues!.others(place))];
     for (const name of names) {
       const now = this.of(name)?.clues?.counts(name);
       if (now) return now;
@@ -140,7 +147,7 @@ export class Fields {
   at(p: Point, last?: Field | null): Field | null {
     const [field] = this.printedAt(p);
     if (field) {
-      const owner = this.ownerOf(field);
+      const owner = ownerOf(field);
       return owner !== field && this.distance(owner, p) < RIM ? owner : field;
     }
     let best: { field: Field; away: number } | null = null;
@@ -150,12 +157,7 @@ export class Fields {
     }
     if (best) return best.field;
     const used = last && this.byId.get(last.id);
-    return (used && this.ownerOf(used)) || this.list.find((field) => !field.block) || null;
-  }
-
-  /** The grid itself, or the grid that a clue block belongs to. */
-  private ownerOf(field: Field): Field {
-    return (field.block && this.byId.get(field.block.of)) || field;
+    return (used && ownerOf(used)) || this.list.find((field) => !field.block) || null;
   }
 
   /** How far a point is from the nearest printed cell, up to where it no longer matters. */

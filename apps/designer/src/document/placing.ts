@@ -4,7 +4,7 @@ import { Fields, toSheet, type Field } from "../geometry/fields";
 import { number, type Point } from "../geometry/names";
 import { boundsOf, boundsOfCells, type Bounds } from "../geometry/outline";
 import { outlineOf } from "../geometry/shape";
-import { blockId, boxesBeside, newBlock } from "./clueBlocks";
+import { blockId, clueLookBeside, newBlock } from "./clueBlocks";
 import type { Grid, GridEntry } from "./design";
 import type { DesignDocument } from "./document";
 import { newGrid, type NewClues, type Size } from "./newDesign";
@@ -78,8 +78,8 @@ export function gridBeside(document: DesignDocument, like: Field, size: Size, un
   const id = `g${number}`;
   const grid: Grid = { ...newGrid(size, { ...like.grid.look }), name: `Grid ${number}`, unit };
   const grids = new Map<string, GridEntry>([[id, grid]]);
-  const boxes = like.blocks[0]?.block!.look ?? boxesBeside(grid.look);
-  for (const side of sides) grids.set(blockId(grids, id, size.kind, side), newBlock(id, size.kind, side, slots, boxes));
+  const look = like.blocks[0]?.block!.look ?? clueLookBeside(grid.look);
+  for (const side of sides) grids.set(blockId(grids, id, size.kind, side), newBlock(id, size.kind, side, slots, look));
   const made = new Fields(grids);
   const field = made.get(id)!;
   // Its own clues may stand on the left, between it and the others.

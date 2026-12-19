@@ -200,7 +200,7 @@ export class Sheet {
         for (const drawing of this.shown) for (const other of sides.flatMap((side) => this.document.at(drawing, "symbol", side))) marks.set(`${drawing} ${other}`, [drawing, other]);
       }
       for (const side of sides) {
-        // The rim of a grid is also the inner side of the clue boxes there, and two clue blocks can share a side.
+        // The rim of a grid is also the inner side of the clue slots there, and two clue blocks can share a side.
         for (const field of this.home.fields.around(side)) {
           const own = this.grids.get(field.id)!;
           const blocks = printed.get(own) ?? new Set();

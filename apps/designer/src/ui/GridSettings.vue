@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import { CLUES } from "../document/clueBlocks";
-import type { GridLook, Ink } from "../document/design";
+import type { ClueLook, GridLook, Ink } from "../document/design";
 import { UNIT_SIZE, type Beside } from "../document/placing";
 import { GAP, type GridPanel } from "../tools/grid";
-import { PRESETS, presetOf, type Boxes } from "../tools/looks";
+import { PRESETS, presetOf } from "../tools/looks";
 import ColourLine from "./ColourLine.vue";
 import {
-  addClues, changeLook, closeClueGaps, makeRoom, mixPaper, openGap, placeGrid, removeClues, removeGrid, renameGrid, setBoxes, setClues, setGap, sizeCells, slotWords, usePreset,
+  addClues, changeClueLook, changeLook, closeClueGaps, makeRoom, mixCluePaper, mixPaper, openGap, placeGrid, removeClues, removeGrid, renameGrid, setClues, setGap, sizeCells,
+  slotWords, usePreset,
   type ClueChange, type GridEdit, type GridMix,
 } from "./gridEdits";
 import Icon from "./Icon.vue";
@@ -23,6 +24,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ edit: [edit: GridEdit]; mix: [mix: GridMix]; settle: []; choose: [clues: string]; shape: [grid: string]; add: [] }>();
 const look = (change: Partial<GridLook>) => emit("edit", changeLook(change));
+const clueLook = (change: Partial<ClueLook>) => emit("edit", changeClueLook(change));
 
 const LINES: readonly { lines: GridLook["lines"]; name: string }[] = [
   { lines: "none", name: "None" },
@@ -31,16 +33,11 @@ const LINES: readonly { lines: GridLook["lines"]; name: string }[] = [
 ];
 const FRAMES: readonly { frame: GridLook["frame"]; name: string; title: string }[] = [
   { frame: "none", name: "None", title: "No frame" },
-  { frame: "thin", name: "Thin", title: "A thin line round the printed cells" },
-  { frame: "heavy", name: "Heavy", title: "A heavy line round the printed cells" },
+  { frame: "thin", name: "Thin", title: "A thin line all round" },
+  { frame: "heavy", name: "Heavy", title: "A heavy line all round" },
   { frame: "corners", name: "Corners", title: "Only the corners of the frame" },
 ];
-const BOXES: readonly { boxes: Boxes; name: string; title: string }[] = [
-  { boxes: "none", name: "None", title: "Clues stand on the sheet" },
-  { boxes: "tray", name: "Tray", title: "A tinted tray under each clue" },
-  { boxes: "box", name: "Box", title: "A box round each clue" },
-];
-const preset = computed(() => presetOf(props.grid.look, props.grid.boxes));
+const preset = computed(() => presetOf(props.grid.look, props.grid.clueLook));
 const heavier = (event: Event) => Math.max(0, Math.min(99, Math.round(Number((event.target as HTMLInputElement).value)) || 0));
 
 /** Where a new gap goes: between which lines of which direction, after the one counted from 1. */
@@ -214,12 +211,28 @@ function change(next: ClueChange, event?: Event): void {
       </label>
       <button type="button" class="quiet" title="Moves the clues of every line up against the grid" @click="emit('edit', closeClueGaps(clues.id))">Close the gaps</button>
       <button type="button" class="quiet remove" title="Takes the block away with everything in it" @click="emit('edit', removeClues(clues.id))"><Icon name="close" />Remove {{ clues.name }}</button>
-      <fieldset class="segments three">
-        <legend>Clue boxes</legend>
-        <label v-for="{ boxes, name, title } in BOXES" :key="boxes" :title="title">
-          <input type="radio" name="grid-boxes" :value="boxes" :checked="boxes === grid.boxes" @change="emit('edit', setBoxes(boxes))" /><span>{{ name }}</span>
+    </template>
+    <template v-if="grid.clueLook">
+      <fieldset class="segments three" title="Between the clues of every clue block of this grid, and heavier where the lines of the grid are">
+        <legend>Lines between clues</legend>
+        <label v-for="{ lines, name } in LINES" :key="lines">
+          <input type="radio" name="clue-lines" :value="lines" :checked="lines === grid.clueLook.lines" @change="clueLook({ lines })" /><span>{{ name }}</span>
         </label>
       </fieldset>
+      <fieldset class="segments four" title="Round every clue block of this grid">
+        <legend>Frame round clues</legend>
+        <label v-for="{ frame, name, title } in FRAMES" :key="frame" :title="title">
+          <input type="radio" name="clue-frame" :value="frame" :checked="frame === grid.clueLook.frame" @change="clueLook({ frame })" /><span>{{ name }}</span>
+        </label>
+      </fieldset>
+      <ColourLine
+        :model-value="grid.clueLook.paper"
+        label="Paper under clues"
+        none
+        :own="own"
+        @update:model-value="emit('mix', mixCluePaper($event))"
+        @settle="emit('settle')"
+      />
     </template>
     <div v-if="grid.free.length" class="add">
       <button v-for="side in grid.free" :key="side.name" type="button" :aria-label="`Add clues: ${side.name}`" @click="emit('edit', addClues({ axis: side.axis, end: side.end }))">

@@ -208,7 +208,8 @@ function readClues(entry: Source, name: string): ClueBlock {
     gap: readNumber(field(entry, "gap"), `${name}: its space to the grid`, 0, 100),
     shifts: readFlag(field(entry, "shifts"), `${name}: whether its clues make room`),
     look: {
-      boxes: readChoice(field(look, "boxes"), `${name}: its boxes`, ["none", "tray", "box"]),
+      lines: readChoice(field(look, "lines"), `${name}: its lines`, ["none", "dotted", "solid"]),
+      frame: readChoice(field(look, "frame"), `${name}: its frame`, ["none", "thin", "heavy", "corners"]),
       ...optional(look, "paper", (value) => readInk(value, `${name}: its paper`, false)),
     },
   };

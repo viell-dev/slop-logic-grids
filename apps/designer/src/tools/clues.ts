@@ -3,8 +3,8 @@
  * block out, and a block has a grip on its outer edge that makes it deeper or shallower. Pushing it in stops at the
  * outermost slot in use, and takes away a block that nothing is written in.
  */
-import { blockId, boxesBeside, CLUES, newBlock } from "../document/clueBlocks";
-import type { ClueBlock, GridEntry } from "../document/design";
+import { BARE, blockId, clueLookBeside, CLUES, newBlock } from "../document/clueBlocks";
+import type { ClueBlock, ClueLook, GridEntry } from "../document/design";
 import type { Draft } from "../document/document";
 import { reshape, slotsInUse } from "../document/reshape";
 import { edgeCells } from "../geometry/cells";
@@ -54,7 +54,7 @@ const known = new WeakMap<Field, ClueGrip[]>();
 function findClueGrips(field: Field): ClueGrip[] {
   const { lattice, cells, grid, blocks } = field;
   if (field.block || !cells.size) return [];
-  const { slot, gap } = newBlock(field.id, grid.kind, { axis: lattice.axes[0]!, end: "start" }, 1, { boxes: "none" });
+  const { slot, gap } = newBlock(field.id, grid.kind, { axis: lattice.axes[0]!, end: "start" }, 1, BARE);
   const base = KINDS[grid.kind].lattice(`${field.id}/`);
   const free = clueRoom(base, lattice, cells, blocks.map((block) => block.block!), { slot, gap })
     .filter((side) => side.lines.length > side.leftOut.length)
@@ -116,10 +116,10 @@ export function cluesAt({ lattice, cells, blocks }: Field, at: Point): { field: 
   return null;
 }
 
-/** The boxes that a new clue block gets: those of the other blocks of its grid, or else the ones that suit the grid. */
-export function boxesFor(grids: ReadonlyMap<string, GridEntry>, field: Field): ClueBlock["look"] {
+/** The look that a new clue block gets: that of the other blocks of its grid, or else the one that suits the grid. */
+export function clueLookFor(grids: ReadonlyMap<string, GridEntry>, field: Field): ClueLook {
   const [other] = field.blocks;
-  return other ? (grids.get(other.id) as ClueBlock).look : boxesBeside(field.grid.look);
+  return other ? (grids.get(other.id) as ClueBlock).look : clueLookBeside(field.grid.look);
 }
 
 /**
@@ -145,7 +145,7 @@ export class ClueStroke extends Stroke {
     const { document, field } = ground;
     const { kind } = field.grid;
     this.id = grip.block ?? blockId(document.grids, field.id, kind, grip);
-    this.block = (grip.block && (document.grids.get(grip.block) as ClueBlock | undefined)) || newBlock(field.id, kind, grip, 1, boxesFor(document.grids, field));
+    this.block = (grip.block && (document.grids.get(grip.block) as ClueBlock | undefined)) || newBlock(field.id, kind, grip, 1, clueLookFor(document.grids, field));
     this.least = grip.block ? slotsInUse(document, grip.block) : 0;
     this.first = grip.block ? grip.depth : 1;
     this.depth = grip.depth;

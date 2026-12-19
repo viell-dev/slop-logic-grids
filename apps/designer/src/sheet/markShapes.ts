@@ -112,7 +112,7 @@ const SEAM = 0.03;
 
 /**
  * Paint on a cell or a piece of one. In a clue block it keeps clear of the sides of its slot, so that two clues of one
- * colour stay two, and the line of a clue box there lies between them.
+ * colour stay two, and the line between their slots lies between them.
  */
 function placePaint(field: Field, place: Place, paint: Paint, from: number | undefined): Shape[] {
   const { lattice, unit, block } = field;

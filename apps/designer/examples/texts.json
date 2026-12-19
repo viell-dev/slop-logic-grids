@@ -15,12 +15,12 @@
     "g1.top": {
       "kind": "clues", "name": "Above", "of": "g1", "axis": "y", "end": "start",
       "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
-      "look": { "boxes": "box" }
+      "look": { "lines": "solid", "frame": "thin", "paper": "#ffffff" }
     },
     "g1.left": {
       "kind": "clues", "name": "Left", "of": "g1", "axis": "x", "end": "start",
       "depth": 3, "slot": 1, "gap": 0.12, "shifts": true,
-      "look": { "boxes": "box" }
+      "look": { "lines": "solid", "frame": "thin", "paper": "#ffffff" }
     },
     "g2": {
       "kind": "triangle", "name": "Triangles", "at": [12, 0.5], "unit": 1,
@@ -31,17 +31,17 @@
     "g2.rows": {
       "kind": "clues", "name": "Rows", "of": "g2", "axis": "r", "end": "start",
       "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
-      "look": { "boxes": "box" }
+      "look": { "lines": "solid", "frame": "thin", "paper": "#ffffff" }
     },
     "g2.up": {
       "kind": "clues", "name": "Rising", "of": "g2", "axis": "s", "end": "end",
       "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
-      "look": { "boxes": "box" }
+      "look": { "lines": "solid", "frame": "thin", "paper": "#ffffff" }
     },
     "g2.down": {
       "kind": "clues", "name": "Falling", "of": "g2", "axis": "q", "end": "end",
       "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
-      "look": { "boxes": "box" }
+      "look": { "lines": "solid", "frame": "thin", "paper": "#ffffff" }
     }
   },
   "looks": {

@@ -9,6 +9,7 @@ import type { Gap } from "../geometry/gaps";
 import type { Point } from "../geometry/names";
 import { add, around, centreOf, dot, mean, outlineOf, scale, subtract } from "../geometry/shape";
 import type { ClueLattice } from "../geometry/clues";
+import { BOXES } from "../testing/kinds";
 import { gapGripsOf, gapSize, gridPanel, gridTool, gripAt, gripCentre, printedOf, resized, sameGrip, sideGripsOf, TICK, withGap } from "./grid";
 import { NO_KEYS, type Ground, type Keys } from "./tool";
 
@@ -203,7 +204,7 @@ describe("Grid", () => {
     ["triangles", TRIANGLES, "r"],
   ] as const)("grows a grid of %s on every side after a clue is in its clue block, and the block follows", (_, size, axis) => {
     const { document, field, drag, marks } = sheet(size);
-    const block: ClueBlock = { kind: "clues", name: "Clues", of: "g1", axis, end: "start", depth: 2, slot: 1, gap: 0.12, shifts: true, look: { boxes: "box" } };
+    const block: ClueBlock = { kind: "clues", name: "Clues", of: "g1", axis, end: "start", depth: 2, slot: 1, gap: 0.12, shifts: true, look: BOXES };
     const clues = () => document.fields.get("g1.clues")!;
     const lines = () => (clues().lattice as ClueLattice).lines;
     document.edit((draft) => draft.set("grids", "g1.clues", block));
