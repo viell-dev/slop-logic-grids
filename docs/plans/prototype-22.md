@@ -416,10 +416,16 @@ standard one. Every colour setting in every tool is the same line:
   eight hex digits, with or without `#`. Every change is the line's colour at once. Until something
   is drawn with it, the colour shows on the **Own colour** button and not yet under **This design**.
   Paper belongs to the design, so the grid shows it while it is mixed. Letting go keeps it, as one
-  colour of the design and one step to undo. If the drawing already uses the current colour, the
-  picker also offers **Change it everywhere**, with the number of marks. That recolours all of them
-  in Start and End, cells and clues alike, as one undo step. It comes with selecting and revising in
-  slice 8.
+  colour of the design and one step to undo.
+- **Change it everywhere** stands above the open picker, with the number of marks and papers that
+  have the line's colour. Without any it is greyed out. While it is on, mixing recolours all of them
+  in Start and End, cells and clues alike, also in patterns and two-colour paints. The sheet shows
+  it at once, and it is one undo step when the hand lets go. A colour that is only passed on the way
+  stays as it is. A click on a swatch or with the pipette changes the colour once and switches it
+  off again, so that the next click is for the line alone. The settings of the tools, **Picture
+  clues** and the design's own colours change with it, and go back with undo. **My tools** keep
+  their colours, as they belong to no design. Changed into a colour that the design has already, the
+  two are one, and only undo can tell them apart again.
 - **The pipette** takes a colour from the sheet. The next click takes the one under the pointer for
   this line, draws nothing and puts the pipette away. It takes what lies on top: one half of a
   two-colour tile, the ink of a number, a line, the paper. The colour and its code show beside the

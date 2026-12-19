@@ -68,6 +68,9 @@ export function fillKeyAt(read: Look, lattice: Lattice, place: Place): Key | und
 /** What has to be written so that a place has this fill, or none. Runs of equal fills are always one mark. */
 export function setFill(read: Look, lattice: Lattice, place: Place, fill: FillMark | undefined): Edit[] {
   const { cell, slices, count } = slicesAt(lattice, place);
+  // Nearly always it is one fill on a whole cell that gets another look.
+  const before = slices.length === count && fill ? read(keyOf("fill", cell)) : undefined;
+  if (before) return same(before, fill) ? [] : [{ key: keyOf("fill", cell), value: fill }];
   const { keys, fills } = fillsOf(read, cell, count);
   for (const slice of slices) fills[slice] = fill;
 

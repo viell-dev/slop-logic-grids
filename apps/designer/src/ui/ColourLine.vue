@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { computed, inject, ref, useId } from "vue";
+import { computed, inject, ref, useId, watch } from "vue";
 import type { Ink } from "../document/design";
 import { isOwn, STANDARD } from "../document/inks";
 import ColourPicker from "./ColourPicker.vue";
+import { EVERYWHERE } from "./everywhere";
 import Icon from "./Icon.vue";
 import { PIPETTE } from "./pipette";
+import { usesWords } from "./words";
 
 /**
  * The same line for every colour setting of every tool: the standard colours, then the design's own. Auto or None comes
  * first where it applies. None is no colour at all. Own colour mixes one or takes its code, and the pipette takes one
- * from the sheet. While one is mixed every change is the line's colour, and it settles once the hand lets go.
+ * from the sheet. While one is mixed every change is the line's colour, and it settles once the hand lets go. With Change
+ * it everywhere the line's colour changes in the whole design, and the settings that have it follow.
  */
 const props = defineProps<{ label: string; modelValue: Ink | undefined; own: readonly Ink[]; auto?: boolean; none?: boolean }>();
 const emit = defineEmits<{ "update:modelValue": [ink: Ink | undefined]; settle: [] }>();
@@ -22,8 +25,31 @@ const unlisted = computed(() => {
   const ink = props.modelValue;
   return ink && isOwn(ink) && !props.own.includes(ink) ? ink : null;
 });
+
+const everywhere = inject(EVERYWHERE, null);
+/** How much of the design has the line's colour, while the picker is open to change it. */
+const uses = computed(() => {
+  const ink = props.modelValue;
+  const found = mixing.value && ink && ink !== "auto" ? everywhere?.uses(ink) : undefined;
+  return found && found.marks + found.papers ? found : null;
+});
+/** Whether a change is one of the whole design, and the colour that the last of these gave it. */
+const all = ref(false);
+let given: Ink | undefined;
+// The line has another colour than that, so it shows something else now, and the switch was not meant for it.
+watch(() => props.modelValue, (ink) => { if (ink !== given) all.value = false; });
+watch([mixing, () => uses.value === null], () => { all.value = false; });
+
+function change(ink: Ink | undefined): void {
+  const from = props.modelValue;
+  if (!all.value || !uses.value || !from || !ink || ink === "auto") return emit("update:modelValue", ink);
+  given = ink;
+  everywhere!.change(from, ink);
+}
+/** A colour that is there to take is taken once, for the line or for the whole design. */
 function take(ink: Ink | undefined): void {
-  emit("update:modelValue", ink);
+  change(ink);
+  all.value = false;
   emit("settle");
 }
 </script>
@@ -92,6 +118,10 @@ function take(ink: Ink | undefined): void {
         @click="pipette.pick(line, take)"
       ><Icon name="pipette" />Pipette</button>
     </div>
-    <ColourPicker v-if="mixing" :model-value="modelValue" :label="label" @update:model-value="emit('update:modelValue', $event)" @settle="emit('settle')" />
+    <!-- It keeps its place while nothing has the colour, so that the picker does not move under the hand. -->
+    <label v-if="mixing && everywhere" class="check everywhere" title="All that has this colour in the design changes with it, also numbers, clues and paper">
+      <input v-model="all" type="checkbox" :disabled="!uses" /><span>Change it everywhere<small>{{ uses ? usesWords(uses) : "Nothing has this colour yet" }}</small></span>
+    </label>
+    <ColourPicker v-if="mixing" :model-value="modelValue" :label="label" @update:model-value="change($event)" @settle="emit('settle')" />
   </fieldset>
 </template>

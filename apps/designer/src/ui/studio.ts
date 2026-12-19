@@ -3,10 +3,12 @@ import { kindOf, type AreaMark, type BorderLook, type Design, type GridLook, typ
 import { sideWords } from "../document/clueBlocks";
 import { copyOf, fitted, readCopy } from "../document/copying";
 import { DesignDocument, type Draft, type Touched } from "../document/document";
-import { SHEET } from "../document/inks";
+import { inksOfLook, SHEET } from "../document/inks";
 import { newDesign, type NewClues, type Size as GridSize } from "../document/newDesign";
 import { besideOf, boundsOn, cornerOf, gridBeside, gridsOf, placedBy, type Beside } from "../document/placing";
+import { keyNow } from "../document/placed";
 import { hiddenClues } from "../document/reshape";
+import { same } from "../document/same";
 import { readDesign } from "../document/readFile";
 import { FACING, SQUARE } from "../document/splits";
 import { writeDesign } from "../document/writeFile";
@@ -41,7 +43,8 @@ import { PICKER, Selecting, type SelectPress } from "../tools/select";
 import type { SymbolSettings } from "../tools/symbol";
 import { MoveStroke, onTag } from "../tools/tags";
 import { turnedBacking, type TextSettings } from "../tools/text";
-import { draws, toolbox, type DrawingToolId, type Settings, type ToolId, type Using } from "../tools/toolbox";
+import { DRAWING, draws, toolbox, type DrawingToolId, type Settings, type ToolId, type Using } from "../tools/toolbox";
+import { recolour, recoloured, usesOf, type Uses } from "../tools/recolour";
 import { likeIt, lookOf } from "../tools/settingsOf";
 import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool";
 import { TextPress, Typing, type LeftOff } from "../tools/typing";
@@ -49,7 +52,7 @@ import { besideWords, slotWords, type GridEdit, type GridMix } from "./gridEdits
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
 import { Shelf } from "./shelf";
 import { counted, hereOf, markWords, selectedOf, whereIs, type Here, type Selected } from "./selected";
-import { contentWords, facingWords, paintWords, placeWords, toolWords } from "./words";
+import { contentWords, facingWords, paintWords, placeWords, toolWords, usesWords } from "./words";
 
 /** Fields of the page that keep the keyboard while the pointer goes over the sheet. */
 const TYPES_INTO = "textarea, select, input:not([type=checkbox], [type=radio], [type=range], [type=button])";
@@ -92,6 +95,18 @@ function change(settings: object, look: Partial<Settings[DrawingToolId]>): void 
   for (const [name, value] of Object.entries(look)) if (value === undefined) delete (settings as Record<string, unknown>)[name];
 }
 
+/** Puts a colour in the place of another in a list, unless it is in the list already. */
+const inPlace = (colours: readonly Ink[], from: Ink, to: Ink): Ink[] => (colours.includes(to) ? [...colours] : colours.map((ink) => (ink === from ? to : ink)));
+
+/**
+ * A colour that is being changed in the whole design: what it was at first and what it is now, what was selected, and the
+ * settings that had it, as they were. They are those of tools, and of what the panel shows.
+ */
+interface Turning { draft: Draft; from: Ink; to: Ink; before: readonly Key[]; had: { settings: Settings[DrawingToolId]; look: object }[] }
+
+/** Such a change that is a step of the design, with the colours that each tool had before it and after. */
+interface Turned { from: Ink; to: Ink; tools: { tool: DrawingToolId; before: object; after: object }[] }
+
 /** Ties the document, the sheet and the tools to the pointer and the keyboard. Vue sees only `state`. */
 export class Studio {
   readonly state = reactive({
@@ -123,6 +138,8 @@ export class Studio {
     looking: null as { held: boolean; words: string; at: Point | null } | null,
     canUndo: false,
     canRedo: false,
+    /** Goes up with every step that is kept, undone or redone, for what is counted in the design. */
+    revision: 0,
     zoom: 1,
     changed: false,
     file: "",
@@ -217,6 +234,11 @@ export class Studio {
   private typed: { draft: Draft; stroke: Stroke } | null = null;
   /** What a colour line is mixing in the design itself, as the paper of a grid. It shows, and is one change once it is settled. */
   private mixing: Draft | null = null;
+  /** What **Change it everywhere** is doing until the hand lets go, and each step that it made. */
+  private turning: Turning | null = null;
+  private readonly turns = new WeakMap<object, Turned>();
+  /** The fills that have changed since the last step, whose colours join Picture clues with the next one. */
+  private readonly painted = new Set<Key>();
   /** The last save that was asked for. The next one starts when it has ended. */
   private saving: Promise<void> = Promise.resolve();
 
@@ -252,6 +274,8 @@ export class Studio {
     // What was being drawn belongs to the design that is gone.
     this.typed = null;
     this.mixing = null;
+    this.turning = null;
+    this.painted.clear();
     this.leftOff = null;
     this.texts = new Typing(document, this.state.text);
     this.labels = new Typing(document, labelSettings(this.state.area));
@@ -334,7 +358,7 @@ export class Studio {
 
   /** Whether leaving now would lose something, a stroke in the making included. Changes nothing. */
   get unsaved(): boolean {
-    return this.state.changed || this.typed !== null || this.mixing !== null || this.selecting.changing || this.typing.unwritten
+    return this.state.changed || this.typed !== null || this.mixing !== null || this.turning !== null || this.selecting.changing || this.typing.unwritten
       || this.drag?.kind === "draw" || (this.drag?.kind === "select" && this.drag.press.moves) || (this.drag?.kind === "erase" && this.drag.press.drags);
   }
 
@@ -357,8 +381,15 @@ export class Studio {
     this.typingEnded();
     const { document } = this;
     const undone = document.lastStep;
+    const { pictureColours } = this.state;
     const done = way === "before" ? document.undo() : document.redo();
-    if (done) this.selecting.replayed(way === "before" ? undone : document.lastStep, way);
+    const step = way === "before" ? undone : document.lastStep;
+    if (done) this.selecting.replayed(step, way);
+    const turn = done && step && this.turns.get(step);
+    if (turn) {
+      this.state.pictureColours = pictureColours;
+      this.turnBack(turn, way);
+    }
     this.settingsFrom = null;
     if (way === "before") this.say(done ? "Undone" : "Nothing to undo");
     else this.say(done ? "Done again" : "Nothing to do again");
@@ -373,9 +404,9 @@ export class Studio {
     state.title = document.title;
     state.canUndo = document.canUndo;
     state.canRedo = document.canRedo;
+    if (state.revision !== document.revision && !same(state.colours, document.colours)) state.colours = [...document.colours];
+    state.revision = document.revision;
     state.changed = document.revision !== this.savedRevision;
-    // A design only ever gains colours.
-    if (state.colours.length !== document.colours.length) state.colours = [...document.colours];
     const field = this.shapedGrid();
     const grid = field && (this.panels.get(field) ?? this.panelOf(field));
     if (grid === this.panel && document.fields === this.listed) return;
@@ -414,13 +445,18 @@ export class Studio {
     return (id !== undefined ? fields.get(id) : undefined) ?? fields.list.find((field) => !field.block) ?? null;
   }
 
-  /** A colour that cells are painted with joins Picture clues at the end, and stays while the design is open. */
+  /**
+   * A colour that cells are painted with joins Picture clues at the end, and stays while the design is open. What only shows
+   * while a colour is mixed does not.
+   */
   private notePainted(touched: readonly Touched[]): void {
-    const fills = touched.flatMap(({ map, key }): [string, Mark][] => {
-      const mark = map === "start" && key.startsWith("fill|") ? this.document.get("start", key) : undefined;
+    for (const { map, key } of touched) if (map === "start" && key.startsWith("fill|")) this.painted.add(key);
+    if (!this.painted.size || this.document.revision === this.state.revision) return;
+    const fills = [...this.painted].flatMap((key): [string, Mark][] => {
+      const mark = this.document.get("start", key);
       return mark ? [[key, mark]] : [];
     });
-    if (!fills.length) return;
+    this.painted.clear();
     const colours = paintedWith(fills, this.state.pictureColours);
     if (colours.length !== this.state.pictureColours.length) this.state.pictureColours = colours;
   }
@@ -1219,7 +1255,7 @@ export class Studio {
   /** Lets typing take what was typed, and says when a clue found no room, or when clues that got deeper have hidden others. */
   private takeKeys<T>(take: () => T): T {
     // A look that is still being made up is kept before the words change.
-    this.selecting.settle();
+    this.settleLook();
     const hidden = this.typing.caret?.field.block?.shifts ? hiddenClues(this.document) : Infinity;
     const taken = take();
     if (this.typing.full) this.say(FULL);
@@ -1497,6 +1533,8 @@ export class Studio {
     this.putPipetteAway();
     if (!ink || !taking) return;
     taking(ink);
+    // The click that took it was on the sheet, not in the panel.
+    this.settleLook();
     const name = paintWords(ink);
     this.say(name === ink ? `Took ${ink}` : `Took ${name}, ${ink}`);
   }
@@ -1773,10 +1811,78 @@ export class Studio {
 
   /** Keeps the look that was made up for what is selected as one change. */
   settleLook(): void {
+    this.settleTurning();
     if (!this.selecting.changing) return;
     this.selecting.settle();
     this.refresh();
     this.refreshOverlay();
+  }
+
+  // ---- Change it everywhere ------------------------------------------------------------------------------------------
+
+  /** How many marks and papers have a colour. */
+  usesOf(ink: Ink): Uses {
+    return usesOf(this.document, ink);
+  }
+
+  /**
+   * Shows the whole design with another colour in the place of one, and gives it to the tools that have it. Until it is
+   * settled it is always the first colour that changes, so one of the design that is only passed on the way stays.
+   */
+  changeEverywhere(from: Ink, to: Ink): void {
+    const { state, document, selecting } = this;
+    if (!this.turning) {
+      this.settle();
+      const using = [...DRAWING.map((tool) => state[tool]), ...(state.selected?.using ? [state.selected.using.settings] : [])] as Settings[DrawingToolId][];
+      const had = using.filter((settings) => inksOfLook(settings).includes(from)).map((settings) => ({ settings, look: JSON.parse(JSON.stringify(settings)) as object }));
+      this.turning = { draft: document.begin(), from, to, before: selecting.keys, had };
+    }
+    const { turning } = this;
+    turning.to = to;
+    turning.draft.rewind(0);
+    const uses = recolour(document, turning.draft, turning.from, to);
+    for (const { settings, look } of turning.had) change(settings, recoloured(look, turning.from, to));
+    selecting.hold([...new Set(turning.before.flatMap((key) => keyNow(document, "start", key) ?? []))]);
+    this.settingsFrom = selecting.keys;
+    this.say(`Changed in ${usesWords(uses)}`);
+    this.refreshOverlay();
+  }
+
+  /** Keeps the colour that the design has now as one change. */
+  private settleTurning(): void {
+    const { turning, document, state } = this;
+    if (!turning) return;
+    this.turning = null;
+    const { draft, from, to, before, had } = turning;
+    const { revision } = document;
+    document.turnColour(from, to);
+    state.pictureColours = inPlace(state.pictureColours, from, to);
+    this.selecting.keep(draft, before);
+    if (document.revision !== revision) {
+      const tools = DRAWING.flatMap((tool) => {
+        const look = had.find(({ settings }) => settings === state[tool])?.look;
+        return look ? [{ tool, before: recoloured(look, from, from), after: recoloured(look, from, to) }] : [];
+      });
+      this.turns.set(document.lastStep!, { from, to, tools });
+    }
+    this.refreshOverlay();
+  }
+
+  /**
+   * After such a step was undone or done again, its colours change in the lists as well, and in the tools that still have
+   * those it left them with.
+   */
+  private turnBack({ from, to, tools }: Turned, way: "before" | "after"): void {
+    const { state, document } = this;
+    const back = way === "before";
+    const [old, next] = back ? [to, from] : [from, to];
+    document.turnColour(old, next);
+    state.pictureColours = inPlace(state.pictureColours, old, next);
+    for (const { tool, before, after } of tools) {
+      const settings = state[tool];
+      if (Object.entries(back ? after : before).every(([name, value]) => same(settings[name as keyof typeof settings], value))) change(settings, back ? before : after);
+    }
+    state.colours = [...document.colours];
   }
 
   /** R turns the symbols that are selected, and the paints of two colours. */
@@ -1825,6 +1931,7 @@ export class Studio {
 
   /** Ends a stroke of the keyboard, or a look or a colour that is being made up, and keeps it. */
   private finish(): void {
+    this.settleTurning();
     this.settleMix();
     this.selecting.settle();
     const { typed } = this;

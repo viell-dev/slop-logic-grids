@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Ink, TextLook } from "../document/design";
+import { isPainted, WHITE } from "../document/inks";
 import { LIMITS, slider } from "../tools/limits";
 import type { Lands } from "../tools/places";
 import type { TextSettings } from "../tools/text";
@@ -31,8 +32,6 @@ const BACKINGS: readonly { backing: TextLook["backing"]; name: string; title: st
   { backing: "box", name: "Box", title: "A box behind the text" },
   { backing: "place", name: "Place", title: "The whole place is filled behind the text" },
 ];
-/** A backing that has a paint of its own. */
-const painted = (backing: TextLook["backing"]) => backing === "disc" || backing === "box" || backing === "place";
 </script>
 
 <template>
@@ -80,8 +79,8 @@ const painted = (backing: TextLook["backing"]) => backing === "disc" || backing 
     </label>
   </fieldset>
   <PaintSettings
-    v-if="painted(look.backing)"
-    :paint="look.backingPaint ?? '#ffffff'"
+    v-if="isPainted(look.backing)"
+    :paint="look.backingPaint ?? WHITE"
     :facing="look.facing"
     :own="own"
     label="Backing paint"

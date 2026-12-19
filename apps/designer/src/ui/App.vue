@@ -9,6 +9,7 @@ import HelpPanel from "./HelpPanel.vue";
 import Icon from "./Icon.vue";
 import LookSettings from "./LookSettings.vue";
 import NewDialog from "./NewDialog.vue";
+import { EVERYWHERE } from "./everywhere";
 import { PIPETTE } from "./pipette";
 import SelectedPanel from "./SelectedPanel.vue";
 import { Shapes } from "./Shapes";
@@ -19,6 +20,14 @@ import ToolsetColumn from "./ToolsetColumn.vue";
 const studio = new Studio();
 const { state } = studio;
 provide(PIPETTE, { line: computed(() => state.pipette?.line ?? null), pick: (line, take) => studio.pipette(line, take) });
+provide(EVERYWHERE, {
+  uses: (ink) => {
+    // The design itself is nothing that Vue sees.
+    void state.revision;
+    return studio.usesOf(ink);
+  },
+  change: (from, to) => studio.changeEverywhere(from, to),
+});
 const host = ref<HTMLElement>();
 /** Takes the keys of Text, and what input methods and dead keys put together. It has no visible box. */
 const caretField = ref<HTMLTextAreaElement>();

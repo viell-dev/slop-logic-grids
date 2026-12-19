@@ -75,8 +75,8 @@ export function restyled(document: DesignDocument, draft: Draft, drawing: Drawin
 /** Whether a key has a number instead of a place, as those of lines, areas and free marks do. */
 const numbered = (key: Key): boolean => placeOf(key).startsWith("#");
 
-/** The key of the mark that a fill or a border is part of now, or the key itself. */
-function keyNow(document: DesignDocument, drawing: Drawing, key: Key): Key | undefined {
+/** The key of the mark that a fill or a border is part of now, or the key itself. Nothing for a mark that is gone. */
+export function keyNow(document: DesignDocument, drawing: Drawing, key: Key): Key | undefined {
   const marks = document.marks(drawing);
   if (marks.has(key)) return key;
   const place = placeOf(key);

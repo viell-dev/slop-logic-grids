@@ -47,6 +47,7 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Mix an own colour        | Click **Own colour** under a colour line. Mix it, set its opacity, or type or paste its code                   |
 | Take a colour up again   | Click **Pipette**, then the sheet: a cell, half a tile, a line or a number. Esc puts it away                   |
 | Put a clue on a colour   | Give a text a disc, box or place **Backing** with any paint of **Fill**. R turns a split, Alt+R while typing   |
+| Recolour a whole puzzle  | Open **Own colour** for a colour it has and switch on **Change it everywhere**. Clues and paper change too     |
 | Paint a picture's clues  | In **Picture clues** each colour of the cells has a cell and a clue tool, in the order the colours came        |
 | Recolour a clue          | Drag **Fill** over clues. The same colour or the right button takes it off and leaves the number               |
 | Trace borders            | Choose **Border** (B) and drag along the sides, from corner to corner                                          |
