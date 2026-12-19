@@ -35,12 +35,10 @@ function sheet(clues: ClueBlock, over: Partial<Grid> = {}, settings = CLUES, mor
   const field = () => document.fields.get("c")!;
   const slot = (line: number, at: number): Place => field().lattice.cell(line, at);
   const ground = (): Ground => ({ document, drawing: "start", field: field() });
-  const { lines, rims } = field().clues!;
-  const [[a], [b]] = [rims[0]!, rims.at(-1)!];
-  /** The lines that have a stack, in the order that Enter goes: down the sheet, or to the right. */
-  const down = b[1] > a[1] + 1e-9 || (Math.abs(b[1] - a[1]) < 1e-9 && b[0] > a[0]) ? lines : lines.toReversed();
+  /** The lines that have a stack, in the order that Enter goes. */
+  const { lines } = field().clues!;
   return {
-    document, settings: own, typing, field, slot, down,
+    document, settings: own, typing, field, slot, lines,
     depth: () => field().block!.depth,
     click: (line: number, at: number) => typing.click(field(), slot(line, at), NONE),
     /** Where Text lands on a slot, and a press of it there. */
@@ -86,26 +84,34 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
   /** One of them, by its place in reading order among so many, as its slot. */
   const nth = (i: number, of: number) => (toward ? of - 1 - i : i);
 
+  it("go on with Enter to the row below, and to the column or strip on the right", () => {
+    const { field } = open();
+    const { rims } = field().clues!;
+    const [[first], [last]] = [rims[0]!, rims.at(-1)!];
+    const way = clues.axis === "x" || clues.axis === "r" ? 1 : 0;
+    expect(last[way]).toBeGreaterThan(first[way] + 1);
+  });
+
   it("are typed in reading order, end against the grid, and make the block deeper when a line needs it", () => {
-    const { typing, type, stack, down, click, depth, caret } = open();
-    click(down[0]!, 0);
+    const { typing, type, stack, lines, click, depth, caret } = open();
+    click(lines[0]!, 0);
     expect(typing.caret!.way).toEqual(firstWay(typing.caret!.field.lattice));
     type("3", "Space", "1", "Space", "12", "Enter", "2", "Enter", "Enter", "4", "Enter");
-    expect(down.slice(0, 4).map(stack)).toEqual([read("3", "1", "12"), "2", "", "4"]);
+    expect(lines.slice(0, 4).map(stack)).toEqual([read("3", "1", "12"), "2", "", "4"]);
     expect(depth()).toBe(3);
     // A line begins with its first clue, which typing replaces, and Space goes on to the one after it.
-    click(down[0]!, nth(0, 3));
+    click(lines[0]!, nth(0, 3));
     type("5", "Space", "6", "Escape");
-    expect(stack(down[0]!)).toBe(read("5", "6", "12"));
-    click(down[1]!, 0);
+    expect(stack(lines[0]!)).toBe(read("5", "6", "12"));
+    click(lines[1]!, 0);
     type("2", "Space", "7", "Space", "8", "Escape");
-    click(down[0]!, nth(2, 3));
+    click(lines[0]!, nth(2, 3));
     type("Enter");
-    expect(caret()).toEqual({ line: down[1], at: nth(0, 3) });
+    expect(caret()).toEqual({ line: lines[1], at: nth(0, 3) });
   });
 
   it("are one step to undo each, with the slot that a clue has got", () => {
-    const { document, type, stack, down: [line], click, depth } = open();
+    const { document, type, stack, lines: [line], click, depth } = open();
     click(line!, 0);
     type("3", "Space", "1", "Space", "2", "Escape");
     const steps = [[read("3", "1", "2"), 3], [read("3", "1"), 2], ["3", 1], ["", 1]];
@@ -121,7 +127,7 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
 
   it("show a slot for the next clue after Space, which closes again when nothing is typed in it", () => {
     for (const leave of ["Escape", "Enter", "Backspace"]) {
-      const { type, stack, down: [line, next], click, depth, caret, document } = open();
+      const { type, stack, lines: [line, next], click, depth, caret, document } = open();
       click(line!, 0);
       type("3", "Space");
       expect([stack(line!), depth(), caret()]).toEqual([toward ? "- 3" : "3", 2, { line, at: nth(1, 2) }]);
@@ -135,7 +141,7 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
   });
 
   it("are left by an arrow for the clue that lies that way, where it is once the open slot has closed", () => {
-    const { type, stack, down: [line], click, typing, caret } = open();
+    const { type, stack, lines: [line], click, typing, caret } = open();
     click(line!, 0);
     type("3", "Space", "1", "Space");
     // Back along the line, against the way that clues are read.
@@ -146,8 +152,8 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
   });
 
   it("are typed one character to a slot as well, where a character makes the block deeper and the caret alone does not", () => {
-    const { type, stack, down, click, depth } = open(SINGLE);
-    const line = down[0]!;
+    const { type, stack, lines, click, depth } = open(SINGLE);
+    const line = lines[0]!;
     click(line, 0);
     type("3");
     expect(depth()).toBe(1);
@@ -155,14 +161,14 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
     expect([stack(line), depth()]).toEqual([read("3", "1", "2"), 3]);
     // Backspace takes them back one by one, and another can be typed there.
     type("Backspace", "Backspace", "7", "Enter", "4", "Backspace", "5", "Escape");
-    expect(down.slice(0, 2).map(stack)).toEqual([read("3", "7"), "5"]);
+    expect(lines.slice(0, 2).map(stack)).toEqual([read("3", "7"), "5"]);
     click(line, nth(1, 2));
     type("Space", "8", "9", "Backspace", "Backspace", "Backspace", "Escape");
     expect(stack(line)).toBe(read("3", "7"));
   });
 
   it("close up when one is deleted, and another can be typed there as long as the caret stays", () => {
-    const { document, typing, type, stack, down: [line], click, slot, field, caret } = open();
+    const { document, typing, type, stack, lines: [line], click, slot, field, caret } = open();
     click(line!, 0);
     type("1", "Space", "2", "Space", "3", "Escape");
     click(line!, 1);
@@ -188,8 +194,8 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
   });
 
   it("let a click on an empty slot land against the others, and on the slot just beyond a full block", () => {
-    const { type, stack, down, press, aim, slot, depth, caret } = open();
-    const [line, other] = down as [number, number];
+    const { type, stack, lines, press, aim, slot, depth, caret } = open();
+    const [line, other] = lines as [number, number];
     press(line, 0);
     type("1", "Escape");
     press(line, 1);
@@ -207,7 +213,7 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
   });
 
   it("keep the open slot while another clue of the line is clicked, so that a double click hits the same clue twice", () => {
-    const { typing, type, stack, down: [line], click, press, field, slot, caret } = open();
+    const { typing, type, stack, lines: [line], click, press, field, slot, caret } = open();
     click(line!, 0);
     type("35", "Space");
     const at = toward ? 1 : 0;
@@ -235,7 +241,7 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
   });
 
   it("go on behind the last clue after the keyboard was elsewhere, with the look that Text has then", () => {
-    const { document, settings, typing, type, stack, down: [line], click, slot, depth } = open();
+    const { document, settings, typing, type, stack, lines: [line], click, slot, depth } = open();
     click(line!, 0);
     type("3", "Space");
     typing.write();
@@ -252,27 +258,27 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
 
   it("are pasted as a list, a line of text to each line, in one step", () => {
     for (const [settings, list] of [[CLUES, "3 1 12\r\n\r\n1  2\r\n"], [CLUES, "3\t1\t12\n\n1\t2"], [SINGLE, "316\n\n1 2"]] as const) {
-      const { document, typing, type, stack, down, click } = open(settings);
-      click(down[0]!, 0);
+      const { document, typing, type, stack, lines, click } = open(settings);
+      click(lines[0]!, 0);
       expect(typing.spreads(list)).toBe(true);
       typing.paste(list);
       const long = read("3", "1", settings.single ? "6" : "12");
-      expect(down.slice(0, 3).map(stack)).toEqual([long, "", read("1", "2")]);
+      expect(lines.slice(0, 3).map(stack)).toEqual([long, "", read("1", "2")]);
       type("4", "Escape");
-      expect(stack(down[2]!)).toBe(read("1", "2", "4"));
+      expect(stack(lines[2]!)).toBe(read("1", "2", "4"));
       document.undo();
       document.undo();
       expect(document.canUndo).toBe(false);
       // Behind a clue that is there a paste goes on with the next one.
-      click(down[0]!, 0);
+      click(lines[0]!, 0);
       type("7");
       typing.paste("8 9");
-      expect(stack(down[0]!)).toBe(read("7", "8", "9"));
+      expect(stack(lines[0]!)).toBe(read("7", "8", "9"));
     }
   });
 
   it("stay where they are with Keep together off, and move up once it is switched on", () => {
-    const { document, type, stack, down: [line], click, depth, field } = open(CLUES, { depth: 3, together: false });
+    const { document, type, stack, lines: [line], click, depth, field } = open(CLUES, { depth: 3, together: false });
     click(line!, nth(0, 3));
     type("3", "Space", "Space", "1", "Space");
     expect([stack(line!), depth()]).toEqual([toward ? "1 - 3" : "3 - 1", 3]);
@@ -287,13 +293,13 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
     for (let seed = 1; seed <= 12; seed++) {
       const random = chance(seed);
       const pick = (count: number) => Math.floor(random() * count);
-      const { document, typing, type, stack, down, press, depth, field, slot } = open(seed % 2 ? CLUES : SINGLE);
+      const { document, typing, type, stack, lines, press, depth, field, slot } = open(seed % 2 ? CLUES : SINGLE);
       const before = document.toDesign();
       const pressed: string[] = [];
       for (let i = 0; i < 60; i++) {
         const way = random();
         if (way < 0.2 || !typing.caret) {
-          const [line, at] = [down[pick(3)]!, pick(depth() + 1)];
+          const [line, at] = [lines[pick(3)]!, pick(depth() + 1)];
           pressed.push(`${line};${at}`);
           press(line, at);
         } else if (way < 0.25) typing.write();
@@ -305,14 +311,14 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
         if (typing.caret) expect(typing.caret.field, pressed.join(" ")).toBe(field());
       }
       typing.end();
-      expect(down.map(stack).join(" "), pressed.join(" ")).not.toContain("-");
+      expect(lines.map(stack).join(" "), pressed.join(" ")).not.toContain("-");
       const after = document.toDesign();
       while (document.canUndo) document.undo();
       expect(document.toDesign().start).toEqual(before.start);
       expect(document.toDesign().grids).toEqual(before.grids);
       while (document.canRedo) document.redo();
       expect(document.toDesign().start).toEqual(after.start);
-      expect(slot(down[0]!, 0)).toBeTruthy();
+      expect(slot(lines[0]!, 0)).toBeTruthy();
     }
   });
 });

@@ -87,7 +87,7 @@ function change(next: ClueChange, event?: Event): void {
     </ul>
     <label>
       <span>Name</span>
-      <input type="text" maxlength="60" :value="grid.name" @change="settle(renameGrid(typed($event)), $event, () => grid.name)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
+      <input type="text" maxlength="60" :value="grid.name" @change="settle(renameGrid(typed($event)), $event, () => grid.name)" />
     </label>
     <label title="1 is the usual size. The upper left corner of the grid stays where it is">
       <span>Size of a cell</span>
