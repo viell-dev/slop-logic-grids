@@ -3,11 +3,28 @@
  * them and puts the new one after the highest number there. A free text has a number of its own and replaces nothing.
  */
 import { readPlace, type Place } from "../geometry/names";
-import type { Key, TextMark } from "./design";
+import { placeOf, type FillMark, type Key, type TextMark } from "./design";
 import type { DesignDocument, Draft, Drawing } from "./document";
 import { eraseLast, putOn } from "./together";
 
 export { keyBeside } from "./together";
+
+/** Whether the backing of a text fills the whole cell or piece that it is on, as a clue in colour does. */
+export const fillsPlace = (key: Key, { look }: TextMark): boolean =>
+  look.backing === "place" && ["cell", "part"].includes(readPlace(placeOf(key))?.kind ?? "");
+
+/** The paint that such a text gives its place, as a fill of that place would be. */
+export const paintOf = ({ look: { backingPaint = "#ffffff" }, from }: TextMark): FillMark => ({ look: { paint: backingPaint }, ...(from ? { from } : {}) });
+
+/**
+ * Such a text with its place in another paint, or with none. A clue without a number is nothing more than its paint, so it
+ * goes with it.
+ */
+export function repaint({ from: _, ...mark }: TextMark, fill: FillMark | undefined): TextMark | undefined {
+  if (fill) return { ...mark, look: { ...mark.look, backingPaint: fill.look.paint }, ...(fill.from ? { from: fill.from } : {}) };
+  const { backing: _backing, backingPaint: _paint, ...look } = mark.look;
+  return mark.text ? { ...mark, look } : undefined;
+}
 
 /** Where a text goes: a place of a grid, or a point of the sheet for a free one. */
 export interface Target {

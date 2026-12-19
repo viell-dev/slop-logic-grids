@@ -59,6 +59,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "Backing up puts back what was underneath.": { [N]: "f:0,0 f:1,0", [T]: "f:2,0" },
   "The first cell decides: erase, repaint or paint.": { [N]: "f:0,1 f:0,2 f:1,1 f:1,2 f:2,1 f:2,2 f:3,1 f:3,2" },
   "The right button erases any colour.": { [N]: "f:1,1" },
+  "Fill gives clues another colour too.": { [R]: "g1.top/f:0;1=3", auto: "g1.top/f:0;0=1" },
   "Cells outside the grid take paint too.": { [N]: "f:0,1,R f:1,1,L f:1,1,R f:2,1,L" },
   "A cut cell is painted piece by piece.": { [T]: "f:1,1", [K]: "r:1,1,0 r:1,1,4" },
   "Shift paints the part at one side.": { [T]: "p:1,0,L,4-5 p:0,1,R,2-3" },

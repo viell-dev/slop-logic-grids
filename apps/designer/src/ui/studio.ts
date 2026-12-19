@@ -37,7 +37,7 @@ import { MoveStroke, onTag } from "../tools/tags";
 import { turnedBacking, type TextSettings } from "../tools/text";
 import { toolbox, type DrawingToolId, type ToolId } from "../tools/toolbox";
 import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool";
-import { TextPress, Typing } from "../tools/typing";
+import { TextPress, Typing, type LeftOff } from "../tools/typing";
 import { besideWords, slotWords, type GridEdit, type GridMix } from "./gridEdits";
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
 import { contentWords, facingWords, paintWords, placeWords } from "./words";
@@ -105,6 +105,8 @@ export class Studio {
     unseen: 0,
     /** Whether the caret goes from clue to clue, which the status bar then says the keys for. */
     cluesOn: false,
+    /** Whether keys are text, so that the numbers of the ready-made tools need Alt. */
+    typing: false,
     /** Where the caret of Text is in the window, for the hidden field that takes the keys, and how high a line is. */
     caret: null as { left: number; top: number; height: number } | null,
     /** The grid that Grid shapes, for the panel: its name, how many lines and cells it has, and its gaps. */
@@ -131,6 +133,11 @@ export class Studio {
   private labelled: Key | null = null;
   private field: HTMLTextAreaElement | null = null;
   private composing = false;
+  /**
+   * Where the typing was when another tool or the pipette was taken up. Text goes on there when it is taken up again, as
+   * long as nothing was pressed or changed in between, so that a wrong key loses nothing.
+   */
+  private leftOff: LeftOff | null = null;
   /** Whether keys moved the caret last, and not a click. Where it is then is worth announcing. */
   private caretByKeys = false;
   private host: HTMLElement | null = null;
@@ -193,6 +200,7 @@ export class Studio {
     // What was being drawn belongs to the design that is gone.
     this.typed = null;
     this.mixing = null;
+    this.leftOff = null;
     this.texts = new Typing(document, this.state.text);
     this.labels = new Typing(document, labelSettings(this.state.area));
     if (this.drag) this.drag = { kind: "done", pointer: this.drag.pointer };
@@ -286,6 +294,7 @@ export class Studio {
     this.finish();
     // The typing ends, and a click or a key puts the caret down again.
     this.typing.end();
+    this.leftOff = null;
     this.syncField();
     this.typingEnded();
     this.say(run() ? done : nothing);
@@ -515,6 +524,7 @@ export class Studio {
     const pixel = this.pixel(event);
     this.host!.setPointerCapture(event.pointerId);
     const pans = event.button === 1 || (event.button === 0 && (this.space || !this.tool));
+    if (!pans) this.leftOff = null;
     if (pans) {
       event.preventDefault();
       this.drag = { kind: "pan", pointer: event.pointerId, at: pixel };
@@ -729,6 +739,7 @@ export class Studio {
     const { sheet: shown, cursor, pointer, state, tool, drag } = this;
     if (!shown) return;
     state.byKeyboard = cursor !== null;
+    state.typing = this.typingKeys;
     state.doing = null;
     state.caret = null;
     state.gripped = false;
@@ -1039,11 +1050,25 @@ export class Studio {
 
   // ---- The keyboard --------------------------------------------------------------------------------------------------
 
-  choose(tool: ToolId): void {
-    this.putPipetteAway();
-    this.finish();
-    this.typing.end();
+  /** Ends the typing of the tool in use, and keeps where Text's was for when it is taken up again. */
+  private leaveTyping(): void {
+    if (this.state.tool === "text") this.leftOff = this.texts.leaveOff() ?? this.leftOff;
+    else this.typing.end();
     this.syncField();
+  }
+
+  /** Goes on with the typing that was left off, where the tool is Text and nothing has changed since. */
+  private resumeTyping(): void {
+    const { leftOff } = this;
+    if (this.state.tool !== "text" || !leftOff) return;
+    this.leftOff = null;
+    this.texts.resume(leftOff);
+  }
+
+  choose(tool: ToolId): void {
+    this.putPipetteAway(false);
+    this.finish();
+    this.leaveTyping();
     const { cursor, tool: before } = this;
     this.state.tool = tool;
     // The cursor stays about where it is, on a place that this tool knows.
@@ -1059,7 +1084,8 @@ export class Studio {
     if (tool === "text" && this.cursor) {
       this.typing.start(this.cursor.field, this.cursor.standing.place);
       this.cursor = null;
-    }
+      this.leftOff = null;
+    } else this.resumeTyping();
     this.refreshOverlay();
     if (this.typingKeys) this.focusField();
     else this.typingEnded();
@@ -1098,8 +1124,7 @@ export class Studio {
   pipette(line: string, take: (ink: Ink) => void): void {
     if (this.state.pipette?.line === line) return this.putPipetteAway();
     this.finish();
-    this.typing.end();
-    this.syncField();
+    this.leaveTyping();
     this.typingEnded();
     this.taking = take;
     this.state.pipette = { line, ink: null, at: null };
@@ -1108,11 +1133,14 @@ export class Studio {
     this.refreshOverlay();
   }
 
-  private putPipetteAway(): void {
+  /** Text then goes on with what was typed before, unless another tool is taken up. */
+  private putPipetteAway(resumes = true): void {
     if (!this.state.pipette) return;
     this.taking = null;
     this.state.pipette = null;
+    if (resumes) this.resumeTyping();
     this.refreshOverlay();
+    if (this.typingKeys) this.focusField(true);
   }
 
   /** What the pipette would take at a point of the sheet: what lies on top, or the sheet itself. */

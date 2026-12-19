@@ -383,6 +383,10 @@ button that turns the split.
 - A text with a backing of the whole place colours its cell like a fill: under the printed lines and
   borders, and over a fill that is already there. It needs no characters, so a clue can be only its
   colour.
+- **Fill changes the colour of such a text**, as that is the paint that shows in its place. The same
+  paint again, or the right button, takes it off and leaves the number. A clue without a number goes
+  with its paint. A fill that lies under the text stays as it was. At first Fill painted under the
+  clue, where nothing of it showed.
 
 With Shift, Fill paints the piece of the cell between the cuts drawn in it. Without cuts it paints
 the wedge between the centre and the nearest side.
@@ -538,9 +542,14 @@ attempt at making colourful pictures comfortable.
 
 Taking up a ready-made tool chooses its rail tool and sets every setting as the ready-made tool has
 it. Once a setting changes, it is the rail tool with other settings and no longer shows as chosen.
-The first ten tools of the list have the keys 1 to 9 and 0, also while the column is folded, and Alt
-with a number works while the caret shows. With large letters the column shows the pictures and keys
-without the names.
+The first ten tools of the list have the keys 1 to 9 and 0, also while the column is folded. While
+the caret shows, a number is text and takes up a tool with Alt, and the keys in the column say so.
+With large letters the column shows the pictures and keys without the names.
+
+**A wrong number key loses nothing.** When another tool is taken up while the caret shows, what was
+typed is written and the caret goes. The next text tool brings it back behind what was typed last,
+as long as nothing was pressed on the sheet and nothing changed in between. Putting the pipette away
+brings it back too, so a colour can be taken from the sheet in the middle of a stack.
 
 Switching toolset changes the list and nothing else: no mark, no rail tool, no setting. **Save
 current as tool** keeps the current tool in **My tools** in this browser. It comes with slice 8.
@@ -1003,5 +1012,6 @@ was changed after someone new had drawn with Help alone in
 | 28  | A rail tool keeps the settings a ready-made tool gave it until they are changed                                                                                                                                                                                                                                                                          | Section 6          |
 | 29  | A picture's clue fills its slot with its colour, squares and slanted slots alike, instead of standing on a box. Its number can be left out                                                                                                                                                                                                               | Sections 6 and 7   |
 | 30  | A stack of clues begins on the slot that is clicked and may have gaps. Clues move out by themselves only where no slot is left                                                                                                                                                                                                                           | Section 7          |
+| 31  | Fill changes the colour of a clue that fills its slot, and a wrong number key in a stack of clues does not lose the place                                                                                                                                                                                                                                | Section 6          |
 
 Numbers 12 to 19 and 22 to 25 are in [Prototype 23](./prototype-23.md#13-decided-with-the-owner).

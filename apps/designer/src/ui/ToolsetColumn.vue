@@ -7,9 +7,10 @@ import { paintWords } from "./words";
 
 /**
  * The column beside the rail: a toolset and its ready-made tools, each as a picture and a name. The first ten have the
- * number keys, 1 to 9 and then 0. The button for it in the top bar folds it away, and the keys still work.
+ * number keys, 1 to 9 and then 0, which need Alt while keys are text. The button for it in the top bar folds it away, and
+ * the keys still work.
  */
-const props = defineProps<{ toolsets: readonly Toolset[]; current: string; using: (ready: ReadyMade) => boolean }>();
+const props = defineProps<{ toolsets: readonly Toolset[]; current: string; using: (ready: ReadyMade) => boolean; typing: boolean }>();
 defineEmits<{ use: [ready: ReadyMade]; toolset: [name: string] }>();
 
 const shown = computed(() => props.toolsets.find(({ name }) => name === props.current) ?? props.toolsets[0]!);
@@ -18,7 +19,7 @@ const entries = computed(() => shown.value.tools.map((ready, i) => {
   // The cells and clues of Picture clues are numbered, so their colours are said as well.
   const paint = ready.tool === "fill" ? ready.settings.paint : ready.tool === "text" ? ready.settings.backingPaint : undefined;
   const label = paint === undefined ? ready.name : `${ready.name}, ${paintWords(paint)}`;
-  return { ready, key, label, title: key ? `${label} (${key})` : label, thumb: thumbOf(ready) };
+  return { ready, key, label, title: key ? `${label} (${props.typing ? "Alt+" : ""}${key})` : label, thumb: thumbOf(ready) };
 }));
 </script>
 
@@ -41,7 +42,7 @@ const entries = computed(() => shown.value.tools.map((ready, i) => {
         >
           <svg class="thumb" :viewBox="thumb.box" aria-hidden="true"><Shapes :shapes="thumb.shapes" /></svg>
           <span>{{ ready.name }}</span>
-          <kbd v-if="key" aria-hidden="true">{{ key }}</kbd>
+          <kbd v-if="key" aria-hidden="true">{{ typing ? "Alt " : "" }}{{ key }}</kbd>
         </button>
       </li>
     </ul>

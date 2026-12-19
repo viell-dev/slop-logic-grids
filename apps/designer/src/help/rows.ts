@@ -47,8 +47,8 @@ export interface Row {
    */
   second?: { grid: Size; unit: number; at: Point };
   /**
-   * What is drawn before anything happens. The names leave out the grid, as in `fill|f:1,0`, and so do the stops of a
-   * line. Lines are numbered in the order they are drawn, as `line|#1`.
+   * What is drawn before anything happens. The names leave out the grid, as in `fill|f:1,0`, or `text|.top/f:0;1` in a
+   * clue block of it, and so do the stops of a line. Lines are numbered in the order they are drawn, as `line|#1`.
    */
   before?: Readonly<Record<Key, Look | TextMark | LineMark | AreaMark>>;
   /** The look that the tool draws with. */
@@ -74,6 +74,9 @@ const wide: Size = { kind: "square", columns: 5, rows: 3 };
 const marks = (kind: "fill" | "border", places: string, look: Look): Record<Key, Look> =>
   Object.fromEntries(places.split(" ").map((place) => [`${kind}|${place}`, look]));
 const painted = (paint: Paint, places: string) => marks("fill", places, { paint });
+/** A number in a slot that its colour fills. */
+const clue = (text: string, backingPaint: Paint): TextMark =>
+  ({ look: { ink: "auto", size: 0.6, weight: 700, face: "sans", backing: "place", backingPaint }, text });
 const border = (ink: BorderLook["ink"], width = 0.12): BorderLook => ({ ink, width, dash: "solid" });
 
 const fill: Row[] = [
@@ -119,6 +122,17 @@ const fill: Row[] = [
     look: { paint: NAVY },
     moves: [{ way: [[0.4, 0.5], [1.5, 0.5], [2.6, 0.5]], button: "right" }],
     frames: ["before", { move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "Fill gives clues another colour too.",
+    says: "Two navy clues stand above the first column, 3 and under it 1, and each fills its slot. A drag with red over both makes them red and keeps their numbers. A click on the 1 takes its red off again and leaves the number.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    clues: { sides: [{ axis: "y", end: "start" }], slots: 2 },
+    before: { "text|.top/f:0;1": clue("3", NAVY), "text|.top/f:0;0": clue("1", NAVY) },
+    look: { paint: RED },
+    // The hand keeps to the side, so that the numbers show.
+    moves: [{ way: [[0.82, -1.6], [0.82, -0.5]], button: "left" }, { way: [[0.82, -0.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }, { move: 1, point: 0 }],
   },
   {
     caption: "Cells outside the grid take paint too.",

@@ -242,7 +242,7 @@ onBeforeUnmount(() => {
       ><Icon :name="entry.icon" /><span>{{ entry.name }}</span><kbd aria-hidden="true">{{ entry.key }}</kbd></button>
     </nav>
 
-    <ToolsetColumn v-if="!folded" :toolsets="sets" :current="state.toolset" :using="using" @use="studio.use($event)" @toolset="state.toolset = $event" />
+    <ToolsetColumn v-if="!folded" :toolsets="sets" :current="state.toolset" :using="using" :typing="state.typing" @use="studio.use($event)" @toolset="state.toolset = $event" />
 
     <main
       ref="host"

@@ -4,6 +4,7 @@ import type { DesignDocument, Drawing } from "../document/document";
 import { fillAt } from "../document/fills";
 import { isOnLine, lineKeys } from "../document/lines";
 import { STANDARD } from "../document/inks";
+import { fillsPlace, paintOf } from "../document/texts";
 import type { Field } from "../geometry/fields";
 import { KINDS } from "../geometry/kinds";
 import { halfName, readPlace, type Cell, type Place, type Point } from "../geometry/names";
@@ -130,6 +131,10 @@ export function contentWords(document: DesignDocument, drawing: Drawing, field: 
     return halves.length === 1 ? `${look(halves[0]!)} border on one half` : `${halves.map(look).join(" and ")} halves`;
   }
   if (traces || (kind !== "cell" && kind !== "part")) return "";
+  // The paint of a clue that fills its slot is what the tool changes there.
+  const clueKey = document.at(drawing, "text", place).findLast((key) => fillsPlace(key, marks.get(key) as TextMark));
+  const clue = clueKey && (marks.get(clueKey) as TextMark);
+  if (clue) return clue.text ? `${paintWords(paintOf(clue).look.paint)} with ${textWords(clue)}` : textWords(clue);
   const fill: FillMark | undefined = fillAt((key) => marks.get(key), field.lattice, place);
   return fill ? paintWords(fill.look.paint) : "empty";
 }

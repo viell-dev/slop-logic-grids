@@ -60,6 +60,11 @@ it("says what is in a cell", () => {
   expect(contentWords(document, "start", field!, cell, "fill", false)).toBe("empty");
   document.edit((draft) => draft.set("start", `fill|${cell}`, { look: { paint: "#2f9c95" } }));
   expect(contentWords(document, "start", field!, cell, "fill", false)).toBe("teal");
+  const clue = (text: string) => ({ look: { ink: "auto", size: 0.6, weight: 700, face: "sans", backing: "place", backingPaint: "#22335c" }, text }) as const;
+  document.edit((draft) => draft.set("start", `text|${cell}`, clue("12")));
+  expect(contentWords(document, "start", field!, cell, "fill", false)).toBe("navy with “12”");
+  document.edit((draft) => draft.set("start", `text|${cell}`, clue("")));
+  expect(contentWords(document, "start", field!, cell, "fill", false)).toBe("navy without a number");
   expect(paintWords({ split: ["#1a2030", "#123456"] })).toBe("black and #123456");
   expect(paintWords({ pattern: "hatch", ink: "#c8452f" })).toBe("red hatch");
 });
