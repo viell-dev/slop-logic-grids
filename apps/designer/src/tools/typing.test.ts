@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { keyOf, type BorderLook, type Grid, type Mark, type TextMark } from "../document/design";
 import { DesignDocument } from "../document/document";
-import { freeName, readPlace, type Cell, type Place, type Point } from "../geometry/names";
+import { newDesign } from "../document/newDesign";
+import { freeName, readPlace, spotName, type Cell, type Place, type Point } from "../geometry/names";
 import { add, centreOf, middle, outlineOf, scale, sidesOf, spokeEnd } from "../geometry/shape";
 import { samples } from "../testing/kinds";
 import { borderTool } from "./border";
@@ -610,5 +611,86 @@ describe("A run over holes", () => {
     typing.paste("12345\n678");
     expect(texts()).toEqual({ "f:0,0": "1", "f:1,0": "2", "f:3,0": "4", "f:4,0": "5", "f:0,1": "6", "f:1,1": "7" });
     expect(typing.caret?.target.place).not.toBe("g/f:2,0");
+  });
+});
+
+describe.each(samples())("Typing in End on $name", (sample) => {
+  const { field, start, axis } = sample;
+  const { lattice } = field;
+  const given = (text: string): TextMark => ({ look: { ink: "auto", size: 0.6, weight: 700, face: "book" }, text });
+
+  /** The printed cells of the sample's line, from where it begins, and those of the line that Enter goes to. */
+  const line = (() => {
+    let first = start;
+    for (let next = lattice.step(first, axis, -1); next && field.cells.has(next.cell); next = lattice.step(first, axis, -1)) first = next.cell;
+    const cells = [first];
+    for (let next = lattice.step(first, axis, 1); next && field.cells.has(next.cell); next = lattice.step(next.cell, axis, 1)) cells.push(next.cell);
+    return cells;
+  })();
+
+  function end(givens: Record<Place, TextMark>, over: Partial<TextSettings> = {}) {
+    const start = Object.entries(givens).map(([place, mark]): [string, Mark] => [keyOf("text", place), mark]);
+    const document = new DesignDocument({ ...sample.document.toDesign(), start: new Map(start) });
+    const typing = new Typing(document, { ...RUNS, ...over }, "end");
+    const texts = () => Object.fromEntries([...document.marks("end")].map(([key, mark]) => [key.slice("text|".length), (mark as TextMark).text]));
+    typing.click(field, line[0]!, NONE, { axis, dir: 1 });
+    return { document, typing, texts };
+  }
+
+  it("goes on past the cells whose text belongs to Start, and stops at none for a small label", () => {
+    const { typing, texts } = end({ [line[1]!]: given("7"), [spotName(line[2]!, 0)]: given("12") });
+    typing.type("34");
+    expect(texts()).toEqual({ [line[0]!]: "3", [line[2]!]: "4" });
+  });
+
+  it("writes nothing where a whole line is pasted over its givens, and a given that is corrected is corrected in End", () => {
+    const words = line.map((_, i) => String((i % 9) + 1));
+    const { document, typing, texts } = end({ [line[0]!]: given(words[0]!), [line[2]!]: given(words[2]!) });
+    typing.paste(words.join(""));
+    const added = Object.fromEntries(line.map((cell, i) => [cell, words[i]]).filter((_, i) => i !== 0 && i !== 2));
+    expect(texts()).toEqual(added);
+    document.edit((draft) => draft.set("start", keyOf("text", line[2]!), given("8")));
+    expect(texts()).toEqual(added);
+  });
+
+  it("goes past a line that Start has filled, and stays where nothing is left", () => {
+    const below = new Typing(new DesignDocument(sample.document.toDesign()), RUNS);
+    const places = [line[0]!];
+    below.click(field, line[0]!, NONE, { axis, dir: 1 });
+    for (let key = 0; key < 2; key++) {
+      below.key("Enter", false);
+      places.push(below.caret!.target.place);
+    }
+    const [, second, third] = places;
+    if (second === third) return;
+    const full = [second!];
+    for (let next = lattice.step(second!, axis, 1); next && field.cells.has(next.cell); next = lattice.step(next.cell, axis, 1)) full.push(next.cell);
+    const { typing } = end(Object.fromEntries(full.map((cell) => [cell, given("1")])));
+    typing.key("Enter", false);
+    expect(typing.caret!.target.place).toBe(third);
+    const all = end(Object.fromEntries([...field.cells].map((cell) => [cell, given("1")])));
+    all.typing.type("2");
+    expect(all.typing.caret!.target.place).toBe(line[0]);
+  });
+});
+
+describe("Typing clues in End", () => {
+  it("leaves the clues of Start where they are, and goes on to the slots without one", () => {
+    const design = newDesign({ kind: "square", columns: 3, rows: 3 }, undefined, { sides: [{ axis: "x", end: "start" }], slots: 3 });
+    const clue: TextMark = { look: { ink: "auto", size: 0.5, weight: 400, face: "sans" }, text: "2" };
+    const [block] = [...design.grids.keys()].filter((id) => id.includes("."));
+    for (const key of [`text|${block}/f:0;0`, `text|${block}/f:0;1`]) design.start.set(key, clue);
+    const document = new DesignDocument(design);
+    const before = [...document.marks("start")];
+    const typing = new Typing(document, RUNS, "end");
+    const field = document.fields.get(block!)!;
+    expect(field.block!.shifts).toBe(true);
+    typing.start(field, `${block}/f:0;2`);
+    typing.type("45");
+    typing.key("Backspace", false);
+    typing.end();
+    expect([...document.marks("start")]).toEqual(before);
+    expect([...document.marks("end").keys()]).toEqual([`text|${block}/f:0;2`]);
+    expect(document.fields.get(block!)!.block!.depth).toBe(3);
   });
 });

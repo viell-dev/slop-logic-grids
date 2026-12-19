@@ -11,7 +11,7 @@ import { around, pointOf, sidesOf, slicesOf } from "../geometry/shape";
 import { awayFrom, bodiesOf } from "./bodies";
 import { heightOf } from "./layers";
 import { linePoints, onSheet, placeOfMark } from "./markShapes";
-import type { Scene } from "./scene";
+import { sceneOf, type Scene } from "./scene";
 
 /** The marks at a point: those under it, and all that are in its cell, each the top one first. */
 export interface Hits {
@@ -78,18 +78,36 @@ export function nearby(document: DesignDocument, scene: Scene, drawing: Drawing,
   return { cell, near, here };
 }
 
+interface Hit { key: Key; height: number; away: number }
+
+const fromTop = (a: Hit, b: Hit): number => b.height - a.height || a.away - b.away || compareKeys(b.key, a.key);
+
+/** Those of some marks that lie under a point, each with the part of it that lies highest there, the top one first. */
+function hitsAmong(marks: ReadonlyMap<Key, Mark>, near: Iterable<Key>, scene: Scene, drawing: Drawing, at: Point, reach: number): Hit[] {
+  return [...near].flatMap((key) => {
+    const bodies = bodiesOf(scene, drawing, key, marks.get(key)!);
+    const hits = bodies.map((body) => ({ key, height: heightOf(body.layer), away: awayFrom(body, at) })).filter(({ away }) => away <= reach);
+    return hits.length ? [hits.reduce((best, hit) => (hit.height > best.height || (hit.height === best.height && hit.away < best.away) ? hit : best))] : [];
+  }).sort(fromTop);
+}
+
+/** The mark on top at a point of the sheet where several drawings show, with the drawing it belongs to. */
+export function topAt(document: DesignDocument, drawings: readonly Drawing[], at: Point, reach: number): { drawing: Drawing; key: Key } | null {
+  const found = drawings.flatMap((drawing) => {
+    const scene = sceneOf(document, [drawing]);
+    const [top] = hitsAmong(document.marks(drawing), nearby(document, scene, drawing, at).near, scene, drawing, at, reach);
+    return top ? [{ ...top, drawing }] : [];
+  });
+  return found.sort(fromTop)[0] ?? null;
+}
+
 /**
  * The marks at a point of the sheet. `reach` is how near the pointer has to come to something thin, also on the sheet.
  */
 export function marksAt(document: DesignDocument, scene: Scene, drawing: Drawing, at: Point, reach: number): Hits {
   const marks = document.marks(drawing);
   const { cell, near, here } = nearby(document, scene, drawing, at);
-  const found = [...near].flatMap((key) => {
-    const bodies = bodiesOf(scene, drawing, key, marks.get(key)!);
-    const hits = bodies.map((body) => ({ key, height: heightOf(body.layer), away: awayFrom(body, at) })).filter(({ away }) => away <= reach);
-    return hits.length ? [hits.reduce((best, hit) => (hit.height > best.height || (hit.height === best.height && hit.away < best.away) ? hit : best))] : [];
-  });
-  const under = found.sort((a, b) => b.height - a.height || a.away - b.away || compareKeys(b.key, a.key)).map(({ key }) => key);
+  const under = hitsAmong(marks, near, scene, drawing, at, reach).map(({ key }) => key);
   const heights = new Map([...new Set([...under, ...here])].flatMap((key) => {
     const [body] = bodiesOf(scene, drawing, key, marks.get(key)!);
     return body ? [[key, heightOf(body.layer)]] : [];

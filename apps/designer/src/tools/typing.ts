@@ -8,6 +8,7 @@
 import type { Key, TextMark } from "../document/design";
 import type { DesignDocument, Draft, Drawing } from "../document/document";
 import { cutsIn } from "../document/pieces";
+import { hasGiven } from "../document/says";
 import {
   closeSlot, deepen, firstClue, hasClue, nextSlot, openSlot, shifts, slotAt, within, type Opened, type Outward, type Slot,
 } from "../document/stacks";
@@ -517,15 +518,28 @@ export class Typing {
 
   /**
    * The caret goes on to the next place, or to the start of the next line where its line ends. With `totals`, as Enter
-   * on a piece of a cut cell, it goes past the cells that are not cut.
+   * on a piece of a cut cell, it goes past the cells that are not cut. In End it goes past what Start has a text on.
    */
   private moveOn(totals = false): void {
     const { caret } = this;
     if (!caret) return;
     if (this.slot && this.alongClues) return this.nextClue();
-    const next = isFree(caret.target.place) ? null : nextPlace(caret.field, this.divides(), caret.target.place, caret.way, { totals });
+    const next = isFree(caret.target.place) ? null : this.past(nextPlace(caret.field, this.divides(), caret.target.place, caret.way, { totals }), totals);
     if (!next) return this.newLine();
     this.caret = { ...caret, target: { place: next.place }, way: next.way };
+  }
+
+  /** A place of the line that typing goes along, or the next one after it that has no text of Start, or null where the line ends. */
+  private past(from: { place: Place; way: Way } | null, totals = false): { place: Place; way: Way } | null {
+    const passed = new Set<Place>();
+    let next = from;
+    while (next && this.drawing === "end" && hasGiven(this.document, next.place)) {
+      // A line of cells can come back to where it began.
+      if (passed.has(next.place)) return null;
+      passed.add(next.place);
+      next = nextPlace(this.caret!.field, this.divides(), next.place, next.way, { totals });
+    }
+    return next;
   }
 
   private newLine(): void {
@@ -539,20 +553,26 @@ export class Typing {
       this.caret = { ...caret, target: { place: below, key: `text|#${this.document.nextNumber()}` }, run: below };
       return;
     }
-    const line = nextLine(caret.field, this.divides(), caret.run, caret.way);
-    if (line === null) return;
+    let line = nextLine(caret.field, this.divides(), caret.run, caret.way);
+    let next = line === null ? null : this.past({ place: line, way: caret.way });
+    // A line that Start has filled has nowhere to type.
+    while (line !== null && !next) {
+      line = nextLine(caret.field, this.divides(), line, caret.way);
+      next = line === null ? null : this.past({ place: line, way: caret.way });
+    }
+    if (line === null || !next) return;
     // Where clues make room, a line that has some begins with its first. Any other begins as far out as the one before.
     const slot = this.slot && this.alongClues ? slotAt(caret.field, line) : null;
     const first = slot && firstClue(this.document, caret.field, slot.line, this.outward);
-    this.caret = { ...caret, target: { place: first ? this.cell(first) : line }, run: line, after: false };
+    this.caret = { ...caret, target: { place: first ? this.cell(first) : next.place }, way: next.way, run: line, after: false };
   }
 
   // ---- Clues that make room --------------------------------------------------------------------------------------------
 
-  /** The slot of the caret in a clue block whose clues make room. */
+  /** The slot of the caret in a clue block whose clues make room. In End none do, as the clues of Start stay where they are. */
   private get slot(): Slot | null {
     const { caret } = this;
-    if (!caret || !shifts(caret.field) || readPlace(caret.target.place)?.kind !== "cell") return null;
+    if (!caret || this.drawing === "end" || !shifts(caret.field) || readPlace(caret.target.place)?.kind !== "cell") return null;
     return slotAt(caret.field, caret.target.place);
   }
 

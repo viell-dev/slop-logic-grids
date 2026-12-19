@@ -1,6 +1,6 @@
 import { kindOf, type AreaMark, type BorderLook, type Ink, type Key, type LineMark, type Mark } from "../document/design";
 import { copyOf, fitted, readCopy } from "../document/copying";
-import { DesignDocument } from "../document/document";
+import { DesignDocument, type Drawing } from "../document/document";
 import { fillsOn } from "../document/fills";
 import { SHEET } from "../document/inks";
 import { newDesign, newGrid } from "../document/newDesign";
@@ -55,13 +55,15 @@ export interface Picture {
   /** Whether the hand holds the pipette, and the look the tool has then, which the pipette changes. */
   pipette: boolean;
   look: Row["look"];
+  /** The drawing that is drawn on, for a row that is about Start and End. */
+  drawing: Drawing | null;
 }
 
 export const LOOK = { dots: false, lines: "dotted", frame: "thin", paper: "#f4efe3" } as const;
 
-/** Keys that have a name, and what their caps say. A space is shown among the characters it was typed between. */
+/** Keys that have a name, and what their caps say. `Switch` is the X that goes to the other drawing. A space is shown among the characters it was typed between. */
 const NAMED: Readonly<Record<string, string>> = {
-  Enter: "Enter", Tab: "Tab", Space: "␣", Escape: "Esc", Backspace: "Bksp", Delete: "Del",
+  Switch: "X", Enter: "Enter", Tab: "Tab", Space: "␣", Escape: "Esc", Backspace: "Bksp", Delete: "Del",
   ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", PageUp: "PgUp", PageDown: "PgDn",
 };
 
@@ -81,24 +83,26 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   const document = new DesignDocument(design);
   const before = document.fields.list;
   const field = before[0]!;
-  document.edit((draft) => {
-    for (const [key, value] of Object.entries(row.before ?? {})) {
+  const put = (drawing: Drawing, marks: Row["before"] = {}) => document.edit((draft) => {
+    for (const [key, value] of Object.entries(marks)) {
       if ("runs" in value) {
         // A line is named by its number, which the design gives out, and its stops are on the grid.
         const runs = value.runs.map((run) => run.map((stop) => `${field.id}/${stop}`));
-        draft.set("start", `line|#${document.nextNumber()}`, { ...value, runs } satisfies LineMark);
+        draft.set(drawing, `line|#${document.nextNumber()}`, { ...value, runs } satisfies LineMark);
       } else if ("cells" in value) {
         const cells = value.cells.map((cell) => `${field.id}/${cell}`);
-        draft.set("start", `area|#${document.nextNumber()}`, { ...value, cells } satisfies AreaMark);
-      } else draft.set("start", key.replace(/\|(?=(\.?))/, (_, block) => `|${field.id}${block ? "" : "/"}`), ("text" in value ? value : { look: value }) as Mark);
+        draft.set(drawing, `area|#${document.nextNumber()}`, { ...value, cells } satisfies AreaMark);
+      } else draft.set(drawing, key.replace(/\|(?=(\.?))/, (_, block) => `|${field.id}${block ? "" : "/"}`), ("text" in value ? value : { look: value }) as Mark);
     }
-  });
-  const ground: Ground = { document, drawing: "start", field };
+  }, drawing);
+  put("start", row.before);
+  put("end", row.solution);
+  let ground: Ground = { document, drawing: row.drawing ?? "start", field };
   // R changes the settings that a row starts with, so the tool works on a copy of them.
   const settings = row.look && { ...row.look };
-  const drawing = toolWith(tool, settings);
+  const hand = toolWith(tool, settings);
   /** Text's typing, or the label of the area that Area has just drawn. */
-  let typing = tool === "text" ? new Typing(document, row.look as TextSettings) : null;
+  let typing = tool === "text" ? new Typing(document, row.look as TextSettings, ground.drawing) : null;
   /** The area whose label the caret waits for. */
   let labelled: Key | null = null;
   const size = tool === "area" ? LABEL.size : (row.look as TextSettings | undefined)?.size ?? 0;
@@ -125,27 +129,29 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     Object.assign(changed, structuredClone(wanted));
   };
 
+  /** The design as it shows at that moment: Start, and over it End while End is drawn on. */
+  const picture = () => pictureOf(document, ground.drawing === "end" ? ["start", "end"] : ["start"]);
   const shapes = (): Shape[] => {
     if (selecting && !typing?.caret) {
       const around = coveredBy(sceneOf(document), "start", selecting.keys).flatMap((one) => outlineShapes(one, 1 / UNIT));
-      return [...pictureOf(document), ...around, ...(pressed?.box ? boxShapes(pressed.box, 1 / UNIT) : [])];
+      return [...picture(), ...around, ...(pressed?.box ? boxShapes(pressed.box, 1 / UNIT) : [])];
     }
     // Grid shows its grips, where the grid is at that moment, and which lines the clues describe that are being pulled.
-    if (tool === "grid" && row.second) return [...pictureOf(document), ...gridsOf(document).flatMap((one) => tagShapes(one, pixelOf(one), one.id === chosen, false))];
+    if (tool === "grid" && row.second) return [...picture(), ...gridsOf(document).flatMap((one) => tagShapes(one, pixelOf(one), one.id === chosen, false))];
     if (tool === "grid") {
       const shaped = document.fields.get(field.id)!;
       const grips = gripsOf(shaped).filter((grip) => row.tabs || !isTab(grip));
-      return [...pictureOf(document), ...gripShapes(shaped, grips, 1 / UNIT, grips.find((grip) => pulled && sameGrip(grip, pulled.grip)) ?? null, true)];
+      return [...picture(), ...gripShapes(shaped, grips, 1 / UNIT, grips.find((grip) => pulled && sameGrip(grip, pulled.grip)) ?? null, true)];
     }
     const lands = held.press?.lands;
     if (lands) {
       const way = headingOf(field.lattice, lands.way ?? typing?.caret?.way ?? firstWay(field.lattice));
-      return [...pictureOf(document), ...caretShapes(field, lands.place, way, null)];
+      return [...picture(), ...caretShapes(field, lands.place, way, null)];
     }
     const caret = typing?.caret;
-    if (!caret) return pictureOf(document);
+    if (!caret) return picture();
     const heading = labelled || selecting ? null : headingOf(caret.field.lattice, caret.way);
-    return [...pictureOf(document), ...caretPicture(document, "start", { ...caret, heading }, typing!.behind, size).shapes];
+    return [...picture(), ...caretPicture(document, ground.drawing, { ...caret, heading }, typing!.behind, size).shapes];
   };
   const take = (moment: Moment, way: readonly Point[], button: Button | null, keys: readonly string[] = [], pipette = false) => {
     pictures.set(moment, {
@@ -161,12 +167,19 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       typed: caps(typed),
       pipette,
       look: settings && { ...settings },
+      drawing: row.drawing ? ground.drawing : null,
     });
     typed = [];
   };
   for (const moment of row.frames) if (moment === "before") take(moment, [row.moves[0]!.way[0]!], null);
 
   row.moves.forEach((move, index) => {
+    if (move.switches) {
+      typing?.end();
+      ground = { ...ground, drawing: move.switches };
+      if (tool === "text") typing = new Typing(document, settings as TextSettings, ground.drawing);
+      typed.push("Switch");
+    }
     if (move.picks !== undefined && settings) {
       // A number takes up a ready-made tool of the row's toolset, as on the sheet.
       const toolset = toolsets(pictureColoursOf(document.marks("start"))).find(({ name }) => name === row.toolset)!;
@@ -230,19 +243,19 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
         if (i === move.way.length - 1) press.release();
         reach(i);
       });
-    } else if (tool === "text" && typing) typeWith(typing, drawing as TextTool, { ...ground, field: document.fields.at(move.way[0]!)! }, move, keys, held, reach);
+    } else if (tool === "text" && typing) typeWith(typing, hand as TextTool, { ...ground, field: document.fields.at(move.way[0]!)! }, move, keys, held, reach);
     else if (move.button === "none") move.way.forEach((_, i) => reach(i));
     else {
       // A press while the caret waits for a label writes it, and a click does no more.
       const ends = tool === "area" && typing?.caret != null;
       if (tool === "area") typing?.end();
-      const draft = document.begin();
+      const draft = document.begin(ground.drawing);
       // A move of Grid starts on the grid that the one before it has left.
       const named = row.second && tool === "grid" ? gridsOf(document).find((one) => onTag(one, toField(one, move.way[0]!), pixelOf(one))) : undefined;
       const own = (point: Point) => (named ? toField(named, point) : point);
       const stroke = named
         ? new MoveStroke(draft, { ...ground, field: named }, own(move.way[0]!))
-        : drawing?.start({ ...ground, field: (tool === "grid" ? document.fields.get(field.id) : document.fields.at(move.way[0]!))! }, draft, move.way[0]!, keys);
+        : hand?.start({ ...ground, field: (tool === "grid" ? document.fields.get(field.id) : document.fields.at(move.way[0]!))! }, draft, move.way[0]!, keys);
       chosen = named?.id ?? chosen;
       pulled = stroke instanceof ClueStroke ? stroke : null;
       move.way.forEach((point, i) => {
@@ -250,13 +263,13 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
         const held = (key: string) => holdsAt(move, i) && (move.keys?.includes(key) ?? false);
         if (i > 0) stroke?.move(own(point), held("Shift"), held("Alt"));
         const before = move.way[i - 1];
-        if (!drawing && before) moved = [moved[0] + point[0] - before[0], moved[1] + point[1] - before[1]];
-        if (!drawing && move.keys?.includes("Ctrl")) [moved, zoom] = [[0, 0], 1.5];
+        if (!hand && before) moved = [moved[0] + point[0] - before[0], moved[1] + point[1] - before[1]];
+        if (!hand && move.keys?.includes("Ctrl")) [moved, zoom] = [[0, 0], 1.5];
         reach(i);
       });
       if (ends && move.way.length === 1) draft.drop();
       else draft.commit();
-      const begun = tool === "area" && (settings as AreaSettings).label ? (drawing as AreaTool).begun : null;
+      const begun = tool === "area" && (settings as AreaSettings).label ? (hand as AreaTool).begun : null;
       const area = begun === null ? undefined : (document.get("start", begun) as AreaMark | undefined);
       const place = area && labelPlace(field.lattice, area);
       if (place && !(ends && move.way.length === 1)) {
@@ -270,8 +283,8 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       else if (selecting && name === "Ctrl+C") copied = copyOf(document, "start", selecting.keys);
       else if (selecting && name === "Ctrl+V") selecting.paste(fitted(readCopy(copied)!, document.fields, field).marks, toSheet(field, move.way.at(-1)!), REACH);
       else if (selecting) selectKey(selecting, name);
-      if (tool === "symbol" && (name === "R" || name === `${SHIFT}R`)) turn(drawing as SymbolTool, settings as SymbolSettings, ground, move, name !== "R");
-      if (tool === "fill" && (name === "R" || name === `${SHIFT}R`)) turnSplit(drawing as FillTool, settings as FillSettings, ground, move, name !== "R");
+      if (tool === "symbol" && (name === "R" || name === `${SHIFT}R`)) turn(hand as SymbolTool, settings as SymbolSettings, ground, move, name !== "R");
+      if (tool === "fill" && (name === "R" || name === `${SHIFT}R`)) turnSplit(hand as FillTool, settings as FillSettings, ground, move, name !== "R");
       typed.push(name);
       const moment = row.frames.find((frame) => typeof frame === "object" && "key" in frame && frame.move === index && frame.key === k);
       if (moment) take(moment, [move.way.at(-1)!], "none");
@@ -338,7 +351,7 @@ function typeWith(typing: Typing, tool: TextTool, ground: Ground, move: Move, ke
   if (move.button === "none") return move.way.forEach((_, i) => reach(i));
   if (move.button === "right") {
     typing.end();
-    const draft = ground.document.begin();
+    const draft = ground.document.begin(ground.drawing);
     const stroke = tool.start(ground, draft, first, keys);
     move.way.forEach((point, i) => {
       if (i > 0) stroke.move(point);
@@ -350,7 +363,7 @@ function typeWith(typing: Typing, tool: TextTool, ground: Ground, move: Move, ke
     // Two clicks, and then the double click, as the sheet hears them.
     for (let click = 0; click < 2; click++) new TextPress(typing, tool, ground, first, keys).release();
     const place = tool.aim(ground, first, keys);
-    if (place !== null) typing.edit(field, place, nearestText(ground.document, "start", place, toSheet(field, first)));
+    if (place !== null) typing.edit(field, place, nearestText(ground.document, ground.drawing, place, toSheet(field, first)));
     return reach(0);
   }
   const press = (held.press = new TextPress(typing, tool, ground, first, keys));

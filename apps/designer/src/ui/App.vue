@@ -43,6 +43,12 @@ watch(() => state.title, (value) => { title.value = value; });
 // The sheet makes room for help as it opens, not when the browser next reports the new size, which can be a while later.
 watch([helpOpen, folded], () => studio.resize(), { flush: "post" });
 
+/** The two drawings as the switch names them. */
+const DRAWINGS = [
+  { id: "start", name: "Start", title: "The puzzle as given" },
+  { id: "end", name: "End", title: "The solved puzzle, drawn on top of Start" },
+] as const;
+
 const tool = computed(() => TOOLS.find((entry) => entry.id === state.tool)!);
 const hints = computed(() => {
   if (state.looking) return LOOK_HINTS;
@@ -92,6 +98,8 @@ let clicked = false;
 const forCaret = ({ target, key }: KeyboardEvent) =>
   clicked && !takesText(target) && !(target instanceof HTMLSelectElement) && (key.length === 1 || ["Enter", "Backspace", "Delete", "Dead"].includes(key));
 
+const switchDrawing = () => studio.setDrawing(state.drawing === "start" ? "end" : "start");
+
 /** Lets a text field keep what was typed in it, as leaving it does, before the design is saved or left. */
 function keepTyping() {
   if (types(document.activeElement)) (document.activeElement as HTMLElement).blur();
@@ -133,6 +141,7 @@ function onKeydown(event: KeyboardEvent) {
   if (event.altKey) {
     if (picks) return run(pick);
     if (key === "n") return run(askNew);
+    if (key === "x") return run(switchDrawing);
     // R alone is a letter while the caret shows.
     return key === "r" && state.tool === "text" ? run(() => studio.turnSplit(event.shiftKey)) : undefined;
   }
@@ -171,6 +180,7 @@ function onKeydown(event: KeyboardEvent) {
   if (key === "r" && state.tool === "select") return run(() => studio.turnSelected(event.shiftKey));
   if (key === "r" && state.tool === "symbol") return run(() => studio.turnSymbol(event.shiftKey));
   if (key === "r" && (state.tool === "fill" || state.tool === "text")) return run(() => studio.turnSplit(event.shiftKey));
+  if (key === "x" && !event.shiftKey) return run(switchDrawing);
   if (key === "i" && !event.shiftKey) return run(() => { if (!event.repeat) studio.copyLook(true); });
   const chosen = TOOLS.find((entry) => entry.key.toLowerCase() === key);
   if (chosen) run(() => studio.choose(chosen.id));
@@ -238,15 +248,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="studio" :class="{ 'with-help': helpOpen, folded }">
+  <div class="studio" :class="{ 'with-help': helpOpen, folded, 'on-end': state.drawing === 'end' }">
     <header class="top">
       <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20" />Logic Grids</span>
       <button type="button" class="only-icon" aria-label="Toolset" :title="folded ? 'Show the toolset' : 'Fold the toolset away'" :aria-pressed="!folded" @click="folded = !folded">
         <Icon name="toolset" />
       </button>
-      <button type="button" title="New (Alt+N)" @click="askNew"><Icon name="new" />New</button>
-      <button type="button" title="Open (Ctrl+O)" @click="openFile"><Icon name="open" />Open</button>
-      <button type="button" title="Save (Ctrl+S)" @click="save"><Icon name="save" />Save</button>
+      <button type="button" title="New (Alt+N)" @click="askNew"><Icon name="new" /><span>New</span></button>
+      <button type="button" title="Open (Ctrl+O)" @click="openFile"><Icon name="open" /><span>Open</span></button>
+      <button type="button" title="Save (Ctrl+S)" @click="save"><Icon name="save" /><span>Save</span></button>
       <span class="rule" />
       <button type="button" class="only-icon" aria-label="Undo" title="Undo (Ctrl+Z)" :disabled="!state.canUndo" @click="studio.undo()"><Icon name="undo" /></button>
       <button type="button" class="only-icon" aria-label="Redo" title="Redo (Ctrl+Y)" :disabled="!state.canRedo" @click="studio.redo()"><Icon name="redo" /></button>
@@ -260,12 +270,25 @@ onBeforeUnmount(() => {
         />
         <small>{{ kept }}</small>
       </span>
+      <span class="drawings" role="group" aria-label="Drawing">
+        <button
+          v-for="{ id, name, title } in DRAWINGS"
+          :key="id"
+          type="button"
+          :class="id"
+          :title="`${title} (${state.typing ? 'Alt+X' : 'X'})`"
+          :aria-pressed="state.drawing === id"
+          aria-keyshortcuts="X Alt+X"
+          @click="studio.setDrawing(id)"
+        ><Icon :name="id" />{{ name }}</button>
+      </span>
+      <span class="rule" />
       <button type="button" class="only-icon" aria-label="Zoom out" title="Zoom out (-)" @click="studio.zoom(-1)"><Icon name="minus" /></button>
       <output class="zoom" aria-label="Zoom">{{ Math.round(state.zoom * 100) }}%</output>
       <button type="button" class="only-icon" aria-label="Zoom in" title="Zoom in (+)" @click="studio.zoom(1)"><Icon name="plus" /></button>
-      <button type="button" title="Show everything (Ctrl+0)" @click="studio.fit()"><Icon name="fit" />Fit</button>
-      <button type="button" title="Show the main grid (Home)" @click="studio.home()"><Icon name="home" />Home</button>
-      <button type="button" title="Help (F1)" :aria-pressed="helpOpen" @click="helpOpen = !helpOpen"><Icon name="help" />Help</button>
+      <button type="button" title="Show everything (Ctrl+0)" @click="studio.fit()"><Icon name="fit" /><span>Fit</span></button>
+      <button type="button" title="Show the main grid (Home)" @click="studio.home()"><Icon name="home" /><span>Home</span></button>
+      <button type="button" title="Help (F1)" :aria-pressed="helpOpen" @click="helpOpen = !helpOpen"><Icon name="help" /><span>Help</span></button>
     </header>
 
     <nav class="rail" aria-label="Tools">
@@ -314,6 +337,14 @@ onBeforeUnmount(() => {
       @contextmenu.prevent
       @blur="pointed = false"
     />
+
+    <div v-if="state.drawing === 'end'" class="end">
+      <p class="end-tab">
+        <strong>End</strong>
+        {{ state.onlyEnd ? "only what it adds · Start is hidden" : "the solved puzzle · Start is underneath and locked" }}
+        <button type="button" :aria-pressed="state.onlyEnd" @click="studio.showOnlyEnd(!state.onlyEnd)">{{ state.onlyEnd ? "Show Start again" : "Show only what End adds" }}</button>
+      </p>
+    </div>
 
     <textarea
       ref="caretField"
@@ -397,10 +428,6 @@ onBeforeUnmount(() => {
         @share="studio.share($event)"
         @remove="studio.deleteSelected()"
       />
-      <p v-if="state.unseen" class="note">
-        {{ state.unseen }} {{ state.unseen === 1 ? "mark of this design is" : "marks of this design are" }} not shown. This version does not draw what
-        belongs to the end. It is kept and saved with the file.
-      </p>
     </aside>
     <HelpPanel v-if="helpOpen" class="panel" :tool="state.tool" @choose="studio.choose($event)" @close="helpOpen = false" />
 
@@ -411,7 +438,7 @@ onBeforeUnmount(() => {
         </span>
       </div>
       <span role="status" class="message">{{ state.message }}</span>
-      <strong class="drawing">Start</strong>
+      <strong class="drawing">{{ state.drawing === "end" ? "End" : "Start" }}</strong>
       <span id="where" class="where" :aria-live="state.byKeyboard ? 'polite' : 'off'">{{ where }}</span>
     </footer>
 

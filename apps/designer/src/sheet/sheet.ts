@@ -44,8 +44,10 @@ export class Sheet {
   /** The texts, symbols and lines drawn on each cell, its sides and its corners, which take their ink from it. */
   private readonly inked = new Map<Cell, Set<string>>();
   private readonly inkCells = new Map<string, Cell[]>();
-  private readonly scene: Scene;
-  private readonly homeScene: Scene;
+  /** The drawings that show, from the bottom up, and what is on the sheet with them: where it lies, and at home. */
+  private shown: readonly Drawing[] = [];
+  private scene!: Scene;
+  private homeScene!: Scene;
   private readonly stop: () => void;
   private frame = 0;
   private settled = 0;
@@ -57,14 +59,11 @@ export class Sheet {
   constructor(
     private readonly host: HTMLElement,
     private readonly document: DesignDocument,
-    private readonly shown: readonly Drawing[] = ["start"],
+    shown: readonly Drawing[] = ["start"],
   ) {
-    this.scene = sceneOf(document, shown);
     this.home = homeOf(document);
     this.at = document.fields.list;
-    const { drawings, row } = this.scene;
-    const fields = () => this.home.fields;
-    this.homeScene = { get fields() { return fields(); }, shown, drawings, row };
+    this.look(shown);
     this.world = host.ownerDocument.createElement("div");
     this.world.className = "world";
     this.selection = this.canvas();
@@ -82,6 +81,33 @@ export class Sheet {
     this.cover.className = "cover";
     host.append(this.cover);
     this.stop = document.onTouched((touched) => this.apply(touched));
+  }
+
+  /**
+   * Shows other drawings from now on. Where End comes or goes, only its marks are drawn, and those of Start that look
+   * different with them.
+   */
+  show(shown: readonly Drawing[]): void {
+    const before = this.shown;
+    // What the overlay hides belongs to the drawing that was on top.
+    this.setOverlay([]);
+    this.look(shown);
+    cancelAnimationFrame(this.frame);
+    if (before.includes("start") !== shown.includes("start")) {
+      this.frame = 0;
+      this.waiting.clear();
+      return this.drawAll();
+    }
+    if (before.includes("end") !== shown.includes("end")) for (const key of this.document.marks("end").keys()) this.waiting.set(`end ${key}`, { map: "end", key });
+    this.flush(before);
+  }
+
+  private look(shown: readonly Drawing[]): void {
+    this.shown = shown;
+    this.scene = sceneOf(this.document, shown);
+    const { drawings, row } = this.scene;
+    const fields = () => this.home.fields;
+    this.homeScene = { get fields() { return fields(); }, shown, drawings, row };
   }
 
   /** Redraws what has changed, together with everything else that changes before the next frame. */
@@ -107,8 +133,8 @@ export class Sheet {
   }
 
   /**
-   * What helps while drawing and is not part of the design. A preview that shows marks of Start where they would move to
-   * hides them where they are.
+   * What helps while drawing and is not part of the design. A preview that shows marks of the drawing on top where they would
+   * move to hides them where they are.
    */
   setOverlay(shapes: readonly Shape[], hides: readonly Key[] = []): void {
     // A key that changes nothing, such as Ctrl on its way to Z, leaves the elements alone.
@@ -116,18 +142,18 @@ export class Sheet {
     if (text === this.shownOverlay) return;
     this.shownOverlay = text;
     this.overlay.replaceChildren(...shapes.map(toElement));
-    const hidden = new Set(hides.map((key) => `start ${key}`));
-    for (const name of this.hidden) if (!hidden.has(name)) this.show(name, true);
-    for (const name of hidden) this.show(name, false);
+    const hidden = new Set(hides.map((key) => `${this.shown.at(-1)} ${key}`));
+    for (const name of this.hidden) if (!hidden.has(name)) this.setVisible(name, true);
+    for (const name of hidden) this.setVisible(name, false);
     this.hidden = hidden;
     this.merged.draw(hidden);
   }
 
-  private show(name: string, shown: boolean): void {
+  private setVisible(name: string, visible: boolean): void {
     // What lies with the fills goes and comes with the mark.
     for (const part of [name, `${name} under`]) {
       const element = this.drawn.get(part)?.element;
-      if (element) element.style.visibility = shown ? "" : "hidden";
+      if (element) element.style.visibility = visible ? "" : "hidden";
     }
     this.merged.touch(name);
   }
@@ -159,13 +185,14 @@ export class Sheet {
     this.cover.remove();
   }
 
-  private flush(): void {
+  /** Draws what waits. The marks of a drawing that has shown until now and does not any more are taken away. */
+  private flush(before = this.shown): void {
     this.frame = 0;
     const waiting = [...this.waiting.values()];
     this.waiting.clear();
     const marks = new Map<string, [Drawing, Key]>();
     const printed = new Map<PrintedGrid, Set<string>>();
-    const before = this.home.fields;
+    const fields = this.home.fields;
     if (waiting.some((item) => item.map === "grids")) {
       const moved = this.changeGrids(marks, printed);
       // Another look or gap can change every mark.
@@ -173,10 +200,10 @@ export class Sheet {
       waiting.push(...moved);
     }
     // A mark makes room where it is, and where it was before its grid changed.
-    const having = (place: Place) => [...new Set([...before.around(place), ...this.home.fields.around(place)])].map(({ lattice }) => lattice);
+    const having = (place: Place) => [...new Set([...fields.around(place), ...this.home.fields.around(place)])].map(({ lattice }) => lattice);
     const both = (key: Key) => { for (const drawing of this.shown) marks.set(`${drawing} ${key}`, [drawing, key]); };
     for (const { map, key } of waiting) {
-      if (map === "about" || map === "grids" || !this.shown.includes(map)) continue;
+      if (map === "about" || map === "grids" || !(this.shown.includes(map) || before.includes(map))) continue;
       marks.set(`${map} ${key}`, [map, key]);
       const kind = kindOf(key);
       const read = readPlace(placeOf(key));
@@ -338,7 +365,7 @@ export class Sheet {
   }
 
   private drawMark(drawing: Drawing, key: Key): void {
-    const mark = this.document.get(drawing, key);
+    const mark = this.shown.includes(drawing) ? this.document.get(drawing, key) : undefined;
     const scene = this.ownerOf(key) === undefined ? this.scene : this.homeScene;
     const parts = mark && markParts(scene, key, mark, drawing);
     const [layer, below] = mark ? [layerOf(drawing, key, mark), layerUnder(drawing, key, mark)] : [null, null];
