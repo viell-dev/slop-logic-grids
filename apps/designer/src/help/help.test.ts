@@ -27,6 +27,10 @@ const ENDS: Record<string, Record<string, string>> = {
   "Double-click edits a text, words and look.": { auto: "f:0,0=1", [R]: "f:1,1=12" },
   "Double-click takes a whole border.": { [N]: "e:1,1,N e:2,1,N e:3,1,W e:3,2,W", [R]: "e:3,2,N" },
   "Arrows move what is selected, Delete removes it.": { [N]: "f:2,0" },
+  "Ctrl and a drag make a copy.": { [G]: "line=f:0,2-f:0,1-f:0,0(bulb,none) line=f:2,2-f:2,1-f:2,0(bulb,none)" },
+  "Ctrl+C copies, Ctrl+V pastes at the pointer.": { [G]: "line=f:0,0-f:1,0-f:1,1(bulb,none) line=f:2,1-f:3,1-f:3,2(bulb,none)" },
+  "Page Up brings forward, Page Down sends back.": { [G]: "line=f:0,1-f:1,1-f:2,1-f:3,1(bulb,none)+1", [R]: "line=f:2,0-f:2,1-f:2,2", auto: "f:1,1=5" },
+  "Side by side makes room for each mark.": { auto: "f:1,1=3(beside) f:1,1=arrow(beside)" },
   "Alt moves a mark off the grid.": { auto: "@1.75,1.2=dot" },
   "R turns symbols and two colours.": { auto: "f:1,1=arrow@90" },
   "A number can stand on two colours.": { [TS]: "f:0,0 f:1,0=3" },
@@ -113,6 +117,8 @@ const fromOf = (mark: Mark): string => ("from" in mark && mark.from ? `>${mark.f
 /** A line by its stops, its branches after a plus, and its ends where it has any. */
 const lineName = ({ runs, look: { ends } }: LineMark): string =>
   `line=${runs.map((run) => run.map((stop) => stop.replace(/^g1\//, "")).join("-")).join("+")}${ends.some((end) => end !== "none") ? `(${ends.join(",")})` : ""}`;
+/** How far a mark is brought forward, or sent back, and how it shares its place where it says so. */
+const order = (mark: Mark): string => `${mark.z ? (mark.z > 0 ? `+${mark.z}` : mark.z) : ""}${"share" in mark && mark.share ? `(${mark.share})` : ""}`;
 const named = (key: string, mark: Mark): string => {
   if ("runs" in mark) return lineName(mark);
   if ("cells" in mark) return `area=${(mark as AreaMark).cells.map((cell) => cell.replace(/^g1\//, "")).join("+")}`;
@@ -132,7 +138,7 @@ const rows = [
 describe.each(rows)("Help for %s: %s", (_, caption, tool, row) => {
   const { pictures, document } = play(tool, row);
   const left: Record<string, string[]> = {};
-  for (const [key, mark] of document.marks("start")) (left[colourOf(mark.look) as string] ??= []).push(named(key, mark));
+  for (const [key, mark] of document.marks("start")) (left[colourOf(mark.look) as string] ??= []).push(named(key, mark) + order(mark));
 
   it("leaves what the rule says", () => {
     // Grid leaves the marks as they were, which its own test checks.

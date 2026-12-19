@@ -70,7 +70,9 @@ export function fakePage(): { host: () => HTMLElement; frame: () => void } {
  */
 export function drawnIn(host: HTMLElement): Record<string, string[]> {
   const world = (host as unknown as FakeElement).children[0]!;
-  return Object.fromEntries(world.children.filter(({ dataset }) => dataset.layer !== "overlay" && dataset.layer !== "selection")
-    .map(({ dataset, children }) => [dataset.layer!, children.flatMap((child): [FakeElement, string][] =>
-      (child.tag === "div" ? child.children.map((block) => [block, `${child.style.transform} `]) : [[child, ""]])).filter(([block]) => block.children.length).map(([block, place]) => place + block.text)]));
+  const layers = world.children.filter(({ dataset }) => dataset.layer !== "overlay" && dataset.layer !== "selection")
+    .map(({ dataset, children }): [string, string[]] => [dataset.layer!, children.flatMap((child): [FakeElement, string][] =>
+      (child.tag === "div" ? child.children.map((block) => [block, `${child.style.transform} `]) : [[child, ""]])).filter(([block]) => block.children.length).map(([block, place]) => place + block.text)]);
+  // A layer for marks that were brought forward or sent back stays when the last of them has gone.
+  return Object.fromEntries(layers.filter(([layer, blocks]) => blocks.length || !/\d$/.test(layer)));
 }

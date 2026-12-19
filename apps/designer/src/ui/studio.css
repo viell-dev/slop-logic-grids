@@ -160,6 +160,7 @@ button:disabled { color: #7b8492; cursor: default; }
 .sheet.fill .cover, .sheet.border .cover, .sheet.grid .cover { cursor: crosshair; }
 .sheet.grid.gripped .cover { cursor: grab; }
 .sheet.select.gripped .cover { cursor: move; }
+.sheet.select.copying .cover { cursor: copy; }
 .sheet.text .cover { cursor: text; }
 .sheet .blink { animation: blink 1.06s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
@@ -323,10 +324,11 @@ dialog footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .here small { flex: 1; min-width: 0; overflow: hidden; color: var(--quiet); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .here [aria-pressed="true"], .here [aria-pressed="true"]:hover { border-color: var(--start); background: #3a3222; }
 .here [aria-pressed="true"] b { background: var(--start); color: var(--ink); }
-.with div { display: grid; grid-template-columns: 4fr 3fr; gap: 0.375rem; }
+.with div { display: grid; grid-template-columns: 1fr 1fr; gap: 0.375rem; }
 .with button { padding: 0.3125rem; font-size: 0.75rem; border-color: var(--line); background: var(--deep); }
 .with .icon { width: 0.9375rem; height: 0.9375rem; }
 .with .delete { color: #ff9a8d; }
+.with .wide { grid-column: 1 / -1; }
 
 /* Symbol */
 

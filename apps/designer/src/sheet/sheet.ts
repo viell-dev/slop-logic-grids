@@ -8,7 +8,8 @@ import { sidesAt } from "../geometry/shape";
 import { bendsAnother, cellsChanged, liesOn, placesAt, reaches } from "./gridChanges";
 import { blockAt, FRAME_BLOCK, printedGrid, type PrintedGrid } from "./gridShapes";
 import { homeOf, wayFromHome, type Home } from "./home";
-import { cellOfFill, LAYERS, layerOf, layerUnder, markParts, marksOnCell, stopsOnGrids, type Layer, type MarkShapes } from "./markShapes";
+import { heightOf, LAYERS, layerOf, layerUnder, type Layer } from "./layers";
+import { cellOfFill, markParts, marksOnCell, stopsOnGrids, type MarkShapes } from "./markShapes";
 import { cellsUnder, openings, sceneOf, type Scene } from "./scene";
 import { mergedLook, MergedPaths } from "./merged";
 import { markElement, patch, toElement, type Shape } from "./shapes";
@@ -33,7 +34,7 @@ export class Sheet {
   private readonly overlay: SVGSVGElement;
   private readonly cover: HTMLElement;
   /** Each mark as it is drawn, and the shapes it was drawn from. */
-  private readonly drawn = new Map<string, { element: SVGElement; shapes: readonly Shape[] }>();
+  private readonly drawn = new Map<string, { element: SVGElement; shapes: readonly Shape[]; layer: Layer }>();
   private readonly merged = new MergedPaths();
   private readonly waiting = new Map<string, Touched>();
   /** The grids and clue blocks as they are drawn, and where they lie. */
@@ -66,18 +67,13 @@ export class Sheet {
     this.homeScene = { get fields() { return fields(); }, shown, drawings, row };
     this.world = host.ownerDocument.createElement("div");
     this.world.className = "world";
-    for (const layer of LAYERS) {
-      const element = host.ownerDocument.createElement("div");
-      element.dataset.layer = layer;
-      this.layers.set(layer, element);
-      this.world.append(element);
-    }
     this.selection = this.canvas();
     this.selection.dataset.layer = "selection";
     this.world.append(this.selection);
     this.overlay = this.canvas();
     this.overlay.dataset.layer = "overlay";
     this.world.append(this.overlay);
+    for (const layer of LAYERS) this.elementOf(layer);
     // It is drawn before it goes on the page, so a design that cannot be drawn leaves the page as it was.
     this.drawAll();
     host.prepend(this.world);
@@ -141,7 +137,7 @@ export class Sheet {
    * there, or else its fill, and the ink of a text anywhere on its characters. Null where nothing is drawn.
    */
   colourAt([x, y]: Point): Ink | null {
-    for (const layer of LAYERS.filter((one) => one !== "guides").reverse()) {
+    for (const layer of this.fromBelow().filter((one) => one !== "guides").reverse()) {
       for (const block of [...this.layers.get(layer)!.querySelectorAll(":scope > svg, :scope > div > svg")].reverse()) {
         for (const mark of [...block.children].reverse()) {
           if ((mark as SVGElement).style.visibility === "hidden") continue;
@@ -184,10 +180,11 @@ export class Sheet {
       marks.set(`${map} ${key}`, [map, key]);
       const kind = kindOf(key);
       const read = readPlace(placeOf(key));
-      // The symbols and texts on a side or a corner make room for each other and interrupt the lines of the sides there.
+      // The symbols and texts on a place can make room for each other, and on a side or a corner they interrupt the lines there.
       let sides: Side[] = [];
+      const others = kind === "text" || kind === "symbol" ? this.shown.flatMap((drawing) => this.scene.row(drawing, placeOf(key)).map((other) => [drawing, other] as [Drawing, Key])) : [];
+      for (const [drawing, other] of others) marks.set(`${drawing} ${other}`, [drawing, other]);
       if ((kind === "text" || kind === "symbol") && (read?.kind === "side" || read?.kind === "corner")) {
-        for (const drawing of this.shown) for (const other of this.scene.row(drawing, placeOf(key))) marks.set(`${drawing} ${other}`, [drawing, other]);
         const lattices = having(read.name);
         sides = read.kind === "side" ? [read.name] : lattices.flatMap((lattice) => sidesAt(lattice, read.name));
         for (const one of sides.flatMap((side) => [side, halfName(side, 0), halfName(side, 1)])) both(`border|${one}`);
@@ -201,8 +198,8 @@ export class Sheet {
           }
         }
       }
-      // A text with a halo opens the outlines of the areas under it.
-      if (kind === "text" && (read?.kind === "cell" || read?.kind === "spot")) this.areasOver(read.kind === "cell" ? placeOf(key) : read.cell, marks);
+      // A text with a halo opens the outlines of the areas under it, also one that makes room for a symbol.
+      if ((kind === "text" || others.some(([, other]) => kindOf(other) === "text")) && (read?.kind === "cell" || read?.kind === "spot")) this.areasOver(read.kind === "cell" ? placeOf(key) : read.cell, marks);
       // What lies on a cell shows on its fill, and on the backing of a text that fills the cell or did until now.
       const cell = cellOfFill(key) ?? (this.fillsPlace(map, key) ? cellOf(key) : null);
       if (cell) this.inkOnCell(cell, marks);
@@ -344,16 +341,18 @@ export class Sheet {
     const mark = this.document.get(drawing, key);
     const scene = this.ownerOf(key) === undefined ? this.scene : this.homeScene;
     const parts = mark && markParts(scene, key, mark, drawing);
-    const under = parts?.under.length ? { shapes: parts.under, at: parts.at } : null;
-    if (under || this.drawn.has(`${drawing} ${key} under`)) this.drawShapes(drawing, key, layerUnder(drawing, key), under, "under");
-    this.drawShapes(drawing, key, layerOf(drawing, key), parts);
+    const [layer, below] = mark ? [layerOf(drawing, key, mark), layerUnder(drawing, key, mark)] : [null, null];
+    const apart = parts?.under.length && layer !== below ? { shapes: parts.under, at: parts.at } : null;
+    if (apart || this.drawn.has(`${drawing} ${key} under`)) this.drawShapes(drawing, key, below, apart, "under");
+    this.drawShapes(drawing, key, layer, parts && !apart ? { shapes: [...parts.under, ...parts.shapes], at: parts.at } : parts);
   }
 
   /** Whether a text fills its place with its backing, or did when it was last drawn. */
   private fillsPlace(drawing: Drawing, key: Key): boolean {
     if (kindOf(key) !== "text") return false;
     const mark = this.document.get(drawing, key) as TextMark | undefined;
-    return mark?.look.backing === "place" || this.drawn.has(`${drawing} ${key} under`);
+    // One that was brought forward is drawn in one piece, whatever its backing is.
+    return mark?.look.backing === "place" || this.drawn.has(`${drawing} ${key} under`) || heightOf(this.drawn.get(`${drawing} ${key}`)?.layer ?? "paper") > heightOf(`${drawing} text`);
   }
 
   /** The grid or clue block at whose home a mark is drawn. Lines, areas and free marks have none. */
@@ -390,7 +389,7 @@ export class Sheet {
     const element = markElement(shown.shapes);
     // Through dataset each element would keep an object of its own for its data attributes.
     element.setAttribute("data-key", key);
-    this.drawn.set(name, { element, shapes: shown.shapes });
+    this.drawn.set(name, { element, shapes: shown.shapes, layer: layer! });
     if (this.hidden.has(`${drawing} ${key}`)) element.style.visibility = "hidden";
     place(block, element, key);
   }
@@ -416,6 +415,23 @@ export class Sheet {
     }
   }
 
+  /** The layers that there are, from the bottom up. */
+  private fromBelow(): Layer[] {
+    return [...this.layers.keys()].sort((a, b) => heightOf(a) - heightOf(b));
+  }
+
+  /** The element of a layer. Those for marks that were brought forward or sent back are made when they are first needed. */
+  private elementOf(layer: Layer): HTMLElement {
+    const known = this.layers.get(layer);
+    if (known) return known;
+    const element = this.host.ownerDocument.createElement("div");
+    element.dataset.layer = layer;
+    const above = this.fromBelow().find((other) => heightOf(other) > heightOf(layer));
+    this.world.insertBefore(element, above === undefined ? this.selection : this.layers.get(above)!);
+    this.layers.set(layer, element);
+    return element;
+  }
+
   /** A block of a layer, made when it is first needed. Those of a grid lie in its place there, the frame last, and those of none lie below all grids. */
   private block(layer: Layer, name: string, grid?: string): SVGSVGElement {
     const id = blockId(layer, name, grid);
@@ -423,7 +439,7 @@ export class Sheet {
     if (!block) {
       block = this.canvas();
       this.blocks.set(id, block);
-      const parent = grid === undefined ? this.layers.get(layer)! : this.placeFor(layer, grid);
+      const parent = grid === undefined ? this.elementOf(layer) : this.placeFor(layer, grid);
       const above = grid === undefined ? this.placesIn(layer)[0]?.element : name === FRAME_BLOCK ? null : this.blocks.get(blockId(layer, FRAME_BLOCK, grid));
       parent.insertBefore(block, above ?? null);
     }
@@ -445,7 +461,7 @@ export class Sheet {
     element.style.transform = wayFromHome(this.document.fields.get(grid)!);
     const order = this.at.map((field) => field.id);
     const above = this.placesIn(layer).find((other) => order.indexOf(other.grid) > order.indexOf(grid));
-    this.layers.get(layer)!.insertBefore(element, above?.element ?? null);
+    this.elementOf(layer).insertBefore(element, above?.element ?? null);
     this.places.set(id, { element, layer, grid });
     return element;
   }

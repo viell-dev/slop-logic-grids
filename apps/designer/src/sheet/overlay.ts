@@ -11,7 +11,7 @@ import { GRIP, gripCentre, isTab, leftOutWords, sameGrip, TICK, type Grip } from
 import { TAG, tagOf } from "../tools/tags";
 import { paperOf, rimsOf } from "./gridShapes";
 import { markShapes, placeOfMark } from "./markShapes";
-import { marksOf, sceneAfter, type Scene } from "./scene";
+import { marksOf, rowsOn, sceneAfter, type Scene } from "./scene";
 import { group, path, type Shape } from "./shapes";
 import { FACES } from "./textShapes";
 import { circlePath, closedPath, openPath, pixels, UNIT } from "./units";
@@ -24,18 +24,18 @@ const GOING = 0.2;
 
 /**
  * What a click on a place would leave there, faintly. Where it would only erase, the place grows pale. What the click
- * writes elsewhere, such as the rest of a fill that a piece is taken out of, looks as it did and is not shown. On a side
- * or a corner the symbols and texts there make room for each other, so the whole row shows as it would be, with what
- * goes paler where it is, and the marks that move are given to be hidden meanwhile. So are the borders of a side, which
- * open where the symbols of the row stand.
+ * writes elsewhere, such as the rest of a fill that a piece is taken out of, looks as it did and is not shown. Where the
+ * symbols and texts make room for each other, the whole row shows as it would be, with what goes paler where it is, and the
+ * marks that move are given to be hidden meanwhile. So are the borders of a side, which open where the symbols of the row
+ * stand.
  */
 export function previewShapes(scene: Scene, edits: readonly Edit[], place: Place): { shapes: Shape[]; hides: Key[] } {
   if (!edits.length) return { shapes: [], hides: [] };
   const field = scene.fields.of(place);
   const added = edits.filter((edit): edit is { key: string; value: Mark } => edit.value !== undefined && covers(scene, placeOfMark(edit.key, edit.value), place));
   const kind = readPlace(place)?.kind;
-  if ((kind === "side" || kind === "corner") && edits.some(({ key }) => kindOf(key) === "symbol" || kindOf(key) === "text")) {
-    const after = sceneAfter(scene, "start", edits);
+  const after = edits.some(({ key }) => kindOf(key) === "symbol" || kindOf(key) === "text") ? sceneAfter(scene, "start", edits) : null;
+  if (after && (kind === "side" || kind === "corner" || rowsOn(after, "start", place).some(({ keys }) => keys.length > 1))) {
     const [now, then] = [marksOf(scene, "start")!, marksOf(after, "start")!];
     const own = new Set(added.map(({ key }) => key));
     const staying = after.row("start", place);

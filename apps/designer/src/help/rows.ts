@@ -24,11 +24,13 @@ export interface Move {
   holds?: { from: number; until?: number };
   /**
    * Keys typed after the move, one character or the name of a key each: `Enter`, `Space`, `ArrowDown` and so on.
-   * `Shift+ArrowRight` holds Shift for that key alone.
+   * `Shift+ArrowRight` and `Ctrl+C` hold Shift or Ctrl for that key alone.
    */
   typed?: readonly string[];
   /** Settings that the panel gives what is selected after the click, before the keys are typed. Only Select has them. */
   sets?: Partial<TextSettings>;
+  /** How the panel makes the marks on the place of what is selected share it after the click. Only Select has it. */
+  shares?: "beside" | "over";
   /** The pipette is picked up on the colour line before this click, which takes the colour there and draws nothing. */
   pipette?: true;
   /** The number key that takes up a ready-made tool of the row's toolset before this move: 1 the first, 0 the tenth. */
@@ -942,6 +944,38 @@ const select: Row[] = [
     before: { ...painted(TEAL, "f:0,0"), ...painted(NAVY, "f:2,0") },
     moves: [{ way: [[0.6, 0.6]], button: "left", typed: ["ArrowRight", "ArrowDown", "Delete"] }],
     frames: [{ move: 0, point: 0 }, { move: 0, key: 1 }, { move: 0, key: 2 }],
+  },
+  {
+    caption: "Ctrl and a drag make a copy.",
+    says: "A thermometer lies along the left column. Dragged with Ctrl held it stays where it is, and a copy goes along with the hand and lands two cells further to the right.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: drawn(THERMOMETER, "f:0,2 f:0,1 f:0,0"),
+    moves: [{ way: [[0.5, 1.5], [1.4, 1.6], [2.5, 1.5]], button: "left", keys: ["Ctrl"] }],
+    frames: ["before", { move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "Ctrl+C copies, Ctrl+V pastes at the pointer.",
+    says: "A click takes a thermometer of three cells, and Ctrl+C copies it. The pointer then goes to another cell, and Ctrl+V puts the copy there: its first cell from the top left comes under the pointer.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: drawn(THERMOMETER, "f:0,0 f:1,0 f:1,1"),
+    moves: [{ way: [[0.5, 0.5]], button: "left", typed: ["Ctrl+C"] }, { way: [[2.5, 1.5]], button: "none", typed: ["Ctrl+V"] }],
+    frames: [{ move: 0, key: 0 }, { move: 1, key: 0 }],
+  },
+  {
+    caption: "Page Up brings forward, Page Down sends back.",
+    says: "A red line crosses a thermometer and lies over it, and a digit lies over both. A click takes the thermometer. Page Up brings it over the red line, the next thing above it. The digit still lies on top.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: { ...drawn(THERMOMETER, "f:0,1 f:1,1 f:2,1 f:3,1"), ...drawn({ ...LINE, ink: RED }, "f:2,0 f:2,1 f:2,2"), ...written("5", "f:1,1") },
+    moves: [{ way: [[3.5, 1.5]], button: "left", typed: ["PageUp"] }],
+    frames: ["before", { move: 0, point: 0 }, { move: 0, key: 0 }],
+  },
+  {
+    caption: "Side by side makes room for each mark.",
+    says: "A digit and an arrow lie over each other in one cell. A click takes the one on top, and Side by side is chosen in the panel. Now the arrow stands to the left of the digit.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: { "symbol|f:1,1": { shape: "arrow", ink: "auto", size: 0.5 }, ...written("3", "f:1,1") },
+    moves: [{ way: [[1.5, 1.5]], button: "left" }, { way: [[1.9, 1.9]], button: "none", shares: "beside" }],
+    frames: [{ move: 0, point: 0 }, { move: 1, point: 0 }],
   },
   {
     caption: "Alt moves a mark off the grid.",

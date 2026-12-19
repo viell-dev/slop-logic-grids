@@ -20,6 +20,8 @@ export interface Selected {
   using: Using | null;
   /** What the first one says, when it is a text. */
   text: string;
+  /** Whether texts and symbols that share a place with others stand side by side there, or lie over each other. */
+  sharing: "beside" | "over" | null;
 }
 
 export interface Here {
@@ -32,7 +34,7 @@ export interface Here {
 export const counted = (count: number, word: string): string => `${count} ${plural(word, count)}`;
 
 /** What is selected, or null for nothing. `using` are the settings to show for it. */
-export function selectedOf(document: DesignDocument, drawing: Drawing, { keys, kinds }: Selecting, using: Using | null): Selected | null {
+export function selectedOf(document: DesignDocument, drawing: Drawing, { keys, kinds, sharing }: Selecting, using: Using | null): Selected | null {
   const [first] = keys;
   const mark = first === undefined ? undefined : document.get(drawing, first);
   if (!mark) return null;
@@ -42,6 +44,7 @@ export function selectedOf(document: DesignDocument, drawing: Drawing, { keys, k
     kinds: several ? [...kinds].map(([kind, count]) => ({ kind, words: counted(count, kind) })) : [],
     using,
     text: "text" in mark ? mark.text : "",
+    sharing,
   };
 }
 

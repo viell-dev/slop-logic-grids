@@ -132,6 +132,7 @@ function onKeydown(event: KeyboardEvent) {
     if (key === "z") return run(() => (event.shiftKey ? studio.redo() : studio.undo()));
     if (key === "y") return run(() => studio.redo());
     if (key === "a" && state.tool === "select") return run(() => studio.takeAll());
+    if (key === "d" && state.tool === "select") return run(() => studio.duplicate());
     return;
   }
   const caretTakes = studio.typingKeys && (event.target === caretField.value || (forCaret(event) && studio.keysToCaret()));
@@ -154,6 +155,7 @@ function onKeydown(event: KeyboardEvent) {
   if (key === "+" || key === "=") return run(() => studio.zoom(1));
   if (key === "-") return run(() => studio.zoom(-1));
   if (onSheet && studio.sheetKey(event.key, event.shiftKey)) return event.preventDefault();
+  if ((key === "pageup" || key === "pagedown") && state.tool === "select") return run(() => studio.arrange(key === "pageup" ? 1 : -1));
   if (key === "r" && state.tool === "select") return run(() => studio.turnSelected(event.shiftKey));
   if (key === "r" && state.tool === "symbol") return run(() => studio.turnSymbol(event.shiftKey));
   if (key === "r" && (state.tool === "fill" || state.tool === "text")) return run(() => studio.turnSplit(event.shiftKey));
@@ -174,6 +176,13 @@ const onModifier = (event: KeyboardEvent) => {
 function onBlur() {
   studio.holdSpace(false);
   studio.letGo();
+}
+/** The clipboard is for marks, but for what a field, the caret or some words on the page that are selected have to do with it. */
+function onClipboard(event: ClipboardEvent) {
+  if (asks.value || event.defaultPrevented || takesText(event.target)) return;
+  if (event.type === "paste") return studio.pasteCopied(event);
+  if (state.tool !== "select" || event.target === caretField.value) return;
+  if (document.getSelection()?.isCollapsed ?? true) studio.copySelected(event, event.type === "cut");
 }
 const onBeforeUnload = (event: BeforeUnloadEvent) => { if (studio.unsaved) event.preventDefault(); };
 
@@ -201,6 +210,7 @@ onMounted(() => {
   window.addEventListener("keydown", onKeydown, { signal });
   window.addEventListener("keyup", onKeyup, { signal });
   for (const type of ["keydown", "keyup"] as const) window.addEventListener(type, onModifier, { signal });
+  for (const type of ["copy", "cut", "paste"] as const) window.addEventListener(type, onClipboard, { signal });
   window.addEventListener("pointerdown", () => { clicked = true; }, { signal, capture: true });
   window.addEventListener("blur", onBlur, { signal });
   window.addEventListener("beforeunload", onBeforeUnload, { signal });
@@ -260,7 +270,7 @@ onBeforeUnmount(() => {
     <main
       ref="host"
       class="sheet"
-      :class="[state.tool, { panning: state.panning, pointed, pipette: state.pipette !== null, gripped: state.gripped }]"
+      :class="[state.tool, { panning: state.panning, pointed, pipette: state.pipette !== null, gripped: state.gripped, copying: state.copying }]"
       tabindex="0"
       role="application"
       aria-label="Sheet"
@@ -339,13 +349,17 @@ onBeforeUnmount(() => {
         v-if="state.tool === 'select'"
         :here="state.here"
         :selected="state.selected !== null"
+        :sharing="state.selected?.sharing ?? null"
         @take="(key, more) => studio.take(key, more)"
         @same="studio.takeSameLook()"
+        @duplicate="studio.duplicate()"
+        @arrange="studio.arrange($event)"
+        @share="studio.share($event)"
         @remove="studio.deleteSelected()"
       />
       <p v-if="state.unseen" class="note">
-        {{ state.unseen }} {{ state.unseen === 1 ? "mark of this design is" : "marks of this design are" }} not shown. This version draws only the fills, borders, lines, symbols, texts and areas
-        of the start. The rest is kept and saved with the file.
+        {{ state.unseen }} {{ state.unseen === 1 ? "mark of this design is" : "marks of this design are" }} not shown. This version does not draw what
+        belongs to the end. It is kept and saved with the file.
       </p>
     </aside>
     <HelpPanel v-if="helpOpen" class="panel" :tool="state.tool" @choose="studio.choose($event)" @close="helpOpen = false" />

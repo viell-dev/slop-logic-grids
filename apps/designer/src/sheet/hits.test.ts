@@ -12,7 +12,7 @@ import { chance, samples } from "../testing/kinds";
 import { awayFrom, bodiesOf } from "./bodies";
 import { borderLines } from "./borderShapes";
 import { marksAt, marksIn } from "./hits";
-import { LAYERS } from "./markShapes";
+import { heightOf } from "./layers";
 import { sceneOf } from "./scene";
 
 const REACH = 0.07;
@@ -88,7 +88,7 @@ describe("the marks at a point", () => {
     expect(here).toEqual(["text|g1/f:1,1~1", "text|g1/f:1,1", "symbol|g1/f:1,1", "line|#4", "line|#3", "area|#5", "fill|g1/f:1,1", "area|#6"]);
     // On its outline the cage comes before the fill.
     expect(at(document, point(document, 1.1, 1.9)).under.slice(0, 2)).toEqual(["area|#5", "fill|g1/f:1,1"]);
-    const order = here.map((key) => LAYERS.indexOf(bodiesOf(sceneOf(document), "start", key, document.get("start", key)!)[0]!.layer));
+    const order = here.map((key) => Math.floor(heightOf(bodiesOf(sceneOf(document), "start", key, document.get("start", key)!)[0]!.layer)));
     expect(order).toEqual([...order].sort((a, b) => b - a));
   });
 

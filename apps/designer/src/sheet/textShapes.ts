@@ -32,6 +32,8 @@ const MARGIN = 0.06;
 /** How long a row on a side may be, as a part of the side, and the space between two marks in it, in cells. */
 const ROW = 0.9;
 const BETWEEN = 0.06;
+/** How much of the width of a cell a row has on a piece of it or on one of its spots. */
+const PIECE = 0.5;
 /** How much room a symbol or a text that interrupts a line leaves on either side of it, in cells. */
 export const ROOM = 0.05;
 
@@ -152,10 +154,12 @@ function inside(outline: readonly Point[], p: Point, margin: number): boolean {
   return within && nearest >= margin;
 }
 
-/** The way a row runs on a place: along a side, from left to right or from top to bottom, and on a corner to the right. */
+/** The way a row runs on a place: along a side, from left to right or from top to bottom, and elsewhere to the right. */
 function rowWay(field: Field, place: Place): { way: Point; length: number } {
   const { lattice } = field;
-  if (readPlace(place)?.kind !== "side") return { way: [1, 0], length: widthOf(lattice, lattice.cells(place).find((cell) => lattice.corners(cell).length)!) };
+  const read = readPlace(place);
+  if (read && "cell" in read) return { way: [1, 0], length: widthOf(lattice, read.cell) * (read.kind === "cell" ? 1 : PIECE) };
+  if (read?.kind !== "side") return { way: [1, 0], length: widthOf(lattice, lattice.cells(place).find((cell) => lattice.corners(cell).length)!) };
   const [a, b] = lattice.ends(place).map((corner) => pointOf(lattice, corner)) as [Point, Point];
   const length = distance(a, b);
   let way = scale(subtract(b, a), 1 / length);
@@ -163,7 +167,7 @@ function rowWay(field: Field, place: Place): { way: Point; length: number } {
   return { way, length };
 }
 
-/** A mark that stands in a row on a side or a corner: symbols first, then texts. */
+/** A mark that can stand in a row: symbols first, then texts. */
 export type RowMark = TextMark | SymbolMark;
 
 /** Whether a mark covers a circle, as a symbol and a text in a disc or a ring do, and not the box around its letters. */
@@ -173,7 +177,7 @@ export const isRound = (mark: RowMark): boolean => !("text" in mark) || mark.loo
 export interface InRow { at: Point; extent: number; across: number }
 
 /**
- * Where the marks of a row on a side or a corner stand, and how much the row shrinks to fit. Every text is measured with
+ * Where the marks of a row on a place stand, and how much the row shrinks to fit. Every text is measured with
  * its backing and a symbol by its size, so that they make room for each other. A symbol that interrupts the line of its
  * side takes its room as well, so that its neighbours keep out of the gap, a line bent into a chevron among them.
  */
@@ -201,7 +205,7 @@ export function layRow(field: Field, place: Place, row: readonly RowMark[], meas
   return { marks, shrink, way, length };
 }
 
-/** A text of a row on a side or a corner. */
+/** A text of a row. */
 function inRow(field: Field, place: Place, row: readonly RowMark[], index: number, measured: Measure): Laid {
   const { marks, shrink } = layRow(field, place, row, measured);
   const mark = row[index] as TextMark;
@@ -212,7 +216,7 @@ function inRow(field: Field, place: Place, row: readonly RowMark[], index: numbe
 
 /**
  * Where a text on a place of a grid stands and how large it is, in cells of the grid. `row` holds the symbols and texts
- * of its side or corner in their order, the text itself included. `crowd` holds the marks on the corner that a spot
+ * that it stands beside in their order, the text itself included. `crowd` holds the rows on the corner that a spot
  * leans toward, which a text on the spot keeps clear of.
  */
 export function layText(
@@ -221,11 +225,11 @@ export function layText(
   mark: TextMark,
   row: readonly RowMark[] = [mark],
   measured: Measure = measure,
-  crowd: readonly RowMark[] = [],
+  crowd: readonly (readonly RowMark[])[] = [],
 ): Laid {
   const { lattice } = field;
   const read = readPlace(place);
-  if (read?.kind === "side" || read?.kind === "corner") return inRow(field, place, row, Math.max(0, row.indexOf(mark)), measured);
+  if (read?.kind === "side" || read?.kind === "corner" || row.length > 1) return inRow(field, place, row, Math.max(0, row.indexOf(mark)), measured);
   const cell = read?.kind === "cell" ? place : (read as { cell: string }).cell;
   const outline = outlineOf(lattice, cell);
   const margin = (read?.kind === "spot" ? MARGIN * 0.7 : MARGIN) * widthOf(lattice, cell);
@@ -241,12 +245,12 @@ export function layText(
  * of a row keep from each other, moved from its spot toward the middle of the cell, and no further than that. `lay` gives
  * the text at a point, where it may be smaller to fit.
  */
-function clearOf(field: Field, cell: Cell, corner: Corner, laid: Laid, lay: (at: Point) => Laid, crowd: readonly RowMark[], measured: Measure): Laid {
-  const { marks } = layRow(field, corner, crowd, measured);
+function clearOf(field: Field, cell: Cell, corner: Corner, laid: Laid, lay: (at: Point) => Laid, crowd: readonly (readonly RowMark[])[], measured: Measure): Laid {
+  const marks = crowd.flatMap((row) => layRow(field, corner, row, measured).marks.map((one, i) => ({ ...one, round: isRound(row[i]!) })));
   // A row on a corner runs across, so its boxes stand square to the text's.
-  const clear = ({ at: [x, y], width, lines, size }: Laid) => marks.every(({ at, extent, across }, i) => {
+  const clear = ({ at: [x, y], width, lines, size }: Laid) => marks.every(({ at, extent, across, round }) => {
     const [dx, dy] = [Math.abs(x - at[0]) - (width * size) / 2, Math.abs(y - at[1]) - (((lines.length - 1) * LINE + HIGH) * size) / 2];
-    if (isRound(crowd[i]!)) return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) >= across / 2 + BETWEEN;
+    if (round) return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) >= across / 2 + BETWEEN;
     return Math.hypot(Math.max(dx - extent / 2, 0), Math.max(dy - across / 2, 0)) >= BETWEEN;
   });
   if (clear(laid)) return laid;

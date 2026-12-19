@@ -5,10 +5,11 @@ import type { Target } from "../document/texts";
 import { toSheet, type Field } from "../geometry/fields";
 import { readPlace, type Point } from "../geometry/names";
 import { pointOf } from "../geometry/shape";
+import { textOnSheet } from "./markShapes";
 import { caretShapes, type Standing } from "./overlay";
 import { crowdAt, sceneOf } from "./scene";
 import type { Shape } from "./shapes";
-import { aroundText, endOf, layFree, layText, LINE, type Laid } from "./textShapes";
+import { aroundText, endOf, layText, LINE, type Laid } from "./textShapes";
 
 export interface Bar { at: Point; height: number }
 
@@ -16,16 +17,13 @@ export interface Bar { at: Point; height: number }
 const ROUND_TEXT = 0.07;
 
 /** The text that the caret stands at, laid out where it is drawn, in the units of its place. */
-function textAt(document: DesignDocument, drawing: Drawing, field: Field, target: Target): { laid: Laid; mark: TextMark } | null {
+function textAt(document: DesignDocument, drawing: Drawing, target: Target): { laid: Laid; mark: TextMark } | null {
   const marks = document.marks(drawing);
   const key = target.key ?? document.at(drawing, "text", target.place)[0];
   const mark = key === undefined ? undefined : (marks.get(key) as TextMark | undefined);
   if (!mark) return null;
-  const read = readPlace(target.place);
-  if (read?.kind === "free") return { laid: layFree(mark, read.at), mark };
-  const row = document.at(drawing, "text", target.place).map((other) => marks.get(other) as TextMark);
-  const crowd = crowdAt(sceneOf(document, [drawing]), drawing, field, target.place);
-  return { laid: layText(field, target.place, mark, row, undefined, crowd), mark };
+  const written = textOnSheet(sceneOf(document, [drawing]), key!, mark, drawing);
+  return written && { laid: written.laid, mark };
 }
 
 /**
@@ -34,7 +32,7 @@ function textAt(document: DesignDocument, drawing: Drawing, field: Field, target
  */
 export function caretBar(document: DesignDocument, drawing: Drawing, field: Field, target: Target, waits: boolean, size: number): Bar {
   const read = readPlace(target.place);
-  const text = waits ? textAt(document, drawing, field, target) : null;
+  const text = waits ? textAt(document, drawing, target) : null;
   if (text) {
     const end = endOf(text.laid, text.mark.look);
     return read?.kind === "free" ? end : { at: toSheet(field, end.at), height: end.height * field.unit };
@@ -49,7 +47,7 @@ export function caretBar(document: DesignDocument, drawing: Drawing, field: Fiel
 
 /** The text at the caret as its outline goes round it. */
 function standingAt(document: DesignDocument, drawing: Drawing, field: Field, target: Target): Standing | null {
-  const text = textAt(document, drawing, field, target);
+  const text = textAt(document, drawing, target);
   if (!text) return null;
   const { laid, mark } = text;
   const turn = mark.turn ?? 0;

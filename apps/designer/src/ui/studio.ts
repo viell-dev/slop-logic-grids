@@ -1,6 +1,7 @@
 import { reactive } from "vue";
 import { kindOf, type AreaMark, type BorderLook, type Design, type GridLook, type Ink, type Key, type Mark, type MarkKind } from "../document/design";
 import { sideWords } from "../document/clueBlocks";
+import { copyOf, fitted, readCopy } from "../document/copying";
 import { DesignDocument, type Draft, type Touched } from "../document/document";
 import { SHEET } from "../document/inks";
 import { newDesign, type NewClues, type Size as GridSize } from "../document/newDesign";
@@ -17,10 +18,11 @@ import { boundsOf, type Bounds } from "../geometry/outline";
 import { centreOf, distance, dot, outlineOf } from "../geometry/shape";
 import { caretBar, caretPicture } from "../sheet/caret";
 import { aimShapes, caretShapes, choiceShapes, cursorShapes, gripShapes, nearbyDots, previewShapes, rimShapes, shapingShapes, stopShapes, tagShapes } from "../sheet/overlay";
-import { layerOf, markOutline, nearestText, placeOfMark } from "../sheet/markShapes";
+import { markOutline, nearestText, placeOfMark } from "../sheet/markShapes";
 import { sceneOf } from "../sheet/scene";
 import { boxShapes, coveredBy, outlineShapes, type Covered } from "../sheet/selected";
 import { Sheet } from "../sheet/sheet";
+import type { Way } from "../sheet/stacking";
 import type { Shape } from "../sheet/shapes";
 import { UNIT } from "../sheet/units";
 import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type Size, type View } from "../sheet/view";
@@ -132,6 +134,8 @@ export class Studio {
     clues: null as string | null,
     /** Whether the pointer is on something that a drag pulls: a grip or a name tag of Grid, or a mark with Select. */
     gripped: false,
+    /** Whether that drag takes a copy along and leaves the marks where they are. */
+    copying: false,
     /** What Select has taken, or the text that is being edited, for the panel. And what lies where the last click of Select was. */
     selected: null as Selected | null,
     here: null as Here | null,
@@ -242,8 +246,7 @@ export class Studio {
     this.state.file = "";
     this.state.colours = [...document.colours];
     this.state.pictureColours = pictureColoursOf(document.marks("start"));
-    const { start, end } = design;
-    this.state.unseen = [...start.keys()].filter((key) => !layerOf("start", key)).length + end.size;
+    this.state.unseen = design.end.size;
     document.onTouched((touched) => {
       this.touches++;
       this.notePainted(touched);
@@ -704,7 +707,7 @@ export class Studio {
       this.pointer = pixel;
       if (drag.waiting && distance(pixel, drag.from) < CLICK) return;
       drag.waiting = false;
-      drag.press.move(fromPixel(this.view, pixel), event.altKey);
+      drag.press.move(fromPixel(this.view, pixel), heldIn(event));
       this.refreshOverlay();
     }
   }
@@ -770,7 +773,8 @@ export class Studio {
   /**
    * Shift, Alt and Ctrl change what a click would do, also while the pointer rests. During a drag Shift and Alt count
    * from the moment they change, so that pressing or letting go of Alt with the pointer still turns a line straight or
-   * back to tracing. Tells whether a drag is drawing, so that Alt there is not also the browser's.
+   * back to tracing. A drag of Select also follows Ctrl, with which it leaves the marks and takes a copy. Tells whether a
+   * drag is drawing, so that Alt there is not also the browser's.
    */
   hold(event: KeyboardEvent): boolean {
     const keys = heldIn(event);
@@ -778,7 +782,7 @@ export class Studio {
     const changed = keys.shift !== this.keys.shift || keys.alt !== this.keys.alt;
     this.keys = keys;
     if (changed && drag?.kind === "draw" && pointer) this.draw(drag, pointer, keys.shift, keys.alt);
-    if (changed && drag?.kind === "select" && !drag.waiting && pointer) drag.press.move(fromPixel(this.view, pointer), keys.alt);
+    if (drag?.kind === "select" && !drag.waiting && pointer) drag.press.move(fromPixel(this.view, pointer), keys);
     this.refreshOverlay();
     return drag?.kind === "draw" || drag?.kind === "select";
   }
@@ -961,12 +965,14 @@ export class Studio {
       if (!at || !drag) [state.where, state.content] = ["", ""];
       const box = drag?.kind === "select" ? drag.press.box : null;
       state.gripped = drag?.kind === "select" && drag.press.moves;
+      state.copying = drag?.kind === "select" && drag.press.copies;
       return sheet.setOverlay(box ? boxShapes(box, pixel) : []);
     }
     const { under, here } = selecting.at(at, this.reach);
     state.where = cursor ? this.whereWords(cursor.field, cursor.standing.place, true) : whereIs(document, at);
     state.content = here.length ? `${counted(here.length, "mark")} here` : "";
     state.gripped = !cursor && !this.keys.shift && selecting.moves(under);
+    state.copying = state.gripped && this.keys.ctrl;
     const [top] = under;
     const faint = top !== undefined && !selecting.keys.includes(top)
       ? coveredBy(sceneOf(document), "start", [top]).flatMap((one) => outlineShapes(one, pixel, true))
@@ -1092,6 +1098,7 @@ export class Studio {
 
   /** Pasted text with one character per place, or with several places in it, fills places. Otherwise it is text. */
   caretPaste(event: ClipboardEvent): void {
+    if (this.pasteMarks(event)) return;
     const text = event.clipboardData?.getData("text/plain");
     const { typing } = this;
     if (!text || !typing.caret || !typing.spreads(text)) return;
@@ -1443,6 +1450,75 @@ export class Studio {
     this.syncField();
     this.selecting.remove();
     this.say(`${counted(length, "mark")} deleted`);
+    this.refreshOverlay();
+  }
+
+  /** Ctrl+C and Ctrl+X put what is selected on the clipboard as a design of its own, from which it can be pasted in any window. */
+  copySelected(event: ClipboardEvent, cuts: boolean): void {
+    const { keys } = this.selecting;
+    if (this.drag || !keys.length) return;
+    this.finish();
+    event.preventDefault();
+    event.clipboardData?.setData("text/plain", copyOf(this.document, "start", keys));
+    if (cuts) this.deleteSelected();
+    this.say(`${counted(keys.length, "mark")} ${cuts ? "cut" : "copied"}`);
+  }
+
+  /** Ctrl+V with any tool. Words are for the caret, and nothing else has a use for them. */
+  pasteCopied(event: ClipboardEvent): void {
+    if (this.drag) return;
+    if (this.pasteMarks(event)) return;
+    if (this.state.tool === "select" && !this.typingKeys) this.say("There are no marks on the clipboard");
+  }
+
+  /**
+   * Puts copied marks down where the pointer or the cursor is, or else beside where they came from, and takes up Select
+   * with them selected. Tells whether the clipboard holds any.
+   */
+  private pasteMarks(event: ClipboardEvent): boolean {
+    const copy = readCopy(event.clipboardData?.getData("text/plain") ?? "");
+    if (!copy) return false;
+    event.preventDefault();
+    const { cursor, pointer } = this;
+    const at = cursor ? toSheet(cursor.field, (this.tool ?? PICKER).cursor.point(this.groundOf(cursor.field), cursor.standing.place)) : pointer && fromPixel(this.view, pointer);
+    if (this.state.tool === "select") this.finish();
+    else this.choose("select");
+    const { fields } = this.document;
+    const { marks, left } = fitted(copy, fields, at && fields.at(at));
+    const changed = this.selecting.paste(marks, at, this.reach);
+    const out = left ? `. ${left} left out, as there ${left === 1 ? "is no place for it" : "are no places for them"} here` : "";
+    if (!marks.length) this.say("There is no grid here that these marks fit on");
+    else this.say((changed ? `${counted(marks.length, "mark")} pasted` : "The same marks are here already") + out);
+    this.refreshOverlay();
+    return true;
+  }
+
+  /** Ctrl+D puts a copy of what is selected beside it. Again and again, it makes a row. */
+  duplicate(): void {
+    const { length } = this.selecting.keys;
+    if (this.state.tool !== "select" || this.drag || !length) return;
+    this.finish();
+    const done = this.selecting.duplicate();
+    this.say(done ? `${counted(length, "mark")} copied beside` : "There is no room beside");
+    const { where } = this.selecting;
+    if (done && where) this.reveal(where);
+    this.refreshOverlay();
+  }
+
+  /** Brings what is selected in front of the next thing that lies over it, or sends it behind the next one under it. */
+  arrange(way: Way): void {
+    const { length } = this.selecting.keys;
+    if (this.state.tool !== "select" || this.drag || !length) return;
+    this.finish();
+    const done = this.selecting.arrange(way);
+    this.say(done ? "" : `Nothing lies ${way > 0 ? "over" : "under"} ${length === 1 ? "it" : "them"}`);
+    this.refreshOverlay();
+  }
+
+  /** Puts the texts and symbols on the places of what is selected side by side, or over each other. */
+  share(how: "beside" | "over"): void {
+    this.finish();
+    this.selecting.share(how);
     this.refreshOverlay();
   }
 

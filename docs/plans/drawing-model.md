@@ -169,7 +169,10 @@ the side, or runs left to right on a corner, centred on the place. Symbols come 
 each in the order they were added: a new mark takes the number after the highest one there. A row
 longer than 0.9 of the side shrinks to fit. In a **cell** they lie over each other, because a digit
 on a shape is the common case, and spots offer smaller places. `share` is set only on a mark that
-does it the other way.
+does it the other way. The panel sets it on all marks of a place at once, and a mark that comes
+there later, drawn, typed, moved or pasted, gets what they have. In a cell, a part or a spot the row
+runs left to right and is centred like a single mark. Where only some marks are `over`, each of them
+is centred on the place by itself and the others stand in a row.
 
 ### Looks
 
@@ -405,6 +408,7 @@ What happens to marks that depend on something else:
 | A cell's cuts change                | Texts and symbols on its parts move to the part that now holds their first slice, or to the cell when no cut is left. Two that meet both stay. Fills keep the slices they cover. All in the same change. A cut in End moves only End's marks, a cut in Start moves both |
 | Part of an area is taken by another | The rest stays one area with its label                                                                                                                                                                                                                                  |
 | A selection is moved                | One list that removes and inserts. What it lands on is replaced. One undo brings everything back                                                                                                                                                                        |
+| A selection is copied               | It goes to the clipboard as a design of its own in the format of a file, with the grids it is on. A paste reads it as a file is read, and gives lines, areas and free marks new numbers                                                                                 |
 | A selection cannot take a step      | It takes the nearest step that works for all of it, such as an upright triangle that cannot become a hanging one                                                                                                                                                        |
 | A side or corner gets another name  | Its marks move along. This happens when the outline changes at a clue block. Where two lines become one, the border that has the name already stays, unless it was hidden                                                                                               |
 | A grid is moved or gets other cells | Only `at` and `unit` change. No place gets another name, so no mark changes. A line to another grid is drawn anew, and a free mark stays where it is on the sheet                                                                                                       |
@@ -424,9 +428,22 @@ What happens to marks that depend on something else:
 6. Text: Start's, then End's
 
 So a shaded cell in End never hides a clue, and a loop drawn in End is visible across the discs it
-passes. A mark's `z` outranks this list. It is 0 unless the author brought the mark forward or sent
-it back. Within a group the kinds go in the order given, then numbered marks by number, then places
+passes. Within a group the kinds go in the order given, then numbered marks by number, then places
 by name. Select uses the same order from the top.
+
+Each kind of each drawing is a group of its own in this list, and so are the washes and the
+backings. A mark's `z` says how many of them it goes past: 1 lies above all of its own group, 2
+above the next one as well, and −1 below its own group. It is 0 unless the author brought the mark
+forward or sent it back. Of marks that come to lie between the same two groups those lie higher
+whose own group does. Paper stays at the bottom. So a mark brought over another kind lies where a
+mark of the next kind would still cover it, and what is drawn later needs no `z` to lie right. A
+mark brought forward goes in one piece, with its wash or backing. One sent back takes them along
+only once it goes below them.
+
+**Bring forward** raises `z` until the mark lies over the next thing that its shape meets, and
+**Send back** lowers it in the same way. The printed lines count as a thing, but not for borders and
+marks on a side or corner, which take their place. On the way back to its own group a mark goes on
+to 0 when nothing else lies between. Marks that go together and cover each other keep their order.
 
 A backing of the sort `place` is paint on the cell or piece under its text, so **Auto** ink on that
 cell shows on it as on a fill. Two such clues beside each other in a clue block leave 0.03 of a cell
@@ -466,8 +483,8 @@ SVG, one element per mark, updated by key. Fills and borders that are one path e
 same share one path in each block of their grid, which lists their keys: they are most of the marks
 on a dense grid, and tens of thousands of elements make the browser pause to collect them. Inside
 each group, marks that sit on one place are divided into blocks of 10 × 10 cells so that a change
-repaints little. Lines, areas, free marks and marks with a `z` are not divided. Panning and zooming
-set one CSS transform on the wrapper.
+repaints little. Lines, areas and free marks are not divided. Panning and zooming set one CSS
+transform on the wrapper. A group for marks with a `z` is made when the first one needs it.
 
 What lies on one place of a grid or clue block is drawn as if that grid lay at the origin with cells
 of size 1, and one CSS transform for each grid puts it where it is. Moving or sizing a grid sets

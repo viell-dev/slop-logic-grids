@@ -179,7 +179,9 @@ next step decides again.
 **Several clues on one side or corner make room for each other.** Texts and symbols there stand side
 by side along the side and shrink when they get too many. The faint preview shows the new
 arrangement before the click. In a cell they lie over each other instead, because a digit on a shape
-is the common case. The panel can switch a place between **Side by side** and **Over each other**.
+is the common case. With a mark selected that shares its place, the panel can switch that place
+between **Side by side** and **Over each other**. What comes to the place later does as the marks
+that are there.
 
 ### The exceptions
 
@@ -187,6 +189,7 @@ is the common case. The panel can switch a place between **Side by side** and **
 | --------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | Text                                    | A press does not erase or replace. It puts the caret there, and typing replaces        | Letters come from the keyboard, and a click must be harmless       |
 | Border, Line                            | A click draws nothing                                                                  | One side or one point is not a stroke, and stray clicks are common |
+| Select                                  | Ctrl copies during a drag. What a copy lands on is replaced                            | Two marks on a place come from drawing them, and a copy from Ctrl  |
 | Line with **Each drag is its own line** | Never goes on from another line. Erases only when exactly the same line is drawn again | Two words in a word search share letters and must stay two         |
 
 ### Numbers behind the feel
@@ -520,10 +523,19 @@ as with Text's **One character per place** off, until Enter, Esc or the next pre
 - A change that would hide a clue without its number, because nothing but its paint shows, leaves
   that clue as it was. The status bar says how many.
 - R turns each symbol by a step of its own place, and each paint of two colours.
-- Drag to move by whole steps, Ctrl-drag to copy. Ctrl+C, X, V and D, Delete, arrow keys to nudge.
-  Copying works between grids of the same kind. What a moved mark lands on follows the same rule as
-  drawing. With Alt lines, symbols and texts go off the grid. Paint, borders and areas have to stay
-  on it, and a selection with one of them goes by steps.
+- Drag to move by whole steps, Ctrl-drag to copy. Arrow keys nudge, Delete takes the marks away.
+  What a moved mark lands on follows the same rule as drawing. With Alt lines, symbols and texts go
+  off the grid. Paint, borders and areas have to stay on it, and a selection with one of them goes
+  by steps.
+- Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste, also from one window or design to another. A paste
+  puts the first cell of the marks, counted from the top left, where the pointer is, or the cursor
+  of the keyboard while that shows. With neither on the sheet they go beside where they came from.
+  It works with every tool and takes up Select, so that the copies can be moved at once. Marks go to
+  the grid they came from, or else to one of the same kind, the one at the pointer first. What has
+  no place there, such as a clue for a side without clues, is left out, and the status bar says how
+  many.
+- **Duplicate** (Ctrl+D) puts a copy beside the marks: to the right, beneath, to the left or above,
+  the nearest place that is free. The copy is selected, so pressing it again makes a row.
 - An undo selects again what the step it takes back had changed.
 - A double click goes into a mark. The words of a text are edited, as with Text. On an area it is
   the label in its corner, or a new one. On a border it selects all that runs on from it in the same
@@ -531,8 +543,12 @@ as with Text's **One character per place** off, until Enter, Esc or the next pre
 - With the keyboard the arrows move a cursor from cell to cell, with Shift also to corners and
   sides. Enter takes the top mark there, and again the one below. From then on the arrows move what
   is selected. Esc selects nothing, and the arrows move the cursor again.
-- **Bring forward**, **Send back**, **Side by side / Over each other**, **Move to End**, **Move to
-  Start**.
+- **Bring forward** (Page Up) and **Send back** (Page Down) go past the next thing that covers some
+  of the same sheet, also a printed line, so that each press shows. With nothing left there the
+  status bar says so. A thermometer that was brought over a route still lies under the digits, also
+  under those that are written later.
+- **Side by side / Over each other** for [marks that share a place](#what-is-the-same-sort), **Move
+  to End**, **Move to Start**.
 - Hold **I** while no caret shows, or press **Copy a look** in the panel, and click a mark to load
   its whole look into the tool. The [pipette](#colours) takes a single colour.
 
