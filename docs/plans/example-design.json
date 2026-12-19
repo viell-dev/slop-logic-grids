@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 5,
+  "version": 6,
   "id": "example-all-marks",
   "title": "All kinds of marks",
   "rules": "**Not a puzzle.** It holds all six kinds of mark on every kind of place, and some places hold several.",
@@ -14,7 +14,7 @@
     },
     "g1.top": {
       "kind": "clues", "name": "Above", "of": "g1", "axis": "y", "end": "start",
-      "depth": 2, "slot": 1, "gap": 0.12, "together": true,
+      "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
       "look": { "boxes": "box" }
     },
     "g2": {

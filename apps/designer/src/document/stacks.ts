@@ -1,6 +1,6 @@
 /**
- * Stacks of clues that stay together. The clues of a line end against the grid with no empty slot between them, so a new
- * one gets its slot from the outer end of the stack, and when one goes the others close up. Slots trade places with all
+ * Stacks of clues that make room. A clue is written in the slot where the caret is. Where typing finds no slot left, the
+ * clues beyond move out by one, up to the next empty slot, and when one goes they close up. Slots trade places with all
  * that is in them, so nothing is written over, and slots that are painted alike look as they did before.
  */
 import type { Field } from "../geometry/fields";
@@ -21,8 +21,8 @@ export function slotAt(field: Field, place: Place): Slot | null {
   return field.lattice.position(read.cell);
 }
 
-/** Whether the clues of a clue block stay together when one is typed. */
-export const packs = (field: Field): boolean => field.block?.together === true;
+/** Whether the clues of a clue block make room for one that is typed. */
+export const shifts = (field: Field): boolean => field.block?.shifts === true;
 
 /** Whether there is a clue in a slot: a text or a symbol, in Start or in End, on the slot or on a piece of it. */
 export function hasClue(document: DesignDocument, { lattice }: Field, { line, at }: Slot): boolean {
@@ -40,12 +40,10 @@ export function reachOf(document: DesignDocument, field: Field, line: number): n
   return reach;
 }
 
-/** Where a clue lands that is typed on a place: where clues stay together, no further out than against the others. */
-export function landing(document: DesignDocument, field: Field, place: Place): Place {
-  const slot = packs(field) ? slotAt(field, place) : null;
-  if (!slot) return place;
-  const reach = reachOf(document, field, slot.line);
-  return slot.at > reach ? field.lattice.cell(slot.line, reach) : place;
+/** A place as the clue block has it now that it may be less deep than when the place was pointed at: no further out than one slot beyond it. */
+export function within(field: Field, place: Place): Place {
+  const slot = slotAt(field, place);
+  return slot && slot.at > field.block!.depth ? field.lattice.cell(slot.line, field.block!.depth) : place;
 }
 
 /**
@@ -99,9 +97,12 @@ export function nextSlot(
   return made && { ...made, slot };
 }
 
-/** The slot that typing begins with on a line: that of the first clue as they are read, or the one at the grid. */
-export const firstSlot = (document: DesignDocument, field: Field, line: number, way: Outward): Slot =>
-  ({ line, at: way > 0 ? 0 : Math.max(0, reachOf(document, field, line) - 1) });
+/** The first clue of a line as they are read, or null where it has none. */
+export function firstClue(document: DesignDocument, field: Field, line: number, way: Outward): Slot | null {
+  const reach = reachOf(document, field, line);
+  for (let at = way > 0 ? 0 : reach - 1; at >= 0 && at < reach; at += way) if (hasClue(document, field, { line, at })) return { line, at };
+  return null;
+}
 
 /** Closes a slot whose clue has gone: the clues beyond it move in by one, up to the next empty slot. */
 export function closeSlot(document: DesignDocument, draft: Draft, field: Field, { line, at }: Slot): void {
@@ -111,8 +112,8 @@ export function closeSlot(document: DesignDocument, draft: Draft, field: Field, 
   moveSlot(document, draft, field, line, at, last);
 }
 
-/** Moves the clues of every line of a block up against the grid and against each other. */
-export function pack(document: DesignDocument, draft: Draft, field: Field): void {
+/** Closes every gap in a block: the clues of each line move up against the grid and against each other. */
+export function closeGaps(document: DesignDocument, draft: Draft, field: Field): void {
   for (const line of field.clues!.lines) {
     let next = 0;
     for (let at = 0; at < field.block!.depth; at++) {

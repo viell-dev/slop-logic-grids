@@ -1,4 +1,4 @@
-/** Typing clues that stay together: every stack ends against the grid, on each side of squares and triangles. */
+/** Typing clues that make room: from the grid or from any slot further out, on each side of squares and triangles. */
 import { describe, expect, it } from "vitest";
 import { keyOf, type ClueBlock, type Grid, type GridEntry, type Ink, type Mark, type SymbolMark, type TextMark } from "../document/design";
 import { DesignDocument } from "../document/document";
@@ -8,7 +8,7 @@ import { reachOf } from "../document/stacks";
 import { spokeName, spotName, type Place } from "../geometry/names";
 import { centreOf } from "../geometry/shape";
 import { chance } from "../testing/kinds";
-import { keepTogether } from "../ui/gridEdits";
+import { closeClueGaps, makeRoom } from "../ui/gridEdits";
 import { firstWay } from "./places";
 import { textTool, type TextSettings } from "./text";
 import { NO_KEYS, type Ground } from "./tool";
@@ -25,7 +25,7 @@ const KEY = /^(Enter|Escape|Tab|Backspace|Delete|Arrow\w+)$/;
 const grid = (over: Partial<Grid>): Grid =>
   ({ kind: "square", name: "Grid", at: [0, 0], unit: 1, cells: rectangle(4, 4), gaps: [], look: { dots: true, lines: "none", frame: "none" }, ...over });
 const block = (axis: string, end: "start" | "end", over: Partial<ClueBlock> = {}): ClueBlock =>
-  ({ kind: "clues", name: "Clues", of: "g", axis, end, depth: 1, slot: 1, gap: 0.12, together: true, look: { boxes: "none" }, ...over });
+  ({ kind: "clues", name: "Clues", of: "g", axis, end, depth: 1, slot: 1, gap: 0.12, shifts: true, look: { boxes: "none" }, ...over });
 
 /** A design with a clue block `c`, and typing in it. */
 function sheet(clues: ClueBlock, over: Partial<Grid> = {}, settings = CLUES, more: Record<string, GridEntry> = {}) {
@@ -110,6 +110,71 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
     click(lines[0]!, nth(2, 3));
     type("Enter");
     expect(caret()).toEqual({ line: lines[1], at: nth(0, 3) });
+  });
+
+  it("are typed from as many slots out as there are clues without any of them moving, and the next line begins as far out", () => {
+    for (const settings of [CLUES, SINGLE, TILES]) {
+      const { type, stack, lines, click, slot, document, depth, caret } = open(settings, { depth: 3 });
+      const [line, other, third] = lines as [number, number, number];
+      click(line, nth(0, 3));
+      type("3");
+      for (const key of ["Space", "1", "Space", "2"]) {
+        // With one character to a slot the caret goes on by itself.
+        if (key !== "Space" || !settings.single) type(key);
+        expect((document.get("start", keyOf("text", slot(line, nth(0, 3)))) as TextMark).text).toBe("3");
+      }
+      type("Enter");
+      expect([stack(line), depth(), caret()]).toEqual([read("3", "1", "2"), 3, { line: other, at: nth(0, 3) }]);
+      // Fewer clues leave a gap where clues are read toward the grid, and one more than there are slots moves the others out.
+      type("4", "Enter");
+      expect([stack(other), caret()]).toEqual([toward ? "- - 4" : "4", { line: third, at: nth(0, 3) }]);
+      type("5", ...(settings.single ? ["6", "7", "8"] : ["Space", "6", "Space", "7", "Space", "8"]), "Escape");
+      expect([stack(third), depth()]).toEqual([read("5", "6", "7", "8"), 4]);
+      // A line that has clues begins with its first one, and the line after it as far out as the first began.
+      click(lines[3]!, nth(0, 3));
+      type("Escape");
+      click(line, nth(0, 3));
+      type("Enter");
+      expect(caret()).toEqual({ line: other, at: nth(0, 3) });
+      type("Enter");
+      expect(caret()).toEqual({ line: third, at: nth(0, 4) });
+      type("Enter");
+      expect(caret()).toEqual({ line: lines[3], at: nth(0, 3) });
+    }
+  });
+
+  it("can be put in any slot one by one, also without Continue, and leave gaps", () => {
+    const { document, type, stack, lines: [line], click, depth, typing, caret } = open({ ...CLUES, continues: false }, { depth: 4 });
+    for (const [at, word] of [[3, "1"], [1, "2"]] as const) {
+      click(line!, at);
+      type(word);
+    }
+    type("Enter");
+    expect([stack(line!), depth(), typing.caret]).toEqual(["- 2 - 1", 4, null]);
+    const close = () => closeClueGaps("c")(document, document.fields.get("g")!);
+    expect(close()).toBe("Gaps closed");
+    expect(stack(line!)).toBe("2 1");
+    expect(close()).toBe("There are no gaps between these clues");
+    document.undo();
+    expect(stack(line!)).toBe("- 2 - 1");
+    // Only the clues up to the next empty slot move when one is deleted.
+    click(line!, 1);
+    type("Delete");
+    expect([stack(line!), caret()]).toEqual(["- - - 1", { line, at: 1 }]);
+  });
+
+  it("are passed with Space in an empty slot, as long as the block has another, and Backspace goes back to the clue before", () => {
+    const { type, stack, lines: [line], click, caret, depth } = open(CLUES, { depth: 4 });
+    const at = (i: number) => ({ line, at: nth(i, 4) });
+    click(line!, nth(0, 4));
+    type("Space", "3", "Space", "Space");
+    expect(caret()).toEqual(at(3));
+    type("Space", "Space");
+    expect([stack(line!), caret(), depth()]).toEqual([toward ? "- - 3" : "- 3", at(3), 4]);
+    type("Backspace");
+    expect(caret()).toEqual(at(1));
+    type("Backspace", "Backspace");
+    expect([stack(line!), caret()]).toEqual(["", at(1)]);
   });
 
   it("are one step to undo each, with the slot that a clue has got", () => {
@@ -261,7 +326,7 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
     }
   });
 
-  it("let a click on an empty slot land against the others, and on the slot just beyond a full block", () => {
+  it("let a click land on the slot it is on, and on the one just beyond the block", () => {
     const { type, stack, lines, press, aim, slot, depth, caret } = open();
     const [line, other] = lines as [number, number];
     press(line, 0);
@@ -271,9 +336,9 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
     expect(depth()).toBe(1);
     type("2");
     expect([stack(line), depth()]).toEqual(["1 2", 2]);
-    expect(aim(other, 2)).toBe(slot(other, 0));
-    press(other, 2);
-    expect(caret()).toEqual({ line: other, at: 0 });
+    expect(aim(other, 2)).toBe(slot(other, 2));
+    press(other, 1);
+    expect(caret()).toEqual({ line: other, at: 1 });
     // Nothing typed leaves the block as deep as it was.
     press(line, 2);
     type("Escape");
@@ -325,9 +390,10 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
   });
 
   it("are pasted as a list, a line of text to each line, in one step", () => {
-    for (const [settings, list] of [[CLUES, "3 1 12\r\n\r\n1  2\r\n"], [CLUES, "3\t1\t12\n\n1\t2"], [SINGLE, "316\n\n1 2"]] as const) {
+    for (const [settings, list, from] of [[CLUES, "3 1 12\r\n\r\n1  2\r\n", 0], [CLUES, "3\t1\t12\n\n1\t2", 1], [SINGLE, "316\n\n1 2", 1]] as const) {
       const { document, typing, type, stack, lines, click } = open(settings);
-      click(lines[0]!, 0);
+      // However far out the caret is, a list ends against the grid.
+      click(lines[0]!, from);
       expect(typing.spreads(list)).toBe(true);
       typing.paste(list);
       const long = read("3", "1", settings.single ? "6" : "12");
@@ -343,20 +409,26 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
       typing.paste("8 9");
       expect(stack(lines[0]!)).toBe(read("7", "8", "9"));
     }
+    // One line of clues begins at the caret, as they do when they are typed.
+    const { typing, stack, lines: [line], click } = open(CLUES, { depth: 4 });
+    click(line!, nth(1, 4));
+    typing.paste("5 6");
+    expect(stack(line!)).toBe(toward ? "- 6 5" : "- 5 6");
   });
 
-  it("stay where they are with Keep together off, and move up once it is switched on", () => {
-    const { document, type, stack, lines: [line], click, depth, field } = open(CLUES, { depth: 3, together: false });
+  it("stay where they are while they make no room", () => {
+    const { document, type, stack, lines: [line], click, depth, field } = open(CLUES, { depth: 3, shifts: false });
     click(line!, nth(0, 3));
     type("3", "Space", "Space", "1", "Space");
     expect([stack(line!), depth()]).toEqual([toward ? "1 - 3" : "3 - 1", 3]);
-    expect(keepTogether("c", true)(document, document.fields.get("g")!)).toBe("Clues stay together");
-    expect([stack(line!), field().block!.together]).toEqual([read("3", "1"), true]);
-    document.undo();
-    expect([stack(line!), field().block!.together]).toEqual([toward ? "1 - 3" : "3 - 1", false]);
+    click(line!, nth(0, 3));
+    type("Delete", "Escape");
+    expect(stack(line!)).toBe(toward ? "1" : "- - 1");
+    expect(makeRoom("c", true)(document, document.fields.get("g")!)).toBe("Clues make room as you type");
+    expect([stack(line!), field().block!.shifts]).toEqual([toward ? "1" : "- - 1", true]);
   });
 
-  it("are the same again after any typing is undone, and never leave an empty slot between them", () => {
+  it("are the same again after any typing is undone", () => {
     const keys = ["1", "2", "34", "Space", "Space", "Enter", "Tab", "Backspace", "Delete", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
     for (let seed = 1; seed <= 12; seed++) {
       const random = chance(seed);
@@ -379,7 +451,6 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
         if (typing.caret) expect(typing.caret.field, pressed.join(" ")).toBe(field());
       }
       typing.end();
-      expect(lines.map(stack).join(" "), pressed.join(" ")).not.toContain("-");
       const after = document.toDesign();
       while (document.canUndo) document.undo();
       expect(document.toDesign().start).toEqual(before.start);
@@ -391,7 +462,7 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
   });
 });
 
-describe("The slots of clues that stay together", () => {
+describe("The slots of clues that make room", () => {
   const symbol: SymbolMark = { look: { shape: "cross", ink: "auto", size: 0.3 } };
   const word = (text: string): TextMark => ({ look: { ink: "auto", size: 0.5, weight: 400, face: "sans" }, text });
   const painted = (paint: Ink): Mark => ({ look: { paint } });

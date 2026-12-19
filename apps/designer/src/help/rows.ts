@@ -389,15 +389,6 @@ const written = (text: string, places: string): Record<Key, TextMark> =>
 
 const text: Row[] = [
   {
-    caption: "A number can stand on two colours.",
-    says: "The backing is the whole place in teal and sand, split as a tile beside it is. A click on the empty cell and 3 write the number on such a tile.",
-    grid: { kind: "square", columns: 2, rows: 1 },
-    before: painted({ split: [TEAL, SAND] }, "f:0,0"),
-    look: { ...TEXT, backing: "place", backingPaint: { split: [TEAL, SAND] } },
-    moves: [{ way: [[1.5, 0.5]], button: "left", typed: ["3"] }],
-    frames: ["before", { move: 0, point: 0 }, { move: 0, key: 0 }],
-  },
-  {
     caption: "Click and type. The place keeps it.",
     says: "A click on the middle cell puts the caret there. Typing 5 writes it, and the cell keeps it, so a 6 typed next is ignored. Backspace clears the cell, and then 6 is written.",
     grid: { kind: "square", columns: 3, rows: 3 },
@@ -417,6 +408,22 @@ const text: Row[] = [
       { way: [[2.45, 1.6]], button: "none", typed: ["2"] },
     ],
     frames: [{ move: 0, key: 0 }, { move: 1, point: 0 }, { move: 2, key: 0 }],
+  },
+  {
+    caption: "Near a corner or side, it lands there.",
+    says: "A click near a corner where four cells meet puts the caret there, 3 is typed and Enter ends it. A click near the middle of a side puts 2 on the side.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: TEXT,
+    moves: [{ way: [[1.08, 1.06]], button: "left", typed: ["3", "Enter"] }, { way: [[1.93, 0.5]], button: "left", typed: ["2"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 1 }, { move: 1, key: 0 }],
+  },
+  {
+    caption: "Shift writes in a corner of the cell.",
+    says: "With Shift held, a click near the upper left of a cell puts the caret on the spot there. Typing a writes a small a in that corner of the cell.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    look: TEXT,
+    moves: [{ way: [[1.25, 0.25]], button: "left", keys: ["Shift"], typed: ["a"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 0 }],
   },
   {
     caption: "With Continue the caret moves on.",
@@ -452,7 +459,16 @@ const text: Row[] = [
     frames: [{ move: 0, point: 0 }, { move: 0, key: 2 }, { move: 0, key: 4 }],
   },
   {
-    caption: "Clues move out for the next one.",
+    caption: "Start three slots out for three clues.",
+    says: "Above the grid each column has three clue slots. With Continue, a click on the topmost slot of the first column puts the caret there and 3 is typed. Space goes to the slot below it, where 1 is typed, and again to the one at the grid, where 2 is typed.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    clues: { sides: [{ axis: "y", end: "start" }], slots: 3 },
+    look: { ...CONTINUE, single: false },
+    moves: [{ way: [[0.5, -2.62]], button: "left", typed: ["3", "Space", "1", "Space", "2"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 1 }, { move: 0, key: 4 }],
+  },
+  {
+    caption: "Begun at the grid, clues move out.",
     says: "Above the grid each column has two clue slots. With Continue, 3 is typed in the slot of the first column that touches the grid. Space moves it out by one slot and opens an empty one under it, where 1 is typed. Enter goes to the clues of the next column, where 2 is typed.",
     grid: { kind: "square", columns: 3, rows: 2 },
     clues: { sides: [{ axis: "y", end: "start" }], slots: 2 },
@@ -471,20 +487,13 @@ const text: Row[] = [
     frames: [{ move: 0, point: 0 }, { move: 1, key: 0 }, { move: 1, key: 3 }],
   },
   {
-    caption: "Near a corner or side, it lands there.",
-    says: "A click near a corner where four cells meet puts the caret there, 3 is typed and Enter ends it. A click near the middle of a side puts 2 on the side.",
-    grid: { kind: "square", columns: 3, rows: 2 },
-    look: TEXT,
-    moves: [{ way: [[1.08, 1.06]], button: "left", typed: ["3", "Enter"] }, { way: [[1.93, 0.5]], button: "left", typed: ["2"] }],
-    frames: [{ move: 0, point: 0 }, { move: 0, key: 1 }, { move: 1, key: 0 }],
-  },
-  {
-    caption: "Shift lands on the spots of a cell.",
-    says: "With Shift held, a click near the upper left of a cell puts the caret on the spot there. Typing a writes a small a in that corner of the cell.",
-    grid: { kind: "square", columns: 3, rows: 2 },
-    look: TEXT,
-    moves: [{ way: [[1.25, 0.25]], button: "left", keys: ["Shift"], typed: ["a"] }],
-    frames: [{ move: 0, point: 0 }, { move: 0, key: 0 }],
+    caption: "A number can stand on two colours.",
+    says: "The backing is the whole place in teal and sand, split as a tile beside it is. A click on the empty cell and 3 write the number on such a tile.",
+    grid: { kind: "square", columns: 2, rows: 1 },
+    before: painted({ split: [TEAL, SAND] }, "f:0,0"),
+    look: { ...TEXT, backing: "place", backingPaint: { split: [TEAL, SAND] } },
+    moves: [{ way: [[1.5, 0.5]], button: "left", typed: ["3"] }],
+    frames: ["before", { move: 0, point: 0 }, { move: 0, key: 0 }],
   },
   {
     caption: "Shift and the arrows reach every place.",
@@ -656,7 +665,7 @@ const lines: Row[] = [
     frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }, { move: 1, point: 2 }],
   },
   {
-    caption: "Alt joins two grids with one line.",
+    caption: "Alt draws a line from grid to grid.",
     says: "With Alt held, a drag from a cell of the main grid to a cell of a smaller grid beside it draws one straight line between them. Its end stays on that cell when one of the grids is moved.",
     grid: { kind: "square", columns: 3, rows: 2 },
     second: { grid: { kind: "square", columns: 2, rows: 2 }, unit: 0.6, at: [4, 1] },
@@ -757,7 +766,7 @@ const symbols: Row[] = [
     frames: ["before", { move: 0, point: 1 }],
   },
   {
-    caption: "With Shift a symbol lands on a spot.",
+    caption: "Shift puts it in a cell's corner.",
     says: "With Shift held, a click near the upper left corner of a cell places a small dot on the spot there.",
     grid: { kind: "square", columns: 3, rows: 2 },
     look: { ...SYMBOL, size: 0.2 },

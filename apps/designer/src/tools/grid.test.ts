@@ -203,7 +203,7 @@ describe("Grid", () => {
     ["triangles", TRIANGLES, "r"],
   ] as const)("grows a grid of %s on every side after a clue is in its clue block, and the block follows", (_, size, axis) => {
     const { document, field, drag, marks } = sheet(size);
-    const block: ClueBlock = { kind: "clues", name: "Clues", of: "g1", axis, end: "start", depth: 2, slot: 1, gap: 0.12, together: true, look: { boxes: "box" } };
+    const block: ClueBlock = { kind: "clues", name: "Clues", of: "g1", axis, end: "start", depth: 2, slot: 1, gap: 0.12, shifts: true, look: { boxes: "box" } };
     const clues = () => document.fields.get("g1.clues")!;
     const lines = () => (clues().lattice as ClueLattice).lines;
     document.edit((draft) => draft.set("grids", "g1.clues", block));

@@ -958,7 +958,7 @@ export class Studio {
 
   /** Lets typing take what was typed, and says when a clue found no room, or when clues that got deeper have hidden others. */
   private takeKeys<T>(take: () => T): T {
-    const hidden = this.typing.caret?.field.block?.together ? hiddenClues(this.document) : Infinity;
+    const hidden = this.typing.caret?.field.block?.shifts ? hiddenClues(this.document) : Infinity;
     const taken = take();
     if (this.typing.full) this.say(FULL);
     else if (this.state.message === FULL) this.say("");

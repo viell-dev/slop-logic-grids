@@ -33,5 +33,5 @@ export const boxesBeside = (look: GridLook): ClueBlock["look"] => ({ boxes: look
 
 /** A new clue block on a side of a grid, with a little space to it. */
 export const newBlock = (of: string, kind: KindName, side: ClueSide, depth: number, look: ClueBlock["look"]): ClueBlock => ({
-  kind: "clues", name: sideWords(kind, side), of, axis: side.axis, end: side.end, depth, slot: 1, gap: 0.12, together: true, look: { ...look },
+  kind: "clues", name: sideWords(kind, side), of, axis: side.axis, end: side.end, depth, slot: 1, gap: 0.12, shifts: true, look: { ...look },
 });

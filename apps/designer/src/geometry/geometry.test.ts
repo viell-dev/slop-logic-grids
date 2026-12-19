@@ -162,7 +162,7 @@ describe("clue blocks", () => {
       const look = { dots: true, lines: "none", frame: "none" } as const;
       return new Fields(new Map<string, GridEntry>([
         ["g", { kind: "square", name: "", at: [0, 0], unit: 1, cells, gaps: [], look }],
-        ["t", { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 2, slot: 1, gap: 0.1, together: true, look: { boxes: "none" }, ...top }],
+        ["t", { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 2, slot: 1, gap: 0.1, shifts: true, look: { boxes: "none" }, ...top }],
       ])).get("t")!.lattice;
     };
     // Level stacks share the L of the later one, and the rim is the grid's.
@@ -182,7 +182,7 @@ describe("clue blocks", () => {
     const look = { dots: true, lines: "none", frame: "none" } as const;
     const fields = (size: number) => new Fields(new Map<string, GridEntry>([
       ["g", { kind: "triangle", name: "", at: [0, 0], unit: 1, cells: [[0, 0, 3], [1, 2, 3]], gaps: size ? [{ axis: "q", before: 1, size }] : [], look }],
-      ["t", { kind: "clues", name: "", of: "g", axis: "r", end: "start", depth: 3, slot: 1, gap: 0, together: true, look: { boxes: "none" } }],
+      ["t", { kind: "clues", name: "", of: "g", axis: "r", end: "start", depth: 3, slot: 1, gap: 0, shifts: true, look: { boxes: "none" } }],
     ]));
     expect((fields(0).get("t")!.lattice as ClueLattice).leftOut).toEqual([]);
     const pushed = fields(1);
@@ -236,7 +236,7 @@ describe("gaps", () => {
 describe("finding the grid", () => {
   const look = { dots: true, lines: "none", frame: "none" } as const;
   const block = (of: string, end: "start" | "end"): ClueBlock =>
-    ({ kind: "clues", name: "", of, axis: "y", end, depth: 2, slot: 1, gap: 0, together: true, look: { boxes: "none" } });
+    ({ kind: "clues", name: "", of, axis: "y", end, depth: 2, slot: 1, gap: 0, shifts: true, look: { boxes: "none" } });
   const fields = new Fields(new Map<string, GridEntry>([
     ["g", { kind: "square", name: "", at: [0, 0], unit: 1, cells: rectangle(4, 4), gaps: [], look }],
     ["top", block("g", "start")],

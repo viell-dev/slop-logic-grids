@@ -367,7 +367,7 @@ interface Progress {
 }
 ```
 
-The version becomes 5. [Files from Prototype 22 need not
+The version goes up by one. [Files from Prototype 22 need not
 open](./prototype-22.md#9-files-rules-and-export). If `play` is all that is new they can, since a
 missing list is proposed from End as for any new design. There is one kind of file, for the designer
 and for the player.

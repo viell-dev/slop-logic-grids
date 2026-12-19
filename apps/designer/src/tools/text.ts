@@ -1,7 +1,6 @@
 import type { TextLook, TextMark } from "../document/design";
 import { cutsIn, type Divides } from "../document/pieces";
 import { FACING, paintOn, SQUARE, turnedFacing } from "../document/splits";
-import { landing } from "../document/stacks";
 import { eraseText } from "../document/texts";
 import { toSheet } from "../geometry/fields";
 import type { Lattice } from "../geometry/lattice";
@@ -71,8 +70,7 @@ export function textTool(settings: TextSettings): TextTool {
     aim(ground, at, keys) {
       if (keys.alt) return freeName(toSheet(ground.field, at));
       const cell = ground.field.lattice.nearest(at);
-      const place = cell && landingPlaces(ground.field.lattice, divides(ground), settings.lands, keys.shift).at(cell, at);
-      return place && landing(ground.document, ground.field, place);
+      return cell && landingPlaces(ground.field.lattice, divides(ground), settings.lands, keys.shift).at(cell, at);
     },
     // A click puts the caret there, and the caret shows where typing goes.
     click: () => [],

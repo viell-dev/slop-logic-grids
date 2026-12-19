@@ -197,7 +197,7 @@ describe.each(samples())("Fill on $name", (sample) => {
 describe("Fill on clue slots thinner than a step along the path", () => {
   it("takes the slots that one fast movement crosses", () => {
     const look = { dots: true, lines: "none", frame: "none" } as const;
-    const top: ClueBlock = { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 1, slot: 0.1, gap: 0, together: true, look: { boxes: "box" } };
+    const top: ClueBlock = { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 1, slot: 0.1, gap: 0, shifts: true, look: { boxes: "box" } };
     const drag = (points: readonly Point[]) => {
       const document = new DesignDocument({
         id: "test", title: "", rules: "", colours: [], start: new Map(), end: new Map(),

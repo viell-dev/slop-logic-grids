@@ -203,7 +203,7 @@ function clues(boxes: "box" | "tray", gap = 0) {
   const design = newDesign({ kind: "square", columns: 3, rows: 2 });
   design.grids = new Map<string, GridEntry>([
     ["g", { kind: "square", name: "", at: [0, 0], unit: 1, cells: rectangle(3, 2), gaps: [], look }],
-    ["t", { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 2, slot: 1, gap, together: true, look: { boxes } }],
+    ["t", { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 2, slot: 1, gap, shifts: true, look: { boxes } }],
   ]);
   const document = new DesignDocument(design);
   const lines = () => gridShapes(document.fields.get("t")!, openings(sceneOf(document))).printed

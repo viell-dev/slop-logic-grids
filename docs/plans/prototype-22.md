@@ -403,10 +403,10 @@ standard one. Every colour setting in every tool is the same line:
   eight hex digits, with or without `#`. Every change is the line's colour at once. Until something
   is drawn with it, the colour shows on the **Own colour** button and not yet under **This design**.
   Paper belongs to the design, so the grid shows it while it is mixed. Letting go keeps it, as one
-  colour of the design and one step to undo.
-  If the drawing already uses the current colour, the picker also offers **Change it everywhere**,
-  with the number of marks. That recolours all of them in Start and End, cells and clues alike, as
-  one undo step. It comes with selecting and revising in slice 8.
+  colour of the design and one step to undo. If the drawing already uses the current colour, the
+  picker also offers **Change it everywhere**, with the number of marks. That recolours all of them
+  in Start and End, cells and clues alike, as one undo step. It comes with selecting and revising in
+  slice 8.
 - **The pipette** takes a colour from the sheet. The next click takes the one under the pointer for
   this line, draws nothing and puts the pipette away. It takes what lies on top: one half of a
   two-colour tile, the ink of a number, a line, the paper. The colour and its code show beside the
@@ -600,24 +600,34 @@ places: every tool works in them.
   back the cell that was cut out.
 - **Lines that go take their clues along.** The clues hide, the status bar says how many, and they
   come back with the line. A border between two stacks stays with the line that is left.
-- **Type in reading order.** In a block on the left or on top the earlier clues move outward as you
-  add one, so the stack always ends against the grid. With Continue, as in the clue tools of
-  **Picture clues**, Space goes to the next clue, Enter to the next line, and Enter again leaves a
-  line empty. The next line is the one with the next number: the row below, and the column or
-  slanted strip to the right. The block gets deeper when a stack needs it. Alt with a number takes
-  up the clue tool of another colour and leaves the caret in the stack.
-- **Keep together** is on by default. Off, every slot stays where it is, with empty ones between,
-  and Space goes to the next slot. Switching it on moves the clues together in the same step.
+- **Type in reading order, from where you click.** A click puts the caret on the slot it is on. With
+  Continue, as in the clue tools of **Picture clues**, Space goes to the next slot: on the left and
+  on top toward the grid, on the right and below away from it. So three clues are typed from three
+  slots out, and none of them moves.
+- **Clues make room.** Where no slot is left toward the grid, the clues that are there move out for
+  the next one. A stack can therefore also be begun at the grid, without knowing how many clues it
+  has. The block gets deeper when a stack needs it.
+- **Enter goes to the next line** and begins as far out as this one began. A line that has clues
+  begins with its first. Enter again leaves a line empty. The next line is the one with the next
+  number: the row below, and the column or slanted strip to the right.
+- **Gaps are allowed**, as a stack may have fewer clues than there are slots. **Close the gaps** in
+  the panel moves the clues of every line of the block up against the grid, in one step.
+- The switch **Clues make room** is on by default. Off, no clue ever moves by itself, and from the
+  last slot Space goes to the next line.
 - Slots can be longer than a cell, for words.
 - Between two clues that fill their slots a narrow strip of paper is left, so two clues of one
   colour stay two clues, with and without clue boxes.
 
-With **Keep together** typing follows these rules:
+At first a click landed on the slot against the clues, however far out it was, and every stack ended
+against the grid. The owner wanted to begin three slots out for three clues and not to have the
+place chosen for them ([#162](https://github.com/viell-dev/slop-logic-grids/issues/162)).
 
-- Space or Tab behind the last clue opens a slot there, and between two clues it goes to the next
-  one. An open slot is part of the preview. It closes again when nothing is typed in it, so no stack
-  gets a hole and an unused Space is no step to undo. Space in an open slot does nothing, unless the
-  clue needs no number.
+While clues make room, typing follows these rules:
+
+- Space or Tab behind the last clue goes to the next slot, and opens one where none is left. An open
+  slot is part of the preview. It closes again when nothing is typed in it, so an unused Space is no
+  step to undo. Space in an empty slot passes it by, as long as the block has another that way,
+  unless the clue needs no number.
 - **A clue can go without its number** where its backing fills the place, as in the clue tools of
   **Picture clues**. Space or Tab in an empty slot leaves the colour there and goes on. Enter does
   not, so an empty line stays empty. A double click and Backspace take the number out of a clue that
@@ -625,15 +635,15 @@ With **Keep together** typing follows these rules:
   and for tiles in two colours.
 - With one character per place the caret waits behind the clue it wrote, and the next character gets
   a slot of its own.
-- A click on an empty slot lands on the one against the clues, however far out it is. Beyond a full
-  stack it lands on the next slot, and the block gets deeper once something is typed there.
+- A click just beyond the block lands there too, and the block gets deeper once something is typed.
 - What lies in a slot moves with it: symbols, cuts and the texts on its pieces, in Start and End.
   Where every slot of a block is painted, they stay painted.
-- Backspace or Delete takes a clue away, and the others close up. The caret waits in an open slot
-  where the clue was, so the next thing typed takes its place. Backspace in an open slot goes back
-  to the clue before.
+- Backspace or Delete takes a clue away, and those beyond it close up, as far as the next empty
+  slot. The caret waits in an open slot where the clue was, so the next thing typed takes its place.
+  Backspace in an empty slot goes back to the clue before.
 - A pasted list fills stacks: spaces or tabs separate the clues, and each line of the list goes to
-  the next line of the grid. An empty line leaves one empty.
+  the next line of the grid. An empty line leaves one empty. One line of clues begins at the caret,
+  as typing does. In a longer list each stack ends against the grid, as its length is known.
 - A deeper block can get in the way of other stacks at an inner corner. Their clues hide as when it
   is pulled, and the status bar says how many. Where the line that is typed in would find no room
   itself, nothing is added and the status bar says so.
@@ -968,8 +978,9 @@ Answers from 17 December 2026, recorded in
 change any of them. Numbers 20 and 21 are how this plan takes up what the owner added while reading.
 Numbers 26 to 28 are the owner's answers to the slice 5 trial in
 [#132](https://github.com/viell-dev/slop-logic-grids/issues/132), number 29 is a finding from slice
-7 in [#94](https://github.com/viell-dev/slop-logic-grids/issues/94), and number 11 was changed after
-someone new had drawn with Help alone in
+7 in [#94](https://github.com/viell-dev/slop-logic-grids/issues/94), and numbers 30 to 32 are the
+answers to its trial in [#162](https://github.com/viell-dev/slop-logic-grids/issues/162). Number 11
+was changed after someone new had drawn with Help alone in
 [#142](https://github.com/viell-dev/slop-logic-grids/issues/142).
 
 | #   | Decision                                                                                                                                                                                                                                                                                                                                                 | Where              |
@@ -991,5 +1002,6 @@ someone new had drawn with Help alone in
 | 27  | The rail has the raw tools and the toolset the common ones. The toolset folds away from a button in the top bar and keeps no bar of its own                                                                                                                                                                                                              | Section 4          |
 | 28  | A rail tool keeps the settings a ready-made tool gave it until they are changed                                                                                                                                                                                                                                                                          | Section 6          |
 | 29  | A picture's clue fills its slot with its colour, squares and slanted slots alike, instead of standing on a box. Its number can be left out                                                                                                                                                                                                               | Sections 6 and 7   |
+| 30  | A stack of clues begins on the slot that is clicked and may have gaps. Clues move out by themselves only where no slot is left                                                                                                                                                                                                                           | Section 7          |
 
 Numbers 12 to 19 and 22 to 25 are in [Prototype 23](./prototype-23.md#13-decided-with-the-owner).

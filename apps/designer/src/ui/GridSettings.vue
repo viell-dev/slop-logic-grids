@@ -7,7 +7,7 @@ import { GAP, type GridPanel } from "../tools/grid";
 import { PRESETS, presetOf, type Boxes } from "../tools/looks";
 import ColourLine from "./ColourLine.vue";
 import {
-  addClues, changeLook, keepTogether, mixPaper, openGap, placeGrid, removeClues, removeGrid, renameGrid, setBoxes, setClues, setGap, sizeCells, slotWords, usePreset,
+  addClues, changeLook, closeClueGaps, makeRoom, mixPaper, openGap, placeGrid, removeClues, removeGrid, renameGrid, setBoxes, setClues, setGap, sizeCells, slotWords, usePreset,
   type ClueChange, type GridEdit, type GridMix,
 } from "./gridEdits";
 import Icon from "./Icon.vue";
@@ -208,10 +208,11 @@ function change(next: ClueChange, event?: Event): void {
         <span>Gap to the grid</span>
         <input type="number" min="0" :max="CLUES.gap.most" :step="CLUES.gap.step" :value="clues.gap" @change="change({ gap: sized($event) }, $event)" />
       </label>
-      <label class="check" title="Clues that you type stand side by side against the grid, and the block gets deeper when a line needs it. Off, every slot stays where it is">
-        <input type="checkbox" :checked="clues.together" @change="emit('edit', keepTogether(clues.id, ($event.target as HTMLInputElement).checked))" />
-        <span>Keep together</span>
+      <label class="check" title="When a clue that you type finds no slot left, the others move out for it, and when you delete one they close up. Off, every slot stays where it is">
+        <input type="checkbox" :checked="clues.shifts" @change="emit('edit', makeRoom(clues.id, ($event.target as HTMLInputElement).checked))" />
+        <span>Clues make room</span>
       </label>
+      <button type="button" class="quiet" title="Moves the clues of every line up against the grid" @click="emit('edit', closeClueGaps(clues.id))">Close the gaps</button>
       <button type="button" class="quiet remove" title="Takes the block away with everything in it" @click="emit('edit', removeClues(clues.id))"><Icon name="close" />Remove {{ clues.name }}</button>
       <fieldset class="segments three">
         <legend>Clue boxes</legend>

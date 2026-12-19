@@ -19,7 +19,7 @@ describe("where the pointer is, in words", () => {
   it("counts the slots of a clue block from the grid outward", () => {
     const design = newDesign({ kind: "square", columns: 4, rows: 4 });
     design.grids.set("c1", {
-      kind: "clues", name: "Top", of: "g1", axis: "y", end: "start", depth: 2, slot: 1, gap: 0, together: true, look: { boxes: "none" },
+      kind: "clues", name: "Top", of: "g1", axis: "y", end: "start", depth: 2, slot: 1, gap: 0, shifts: true, look: { boxes: "none" },
     });
     const block = new DesignDocument(design).fields.get("c1")!;
     expect(cellWords(block, block.lattice.cell(2, 0))).toBe("column 3 · clue 1 from the grid");
