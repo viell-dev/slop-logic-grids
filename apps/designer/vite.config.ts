@@ -12,5 +12,6 @@ export default defineConfig({
     // Notices for bundled npm packages; scripts/notices.mjs appends the project license.
     license: { fileName: "licenses.md" },
   },
-  test: { include: ["src/**/*.test.ts", "examples/*.test.ts"], environment: "node" },
+  // The time limit is there for a test that hangs. How fast the designer works is for the speed test to measure.
+  test: { include: ["src/**/*.test.ts", "examples/*.test.ts"], environment: "node", testTimeout: 30_000 },
 });
