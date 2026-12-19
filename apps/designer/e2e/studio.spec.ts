@@ -140,12 +140,18 @@ test("a damaged file is refused with a reason and the open design stays", async 
   await designer.expectMarks(["fill|g1/f:0,0"]);
 });
 
-test("help opens beside the drawing, follows the tool and shows every row", async ({ designer, page }) => {
+test("help opens beside the drawing and the settings, follows the tool and shows every row", async ({ designer, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   const help = page.getByRole("region", { name: "Help" });
+  const panel = page.getByRole("complementary", { name: "Settings" });
   await expect(help).toBeHidden();
   await page.keyboard.press("F1");
   await expect(help.getByRole("heading", { level: 2 })).toHaveText("Fill");
-  expect((await help.boundingBox())!.width).toBe(420);
+  // The settings stay as wide as they were, between the sheet and help, and work while it is open.
+  const boxes = async () => Promise.all([designer.sheet, panel, help].map(async (part) => (await part.boundingBox())!));
+  await expect.poll(async () => (await boxes()).map(({ x, width }) => Math.round(x + width))).toEqual([742, 1022, 1440]);
+  await panel.getByRole("button", { name: "Red", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Red", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(help.getByRole("listitem")).toHaveCount(12);
   await designer.drag([[0.5, 0.5]]);
   await designer.expectMarks(["fill|g1/f:0,0"]);
@@ -156,8 +162,22 @@ test("help opens beside the drawing, follows the tool and shows every row", asyn
   await expect(help.getByRole("heading", { level: 2 })).toHaveText("Hand");
   await help.getByRole("button", { name: "Close" }).click();
   await expect(help).toBeHidden();
+  // The question mark opens it and closes it, as the button at the top does.
   await designer.button("Help for Hand").click();
   await expect(help).toBeVisible();
+  await designer.button("Help for Hand").click();
+  await expect(help).toBeHidden();
+});
+
+test("help takes the place of the settings where a window has no room for both", async ({ designer, page }) => {
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await expect(designer.sheet).toBeVisible();
+  await page.keyboard.press("F1");
+  const help = page.getByRole("region", { name: "Help" });
+  await expect.poll(async () => (await help.boundingBox())!.width).toBe(420);
+  await expect(page.getByRole("complementary", { name: "Settings" })).toBeHidden();
+  await help.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("complementary", { name: "Settings" })).toBeVisible();
 });
 
 test("help scrolls by itself, and the window stays where it is", async ({ designer, page }) => {
@@ -170,6 +190,11 @@ test("help scrolls by itself, and the window stays where it is", async ({ design
   for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 500);
   await expect.poll(() => help.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   expect(await page.evaluate(() => [document.documentElement.scrollHeight, scrollY])).toEqual([await page.evaluate(() => innerHeight), 0]);
+  // The way out stays in sight, and the rows of another tool begin at their top.
+  await expect(help.getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("g");
+  await expect(help.getByRole("heading", { level: 2 })).toHaveText("Grid");
+  await expect.poll(() => help.evaluate((element) => element.scrollTop)).toBe(0);
 });
 
 for (const [width, height, rail, toolset, panel] of [[1280, 720, 54, 168, 256], [1440, 900, 58, 184, 280], [2560, 1440, 58, 184, 280]] as const) {
