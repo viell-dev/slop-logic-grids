@@ -116,6 +116,8 @@ function onKeydown(event: KeyboardEvent) {
   }
   const caretTakes = studio.typingKeys && (event.target === caretField.value || (forCaret(event) && studio.keysToCaret()));
   if (picks && !event.shiftKey && !caretTakes) return run(pick);
+  // Enter keeps what was typed in a field, and the keys belong to the tools again.
+  if (key === "enter" && event.target instanceof HTMLInputElement && takesText(event.target)) return run(keepTyping);
   if (keepsKey(event.target, key)) return;
   // While the caret shows, every character is text and never a shortcut.
   if (caretTakes) {
@@ -207,7 +209,6 @@ onBeforeUnmount(() => {
           placeholder="Untitled puzzle"
           :size="Math.max(14, title.length)"
           @change="studio.setTitle(title)"
-          @keydown.enter="($event.target as HTMLInputElement).blur()"
         />
         <small>{{ kept }}</small>
       </span>

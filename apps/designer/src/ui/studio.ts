@@ -1057,9 +1057,15 @@ export class Studio {
     else this.typingEnded();
   }
 
-  /** Takes up a ready-made tool: its rail tool, with every setting as the ready-made tool has it. */
+  /**
+   * Takes up a ready-made tool: its rail tool, with every setting as the ready-made tool has it. From one text tool to
+   * another the caret stays where it is, so that a clue in another colour can follow the one just typed.
+   */
   use(ready: ReadyMade): void {
-    this.choose(ready.tool);
+    if (ready.tool === "text" && this.state.tool === "text" && this.typing.caret) {
+      this.finish();
+      this.writeTyping();
+    } else this.choose(ready.tool);
     // The tools hold on to the settings of the rail tool, so they change in place.
     const settings = this.state[ready.tool] as unknown as Record<string, unknown>;
     for (const key of Object.keys(settings)) delete settings[key];

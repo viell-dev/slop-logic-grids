@@ -367,14 +367,17 @@ export function nextLine(field: Field, divides: Divides, start: Place, way: Way)
   return carried(field, divides, start, from, cell, way) ?? cell;
 }
 
-/** The cell of the neighbouring line, below or else to the right, nearest to a cell across the writing direction. */
+/**
+ * The cell of the neighbouring line, below or else to the right, nearest to a cell across the writing direction. Along the
+ * clues of a line it is the line with the next number: rows go down, and columns and slanted strips to the right.
+ */
 function lineBelow(field: Field, from: Cell, way: Way): Cell | undefined {
   const { lattice } = field;
-  const down = across(lattice, way);
   if (way.axis === lattice.reads) {
     const other = lattice.axes.find((axis) => axis !== way.axis)!;
-    return acrossStacks(field, { cell: from, way: { axis: other, dir: dot(lattice.heading(other), down) > 0 ? 1 : -1 } })?.cell;
+    return acrossStacks(field, { cell: from, way: { axis: other, dir: 1 } })?.cell;
   }
+  const down = across(lattice, way);
   const lane = lattice.lane(from, way.axis);
   const centre = pointOf(lattice, from);
   const heading = headingOf(lattice, way);

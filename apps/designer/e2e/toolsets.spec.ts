@@ -36,6 +36,39 @@ test("a number takes up a ready-made tool, which draws as its rail tool, and a c
   });
 });
 
+test("Alt and a number type clues in several colours without leaving the stack", async ({ designer, page }) => {
+  await designer.create("Squares", { Columns: 3, Rows: 1 });
+  await designer.tool("Grid").click();
+  await page.getByRole("button", { name: "Add clues: Columns, top" }).click();
+  await page.getByRole("combobox", { name: "Toolset" }).selectOption("Picture clues");
+  await page.keyboard.press("2");
+  await designer.drag([[0.5, -0.6]]);
+  await page.keyboard.type("3");
+  // Space opens a slot for the next clue, which closes while the tool changes and is there again for the next key.
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Alt+4");
+  await expect(ready(page, "Clue 2")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.type("12");
+  await page.keyboard.press("Enter");
+  // A change of tool before anything is typed leaves no hole either.
+  await page.keyboard.press("Alt+6");
+  await page.keyboard.press("Alt+2");
+  await page.keyboard.type("1");
+  // With the pointer it is the same. Another tool than Text ends the typing.
+  await ready(page, "Clue 3").click();
+  await page.keyboard.type("2");
+  await page.keyboard.press("Alt+1");
+  await designer.drag([[2.5, 0.5]]);
+  const clue = (text: string, backingPaint: string) => expect.objectContaining({ text, backingPaint });
+  expect(await saved(designer)).toEqual({
+    "text g1.top/f:0;1": clue("3", "#22335c"),
+    "text g1.top/f:0;0": clue("12", "#c8452f"),
+    "text g1.top/f:1;1": clue("1", "#22335c"),
+    "text g1.top/f:1;0": clue("2", "#2f9c95"),
+    "fill f:2,0": { paint: "#22335c" },
+  });
+});
+
 test("Alt and a number write what was typed and take up the tool while the caret shows", async ({ designer, page }) => {
   await designer.create("Squares", { Columns: 3, Rows: 1 });
   await page.keyboard.press("1");

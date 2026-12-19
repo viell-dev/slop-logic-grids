@@ -328,10 +328,12 @@ stays there until a key or another click moves it or the typing ends. This is th
   fit.
 - While the caret shows, every character is text and never a shortcut, Space included, so the middle
   button pans meanwhile. A click on a control, such as another colour for the next clue, changes
-  nothing about that. Only a control that was reached with Tab keeps its keys. Once the typing ends,
-  the single-letter keys work again until the next click. The arrow keys and Enter on the sheet put
-  the caret down where the pointer is, or on the first cell. Alt with a number picks a ready-made
-  tool even then, and writes the text first.
+  nothing about that. Only a control that was reached with Tab keeps its keys. Enter in a field of
+  the panel keeps what was typed there, and the keys belong to the tools again. Once the typing
+  ends, the single-letter keys work again until the next click. The arrow keys and Enter on the
+  sheet put the caret down where the pointer is, or on the first cell. Alt with a number picks a
+  ready-made tool even then, and writes the text first. From one text tool to another the caret
+  stays where it is.
 - Input methods and dead keys work. Take the guards from Prototype 21's input field and write the
   tests it lacks. The field has no visible box.
 
@@ -586,7 +588,9 @@ places: every tool works in them.
 - **Type in reading order.** In a block on the left or on top the earlier clues move outward as you
   add one, so the stack always ends against the grid. With Continue, as in the clue tools of
   **Picture clues**, Space goes to the next clue, Enter to the next line, and Enter again leaves a
-  line empty. The block gets deeper when a stack needs it.
+  line empty. The next line is the one with the next number: the row below, and the column or
+  slanted strip to the right. The block gets deeper when a stack needs it. Alt with a number takes
+  up the clue tool of another colour and leaves the caret in the stack.
 - **Keep together** is on by default. Off, every slot stays where it is, with empty ones between,
   and Space goes to the next slot. Switching it on moves the clues together in the same step.
 - Slots can be longer than a cell, for words.
