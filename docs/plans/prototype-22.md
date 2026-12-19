@@ -545,8 +545,10 @@ current as tool** keeps the current tool in **My tools** in this browser. It com
 
 ![Adding a column; the clue block follows](./images/p22-grid.png)
 
-- **New** asks for cells (Squares or Triangles), a size, and optional clue blocks with a number of
-  slots. The size can be typed or dragged over a picker. Triangles make a six-sided grid with a side
+- **New** asks for cells (Squares or Triangles, each with a picture), a size, one of the three
+  [looks](#looks) that have a name, and optional clue blocks with a number of slots. **Dots** is
+  chosen at first. The size can be typed or dragged over a picker, which shows the grid in the
+  chosen look with the dashed rim of Grid round it. Triangles make a six-sided grid with a side
   length. The picker counts squares from its upper left corner and triangles from its middle, and a
   drag beyond it goes on at the same scale.
 - **Resize from any side.** Each side has a grip. Pull out to add lines, push in to remove them.
@@ -566,8 +568,8 @@ current as tool** keeps the current tool in **My tools** in this browser. It com
   anywhere inside the gap is on that side. A gap belongs to its lines: when they are taken away it
   waits, and when they come back it is there again, so nothing that is drawn moves.
 - **Add grid** puts another one to the right of everything, level with the first. Its window is that
-  of **New** with a size for the cells, where 1 is the usual size. It takes the look of the grid
-  that was shaped before.
+  of **New** with a size for the cells, where 1 is the usual size, and without the looks: it takes
+  the look of the grid that was shaped before.
 - **Each grid has a name tag** at its upper left corner while Grid is chosen. Dragging the tag moves
   the grid with everything on it, and a line that ends there follows. A free mark belongs to the
   sheet and stays. The move goes in half cells and half rows of the first other grid, from corner to

@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import type { AreaMark, BorderLook, Design, Ink, Key, Mark } from "../document/design";
+import type { AreaMark, BorderLook, Design, GridLook, Ink, Key, Mark } from "../document/design";
 import { sideWords } from "../document/clueBlocks";
 import { DesignDocument, type Draft, type Touched } from "../document/document";
 import { SHEET } from "../document/inks";
@@ -207,8 +207,8 @@ export class Studio {
     if (sheet) this.adopt(sheet);
   }
 
-  create(size: GridSize, clues?: NewClues): void {
-    this.open(newDesign(size, undefined, clues));
+  create(size: GridSize, clues?: NewClues, look?: GridLook): void {
+    this.open(newDesign(size, look, clues));
     this.say("New design");
   }
 
