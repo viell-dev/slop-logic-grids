@@ -38,7 +38,7 @@ import { turnedBacking, type TextSettings } from "../tools/text";
 import { toolbox, type DrawingToolId, type ToolId } from "../tools/toolbox";
 import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool";
 import { TextPress, Typing } from "../tools/typing";
-import { besideWords, slotWords, type GridEdit } from "./gridEdits";
+import { besideWords, slotWords, type GridEdit, type GridMix } from "./gridEdits";
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
 import { contentWords, facingWords, paintWords, placeWords } from "./words";
 
@@ -160,6 +160,8 @@ export class Studio {
   private cursor: { field: Field; standing: Standing } | null = null;
   private readonly arrows = new Set<Arrow>();
   private typed: { draft: Draft; stroke: Stroke } | null = null;
+  /** What a colour line is mixing in the design itself, as the paper of a grid. It shows, and is one change once it is settled. */
+  private mixing: Draft | null = null;
   /** The last save that was asked for. The next one starts when it has ended. */
   private saving: Promise<void> = Promise.resolve();
 
@@ -190,6 +192,7 @@ export class Studio {
     this.cursor = null;
     // What was being drawn belongs to the design that is gone.
     this.typed = null;
+    this.mixing = null;
     this.texts = new Typing(document, this.state.text);
     this.labels = new Typing(document, labelSettings(this.state.area));
     if (this.drag) this.drag = { kind: "done", pointer: this.drag.pointer };
@@ -267,7 +270,7 @@ export class Studio {
 
   /** Whether leaving now would lose something, a stroke in the making included. Changes nothing. */
   get unsaved(): boolean {
-    return this.state.changed || this.typed !== null || this.drag?.kind === "draw" || this.typing.text !== "";
+    return this.state.changed || this.typed !== null || this.mixing !== null || this.drag?.kind === "draw" || this.typing.text !== "";
   }
 
   setTitle(title: string): void {
@@ -1176,6 +1179,24 @@ export class Studio {
     this.refreshOverlay();
   }
 
+  /** Shows a change to the grid that Grid shapes while it is made up, in place of what it was a moment ago. */
+  mixGrid(mix: GridMix): void {
+    if (!this.mixing) {
+      this.settle();
+      this.mixing = this.document.begin();
+    }
+    this.mixing.rewind(0);
+    const field = this.shapedGrid();
+    if (field) mix(this.document, field, this.mixing);
+  }
+
+  /** Keeps what a colour line has mixed as one change. */
+  settleMix(): void {
+    const { mixing } = this;
+    this.mixing = null;
+    mixing?.commit();
+  }
+
   /** The clue block that the Grid panel sets. */
   chooseClues(id: string): void {
     this.state.clues = id;
@@ -1247,8 +1268,9 @@ export class Studio {
     this.refreshOverlay();
   }
 
-  /** Ends a stroke of the keyboard and keeps it. */
+  /** Ends a stroke of the keyboard, or a colour that is being mixed, and keeps it. */
   private finish(): void {
+    this.settleMix();
     const { typed } = this;
     this.typed = null;
     if (!typed) return;

@@ -3,8 +3,8 @@
  * the status bar says about it.
  */
 import { blockId, CLUES, newBlock, sideWords } from "../document/clueBlocks";
-import type { ClueBlock, Grid, GridEntry, GridLook } from "../document/design";
-import type { DesignDocument } from "../document/document";
+import type { ClueBlock, Grid, GridEntry, GridLook, Ink } from "../document/design";
+import type { DesignDocument, Draft } from "../document/document";
 import { besideOf, cornerBeside, cornered, cornerOf, gridsOf, placedBy, UNIT_SIZE, type Beside } from "../document/placing";
 import { reshape, slotsInUse, touching } from "../document/reshape";
 import { pack } from "../document/stacks";
@@ -53,6 +53,13 @@ export const changeLook = (part: Partial<GridLook>): GridEdit => (document, fiel
   setLook(document, field, withLook(field.grid.look, part));
   return "";
 };
+
+/** A change to a grid that shows while it is made up, as a colour while it is mixed. It is kept once it is settled. */
+export type GridMix = (document: DesignDocument, field: Field, draft: Draft) => void;
+
+/** Gives the grid paper of a colour, or none. */
+export const mixPaper = (paper: Ink | undefined): GridMix => (document, { id, grid }, draft) =>
+  reshape(document, draft, [[id, { ...grid, look: withLook(grid.look, { paper }) }]]);
 
 /** Gives the clue blocks of the grid no boxes, trays or boxes. */
 export const setBoxes = (boxes: Boxes): GridEdit => (document, field) => {

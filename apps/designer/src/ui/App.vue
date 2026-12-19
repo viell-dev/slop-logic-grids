@@ -324,6 +324,8 @@ onBeforeUnmount(() => {
           :chosen="state.clues"
           :own="state.colours"
           @edit="studio.editGrid($event)"
+          @mix="studio.mixGrid($event)"
+          @settle="studio.settleMix()"
           @choose="studio.chooseClues($event)"
           @shape="studio.chooseGrid($event)"
           @add="asks = 'grid'"

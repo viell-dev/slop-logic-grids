@@ -1,3 +1,4 @@
+import type { Point } from "../src/geometry/names";
 import { expect, test, type Designer } from "./designer";
 
 interface Saved { colours: string[]; looks: Record<string, { paint?: unknown; ink?: string }>; start: Record<string, { look: string; text?: string }> }
@@ -87,4 +88,47 @@ test("with the keyboard, Enter on the sheet takes the colour at the cursor", asy
   await expect(page.getByRole("button", { name: "Teal" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Pipette" })).toHaveAttribute("aria-pressed", "false");
   expect(Object.keys((await saved(designer)).marks)).toHaveLength(3);
+});
+
+test("a paper colour is one colour and one step, however long it is mixed", async ({ designer, page }) => {
+  await designer.create("Squares", { Columns: 3, Rows: 3 });
+  await page.keyboard.press("g");
+  const paper = page.getByRole("group", { name: "Paper" });
+  const fresh = paper.getByRole("button", { name: /^#/ });
+  const sheet = () => designer.sheet.locator("[data-layer=paper] path").evaluateAll((paths) => paths.map((path) => path.getAttribute("fill")));
+  await paper.getByRole("button", { name: "Own colour" }).click();
+  const slide = async (name: string, from: Point, to: Point) => {
+    const slider = paper.getByRole("slider", { name });
+    await slider.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = (await slider.boundingBox())!;
+    await page.mouse.move(x + from[0] * width, y + from[1] * height);
+    await page.mouse.down();
+    await page.mouse.move(x + to[0] * width, y + to[1] * height, { steps: 12 });
+  };
+
+  // The grid shows the colour while the slider is held.
+  await slide("Hue", [0.1, 0.5], [0.6, 0.5]);
+  await expect.poll(sheet).toHaveLength(1);
+  await expect(fresh).toHaveCount(0);
+  await page.mouse.up();
+  await expect(fresh).toHaveCount(1);
+  await slide("Paper: saturation and brightness", [0.2, 0.8], [0.8, 0.2]);
+  await page.mouse.up();
+  await expect(fresh).toHaveCount(2);
+  // A code passes three and four digits on its way to six.
+  await paper.getByRole("textbox", { name: "Code" }).fill("");
+  await paper.getByRole("textbox", { name: "Code" }).pressSequentially("e07a1f");
+  await page.keyboard.press("Enter");
+  await expect(fresh).toHaveCount(3);
+  await expect.poll(sheet).toEqual(["#e07a1f"]);
+  await paper.getByRole("button", { name: "Sand" }).click();
+  // What is still held is in a file that is saved then.
+  await slide("Opacity", [0.95, 0.5], [0.5, 0.5]);
+  const { colours } = JSON.parse((await designer.save()).text) as Saved;
+  await page.mouse.up();
+  expect(colours).toEqual([expect.stringMatching(/^#cdc7ba[0-9a-f]{2}$/)]);
+  await expect(fresh).toHaveCount(4);
+  for (let i = 0; i < 5; i++) await designer.button("Undo").click();
+  await expect(designer.button("Undo")).toBeDisabled();
+  await expect(paper.getByRole("button", { name: "None" })).toHaveAttribute("aria-pressed", "true");
 });
