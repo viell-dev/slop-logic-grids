@@ -49,7 +49,11 @@ watch(() => [props.own, props.tool, props.current], () => { naming.value = null;
 function ask(what: "keep" | "rename"): void {
   naming.value = what;
   name.value = what === "keep" ? props.nameFor() : props.own!;
-  void nextTick(() => field.value?.select());
+  void nextTick(() => {
+    // Not every browser gives the keyboard to a field whose words are selected.
+    field.value?.focus();
+    field.value?.select();
+  });
 }
 const replaces = computed(() => mine.value.some((one) => one.name === tidy(name.value) && !(naming.value === "rename" && one.name === props.own)));
 function settle(): void {
