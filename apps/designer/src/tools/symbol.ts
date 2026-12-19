@@ -5,7 +5,7 @@
 import type { SymbolLook, SymbolMark } from "../document/design";
 import { cutsSeen } from "../document/cuts";
 import { eraseLast, putOn, puttingOn } from "../document/together";
-import { toSheet } from "../geometry/fields";
+import { toSheet, type Field } from "../geometry/fields";
 import type { Lattice } from "../geometry/lattice";
 import { freeName, readPlace, type Place, type Point } from "../geometry/names";
 import { add, dot, outlineOf, pointOf, scale, sidesOf, subtract } from "../geometry/shape";
@@ -36,8 +36,18 @@ export function symbolMark(settings: SymbolSettings, turn = settings.turn): Symb
   return { look: symbolLook(settings), ...(stored ? { turn: stored } : {}) };
 }
 
+/** How far R turns a symbol: to the next corner or middle of a side of its cell, and round on a side. */
+export function turnStep({ lattice, cells }: Field, place: Place | null): number {
+  const read = place === null ? null : readPlace(place);
+  if (read?.kind === "side") return 180;
+  const cell = read && "cell" in read ? read.cell
+    : read?.kind === "corner" ? lattice.cells(place!).find((one) => lattice.corners(one).length)
+    : [...cells][0];
+  return 360 / (2 * ((cell && lattice.corners(cell).length) || 4));
+}
+
 export interface SymbolTool extends DrawingTool {
-  /** How far R turns the next symbol: to the next corner or middle of a side of the cell, and round on a side. */
+  /** How far R turns the next symbol on a place, or where none is known. */
   step(ground: Ground, place: Place | null): number;
 }
 
@@ -138,14 +148,6 @@ export function symbolTool(settings: SymbolSettings): SymbolTool {
       next: (ground, place, way, shift) => (shift ? shiftedPlace : arrowPlace)(ground.field, divides(ground), place, way),
     },
     traces: false,
-    step(ground, place) {
-      const { lattice } = ground.field;
-      const read = place === null ? null : readPlace(place);
-      if (read?.kind === "side") return 180;
-      const cell = read && "cell" in read ? read.cell
-        : read?.kind === "corner" ? lattice.cells(place!).find((one) => lattice.corners(one).length)
-        : [...ground.field.cells][0];
-      return 360 / (2 * ((cell && lattice.corners(cell).length) || 4));
-    },
+    step: ({ field }, place) => turnStep(field, place),
   };
 }

@@ -6,7 +6,8 @@ import type { TextSettings } from "../tools/text";
 import ColourLine from "./ColourLine.vue";
 import PaintSettings from "./PaintSettings.vue";
 
-defineProps<{ look: TextSettings; own: readonly Ink[] }>();
+/** `placed`: the settings are those of texts that are there, and say nothing about where the next one goes. */
+defineProps<{ look: TextSettings; own: readonly Ink[]; placed?: boolean }>();
 defineEmits<{ change: [look: Partial<TextSettings>]; turn: [back: boolean] }>();
 
 const LANDS: readonly { lands: Lands; name: string; title: string }[] = [
@@ -35,15 +36,15 @@ const painted = (backing: TextLook["backing"]) => backing === "disc" || backing 
 </script>
 
 <template>
-  <label class="check">
+  <label v-if="!placed" class="check">
     <input type="checkbox" :checked="look.single" @change="$emit('change', { single: ($event.target as HTMLInputElement).checked })" />
     <span>One character per place</span>
   </label>
-  <label class="check" title="Each character moves the caret on. A drag out of a place sets the way">
+  <label v-if="!placed" class="check" title="Each character moves the caret on. A drag out of a place sets the way">
     <input type="checkbox" :checked="look.continues" @change="$emit('change', { continues: ($event.target as HTMLInputElement).checked })" />
     <span>Continue in the next place</span>
   </label>
-  <fieldset class="segments three">
+  <fieldset v-if="!placed" class="segments three">
     <legend>Lands on</legend>
     <label v-for="{ lands, name, title } in LANDS" :key="lands" :title="title">
       <input type="radio" name="lands" :value="lands" :checked="lands === look.lands" @change="$emit('change', { lands })" /><span>{{ name }}</span>

@@ -16,7 +16,7 @@ import { group, path, type Shape } from "./shapes";
 import { FACES } from "./textShapes";
 import { circlePath, closedPath, openPath, pixels, UNIT } from "./units";
 
-const HIGHLIGHT = "#d97a06";
+export const HIGHLIGHT = "#d97a06";
 
 /** How a new mark shows before the click, and one that the click would take away. */
 const FAINT = 0.4;

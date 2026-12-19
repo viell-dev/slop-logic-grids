@@ -127,7 +127,7 @@ test("the example of the plan opens, keeps what is not drawn yet, and saves unch
   const text = await example();
   await designer.load(text);
   await expect(designer.message()).toHaveText("Opened puzzle.json");
-  await expect(page.getByText("are not shown")).toBeVisible();
+  await expect(page.getByText("is not shown")).toBeVisible();
   expect((await designer.save()).text).toBe(text);
 });
 

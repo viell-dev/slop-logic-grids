@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import type { AreaMark, BorderLook, Design, GridLook, Ink, Key, Mark } from "../document/design";
+import { kindOf, type AreaMark, type BorderLook, type Design, type GridLook, type Ink, type Key, type Mark, type MarkKind } from "../document/design";
 import { sideWords } from "../document/clueBlocks";
 import { DesignDocument, type Draft, type Touched } from "../document/document";
 import { SHEET } from "../document/inks";
@@ -17,8 +17,9 @@ import { boundsOf, type Bounds } from "../geometry/outline";
 import { centreOf, distance, dot, outlineOf } from "../geometry/shape";
 import { caretBar, caretPicture } from "../sheet/caret";
 import { aimShapes, caretShapes, choiceShapes, cursorShapes, gripShapes, nearbyDots, previewShapes, rimShapes, shapingShapes, stopShapes, tagShapes } from "../sheet/overlay";
-import { layerOf, markOutline, nearestText } from "../sheet/markShapes";
+import { layerOf, markOutline, nearestText, placeOfMark } from "../sheet/markShapes";
 import { sceneOf } from "../sheet/scene";
+import { boxShapes, coveredBy, outlineShapes, type Covered } from "../sheet/selected";
 import { Sheet } from "../sheet/sheet";
 import type { Shape } from "../sheet/shapes";
 import { UNIT } from "../sheet/units";
@@ -32,14 +33,16 @@ import { GapStroke, gridPanel, gripAt, gripsOf, GripStroke, gridTool, sameGrip, 
 import type { LineSettings } from "../tools/line";
 import { firstWay, headingOf } from "../tools/places";
 import { NUMBER_GRIDS, paintedWith, pictureColoursOf, toolsets, type ReadyMade } from "../tools/readyMade";
+import { PICKER, Selecting, type SelectPress } from "../tools/select";
 import type { SymbolSettings } from "../tools/symbol";
 import { MoveStroke, onTag } from "../tools/tags";
 import { turnedBacking, type TextSettings } from "../tools/text";
-import { toolbox, type DrawingToolId, type ToolId } from "../tools/toolbox";
+import { toolbox, type DrawingToolId, type Settings, type ToolId, type Using } from "../tools/toolbox";
 import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool";
 import { TextPress, Typing, type LeftOff } from "../tools/typing";
 import { besideWords, slotWords, type GridEdit, type GridMix } from "./gridEdits";
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
+import { counted, hereOf, selectedOf, whereIs, type Here, type Selected } from "./selected";
 import { contentWords, facingWords, paintWords, placeWords } from "./words";
 
 /** Fields of the page that keep the keyboard while the pointer goes over the sheet. */
@@ -65,8 +68,19 @@ type Drag =
   | { kind: "draw"; pointer: number; from: Point; waiting: Point[] | null; ground: Ground; draft: Draft; stroke: Stroke; ends: boolean; hidden: number }
   /** A press of Text: a click that puts the caret down, or with Continue a drag out of a place that sets the way. */
   | { kind: "press"; pointer: number; from: Point; waiting: Point[] | null; ground: Ground; stroke: TextPress }
+  /** A press of Select, which is a click until it has gone far enough to move marks or draw a box. */
+  | { kind: "select"; pointer: number; from: Point; waiting: boolean; press: SelectPress }
   /** A drag that Esc has dropped, or a press that only chose a grid. Nothing more happens until the button is let go. */
   | { kind: "done"; pointer: number };
+
+/** How near the pointer has to come to something thin for Select to take it: in pixels, and at most in cells. */
+const REACH = { pixels: 4, cells: 0.15 };
+
+/** Changes some settings. One that is set to nothing goes, as the look of a mark has it only when it is on. */
+function change(settings: object, look: Partial<Settings[DrawingToolId]>): void {
+  Object.assign(settings, look);
+  for (const [name, value] of Object.entries(look)) if (value === undefined) delete (settings as Record<string, unknown>)[name];
+}
 
 /** Ties the document, the sheet and the tools to the pointer and the keyboard. Vue sees only `state`. */
 export class Studio {
@@ -116,19 +130,25 @@ export class Studio {
     beside: null as (Beside & { name: string }) | null,
     /** The clue block that the panel sets, by its name in the design. Without one it is the first of the grid. */
     clues: null as string | null,
-    /** Whether the pointer is on a grip or a name tag of Grid, which a drag pulls. */
+    /** Whether the pointer is on something that a drag pulls: a grip or a name tag of Grid, or a mark with Select. */
     gripped: false,
+    /** What Select has taken, or the text that is being edited, for the panel. And what lies where the last click of Select was. */
+    selected: null as Selected | null,
+    here: null as Here | null,
   });
   document!: DesignDocument;
 
   private readonly tools: ReturnType<typeof toolbox>;
   private readonly shaper = gridTool();
+  private selecting!: Selecting;
   /**
    * Typing where a click put the caret, and the label of an area that Area has just drawn. The hidden field takes the keys
    * and what input methods put together.
    */
   private texts!: Typing;
   private labels!: Typing;
+  /** With Select: the words of a text that was double-clicked, or the label of an area. */
+  private words!: Typing;
   /** The area whose label the caret waits for. */
   private labelled: Key | null = null;
   private field: HTMLTextAreaElement | null = null;
@@ -155,6 +175,13 @@ export class Studio {
   private panel: GridPanel | null = null;
   /** The grids as the panel lists them. */
   private listed: Fields | null = null;
+  /** How often the design has changed, and what the selection, the design and the zoom were when the selection was last shown. */
+  private touches = 0;
+  private readonly shown = new Map<string, readonly unknown[]>();
+  /** What the selected marks cover, which the outline goes around at every zoom. */
+  private covered: readonly Covered[] = [];
+  /** What was selected when the panel last took its settings from it. */
+  private settingsFrom: readonly Key[] | null = null;
   private drag: Drag | null = null;
   private pointer: Point | null = null;
   /** The dots near the pointer, which change only when it moves or the grid does. */
@@ -177,14 +204,17 @@ export class Studio {
     this.open(newDesign({ kind: "square", columns: 9, rows: 9 }));
   }
 
-  /** The typing of the tool in use: Text's, or Area's for a label. */
+  /** The typing of the tool in use: Text's, Select's, or Area's for a label. */
   private get typing(): Typing {
-    return this.state.tool === "area" ? this.labels : this.texts;
+    const { tool } = this.state;
+    return tool === "area" ? this.labels : tool === "select" ? this.words : this.texts;
   }
 
   /** How high the text at the caret is, in cells. */
   private get caretSize(): number {
-    return this.state.tool === "area" ? LABEL.size : this.state.text.size;
+    if (this.labelled !== null) return LABEL.size;
+    const using = this.state.selected?.using;
+    return using?.tool === "text" ? using.settings.size : this.state.text.size;
   }
 
   // ---- The design ----------------------------------------------------------------------------------------------------
@@ -203,6 +233,9 @@ export class Studio {
     this.leftOff = null;
     this.texts = new Typing(document, this.state.text);
     this.labels = new Typing(document, labelSettings(this.state.area));
+    this.words = new Typing(document, this.state.text);
+    this.labelled = null;
+    this.selecting = new Selecting(document);
     if (this.drag) this.drag = { kind: "done", pointer: this.drag.pointer };
     this.handle = undefined;
     this.savedRevision = 0;
@@ -212,6 +245,7 @@ export class Studio {
     const { start, end } = design;
     this.state.unseen = [...start.keys()].filter((key) => !layerOf("start", key)).length + end.size;
     document.onTouched((touched) => {
+      this.touches++;
       this.notePainted(touched);
       if (touched.some(({ map }) => map === "grids")) this.followGrids();
       this.refresh();
@@ -278,7 +312,8 @@ export class Studio {
 
   /** Whether leaving now would lose something, a stroke in the making included. Changes nothing. */
   get unsaved(): boolean {
-    return this.state.changed || this.typed !== null || this.mixing !== null || this.drag?.kind === "draw" || this.typing.text !== "";
+    return this.state.changed || this.typed !== null || this.mixing !== null || this.selecting.changing || this.typing.unwritten
+      || this.drag?.kind === "draw" || (this.drag?.kind === "select" && this.drag.press.moves);
   }
 
   setTitle(title: string): void {
@@ -286,18 +321,25 @@ export class Studio {
     if (title !== this.document.title) this.document.edit((draft) => draft.set("about", "title", title));
   }
 
-  undo(): void { this.replay(() => this.document.undo(), "Undone", "Nothing to undo"); }
-  redo(): void { this.replay(() => this.document.redo(), "Done again", "Nothing to do again"); }
+  undo(): void { this.replay("before"); }
+  redo(): void { this.replay("after"); }
 
-  private replay(run: () => unknown, done: string, nothing: string): void {
-    if (this.drag?.kind === "draw") return;
+  /** Takes back the last step, or does it again. With Select what the step had changed is then selected. */
+  private replay(way: "before" | "after"): void {
+    if (this.drag?.kind === "draw" || this.drag?.kind === "select") return;
     this.finish();
     // The typing ends, and a click or a key puts the caret down again.
     this.typing.end();
     this.leftOff = null;
     this.syncField();
     this.typingEnded();
-    this.say(run() ? done : nothing);
+    const { document } = this;
+    const undone = document.lastStep;
+    const done = way === "before" ? document.undo() : document.redo();
+    if (done) this.selecting.replayed(way === "before" ? undone : document.lastStep, way);
+    this.settingsFrom = null;
+    if (way === "before") this.say(done ? "Undone" : "Nothing to undo");
+    else this.say(done ? "Done again" : "Nothing to do again");
     const { cursor, tool } = this;
     const kept = cursor && tool?.cursor.kept?.(this.groundOf(cursor.field), cursor.standing.place);
     if (cursor && kept && kept !== cursor.standing.place) this.cursor = { field: cursor.field, standing: { place: kept } };
@@ -398,9 +440,11 @@ export class Studio {
   }
 
   private setView(view: View): void {
+    const zooms = view.zoom !== this.view.zoom;
     this.view = view;
     this.state.zoom = view.zoom;
     this.sheet?.setView(view);
+    if (zooms) this.showSelected();
   }
 
   private bounds(fields: readonly Field[]): Bounds {
@@ -454,7 +498,7 @@ export class Studio {
 
   private get tool(): PointerTool | null {
     const { tool } = this.state;
-    return tool === "hand" ? null : tool === "grid" ? this.shaper : this.tools[tool];
+    return tool === "hand" ? null : tool === "grid" ? this.shaper : tool === "select" ? PICKER : this.tools[tool];
   }
 
   /** What the tool draws on at a point of the sheet. Grid shapes the chosen grid wherever the pointer is, also from one of its clue blocks. */
@@ -532,6 +576,7 @@ export class Studio {
       return this.refreshOverlay();
     }
     if (event.button !== 0 && event.button !== 2) return;
+    if (this.state.tool === "select") return event.button === 0 ? this.pressSelect(event, pixel) : undefined;
     const keys: Keys = { ...heldIn(event), erase: event.button === 2 };
     const at = fromPixel(this.view, pixel);
     const other = this.otherGrid(at);
@@ -592,16 +637,55 @@ export class Studio {
     this.refreshOverlay();
   }
 
-  /** A double click with Text edits the text where it is. Of several in a row, the one nearest to the pointer. */
-  doubleClick(event: MouseEvent): void {
-    if (this.state.tool !== "text" || this.drag) return;
-    const at = fromPixel(this.view, this.pixel(event));
-    const ground = this.ground(at);
-    const place = ground && this.tools.text.aim(ground, toField(ground.field, at), heldIn(event));
-    if (!ground || place === null || place === undefined) return;
-    this.typing.edit(ground.field, place, nearestText(this.document, "start", place, at));
+  /** How near the pointer has to come to something thin, on the sheet. */
+  private get reach(): number {
+    return Math.min(REACH.cells, REACH.pixels / (UNIT * this.view.zoom));
+  }
+
+  /** A press of Select. What was typed into a text is written first. */
+  private pressSelect(event: PointerEvent, pixel: Point): void {
+    this.typing.end();
     this.syncField();
+    this.say("");
+    const at = fromPixel(this.view, pixel);
+    this.last = this.document.fields.printedAt(at)[0] ?? this.last;
+    const press = this.selecting.press(at, this.reach, { shift: event.shiftKey, alt: event.altKey });
+    this.drag = { kind: "select", pointer: event.pointerId, from: pixel, waiting: true, press };
+    this.refresh();
     this.refreshOverlay();
+  }
+
+  /**
+   * A double click edits the words of a text, which is then selected, so that its look can change as well. With Text it is
+   * the text under the pointer, or else the one on the place nearest to it. With Select it also goes into other marks.
+   */
+  doubleClick(event: MouseEvent): void {
+    const { tool } = this.state;
+    const keys = heldIn(event);
+    if (this.drag || (tool !== "text" && tool !== "select")) return;
+    const at = fromPixel(this.view, this.pixel(event));
+    if (tool === "select") {
+      if (keys.shift || keys.alt || keys.ctrl) return;
+      const opened = this.selecting.open(at, this.reach);
+      if (opened) {
+        this.words = opened.typing;
+        this.labelled = opened.labels;
+      }
+    } else this.editText(at, keys);
+    this.syncField();
+    if (this.typing.caret) this.focusField(true);
+    this.refreshOverlay();
+  }
+
+  private editText(at: Point, keys: Keys): void {
+    const { document, texts, selecting } = this;
+    const ground = this.ground(at);
+    const aimed = ground && this.tools.text.aim(ground, toField(ground.field, at), keys);
+    const under = selecting.at(at, 0).under.find((key) => kindOf(key) === "text");
+    const place = under === undefined ? aimed : placeOfMark(under, document.get("start", under)!);
+    if (!ground || place === null) return;
+    texts.edit(document.fields.of(place) ?? ground.field, place, under ?? nearestText(document, "start", place, at));
+    if (texts.edited !== null) selecting.take([texts.edited]);
   }
 
   move(event: PointerEvent): void {
@@ -615,6 +699,12 @@ export class Studio {
       const merged = event.getCoalescedEvents?.() ?? [];
       for (const one of merged.length ? merged : [event]) this.draw(drag, this.pixel(one), event.shiftKey, event.altKey);
       this.pointer = pixel;
+      this.refreshOverlay();
+    } else if (drag.kind === "select") {
+      this.pointer = pixel;
+      if (drag.waiting && distance(pixel, drag.from) < CLICK) return;
+      drag.waiting = false;
+      drag.press.move(fromPixel(this.view, pixel), event.altKey);
       this.refreshOverlay();
     }
   }
@@ -655,6 +745,7 @@ export class Studio {
       }
       this.syncField();
     }
+    if (drag.kind === "select") drag.press.release();
     this.typingEnded();
     this.refresh();
     this.hover(this.pixel(event), event);
@@ -687,8 +778,9 @@ export class Studio {
     const changed = keys.shift !== this.keys.shift || keys.alt !== this.keys.alt;
     this.keys = keys;
     if (changed && drag?.kind === "draw" && pointer) this.draw(drag, pointer, keys.shift, keys.alt);
+    if (changed && drag?.kind === "select" && !drag.waiting && pointer) drag.press.move(fromPixel(this.view, pointer), keys.alt);
     this.refreshOverlay();
-    return drag?.kind === "draw";
+    return drag?.kind === "draw" || drag?.kind === "select";
   }
 
   letGo(): void {
@@ -729,7 +821,7 @@ export class Studio {
   /** What there is on a place for the tool in use: its kind of mark, or for Grid whether the cell is printed. */
   private contentAt(field: Field, place: Place, traces: boolean): string {
     const { tool } = this.state;
-    if (tool === "hand") return "";
+    if (tool === "hand" || tool === "select") return "";
     if (tool === "grid") return field.cells.has(place) ? "printed" : "not printed";
     return contentWords(this.document, "start", field, place, tool, traces);
   }
@@ -743,6 +835,7 @@ export class Studio {
     state.doing = null;
     state.caret = null;
     state.gripped = false;
+    this.showSelected();
     // The pipette shows the colour it would take, beside the pointer, and nothing of the tool.
     if (state.pipette && !cursor) {
       [state.where, state.content] = ["", ""];
@@ -753,7 +846,8 @@ export class Studio {
     state.gripped = grip !== null;
     const grips = state.tool === "grid" ? this.gridGuides(grip) : [];
     const sheet = { setOverlay: (shapes: Shape[], hides?: Parameters<Sheet["setOverlay"]>[1]) => shown.setOverlay([...grips, ...shapes], hides) };
-    if (state.tool === "text" || (state.tool === "area" && this.typing.caret)) return this.refreshCaret();
+    if (state.tool === "text" || this.typing.caret) return this.refreshCaret();
+    if (state.tool === "select") return this.refreshSelect();
     const trail = drag?.kind === "draw" ? drag.stroke.trail : null;
     state.shift = this.keys.shift || trail?.fine === true;
     if (cursor && tool) {
@@ -826,6 +920,61 @@ export class Studio {
   }
 
   /**
+   * Outlines what is selected and tells the panel about it, once the selection, the design or the zoom has changed. With
+   * Text it is the text that is being edited, as long as it is. While marks are dragged the panel waits for the drop.
+   */
+  private showSelected(): void {
+    const { sheet, state, selecting, document, view, typing, drag } = this;
+    const { edited } = typing;
+    if (state.tool !== "select" && edited === null && selecting.keys.length) selecting.clear();
+    // An edited text without any words is not there for now, and the panel waits for the next ones.
+    if (edited !== null && !document.get("start", edited)) return;
+    const { keys } = selecting;
+    const moved = this.changed("covered", keys, this.touches, edited);
+    // The caret goes round the text that is being edited.
+    if (moved) this.covered = edited !== null ? [] : coveredBy(sceneOf(document), "start", keys);
+    if (this.changed("zoom", view.zoom) || moved) sheet?.setSelection(this.covered.flatMap((one) => outlineShapes(one, 1 / (UNIT * view.zoom))));
+    if ((drag?.kind === "select" && drag.press.moves) || !this.changed("panel", keys, selecting.where, this.touches, edited, state.pictureColours)) return;
+    // While a look is made up, its settings are what the panel has set, and not read back from the mark.
+    if (this.settingsFrom !== keys || !state.selected) {
+      this.settingsFrom = keys;
+      state.selected = selectedOf(document, "start", selecting, selecting.settings);
+    } else state.selected = selectedOf(document, "start", selecting, state.selected.using as Using | null);
+    state.here = state.tool === "select" ? hereOf(document, "start", selecting, toolsets(state.pictureColours as Ink[])) : null;
+  }
+
+  /** Whether something that is shown has to be worked out again, as what it is worked out from is not what it was the last time. */
+  private changed(what: string, ...now: readonly unknown[]): boolean {
+    const before = this.shown.get(what);
+    this.shown.set(what, now);
+    return !before || now.some((value, i) => value !== before[i]);
+  }
+
+  /** What a click of Select would take where the pointer or the cursor is, faintly, or the box that a drag draws. */
+  private refreshSelect(): void {
+    const { sheet, state, drag, cursor, pointer, selecting, document, view } = this;
+    if (!sheet) return;
+    const pixel = 1 / (UNIT * view.zoom);
+    const stands = cursor && PICKER.cursor.point(this.groundOf(cursor.field), cursor.standing.place);
+    const at = cursor ? toSheet(cursor.field, stands!) : pointer && fromPixel(view, pointer);
+    if (!at || this.space || drag) {
+      if (!at || !drag) [state.where, state.content] = ["", ""];
+      const box = drag?.kind === "select" ? drag.press.box : null;
+      state.gripped = drag?.kind === "select" && drag.press.moves;
+      return sheet.setOverlay(box ? boxShapes(box, pixel) : []);
+    }
+    const { under, here } = selecting.at(at, this.reach);
+    state.where = cursor ? this.whereWords(cursor.field, cursor.standing.place, true) : whereIs(document, at);
+    state.content = here.length ? `${counted(here.length, "mark")} here` : "";
+    state.gripped = !cursor && !this.keys.shift && selecting.moves(under);
+    const [top] = under;
+    const faint = top !== undefined && !selecting.keys.includes(top)
+      ? coveredBy(sceneOf(document), "start", [top]).flatMap((one) => outlineShapes(one, pixel, true))
+      : [];
+    sheet.setOverlay([...faint, ...(cursor ? cursorShapes(cursor.field, cursor.standing.place, stands, false) : [])]);
+  }
+
+  /**
    * The caret of Text where a click or a key put it. While the button is held, where letting go puts it and the way a drag
    * out of the place sets. Without a caret, a faint outline where a click would put it.
    */
@@ -854,7 +1003,7 @@ export class Studio {
       return sheet.setOverlay(place === null ? [] : aimShapes(ground.field, place));
     }
     const { field, target, way, held } = caret;
-    const heading = state.tool === "area" ? null : headingOf(field.lattice, way);
+    const heading = state.tool === "text" ? headingOf(field.lattice, way) : null;
     const { shapes, bar } = caretPicture(this.document, "start", { field, target, held, heading }, typing.behind, this.caretSize);
     state.where = this.whereWords(field, target.place);
     state.content = contentWords(this.document, "start", field, target.place, "text", false);
@@ -969,6 +1118,8 @@ export class Studio {
 
   /** Lets typing take what was typed, and says when a clue found no room, or when clues that got deeper have hidden others. */
   private takeKeys<T>(take: () => T): T {
+    // A look that is still being made up is kept before the words change.
+    this.selecting.settle();
     const hidden = this.typing.caret?.field.block?.shifts ? hiddenClues(this.document) : Infinity;
     const taken = take();
     if (this.typing.full) this.say(FULL);
@@ -977,15 +1128,15 @@ export class Studio {
     return taken;
   }
 
-  /** Writes the text that waits at the caret. */
+  /** Writes the text that waits at the caret. One that is being edited goes on being edited. */
   private writeTyping(): void {
-    this.typing.write();
+    this.typing.pause();
     this.syncField();
   }
 
-  /** Whether the caret shows, so that keys are text and not shortcuts. */
+  /** Whether the caret shows, so that keys are text and not shortcuts. While the pipette is out they are not. */
   get typingKeys(): boolean {
-    return (this.state.tool === "text" || this.state.tool === "area") && this.typing.caret !== null;
+    return this.state.pipette === null && this.typing.caret !== null;
   }
 
   /** A key in the hidden field. Tells whether typing used it; otherwise the field takes it. */
@@ -994,9 +1145,14 @@ export class Studio {
     if (this.drag) return key === "Escape" && this.escape();
     if (isArrow(key)) this.arrows.add(key);
     if (!this.typingKeys) return false;
-    const moved = this.state.tool === "area" && this.labelled !== null && labelKey(this.labels, this.document, this.labelled, key, shift);
+    const { tool } = this.state;
+    // With Select there is nowhere to go from a text. Its caret stays.
+    if (tool === "select" && isArrow(key)) return true;
+    const moved = tool !== "text" && this.labelled !== null && labelKey(this.typing, this.document, this.labelled, key, shift);
     if (!moved && !this.takeKeys(() => this.typing.key(key, shift, slantOf(this.arrows)))) return false;
     this.kept(false);
+    // Once the text that Select edits is gone, or its words are done, nothing more is typed there.
+    if (tool === "select" && this.labelled === null && this.typing.edited === null) this.typing.end();
     this.syncField();
     if (this.typing.caret) this.keysMovedCaret();
     this.refresh();
@@ -1054,6 +1210,7 @@ export class Studio {
   private leaveTyping(): void {
     if (this.state.tool === "text") this.leftOff = this.texts.leaveOff() ?? this.leftOff;
     else this.typing.end();
+    this.labelled = null;
     this.syncField();
   }
 
@@ -1069,6 +1226,8 @@ export class Studio {
     this.putPipetteAway(false);
     this.finish();
     this.leaveTyping();
+    this.say("");
+    if (this.state.tool !== tool || tool !== "select") this.selecting.clear();
     const { cursor, tool: before } = this;
     this.state.tool = tool;
     // The cursor stays about where it is, on a place that this tool knows.
@@ -1098,7 +1257,8 @@ export class Studio {
   use(ready: ReadyMade): void {
     if (ready.tool === "text" && this.state.tool === "text" && this.typing.caret) {
       this.finish();
-      this.writeTyping();
+      this.typing.write();
+      this.syncField();
     } else this.choose(ready.tool);
     // The tools hold on to the settings of the rail tool, so they change in place.
     const settings = this.state[ready.tool] as unknown as Record<string, unknown>;
@@ -1124,7 +1284,9 @@ export class Studio {
   pipette(line: string, take: (ink: Ink) => void): void {
     if (this.state.pipette?.line === line) return this.putPipetteAway();
     this.finish();
-    this.leaveTyping();
+    // A text that is being edited takes the colour itself, and goes on being edited.
+    if (this.typing.edited !== null) this.writeTyping();
+    else this.leaveTyping();
     this.typingEnded();
     this.taking = take;
     this.state.pipette = { line, ink: null, at: null };
@@ -1163,8 +1325,11 @@ export class Studio {
     this.say(name === ink ? `Took ${ink}` : `Took ${name}, ${ink}`);
   }
 
-  setFill(look: Partial<FillSettings>): void {
-    Object.assign(this.state.fill, look);
+  /** Changes settings of the tool in use, for its next mark. */
+  setLook(look: Partial<Settings[DrawingToolId]>): void {
+    const { tool } = this.state;
+    if (tool === "select" || tool === "grid" || tool === "hand") return;
+    change(this.state[tool], look);
     this.refreshOverlay();
   }
 
@@ -1173,6 +1338,7 @@ export class Studio {
    * paint turns, and Text's backing. While the caret takes the keys it is Alt and R, and the cell is that of the caret.
    */
   turnSplit(back: boolean): void {
+    if (this.state.selected) return this.turnSelected(back);
     const at = this.pointer && fromPixel(this.view, this.pointer);
     const [main] = this.document.fields.list;
     const caret = this.state.tool === "text" ? this.texts.caret : null;
@@ -1238,31 +1404,85 @@ export class Studio {
     return true;
   }
 
-  setBorder(look: Partial<BorderLook>): void {
-    Object.assign(this.state.border, look);
+  // ---- The selection -------------------------------------------------------------------------------------------------
+
+  /** Takes one of the marks that the panel lists, or adds it to what is selected or takes it out. */
+  take(key: Key, more: boolean): void {
+    if (more) this.selecting.toggle(key);
+    else this.selecting.take([key]);
     this.refreshOverlay();
   }
 
-  setArea(look: Partial<AreaSettings>): void {
-    const { area } = this.state;
-    Object.assign(area, look);
-    if ("round" in look && !look.round) delete area.round;
-    if ("wash" in look && !look.wash) delete area.wash;
+  /** Keeps only the marks of one kind selected. */
+  takeOnly(kind: MarkKind): void {
+    this.selecting.only(kind);
     this.refreshOverlay();
   }
 
-  setLine(look: Partial<LineSettings>): void {
-    const { line } = this.state;
-    Object.assign(line, look);
-    if ("apart" in look && !look.apart) delete line.apart;
+  takeAll(): void {
+    this.finish();
+    this.selecting.all();
+    const { length } = this.selecting.keys;
+    this.say(length ? `${counted(length, "mark")} selected` : "There is nothing to select");
     this.refreshOverlay();
   }
 
-  setSymbol(look: Partial<SymbolSettings>): void {
-    const { symbol } = this.state;
-    Object.assign(symbol, look);
-    if ("open" in look && !look.open) delete symbol.open;
+  takeSameLook(): void {
+    this.finish();
+    this.selecting.sameLook();
+    this.say(`${counted(this.selecting.keys.length, "mark")} selected`);
     this.refreshOverlay();
+  }
+
+  /** Deletes what is selected. */
+  deleteSelected(): void {
+    const { length } = this.selecting.keys;
+    if (this.state.tool !== "select" || this.drag || !length) return;
+    this.finish();
+    this.typing.end();
+    this.syncField();
+    this.selecting.remove();
+    this.say(`${counted(length, "mark")} deleted`);
+    this.refreshOverlay();
+  }
+
+  /** Gives what is selected other settings. They show at once, and are one change once the hand lets go. */
+  restyle(look: Partial<Settings[DrawingToolId]>): void {
+    this.writeTyping();
+    const left = this.selecting.restyle(look);
+    const { selected } = this.state;
+    if (selected?.using) change(selected.using.settings, look);
+    this.settingsFrom = this.selecting.keys;
+    if (left) this.say(`${counted(left, "clue")} without a number left as ${left === 1 ? "it was" : "they were"}, as nothing else shows ${left === 1 ? "it" : "them"}`);
+    this.refreshOverlay();
+  }
+
+  /** Keeps the look that was made up for what is selected as one change. */
+  settleLook(): void {
+    if (!this.selecting.changing) return;
+    this.selecting.settle();
+    this.refresh();
+    this.refreshOverlay();
+  }
+
+  /** R turns the symbols that are selected, and the paints of two colours. */
+  turnSelected(back: boolean): void {
+    this.writeTyping();
+    this.settingsFrom = null;
+    if (!this.selecting.turn(back)) this.say("R turns symbols, and paints of two colours");
+    this.refreshOverlay();
+  }
+
+  /** An arrow key moves what is selected, and the cursor goes along with it. */
+  private nudgeSelected(arrow: Arrow, shift: boolean): void {
+    const { selecting, cursor } = this;
+    if (!selecting.nudge(wayOf(arrow), shift)) return this.say("There is no room that way");
+    this.say("");
+    const at = selecting.where;
+    if (!at) return;
+    const place = cursor && PICKER.cursor.near(this.groundOf(cursor.field), toField(cursor.field, at));
+    if (place) this.cursor = { field: cursor.field, standing: { place } };
+    this.reveal(at);
   }
 
   /**
@@ -1282,13 +1502,6 @@ export class Studio {
     this.refreshOverlay();
   }
 
-  setText(look: Partial<TextSettings>): void {
-    const { text } = this.state;
-    Object.assign(text, look);
-    if ("backing" in look && !look.backing) delete text.backing;
-    this.refreshOverlay();
-  }
-
   holdSpace(held: boolean): void {
     if (this.space === held) return;
     this.space = held;
@@ -1296,9 +1509,10 @@ export class Studio {
     this.refreshOverlay();
   }
 
-  /** Ends a stroke of the keyboard, or a colour that is being mixed, and keeps it. */
+  /** Ends a stroke of the keyboard, or a look or a colour that is being made up, and keeps it. */
   private finish(): void {
     this.settleMix();
+    this.selecting.settle();
     const { typed } = this;
     this.typed = null;
     if (!typed) return;
@@ -1335,7 +1549,11 @@ export class Studio {
       this.drag = { kind: "done", pointer: drag.pointer };
       drag.draft.commit();
     }
-    if (typed || drag?.kind === "draw") this.refreshOverlay();
+    if (drag?.kind === "select") {
+      this.drag = { kind: "done", pointer: drag.pointer };
+      if (drag.press.moves) drag.press.release();
+    }
+    if (typed || drag?.kind === "draw" || drag?.kind === "select") this.refreshOverlay();
   }
 
   /** Drops the stroke in the making. Tells whether there was one, or a cursor or the pipette to put away. */
@@ -1353,10 +1571,18 @@ export class Studio {
       // Letting go puts no caret down.
       this.drag = { kind: "done", pointer: this.drag.pointer };
       this.say("Drag dropped");
+    } else if (this.drag?.kind === "select") {
+      this.drag.press.drop();
+      this.drag = { kind: "done", pointer: this.drag.pointer };
+      this.say("Drag dropped");
     } else if (this.typed) {
       this.typed.draft.drop();
       this.typed = null;
       this.say("Stroke dropped");
+    } else if (this.selecting.keys.length || this.selecting.where) {
+      this.finish();
+      this.selecting.clear();
+      this.say("");
     } else if (this.cursor) this.cursor = null;
     else return false;
     this.refreshOverlay();
@@ -1388,11 +1614,15 @@ export class Studio {
     }
     if (isArrow(key)) {
       this.arrows.add(key);
-      if (this.tool) this.moveCursor(this.tool, key, shift);
+      if (this.state.tool === "select" && this.selecting.keys.length) {
+        this.nudgeSelected(key, shift);
+        this.refreshOverlay();
+      } else if (this.tool) this.moveCursor(this.tool, key, shift);
       else this.nudge(key);
       return true;
     }
     if (key !== "Enter" || !this.tool) return false;
+    if (this.state.tool === "select") return this.takeAtCursor(shift);
     if (this.typed) this.finish();
     else {
       this.cursor ??= this.firstCursor(this.tool);
@@ -1410,6 +1640,19 @@ export class Studio {
       this.typed = { draft, stroke: this.tool.start(ground, draft, point, keys) };
       if (this.tool.traces) this.typed.stroke.go(standing.place);
     }
+    this.refreshOverlay();
+    return true;
+  }
+
+  /** Enter takes the top mark where the keyboard's cursor is, and again the one below it. Shift adds one, or takes it out. */
+  private takeAtCursor(shift: boolean): boolean {
+    this.cursor ??= this.firstCursor(PICKER);
+    if (!this.cursor) return false;
+    const { field, standing: { place } } = this.cursor;
+    const at = toSheet(field, PICKER.cursor.point(this.groundOf(field), place));
+    const { selecting } = this;
+    const below = !shift && selecting.keys.length === 1 && selecting.at(at, this.reach).here.includes(selecting.keys[0]!);
+    selecting.click(at, this.reach, { shift, alt: below });
     this.refreshOverlay();
     return true;
   }

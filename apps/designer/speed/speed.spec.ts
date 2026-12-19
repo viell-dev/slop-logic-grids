@@ -87,6 +87,20 @@ for (const side of [50, 100]) {
     await page.waitForTimeout(400);
     await reportQuickest("undo", () => cost(page, session, (i) => page.keyboard.press(i % 2 ? "Control+y" : "Control+z"), 10), limits(16));
 
+    // Select outlines what lies under the pointer, and takes a mark along from cell to cell.
+    await page.keyboard.press("v");
+    const row = await Promise.all(Array.from({ length: 40 }, (_, i) => designer.at([i + 0.5, 10.5])));
+    report("select", await cost(page, session, (i) => page.mouse.move(...row[i]!), 40), limits(8));
+    await page.mouse.down();
+    report("move a mark", await cost(page, session, (i) => page.mouse.move(...row[38 - i]!), 30), limits(8));
+    await page.mouse.up();
+    // An outline goes round every mark, as wide on the screen at every zoom.
+    await page.keyboard.press("Control+a");
+    await page.keyboard.down("Control");
+    await reportQuickest("zoom on all", () => cost(page, session, (i) => page.mouse.wheel(0, i % 4 < 2 ? -60 : 60), 8), { median: side === 50 ? 75 : 600 });
+    await page.keyboard.up("Control");
+    await page.waitForTimeout(400);
+
     // A grip of Grid is so many pixels above the middle of the grid. Each step adds or takes away lines, or slots, after
     // which the grid itself is worked out again, so that a step may take longer than a move that draws.
     await page.keyboard.press("g");

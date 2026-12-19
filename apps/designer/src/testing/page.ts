@@ -70,7 +70,7 @@ export function fakePage(): { host: () => HTMLElement; frame: () => void } {
  */
 export function drawnIn(host: HTMLElement): Record<string, string[]> {
   const world = (host as unknown as FakeElement).children[0]!;
-  return Object.fromEntries(world.children.filter(({ dataset }) => dataset.layer !== "overlay")
+  return Object.fromEntries(world.children.filter(({ dataset }) => dataset.layer !== "overlay" && dataset.layer !== "selection")
     .map(({ dataset, children }) => [dataset.layer!, children.flatMap((child): [FakeElement, string][] =>
       (child.tag === "div" ? child.children.map((block) => [block, `${child.style.transform} `]) : [[child, ""]])).filter(([block]) => block.children.length).map(([block, place]) => place + block.text)]));
 }

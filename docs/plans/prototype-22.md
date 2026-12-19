@@ -142,7 +142,8 @@ sense for a tool, never because another rule would be a little handier there.
 7. **A drag is one undo step.** Esc during a drag drops it.
 8. **What a click would place shows faintly first.** A tool that does nothing on a click shows
    nothing until it draws.
-9. **Drawing never selects.** Settings stay as they are until the author changes them.
+9. **Drawing never selects.** Settings stay as they are until the author changes them. Only a double
+   click on a text does, for as long as it is edited.
 10. **Nothing is refused.** Every place on the sheet takes marks, on the grid, in a hole or outside.
 
 Space-drag and middle-drag pan. The wheel scrolls, Shift-wheel scrolls sideways, Ctrl-wheel and
@@ -245,8 +246,9 @@ section, this section counts. These differences are known and meant:
 | Grid G   | Grids                                    | Cuts or restores a cell                       | Shapes the grid, see [section 7](#7-the-grid) | –                                                  | Moves a grid without snapping                           |
 | Hand H   | The sheet                                | –                                             | Pans                                          | –                                                  | –                                                       |
 
-A box in Select can start on a fill or an area. Only a drag that starts on something smaller, or on
-a mark that is already selected, moves it.
+A box in Select can start on a fill, on an area or on the paint of a clue, as these cover so much
+that it could otherwise start nowhere. Only a drag that starts on something smaller, or on a mark
+that is already selected, moves it.
 
 ### Text
 
@@ -311,9 +313,13 @@ stays there until a key or another click moves it or the typing ends. This is th
   Continue goes to the next piece of the same cell ahead, then past the cells that are not cut to
   the next cut cell, with one character per place too. **Piece** on a cell that is not cut lands on
   the whole cell.
-- Typing on an occupied place replaces what is there. Double-click edits the text nearest to the
-  pointer and keeps its look. Shift-Enter breaks the line. Ctrl-click starts a second text beside
-  the first, and Alt-click a free text, also when the click ends the typing.
+- Typing on an occupied place replaces what is there. Shift-Enter breaks the line. Ctrl-click starts
+  a second text beside the first, and Alt-click a free text, also when the click ends the typing.
+- **Double-click edits a text, its words and its look.** It takes the text nearest to the pointer,
+  which is selected while it is edited: the panel says **Selected** and changes the look of this one
+  text, also between two keys. The settings for the next text stay as they were. The words and each
+  change of the look are undo steps of their own. The owner asked for this during slice 8. Typing a
+  new text selects nothing.
 - Pasting several lines fills one line each. Tabs separate places, and an empty one between two tabs
   keeps its place. Pasted characters keep their columns, holes included, so a whole row can be
   pasted in End over its givens, and what falls on a hole or past the end of a line is left out. In
@@ -501,12 +507,30 @@ as with Text's **One character per place** off, until Enter, Esc or the next pre
 
 ![The third mark down, selected and recoloured](./images/p22-select.png)
 
-- A click takes the top mark, Alt-click the one below. The panel lists everything **Here**, top
-  first, and a click in the list picks it.
-- The panel edits only the selection. **Select same look** takes every mark that looks the same.
+- A click takes the top mark, Alt-click the one below, and after the last one the top one again. The
+  panel lists everything **Here**, top first: all marks on the cell, and those on its sides and
+  corners that are under the pointer. A click in the list picks one, Shift-click adds one.
+- The outline of what is selected goes around the shape of each mark, outside it, so that it hides
+  nothing. Marks of one kind that touch have one outline together.
+- A box takes the marks whose middle lies in it, and lines and areas only whole.
+- The panel edits only the selection, and shows the settings of the first mark. What the author sets
+  becomes the same for all of them, and everything else of each stays. One pull of a slider is one
+  undo step. For several kinds together the panel has a button for each kind, which selects only
+  that. **Select same look** takes every mark that looks the same.
+- A change that would hide a clue without its number, because nothing but its paint shows, leaves
+  that clue as it was. The status bar says how many.
+- R turns each symbol by a step of its own place, and each paint of two colours.
 - Drag to move by whole steps, Ctrl-drag to copy. Ctrl+C, X, V and D, Delete, arrow keys to nudge.
   Copying works between grids of the same kind. What a moved mark lands on follows the same rule as
-  drawing.
+  drawing. With Alt lines, symbols and texts go off the grid. Paint, borders and areas have to stay
+  on it, and a selection with one of them goes by steps.
+- An undo selects again what the step it takes back had changed.
+- A double click goes into a mark. The words of a text are edited, as with Text. On an area it is
+  the label in its corner, or a new one. On a border it selects all that runs on from it in the same
+  look. Area has no double click of its own, as its first click already draws or erases.
+- With the keyboard the arrows move a cursor from cell to cell, with Shift also to corners and
+  sides. Enter takes the top mark there, and again the one below. From then on the arrows move what
+  is selected. Esc selects nothing, and the arrows move the cursor again.
 - **Bring forward**, **Send back**, **Side by side / Over each other**, **Move to End**, **Move to
   Start**.
 - Hold **I** while no caret shows, or press **Copy a look** in the panel, and click a mark to load

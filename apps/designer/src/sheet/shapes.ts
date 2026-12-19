@@ -1,6 +1,6 @@
 /** What the designer draws, as plain data. The sheet, the help and the samples turn it into SVG in their own way. */
 export interface Shape {
-  tag: "path" | "circle" | "rect" | "g" | "text" | "tspan";
+  tag: "path" | "circle" | "rect" | "g" | "mask" | "text" | "tspan";
   attributes: Readonly<Record<string, string | number>>;
   children?: readonly Shape[];
   /** What a text or a line of one says. It is set as text and never read as markup. */

@@ -20,6 +20,15 @@ const TS = `${T}/#cdc7ba`;
 
 /** What every row leaves behind, as the places of each colour, with what a text says. The last frame shows this. */
 const ENDS: Record<string, Record<string, string>> = {
+  "Click takes the top mark, Alt the next.": { [G]: "line=f:0,1-f:1,1-f:2,1-f:3,1(bulb,none)", auto: "f:1,1=5" },
+  "Dragging a mark moves it by whole cells.": { [G]: "line=f:1,1-f:2,1-f:2,2(bulb,none)", auto: "f:3,0=3" },
+  "A drag from empty paper draws a box.": { auto: "f:2,1=1 f:2,2=2 f:3,1=3" },
+  "Shift and a click add or take out.": { auto: "e:1,0,W=dot e:2,1,W=dot" },
+  "Double-click edits a text, words and look.": { auto: "f:0,0=1", [R]: "f:1,1=12" },
+  "Double-click takes a whole border.": { [N]: "e:1,1,N e:2,1,N e:3,1,W e:3,2,W", [R]: "e:3,2,N" },
+  "Arrows move what is selected, Delete removes it.": { [N]: "f:2,0" },
+  "Alt moves a mark off the grid.": { auto: "@1.75,1.2=dot" },
+  "R turns symbols and two colours.": { auto: "f:1,1=arrow@90" },
   "A number can stand on two colours.": { [TS]: "f:0,0 f:1,0=3" },
   "Patterns run on from cell to cell.": { [`cross ${N}`]: "f:0,0 f:1,0", [`dots ${R}`]: "f:2,0 f:3,0", [`hatch ${T}`]: "f:0,1 f:1,1 f:2,1 f:3,1" },
   "The pipette takes a colour from the sheet.": { [TS]: "f:0,0", [N]: "f:2,0", [T]: "f:0,1 f:1,1 f:2,1" },
@@ -199,5 +208,5 @@ it("moves the second grid in the row about names, and leaves the first where it 
 });
 
 it("has an expected end for every row of a tool that draws and no other", () => {
-  expect(Object.keys(ENDS).sort()).toEqual([...HELP.text, ...HELP.symbol, ...HELP.fill, ...HELP.border, ...HELP.line, ...HELP.area, ...HELP.toolsets].map((row) => row.caption).sort());
+  expect(Object.keys(ENDS).sort()).toEqual([...HELP.select, ...HELP.text, ...HELP.symbol, ...HELP.fill, ...HELP.border, ...HELP.line, ...HELP.area, ...HELP.toolsets].map((row) => row.caption).sort());
 });

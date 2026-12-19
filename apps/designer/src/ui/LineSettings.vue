@@ -4,7 +4,8 @@ import { LIMITS, slider } from "../tools/limits";
 import type { LineSettings } from "../tools/line";
 import ColourLine from "./ColourLine.vue";
 
-const props = defineProps<{ look: LineSettings; own: readonly Ink[] }>();
+/** `placed`: the settings are those of lines that are there, and say nothing about how the next one is drawn. */
+const props = defineProps<{ look: LineSettings; own: readonly Ink[]; placed?: boolean }>();
 const emit = defineEmits<{ change: [look: Partial<LineSettings>] }>();
 
 const THROUGH: readonly { through: LineSettings["through"]; name: string; title: string }[] = [
@@ -35,7 +36,7 @@ function setEnd(which: 0 | 1, end: LineEnd) {
 </script>
 
 <template>
-  <fieldset class="segments four">
+  <fieldset v-if="!placed" class="segments four">
     <legend>Runs through</legend>
     <label v-for="{ through, name, title } in THROUGH" :key="through" :title="title">
       <input type="radio" name="line-through" :value="through" :checked="through === look.through" @change="$emit('change', { through })" /><span>{{ name }}</span>
@@ -80,7 +81,7 @@ function setEnd(which: 0 | 1, end: LineEnd) {
   <button type="button" class="swap" title="The start gets the end's shape and the end the start's" @click="$emit('change', { ends: [look.ends[1], look.ends[0]] })">
     Swap ends
   </button>
-  <label class="check" title="Every drag stays a line of its own, as words in a word search do. It goes on from no other line">
+  <label v-if="!placed" class="check" title="Every drag stays a line of its own, as words in a word search do. It goes on from no other line">
     <input type="checkbox" :checked="look.apart === true" @change="$emit('change', { apart: ($event.target as HTMLInputElement).checked || undefined })" />
     <span>Each drag is its own line</span>
   </label>

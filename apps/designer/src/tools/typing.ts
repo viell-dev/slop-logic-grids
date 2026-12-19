@@ -35,6 +35,9 @@ export interface Caret {
 /** Typing that was left off: the caret as it stood, and what Backspace goes back over. */
 export interface LeftOff { caret: Caret; written: Pick<Caret, "target" | "run">[]; revision: number }
 
+/** A text that is being edited, and what it was when it last had words. All but its words stays as it is. */
+interface Edited { key: Key; mark: TextMark }
+
 /** A change that shows and is not kept yet. */
 interface Making {
   draft: Draft;
@@ -64,7 +67,7 @@ export class Typing {
   /** Whether the last key asked for a slot that there is no room for. */
   full = false;
   /** Longer text that is shown and not yet written. */
-  private pending: { text: string; editing: boolean } | null = null;
+  private pending: { text: string; edited?: Edited | undefined } | null = null;
   private making: Making | null = null;
   /** What each character of this run was written on, and where its line began, for Backspace. */
   private written: Pick<Caret, "target" | "run">[] = [];
@@ -79,7 +82,7 @@ export class Typing {
 
   /** Whether characters go one to a place: not while a text is edited, and never for a free text. */
   get single(): boolean {
-    return this.settings.single && !this.pending?.editing && !(this.caret && isFree(this.caret.target.place));
+    return this.settings.single && !this.edited && !(this.caret && isFree(this.caret.target.place));
   }
 
   /** Whether typing goes on to the next place, or the caret stays where it was put. */
@@ -90,6 +93,16 @@ export class Typing {
   /** What the hidden field holds: the text that waits to be written. */
   get text(): string {
     return this.pending?.text ?? "";
+  }
+
+  /** The text whose words are being edited, if it is one that was there before. */
+  get edited(): Key | null {
+    return this.pending?.edited?.key ?? null;
+  }
+
+  /** Whether something shows that is typed and not yet written. */
+  get unwritten(): boolean {
+    return this.pending !== null && this.making !== null;
   }
 
   /** Whether the caret stands behind a text: the one that waits, or a clue that is written. */
@@ -149,10 +162,13 @@ export class Typing {
     const way = caret?.field.id === field.id && caret.target.place === place ? caret.way : firstWay(field.lattice);
     const at = this.leave(place);
     const named = chosen?.replace(place, () => at);
-    const keys = this.document.at(this.drawing, "text", at);
+    // A free text has a number, and where it is does not tell which one it is.
+    const keys = isFree(at) && named ? [named] : this.document.at(this.drawing, "text", at);
     const key = named && keys.includes(named) ? named : keys[0];
     this.caret = { field: this.now(field), target: { place: at, ...(key ? { key } : {}) }, way, run: at };
-    if (key) this.pending = { text: textOf(this.document, this.drawing, { place: at, key }), editing: true };
+    if (!key) return;
+    const mark = this.document.get(this.drawing, key) as TextMark;
+    this.pending = { text: mark.text, edited: { key, mark } };
   }
 
   /**
@@ -171,24 +187,24 @@ export class Typing {
   show(text: string): void {
     this.full = false;
     if (!this.caret) return;
-    const editing = this.pending?.editing ?? false;
-    if (!text && !editing) return this.drop();
+    const edited = this.pending?.edited;
+    if (!text && !edited) return this.drop();
     if (!this.takes()) return;
-    this.pending ??= { text, editing };
+    // Its look may have changed since the last key. Once it has lost all its words it is there no more, and is remembered.
+    if (edited) edited.mark = (this.document.get(this.drawing, edited.key) as TextMark | undefined) ?? edited.mark;
+    this.pending ??= { text };
     this.pending.text = text;
     this.put(text || this.keepsPaint ? this.mark(this.caret.target, text) : undefined);
   }
 
   /** Whether an edited text is a clue that fills its slot, of which the paint stays when its number is taken out. */
   private get keepsPaint(): boolean {
-    const { caret } = this;
-    const edited = this.pending?.editing && caret?.field.block && caret.target.key;
-    return Boolean(edited) && (this.document.get(this.drawing, caret!.target.key!) as TextMark | undefined)?.look.backing === "place";
+    return this.caret?.field.block !== undefined && this.pending?.edited?.mark.look.backing === "place";
   }
 
   /** Shows the text that waits as the settings are now, once one of them has changed. An edited text keeps its look. */
   restyle(): void {
-    if (this.pending?.text && !this.pending.editing) this.show(this.pending.text);
+    if (this.pending?.text && !this.edited) this.show(this.pending.text);
   }
 
   /**
@@ -228,7 +244,7 @@ export class Typing {
           return true;
         }
         // In longer text it is a character, except in a clue block with Continue, where it goes to the next clue.
-        if (!continues || !caret.field.block || this.pending?.editing) return false;
+        if (!continues || !caret.field.block || this.edited) return false;
         this.goOn();
         return true;
       case "Escape":
@@ -320,7 +336,7 @@ export class Typing {
   /** Takes the caret to another place with the text that waits at it, which shows there instead. */
   carry(place: Place): void {
     const { caret, pending } = this;
-    if (!caret || pending?.editing) return;
+    if (!caret || this.edited) return;
     const text = pending?.text ?? "";
     this.drop();
     this.arrowed = null;
@@ -338,6 +354,15 @@ export class Typing {
     if (!pending.text && slot && !keepsPaint) closeSlot(this.document, this.making.draft, this.caret!.field, slot);
     this.keep();
     if (pending.text && slot && this.continues && this.alongClues) this.caret = { ...this.caret!, after: true };
+  }
+
+  /**
+   * Keeps what was typed so far as one step of the history. An edited text stays the one that is edited, so that its look
+   * can change before its words go on. One that has lost all its words goes.
+   */
+  pause(): void {
+    if (this.edited && (this.text || this.keepsPaint)) this.keep();
+    else this.write();
   }
 
   /** Ends the typing: writes what waits, and the caret goes until a click or a key puts it down again. */
@@ -367,8 +392,8 @@ export class Typing {
 
   private mark(target: Target, text: string): TextMark {
     // An edited text keeps its look and all else it has. Only its words change.
-    const edited = this.pending?.editing && target.key ? this.document.get(this.drawing, target.key) : undefined;
-    if (edited) return { ...(edited as TextMark), text };
+    const { edited } = this.pending ?? {};
+    if (edited && edited.key === target.key) return { ...edited.mark, text };
     const field = this.document.fields.of(target.place);
     const mark = textMark(this.settings, text, field && backingOutline(field.lattice, target.place));
     // A free text is measured on the sheet and keeps the size it had on the grid it was typed over.
@@ -405,7 +430,7 @@ export class Typing {
     if (!pending) return;
     if (making?.opened) making.draft.rewind(making.room);
     else this.dropAll();
-    if (!pending.editing) this.pending = null;
+    if (!pending.edited) this.pending = null;
   }
 
   private dropAll(): void {

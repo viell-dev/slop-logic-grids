@@ -4,7 +4,8 @@ import type { AreaSettings } from "../tools/area";
 import { LIMITS, slider } from "../tools/limits";
 import ColourLine from "./ColourLine.vue";
 
-defineProps<{ look: AreaSettings; own: readonly Ink[] }>();
+/** `placed`: the settings are those of areas that are there. */
+defineProps<{ look: AreaSettings; own: readonly Ink[]; placed?: boolean }>();
 defineEmits<{ change: [look: Partial<AreaSettings>] }>();
 
 const OUTLINES: readonly { outline: AreaLook["outline"]; name: string; title: string }[] = [
@@ -38,7 +39,7 @@ const OUTLINES: readonly { outline: AreaLook["outline"]; name: string; title: st
     <input type="checkbox" :checked="look.round === true" @change="$emit('change', { round: ($event.target as HTMLInputElement).checked || undefined })" />
     <span>Round corners</span>
   </label>
-  <label class="check" title="After a drag that draws a new area, the caret waits in the corner of its first cell for the total">
+  <label v-if="!placed" class="check" title="After a drag that draws a new area, the caret waits in the corner of its first cell for the total">
     <input type="checkbox" :checked="look.label" @change="$emit('change', { label: ($event.target as HTMLInputElement).checked })" />
     <span>Label</span>
   </label>

@@ -29,6 +29,7 @@ export class Sheet {
   private readonly blocks = new Map<string, SVGSVGElement>();
   /** In each layer, the element that takes what is drawn on a grid or clue block to its place. */
   private readonly places = new Map<string, { element: HTMLElement; layer: Layer; grid: string }>();
+  private readonly selection: SVGSVGElement;
   private readonly overlay: SVGSVGElement;
   private readonly cover: HTMLElement;
   /** Each mark as it is drawn, and the shapes it was drawn from. */
@@ -48,6 +49,7 @@ export class Sheet {
   private frame = 0;
   private settled = 0;
   private shownOverlay = "[[],[]]";
+  private shownSelection: readonly Shape[] = [];
   /** The marks that the overlay shows elsewhere for now. */
   private hidden = new Set<string>();
 
@@ -70,6 +72,9 @@ export class Sheet {
       this.layers.set(layer, element);
       this.world.append(element);
     }
+    this.selection = this.canvas();
+    this.selection.dataset.layer = "selection";
+    this.world.append(this.selection);
     this.overlay = this.canvas();
     this.overlay.dataset.layer = "overlay";
     this.world.append(this.overlay);
@@ -96,6 +101,13 @@ export class Sheet {
     clearTimeout(this.settled);
     this.settled = window.setTimeout(() => { this.world.style.willChange = ""; }, 160);
     this.world.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+  }
+
+  /** The outline of what is selected. The same list as before changes nothing. */
+  setSelection(shapes: readonly Shape[]): void {
+    if (shapes === this.shownSelection) return;
+    this.shownSelection = shapes;
+    this.selection.replaceChildren(...shapes.map(toElement));
   }
 
   /**

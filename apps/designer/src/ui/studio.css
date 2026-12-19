@@ -156,9 +156,11 @@ button:disabled { color: #7b8492; cursor: default; }
 .sheet { grid-area: sheet; position: relative; overflow: hidden; background: var(--sheet); contain: strict; touch-action: none; user-select: none; }
 .sheet:focus-visible { outline-offset: -2px; }
 .sheet.pointed:focus-visible { outline: none; }
-.sheet.fill, .sheet.border, .sheet.grid { cursor: crosshair; }
-.sheet.grid.gripped { cursor: grab; }
-.sheet.text { cursor: text; }
+/* The cover has the cursor. On the sheet every mark would inherit it and be styled again whenever it changes. */
+.sheet.fill .cover, .sheet.border .cover, .sheet.grid .cover { cursor: crosshair; }
+.sheet.grid.gripped .cover { cursor: grab; }
+.sheet.select.gripped .cover { cursor: move; }
+.sheet.text .cover { cursor: text; }
 .sheet .blink { animation: blink 1.06s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sheet .blink { animation: none; } }
@@ -167,9 +169,9 @@ button:disabled { color: #7b8492; cursor: default; }
   position: fixed; left: 0; top: 0; width: 1px; height: 1em; padding: 0; border: 0; overflow: hidden;
   opacity: 0; resize: none; pointer-events: none; caret-color: transparent; white-space: pre;
 }
-.sheet.hand, .sheet.panning { cursor: grab; }
-.sheet.hand:active, .sheet.panning:active { cursor: grabbing; }
-.sheet.pipette { cursor: crosshair; }
+.sheet.hand .cover, .sheet.panning .cover { cursor: grab; }
+.sheet.hand:active .cover, .sheet.panning:active .cover { cursor: grabbing; }
+.sheet.pipette .cover { cursor: crosshair; }
 .world { position: absolute; top: 0; left: 0; transform-origin: 0 0; pointer-events: none; }
 .world div > div { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 .world svg { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; }
@@ -305,6 +307,26 @@ dialog footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
 }
 /* Folded, the toolset gives its room to the sheet. */
 .studio.folded { --toolset: 0px; }
+
+/* Select */
+
+.sorts { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.sorts button { border-color: var(--line); background: var(--deep); }
+.panel h3 { font-size: 0.8125rem; font-weight: 600; }
+.panel > .here, .panel > .with { gap: 0.5rem; padding-bottom: 0.75rem; }
+.here h3 { display: flex; align-items: center; gap: 0.5rem; }
+.here h3 .eyebrow { flex: 1; }
+.here ol { display: grid; gap: 0.125rem; list-style: none; }
+.here li button { width: 100%; justify-content: flex-start; padding: 0.25rem 0.375rem; text-align: left; }
+.here b { display: grid; flex: none; place-items: center; width: 1.125rem; height: 1.125rem; border-radius: 50%; background: var(--deep); color: var(--quiet); font-size: 0.6875rem; }
+.here li span { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.here small { flex: 1; min-width: 0; overflow: hidden; color: var(--quiet); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.here [aria-pressed="true"], .here [aria-pressed="true"]:hover { border-color: var(--start); background: #3a3222; }
+.here [aria-pressed="true"] b { background: var(--start); color: var(--ink); }
+.with div { display: grid; grid-template-columns: 4fr 3fr; gap: 0.375rem; }
+.with button { padding: 0.3125rem; font-size: 0.75rem; border-color: var(--line); background: var(--deep); }
+.with .icon { width: 0.9375rem; height: 0.9375rem; }
+.with .delete { color: #ff9a8d; }
 
 /* Symbol */
 
