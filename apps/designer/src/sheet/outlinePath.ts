@@ -8,6 +8,28 @@ import { pixels } from "./units";
 
 export const unitOf = (p: Point): Point => scale(p, 1 / Math.hypot(p[0], p[1]));
 
+/** Twice the area a loop encloses, positive or negative by the way it goes round. */
+export const areaOf = (loop: readonly Point[]): number => loop.reduce((sum, p, i) => sum + cross(p, loop[(i + 1) % loop.length]!), 0);
+
+/**
+ * A loop moved inward by a distance. The cells lie on the same side of every loop of a group, because the rims of holes
+ * go the other way round, so one side serves them all: the left of the way with the outer rims going round positively.
+ */
+export function insetBy(loop: readonly Point[], by: number, side: number): Point[] {
+  if (!by) return [...loop];
+  const inward = (from: Point, to: Point): Point => {
+    const [x, y] = unitOf(subtract(to, from));
+    return scale([-y, x], side);
+  };
+  return loop.map((p, i) => {
+    const before = loop[(i + loop.length - 1) % loop.length]!;
+    const after = loop[(i + 1) % loop.length]!;
+    const [one, two] = [inward(before, p), inward(p, after)];
+    // Where the two sides meet once both have moved in.
+    return add(p, scale(add(one, two), by / (1 + dot(one, two))));
+  });
+}
+
 const at = ([x, y]: Point): string => `${pixels(x)} ${pixels(y)}`;
 
 /** How a loop turns a corner: in an arc from one side to the next, around a middle, by an angle. */

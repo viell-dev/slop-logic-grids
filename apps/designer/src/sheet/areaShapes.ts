@@ -5,9 +5,9 @@
  */
 import type { AreaLook } from "../document/design";
 import type { Point } from "../geometry/names";
-import { add, cross, distance, dot, scale, subtract } from "../geometry/shape";
+import { cross, distance, subtract } from "../geometry/shape";
 import { dashes } from "./borderShapes";
-import { partedPath, roundedPath, unitOf } from "./outlinePath";
+import { areaOf, insetBy, partedPath, roundedPath } from "./outlinePath";
 import { path, type Shape } from "./shapes";
 import { pixels } from "./units";
 
@@ -51,33 +51,11 @@ export function outlineShapes(look: AreaLook, { rims, inner, unit }: AreaRims, i
   });
 }
 
-/** Twice the area a loop encloses, positive or negative by the way it goes round. */
-const areaOf = (loop: readonly Point[]): number => loop.reduce((sum, p, i) => sum + cross(p, loop[(i + 1) % loop.length]!), 0);
-
 /** A loop without the points where it goes on straight, which have no corner to turn. */
 function tidy(loop: readonly Point[]): Point[] {
   return loop.filter((p, i) => {
     const before = loop[(i + loop.length - 1) % loop.length]!;
     const after = loop[(i + 1) % loop.length]!;
     return Math.abs(cross(subtract(p, before), subtract(after, p))) > 1e-9 * distance(before, after) ** 2;
-  });
-}
-
-/**
- * A loop moved inward by a distance. The cells lie on the same side of every loop of a group, because the rims of holes
- * go the other way round, so one side serves them all: the left of the way with the outer rims going round positively.
- */
-function insetBy(loop: readonly Point[], by: number, side: number): Point[] {
-  if (!by) return [...loop];
-  const inward = (from: Point, to: Point): Point => {
-    const [x, y] = unitOf(subtract(to, from));
-    return scale([-y, x], side);
-  };
-  return loop.map((p, i) => {
-    const before = loop[(i + loop.length - 1) % loop.length]!;
-    const after = loop[(i + 1) % loop.length]!;
-    const [one, two] = [inward(before, p), inward(p, after)];
-    // Where the two sides meet once both have moved in.
-    return add(p, scale(add(one, two), by / (1 + dot(one, two))));
   });
 }

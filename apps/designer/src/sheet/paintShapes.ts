@@ -10,6 +10,8 @@ import { circlePath, closedPath, openPath, pixels } from "./units";
 const PITCH = 0.125;
 const HATCH = 0.035;
 const DOT = 0.032;
+/** How wide the stroke of its own colour is that a plain paint has around it, in pixels of the sheet. */
+export const EDGE = 1.2;
 
 /**
  * Paint on a run of slices of a cell, or on all of it. The outline is the whole cell's, on the sheet. Patterns are laid
@@ -49,7 +51,7 @@ function solid(ink: Ink, outline: readonly Point[]): Shape {
   const fill = plain(ink);
   // Two cells side by side show a hair of what is under them at some zooms. A hair of the same colour covers it, but
   // would show twice where the colour is see-through.
-  const edge: Shape["attributes"] = fill.length === 7 ? { stroke: fill, "stroke-width": 1.2, "stroke-linejoin": "round" } : {};
+  const edge: Shape["attributes"] = fill.length === 7 ? { stroke: fill, "stroke-width": EDGE, "stroke-linejoin": "round" } : {};
   return path(closedPath(outline), { fill, ...edge });
 }
 

@@ -1134,19 +1134,21 @@ export class Studio {
 
   /**
    * R turns two colours to the next split of the cell under the pointer, clockwise, and Shift turns them back. Fill's
-   * paint turns, and Text's backing while no caret takes the keys.
+   * paint turns, and Text's backing. While the caret takes the keys it is Alt and R, and the cell is that of the caret.
    */
   turnSplit(back: boolean): void {
     const at = this.pointer && fromPixel(this.view, this.pointer);
     const [main] = this.document.fields.list;
-    const ground = (at && this.ground(at)) ?? (main ? this.groundOf(main) : null);
-    const aimed = (tool: PointerTool) => (ground && at ? tool.aim(ground, toField(ground.field, at), this.keys) : null);
+    const caret = this.state.tool === "text" ? this.texts.caret : null;
+    const ground = caret ? this.groundOf(caret.field) : (at && this.ground(at)) ?? (main ? this.groundOf(main) : null);
+    const aimed = (tool: PointerTool) => (caret ? caret.target.place : ground && at ? tool.aim(ground, toField(ground.field, at), this.keys) : null);
     const settings = this.state.tool === "text" ? this.state.text : this.state.fill;
     const paint = this.state.tool === "text" ? this.state.text.backingPaint : this.state.fill.paint;
     if (typeof paint !== "object" || !("split" in paint)) return this.say("R turns a paint of two colours");
     if (this.state.tool === "text") {
       const place = aimed(this.tools.text);
       settings.facing = ground ? turnedBacking(this.state.text, ground.field.lattice, place, back) : FACING;
+      this.texts.restyle();
     } else {
       const place = aimed(this.tools.fill);
       const cell = place ?? (ground && [...ground.field.cells][0]);

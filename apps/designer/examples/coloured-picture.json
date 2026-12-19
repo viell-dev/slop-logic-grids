@@ -24,8 +24,8 @@
     }
   },
   "looks": {
-    "l1": { "ink": "auto", "size": 0.5, "weight": 400, "face": "sans", "backing": "box", "backingPaint": "#c8452f" },
-    "l2": { "ink": "auto", "size": 0.5, "weight": 400, "face": "sans", "backing": "box", "backingPaint": "#2f9c95" }
+    "l1": { "ink": "auto", "size": 0.5, "weight": 400, "face": "sans", "backing": "place", "backingPaint": "#c8452f" },
+    "l2": { "ink": "auto", "size": 0.5, "weight": 400, "face": "sans", "backing": "place", "backingPaint": "#2f9c95" }
   },
   "tools": {},
   "start": {

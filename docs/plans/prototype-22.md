@@ -373,7 +373,11 @@ button that turns the split.
   backing of a text takes the same paints as Fill. A backing of the whole place is split as a tile
   of its cell. A disc or a box is split through its middle the way the split of the text's cell
   faces, or a square's where the text stands on a side, a corner or the free sheet. R turns it as
-  well while no caret takes the keys.
+  well while no caret takes the keys. While one does, Alt+R turns the split of the text that is
+  being typed.
+- A text with a backing of the whole place colours its cell like a fill: under the printed lines and
+  borders, and over a fill that is already there. It needs no characters, so a clue can be only its
+  colour.
 
 With Shift, Fill paints the piece of the cell between the cuts drawn in it. Without cuts it paints
 the wedge between the centre and the nearest side.
@@ -518,10 +522,10 @@ thermometer is a sand line with a bulb, and an arrow a grey line from a ring.
 design is opened, it lists the colours that its cells are painted with, in their order, filled up to
 three with those. A colour that cells are painted with while the design is open joins at the end and
 stays until the design is closed, so that no colour moves under the hand. Each colour has its cell
-and then its clue, a number on a box of the colour, numbered in that order. A colour that joins
-takes the next number keys, and the colours already there keep theirs. Then come ruled out (a grey
-cross), a half cell and a half clue in the first two colours, and a wall. This is a first attempt at
-making colourful pictures comfortable.
+and then its clue, a number on a slot filled with the colour, numbered in that order. A colour that
+joins takes the next number keys, and the colours already there keep theirs. Then come ruled out (a
+grey cross), a half cell and a half clue in the first two colours, and a wall. This is a first
+attempt at making colourful pictures comfortable.
 
 Taking up a ready-made tool chooses its rail tool and sets every setting as the ready-made tool has
 it. Once a setting changes, it is the rail tool with other settings and no longer shows as chosen.
@@ -594,12 +598,19 @@ places: every tool works in them.
 - **Keep together** is on by default. Off, every slot stays where it is, with empty ones between,
   and Space goes to the next slot. Switching it on moves the clues together in the same step.
 - Slots can be longer than a cell, for words.
+- Between two clues that fill their slots a narrow strip of paper is left, so two clues of one
+  colour stay two clues, with and without clue boxes.
 
 With **Keep together** typing follows these rules:
 
 - Space or Tab behind the last clue opens a slot there, and between two clues it goes to the next
   one. An open slot is part of the preview. It closes again when nothing is typed in it, so no stack
-  gets a hole and an unused Space is no step to undo. Space in an open slot does nothing.
+  gets a hole and an unused Space is no step to undo. Space in an open slot does nothing, unless the
+  clue needs no number.
+- **A clue can go without its number** where its backing fills the place, as in the clue tools of
+  **Picture clues**. Space or Tab in an empty slot leaves the colour there and goes on. Enter does
+  not, so an empty line stays empty. Picture puzzles use this for a colour that stands alone, and
+  for tiles in two colours.
 - With one character per place the caret waits behind the clue it wrote, and the next character gets
   a slot of its own.
 - A click on an empty slot lands on the one against the clues, however far out it is. Beyond a full
@@ -944,7 +955,8 @@ Answers from 17 December 2026, recorded in
 [#106](https://github.com/viell-dev/slop-logic-grids/issues/106). A finding from a trial can still
 change any of them. Numbers 20 and 21 are how this plan takes up what the owner added while reading.
 Numbers 26 to 28 are the owner's answers to the slice 5 trial in
-[#132](https://github.com/viell-dev/slop-logic-grids/issues/132).
+[#132](https://github.com/viell-dev/slop-logic-grids/issues/132), and number 29 is a finding from
+slice 7 in [#94](https://github.com/viell-dev/slop-logic-grids/issues/94).
 
 | #   | Decision                                                                                                                                                                                                                                                                                                                                                 | Where              |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
@@ -964,5 +976,6 @@ Numbers 26 to 28 are the owner's answers to the slice 5 trial in
 | 26  | **Picture clues** keeps following the colours of the design: a picture has a set palette, rarely of more than eight colours                                                                                                                                                                                                                              | Section 6          |
 | 27  | The rail has the raw tools and the toolset the common ones. The toolset folds away from a button in the top bar and keeps no bar of its own                                                                                                                                                                                                              | Section 4          |
 | 28  | A rail tool keeps the settings a ready-made tool gave it until they are changed                                                                                                                                                                                                                                                                          | Section 6          |
+| 29  | A picture's clue fills its slot with its colour, squares and slanted slots alike, instead of standing on a box. Its number can be left out                                                                                                                                                                                                               | Sections 6 and 7   |
 
 Numbers 12 to 19 and 22 to 25 are in [Prototype 23](./prototype-23.md#13-decided-with-the-owner).

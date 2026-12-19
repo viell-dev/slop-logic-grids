@@ -415,7 +415,7 @@ What happens to marks that depend on something else:
 ### What lies above what
 
 1. Paper
-2. The wash of areas, then fills: Start's, then End's
+2. The wash of areas, fills and the backings of texts that fill their place: Start's, then End's
 3. Printed dots, lines and frame
 4. Start's outlines of areas, lines, borders, symbols
 5. End's outlines of areas, lines, borders, symbols
@@ -425,6 +425,11 @@ So a shaded cell in End never hides a clue, and a loop drawn in End is visible a
 passes. A mark's `z` outranks this list. It is 0 unless the author brought the mark forward or sent
 it back. Within a group the kinds go in the order given, then numbered marks by number, then places
 by name. Select uses the same order from the top.
+
+A backing of the sort `place` is paint on the cell or piece under its text, so **Auto** ink on that
+cell shows on it as on a fill. Two such clues beside each other in a clue block leave 0.03 of a cell
+more than a printed line between them. A text can be empty when it has such a backing: a clue of
+which only the colour counts.
 
 A symbol on a side interrupts the printed line or border beneath it, 0.05 of a cell beyond it on
 either side, and keeps the other marks of its row that far off, unless its look says `join` or

@@ -55,10 +55,11 @@ export const PICTURE_START: readonly Ink[] = ["#22335c", "#c8452f", "#2f9c95"];
 /**
  * Picture clues for the colours that cells are painted with: a cell and its clue for each colour, numbered in that order,
  * so that a colour that joins takes the next numbers and the others keep theirs. Then a ruled-out mark, a cell and a
- * clue in the first two colours, and a wall. The clues have Continue on, so that a whole stack is typed in one go.
+ * clue in the first two colours, and a wall. A clue fills its whole slot, as a cell does, and has Continue on, so that a
+ * whole stack is typed in one go.
  */
 export function pictureClues(colours: readonly Ink[]): Toolset {
-  const clue = (name: string, backingPaint: Paint) => text(name, { size: 0.5, single: false, continues: true, backing: "box", backingPaint });
+  const clue = (name: string, backingPaint: Paint) => text(name, { size: 0.5, single: false, continues: true, backing: "place", backingPaint });
   const [first, second = first] = colours as [Ink, ...Ink[]];
   return {
     name: "Picture clues",

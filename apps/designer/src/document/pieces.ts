@@ -10,12 +10,15 @@ export type Divides = (cell: Cell, spoke: number) => boolean;
 /** The cuts that the borders of one or two drawings make. */
 export const cutsIn = (drawings: readonly { has(key: Key): boolean }[]): Divides => (cell, spoke) => {
   const key = keyOf("border", spokeName(cell, spoke));
-  return drawings.some((marks) => marks.has(key));
+  for (const marks of drawings) if (marks.has(key)) return true;
+  return false;
 };
 
 /** The spokes of a cell that divide it, in order. One spoke alone divides nothing. */
 export function cutsOf(lattice: Lattice, divides: Divides, cell: Cell): number[] {
-  const cuts = Array.from({ length: slicesOf(lattice, cell) }, (_, spoke) => spoke).filter((spoke) => divides(cell, spoke));
+  const count = slicesOf(lattice, cell);
+  const cuts: number[] = [];
+  for (let spoke = 0; spoke < count; spoke++) if (divides(cell, spoke)) cuts.push(spoke);
   return cuts.length < 2 ? [] : cuts;
 }
 

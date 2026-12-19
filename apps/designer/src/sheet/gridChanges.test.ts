@@ -36,7 +36,7 @@ function scatter(document: DesignDocument, random: () => number): void {
   const look = {
     fill: () => ({ paint: pick<unknown>(["#1a2030", "#ffffff", "#c8452f80", { split: ["#1a2030", "#ffffff"] }]) }),
     border: () => ({ ink: ink(), width: pick([0.04, 0.12]), dash: pick(["solid", "dashed", "blank"]) }),
-    text: () => ({ ink: ink(), size: 0.4, weight: 400, face: "sans", ...pick([{}, { backing: "halo" }, { backing: "disc" }]) }),
+    text: () => ({ ink: ink(), size: 0.4, weight: 400, face: "sans", ...pick([{}, { backing: "halo" }, { backing: "disc" }, { backing: "place", backingPaint: pick(["#1a2030", "#ffffff"]) }]) }),
     symbol: () => ({ shape: pick(["chevron", "dot"]), ink: ink(), size: 0.3, line: pick(["cut", "join", "keep"]) }),
   };
   document.edit((draft) => {

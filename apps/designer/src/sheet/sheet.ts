@@ -1,4 +1,4 @@
-import { kindOf, placeOf, type AreaMark, type Ink, type Key, type LineMark, type Mark } from "../document/design";
+import { kindOf, placeOf, type AreaMark, type Ink, type Key, type LineMark, type Mark, type TextMark } from "../document/design";
 import type { DesignDocument, Drawing, Touched } from "../document/document";
 import { readCode } from "../document/inks";
 import { compareKeys } from "../document/writeFile";
@@ -8,7 +8,7 @@ import { sidesAt } from "../geometry/shape";
 import { bendsAnother, cellsChanged, liesOn, placesAt, reaches } from "./gridChanges";
 import { blockAt, FRAME_BLOCK, printedGrid, type PrintedGrid } from "./gridShapes";
 import { homeOf, wayFromHome, type Home } from "./home";
-import { areaParts, cellOfFill, LAYERS, layerOf, marksOnCell, markShapes, stopsOnGrids, type Layer, type MarkShapes } from "./markShapes";
+import { cellOfFill, LAYERS, layerOf, layerUnder, markParts, marksOnCell, stopsOnGrids, type Layer, type MarkShapes } from "./markShapes";
 import { cellsUnder, openings, sceneOf, type Scene } from "./scene";
 import { mergedLook, MergedPaths } from "./merged";
 import { markElement, patch, toElement, type Shape } from "./shapes";
@@ -116,8 +116,8 @@ export class Sheet {
   }
 
   private show(name: string, shown: boolean): void {
-    // The wash of an area goes and comes with it.
-    for (const part of [name, `${name} wash`]) {
+    // What lies with the fills goes and comes with the mark.
+    for (const part of [name, `${name} under`]) {
       const element = this.drawn.get(part)?.element;
       if (element) element.style.visibility = shown ? "" : "hidden";
     }
@@ -191,7 +191,8 @@ export class Sheet {
       }
       // A text with a halo opens the outlines of the areas under it.
       if (kind === "text" && (read?.kind === "cell" || read?.kind === "spot")) this.areasOver(read.kind === "cell" ? placeOf(key) : read.cell, marks);
-      const cell = cellOfFill(key);
+      // What lies on a cell shows on its fill, and on the backing of a text that fills the cell or did until now.
+      const cell = cellOfFill(key) ?? (this.fillsPlace(map, key) ? cellOf(key) : null);
       if (cell) this.inkOnCell(cell, marks);
       if (kind === "border") {
         sides = read?.kind === "side" ? [read.name] : read?.kind === "half" ? [read.side] : [];
@@ -330,11 +331,17 @@ export class Sheet {
   private drawMark(drawing: Drawing, key: Key): void {
     const mark = this.document.get(drawing, key);
     const scene = this.ownerOf(key) === undefined ? this.scene : this.homeScene;
-    if (kindOf(key) !== "area") return this.drawShapes(drawing, key, layerOf(drawing, key), mark && markShapes(scene, key, mark, drawing));
-    // The wash of an area lies under the fills, and its outline in a layer of its own above the printed lines.
-    const parts = mark && areaParts(scene, mark as AreaMark);
-    this.drawShapes(drawing, key, `${drawing} wash`, parts && { shapes: parts.wash, at: parts.at }, "wash");
-    this.drawShapes(drawing, key, layerOf(drawing, key), parts && { shapes: parts.outline, at: parts.at });
+    const parts = mark && markParts(scene, key, mark, drawing);
+    const under = parts?.under.length ? { shapes: parts.under, at: parts.at } : null;
+    if (under || this.drawn.has(`${drawing} ${key} under`)) this.drawShapes(drawing, key, layerUnder(drawing, key), under, "under");
+    this.drawShapes(drawing, key, layerOf(drawing, key), parts);
+  }
+
+  /** Whether a text fills its place with its backing, or did when it was last drawn. */
+  private fillsPlace(drawing: Drawing, key: Key): boolean {
+    if (kindOf(key) !== "text") return false;
+    const mark = this.document.get(drawing, key) as TextMark | undefined;
+    return mark?.look.backing === "place" || this.drawn.has(`${drawing} ${key} under`);
   }
 
   /** The grid or clue block at whose home a mark is drawn. Lines, areas and free marks have none. */
@@ -343,7 +350,7 @@ export class Sheet {
     return kind === "line" || kind === "area" ? undefined : gridOf(placeOf(key)) ?? undefined;
   }
 
-  /** Draws one part of a mark in a layer, or takes it away. Most marks have one part, and an area two. */
+  /** Draws one part of a mark in a layer, or takes it away. Most marks have one part. An area and a text can have two. */
   private drawShapes(drawing: Drawing, key: Key, layer: Layer | null, shown: MarkShapes | null | undefined, part = ""): void {
     const name = `${drawing} ${key}${part && ` ${part}`}`;
     const mark = this.document.get(drawing, key);
@@ -455,6 +462,12 @@ export class Sheet {
 }
 
 const blockId = (layer: Layer, name: string, grid = ""): string => `${layer} ${grid} ${name}`;
+
+/** The cell that a mark is in: on it, on a piece of it or on one of its spots. */
+function cellOf(key: Key): Cell | null {
+  const read = readPlace(placeOf(key));
+  return read && "cell" in read ? read.cell : null;
+}
 
 /** The colour of the shape on top under a point of the window, among an element and what it holds. */
 function colourIn(element: Element, client: DOMPoint): Ink | null {

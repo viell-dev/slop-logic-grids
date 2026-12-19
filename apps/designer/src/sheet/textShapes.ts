@@ -304,16 +304,17 @@ export function aroundText({ lines, size, at: [x, y], width }: Laid, look: TextL
 
 /**
  * The shapes of a laid text on the sheet. `toSheet` moves points of the layout there and `unit` scales its lengths.
- * `under` is the outline of the place, for a backing that fills it. `cell` is the outline of the cell the text is in,
- * which a backing of two colours is split by.
+ * `cell` is the outline of the cell the text is in, which a backing of two colours is split by. A backing of the whole
+ * place is not among them, as it lies with the fills. A clue without a number has nothing else.
  */
 export function textShapes(
   laid: Laid,
   mark: TextMark,
   ink: string,
-  sheet: { toSheet: (p: Point) => Point; unit: number; under?: { outline: Point[]; slices: number[] }; cell?: Point[]; paper: string },
+  sheet: { toSheet: (p: Point) => Point; unit: number; cell?: Point[]; paper: string },
 ): Shape[] {
   const { look } = mark;
+  if (!mark.text) return [];
   const size = laid.size * sheet.unit;
   const at = sheet.toSheet(laid.at);
   const [x, y] = [pixels(at[0]), pixels(at[1])];
@@ -326,26 +327,19 @@ export function textShapes(
   const text: Shape = laid.lines.length === 1
     ? { tag: "text", attributes, text: plainText(laid.lines[0]!) }
     : { tag: "text", attributes, children: laid.lines.map((line, i) => ({ tag: "tspan", attributes: { x, dy: i ? pixels(LINE * size) : 0 }, text: plainText(line) })) };
-  const under = backing(laid, mark, ink, sheet);
-  if (!mark.turn) return [...under, text];
-  // A backing of the whole place keeps the shape of the place. Only what stands on it turns.
-  const turned = look.backing === "place" ? [text] : [...under, text];
-  return [...(look.backing === "place" ? under : []), group(turned, { transform: `rotate(${mark.turn} ${x} ${y})` })];
+  const shapes = [...backing(laid, mark, ink, sheet), text];
+  return mark.turn ? [group(shapes, { transform: `rotate(${mark.turn} ${x} ${y})` })] : shapes;
 }
 
 /** A halo is of paper, unless the ink would not show on paper. Then it is dark or white, whichever shows the ink best. */
 const haloOf = (ink: string, paper: string): string => (contrast(ink as Ink, paper as Ink) >= 3 ? paper : inkOn(ink as Ink));
 
-/** What a text stands on: a disc, a ring, a box or the whole place, in the paint of its backing. */
+/** What a text stands on: a disc, a ring or a box, in the paint of its backing. */
 function backing(laid: Laid, mark: TextMark, ink: string, sheet: Parameters<typeof textShapes>[3]): Shape[] {
   const { backing: kind, backingPaint = "#ffffff" } = mark.look;
-  if (!kind || kind === "halo") return [];
+  if (!kind || kind === "halo" || kind === "place") return [];
   const size = laid.size * sheet.unit;
   const at = sheet.toSheet(laid.at);
-  if (kind === "place") {
-    if (!sheet.under) return [];
-    return paintShapes(backingPaint, sheet.under.outline, sheet.under.slices, mark.from, sheet.unit);
-  }
   const box = boxOf(laid).map(sheet.toSheet);
   const radius = Math.max(distance(box[0]!, box[2]!) / 2, ROUND.least * size) + ROUND.pad * size;
   if (kind === "ring") return [path(circlePath(at, radius), { fill: "none", stroke: ink, "stroke-width": pixels(0.07 * size) })];
