@@ -453,6 +453,17 @@ describe("the look of what is selected", () => {
     expect(marks()).toEqual({ "text|g1/f:1,1": text("", place), "text|g1/f:2,1": text("3") });
   });
 
+  it("changes the marks of one kind where it is asked to, and leaves the others", () => {
+    const { select, marks } = sheet({ "text|g1/f:1,1": text("5"), "text|g1/f:2,1": text("3"), "fill|g1/f:1,1": fill("#22335c") });
+    select.all();
+    select.restyle({ ink: "#c8452f", paint: "#c8452f" }, "text");
+    select.settle();
+    expect(marks()).toEqual({
+      "text|g1/f:1,1": text("5", { ink: "#c8452f" }), "text|g1/f:2,1": text("3", { ink: "#c8452f" }), "fill|g1/f:1,1": fill("#22335c"),
+    });
+    expect(select.keys).toHaveLength(3);
+  });
+
   it("selects one mark where two have become the same, and both again after an undo", () => {
     const { document, select } = sheet({ "fill|g1/p:1,1,0-3": fill("#ff0000"), "fill|g1/p:1,1,4-7": fill("#00ff00") });
     const undo = () => {

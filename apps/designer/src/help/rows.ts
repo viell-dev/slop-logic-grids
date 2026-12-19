@@ -20,6 +20,7 @@ export interface Move {
   /** Where the hand goes while a button is held. One point is a click. */
   way: readonly Point[];
   button: Button;
+  /** The keys that are held. A click with `I` copies a look: to what is selected, or to the next mark of the tool. */
   keys?: readonly string[];
   /** Where the keys are pressed and let go, as points of the way, when they are not held for the whole move. */
   holds?: { from: number; until?: number };
@@ -589,6 +590,7 @@ const text: Row[] = [
 const LINE: LineSettings = { ink: NAVY, width: 0.15, dash: "solid", ends: ["none", "none"], through: "auto" };
 const ARROWED: LineSettings = { ...LINE, ends: ["none", "arrow"] };
 const THERMOMETER: LineSettings = { ...LINE, ink: SAND, width: 0.3, ends: ["bulb", "none"] };
+const DASHED: LineSettings = { ...LINE, ink: RED, width: 0.1, dash: "dashed" };
 const looked = ({ through: _, ...look }: LineSettings): LineLook => look;
 /** Lines drawn before, one for each group of stops, numbered in order. Stops within a group are joined by spaces. */
 let drawnLines = 0;
@@ -708,6 +710,15 @@ const lines: Row[] = [
     look: { ...ARROWED, apart: true },
     moves: [{ way: [[2.72, 0.5], [2.72, 1.72], [3.5, 1.72]], button: "left" }],
     frames: ["before", { move: 0, point: 2 }],
+  },
+  {
+    caption: "Hold I and click to draw more alike.",
+    says: "The tool draws navy. With I held, a click on a thin red line of dashes draws nothing, and the tool takes on that look. A drag along the bottom row then draws a second line like it. Every tool that draws can do this.",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    before: drawn(DASHED, "f:0,0 f:1,0 f:2,0"),
+    look: LINE,
+    moves: [{ way: [[1.6, 0.5]], button: "left", keys: ["I"] }, { way: [[1.5, 1.5], [3.5, 1.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 0 }, { move: 1, point: 1 }],
   },
 ];
 
@@ -937,6 +948,14 @@ const select: Row[] = [
     before: { ...marks("border", "e:1,1,N e:2,1,N e:3,1,W e:3,2,W", border(NAVY)), ...marks("border", "e:3,2,N", border(RED)) },
     moves: [{ way: [[1.5, 1.04]], button: "double" }],
     frames: ["before", { move: 0, point: 0 }],
+  },
+  {
+    caption: "Hold I and click to copy a look.",
+    says: "A click takes a sand thermometer. With I held, a click on a thin red line of dashes gives the thermometer that look. It stays where it is, and the red line does not change.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: { ...drawn(THERMOMETER, "f:0,0 f:0,1 f:0,2"), ...drawn(DASHED, "f:2,0 f:3,0 f:3,1") },
+    moves: [{ way: [[0.5, 1.5]], button: "left" }, { way: [[2.6, 0.5]], button: "left", keys: ["I"] }],
+    frames: [{ move: 0, point: 0 }, { move: 1, point: 0 }],
   },
   {
     caption: "Arrows move what is selected, Delete removes it.",

@@ -1,4 +1,4 @@
-import type { AreaMark, BorderLook, Ink, Key, LineMark, Mark } from "../document/design";
+import { kindOf, type AreaMark, type BorderLook, type Ink, type Key, type LineMark, type Mark } from "../document/design";
 import { copyOf, fitted, readCopy } from "../document/copying";
 import { DesignDocument } from "../document/document";
 import { fillsOn } from "../document/fills";
@@ -30,10 +30,11 @@ import { gridTool, gripsOf, isTab, sameGrip } from "../tools/grid";
 import { firstWay, headingOf } from "../tools/places";
 import { pictureColoursOf, toolsets } from "../tools/readyMade";
 import { Selecting, type SelectPress } from "../tools/select";
+import { likeIt, lookOf } from "../tools/settingsOf";
 import { MoveStroke, onTag } from "../tools/tags";
 import { textTool, type TextSettings, type TextTool } from "../tools/text";
 import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool";
-import type { ToolId } from "../tools/toolbox";
+import type { Settings, ToolId } from "../tools/toolbox";
 import { ARROWS, TextPress, Typing } from "../tools/typing";
 import type { Button, Moment, Move, Row } from "./rows";
 
@@ -116,6 +117,13 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   /** The grid that Grid shapes. */
   let chosen = field.id;
 
+  /** Gives the tool other settings, as a ready-made tool and Copy a look do. It holds on to the ones it has, so they change in place. */
+  const setAll = (wanted: object) => {
+    const changed = settings as Record<string, unknown>;
+    for (const key of Object.keys(changed)) delete changed[key];
+    Object.assign(changed, structuredClone(wanted));
+  };
+
   const shapes = (): Shape[] => {
     if (selecting && !typing?.caret) {
       const around = coveredBy(sceneOf(document), "start", selecting.keys).flatMap((one) => outlineShapes(one, 1 / UNIT));
@@ -159,11 +167,9 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
 
   row.moves.forEach((move, index) => {
     if (move.picks !== undefined && settings) {
-      // A number takes up a ready-made tool of the row's toolset, as on the sheet: the tool keeps its settings, changed.
+      // A number takes up a ready-made tool of the row's toolset, as on the sheet.
       const toolset = toolsets(pictureColoursOf(document.marks("start"))).find(({ name }) => name === row.toolset)!;
-      const changed = settings as Record<string, unknown>;
-      for (const key of Object.keys(changed)) delete changed[key];
-      Object.assign(changed, structuredClone(toolset.tools[(move.picks + 9) % 10]!.settings));
+      setAll(toolset.tools[(move.picks + 9) % 10]!.settings);
       typed.push(String(move.picks));
     }
     const keys = keysOf(move);
@@ -176,6 +182,14 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       if (settings && "paint" in settings) settings.paint = colourUnder(document, field, move.way[0]!);
       const moment = row.frames.find((frame) => typeof frame === "object" && "point" in frame && frame.move === index && frame.point === 0);
       if (moment) take(moment, move.way, move.button, [], true);
+    } else if (move.keys?.includes("I")) {
+      const [top] = (selecting ?? new Selecting(document)).at(toSheet(field, move.way[0]!), REACH).under as [Key];
+      const mark = document.get("start", top)!;
+      if (selecting) {
+        selecting.restyle(lookOf(document.fields, top, mark), kindOf(top));
+        selecting.settle();
+      } else setAll(likeIt(document.fields, top, mark, { [tool]: settings } as unknown as Settings).settings);
+      reach(0);
     } else if (selecting) {
       const at = (i: number) => toSheet(field, move.way[i]!);
       const held = { shift: keys.shift, alt: keys.alt };

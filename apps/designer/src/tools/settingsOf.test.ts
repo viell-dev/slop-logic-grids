@@ -6,7 +6,7 @@ import { slicesOf } from "../geometry/shape";
 import { spotName } from "../geometry/names";
 import { readDesign } from "../document/readFile";
 import { samples } from "../testing/kinds";
-import { settingsOf, wouldHide, withSettings } from "./settingsOf";
+import { likeIt, lookOf, settingsOf, wouldHide, withSettings } from "./settingsOf";
 import { toolbox, type DrawingToolId, type Settings } from "./toolbox";
 
 const examples = ["../../../../docs/plans/example-design.json", "../../examples/gaps-and-clues.json"]
@@ -41,6 +41,55 @@ describe("the settings of a mark", () => {
         if (document.fields.of(place)?.lattice === lattice) expect(withSettings(document.fields, keyOf(kind, place), turned, {})).toEqual(turned);
       }
     }
+  });
+});
+
+/** What the tools have at the moment, for marks that other settings could have drawn. */
+const now = (over: { [Id in DrawingToolId]?: Partial<Settings[Id]> } = {}): Settings => ({
+  text: { ink: "#c8452f", size: 0.3, weight: 700, face: "book", lands: "auto", turn: 90, single: true, continues: true, backing: "disc", facing: 45, ...over.text },
+  symbol: { shape: "star", ink: "#c8452f", size: 0.2, open: true, line: "join", lands: "auto", turn: 30, aims: true, ...over.symbol },
+  fill: { paint: "#c8452f", facing: 45, ...over.fill },
+  border: { ink: "#c8452f", width: 0.2, dash: "dotted", ...over.border },
+  line: { ink: "#c8452f", width: 0.2, dash: "dotted", ends: ["ring", "arrow"], apart: true, through: "auto", ...over.line },
+  area: { outline: "line", ink: "#c8452f", width: 0.2, round: true, wash: "#eeeeee", label: true, ...over.area },
+});
+
+describe("the look of a mark that a tool takes up", () => {
+  const { fields } = examples[0]!;
+
+  it("draws marks like it, whatever the tool had before", () => {
+    for (const { fields, marks } of examples.map((document) => ({ fields: document.fields, marks: [...document.marks("start"), ...document.marks("end")] }))) {
+      for (const [key, mark] of marks) {
+        const { tool, settings } = likeIt(fields, key, mark, now());
+        expect(withSettings(fields, key, mark, settings as Partial<Settings[typeof tool]>), key).toEqual(mark);
+        const others = { ...now() } as unknown as Settings;
+        expect(withSettings(fields, key, { ...mark, ...withSettings(fields, key, mark, others[tool]) } as Mark, lookOf(fields, key, mark)).look, key).toEqual(mark.look);
+      }
+    }
+  });
+
+  it("leaves to the tool what the mark does not tell", () => {
+    const text = (words: string) => ({ look: { ink: "auto", size: 0.6, weight: 400, face: "sans" }, text: words, turn: 270 }) as Mark;
+    const like = (key: Key, mark: Mark, over: Parameters<typeof now>[0] = {}) => likeIt(fields, key, mark, now(over)).settings;
+    expect(like("text|g1/f:1,1", text("5"), { text: { lands: "cell" } })).toEqual({ ink: "auto", size: 0.6, weight: 400, face: "sans", turn: -90, lands: "cell", single: true, continues: true });
+    // One character per place would not write these, and Cell would not land there.
+    expect(like("text|g1/f:1,1", text("12"), { text: { lands: "side" } })).toMatchObject({ lands: "auto", single: false });
+    expect(like("text|g1/e:1,1,N", text("5"), { text: { lands: "side" } })).toMatchObject({ lands: "side" });
+    expect(like("text|#1", { ...text("5"), at: "@1,1" } as Mark, { text: { lands: "corner" } })).toMatchObject({ lands: "corner" });
+    const symbol = (shape: string) => ({ look: { shape, ink: "auto", size: 0.3 }, turn: 90 }) as Mark;
+    expect(like("symbol|g1/f:1,1", symbol("arrow"))).toMatchObject({ turn: 90, aims: false });
+    expect(like("symbol|g1/f:1,1", symbol("dot"))).toMatchObject({ aims: true, lands: "auto" });
+    const line = (...run: string[]) => ({ look: { ink: "#111111", width: 0.1, dash: "solid", ends: ["bulb", "none"] }, runs: [run] }) as Mark;
+    expect(like("line|#1", line("g1/f:1,1", "g1/f:2,1"), { line: { through: "cell" } })).toEqual({ ink: "#111111", width: 0.1, dash: "solid", ends: ["bulb", "none"], through: "cell" });
+    expect(like("line|#1", line("g1/f:1,1", "g1/v:2,1"), { line: { through: "cell" } })).toMatchObject({ through: "auto" });
+    expect(like("area|#1", { look: { outline: "dashes", ink: "auto", width: 0.04 }, cells: ["g1/f:1,1"] })).toEqual({ outline: "dashes", ink: "auto", width: 0.04, label: true });
+    expect(like("fill|g1/f:1,1", { look: { paint: "#ffffff" } })).toEqual({ paint: "#ffffff", facing: 45 });
+  });
+
+  it("is given to another mark without the way this one points", () => {
+    const arrow = { look: { shape: "arrow", ink: "#2f6fbf", size: 0.5 }, turn: 90 } as Mark;
+    const other = { look: { shape: "dot", ink: "auto", size: 0.2, open: true, line: "over" }, turn: 180, z: 1 } as unknown as Mark;
+    expect(withSettings(fields, "symbol|g1/f:2,1", other, lookOf(fields, "symbol|g1/f:1,1", arrow))).toEqual({ look: arrow.look, turn: 180, z: 1 });
   });
 });
 

@@ -549,8 +549,7 @@ as with Text's **One character per place** off, until Enter, Esc or the next pre
   under those that are written later.
 - **Side by side / Over each other** for [marks that share a place](#what-is-the-same-sort), **Move
   to End**, **Move to Start**.
-- Hold **I** while no caret shows, or press **Copy a look** in the panel, and click a mark to load
-  its whole look into the tool. The [pipette](#colours) takes a single colour.
+- [Copy a look](#copying-a-look) gives what is selected the look of another mark.
 
 ### Eraser
 
@@ -570,6 +569,29 @@ kind, also several on one place.
   passes over a kind that is switched off as if it were not there, so a click takes the top one of
   the other marks. A coloured clue is a text.
 - With the keyboard the arrows move a cursor as for Select, and Enter takes the top mark there.
+
+### Copying a look
+
+Every tool that draws, and Select, has **Copy a look** in its panel. The next click on a mark then
+takes its whole look and draws nothing. The [pipette](#colours) takes a single colour.
+
+- Holding **I** does the same while no caret shows, for as many clicks as it is held.
+- It takes the look of the mark on top. Where marks of that kind are selected, they get the look, as
+  one undo step. They stay where they are and keep the way they point, but two colours are split as
+  they are on the mark. Selected marks of other kinds stay as they are.
+- Otherwise the tool that draws such marks is taken up, with that look and turned as the mark is, so
+  that the next mark is another one like it. So it is too for a click on one of the marks that are
+  selected. What a mark does not tell stays as the tool has it, such as whether typing goes on in
+  the next place. Where marks land also stays, as long as this one could have been put there with
+  it.
+- A faint outline shows the mark before the click, and words beside the pointer say which of the two
+  it will be: “Give 2 lines this look” or “Draw like this line”.
+- A text that is being edited gets the look of another text, and typing goes on afterwards, as it
+  does with the pipette.
+- Esc, the right button, the button in the panel or another tool puts it away. A click where there
+  is no mark changes nothing, and it waits for the next one.
+- With the keyboard the arrows move a cursor as for Select, and Enter takes the look of the top mark
+  there.
 
 ### Ready-made tools
 

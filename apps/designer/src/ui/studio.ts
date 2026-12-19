@@ -41,6 +41,7 @@ import type { SymbolSettings } from "../tools/symbol";
 import { MoveStroke, onTag } from "../tools/tags";
 import { turnedBacking, type TextSettings } from "../tools/text";
 import { draws, toolbox, type DrawingToolId, type Settings, type ToolId, type Using } from "../tools/toolbox";
+import { likeIt, lookOf } from "../tools/settingsOf";
 import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool";
 import { TextPress, Typing, type LeftOff } from "../tools/typing";
 import { besideWords, slotWords, type GridEdit, type GridMix } from "./gridEdits";
@@ -113,6 +114,8 @@ export class Studio {
     pictureColours: [] as Ink[],
     /** The colour line that has the pipette, and what it would take where the pointer is in the window. */
     pipette: null as { line: string; ink: Ink | null; at: Point | null } | null,
+    /** Copy a look while it is in hand: whether I is held for it, what a click would do, and where the pointer is in the window. */
+    looking: null as { held: boolean; words: string; at: Point | null } | null,
     canUndo: false,
     canRedo: false,
     zoom: 1,
@@ -576,6 +579,14 @@ export class Studio {
       else this.putPipetteAway();
       return;
     }
+    // Copy a look draws nothing either.
+    if (this.state.looking && !this.space && (event.button === 0 || event.button === 2)) {
+      event.preventDefault();
+      this.cursor = null;
+      if (event.button === 0) this.takeLook(fromPixel(this.view, this.pixel(event)));
+      else this.putLookAway();
+      return;
+    }
     this.finish();
     this.cursor = null;
     const pixel = this.pixel(event);
@@ -818,6 +829,7 @@ export class Studio {
   letGo(): void {
     this.arrows.clear();
     this.keys = NO_KEYS;
+    if (this.state.looking?.held) this.putLookAway();
     this.refreshOverlay();
   }
 
@@ -872,6 +884,7 @@ export class Studio {
       [state.where, state.content] = ["", ""];
       return shown.setOverlay([]);
     }
+    if (state.looking) return this.refreshLook(state.looking);
     // Grid shows the grips of every grid all the time.
     const grip = this.gripUnder();
     state.gripped = grip !== null;
@@ -1019,6 +1032,19 @@ export class Studio {
     const none = Object.values(state.eraser).some(Boolean) ? "nothing to erase" : "every kind is switched off";
     state.content = rubs ? "" : top === undefined ? none : markWords(top, document.get("start", top)!);
     sheet.setOverlay(rubs ? [] : [...this.faint(top), ...this.pickerShapes()]);
+  }
+
+  /** Which mark a click of Copy a look would take the look of, and what that does. */
+  private refreshLook(looking: NonNullable<Studio["state"]["looking"]>): void {
+    const { sheet, state, cursor, document, selecting } = this;
+    const at = this.space ? null : this.pointed;
+    const [top] = at ? selecting.at(at, this.reach).under : [];
+    const likes = top === undefined ? 0 : this.takers(top);
+    looking.at = cursor ? null : this.pointer;
+    looking.words = top === undefined ? "" : likes ? `Give ${likes === 1 ? "the" : likes} ${plural(kindOf(top), likes)} this look` : `Draw like this ${kindOf(top)}`;
+    state.where = !at ? "" : cursor ? this.whereWords(cursor.field, cursor.standing.place, true) : whereIs(document, at);
+    state.content = !at ? "" : top === undefined ? "no mark" : markWords(top, document.get("start", top)!);
+    sheet?.setOverlay([...this.faint(top), ...this.pickerShapes()]);
   }
 
   /** The point of the sheet that Select and the Eraser are on: that of the keyboard's cursor, or else of the pointer. */
@@ -1201,9 +1227,9 @@ export class Studio {
     this.syncField();
   }
 
-  /** Whether the caret shows, so that keys are text and not shortcuts. While the pipette is out they are not. */
+  /** Whether the caret shows, so that keys are text and not shortcuts. While the pipette or Copy a look is out they are not. */
   get typingKeys(): boolean {
-    return this.state.pipette === null && this.typing.caret !== null;
+    return this.state.pipette === null && this.state.looking === null && this.typing.caret !== null;
   }
 
   /** A key in the hidden field. Tells whether typing used it; otherwise the field takes it. */
@@ -1289,8 +1315,27 @@ export class Studio {
     this.texts.resume(leftOff);
   }
 
+  /**
+   * Writes what was typed and puts the caret away while a click does something else than type. A text that is being edited
+   * goes on being edited.
+   */
+  private layTypingAside(): void {
+    this.finish();
+    if (this.typing.edited !== null) this.writeTyping();
+    else this.leaveTyping();
+    this.typingEnded();
+  }
+
+  /** Text goes on with what was typed before such a click. */
+  private goOnTyping(): void {
+    this.resumeTyping();
+    this.refreshOverlay();
+    if (this.typingKeys) this.focusField(true);
+  }
+
   choose(tool: ToolId): void {
     this.putPipetteAway(false);
+    this.state.looking = null;
     this.finish();
     this.leaveTyping();
     this.say("");
@@ -1327,12 +1372,16 @@ export class Studio {
       this.typing.write();
       this.syncField();
     } else this.choose(ready.tool);
-    // The tools hold on to the settings of the rail tool, so they change in place.
-    const settings = this.state[ready.tool] as unknown as Record<string, unknown>;
-    for (const key of Object.keys(settings)) delete settings[key];
-    Object.assign(settings, JSON.parse(JSON.stringify(ready.settings)));
+    this.setAll(ready);
     this.say(ready.name);
     this.refreshOverlay();
+  }
+
+  /** Gives a rail tool these settings and no others. The tools hold on to them, so they change in place. */
+  private setAll(using: Using): void {
+    const settings = this.state[using.tool] as unknown as Record<string, unknown>;
+    for (const key of Object.keys(settings)) delete settings[key];
+    Object.assign(settings, JSON.parse(JSON.stringify(using.settings)));
   }
 
   /** Takes up the ready-made tool at a place in the list of the toolset, from 0. */
@@ -1350,11 +1399,9 @@ export class Studio {
    */
   pipette(line: string, take: (ink: Ink) => void): void {
     if (this.state.pipette?.line === line) return this.putPipetteAway();
-    this.finish();
-    // A text that is being edited takes the colour itself, and goes on being edited.
-    if (this.typing.edited !== null) this.writeTyping();
-    else this.leaveTyping();
-    this.typingEnded();
+    this.state.looking = null;
+    // A text that is being edited takes the colour itself.
+    this.layTypingAside();
     this.taking = take;
     this.state.pipette = { line, ink: null, at: null };
     this.say("Click a colour on the sheet. Esc puts the pipette away");
@@ -1367,9 +1414,8 @@ export class Studio {
     if (!this.state.pipette) return;
     this.taking = null;
     this.state.pipette = null;
-    if (resumes) this.resumeTyping();
-    this.refreshOverlay();
-    if (this.typingKeys) this.focusField(true);
+    if (resumes) this.goOnTyping();
+    else this.refreshOverlay();
   }
 
   /** What the pipette would take at a point of the sheet: what lies on top, or the sheet itself. */
@@ -1390,6 +1436,61 @@ export class Studio {
     taking(ink);
     const name = paintWords(ink);
     this.say(name === ink ? `Took ${ink}` : `Took ${name}, ${ink}`);
+  }
+
+  // ---- Copy a look ---------------------------------------------------------------------------------------------------
+
+  /**
+   * Picks up Copy a look: while I is held, or after its button until the next click, which takes the look of the mark on
+   * top and draws nothing. The button puts it away as well. What was typed is written first.
+   */
+  copyLook(held = false): void {
+    if (this.state.looking) return held ? undefined : this.putLookAway();
+    if (this.drag) return;
+    this.putPipetteAway(false);
+    this.layTypingAside();
+    this.state.looking = { held, words: "", at: null };
+    this.say("Click a mark to copy its look");
+    this.refreshOverlay();
+  }
+
+  private putLookAway(): void {
+    if (!this.state.looking) return;
+    this.state.looking = null;
+    // Its cursor can stand on places that the tool does not know.
+    if (this.tool !== PICKER) this.cursor = null;
+    this.say("");
+    this.goOnTyping();
+  }
+
+  /** How many of the marks that are selected take the look of another one: those of its kind, unless it is one of them. */
+  private takers(key: Key): number {
+    const { keys, kinds } = this.selecting;
+    return keys.includes(key) ? 0 : kinds.get(kindOf(key)) ?? 0;
+  }
+
+  /** Gives the look of the mark on top to what is selected, or else to the tool that draws such marks, which is taken up. */
+  private takeLook(at: Point): void {
+    const { document, state, selecting } = this;
+    const [top] = selecting.at(at, this.reach).under;
+    if (top === undefined) return this.say("There is no mark there");
+    const mark = document.get("start", top)!;
+    const [words, kind, likes] = [markWords(top, mark), kindOf(top), this.takers(top)];
+    const { looking } = state;
+    if (likes) {
+      this.restyle(lookOf(document.fields, top, mark), kind);
+      this.settingsFrom = null;
+      this.settleLook();
+      if (!looking?.held) this.putLookAway();
+      this.say(`${counted(likes, kind)} ${likes === 1 ? "looks" : "look"} like ${words}`);
+      return this.refreshOverlay();
+    }
+    const using = likeIt(document.fields, top, mark, state as unknown as Settings);
+    this.choose(using.tool);
+    this.setAll(using);
+    if (looking?.held) state.looking = looking;
+    this.say(`The next ${kind} looks like ${words}`);
+    this.refreshOverlay();
   }
 
   /** Changes settings of the tool in use, for its next mark. */
@@ -1597,9 +1698,9 @@ export class Studio {
   }
 
   /** Gives what is selected other settings. They show at once, and are one change once the hand lets go. */
-  restyle(look: Partial<Settings[DrawingToolId]>): void {
+  restyle(look: Partial<Settings[DrawingToolId]>, only?: MarkKind): void {
     this.writeTyping();
-    const left = this.selecting.restyle(look);
+    const left = this.selecting.restyle(look, only);
     const { selected } = this.state;
     if (selected?.using) change(selected.using.settings, look);
     this.settingsFrom = this.selecting.keys;
@@ -1718,6 +1819,10 @@ export class Studio {
       this.say("Pipette put away");
       return true;
     }
+    if (this.state.looking) {
+      this.putLookAway();
+      return true;
+    }
     if (this.drag?.kind === "draw") {
       this.drag.draft.drop();
       this.drag = { kind: "done", pointer: this.drag.pointer };
@@ -1757,6 +1862,17 @@ export class Studio {
       return pixel !== null;
     }
     if (this.state.pipette && this.state.tool === "text") return false;
+    // Copy a look has the cursor of Select with every tool. It finds marks, and moves none.
+    if (this.state.looking) {
+      if (isArrow(key)) {
+        this.arrows.add(key);
+        this.moveCursor(PICKER, key, shift);
+        return true;
+      }
+      const at = key === "Enter" ? this.pointed : null;
+      if (at) this.takeLook(at);
+      return at !== null;
+    }
     // With Text the caret is the cursor. The arrows and Enter put it down where the pointer or the grid is.
     if (this.state.tool === "text") {
       if (!isArrow(key) && key !== "Enter") return false;
@@ -1826,6 +1942,7 @@ export class Studio {
 
   releaseKey(key: string): void {
     if (isArrow(key)) this.arrows.delete(key);
+    if (key.toLowerCase() === "i" && this.state.looking?.held) this.putLookAway();
   }
 
   private moveCursor(tool: PointerTool, arrow: Arrow, shift: boolean): void {
