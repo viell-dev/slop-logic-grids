@@ -110,7 +110,8 @@ next to it and around it. It can begin with slots for clues on its sides.
 **Save** (Ctrl+S) writes an editable JSON file, to a place you choose or as a download, depending on
 the browser. **Open** (Ctrl+O) reads it again. Designs are not kept in the browser yet, so save
 before you close the page. Undo lasts until you open or make another design. **My tools** are no
-part of a design. This browser keeps them until you remove them or clear its data for this site.
+part of a design. This browser keeps them until you remove them or clear its data for this site. If
+it refuses to, the status bar says so, and they last until you close the page.
 
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
 grids with gaps and with clue blocks, and the same grids with texts on every sort of place. The
