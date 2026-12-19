@@ -133,5 +133,16 @@ for (const side of [50, 100]) {
     await page.mouse.down();
     await reportQuickest("move a grid", () => cost(page, session, (i) => page.mouse.move(left + 28 * zoom * (i + 1), middle), 20), { median: side === 50 ? 75 : 100 });
     await page.mouse.up();
+
+    // End shows all of Start beneath it, which stays as it is drawn when End comes or goes. What is painted there is held against Start.
+    await page.keyboard.press("f");
+    await reportQuickest("switch", () => cost(page, session, () => page.keyboard.press("x"), 6), limits(50));
+    await page.keyboard.press("x");
+    await expect(designer.button("End")).toHaveAttribute("aria-pressed", "true");
+    const over = await Promise.all(way.map((point) => designer.at(point)));
+    await page.mouse.move(...over[0]!);
+    await page.mouse.down();
+    report("paint in End", await cost(page, session, (i) => page.mouse.move(...over[i]!), 100), limits(8));
+    await page.mouse.up();
   });
 }

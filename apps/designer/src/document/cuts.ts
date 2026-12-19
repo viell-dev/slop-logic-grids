@@ -21,7 +21,7 @@ export const cutsSeen = (document: DesignDocument, drawing: Drawing): Divides =>
   cutsIn(drawing === "end" ? [document.marks("start"), document.marks("end")] : [document.marks("start")]);
 
 /** What each half of a side shows: the border of the whole side, or one of its own. */
-function halvesOf(draft: Draft, drawing: Drawing, side: Side): [BorderMark | undefined, BorderMark | undefined] {
+function halvesOf(draft: Pick<Draft, "get">, drawing: Drawing, side: Side): [BorderMark | undefined, BorderMark | undefined] {
   const whole = draft.get(drawing, keyOf("border", side)) as BorderMark | undefined;
   if (whole) return [whole, whole];
   const half = (end: 0 | 1) => draft.get(drawing, keyOf("border", halfName(side, end))) as BorderMark | undefined;
@@ -29,7 +29,7 @@ function halvesOf(draft: Draft, drawing: Drawing, side: Side): [BorderMark | und
 }
 
 /** The border that shows on a place. On half a side that may be the border of the whole side. */
-export function borderAt(draft: Draft, drawing: Drawing, place: Place): BorderMark | undefined {
+export function borderAt(draft: Pick<Draft, "get">, drawing: Drawing, place: Place): BorderMark | undefined {
   const read = readPlace(place);
   if (read?.kind === "half") return halvesOf(draft, drawing, read.side)[read.end];
   return draft.get(drawing, keyOf("border", place)) as BorderMark | undefined;

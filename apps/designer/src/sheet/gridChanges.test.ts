@@ -107,6 +107,69 @@ describe.each(Object.entries(SIZES))("A sheet with %s", (_, size) => {
   });
 });
 
+describe.each(Object.entries(SIZES))("A sheet with %s that goes from drawing to drawing", (_, size) => {
+  it.each(Array.from({ length: 6 }, (_, seed) => seed))("shows what a new one shows (seed %i)", (seed) => {
+    const page = fakePage();
+    const random = chance(seed);
+    const document = design(size);
+    const hosts = [page.host(), page.host()] as const;
+    const sheet = new Sheet(hosts[0], document);
+    const views = [["start"], ["start", "end"], ["end"]] as const;
+    let shown: (typeof views)[number] = views[0];
+    const compare = () => {
+      const fresh = new Sheet(hosts[1], document, shown);
+      expect(sorted(hosts[0]), shown.join(" ")).toEqual(sorted(hosts[1]));
+      fresh.dispose();
+    };
+    for (let i = 0; i < 20; i++) {
+      scatter(document, random);
+      // Now and then the drawing changes before what was drawn last, or a grid, shows.
+      if (random() < 0.3) document.edit((draft) => reshape(document, draft, [placed(document, random)]));
+      if (random() < 0.6) page.frame();
+      shown = views[Math.floor(random() * 3)]!;
+      sheet.show(shown);
+      compare();
+      scatter(document, random);
+      page.frame();
+      compare();
+    }
+  });
+
+  it("shows again what the overlay hid of the drawing that was on top, also when it hides the same of the other one", () => {
+    const page = fakePage();
+    const document = design(size);
+    const [cell] = document.fields.get("g1")!.cells;
+    const key = `text|${cell}`;
+    for (const drawing of ["start", "end"] as const) document.edit((draft) => draft.set(drawing, key, { look: { ink: "#1a2030", size: 0.5, weight: 400, face: "sans" }, text: drawing } as Mark), null);
+    const host = page.host();
+    const sheet = new Sheet(host, document, ["start", "end"]);
+    const hidden = () => (["start text", "end text"] as const).filter((layer) => drawnIn(host)[layer]?.some((block) => block.includes(" hidden>")));
+    sheet.setOverlay([], [key]);
+    expect(hidden()).toEqual(["end text"]);
+    sheet.show(["start"]);
+    sheet.setOverlay([], [key]);
+    expect(hidden()).toEqual(["start text"]);
+    sheet.show(["start", "end"]);
+    sheet.setOverlay([], [key]);
+    expect(hidden()).toEqual(["end text"]);
+  });
+
+  it("draws only the marks of End when it comes or goes, and what they change", () => {
+    const page = fakePage();
+    const document = design(size);
+    document.edit((draft) => {
+      for (const cell of document.fields.get("g1")!.cells) draft.set("start", `text|${cell}`, { look: { ink: "#1a2030", size: 0.5, weight: 400, face: "sans" }, text: "7" } as Mark);
+    });
+    document.edit((draft) => draft.set("end", "line|#1", { look: { ink: "#c8452f", width: 0.1, dash: "solid", ends: ["none", "none"] }, runs: [["g1/f:0,1", "g1/f:1,1"]] } as unknown as Mark), "end");
+    const sheet = new Sheet(page.host(), document);
+    const made = vi.spyOn(globalThis.document, "createElementNS");
+    sheet.show(["start", "end"]);
+    expect(made.mock.calls.length).toBeLessThan(5);
+    sheet.show(["start"]);
+    expect(made.mock.calls.length).toBeLessThan(5);
+  });
+});
+
 describe("A grid that is moved", () => {
   it("takes along what is drawn on it, and only its lines and areas are drawn again", () => {
     const page = fakePage();

@@ -4,7 +4,7 @@
  * else a drag starts a new area, which takes the cells it covers from areas with the same kind of outline. With Label on
  * the caret waits in the corner of a new area's first cell for its total, and Tab takes it to another corner.
  */
-import type { DesignDocument } from "../document/document";
+import type { DesignDocument, Drawing } from "../document/document";
 import { kindOf, type AreaLook, type AreaMark, type Key, type Mark } from "../document/design";
 import type { Edit } from "../document/fills";
 import type { Divides } from "../document/pieces";
@@ -235,9 +235,9 @@ export function labelPlaces(lattice: Lattice, area: AreaMark): Place[] {
  * A key while the caret waits for the label of an area. Tab takes it, with what waits there, toward the next corner of the
  * area's outer wall, and Shift and Tab back. Tells whether it did.
  */
-export function labelKey(typing: Typing, document: DesignDocument, area: Key, key: string, shift: boolean): boolean {
+export function labelKey(typing: Typing, document: DesignDocument, area: Key, key: string, shift: boolean, drawing: Drawing = "start"): boolean {
   const { caret } = typing;
-  const mark = key === "Tab" && caret ? (document.get("start", area) as AreaMark | undefined) : undefined;
+  const mark = key === "Tab" && caret ? (document.get(drawing, area) as AreaMark | undefined) : undefined;
   const place = mark && nextLabelPlace(caret!.field.lattice, mark, caret!.target.place, shift);
   if (!place) return false;
   typing.carry(place);

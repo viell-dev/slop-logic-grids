@@ -3,6 +3,7 @@ import { withinLimit, type Place } from "../geometry/names";
 import { keyOf, placeOf, type Design, type GridEntry, type Ink, type Key, type Mark, type MarkKind } from "./design";
 import { inksOfGrid, inksOfMark, isOwn } from "./inks";
 import { same } from "./same";
+import { startSays } from "./says";
 
 export interface Maps { grids: GridEntry; start: Mark; end: Mark; about: string }
 export type MapName = keyof Maps;
@@ -38,7 +39,8 @@ export interface Draft {
   drop(): void;
 }
 
-interface Step { changes: Change[]; drawing: Drawing }
+/** What an edit has changed, and the drawing it was made in. Grids, colours and the title belong to the design, and to neither. */
+interface Step { changes: Change[]; drawing: Drawing | null }
 
 export class DesignDocument {
   readonly id: string;
@@ -60,6 +62,8 @@ export class DesignDocument {
   private running: number;
   /** Goes up with every step that is kept, undone or redone. */
   revision = 0;
+  /** Hears how many marks of End a step has left out, as Start says the same. */
+  onLeftOut: ((marks: number) => void) | null = null;
 
   constructor(design: Design) {
     this.id = design.id;
@@ -131,7 +135,8 @@ export class DesignDocument {
     return () => this.listeners.delete(listener);
   }
 
-  begin(drawing: Drawing = "start"): Draft {
+  /** Begins a change of a drawing, or with null of the design as a whole, which belongs to neither drawing. */
+  begin(drawing: Drawing | null = "start"): Draft {
     this.draft?.drop();
     const log: { map: MapName; key: string; value: Maps[MapName] | undefined }[] = [];
     const settling: (() => void)[] = [];
@@ -162,6 +167,7 @@ export class DesignDocument {
       },
       commit: () => {
         for (const work of settling.splice(0)) work();
+        const out = drawing === "end" ? this.leaveOut(draft, log.filter(({ map }) => map === "end")) : 0;
         close();
         const first = new Map<string, Change>();
         for (const { map, key, value } of log) {
@@ -171,6 +177,7 @@ export class DesignDocument {
         log.length = 0;
         const changes = [...first.values()].filter((change) => !same(change.before, change.after));
         if (changes.length) this.keep({ changes, drawing });
+        if (out) this.onLeftOut?.(out);
       },
       drop: () => {
         draft.rewind(0);
@@ -182,13 +189,13 @@ export class DesignDocument {
   }
 
   /** Makes an edit that needs no draft. */
-  edit(write: (draft: Draft) => void, drawing?: Drawing): void {
+  edit(write: (draft: Draft) => void, drawing?: Drawing | null): void {
     const draft = this.begin(drawing);
     write(draft);
     draft.commit();
   }
 
-  /** Takes back the last step and tells which drawing it belongs to. */
+  /** Takes back the last step and tells which drawing it belongs to, if it belongs to one. */
   undo(): Drawing | null {
     return this.replay(this.past, this.future, "before");
   }
@@ -207,6 +214,22 @@ export class DesignDocument {
       start: new Map(this.maps.start),
       end: new Map(this.maps.end),
     };
+  }
+
+  /**
+   * End only adds to Start. What a change of End has written and Start says already is taken out again, whichever tool
+   * wrote it. One that was there before and did not change stays, so that a given can be tried beneath it.
+   */
+  private leaveOut(draft: Draft, log: readonly { key: Key; value: unknown }[]): number {
+    const before = new Map([...log].reverse().map(({ key, value }) => [key, value]));
+    let out = 0;
+    for (const [key, value] of before) {
+      const mark = this.maps.end.get(key);
+      if (!mark || same(mark, value) || !startSays(this, key, mark)) continue;
+      draft.set("end", key, undefined);
+      out++;
+    }
+    return out;
   }
 
   private keep(step: Step): void {

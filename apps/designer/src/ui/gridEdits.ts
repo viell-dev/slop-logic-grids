@@ -27,7 +27,7 @@ const stepped = (value: number, { least, most, step }: { least: number; most: nu
 export type GridEdit = (document: DesignDocument, field: Field) => string;
 
 const change = (document: DesignDocument, entries: readonly (readonly [string, GridEntry | undefined])[]): void =>
-  document.edit((draft) => reshape(document, draft, entries));
+  document.edit((draft) => reshape(document, draft, entries), null);
 
 /** Gives the grid a gap of a size before a line, or closes the gap there with 0. */
 export const setGap = (axis: string, before: number, size: number): GridEdit => (document, { id, grid, lattice }) => {
@@ -111,7 +111,7 @@ export const makeRoom = (id: string, shifts: boolean): GridEdit => (document, fi
 export const closeClueGaps = (id: string): GridEdit => (document, field) => {
   const block = field.blocks.find((one) => one.id === id);
   const { revision } = document;
-  if (block) document.edit((draft) => closeGaps(document, draft, block));
+  if (block) document.edit((draft) => closeGaps(document, draft, block), null);
   return document.revision === revision ? "There are no gaps between these clues" : "Gaps closed";
 };
 

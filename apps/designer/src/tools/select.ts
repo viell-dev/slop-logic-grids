@@ -272,7 +272,8 @@ export class Selecting {
   arrange(way: Way): boolean {
     this.settle();
     const { document, drawing, own } = this;
-    const orders = pastNext(document, [drawing], drawing, own, way);
+    // In End it also goes past what Start has there.
+    const orders = pastNext(document, drawing === "end" ? ["start", "end"] : [drawing], drawing, own, way);
     if (!orders.size) return false;
     const draft = document.begin(drawing);
     for (const [key, z] of orders) {
@@ -407,6 +408,8 @@ export class Selecting {
   keep(draft: Draft, before: readonly Key[]): void {
     const { revision } = this.document;
     draft.commit();
+    // What Start says already is not there after all.
+    this.own = this.own.filter((key) => this.document.get(this.drawing, key));
     if (this.document.revision !== revision) this.steps.set(this.document.lastStep!, { before, after: this.own });
   }
 

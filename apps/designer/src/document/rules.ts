@@ -39,5 +39,5 @@ export function sameSort(kind: MarkKind, a: Mark, b: Mark, place: Place): boolea
 }
 
 /** Whether two lines run through the same stops in the same runs, the one way or the other. */
-const sameLine = (a: LineMark, b: LineMark): boolean =>
+export const sameLine = (a: LineMark, b: LineMark): boolean =>
   same(a.runs, b.runs) || (a.runs.length === 1 && b.runs.length === 1 && same(a.runs[0], b.runs[0]!.toReversed()));

@@ -4,7 +4,7 @@ import { boundsOn, gridsOf } from "../document/placing";
 import { toSheet } from "../geometry/fields";
 import type { Point } from "../geometry/names";
 import { play, pixelOf } from "../help/play";
-import { HELP, type Row } from "../help/rows";
+import { HELP, type Row, type Subject } from "../help/rows";
 import { gripBounds, gripsOf, isTab } from "../tools/grid";
 import { tagOf } from "../tools/tags";
 import type { ToolId } from "../tools/toolbox";
@@ -15,14 +15,17 @@ import { TOOLS } from "./toolList";
 const props = defineProps<{ tool: ToolId }>();
 defineEmits<{ choose: [tool: ToolId]; close: [] }>();
 
-/** The rows shown: those of the active tool, which they follow, or those of the toolsets. */
-const section = ref<ToolId | "toolsets">(props.tool);
+/** The rows shown: those of the active tool, which they follow, or those of a subject that is no tool. */
+const section = ref<Subject>(props.tool);
 watch(() => props.tool, (tool) => { section.value = tool; });
 /** Other rows are read from their top, however far the ones before them were scrolled. */
 const panel = ref<HTMLElement>();
 watch(section, () => panel.value?.scrollTo(0, 0), { flush: "post" });
-const TOOLSETS = { name: "Toolsets", icon: "toolset", key: "1–0" } as const;
-const current = computed(() => (section.value === "toolsets" ? TOOLSETS : TOOLS.find((entry) => entry.id === section.value)!));
+const MORE = [
+  { id: "toolsets", name: "Toolsets", icon: "toolset", key: "1–0" },
+  { id: "drawings", name: "Start and End", icon: "end", key: "X" },
+] as const;
+const current = computed(() => [...TOOLS, ...MORE].find(({ id }) => id === section.value)!);
 const rows = computed(() => HELP[section.value].map((row) => {
   const tool = row.tool ?? (section.value as ToolId);
   const { pictures, document, field, before } = play(tool, row);
@@ -66,7 +69,7 @@ const reach = (row: Row, axis: 0 | 1, way: 1 | -1) =>
         :aria-pressed="entry.id === section"
         @click="entry.id === tool ? (section = tool) : $emit('choose', entry.id)"
       >{{ entry.name }}</button>
-      <button type="button" :aria-pressed="section === 'toolsets'" @click="section = 'toolsets'">{{ TOOLSETS.name }}</button>
+      <button v-for="entry in MORE" :key="entry.id" type="button" :aria-pressed="entry.id === section" @click="section = entry.id">{{ entry.name }}</button>
     </nav>
     <ol>
       <li v-for="(row, i) in rows" :key="row.caption">

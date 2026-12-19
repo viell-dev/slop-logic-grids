@@ -103,6 +103,9 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Add another grid         | With **Grid**, click **Add grid**: other cells, another size. Drag its name to move it, with Alt anywhere      |
 | Shape another grid       | With **Grid**, click it, its name or its entry in the panel, where it can be named, sized, placed and removed  |
 | Join two grids           | Hold Alt and drag a **Line** from one to the other. Its ends follow when a grid is moved                       |
+| Draw the solution        | Press X, or Alt+X while typing, or click **End**. Start shows beneath it and stays as it is. X goes back       |
+| Correct a clue later     | Go back to **Start** and correct it there. End shows it corrected, as it holds no copy of it                   |
+| See only the solution    | In End, click **Show only what End adds** on the tab above the sheet, and again to see Start                   |
 | Draw without a mouse     | Tab to the sheet, move with the arrow keys, Enter starts and ends a stroke. Esc leaves the sheet               |
 | Look up a tool           | Press F1 or the **?** by the tool's name, again to close it. A narrow window shows it in place of the settings |
 

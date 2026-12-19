@@ -3,6 +3,7 @@
  * running the tool along that way, so a row can never show something the tool no longer does.
  */
 import type { AreaMark, BorderLook, Ink, Key, LineLook, LineMark, Look, Paint, SymbolLook, TextMark } from "../document/design";
+import type { Drawing } from "../document/document";
 import type { NewClues, Size } from "../document/newDesign";
 import type { Point } from "../geometry/names";
 import type { AreaSettings } from "../tools/area";
@@ -39,6 +40,8 @@ export interface Move {
   everywhere?: Ink;
   /** The number key that takes up a ready-made tool of the row's toolset before this move: 1 the first, 0 the tenth. */
   picks?: number;
+  /** The drawing that X goes to before this move. Text, Fill and Border have it. */
+  switches?: Drawing;
 }
 
 /** One picture: before anything happens, after a move has gone as far as one of its points, or after a key it typed. */
@@ -59,6 +62,9 @@ export interface Row {
    * clue block of it, and so do the stops of a line. Lines are numbered in the order they are drawn, as `line|#1`.
    */
   before?: Readonly<Record<Key, Look | TextMark | LineMark | AreaMark>>;
+  /** For a row about Start and End: the drawing it begins in, whose name stands on every frame, and what End holds then. */
+  drawing?: Drawing;
+  solution?: Row["before"];
   /** The look that the tool draws with, or the kinds that the Eraser takes when some are switched off. */
   look?: FillSettings | BorderLook | TextSettings | SymbolSettings | LineSettings | AreaSettings | Erases;
   /** For a row of Grid that is about clues: the tabs that pull them out show as well, and the clue blocks there are. */
@@ -66,7 +72,7 @@ export interface Row {
   clues?: NewClues;
   moves: readonly Move[];
   frames: readonly Moment[];
-  /** For a row of the toolsets: the rail tool that draws, and the toolset whose ready-made tools a number takes up. */
+  /** For a row of no tool: the rail tool that draws, and for one of the toolsets, the one whose ready-made tools a number takes up. */
   tool?: DrawingToolId;
   toolset?: string;
 }
@@ -1095,5 +1101,55 @@ const toolsets: Row[] = [
   },
 ];
 
-/** The rows of each tool, and of the toolsets, whose rows say which tool draws. */
-export const HELP: Record<ToolId | "toolsets", readonly Row[]> = { select, text, symbol: symbols, fill, border: tracing, line: lines, area: areas, eraser: erasing, grid: shaping, hand, toolsets };
+const drawings: Row[] = [
+  {
+    caption: "X goes to End. Draw the solution there.",
+    says: "Start holds the clues 2 and 3. X goes to End, which shows them as well. A drag there paints three cells navy, and the paint lies under the clue that it passes.",
+    tool: "fill",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    drawing: "start",
+    before: { ...written("2", "f:1,0"), ...written("3", "f:3,1") },
+    look: { paint: NAVY },
+    moves: [{ way: [[0.5, 0.5], [2.5, 0.5]], button: "left", switches: "end" }],
+    frames: ["before", { move: 0, point: 1 }],
+  },
+  {
+    caption: "Correct a clue in Start. End follows.",
+    says: "In End the cells around a 2 are navy. X goes back to Start, which shows the clue alone, and typing makes it 3. X goes to End again, and the clue is 3 there too.",
+    tool: "text",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    drawing: "end",
+    before: written("2", "f:1,0"),
+    solution: painted(NAVY, "f:0,0 f:1,0 f:2,0"),
+    look: TEXT,
+    moves: [{ way: [[1.7, 0.7]], button: "left", typed: ["3"], switches: "start" }, { way: [[1.7, 0.7]], button: "none", switches: "end" }],
+    frames: ["before", { move: 0, key: 0 }, { move: 1, point: 0 }],
+  },
+  {
+    caption: "Erasing in End leaves Start as it is.",
+    says: "In End three cells are navy, and the middle one lies over a sand cell of Start. The right button is held across all three. The navy is gone and the sand cell is still there.",
+    tool: "fill",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    drawing: "end",
+    before: painted(SAND, "f:1,0"),
+    solution: painted(NAVY, "f:0,0 f:1,0 f:2,0"),
+    look: { paint: NAVY },
+    moves: [{ way: [[0.5, 0.5], [2.5, 0.5]], button: "right" }],
+    frames: ["before", { move: 0, point: 1 }],
+  },
+  {
+    caption: "Typing in End passes the given numbers.",
+    says: "Start gives 4 in the third cell. In End, with Continue in the next place switched on, a click on the first cell and 3, 1 and 2 fill the other cells in teal. The caret passes the 4.",
+    tool: "text",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    drawing: "end",
+    before: written("4", "f:2,0"),
+    look: { ...CONTINUE, ink: TEAL },
+    moves: [{ way: [[0.7, 0.7]], button: "left", typed: ["3", "1", "2"] }],
+    frames: ["before", { move: 0, key: 1 }, { move: 0, key: 2 }],
+  },
+];
+
+/** What help is about: a tool, or the toolsets or Start and End, whose rows say which tool draws. */
+export type Subject = ToolId | "toolsets" | "drawings";
+export const HELP: Record<Subject, readonly Row[]> = { select, text, symbol: symbols, fill, border: tracing, line: lines, area: areas, eraser: erasing, grid: shaping, hand, toolsets, drawings };

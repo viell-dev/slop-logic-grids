@@ -123,11 +123,10 @@ test("New does not make a grid of a size that is no size", async ({ designer, pa
   await expect(designer.sheet).toBeVisible();
 });
 
-test("the example of the plan opens, keeps what is not drawn yet, and saves unchanged", async ({ designer, page }) => {
+test("the example of the plan opens and saves unchanged", async ({ designer }) => {
   const text = await example();
   await designer.load(text);
   await expect(designer.message()).toHaveText("Opened puzzle.json");
-  await expect(page.getByText("is not shown")).toBeVisible();
   expect((await designer.save()).text).toBe(text);
 });
 
@@ -160,6 +159,10 @@ test("help opens beside the drawing and the settings, follows the tool and shows
   await expect(help.getByRole("listitem")).toHaveCount(7);
   await page.keyboard.press("h");
   await expect(help.getByRole("heading", { level: 2 })).toHaveText("Hand");
+  // What is no tool has its rows too, and another tool brings its own again.
+  await help.getByRole("button", { name: "Start and End" }).click();
+  await expect(help.getByRole("heading", { level: 2 })).toHaveText("Start and End");
+  await expect(help.getByRole("listitem")).toHaveCount(4);
   await help.getByRole("button", { name: "Close" }).click();
   await expect(help).toBeHidden();
   // The question mark opens it and closes it, as the button at the top does.
@@ -210,7 +213,8 @@ for (const [width, height, rail, toolset, panel] of [[1280, 720, 54, 168, 256], 
 
 test("no control is lost when the browser's letters are twice as large", async ({ designer, page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  // Some fonts are wider than others.
+  await page.addStyleTag({ content: "html { font-size: 200%; } body, button, input { letter-spacing: 0.07em; }" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
   for (const button of await page.getByRole("banner").getByRole("button").all()) await expect(button).toBeInViewport({ ratio: 1 });
   for (const tool of ["Fill", "Hand"]) await expect(designer.tool(tool)).toBeInViewport({ ratio: 1 });

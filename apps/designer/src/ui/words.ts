@@ -128,28 +128,39 @@ export function toolWords(using: Using): string {
   return first.toUpperCase() + rest.join("");
 }
 
-/** What is there of the sort that the tool draws. */
+/** What the words are where a place has nothing of the sort that a tool draws. */
+const NOTHING: Record<DrawingToolId, string> = { text: "no text", symbol: "no symbol", fill: "empty", border: "no border", line: "no line", area: "no area" };
+
+/** What is there of the sort that the tool draws. In End what Start has there counts as well, and is said to be Start's. */
 export function contentWords(document: DesignDocument, drawing: Drawing, field: Field, place: Place, tool: DrawingToolId, traces: boolean): string {
+  const own = wordsOn(document, drawing, field, place, tool, traces);
+  if (own !== null || drawing === "start") return own ?? NOTHING[tool];
+  const given = wordsOn(document, "start", field, place, tool, traces);
+  return given === null ? NOTHING[tool] : `${given} of Start`;
+}
+
+/** The marks of one drawing there in words, null without any, and nothing where the tool has nothing to say. */
+function wordsOn(document: DesignDocument, drawing: Drawing, field: Field, place: Place, tool: DrawingToolId, traces: boolean): string | null {
   const marks = document.marks(drawing);
   const kind = readPlace(place)?.kind;
   if (tool === "text") {
     if (kind === "free") return "";
     const texts = document.at(drawing, "text", place).map((key) => textWords(marks.get(key) as TextMark));
-    return texts.length ? texts.join(" and ") : "no text";
+    return texts.length ? texts.join(" and ") : null;
   }
   if (tool === "symbol") {
     if (kind === "free") return "";
     const symbols = document.at(drawing, "symbol", place).map((key) => shapeWords((marks.get(key) as SymbolMark).look));
-    return symbols.length ? symbols.join(" and ") : "no symbol";
+    return symbols.length ? symbols.join(" and ") : null;
   }
   if (tool === "area") {
     const here = areaKeys(marks).map((key) => marks.get(key) as AreaMark).filter((area) => area.cells.includes(place));
-    return here.length ? here.map((area) => areaWords(area.look)).join(" and ") : "no area";
+    return here.length ? here.map((area) => areaWords(area.look)).join(" and ") : null;
   }
   if (tool === "line") {
     if (kind === "free") return "";
     const lines = lineKeys(marks).map((key) => marks.get(key) as LineMark).filter((line) => isOnLine(line, place));
-    return lines.length ? lines.map((line) => lineWords(line.look)).join(" and ") : "no line";
+    return lines.length ? lines.map((line) => lineWords(line.look)).join(" and ") : null;
   }
   if (kind === "side") {
     const border = (one: Place) => marks.get(keyOf("border", one)) as BorderMark | undefined;
@@ -157,7 +168,7 @@ export function contentWords(document: DesignDocument, drawing: Drawing, field: 
     const whole = border(place);
     if (whole) return `${look(whole)} border`;
     const halves = [border(halfName(place, 0)), border(halfName(place, 1))].filter((half) => half !== undefined);
-    if (!halves.length) return "no border";
+    if (!halves.length) return null;
     return halves.length === 1 ? `${look(halves[0]!)} border on one half` : `${halves.map(look).join(" and ")} halves`;
   }
   if (traces || (kind !== "cell" && kind !== "part")) return "";
@@ -166,5 +177,5 @@ export function contentWords(document: DesignDocument, drawing: Drawing, field: 
   const clue = clueKey && (marks.get(clueKey) as TextMark);
   if (clue) return clue.text ? `${paintWords(paintOf(clue).look.paint)} with ${textWords(clue)}` : textWords(clue);
   const fill: FillMark | undefined = fillAt((key) => marks.get(key), field.lattice, place);
-  return fill ? paintWords(fill.look.paint) : "empty";
+  return fill ? paintWords(fill.look.paint) : null;
 }

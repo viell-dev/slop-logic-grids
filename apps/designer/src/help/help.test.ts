@@ -18,7 +18,7 @@ const G = "#cdc7ba";
 /** Teal and sand, as two colours store them. */
 const TS = `${T}/#cdc7ba`;
 
-/** What every row leaves behind, as the places of each colour, with what a text says. The last frame shows this. */
+/** What every row leaves behind, as the places of each colour, with what a text says, and `end:` before what is in End. The last frame shows this. */
 const ENDS: Record<string, Record<string, string>> = {
   "Click takes the top mark, Alt the next.": { [G]: "line=f:0,1-f:1,1-f:2,1-f:3,1(bulb,none)", auto: "f:1,1=5" },
   "Dragging a mark moves it by whole cells.": { [G]: "line=f:1,1-f:2,1-f:2,2(bulb,none)", auto: "f:3,0=3" },
@@ -110,6 +110,10 @@ const ENDS: Record<string, Record<string, string>> = {
   "Backing up brings marks back.": { [T]: "f:2,0", auto: "f:2,0=7" },
   "Kinds that are switched off stay.": { auto: "f:1,0=3 f:2,0=7" },
   "A number takes up a ready-made tool.": { auto: "area=f:0,0+f:1,0+f:1,1 f:0,0#0=9" },
+  "X goes to End. Draw the solution there.": { auto: "f:1,0=2 f:3,1=3", [N]: "end:f:0,0 end:f:1,0 end:f:2,0" },
+  "Correct a clue in Start. End follows.": { auto: "f:1,0=3", [N]: "end:f:0,0 end:f:1,0 end:f:2,0" },
+  "Erasing in End leaves Start as it is.": { [G]: "f:1,0" },
+  "Typing in End passes the given numbers.": { auto: "f:2,0=4", [T]: "end:f:0,0=3 end:f:1,0=1 end:f:3,0=2" },
   "Picture clues follows the colours of the cells.": { "#e07a1f": "f:0,0 f:0,1 f:1,1 f:2,1", [N]: "f:2,0" },
   "Hold I and click to draw more alike.": { [R]: "line=f:0,0-f:1,0-f:2,0 line=f:1,1-f:2,1-f:3,1" },
   "Each drag is its own line.": { [N]: "line=f:0,0-f:1,0-f:2,0(none,arrow) line=f:2,0-f:2,1-f:3,1(none,arrow)" },
@@ -140,12 +144,15 @@ const named = (key: string, mark: Mark): string => {
 const rows = [
   ...TOOLS.flatMap(({ id, name }) => HELP[id].map((row): [string, string, typeof id, Row] => [name, row.caption, id, row])),
   ...HELP.toolsets.map((row): [string, string, ToolId, Row] => ["Toolsets", row.caption, row.tool!, row]),
+  ...HELP.drawings.map((row): [string, string, ToolId, Row] => ["Start and End", row.caption, row.tool!, row]),
 ];
 
 describe.each(rows)("Help for %s: %s", (_, caption, tool, row) => {
   const { pictures, document } = play(tool, row);
   const left: Record<string, string[]> = {};
-  for (const [key, mark] of document.marks("start")) (left[colourOf(mark.look) as string] ??= []).push(named(key, mark) + order(mark));
+  for (const drawing of ["start", "end"] as const) {
+    for (const [key, mark] of document.marks(drawing)) (left[colourOf(mark.look)] ??= []).push((drawing === "end" ? "end:" : "") + named(key, mark) + order(mark));
+  }
 
   it("leaves what the rule says", () => {
     // Grid leaves the marks as they were, which its own test checks.
@@ -221,5 +228,5 @@ it("moves the second grid in the row about names, and leaves the first where it 
 });
 
 it("has an expected end for every row of a tool that draws and no other", () => {
-  expect(Object.keys(ENDS).sort()).toEqual([...HELP.select, ...HELP.text, ...HELP.symbol, ...HELP.fill, ...HELP.border, ...HELP.line, ...HELP.area, ...HELP.eraser, ...HELP.toolsets].map((row) => row.caption).sort());
+  expect(Object.keys(ENDS).sort()).toEqual([...HELP.select, ...HELP.text, ...HELP.symbol, ...HELP.fill, ...HELP.border, ...HELP.line, ...HELP.area, ...HELP.eraser, ...HELP.toolsets, ...HELP.drawings].map((row) => row.caption).sort());
 });

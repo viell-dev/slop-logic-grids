@@ -1,6 +1,7 @@
 /** What helps while drawing: a faint look at the next mark, the cursor of the keyboard, and the dots near the pointer. */
 import { SHEET } from "../document/inks";
 import { keyOf, kindOf, type Key, type Mark } from "../document/design";
+import type { Drawing } from "../document/document";
 import { slicesAt, type Edit } from "../document/fills";
 import { fillsPlace } from "../document/texts";
 import { toField, toSheet, type Field } from "../geometry/fields";
@@ -29,41 +30,41 @@ const GOING = 0.2;
  * marks that move are given to be hidden meanwhile. So are the borders of a side, which open where the symbols of the row
  * stand.
  */
-export function previewShapes(scene: Scene, edits: readonly Edit[], place: Place): { shapes: Shape[]; hides: Key[] } {
+export function previewShapes(scene: Scene, edits: readonly Edit[], place: Place, drawing: Drawing = "start"): { shapes: Shape[]; hides: Key[] } {
   if (!edits.length) return { shapes: [], hides: [] };
   const field = scene.fields.of(place);
   const added = edits.filter((edit): edit is { key: string; value: Mark } => edit.value !== undefined && covers(scene, placeOfMark(edit.key, edit.value), place));
   const kind = readPlace(place)?.kind;
-  const after = edits.some(({ key }) => kindOf(key) === "symbol" || kindOf(key) === "text") ? sceneAfter(scene, "start", edits) : null;
-  if (after && (kind === "side" || kind === "corner" || rowsOn(after, "start", place).some(({ keys }) => keys.length > 1))) {
-    const [now, then] = [marksOf(scene, "start")!, marksOf(after, "start")!];
+  const after = edits.some(({ key }) => kindOf(key) === "symbol" || kindOf(key) === "text") ? sceneAfter(scene, drawing, edits) : null;
+  if (after && (kind === "side" || kind === "corner" || rowsOn(after, drawing, place).some(({ keys }) => keys.length > 1))) {
+    const [now, then] = [marksOf(scene, drawing)!, marksOf(after, drawing)!];
     const own = new Set(added.map(({ key }) => key));
-    const staying = after.row("start", place);
-    const going = scene.row("start", place).filter((key) => !staying.includes(key));
+    const staying = after.row(drawing, place);
+    const going = scene.row(drawing, place).filter((key) => !staying.includes(key));
     const borders = kind === "side" ? [place, halfName(place, 0), halfName(place, 1)].map((one) => keyOf("border", one)).filter((key) => then.has(key)) : [];
     const shapes = [
-      ...borders.flatMap((key) => markShapes(after, key, then.get(key)!)?.shapes ?? []),
-      ...going.map((key) => group(markShapes(scene, key, now.get(key)!)?.shapes ?? [], { opacity: GOING })),
+      ...borders.flatMap((key) => markShapes(after, key, then.get(key)!, drawing)?.shapes ?? []),
+      ...going.map((key) => group(markShapes(scene, key, now.get(key)!, drawing)?.shapes ?? [], { opacity: GOING })),
       ...staying.flatMap((key) => {
-        const shown = markShapes(after, key, then.get(key)!)?.shapes ?? [];
+        const shown = markShapes(after, key, then.get(key)!, drawing)?.shapes ?? [];
         return own.has(key) ? [group(shown, { opacity: FAINT })] : shown;
       }),
     ];
-    return { shapes, hides: [...borders, ...scene.row("start", place)] };
+    return { shapes, hides: [...borders, ...scene.row(drawing, place)] };
   }
   const pale = field && kind !== "free" ? [path(closedPath(pieceOutline(field, place)), { fill: paperOf(field, slicesAt(field.lattice, place).cell) ?? SHEET, "fill-opacity": 0.55 })] : [];
   if (added.length) {
     // A clue that only loses its paint keeps its number, which stays as it is over the place that grows pale.
-    const bared = added.filter(({ key, value }) => "text" in value && !fillsPlace(key, value) && loses(scene, key));
-    if (bared.length) return { shapes: [...pale, ...bared.flatMap(({ key, value }) => markShapes(scene, key, value)?.shapes ?? [])], hides: [] };
-    return { shapes: [group(added.flatMap(({ key, value }) => markShapes(scene, key, value)?.shapes ?? []), { opacity: FAINT })], hides: [] };
+    const bared = added.filter(({ key, value }) => "text" in value && !fillsPlace(key, value) && loses(scene, drawing, key));
+    if (bared.length) return { shapes: [...pale, ...bared.flatMap(({ key, value }) => markShapes(scene, key, value, drawing)?.shapes ?? [])], hides: [] };
+    return { shapes: [group(added.flatMap(({ key, value }) => markShapes(scene, key, value, drawing)?.shapes ?? []), { opacity: FAINT })], hides: [] };
   }
   return { shapes: kind === "cell" || kind === "part" ? pale : [], hides: [] };
 }
 
 /** Whether a text fills its place with a paint as it is now. */
-function loses(scene: Scene, key: Key): boolean {
-  const mark = marksOf(scene, "start")?.get(key);
+function loses(scene: Scene, drawing: Drawing, key: Key): boolean {
+  const mark = marksOf(scene, drawing)?.get(key);
   return mark !== undefined && "text" in mark && fillsPlace(key, mark);
 }
 

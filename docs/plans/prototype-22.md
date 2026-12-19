@@ -308,8 +308,9 @@ stays there until a key or another click moves it or the typing ends. This is th
   the next cell. Two arrows held together go slantwise the same way a drag does: along a line of
   cells that runs that way, or else across corners, so that every way can be reached.
 - With Continue a run skips holes and ends where its line of cells ends. The caret then goes to the
-  next line, below where the run began, as Enter does. In End, typing also skips cells whose text
-  belongs to Start. A small label in the corner of a cell does not count as its text.
+  next line, below where the run began, as Enter does. In End, typing also skips the places whose
+  text belongs to Start, and the lines that Start has filled. A small label in the corner of a cell
+  does not count as its text.
 - A run into a cut cell takes first the piece that it meets first, and goes on from the piece that
   lies furthest ahead. Typing to the right through a cell cut from the upper left to the lower right
   fills the lower piece, then the upper one, then the next cell, cut or not. On a piece Enter with
@@ -550,9 +551,9 @@ as with Text's **One character per place** off, until Enter, Esc or the next pre
   sides. Enter takes the top mark there, and again the one below. From then on the arrows move what
   is selected. Esc selects nothing, and the arrows move the cursor again.
 - **Bring forward** (Page Up) and **Send back** (Page Down) go past the next thing that covers some
-  of the same sheet, also a printed line, so that each press shows. With nothing left there the
-  status bar says so. A thermometer that was brought over a route still lies under the digits, also
-  under those that are written later.
+  of the same sheet, also a printed line or in End a mark of Start, so that each press shows. With
+  nothing left there the status bar says so. A thermometer that was brought over a route still lies
+  under the digits, also under those that are written later.
 - **Side by side / Over each other** for [marks that share a place](#what-is-the-same-sort), **Move
   to End**, **Move to Start**.
 - [Copy a look](#copying-a-look) gives what is selected the look of another mark.
@@ -582,9 +583,10 @@ Every tool that draws, and Select, has **Copy a look** in its panel. The next cl
 takes its whole look and draws nothing. The [pipette](#colours) takes a single colour.
 
 - Holding **I** does the same while no caret shows, for as many clicks as it is held.
-- It takes the look of the mark on top. Where marks of that kind are selected, they get the look, as
-  one undo step. They stay where they are and keep the way they point, but two colours are split as
-  they are on the mark. Selected marks of other kinds stay as they are.
+- It takes the look of the mark on top, in End also of one of Start. Where marks of that kind are
+  selected, they get the look, as one undo step. They stay where they are and keep the way they
+  point, but two colours are split as they are on the mark. Selected marks of other kinds stay as
+  they are.
 - Otherwise the tool that draws such marks is taken up, with that look and turned as the mark is, so
   that the next mark is another one like it. So it is too for a click on one of the marks that are
   selected. What a mark does not tell stays as the tool has it, such as whether typing goes on in
@@ -746,6 +748,8 @@ While clues make room, typing follows these rules:
 - A click just beyond the block lands there too, and the block gets deeper once something is typed.
 - What lies in a slot moves with it: symbols, cuts and the texts on its pieces, in Start and End.
   Where every slot of a block is painted, they stay painted.
+- In End clues make no room. They would push the clues of Start, which End leaves as they are, so a
+  slot is typed in like any cell.
 - Backspace or Delete takes a clue away, and those beyond it close up, as far as the next empty
   slot. The caret waits in an open slot where the clue was, so the next thing typed takes its place.
   Backspace in an empty slot goes back to the clue before.
@@ -806,12 +810,16 @@ in empty clue slots the snapping places show faintly while editing and never in 
 ![Drawing the solution](./images/p22-end.png)
 
 - A mark belongs to Start or to End. Start shows Start. End shows both, with Start locked.
+- The switch at the top goes from one to the other, and so does X, or Alt+X while typing. The sheet
+  stays where it is and nothing is selected afterwards. New and opened designs show Start.
 - **End only adds.** Its tools draw, erase and replace End's own marks and no others, and where a
   drag starts is judged by them. A cell cut in Start has its pieces in End too. Correct a clue in
-  Start and it is corrected in End, because End holds no copy of it.
+  Start and it is corrected in End, because End holds no copy of it. A click of Select or the Eraser
+  on a mark of Start says whose it is.
 - **Saying what Start already says writes nothing,** so pasting a whole row over its givens does no
-  harm. A given that is put into Start later leaves End's mark where it is, so it can be tried and
-  taken out again.
+  harm, and the status bar says so. A text says its words, whatever its look, and where its backing
+  fills the place also that paint. Every other mark says its whole look. A given that is put into
+  Start later leaves End's mark where it is, so it can be tried and taken out again.
 - Paint from End lies under the clues and lines from End over the symbols. A shaded cell never hides
   its number, and a loop is visible across the discs it passes.
 - End cannot be mistaken for Start: teal frame with a hatched top edge, a tab that says which
@@ -821,7 +829,9 @@ in empty clue slots the snapping places show faintly while editing and never in 
   given put below it later adds nothing and is counted apart. If the two differ, the list says so.
   **Show only what End adds** hides Start for a moment.
 - Drew on the wrong one? Select and **Move to End** or **Move to Start**.
-- One undo history for both. Undoing a change in the other drawing switches to it and says so.
+- One undo history for both. Undoing a change in the other drawing switches to it and says so. The
+  title, the grids and a colour that is changed everywhere belong to the whole design, and can be
+  changed and undone in either.
 
 ## 9. Files, rules and export
 
@@ -942,10 +952,10 @@ Everything else is written new.
 
 - Every tool and every command in the top bar has a key, shown where the command is. Shortcuts never
   fire while a text field or the caret has the keyboard. New, Open, Save and Show everything (Alt+N,
-  Ctrl+O, Ctrl+S and Ctrl+0) are exceptions, and the first three keep what was typed. So is Alt with
-  a number on the sheet, but not while an input method is composing. A switch or a slider that has
-  the keyboard keeps Space and the arrows and leaves letters and Undo to the tools. The rules field
-  has its own two keys for bold and italics.
+  Ctrl+O, Ctrl+S and Ctrl+0) are exceptions, and the first three keep what was typed. So are Alt
+  with a number and Alt+X on the sheet, but not while an input method is composing. A switch or a
+  slider that has the keyboard keeps Space and the arrows and leaves letters and Undo to the tools.
+  The rules field has its own two keys for bold and italics.
 - With the sheet focused, arrow keys move a visible cursor. Enter starts and ends a stroke, so Fill,
   Border, Line and Area can be drawn without a pointer. Two arrows held together go slantwise, to a
   place at most 37° off that way, and the opposite arrow always goes back. Border's cursor stands on
