@@ -4,14 +4,17 @@
  * and what it lies above stay.
  */
 import { kindOf, placeOf, type AreaMark, type BorderMark, type FillMark, type Key, type LineMark, type Mark, type SymbolMark, type TextMark } from "../document/design";
-import { FACING, facingOf, SQUARE } from "../document/splits";
+import { FACING, facingOf, isSplit, SQUARE } from "../document/splits";
+import { shapeKind } from "../document/symbols";
 import type { Fields } from "../geometry/fields";
 import { readPlace, type Point } from "../geometry/names";
 import { outlineOf } from "../geometry/shape";
 import { placeOfMark } from "../sheet/markShapes";
+import { stopOf } from "../strokes/lineStops";
 import { areaLook } from "./area";
 import { fillMark, turnedOn } from "./fill";
 import { lineLook } from "./line";
+import type { Lands } from "./places";
 import { symbolMark, turnStep } from "./symbol";
 import { textMark } from "./text";
 import type { DrawingToolId, Settings, Using } from "./toolbox";
@@ -35,13 +38,13 @@ export function settingsOf(fields: Fields, key: Key, mark: Mark): Using {
   switch (tool) {
     case "fill": {
       const { look: { paint } } = mark as FillMark;
-      return { tool, settings: { paint, facing: typeof paint === "object" && "split" in paint ? facing() : FACING } };
+      return { tool, settings: { paint, facing: isSplit(paint) ? facing() : FACING } };
     }
     case "border": return { tool, settings: { ...(mark as BorderMark).look } };
     case "text": {
       const { look, turn } = mark as TextMark;
-      const split = typeof look.backingPaint === "object" && "split" in look.backingPaint;
-      return { tool, settings: { ...look, lands: "auto", turn: aroundZero(turn), single: false, continues: false, ...(split ? { facing: facing() } : {}) } };
+      const faces = isSplit(look.backingPaint) ? { facing: facing() } : {};
+      return { tool, settings: { ...look, lands: "auto", turn: aroundZero(turn), single: false, continues: false, ...faces } };
     }
     case "symbol": {
       const { look, turn } = mark as SymbolMark;
@@ -49,6 +52,70 @@ export function settingsOf(fields: Fields, key: Key, mark: Mark): Using {
     }
     case "line": return { tool, settings: { ...(mark as LineMark).look, through: "auto" } };
     case "area": return { tool, settings: { ...(mark as AreaMark).look, label: false } };
+  }
+}
+
+/** Which sorts of place a tool lands on with a setting. On a spot it also lands with Shift. */
+const LANDS: Readonly<Record<string, readonly Lands[]>> = { cell: ["cell", "piece"], part: ["piece", "cell"], spot: ["spot", "cell"], side: ["side"], corner: ["corner"] };
+
+/**
+ * The settings with which a tool goes on drawing marks like this one, turned as it is. What the mark does not tell stays
+ * as the tool has it: whether typing continues, whether a label follows, and where marks land, as long as this one could
+ * have been put there with it.
+ */
+export function likeIt(fields: Fields, key: Key, mark: Mark, now: Settings): Using {
+  const using = settingsOf(fields, key, mark);
+  const lands = (setting: Lands): Lands => {
+    const kind = readPlace(placeOfMark(key, mark))?.kind ?? "free";
+    return kind === "free" || LANDS[kind]?.includes(setting) ? setting : "auto";
+  };
+  switch (using.tool) {
+    case "fill": return { tool: "fill", settings: { ...using.settings, facing: isSplit(using.settings.paint) ? using.settings.facing : now.fill.facing } };
+    case "border": return using;
+    case "text": {
+      const { text } = mark as TextMark;
+      const { text: { lands: where, single, continues } } = now;
+      return { tool: "text", settings: { ...using.settings, lands: lands(where), single: single && [...text].length < 2, continues } };
+    }
+    case "symbol": {
+      // An arrow that aimed would not face as this one does.
+      const aims = now.symbol.aims && !shapeKind(using.settings.shape)?.aims;
+      return { tool: "symbol", settings: { ...using.settings, lands: lands(now.symbol.lands), aims } };
+    }
+    case "line": {
+      const { through } = now.line;
+      const fits = through !== "auto" && (mark as LineMark).runs.flat().every((stop) => stopOf(stop) === through);
+      return { tool: "line", settings: { ...using.settings, through: fits ? through : "auto" } };
+    }
+    case "area": return { tool: "area", settings: { ...using.settings, label: now.area.label } };
+  }
+}
+
+/**
+ * What marks of the same kind change to look like this one. The way a symbol or a text is turned is no part of its look, so
+ * that an arrow which takes the look of another still points where it did. Two colours face as they do here.
+ */
+export function lookOf(fields: Fields, key: Key, mark: Mark): Partial<Settings[DrawingToolId]> {
+  const { tool, settings } = settingsOf(fields, key, mark);
+  switch (tool) {
+    case "fill": return isSplit(settings.paint) ? settings : { paint: settings.paint };
+    case "border": return settings;
+    case "text": {
+      const { ink, size, weight, face, backing, backingPaint, facing } = settings;
+      return { ink, size, weight, face, backing, backingPaint, ...(facing === undefined ? {} : { facing }) } as Partial<Settings["text"]>;
+    }
+    case "symbol": {
+      const { shape, ink, size, open, line } = settings;
+      return { shape, ink, size, open, line } as Partial<Settings["symbol"]>;
+    }
+    case "line": {
+      const { ink, width, dash, ends, apart } = settings;
+      return { ink, width, dash, ends, apart } as Partial<Settings["line"]>;
+    }
+    case "area": {
+      const { outline, ink, width, round, wash } = settings;
+      return { outline, ink, width, round, wash } as Partial<Settings["area"]>;
+    }
   }
 }
 
@@ -79,7 +146,7 @@ export function turned(fields: Fields, key: Key, mark: Mark, back: boolean): Par
   }
   const { facing } = settings as Settings["fill"];
   const { paint = (settings as Settings["text"]).backingPaint } = settings as Partial<Settings["fill"]>;
-  return typeof paint === "object" && "split" in paint ? { facing: turnedOn({ paint, facing: facing ?? FACING }, outlineUnder(fields, key, mark), back) } : null;
+  return isSplit(paint) ? { facing: turnedOn({ paint, facing: facing ?? FACING }, outlineUnder(fields, key, mark), back) } : null;
 }
 
 /** The look of the next mark of a tool, and the way it faces. */

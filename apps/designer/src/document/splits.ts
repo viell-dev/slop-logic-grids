@@ -11,6 +11,9 @@ import { mean, middleOfSlices, slicesFrom, subtract } from "../geometry/shape";
 /** A cell of a square grid, corners first from the top left and clockwise as the grid lists them. */
 export const SQUARE: readonly Point[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
+/** Whether a paint is two colours. */
+export const isSplit = (paint: Paint | undefined): paint is Extract<Paint, { split: unknown }> => typeof paint === "object" && "split" in paint;
+
 /** The way that R first sets: the first colour to the upper right, where a split from the first corner puts it. */
 export const FACING = 45;
 

@@ -74,7 +74,9 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Take a mark again        | Choose **Select** (V) and click it. Alt-click takes the one below, and **Here** lists all marks of the cell    |
 | Take several marks       | Drag a box around them, or Shift-click each. Double-click takes a border with all that it runs on with         |
 | Take all of one look     | Take one of them and click **Select same look**                                                                |
+| Draw more like a mark    | Hold I and click it, or click **Copy a look** and then the mark. Its tool comes up with that look              |
 | Restyle marks            | Set their look in the panel under **Selected**. R turns symbols and splits, Delete takes the marks away        |
+| Give marks another look  | Select them, hold I and click a mark of that kind that looks as they should                                    |
 | Move marks               | Drag what is selected, or press an arrow key. With Alt, texts, symbols and lines leave the grid                |
 | Copy marks               | Drag them with Ctrl, or press Ctrl+D for a copy beside them. Again and again it makes a row                    |
 | Copy to another place    | Press Ctrl+C or Ctrl+X, point at a cell and press Ctrl+V, also in another design with cells of that shape      |

@@ -26,6 +26,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "Shift and a click add or take out.": { auto: "e:1,0,W=dot e:2,1,W=dot" },
   "Double-click edits a text, words and look.": { auto: "f:0,0=1", [R]: "f:1,1=12" },
   "Double-click takes a whole border.": { [N]: "e:1,1,N e:2,1,N e:3,1,W e:3,2,W", [R]: "e:3,2,N" },
+  "Hold I and click to copy a look.": { [R]: "line=f:0,0-f:0,1-f:0,2 line=f:2,0-f:3,0-f:3,1" },
   "Arrows move what is selected, Delete removes it.": { [N]: "f:2,0" },
   "Ctrl and a drag make a copy.": { [G]: "line=f:0,2-f:0,1-f:0,0(bulb,none) line=f:2,2-f:2,1-f:2,0(bulb,none)" },
   "Ctrl+C copies, Ctrl+V pastes at the pointer.": { [G]: "line=f:0,0-f:1,0-f:1,1(bulb,none) line=f:2,1-f:3,1-f:3,2(bulb,none)" },
@@ -109,6 +110,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "Kinds that are switched off stay.": { auto: "f:1,0=3 f:2,0=7" },
   "A number takes up a ready-made tool.": { auto: "area=f:0,0+f:1,0+f:1,1 f:0,0#0=9" },
   "Picture clues follows the colours of the cells.": { "#e07a1f": "f:0,0 f:0,1 f:1,1 f:2,1", [N]: "f:2,0" },
+  "Hold I and click to draw more alike.": { [R]: "line=f:0,0-f:1,0-f:2,0 line=f:1,1-f:2,1-f:3,1" },
   "Each drag is its own line.": { [N]: "line=f:0,0-f:1,0-f:2,0(none,arrow) line=f:2,0-f:2,1-f:3,1(none,arrow)" },
 };
 /** A colour, or a pattern by its name and colour, or two colours one after the other. */

@@ -137,6 +137,12 @@ export const WORDS_HINTS: readonly Hint[] = [
   { keys: ["Enter"], does: "end the typing" },
 ];
 
+/** The hints of Copy a look, with any tool. */
+export const LOOK_HINTS: readonly Hint[] = [
+  { keys: ["Click"], does: "copy the look of the top mark" },
+  { keys: ["Esc"], does: "leave it" },
+];
+
 /** The hints of Area while the caret waits for the label of a new area. */
 export const LABEL_HINTS: readonly Hint[] = [
   { keys: ["Type"], does: "the total" },

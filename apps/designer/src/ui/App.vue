@@ -13,7 +13,7 @@ import { PIPETTE } from "./pipette";
 import SelectedPanel from "./SelectedPanel.vue";
 import { Shapes } from "./Shapes";
 import { Studio } from "./studio";
-import { LABEL_HINTS, textHints, TOOLS, WORDS_HINTS } from "./toolList";
+import { LABEL_HINTS, LOOK_HINTS, textHints, TOOLS, WORDS_HINTS } from "./toolList";
 import ToolsetColumn from "./ToolsetColumn.vue";
 
 const studio = new Studio();
@@ -36,6 +36,7 @@ watch([helpOpen, folded], () => studio.resize(), { flush: "post" });
 
 const tool = computed(() => TOOLS.find((entry) => entry.id === state.tool)!);
 const hints = computed(() => {
+  if (state.looking) return LOOK_HINTS;
   if (state.tool === "area" && state.caret) return LABEL_HINTS;
   if (state.tool === "select" && state.caret) return WORDS_HINTS;
   return state.tool === "text" ? textHints(tool.value, state.text, state.cluesOn) : tool.value.hints;
@@ -160,6 +161,7 @@ function onKeydown(event: KeyboardEvent) {
   if (key === "r" && state.tool === "select") return run(() => studio.turnSelected(event.shiftKey));
   if (key === "r" && state.tool === "symbol") return run(() => studio.turnSymbol(event.shiftKey));
   if (key === "r" && (state.tool === "fill" || state.tool === "text")) return run(() => studio.turnSplit(event.shiftKey));
+  if (key === "i" && !event.shiftKey) return run(() => { if (!event.repeat) studio.copyLook(true); });
   const chosen = TOOLS.find((entry) => entry.key.toLowerCase() === key);
   if (chosen) run(() => studio.choose(chosen.id));
 }
@@ -271,7 +273,7 @@ onBeforeUnmount(() => {
     <main
       ref="host"
       class="sheet"
-      :class="[state.tool, { panning: state.panning, pointed, pipette: state.pipette !== null, gripped: state.gripped, copying: state.copying }]"
+      :class="[state.tool, { panning: state.panning, pointed, pipette: state.pipette !== null || state.looking !== null, gripped: state.gripped, copying: state.copying }]"
       tabindex="0"
       role="application"
       aria-label="Sheet"
@@ -310,6 +312,7 @@ onBeforeUnmount(() => {
         <i :style="{ background: state.pipette.ink }" />{{ state.pipette.ink }}
       </span>
     </div>
+    <div v-if="state.looking?.at && state.looking.words" class="doing" :style="beside(state.looking.at)" aria-hidden="true"><span>{{ state.looking.words }}</span></div>
     <div v-if="state.doing" class="doing" :style="beside(state.doing.at)" aria-hidden="true"><span>{{ state.doing.words }}</span></div>
 
     <aside class="panel" aria-label="Settings">
@@ -319,6 +322,15 @@ onBeforeUnmount(() => {
           <button type="button" class="ask" :aria-label="`Help for ${tool.name}`" title="Help (F1)" :aria-pressed="helpOpen" @click="helpOpen = !helpOpen">?</button>
         </h2>
         <svg v-if="sample" class="sample" :viewBox="sample.box" aria-hidden="true"><Shapes :shapes="sample.shapes" /></svg>
+        <button
+          v-if="draws(state.tool) || state.tool === 'select'"
+          type="button"
+          class="copy-look"
+          aria-keyshortcuts="I"
+          title="Then click a mark to draw more like it, or to give its look to what is selected. Or hold I and click"
+          :aria-pressed="state.looking !== null"
+          @click="studio.copyLook()"
+        ><Icon name="look" />Copy a look<kbd v-if="!state.typing" aria-hidden="true">I</kbd></button>
         <div v-if="state.selected?.kinds.length" class="sorts" role="group" aria-label="Select only">
           <button v-for="{ kind, words } in state.selected.kinds" :key="kind" type="button" :title="`Select only the ${words}`" @click="studio.takeOnly(kind)">{{ words }}</button>
         </div>

@@ -328,16 +328,17 @@ export class Selecting {
    * the same for all, and in everything else each mark stays as it is. Tells how many the change left out, as it would
    * have hidden them.
    */
-  restyle(patch: Partial<Settings[DrawingToolId]>): number {
+  restyle(patch: Partial<Settings[DrawingToolId]>, only?: MarkKind): number {
     const { document, drawing } = this;
     this.change ??= { draft: document.begin(drawing), before: this.own, marks: placedOf(document, drawing, this.own), patch: {} };
     const { draft, marks } = this.change;
     this.change.patch = { ...this.change.patch, ...patch };
     const all = this.change.patch;
+    const takes = (key: Key) => only === undefined || kindOf(key) === only;
     draft.rewind(0);
     const { fields } = document;
-    this.own = restyled(document, draft, drawing, marks.map(({ key, mark }) => ({ key, mark: withSettings(fields, key, mark, all) })));
-    return marks.filter(({ mark }) => wouldHide(mark, all)).length;
+    this.own = restyled(document, draft, drawing, marks.map(({ key, mark }) => ({ key, mark: takes(key) ? withSettings(fields, key, mark, all) : mark })));
+    return marks.filter(({ key, mark }) => takes(key) && wouldHide(mark, all)).length;
   }
 
   /** R turns each symbol that is selected by a step of its own place, and each paint of two colours. Tells how many turned. */
