@@ -48,6 +48,8 @@ const TYPES_INTO = "textarea, select, input:not([type=checkbox], [type=radio], [
 /** Under this many pixels of travel a press and release is a click. */
 const CLICK = 4;
 
+/** What stands beside the pointer while the caret waits for the label of a new area. */
+const ASKS = "Type a total, or go on drawing";
 /** What the status bar says when a clue finds no slot, as its line cannot get another one. */
 const FULL = "There is no room for another clue on this line";
 /** What the status bar says when a place keeps its character and a key is ignored. */
@@ -838,7 +840,8 @@ export class Studio {
       return sheet.setOverlay(place === null ? [] : aimShapes(ground.field, place));
     }
     const { field, target, way, held } = caret;
-    const { shapes, bar } = caretPicture(this.document, "start", { field, target, held, heading: headingOf(field.lattice, way) }, typing.behind, this.caretSize);
+    const heading = state.tool === "area" ? null : headingOf(field.lattice, way);
+    const { shapes, bar } = caretPicture(this.document, "start", { field, target, held, heading }, typing.behind, this.caretSize);
     state.where = this.whereWords(field, target.place);
     state.content = contentWords(this.document, "start", field, target.place, "text", false);
     // Where the caret is in words is worth announcing once keys have moved it.
@@ -849,6 +852,8 @@ export class Studio {
     const [x, y] = toPixel(this.view, [bar.at[0], bar.at[1] - bar.height / 2]);
     const bottom = toPixel(this.view, [bar.at[0], bar.at[1] + bar.height / 2])[1];
     state.caret = { left: left + x, top: top + y, height: Math.max(8, bottom - y) };
+    // The caret waits in the first cell of a new area, and the eyes are where the drag ended.
+    if (state.tool === "area" && !typing.behind) state.doing = { words: ASKS, at: (this.cursor ? null : pointer) ?? [x, y] };
   }
 
   /** Once the typing has ended, the sheet takes the keys from the hidden field, so that the arrows and Enter reach it. */
@@ -1248,6 +1253,7 @@ export class Studio {
     this.typed = null;
     if (!typed) return;
     typed.draft.commit();
+    this.caretByKeys = true;
     this.labelArea();
   }
 

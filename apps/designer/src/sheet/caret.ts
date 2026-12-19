@@ -57,20 +57,29 @@ function standingAt(document: DesignDocument, drawing: Drawing, field: Field, ta
   return { box: aroundText(laid, mark.look, ROUND_TEXT).map((p) => toSheet(field, p)), at: toSheet(field, laid.at), turn };
 }
 
+/** An empty box for two digits where a label goes, which shows better than the ring of a spot that something can be typed. */
+function boxFor(document: DesignDocument, drawing: Drawing, field: Field, target: Target, size: number): Standing {
+  const mark: TextMark = { look: { ink: "auto", size, weight: 400, face: "sans" }, text: "00" };
+  const laid = layText(field, target.place, mark, [mark], undefined, crowdAt(sceneOf(document, [drawing]), drawing, field, target.place));
+  return { box: aroundText(laid, mark.look, ROUND_TEXT).map((p) => toSheet(field, p)), at: toSheet(field, laid.at), turn: 0, empty: true };
+}
+
 /**
  * The caret on its place, pointing the way typing goes, with its bar. Once its text waits there or is written, the caret
  * goes round it, so that it can be read. A place that keeps the character written there shows no bar, since nothing more
- * is typed into it.
+ * is typed into it. A label goes nowhere from its place: without a heading the caret goes round the text that stands there
+ * already, or shows an empty box.
  */
 export function caretPicture(
   document: DesignDocument,
   drawing: Drawing,
-  caret: { field: Field; target: Target; heading: Point; held?: boolean },
+  caret: { field: Field; target: Target; heading: Point | null; held?: boolean },
   waits: boolean,
   size: number,
 ): { shapes: Shape[]; bar: Bar } {
   const { field, target, heading, held } = caret;
   const bar = caretBar(document, drawing, field, target, waits, size);
-  const text = waits || held ? standingAt(document, drawing, field, target) : null;
+  const written = waits || held || !heading ? standingAt(document, drawing, field, target) : null;
+  const text = written ?? (heading ? null : boxFor(document, drawing, field, target, size));
   return { shapes: caretShapes(field, target.place, heading, held ? null : bar, text), bar };
 }
