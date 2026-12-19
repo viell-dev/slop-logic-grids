@@ -2,7 +2,7 @@
  * What help shows, as data: a small grid, the way of the hand, what is held, and a caption. The frames are drawn by
  * running the tool along that way, so a row can never show something the tool no longer does.
  */
-import type { AreaMark, BorderLook, Key, LineLook, LineMark, Look, Paint, SymbolLook, TextMark } from "../document/design";
+import type { AreaMark, BorderLook, Ink, Key, LineLook, LineMark, Look, Paint, SymbolLook, TextMark } from "../document/design";
 import type { NewClues, Size } from "../document/newDesign";
 import type { Point } from "../geometry/names";
 import type { AreaSettings } from "../tools/area";
@@ -35,6 +35,8 @@ export interface Move {
   shares?: "beside" | "over";
   /** The pipette is picked up on the colour line before this click, which takes the colour there and draws nothing. */
   pipette?: true;
+  /** The colour that the tool's one becomes in the whole design before this move, with Change it everywhere. Only Fill has it. */
+  everywhere?: Ink;
   /** The number key that takes up a ready-made tool of the row's toolset before this move: 1 the first, 0 the tenth. */
   picks?: number;
 }
@@ -190,6 +192,19 @@ const fill: Row[] = [
     look: { paint: NAVY },
     moves: [{ way: [[0.72, 0.28]], button: "left", pipette: true }, { way: [[0.5, 1.5], [1.5, 1.5], [2.5, 1.5]], button: "left" }],
     frames: ["before", { move: 0, point: 0 }, { move: 1, point: 2 }],
+  },
+  {
+    caption: "Own colour changes a colour everywhere, clues too.",
+    says: "A picture has teal and navy cells, and clues in the same colours above it. Own colour is open for teal and Change it everywhere is on. When teal becomes red there, all teal cells and clues are red. A click then paints the last cell red as well.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    clues: { sides: [{ axis: "y", end: "start" }], slots: 2 },
+    before: {
+      ...painted(TEAL, "f:0,0 f:0,1 f:1,1"), ...painted(NAVY, "f:2,0"),
+      "text|.top/f:0;0": clue("2", TEAL), "text|.top/f:1;0": clue("1", TEAL), "text|.top/f:2;0": clue("1", TEAL), "text|.top/f:2;1": clue("1", NAVY),
+    },
+    look: { paint: TEAL },
+    moves: [{ way: [[2.5, 1.5]], button: "none", everywhere: RED }, { way: [[2.5, 1.5]], button: "left" }],
+    frames: ["before", { move: 0, point: 0 }, { move: 1, point: 0 }],
   },
   {
     caption: "Shift paints the part at one side.",

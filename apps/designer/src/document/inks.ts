@@ -1,4 +1,4 @@
-import type { GridEntry, Ink, Look, Mark, Paint } from "./design";
+import type { GridEntry, Ink, Look, Mark, Paint, TextLook } from "./design";
 
 /** The standard colours, the same on every colour line. */
 export const STANDARD: readonly { ink: Ink; name: string }[] = [
@@ -12,6 +12,10 @@ export const STANDARD: readonly { ink: Ink; name: string }[] = [
   { ink: "#ffffff", name: "White" },
 ];
 export const SHEET: Ink = "#fcfaf5";
+export const WHITE: Ink = "#ffffff";
+
+/** Whether the backing of a text has a paint of its own. One that does not say which is white. */
+export const isPainted = (backing: TextLook["backing"]): boolean => backing === "disc" || backing === "box" || backing === "place";
 
 const standard = new Set<Ink>(["auto", ...STANDARD.map((entry) => entry.ink)]);
 
@@ -30,10 +34,13 @@ export function inksOfPaint(paint: Paint): Ink[] {
   return "split" in paint ? paint.split : [paint.ink];
 }
 
-function inksOfLook(look: Look): Ink[] {
+/** The colours of a look, or of the settings that a tool draws it with. */
+export function inksOfLook(look: Look): Ink[] {
   if ("paint" in look) return inksOfPaint(look.paint);
-  const more = "wash" in look && look.wash ? [look.wash] : "backingPaint" in look && look.backingPaint ? inksOfPaint(look.backingPaint) : [];
-  return [look.ink, ...more];
+  if ("wash" in look && look.wash) return [look.ink, look.wash];
+  if (!("face" in look)) return [look.ink];
+  const behind = look.backingPaint ?? (isPainted(look.backing) ? WHITE : undefined);
+  return behind === undefined ? [look.ink] : [look.ink, ...inksOfPaint(behind)];
 }
 
 export const inksOfMark = (mark: Mark): Ink[] => inksOfLook(mark.look);

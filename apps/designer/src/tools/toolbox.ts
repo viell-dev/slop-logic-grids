@@ -17,8 +17,9 @@ export type Using = { [Id in DrawingToolId]: { tool: Id; settings: Settings[Id] 
  * None of them draws.
  */
 export type ToolId = "select" | DrawingToolId | "eraser" | "grid" | "hand";
+export const DRAWING: readonly DrawingToolId[] = ["text", "symbol", "fill", "border", "line", "area"];
 /** Whether a tool draws marks, with settings of its own for the next one. */
-export const draws = (tool: ToolId): tool is DrawingToolId => !["select", "eraser", "grid", "hand"].includes(tool);
+export const draws = (tool: ToolId): tool is DrawingToolId => (DRAWING as readonly ToolId[]).includes(tool);
 
 /** Every tool that draws. They read their settings anew for each mark. */
 export const toolbox = (settings: Settings): Record<DrawingToolId, DrawingTool> & { text: TextTool; symbol: SymbolTool; fill: FillTool; area: AreaTool } => ({

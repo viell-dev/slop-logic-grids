@@ -111,6 +111,15 @@ export class DesignDocument {
     return this.maps[map].get(key);
   }
 
+  /**
+   * One of the design's own colours gives its place in their list to another that is not there yet, when it is changed in
+   * the whole design. Otherwise a new colour goes to the end, and one that nothing uses any more stays.
+   */
+  turnColour(from: Ink, to: Ink): void {
+    const at = this.ownColours.indexOf(from);
+    if (at >= 0 && isOwn(to) && !this.ownColours.includes(to)) this.ownColours[at] = to;
+  }
+
   /** A number for a line, an area or a free mark. It is not used again while the design is open. */
   nextNumber(): number {
     return ++this.running;

@@ -6,11 +6,12 @@ import { isOnLine, lineKeys } from "../document/lines";
 import { STANDARD } from "../document/inks";
 import { fillsPlace, paintOf } from "../document/texts";
 import type { Field } from "../geometry/fields";
-import { KINDS } from "../geometry/kinds";
+import { KINDS, plural } from "../geometry/kinds";
 import { halfName, readPlace, type Cell, type Place, type Point } from "../geometry/names";
 import { wayWords } from "../geometry/arrows";
 import { centreOf, middle, outlineOf, slicesFrom, slicesOf, spokeEnd, subtract } from "../geometry/shape";
 import { areaKeys } from "../tools/area";
+import type { Uses } from "../tools/recolour";
 import type { DrawingToolId, Using } from "../tools/toolbox";
 
 const lowest = new WeakMap<Field, Record<string, number>>();
@@ -100,6 +101,10 @@ export function areaWords({ outline, ink, wash }: AreaLook): string {
   const kind = outline === "sides" ? "region" : "cage";
   return `${outline === "dashes" ? "dashed " : ""}${paintWords(ink)} ${kind}${wash ? ` on ${paintWords(wash)}` : ""}`;
 }
+
+/** How often a colour is used: `14 marks and 1 paper`. */
+export const usesWords = ({ marks, papers }: Uses): string =>
+  [...(marks || !papers ? [`${marks} ${plural("mark", marks)}`] : []), ...(papers ? [`${papers} ${plural("paper", papers)}`] : [])].join(" and ");
 
 /** What a tool with these settings draws, for a name to begin with: `Dashed red line with bulb`. */
 export function toolWords(using: Using): string {

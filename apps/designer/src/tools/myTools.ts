@@ -6,11 +6,10 @@ import type { AreaLook, BorderLook, FillLook, LineLook, SymbolLook, TextLook } f
 import { asObject, field, readChoice, readList, readNumber, readString } from "../document/jsonFields";
 import { readLook } from "../document/readFile";
 import type { ReadyMade } from "./readyMade";
-import type { DrawingToolId, Using } from "./toolbox";
+import { DRAWING, type DrawingToolId, type Using } from "./toolbox";
 
 export const LONGEST_NAME = 40;
 
-const TOOLS: readonly DrawingToolId[] = ["text", "symbol", "fill", "border", "line", "area"];
 const LANDS = ["auto", "cell", "side", "corner", "spot", "piece"] as const;
 
 /** A name as it is kept: without spaces around it, and not longer than the list has room for. */
@@ -37,7 +36,7 @@ function readTool(value: unknown): ReadyMade | null {
   try {
     const entry = asObject(value, "A tool");
     const name = tidy(readString(field(entry, "name"), "The name of a tool"));
-    return name ? { name, ...readUsing(readChoice(field(entry, "tool"), name, TOOLS), asObject(field(entry, "settings"), name), name) } : null;
+    return name ? { name, ...readUsing(readChoice(field(entry, "tool"), name, DRAWING), asObject(field(entry, "settings"), name), name) } : null;
   } catch {
     return null;
   }

@@ -217,6 +217,8 @@ legend { margin-bottom: 0.375rem; padding: 0; color: var(--quiet); font-weight: 
 .none span { background: linear-gradient(135deg, transparent 45%, currentColor 45% 55%, transparent 55%); }
 .mix span { border-color: #59606c; background: conic-gradient(#c8452f, #e0b53a, #2f9c95, #2f6fbf, #8a4fbf, #c8452f); }
 .auto .icon { width: 0.875rem; height: 0.875rem; }
+.check.everywhere { margin-top: 0.5rem; align-items: start; }
+.everywhere small { display: block; color: var(--quiet); font-weight: 400; }
 .picker { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
 .picker .field { position: relative; height: 7rem; border: 1px solid #59606c; border-radius: 0.1875rem; background-image: linear-gradient(to top, #000000, transparent), linear-gradient(to right, #ffffff, transparent); cursor: crosshair; touch-action: none; }
 .picker .field:focus-visible { outline: 2px solid var(--start); outline-offset: 1px; }

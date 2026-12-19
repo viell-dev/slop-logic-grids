@@ -29,6 +29,7 @@ import { ClueStroke } from "../tools/clues";
 import { gridTool, gripsOf, isTab, sameGrip } from "../tools/grid";
 import { firstWay, headingOf } from "../tools/places";
 import { pictureColoursOf, toolsets } from "../tools/readyMade";
+import { recolour } from "../tools/recolour";
 import { Selecting, type SelectPress } from "../tools/select";
 import { likeIt, lookOf } from "../tools/settingsOf";
 import { MoveStroke, onTag } from "../tools/tags";
@@ -171,6 +172,11 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       const toolset = toolsets(pictureColoursOf(document.marks("start"))).find(({ name }) => name === row.toolset)!;
       setAll(toolset.tools[(move.picks + 9) % 10]!.settings);
       typed.push(String(move.picks));
+    }
+    if (move.everywhere && settings && "paint" in settings) {
+      const [from, to] = [settings.paint as Ink, move.everywhere];
+      document.edit((draft) => recolour(document, draft, from, to));
+      settings.paint = to;
     }
     const keys = keysOf(move);
     const reach = (i: number) => {

@@ -152,7 +152,7 @@ test("help opens beside the drawing and the settings, follows the tool and shows
   await expect.poll(async () => (await boxes()).map(({ x, width }) => Math.round(x + width))).toEqual([742, 1022, 1440]);
   await panel.getByRole("button", { name: "Red", exact: true }).click();
   await expect(panel.getByRole("button", { name: "Red", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(help.getByRole("listitem")).toHaveCount(13);
+  await expect(help.getByRole("listitem")).toHaveCount(14);
   await designer.drag([[0.5, 0.5]]);
   await designer.expectMarks(["fill|g1/f:0,0"]);
   await page.keyboard.press("b");
