@@ -5,7 +5,7 @@
 import { type CDPSession, type Page } from "@playwright/test";
 import { writeDesign } from "../src/document/writeFile";
 import { expect, test } from "../e2e/designer";
-import { denseDesign } from "./dense";
+import { denseDesign, solved } from "./dense";
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 test.describe.configure({ timeout: 180_000 });
@@ -144,5 +144,14 @@ for (const side of [50, 100]) {
     await page.mouse.down();
     report("paint in End", await cost(page, session, (i) => page.mouse.move(...over[i]!), 100), limits(8));
     await page.mouse.up();
+
+    // What End adds is counted after every step, here of a solution that has something in every cell.
+    page.once("dialog", (dialog) => void dialog.accept());
+    await designer.load(writeDesign(solved(denseDesign(side))));
+    await expect(designer.message()).toContainText("Opened");
+    await page.keyboard.press("Control+0");
+    await page.keyboard.press("x");
+    await expect(page.getByRole("region", { name: "What End adds" })).toContainText("marks");
+    await reportQuickest("a step in a full End", () => cost(page, session, (i) => page.mouse.click(...over[i]!), 10), limits(50));
   });
 }

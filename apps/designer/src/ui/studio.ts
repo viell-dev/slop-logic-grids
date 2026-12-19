@@ -54,6 +54,7 @@ import { TextPress, Typing, type LeftOff } from "../tools/typing";
 import { besideWords, slotWords, type GridEdit, type GridMix } from "./gridEdits";
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
 import { Shelf } from "./shelf";
+import { addedBy, type Added } from "./adds";
 import { counted, hereOf, markWords, selectedOf, whereIs, type Here, type Selected } from "./selected";
 import { contentWords, facingWords, paintWords, placeWords, toolWords, usesWords } from "./words";
 
@@ -178,6 +179,8 @@ export class Studio {
     /** What Select has taken, or the text that is being edited, for the panel. And what lies where the last click of Select was. */
     selected: null as Selected | null,
     here: null as Here | null,
+    /** What End adds to Start, while End is drawn on. */
+    added: null as Added | null,
   });
   document!: DesignDocument;
 
@@ -1013,6 +1016,7 @@ export class Studio {
     state.caret = null;
     state.gripped = false;
     this.showSelected();
+    this.listAdded();
     // The pipette shows the colour it would take, beside the pointer, and nothing of the tool.
     if (state.pipette && !cursor) {
       [state.where, state.content] = ["", ""];
@@ -1126,6 +1130,13 @@ export class Studio {
       state.selected = selectedOf(document, drawing, selecting, selecting.settings);
     } else state.selected = selectedOf(document, drawing, selecting, state.selected.using as Using | null);
     state.here = state.tool === "select" ? hereOf(document, drawing, selecting, this.toolsets) : null;
+  }
+
+  /** Lists what End adds, anew after every step that is kept, undone or done again. */
+  private listAdded(): void {
+    const { document, state } = this;
+    if (!this.changed("added", document.revision, state.drawing, state.pictureColours, state.myTools)) return;
+    state.added = state.drawing === "end" ? addedBy(document, this.toolsets) : null;
   }
 
   /** Whether something that is shown has to be worked out again, as what it is worked out from is not what it was the last time. */
@@ -1805,6 +1816,29 @@ export class Studio {
     this.refreshOverlay();
   }
 
+  /** Selects some marks of End that the list of what it adds counts. */
+  takeAdded(keys: readonly Key[]): void {
+    this.finish();
+    this.choose("select");
+    this.selecting.take(keys);
+    this.say(`${counted(keys.length, "mark")} selected`);
+    this.revealMarks(keys);
+    this.refreshOverlay();
+  }
+
+  /** Takes what is selected to the other drawing, which shows from then on. */
+  moveToOther(): void {
+    const { length } = this.selecting.keys;
+    if (this.state.tool !== "select" || this.drag || !length) return;
+    this.finish();
+    const to = this.state.drawing === "start" ? "end" : "start";
+    this.selecting.moveTo(this.picks[to]);
+    const { keys } = this.picks[to];
+    this.setDrawing(to);
+    const left = length - keys.length;
+    this.say(`${counted(keys.length, "mark")} moved to ${to === "end" ? "End" : "Start"}${left ? `. ${left} left out, as Start has the same` : ""}`);
+  }
+
   /** Deletes what is selected. */
   deleteSelected(): void {
     const { length } = this.selecting.keys;
@@ -2273,6 +2307,17 @@ export class Studio {
     const into = (value: number, size: number) => Math.min(size - margin, Math.max(margin, value)) - value;
     const [dx, dy] = [into(x, this.window.width), into(y, this.window.height)];
     if (dx || dy) this.setView({ ...this.view, x: this.view.x + dx, y: this.view.y + dy });
+  }
+
+  /** Scrolls the sheet to the first of some marks when none of them shows. */
+  private revealMarks(keys: readonly Key[]): void {
+    const { width, height } = this.window;
+    const points = keys.flatMap((key) => markOutline(this.document.fields, key, this.mark(key)));
+    const shows = (point: Point) => {
+      const [x, y] = toPixel(this.view, point);
+      return x >= 0 && y >= 0 && x <= width && y <= height;
+    };
+    if (points.length && !points.some(shows)) this.reveal(points[0]!);
   }
 
   private nudge(arrow: Arrow): void {

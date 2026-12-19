@@ -89,6 +89,44 @@ describe("Start and End", () => {
     expect(marks(studio)).toEqual([[], ["1,0"]]);
   });
 
+  it("take what is selected to each other, show where it has gone, and follow undo and redo", () => {
+    const studio = solved();
+    const { state } = studio;
+    studio.setDrawing("start");
+    studio.choose("select");
+    studio.moveToOther();
+    expect(state.drawing).toBe("start");
+    studio.takeAll();
+    studio.moveToOther();
+    expect([state.drawing, state.message]).toEqual(["end", "1 mark moved to End"]);
+    expect(marks(studio)).toEqual([[], ["1,0", "0,0"]]);
+    studio.undo();
+    expect([state.drawing, state.message]).toEqual(["start", "Undone in Start, where you are now"]);
+    expect(marks(studio)).toEqual([["0,0"], ["1,0"]]);
+    studio.redo();
+    expect([state.drawing, state.message]).toEqual(["end", "Done again in End, where you are now"]);
+    // It is still selected, so that it can be deleted or taken back at once.
+    studio.moveToOther();
+    expect([state.drawing, state.message]).toEqual(["start", "1 mark moved to Start"]);
+    expect(marks(studio)).toEqual([["0,0"], ["1,0"]]);
+  });
+
+  it("say how many marks were left out of a move, as Start has the same", () => {
+    const studio = solved();
+    const five = { look: { ink: "auto", size: 0.6, weight: 400, face: "sans" }, text: "5" } as Mark;
+    studio.document.edit((draft) => { for (const key of ["text|g1/f:2,2", "text|g1/f:2,2~1"]) draft.set("start", key, five); });
+    studio.setDrawing("start");
+    studio.choose("select");
+    studio.takeAll();
+    studio.moveToOther();
+    expect(studio.state.message).toBe("3 marks moved to End");
+    studio.undo();
+    studio.take("text|g1/f:2,2~1", false);
+    studio.take("fill|g1/f:0,0", true);
+    studio.moveToOther();
+    expect(studio.state.message).toBe("1 mark moved to End. 1 left out, as Start has the same");
+  });
+
   it("say why a mark of End is not written that Start has already", () => {
     const studio = solved();
     studio.document.edit((draft) => draft.set("end", "fill|g1/f:0,0", fill(PLUM)), "end");

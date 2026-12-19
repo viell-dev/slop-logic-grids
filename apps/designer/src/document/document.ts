@@ -39,8 +39,11 @@ export interface Draft {
   drop(): void;
 }
 
-/** What an edit has changed, and the drawing it was made in. Grids, colours and the title belong to the design, and to neither. */
-interface Step { changes: Change[]; drawing: Drawing | null }
+/**
+ * What an edit has changed, and the drawing it was made in. Grids, colours and the title belong to the design, and to
+ * neither. Marks that were moved to the other drawing are in `to` afterwards.
+ */
+interface Step { changes: Change[]; drawing: Drawing | null; to: Drawing | null }
 
 export class DesignDocument {
   readonly id: string;
@@ -135,8 +138,11 @@ export class DesignDocument {
     return () => this.listeners.delete(listener);
   }
 
-  /** Begins a change of a drawing, or with null of the design as a whole, which belongs to neither drawing. */
-  begin(drawing: Drawing | null = "start"): Draft {
+  /**
+   * Begins a change of a drawing, or with null of the design as a whole, which belongs to neither drawing. One that moves
+   * marks to the other drawing ends there.
+   */
+  begin(drawing: Drawing | null = "start", to = drawing): Draft {
     this.draft?.drop();
     const log: { map: MapName; key: string; value: Maps[MapName] | undefined }[] = [];
     const settling: (() => void)[] = [];
@@ -167,7 +173,7 @@ export class DesignDocument {
       },
       commit: () => {
         for (const work of settling.splice(0)) work();
-        const out = drawing === "end" ? this.leaveOut(draft, log.filter(({ map }) => map === "end")) : 0;
+        const out = to === "end" ? this.leaveOut(draft, log.filter(({ map }) => map === "end")) : 0;
         close();
         const first = new Map<string, Change>();
         for (const { map, key, value } of log) {
@@ -176,7 +182,7 @@ export class DesignDocument {
         }
         log.length = 0;
         const changes = [...first.values()].filter((change) => !same(change.before, change.after));
-        if (changes.length) this.keep({ changes, drawing });
+        if (changes.length) this.keep({ changes, drawing, to });
         if (out) this.onLeftOut?.(out);
       },
       drop: () => {
@@ -195,11 +201,12 @@ export class DesignDocument {
     draft.commit();
   }
 
-  /** Takes back the last step and tells which drawing it belongs to, if it belongs to one. */
+  /** Takes back the last step and tells which drawing it was made in, if it belongs to one. */
   undo(): Drawing | null {
     return this.replay(this.past, this.future, "before");
   }
 
+  /** Does a step again and tells which drawing it ends in, if it belongs to one. */
   redo(): Drawing | null {
     return this.replay(this.future, this.past, "after");
   }
@@ -251,7 +258,7 @@ export class DesignDocument {
     for (const change of step.changes) this.write(change.map, change.key, change[side]);
     this.revision++;
     this.tell(step.changes);
-    return step.drawing;
+    return side === "before" ? step.drawing : step.to;
   }
 
   private write<M extends MapName>(map: M, key: string, value: Maps[M] | undefined): void {

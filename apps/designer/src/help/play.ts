@@ -107,7 +107,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   let labelled: Key | null = null;
   const size = tool === "area" ? LABEL.size : (row.look as TextSettings | undefined)?.size ?? 0;
   /** What Select has taken, what it has copied, and a press of it that is held. */
-  const selecting = tool === "select" ? new Selecting(document) : null;
+  let selecting = tool === "select" ? new Selecting(document, ground.drawing) : null;
   const erasing = tool === "eraser" ? new Erasing(document, (row.look as Erases | undefined) ?? ERASES_ALL) : null;
   let copied = "";
   let pressed: SelectPress | null = null;
@@ -133,7 +133,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   const picture = () => pictureOf(document, ground.drawing === "end" ? ["start", "end"] : ["start"]);
   const shapes = (): Shape[] => {
     if (selecting && !typing?.caret) {
-      const around = coveredBy(sceneOf(document), "start", selecting.keys).flatMap((one) => outlineShapes(one, 1 / UNIT));
+      const around = coveredBy(sceneOf(document, [ground.drawing]), ground.drawing, selecting.keys).flatMap((one) => outlineShapes(one, 1 / UNIT));
       return [...picture(), ...around, ...(pressed?.box ? boxShapes(pressed.box, 1 / UNIT) : [])];
     }
     // Grid shows its grips, where the grid is at that moment, and which lines the clues describe that are being pulled.
@@ -219,6 +219,12 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
         reach(0);
       } else if (move.button === "none") {
         if (move.shares) selecting.share(move.shares);
+        if (move.carries) {
+          ground = { ...ground, drawing: ground.drawing === "start" ? "end" : "start" };
+          const there = new Selecting(document, ground.drawing);
+          selecting.moveTo(there);
+          selecting = there;
+        }
         move.way.forEach((_, i) => reach(i));
       } else {
         pressed = selecting.press(at(0), REACH, held);

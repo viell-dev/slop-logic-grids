@@ -85,12 +85,12 @@ export function nextMark(using: Using, text = "7"): Mark {
 
 /**
  * A small picture of a ready-made tool: its next mark on one cell, on the side between two halves of cells, or over two
- * by two cells for a mark that runs from cell to cell.
+ * by two cells for a mark that runs from cell to cell. A text can say what it is given.
  */
-export function thumbOf(using: Using): { shapes: Shape[]; box: string } {
+export function thumbOf(using: Using, text = using.tool === "text" && !using.settings.single ? "12" : "5"): { shapes: Shape[]; box: string } {
   const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }, { dots: false, lines: "dotted", frame: "none", paper: "#f4efe3" }));
   const { lattice } = document.fields.list[0]!;
-  const mark = nextMark(using, using.tool === "text" && !using.settings.single ? "12" : "5");
+  const mark = nextMark(using, text);
   const corner = (row: number, column: number, n = 0) => lattice.corners(lattice.cell(row, column))[n]!;
   const run = [lattice.cell(0, 0), lattice.cell(0, 1), lattice.cell(1, 1)];
   const onSide = using.tool === "symbol" && using.settings.lands === "side";

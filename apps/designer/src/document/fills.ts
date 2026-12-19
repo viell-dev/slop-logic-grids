@@ -51,6 +51,9 @@ export function fillsOn(read: Look, cell: Cell, count: number): (FillMark | unde
 /** The one fill that covers all of a place, if there is one. */
 export function fillAt(read: Look, lattice: Lattice, place: Place): FillMark | undefined {
   const { cell, slices, count } = slicesAt(lattice, place);
+  // Runs of equal fills are one mark, so one that covers a whole cell goes by the name of the cell.
+  const whole = read(keyOf("fill", cell)) as FillMark | undefined;
+  if (whole || slices.length === count) return whole;
   const { fills } = fillsOf(read, cell, count);
   const first = fills[slices[0]!];
   return first && slices.every((slice) => same(fills[slice], first)) ? first : undefined;

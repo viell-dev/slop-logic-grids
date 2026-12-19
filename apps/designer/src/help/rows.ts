@@ -34,6 +34,8 @@ export interface Move {
   sets?: Partial<TextSettings>;
   /** How the panel makes the marks on the place of what is selected share it after the click. Only Select has it. */
   shares?: "beside" | "over";
+  /** Move to End or Move to Start is pressed, which takes what is selected to the other drawing and goes there. Only Select has it. */
+  carries?: true;
   /** The pipette is picked up on the colour line before this click, which takes the colour there and draws nothing. */
   pipette?: true;
   /** The colour that the tool's one becomes in the whole design before this move, with Change it everywhere. Only Fill has it. */
@@ -73,7 +75,7 @@ export interface Row {
   moves: readonly Move[];
   frames: readonly Moment[];
   /** For a row of no tool: the rail tool that draws, and for one of the toolsets, the one whose ready-made tools a number takes up. */
-  tool?: DrawingToolId;
+  tool?: DrawingToolId | "select";
   toolset?: string;
 }
 
@@ -1124,6 +1126,16 @@ const drawings: Row[] = [
     look: TEXT,
     moves: [{ way: [[1.7, 0.7]], button: "left", typed: ["3"], switches: "start" }, { way: [[1.7, 0.7]], button: "none", switches: "end" }],
     frames: ["before", { move: 0, key: 0 }, { move: 1, point: 0 }],
+  },
+  {
+    caption: "Drawn in Start? Move to End takes it.",
+    says: "In Start a click with Select takes a navy line of the solution. Move to End in the panel takes it to End, which shows then, with the line still selected. The clue stays in Start.",
+    tool: "select",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    drawing: "start",
+    before: { ...written("3", "f:3,1"), ...drawn(LINE, "f:0,0 f:1,0 f:2,0") },
+    moves: [{ way: [[1.5, 0.5]], button: "left" }, { way: [[1.5, 0.5]], button: "none", carries: true }],
+    frames: [{ move: 0, point: 0 }, { move: 1, point: 0 }],
   },
   {
     caption: "Erasing in End leaves Start as it is.",

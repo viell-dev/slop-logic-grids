@@ -1,4 +1,5 @@
 /** End: the solution drawn on top of Start, which lies beneath it and is locked. */
+import type { Locator, Page } from "@playwright/test";
 import type { Design, Key, Mark } from "../src/document/design";
 import { newDesign } from "../src/document/newDesign";
 import { readDesign } from "../src/document/readFile";
@@ -6,12 +7,16 @@ import { writeDesign } from "../src/document/writeFile";
 import { expect, test, type Designer } from "./designer";
 import { cage, dot, fill, panel, text, thermometer } from "./marks";
 
-/** A grid of 6 × 6 squares with these marks in Start, and End on top with a tool in hand. */
-async function solve(designer: Designer, start: Record<Key, Mark>, tool = "f", end: Record<Key, Mark> = {}): Promise<void> {
+/** A grid of 6 × 6 squares with these marks. */
+function drawn(start: Record<Key, Mark>, end: Record<Key, Mark> = {}): Design {
   const design = newDesign({ kind: "square", columns: 6, rows: 6 });
   for (const [key, mark] of Object.entries(start)) design.start.set(key, mark);
   for (const [key, mark] of Object.entries(end)) design.end.set(key, mark);
-  await designer.load(writeDesign(design));
+  return design;
+}
+/** Opens one with End on top and a tool in hand. */
+async function solve(designer: Designer, start: Record<Key, Mark>, tool = "f", end: Record<Key, Mark> = {}): Promise<void> {
+  await designer.load(writeDesign(drawn(start, end)));
   await expect(designer.message()).toContainText("Opened");
   await designer.page.keyboard.press("x");
   await designer.page.keyboard.press(tool);
@@ -161,4 +166,63 @@ test("Copy a look and the pipette take from Start as well, and what they give is
   const [line] = [...end].filter(([key]) => key.startsWith("line|"));
   expect(line![1].look).toEqual(start.get("line|#1")!.look);
   expect(end.get("fill|g1/f:5,5")).toEqual(fill("#e0a91f"));
+});
+
+/** The list of what End adds, in the panel. */
+const added = (page: Page): Locator => page.getByRole("region", { name: "What End adds" });
+
+test("What End adds counts the marks of End by their look, and a click on a line selects them", async ({ designer, page }) => {
+  await solve(designer, { "text|g1/f:0,0": text("3") }, "v", { "fill|g1/f:0,0": fill("#22335c"), "fill|g1/f:1,0": fill("#22335c"), "symbol|g1/f:4,4": dot });
+  await expect(added(page).getByRole("heading")).toHaveText("What End adds3 marks");
+  await expect(added(page).getByRole("listitem")).toHaveText([/^2navy cellfills in cells$/i, /^1.*symbol in cells$/]);
+  // The grid is a matter of Start, and Grid sets it in End as well.
+  await expect(page.getByRole("region", { name: "Grids" })).toBeHidden();
+  await added(page).getByRole("button", { name: "navy cell" }).click();
+  await expect(designer.message()).toHaveText("2 marks selected");
+  await page.keyboard.press("Delete");
+  await designer.expectMarks(["symbol|g1/f:4,4", "text|g1/f:0,0"]);
+  await expect(added(page).getByRole("heading")).toHaveText("What End adds1 mark");
+  await page.keyboard.press("x");
+  await expect(added(page)).toBeHidden();
+  await expect(page.getByRole("region", { name: "Grids" })).toBeVisible();
+});
+
+test("a mark that Start says as well by now adds nothing and is counted apart, and so is one over another text", async ({ designer, page }) => {
+  await solve(designer, {}, "v", { "text|g1/f:0,0": text("3"), "text|g1/f:1,0": text("4") });
+  await expect(added(page).getByRole("heading")).toHaveText("What End adds2 marks");
+  // Two givens are put beneath them in Start: the one says the same, the other does not.
+  await page.keyboard.press("x");
+  await designer.tool("Text").click();
+  await designer.drag([[0.5, 0.5]]);
+  await page.keyboard.type("3");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.type("5");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("v");
+  await page.keyboard.press("x");
+  await expect(added(page).getByRole("heading")).toHaveText("What End adds1 mark");
+  await expect(added(page).getByRole("button", { name: "the same as Start" })).toHaveText("1the same as Start, adding nothing");
+  await added(page).getByRole("button", { name: "over another text" }).click();
+  await page.keyboard.press("Delete");
+  expect(words((await file(designer)).end)).toEqual({ "0,0": "3" });
+});
+
+test("Move to End and Move to Start take what is selected along, as one step", async ({ designer, page }) => {
+  await designer.load(writeDesign(drawn({ "fill|g1/f:1,1": fill("#22335c"), "text|g1/f:1,1": text("5") })));
+  await page.keyboard.press("v");
+  await designer.drag([[1.1, 1.1]]);
+  await designer.button("Move to End").click();
+  await expect(designer.message()).toHaveText("1 mark moved to End");
+  await expect(designer.button("End")).toHaveAttribute("aria-pressed", "true");
+  const both = await file(designer);
+  expect([[...both.start.keys()], [...both.end.keys()]]).toEqual([["text|g1/f:1,1"], ["fill|g1/f:1,1"]]);
+  // It is still selected, and goes back just the same.
+  await designer.button("Move to Start").click();
+  expect((await file(designer)).end.size).toBe(0);
+  await page.keyboard.press("Control+z");
+  await expect(designer.button("End")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Control+z");
+  await expect(designer.button("Start")).toHaveAttribute("aria-pressed", "true");
+  const { start, end } = await file(designer);
+  expect([[...start.keys()].sort(), end.size]).toEqual([["fill|g1/f:1,1", "text|g1/f:1,1"], 0]);
 });

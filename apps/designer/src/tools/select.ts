@@ -205,6 +205,24 @@ export class Selecting {
     return true;
   }
 
+  /**
+   * Takes what is selected to the other drawing, in place of what is the same sort there, and selects it in that one. It is
+   * one step, and undo selects the marks here again.
+   */
+  moveTo(there: Selecting): void {
+    this.settle();
+    const { document, drawing, own } = this;
+    const { revision } = document;
+    const draft = document.begin(drawing, there.drawing);
+    const marks = placedOf(document, drawing, own);
+    takeAway(document, draft, drawing, own);
+    there.own = putDown(document, draft, there.drawing, marks);
+    there.spot = this.spot;
+    this.own = [];
+    there.keep(draft, []);
+    if (document.revision !== revision) this.steps.set(document.lastStep!, { before: own, after: [] });
+  }
+
   // ---- Copies --------------------------------------------------------------------------------------------------------
 
   /** Puts a copy of what is selected beside it, and selects that. Tells whether there was a place for it. */
