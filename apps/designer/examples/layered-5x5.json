@@ -15,12 +15,12 @@
     "g1.top": {
       "kind": "clues", "name": "Columns, top", "of": "g1", "axis": "y", "end": "start",
       "depth": 1, "slot": 1, "gap": 0.12, "shifts": true,
-      "look": { "boxes": "none" }
+      "look": { "lines": "none", "frame": "none" }
     },
     "g1.left": {
       "kind": "clues", "name": "Rows, left", "of": "g1", "axis": "x", "end": "start",
       "depth": 1, "slot": 1, "gap": 0.12, "shifts": true,
-      "look": { "boxes": "none" }
+      "look": { "lines": "none", "frame": "none" }
     }
   },
   "looks": {

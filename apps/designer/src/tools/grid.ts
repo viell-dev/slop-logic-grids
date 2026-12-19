@@ -6,7 +6,7 @@
  * lines in the same way, and stays when they are taken away. Clue blocks have tabs and grips of their own, in `clues.ts`.
  */
 import { sideWords } from "../document/clueBlocks";
-import type { Grid, GridLook } from "../document/design";
+import type { ClueLook, Grid, GridLook } from "../document/design";
 import type { Draft } from "../document/document";
 import { MOST_LINES } from "../document/newDesign";
 import { reshape } from "../document/reshape";
@@ -22,7 +22,6 @@ import { UNIT } from "../sheet/units";
 import { paintStroke } from "../strokes/paint";
 import { NOWHERE, Stroke } from "../strokes/stroke";
 import { awayFromTab, clueGripsOf, cluesAt, ClueStroke, TAB, tabCentre, type ClueGrip } from "./clues";
-import type { Boxes } from "./looks";
 import type { Ground, PointerTool } from "./tool";
 
 /** A handle on a side of a grid that adds lines there or takes them away. */
@@ -281,7 +280,7 @@ function newLine(lattice: Lattice, edge: readonly Cell[], axis: string, lane: nu
 
 /**
  * What the panel shows of a grid: its size, its lines, the gaps between them with lines counted from 1, its look, its clue
- * blocks with their boxes, and the sides where another one could stand.
+ * blocks with their look, and the sides where another one could stand.
  */
 export interface GridPanel {
   id: string;
@@ -293,7 +292,8 @@ export interface GridPanel {
   lines: { axis: string; name: string; low: number; count: number }[];
   gaps: { axis: string; before: number; size: number; words: string }[];
   look: GridLook;
-  boxes: Boxes | null;
+  /** The look of its clue blocks, where it has any. */
+  clueLook: ClueLook | null;
   clues: CluePanel[];
   free: { axis: string; end: "start" | "end"; name: string }[];
 }
@@ -321,8 +321,8 @@ export function gridPanel(field: Field): GridPanel {
     return { id, name: sideWords(grid.kind, block!), depth, slot, gap, shifts, leftOut: leftOutWords(field, id) };
   });
   const free = clueGripsOf(field).filter(isTab).map(({ axis, end }) => ({ axis, end, name: sideWords(grid.kind, { axis, end }) }));
-  const boxes = field.blocks[0]?.block!.look.boxes ?? null;
-  return { id: field.id, kind: grid.kind, name: grid.name, unit: grid.unit, size: `${linesWords(grid.kind, lines)}, ${field.cells.size} ${plural("cell", field.cells.size)}`, lines, gaps, look: grid.look, boxes, clues, free };
+  const clueLook = field.blocks[0]?.block!.look ?? null;
+  return { id: field.id, kind: grid.kind, name: grid.name, unit: grid.unit, size: `${linesWords(grid.kind, lines)}, ${field.cells.size} ${plural("cell", field.cells.size)}`, lines, gaps, look: grid.look, clueLook, clues, free };
 }
 
 /** Which lines of a clue block have no stack because it would lie on a cell or on other clues, or nothing. Lines count from 1. */

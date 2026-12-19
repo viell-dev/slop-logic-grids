@@ -1,5 +1,5 @@
 /** Changes of grids for tests that make many of them. */
-import { blockId, newBlock } from "../document/clueBlocks";
+import { BARE, blockId, newBlock } from "../document/clueBlocks";
 import type { Grid, GridEntry } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { slotsInUse } from "../document/reshape";
@@ -34,5 +34,5 @@ export function randomChange(document: DesignDocument, random: () => number): [s
   const free = clueGripsOf(field).filter((grip) => !grip.block);
   if (!free.length) return null;
   const side = pick(free);
-  return [blockId(document.grids, "g1", now.kind, side), newBlock("g1", now.kind, side, pick([1, 2]), { boxes: "none" })];
+  return [blockId(document.grids, "g1", now.kind, side), newBlock("g1", now.kind, side, pick([1, 2]), BARE)];
 }

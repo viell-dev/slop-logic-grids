@@ -9,7 +9,7 @@ import { clueGripsOf } from "../tools/clues";
 import { printedOf, resized } from "../tools/grid";
 import { randomChange } from "../testing/changes";
 import { chance } from "../testing/kinds";
-import { blockId, newBlock } from "./clueBlocks";
+import { BARE, blockId, newBlock } from "./clueBlocks";
 import { placeOf, type Grid, type GridEntry, type Key, type Mark } from "./design";
 import { DesignDocument } from "./document";
 import { newDesign, type Size } from "./newDesign";
@@ -164,7 +164,7 @@ describe("A clue block", () => {
     const own = document.fields.get("g1.left")!;
     const before = new Map([...own.cells].flatMap((cell) => own.lattice.corners(cell).map((corner) => [corner, own.lattice.point(corner, cell)] as const)));
     const side = { axis: "s", end: "end" } as const;
-    set(document, [blockId(document.grids, "g1", "triangle", side), newBlock("g1", "triangle", side, 1, { boxes: "none" })]);
+    set(document, [blockId(document.grids, "g1", "triangle", side), newBlock("g1", "triangle", side, 1, BARE)]);
     // The block listed first keeps its names.
     const now = document.fields.get("g1.left")!;
     for (const [corner, point] of before) expect(now.lattice.point(corner, now.lattice.cells(corner)[0]!)).toEqual(point);

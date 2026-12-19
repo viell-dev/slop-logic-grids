@@ -15,17 +15,17 @@
     "g1.left": {
       "kind": "clues", "name": "Rows, left", "of": "g1", "axis": "r", "end": "start",
       "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
-      "look": { "boxes": "none" }
+      "look": { "lines": "none", "frame": "none" }
     },
     "g1.lower-right": {
       "kind": "clues", "name": "\\ strips, lower right", "of": "g1", "axis": "q", "end": "end",
       "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
-      "look": { "boxes": "none" }
+      "look": { "lines": "none", "frame": "none" }
     },
     "g1.upper-right": {
       "kind": "clues", "name": "/ strips, upper right", "of": "g1", "axis": "s", "end": "end",
       "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
-      "look": { "boxes": "none" }
+      "look": { "lines": "none", "frame": "none" }
     }
   },
   "looks": {

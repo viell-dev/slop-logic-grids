@@ -1,13 +1,13 @@
 /** Clue blocks in the Grid tool: the tabs and grips, what a drag on one does, and what the panel sets. */
 import { describe, expect, it } from "vitest";
-import { sideWords } from "../document/clueBlocks";
+import { BARE, sideWords, TRAYS } from "../document/clueBlocks";
 import type { ClueBlock, Grid, GridLook, Mark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign, type NewClues, type Size } from "../document/newDesign";
 import { runsOf } from "../geometry/cells";
 import type { Point } from "../geometry/names";
 import { add, centreOf, scale } from "../geometry/shape";
-import { addClues, removeClues, setBoxes, setClues, type GridEdit } from "../ui/gridEdits";
+import { addClues, changeClueLook, removeClues, setClues, type GridEdit } from "../ui/gridEdits";
 import { clueGripsOf, cluesAt, TAB, tabCentre, type ClueGrip } from "./clues";
 import { gridPanel, gridTool, gripAt, gripCentre, gripsOf, isTab, leftOutWords, printedOf } from "./grid";
 import { NO_KEYS } from "./tool";
@@ -134,7 +134,7 @@ describe("A drag on a tab", () => {
     const document = make(squares(4, 3));
     drag(document, "Columns, top");
     expect(block(document, "g1.top")).toEqual({
-      kind: "clues", name: "Columns, top", of: "g1", axis: "y", end: "start", depth: 1, slot: 1, gap: 0.12, shifts: true, look: { boxes: "none" },
+      kind: "clues", name: "Columns, top", of: "g1", axis: "y", end: "start", depth: 1, slot: 1, gap: 0.12, shifts: true, look: BARE,
     });
     document.undo();
     expect([...document.grids.keys()]).toEqual(["g1"]);
@@ -151,13 +151,13 @@ describe("A drag on a tab", () => {
     expect(document.canUndo).toBe(false);
   });
 
-  it("gives a block the boxes of the others, and trays on paper", () => {
+  it("gives a block the look of the others, and trays on paper", () => {
     const paper = make(squares(4, 3), undefined, { dots: false, lines: "dotted", frame: "heavy", paper: "#f4efe3" });
     drag(paper, "Rows, left");
-    expect(block(paper, "g1.left")?.look).toEqual({ boxes: "tray" });
-    setBoxes("box")(paper, main(paper));
+    expect(block(paper, "g1.left")?.look).toEqual(TRAYS);
+    changeClueLook({ lines: "dotted", frame: "heavy", paper: undefined })(paper, main(paper));
     drag(paper, "Columns, top");
-    expect(block(paper, "g1.top")?.look).toEqual({ boxes: "box" });
+    expect(block(paper, "g1.top")?.look).toEqual({ lines: "dotted", frame: "heavy" });
   });
 });
 

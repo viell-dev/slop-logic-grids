@@ -1,5 +1,5 @@
 /** The one list of grids that every test of geometry, strokes and tools runs on. Adding a kind here tests it. */
-import type { ClueBlock, Grid, GridEntry } from "../document/design";
+import type { ClueBlock, ClueLook, Grid, GridEntry } from "../document/design";
 import { DesignDocument } from "../document/document";
 import type { Field } from "../geometry/fields";
 import { hexagon, rectangle } from "../document/newDesign";
@@ -11,9 +11,11 @@ import { layers } from "./layers";
 const look = { dots: true, lines: "none", frame: "none" } as const;
 const grid = (over: Partial<Grid>): Grid =>
   ({ kind: "square", name: "Grid", at: [0, 0], unit: 1, cells: rectangle(6, 6), gaps: [], look, ...over });
+/** A clue block with every part of its look. */
+export const BOXES: ClueLook = { lines: "solid", frame: "thin", paper: "#ffffff" };
 /** Every slot stays where it is, as a cell does. Clues that make room have tests of their own. */
 const block = (over: Partial<ClueBlock>): ClueBlock => ({
-  kind: "clues", name: "Clues", of: "g", axis: "y", end: "start", depth: 3, slot: 1, gap: 0.12, shifts: false, look: { boxes: "box" }, ...over,
+  kind: "clues", name: "Clues", of: "g", axis: "y", end: "start", depth: 3, slot: 1, gap: 0.12, shifts: false, look: BOXES, ...over,
 });
 
 const steps: Run[] = [[0, 3, 5], [1, 1, 5], [2, 0, 5], [3, 0, 2], [4, 0, 5], [5, 2, 4]];

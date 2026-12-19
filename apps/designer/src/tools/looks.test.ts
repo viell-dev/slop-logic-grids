@@ -1,7 +1,7 @@
 /** The looks of a grid: parts that switch on their own, and the presets that set them. */
 import { describe, expect, it } from "vitest";
 import type { GridLook } from "../document/design";
-import { boxesBeside } from "../document/clueBlocks";
+import { BARE, clueLookBeside, TRAYS } from "../document/clueBlocks";
 import { CREAM, PRESETS, presetLook, presetOf, withLook } from "./looks";
 
 const preset = (id: string) => PRESETS.find((one) => one.id === id)!;
@@ -12,6 +12,7 @@ describe("Looks", () => {
     expect(withLook(look, { paper: undefined, heavyEvery: 0 })).toEqual({ dots: true, lines: "solid", frame: "thin" });
     expect(withLook(look, { frame: "corners" })).toEqual({ ...look, frame: "corners" });
     expect(look.frame).toBe("thin");
+    expect(withLook(TRAYS, { paper: undefined })).toEqual(BARE);
   });
 
   it("are set by a preset, which keeps how often lines are heavier", () => {
@@ -21,14 +22,14 @@ describe("Looks", () => {
     expect(presetLook({ dots: true, lines: "none", frame: "none" }, preset("dots"))).toEqual({ dots: true, lines: "none", frame: "none" });
   });
 
-  it("tell which preset they are, by the boxes of the clue blocks too when there are any", () => {
+  it("tell which preset they are, by the look of the clue blocks too when there are any", () => {
     for (const one of PRESETS) {
       expect(presetOf(one.look, null)).toBe(one.id);
       // A first clue block keeps the look a preset.
-      expect(boxesBeside(one.look).boxes).toBe(one.boxes);
-      expect(presetOf({ ...one.look, heavyEvery: 4 }, one.boxes)).toBe(one.id);
+      expect(clueLookBeside(one.look)).toEqual(one.clues);
+      expect(presetOf({ ...one.look, heavyEvery: 4 }, { ...one.clues })).toBe(one.id);
     }
-    expect(presetOf(preset("paper").look, "box")).toBeNull();
+    expect(presetOf(preset("paper").look, { ...TRAYS, frame: "thin" })).toBeNull();
     expect(presetOf({ ...preset("ruled").look, frame: "thin" }, null)).toBeNull();
   });
 });

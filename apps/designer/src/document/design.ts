@@ -87,6 +87,8 @@ export interface Grid {
   gaps: Gap[];
   look: GridLook;
 }
+/** The look of a clue block, part by part as that of a grid. Which of its lines are heavier follows the grid. */
+export type ClueLook = Pick<GridLook, "lines" | "frame" | "paper">;
 export interface ClueBlock {
   kind: "clues";
   name: string;
@@ -98,7 +100,7 @@ export interface ClueBlock {
   gap: number;
   /** Whether clues move out for one that finds no slot left, and close up when one goes. */
   shifts: boolean;
-  look: { boxes: "none" | "tray" | "box"; paper?: Ink };
+  look: ClueLook;
 }
 export type GridEntry = Grid | ClueBlock;
 

@@ -44,7 +44,7 @@ accounts, sharing, phones and touch.
 | A side has one good spot for a clue, exactly in the middle               | Several clues on one side or corner make room for each other                                   |
 | End is a separate copy of Start                                          | End is drawn on top of Start, so correcting a clue corrects both                               |
 | Clue areas are ordinary cells the author cuts, spaces and aligns         | Clue blocks belong to the lines they describe and follow them                                  |
-| A grid always prints all its lines                                       | A grid is dots on an endless sheet. Lines, frame, paper and clue boxes are parts you add       |
+| A grid always prints all its lines                                       | A grid is dots on an endless sheet. Lines, frame and paper are parts you add, for clues too    |
 | Square arithmetic in every module                                        | Tools ask the grid. Only one file per grid kind knows its shape                                |
 
 ## 3. Words in the interface
@@ -625,7 +625,7 @@ places: every tool works in them.
   last slot Space goes to the next line.
 - Slots can be longer than a cell, for words.
 - Between two clues that fill their slots a narrow strip of paper is left, so two clues of one
-  colour stay two clues, with and without clue boxes.
+  colour stay two clues, with and without lines between them.
 
 At first a click landed on the slot against the clues, however far out it was, and every stack ended
 against the grid. The owner wanted to begin three slots out for three clues and not to have the
@@ -672,20 +672,31 @@ included, is left out, and the block's tab says which line has none.
 The barest grid is dots where things snap. Everything else is a part that can be switched on its
 own:
 
-| Part       | Choices                                |
-| ---------- | -------------------------------------- |
-| Dots       | on, off                                |
-| Lines      | none, dotted, solid; heavier every _n_ |
-| Frame      | none, thin, heavy, corners             |
-| Paper      | none or a colour                       |
-| Clue boxes | none, tray, box                        |
+| Part  | Choices for a grid                     | Choices for its clue blocks |
+| ----- | -------------------------------------- | --------------------------- |
+| Dots  | on, off                                |                             |
+| Lines | none, dotted, solid; heavier every _n_ | none, dotted, solid         |
+| Frame | none, thin, heavy, corners             | none, thin, heavy, corners  |
+| Paper | none or a colour                       | none or a colour            |
 
-The Grid panel sets them for the grid that Grid shapes, each change one step to undo. Clue boxes
-apply to every clue block of that grid. Three settings of these parts have a name. They are starting
-points, not modes, and how often lines are heavier stays when one is chosen:
+The Grid panel sets them for the grid that Grid shapes, each change one step to undo. The choices
+for clue blocks apply to every clue block of that grid:
 
-- **Dots:** only the dots.
-- **Ruled:** solid lines, every few of them heavier if wanted, and a heavy frame.
+- Their lines lie only between two slots, as those of a grid lie between two cells. The line between
+  two stacks is heavier where that between their lines of the grid is.
+- Their frame goes round each block.
+- Paper alone stands under each clue as a tray. With lines or a frame it fills the block.
+
+At first clue blocks had one choice for all of this: no boxes, trays or boxes. The owner asked for
+lines and a frame of their own ([#162](https://github.com/viell-dev/slop-logic-grids/issues/162)).
+The picture above still lists the trays as clue boxes.
+
+Three settings of these parts have a name. They are starting points, not modes, and how often lines
+are heavier stays when one is chosen:
+
+- **Dots:** only the dots. Clues stand on the sheet.
+- **Ruled:** solid lines, every few of them heavier if wanted, and a heavy frame. Clues stand on the
+  sheet.
 - **Paper:** dotted lines, a heavy frame, cream paper and clue trays.
 
 A printed line can also be hidden or replaced one side at a time with Border. Outside the grid and
@@ -1013,5 +1024,6 @@ was changed after someone new had drawn with Help alone in
 | 29  | A picture's clue fills its slot with its colour, squares and slanted slots alike, instead of standing on a box. Its number can be left out                                                                                                                                                                                                               | Sections 6 and 7   |
 | 30  | A stack of clues begins on the slot that is clicked and may have gaps. Clues move out by themselves only where no slot is left                                                                                                                                                                                                                           | Section 7          |
 | 31  | Fill changes the colour of a clue that fills its slot, and a wrong number key in a stack of clues does not lose the place                                                                                                                                                                                                                                | Section 6          |
+| 32  | Clue blocks have lines, a frame and paper of their own                                                                                                                                                                                                                                                                                                   | Section 7, Looks   |
 
 Numbers 12 to 19 and 22 to 25 are in [Prototype 23](./prototype-23.md#13-decided-with-the-owner).

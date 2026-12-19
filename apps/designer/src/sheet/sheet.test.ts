@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { GridEntry, Ink, Mark, Paint, TextLook } from "../document/design";
+import { BARE, TRAYS } from "../document/clueBlocks";
+import type { ClueLook, Grid, GridEntry, GridLook, Ink, Mark, Paint, TextLook } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { setFill } from "../document/fills";
 import { wedgeAt } from "../document/pieces";
@@ -166,19 +167,36 @@ describe("what a grid prints", () => {
     expect(printed.map((shape) => moves(shape.attributes.d))).toEqual([5, 2]);
   });
 
-  it("fills the boxes and trays of clues as paper, under the marks, and prints only the lines of boxes", () => {
-    const box = gridShapes(clues("box").document.fields.get("t")!);
-    expect(box.paper.map((shape) => [shape.attributes.fill, moves(shape.attributes.d)])).toEqual([["#ffffff", 6]]);
-    // Each line once: nine across the stacks and eight along them.
-    expect(box.printed.reduce((sum, shape) => sum + moves(shape.attributes.d), 0)).toBe(17);
-    expect(box.printed.every((shape) => shape.attributes.fill === "none" && shape.attributes.stroke)).toBe(true);
-    const tray = gridShapes(clues("tray").document.fields.get("t")!);
-    expect(tray.paper).toHaveLength(1);
-    expect(tray.printed).toEqual([]);
+  it("gives clue blocks lines between their slots, a frame round them and paper under the marks, each on its own", () => {
+    const of = (look: ClueLook) => gridShapes(clues(look).document.fields.get("t")!);
+    const all = of({ lines: "dotted", frame: "heavy", paper: "#ffffff" });
+    expect(all.paper.map((shape) => [shape.attributes.fill, moves(shape.attributes.d)])).toEqual([["#ffffff", 1]]);
+    // Four lines between three stacks of two slots, and one across each stack. The frame is one stroke round them.
+    const strokes = (wanted: string) => all.printed.filter((shape) => shape.attributes.stroke === wanted).reduce((sum, shape) => sum + moves(shape.attributes.d), 0);
+    expect([strokes("#b7ab94"), strokes("#1a2030")]).toEqual([7, 1]);
+    expect(of({ lines: "solid", frame: "none" }).printed.every((shape) => shape.attributes.stroke === "#a7adb8")).toBe(true);
+    expect(of({ lines: "solid", frame: "none" }).paper).toEqual([]);
+    expect(of({ lines: "none", frame: "thin" }).printed).toHaveLength(1);
+    expect(of(BARE)).toEqual({ paper: [], printed: [] });
+    // Paper alone stands under each clue as a tray.
+    const trays = of(TRAYS);
+    expect(trays.paper.map((shape) => moves(shape.attributes.d))).toEqual([6]);
+    expect(trays.printed).toEqual([]);
   });
 
-  it("leaves the line of a clue box open under a border, also where the box stands on the rim of its grid", () => {
-    const { document, lines } = clues("box", 0.12);
+  it("makes the lines between two stacks heavier where those of the grid are, also where a line has no stack", () => {
+    const heavy = (cells: Grid["cells"], lines: GridLook["lines"] = "solid") => {
+      const { document } = clues({ lines: "solid", frame: "none" }, 0, { dots: false, lines, frame: "none", heavyEvery: 2 }, cells);
+      return gridShapes(document.fields.get("t")!).printed.filter((shape) => shape.attributes.stroke === "#1a2030").flatMap((shape) => segmentsOf(shape.attributes.d)).sort();
+    };
+    expect(heavy(rectangle(3, 2))).toEqual(["112 -112 112 -56", "112 -56 112 0"]);
+    // Counted from the first line of the grid, whose second row begins one column further left.
+    expect(heavy([[0, 0, 2], [1, -1, 2]])).toEqual(["56 -112 56 -56", "56 -56 56 0"]);
+    expect(heavy(rectangle(3, 2), "none")).toEqual([]);
+  });
+
+  it("leaves the line of a clue block open under a border, also where the block stands on the rim of its grid", () => {
+    const { document, lines } = clues({ lines: "solid", frame: "thin" }, 0.12);
     const { lattice } = document.fields.get("t")!;
     const all = lines();
     const draw = (side: string) => {
@@ -187,27 +205,33 @@ describe("what a grid prints", () => {
       document.undo();
       return all.filter((line) => !now.includes(line));
     };
-    // Between two stacks, and the end of a stack.
-    expect(draw("t/e:1;0,L")).toEqual(["M56 -6.72L56 -62.72"]);
-    expect(draw("t/e:1;1,A")).toEqual(["M56 -118.72L112 -118.72"]);
+    // Between two stacks, and the end of a stack, which is a part of the frame.
+    expect(draw("t/e:1;0,L")).toEqual(["56 -6.72 56 -62.72"]);
+    expect(draw("t/e:1;1,A")).toEqual(["112 -118.72 56 -118.72"]);
     // The inner side of the first slot goes by the name of the grid's rim.
     expect(sidesOf(lattice, "t/f:1;0")).toContain("g/e:1,0,N");
-    expect(draw("g/e:1,0,N")).toEqual(["M56 -6.72L112 -6.72"]);
+    expect(draw("g/e:1,0,N")).toEqual(["112 -6.72 56 -6.72"]);
     expect(draw("g/e:1,1,N")).toEqual([]);
   });
 });
 
-/** A 3 × 2 grid with a clue block on top, two slots deep, and the lines of its boxes one by one. */
-function clues(boxes: "box" | "tray", gap = 0) {
-  const look = { dots: true, lines: "none", frame: "none" } as const;
+/** The straight pieces of a path, each as its two ends, the one that sorts first before the other. */
+const segmentsOf = (d: unknown): string[] =>
+  String(d).split(/(?=M)/).flatMap((part) => {
+    const points = part.replace("Z", "").slice(1).split("L");
+    if (part.endsWith("Z")) points.push(points[0]!);
+    return points.slice(1).map((point, i) => [points[i]!, point].sort().join(" "));
+  });
+
+/** A 3 × 2 grid with a clue block on top, two slots deep, and the pieces of its lines. */
+function clues(look: ClueLook, gap = 0, own: GridLook = { dots: true, lines: "none", frame: "none" }, cells = rectangle(3, 2)) {
   const design = newDesign({ kind: "square", columns: 3, rows: 2 });
   design.grids = new Map<string, GridEntry>([
-    ["g", { kind: "square", name: "", at: [0, 0], unit: 1, cells: rectangle(3, 2), gaps: [], look }],
-    ["t", { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 2, slot: 1, gap, shifts: true, look: { boxes } }],
+    ["g", { kind: "square", name: "", at: [0, 0], unit: 1, cells, gaps: [], look: own }],
+    ["t", { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 2, slot: 1, gap, shifts: true, look }],
   ]);
   const document = new DesignDocument(design);
-  const lines = () => gridShapes(document.fields.get("t")!, openings(sceneOf(document))).printed
-    .flatMap((shape) => String(shape.attributes.d).split(/(?=M)/));
+  const lines = () => gridShapes(document.fields.get("t")!, openings(sceneOf(document))).printed.flatMap((shape) => segmentsOf(shape.attributes.d));
   return { document, lines };
 }
 
@@ -405,7 +429,7 @@ describe("texts", () => {
   });
 
   it("leaves a strip between two clues that fill their slots, and none between two cells", () => {
-    const { document: own } = clues("box");
+    const { document: own } = clues(BARE);
     const reach = (place: string) => {
       const shape = markShapes(sceneOf(own), `text|${place}`, { look: { ...look, backing: "place", backingPaint: "#1a2030" }, text: "" })!.shapes[0]!;
       const across = String(shape.attributes.d).match(/-?[\d.]+/g)!.map(Number).filter((_, i) => i % 2 === 0);

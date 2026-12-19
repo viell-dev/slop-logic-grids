@@ -6,7 +6,7 @@ import { spokeName, type Cell, type Point } from "../geometry/names";
 import { centreOf, outlineOf, pointOf, sidesOf, widthOf } from "../geometry/shape";
 import { paintPlaces } from "../strokes/paint";
 import { Walk } from "../strokes/walk";
-import { centres, chance, lineOf, samples } from "../testing/kinds";
+import { BOXES, centres, chance, lineOf, samples } from "../testing/kinds";
 import { chopped, wander } from "../testing/paths";
 import { fillTool } from "./fill";
 import { NO_KEYS, type Ground, type Keys } from "./tool";
@@ -197,7 +197,7 @@ describe.each(samples())("Fill on $name", (sample) => {
 describe("Fill on clue slots thinner than a step along the path", () => {
   it("takes the slots that one fast movement crosses", () => {
     const look = { dots: true, lines: "none", frame: "none" } as const;
-    const top: ClueBlock = { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 1, slot: 0.1, gap: 0, shifts: true, look: { boxes: "box" } };
+    const top: ClueBlock = { kind: "clues", name: "", of: "g", axis: "y", end: "start", depth: 1, slot: 0.1, gap: 0, shifts: true, look: BOXES };
     const drag = (points: readonly Point[]) => {
       const document = new DesignDocument({
         id: "test", title: "", rules: "", colours: [], start: new Map(), end: new Map(),

@@ -15,7 +15,7 @@
     "g1.top": {
       "kind": "clues", "name": "Above", "of": "g1", "axis": "y", "end": "start",
       "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
-      "look": { "boxes": "box" }
+      "look": { "lines": "solid", "frame": "thin", "paper": "#ffffff" }
     },
     "g2": {
       "kind": "triangle", "name": "Example", "at": [7, 1], "unit": 1.2,

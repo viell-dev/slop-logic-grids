@@ -192,20 +192,26 @@ test("a preset sets the parts of the look, a part changes on its own, and each i
   expect(await look()).toEqual({ dots: false, lines: "solid", frame: "heavy" });
 });
 
-test("Paper gives the clue blocks of the grid trays, and the clue boxes change for that grid alone", async ({ designer, page }) => {
+test("Paper gives the clue blocks of the grid trays, and their lines, frame and paper change for that grid alone", async ({ designer, page }) => {
   await designer.load(await readFile(new URL("../examples/gaps-and-clues.json", import.meta.url), "utf8"), "gaps-and-clues.json");
   await page.keyboard.press("g");
   const panel = page.getByRole("complementary", { name: "Settings" });
-  const boxes = async () => {
-    const { grids } = JSON.parse((await designer.save()).text) as { grids: Record<string, { look: { boxes?: string } }> };
-    return Object.fromEntries(Object.entries(grids).filter(([, grid]) => grid.look.boxes).map(([id, grid]) => [id, grid.look.boxes]));
+  const looks = async () => {
+    const { grids } = JSON.parse((await designer.save()).text) as { grids: Record<string, { kind: string; look: object }> };
+    return Object.fromEntries(Object.entries(grids).filter(([, grid]) => grid.kind === "clues").map(([id, grid]) => [id, grid.look]));
   };
-  await expect(panel.getByRole("group", { name: "Clue boxes" })).toBeVisible();
-  await panel.getByRole("button", { name: "Paper" }).click();
-  expect(await boxes()).toEqual({ "g1.top": "tray", "g1.left": "tray", "g2.rows": "box", "g2.up": "box", "g2.down": "box" });
-  await panel.getByRole("group", { name: "Clue boxes" }).getByText("None").click();
-  expect(await boxes()).toEqual({ "g1.top": "none", "g1.left": "none", "g2.rows": "box", "g2.up": "box", "g2.down": "box" });
-  await expect(panel.getByRole("button", { name: "Paper" })).toHaveAttribute("aria-pressed", "false");
-  await page.keyboard.press("Control+z");
-  expect((await boxes())["g1.top"]).toBe("tray");
+  const boxes = { lines: "solid", frame: "thin", paper: "#ffffff" };
+  const others = { "g2.rows": boxes, "g2.up": boxes, "g2.down": boxes };
+  expect(await looks()).toEqual({ "g1.top": boxes, "g1.left": boxes, ...others });
+  await panel.getByRole("button", { name: "Paper", exact: true }).click();
+  const trays = { lines: "none", frame: "none", paper: "#e9e3d3" };
+  expect(await looks()).toEqual({ "g1.top": trays, "g1.left": trays, ...others });
+  await panel.getByRole("group", { name: "Lines between clues" }).getByText("Dotted").click();
+  await panel.getByRole("group", { name: "Frame round clues" }).getByText("Heavy").click();
+  await panel.getByRole("group", { name: "Paper under clues" }).getByRole("button", { name: "None" }).click();
+  const own = { lines: "dotted", frame: "heavy" };
+  expect(await looks()).toEqual({ "g1.top": own, "g1.left": own, ...others });
+  await expect(panel.getByRole("button", { name: "Paper", exact: true })).toHaveAttribute("aria-pressed", "false");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Control+z");
+  expect((await looks())["g1.top"]).toEqual(trays);
 });

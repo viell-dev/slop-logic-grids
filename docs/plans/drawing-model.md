@@ -219,7 +219,7 @@ interface ClueBlock {
   axis: string; end: "start" | "end";                        // which lines, and at which end of them
   depth: number; slot: number; gap: number;                  // slots per line, length of one slot, space to the grid
   shifts: boolean;                                           // clues make room for one that is typed
-  look: { boxes: "none" | "tray" | "box"; paper?: Ink };
+  look: Pick<GridLook, "lines" | "frame" | "paper">;         // heavier lines follow the grid
 }
 ```
 
@@ -443,8 +443,9 @@ interrupt every printed line and border that meets at the corner, from the corne
 reaches along it and 0.05 of a cell beyond. A symbol and a text in a disc or a ring reach as far as
 a circle around them, any other text as far as the box around its letters. Every border takes the
 place of the printed line on its side, the frame included, and a `blank` one leaves the side empty.
-The lines of clue boxes count as printed lines. The inner side of a first clue slot is the rim of
-the grid, so a border on the rim is drawn there once and takes the place of both lines.
+The lines and the frame of a clue block count as printed lines. The inner side of a first clue slot
+is the rim of the grid, so a border on the rim is drawn there once and takes the place of both
+lines.
 
 The outline of an area opens under every mark that interrupts the lines on a side or a corner of its
 cells, and under every text with a halo in its cells or on their spots, 0.05 of a cell beyond each.

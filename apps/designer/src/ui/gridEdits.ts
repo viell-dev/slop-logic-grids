@@ -3,7 +3,7 @@
  * the status bar says about it.
  */
 import { blockId, CLUES, newBlock, sideWords } from "../document/clueBlocks";
-import type { ClueBlock, Grid, GridEntry, GridLook, Ink } from "../document/design";
+import type { ClueBlock, ClueLook, GridEntry, GridLook, Ink } from "../document/design";
 import type { DesignDocument, Draft } from "../document/document";
 import { besideOf, cornerBeside, cornered, cornerOf, gridsOf, placedBy, UNIT_SIZE, type Beside } from "../document/placing";
 import { reshape, slotsInUse, touching } from "../document/reshape";
@@ -11,9 +11,9 @@ import { closeGaps } from "../document/stacks";
 import type { ClueSide } from "../geometry/clues";
 import type { Field } from "../geometry/fields";
 import { plural } from "../geometry/kinds";
-import { boxesFor } from "../tools/clues";
+import { clueLookFor } from "../tools/clues";
 import { gapOf, gapSize, withGap } from "../tools/grid";
-import { PRESETS, presetLook, withLook, type Boxes, type Preset } from "../tools/looks";
+import { PRESETS, presetLook, withLook, type Preset } from "../tools/looks";
 
 /** What can be measured out about a clue block: its slots per line, how long a slot is, and its space to the grid. */
 export type ClueChange = Partial<Pick<ClueBlock, "depth" | "slot" | "gap">>;
@@ -41,16 +41,20 @@ export const setGap = (axis: string, before: number, size: number): GridEdit => 
 export const openGap = (axis: string, before: number): GridEdit => (document, field) =>
   (gapOf(field.grid, axis, before) ? "There is a gap there already" : setGap(axis, before, 0.5)(document, field));
 
-/** Changes the look of the grid, and the boxes of its clue blocks. */
-function setLook(document: DesignDocument, field: Field, look: GridLook, boxes?: Boxes): void {
-  const blocks = boxes === undefined ? [] : field.blocks.map(({ id, block }) => [id, { ...block!, look: { ...block!.look, boxes } }] as const);
-  const grid: Grid = { ...field.grid, look };
-  change(document, [[field.id, grid], ...blocks]);
-}
+/** A grid in another look, and its clue blocks in theirs. */
+const gridIn = ({ id, grid }: Field, look: GridLook) => [id, { ...grid, look }] as const;
+const blocksIn = ({ blocks }: Field, look: (now: ClueLook) => ClueLook) =>
+  blocks.map(({ id, block }) => [id, { ...block!, look: look(block!.look) }] as const);
 
 /** Changes parts of the look of the grid. */
 export const changeLook = (part: Partial<GridLook>): GridEdit => (document, field) => {
-  setLook(document, field, withLook(field.grid.look, part));
+  change(document, [gridIn(field, withLook(field.grid.look, part))]);
+  return "";
+};
+
+/** Changes parts of the look of every clue block of the grid. */
+export const changeClueLook = (part: Partial<ClueLook>): GridEdit => (document, field) => {
+  change(document, blocksIn(field, (look) => withLook(look, part)));
   return "";
 };
 
@@ -58,26 +62,24 @@ export const changeLook = (part: Partial<GridLook>): GridEdit => (document, fiel
 export type GridMix = (document: DesignDocument, field: Field, draft: Draft) => void;
 
 /** Gives the grid paper of a colour, or none. */
-export const mixPaper = (paper: Ink | undefined): GridMix => (document, { id, grid }, draft) =>
-  reshape(document, draft, [[id, { ...grid, look: withLook(grid.look, { paper }) }]]);
+export const mixPaper = (paper: Ink | undefined): GridMix => (document, field, draft) =>
+  reshape(document, draft, [gridIn(field, withLook(field.grid.look, { paper }))]);
 
-/** Gives the clue blocks of the grid no boxes, trays or boxes. */
-export const setBoxes = (boxes: Boxes): GridEdit => (document, field) => {
-  setLook(document, field, field.grid.look, boxes);
-  return "";
-};
+/** Gives the clue blocks of the grid paper of a colour, or none. */
+export const mixCluePaper = (paper: Ink | undefined): GridMix => (document, field, draft) =>
+  reshape(document, draft, blocksIn(field, (look) => withLook(look, { paper })));
 
-/** Sets the parts of the look as a preset has them, and the boxes of the clue blocks. */
+/** Sets the parts of the look as a preset has them, and those of the clue blocks. */
 export const usePreset = (id: Preset["id"]): GridEdit => (document, field) => {
   const preset = PRESETS.find((one) => one.id === id)!;
-  setLook(document, field, presetLook(field.grid.look, preset), preset.boxes);
+  change(document, [gridIn(field, presetLook(field.grid.look, preset)), ...blocksIn(field, () => ({ ...preset.clues }))]);
   return `${preset.name} look`;
 };
 
 /** Adds a clue block of one slot on a side of the grid. */
 export const addClues = (side: ClueSide): GridEdit => (document, field) => {
   const { kind } = field.grid;
-  change(document, [[blockId(document.grids, field.id, kind, side), newBlock(field.id, kind, side, 1, boxesFor(document.grids, field))]]);
+  change(document, [[blockId(document.grids, field.id, kind, side), newBlock(field.id, kind, side, 1, clueLookFor(document.grids, field))]]);
   return `Clues for ${sideWords(kind, side).toLowerCase()}`;
 };
 

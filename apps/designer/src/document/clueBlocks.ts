@@ -3,7 +3,7 @@ import { wayWords } from "../geometry/arrows";
 import type { ClueSide } from "../geometry/clues";
 import { KINDS, lineWords, type KindName } from "../geometry/kinds";
 import { scale } from "../geometry/shape";
-import type { ClueBlock, GridEntry, GridLook } from "./design";
+import type { ClueBlock, ClueLook, GridEntry, GridLook } from "./design";
 
 /** What a clue block can be set to: its slots per line, the length of a slot and the space to the grid, in cells. */
 export const CLUES = { slots: 100, slot: { least: 0.5, most: 10, step: 0.1 }, gap: { most: 4, step: 0.05 } } as const;
@@ -28,10 +28,14 @@ export function blockId(grids: ReadonlyMap<string, GridEntry>, of: string, kind:
   }
 }
 
-/** The boxes of the first clue block of a grid: on paper its clues stand on trays, and beside bare lines or dots they have none. */
-export const boxesBeside = (look: GridLook): ClueBlock["look"] => ({ boxes: look.paper ? "tray" : "none" });
+/** Clues that stand on the sheet, and clues with a tray of paper under each. */
+export const BARE: ClueLook = { lines: "none", frame: "none" };
+export const TRAYS: ClueLook = { ...BARE, paper: "#e9e3d3" };
+
+/** The look of the first clue block of a grid: on paper its clues stand on trays, and beside bare lines or dots on the sheet. */
+export const clueLookBeside = (look: GridLook): ClueLook => (look.paper ? TRAYS : BARE);
 
 /** A new clue block on a side of a grid, with a little space to it. */
-export const newBlock = (of: string, kind: KindName, side: ClueSide, depth: number, look: ClueBlock["look"]): ClueBlock => ({
+export const newBlock = (of: string, kind: KindName, side: ClueSide, depth: number, look: ClueLook): ClueBlock => ({
   kind: "clues", name: sideWords(kind, side), of, axis: side.axis, end: side.end, depth, slot: 1, gap: 0.12, shifts: true, look: { ...look },
 });

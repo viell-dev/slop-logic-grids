@@ -1,5 +1,6 @@
 /** A sheet that follows changes of grids shows what one shows that is drawn anew, and leaves alone what has not changed. */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TRAYS } from "../document/clueBlocks";
 import type { ClueBlock, Grid, GridLook, Key, Mark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign, newGrid, type Size } from "../document/newDesign";
@@ -19,12 +20,12 @@ afterEach(() => void vi.unstubAllGlobals());
 const LOOK: GridLook = { dots: true, lines: "dotted", heavyEvery: 2, frame: "heavy", paper: "#22335c" };
 const SIZES: Record<string, Size> = { squares: { kind: "square", columns: 5, rows: 4 }, triangles: { kind: "triangle", side: 2 } };
 
-/** A grid with two clue blocks, one with trays and one with boxes, and a smaller grid over one of its corners. */
+/** A grid with two clue blocks, one with trays and one with lines, a frame and paper, and a smaller grid over one of its corners. */
 function design(size: Size): DesignDocument {
   const first = clueGripsOf(new DesignDocument(newDesign(size)).fields.get("g1")!);
   const sides = [first[0]!, first.find(({ axis }) => axis !== first[0]!.axis)!];
   const made = newDesign(size, LOOK, { sides, slots: 2 });
-  [...made.grids].slice(1).forEach(([id, block], i) => made.grids.set(id, { ...(block as ClueBlock), look: { boxes: i ? "box" : "tray" } }));
+  [...made.grids].slice(1).forEach(([id, block], i) => made.grids.set(id, { ...(block as ClueBlock), look: i ? { lines: "solid", frame: "heavy", paper: "#ffffff" } : TRAYS }));
   made.grids.set("g2", { ...newGrid({ kind: "square", columns: 3, rows: 3 }, LOOK), at: [1.5, 1.5], unit: 0.5 });
   return new DesignDocument(made);
 }
@@ -151,7 +152,7 @@ describe("A pull", () => {
     expect(pulled("x", 1)).toBeLessThan(40);
   });
 
-  it("keeps a frame above the lines of its grid, and a later grid above both", () => {
+  it("keeps a frame above the lines of its grid or clue block, and a later one above both", () => {
     const page = fakePage();
     const document = design(SIZES.squares!);
     const host = page.host();
@@ -162,7 +163,7 @@ describe("A pull", () => {
     const fresh = page.host();
     new Sheet(fresh, document);
     const frames = (blocks: string[]) => blocks.map((block) => (block.includes('stroke-linejoin="miter"') ? "frame" : "lines")).join(" ");
-    expect(frames(drawnIn(host).printed!)).toMatch(/^(lines )+frame (lines )+frame$/);
+    expect(frames(drawnIn(host).printed!)).toMatch(/^((lines )+frame ?){3}$/);
     expect(frames(drawnIn(host).printed!)).toBe(frames(drawnIn(fresh).printed!));
   });
 });

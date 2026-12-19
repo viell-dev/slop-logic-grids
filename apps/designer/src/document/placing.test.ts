@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BOXES } from "../testing/kinds";
 import { removeGrid, sizeCells, placeGrid, renameGrid } from "../ui/gridEdits";
 import type { ClueBlock, Grid, GridLook, LineMark, Mark } from "./design";
 import { DesignDocument } from "./document";
@@ -41,13 +42,13 @@ describe("a new grid beside the others", () => {
     expect(right * 2).toBe(Math.round(right * 2));
   });
 
-  it("looks like the grid that was shaped, down to the boxes of its clues, and has a name and a file of its own", () => {
+  it("looks like the grid that was shaped, down to the look of its clues, and has a name and a file of its own", () => {
     const document = start(SQUARES, { sides: [{ axis: "y", end: "start" }], slots: 1 });
     const top = document.grids.get("g1.top") as ClueBlock;
-    document.edit((draft) => draft.set("grids", "g1.top", { ...top, look: { boxes: "box" } }));
+    document.edit((draft) => draft.set("grids", "g1.top", { ...top, look: BOXES }));
     add(document, TRIANGLES, 2, { sides: [{ axis: "r", end: "start" }], slots: 2 });
     expect(document.grids.get("g2")).toMatchObject({ name: "Grid 2", unit: 2, look: LOOK });
-    expect(document.grids.get("g2.left")).toMatchObject({ of: "g2", depth: 2, look: { boxes: "box" } });
+    expect(document.grids.get("g2.left")).toMatchObject({ of: "g2", depth: 2, look: BOXES });
     const again = readDesign(writeDesign(document.toDesign()));
     expect([...again.grids]).toEqual([...document.grids]);
   });

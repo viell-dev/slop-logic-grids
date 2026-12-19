@@ -82,6 +82,7 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Space lines apart        | With **Grid**, drag a grip between two lines across them, or open a gap in the panel and type its size         |
 | Put clues beside a grid  | With **Grid**, pull a **+ clues** tab out, one slot for each cell of the way. **New** can begin with clues     |
 | Change clue slots        | With **Grid**, pull the grip on their outer edge or push it in, or set them in the panel                       |
+| Rule or frame clues      | With **Grid**, set their lines, frame and paper in the panel. They count for every clue block of the grid      |
 | Type stacks of clues     | With a clue tool of **Picture clues**, click where a stack starts. Space is the next clue, Enter the next line |
 | Leave out clue numbers   | With a clue tool, press Space in an empty slot. Later, double-click the clue and delete its number             |
 | Add another grid         | With **Grid**, click **Add grid**: other cells, another size. Drag its name to move it, with Alt anywhere      |
