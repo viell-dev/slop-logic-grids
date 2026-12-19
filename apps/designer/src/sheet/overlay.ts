@@ -86,15 +86,19 @@ export function cursorShapes(field: Field, place: Place, stop: Point | null, dra
   ];
 }
 
-/** A text that stands at the caret, on the sheet: the box around it, and how far it is turned around its middle. */
-export interface Standing { box: Point[]; at: Point; turn: number }
+/**
+ * A text that stands at the caret, on the sheet: the box around it, and how far it is turned around its middle. An empty
+ * one is the box for a text that is yet to be typed.
+ */
+export interface Standing { box: Point[]; at: Point; turn: number; empty?: true }
 
 /**
  * The caret of Text: a thin outline of the place it writes in, an arrow inside that points the way typing goes, and a
  * blinking bar where the next character appears. Nothing of it lies on a text that stands there: the arrow goes, and the
- * outline of a place smaller than a cell gives way to a box around the text. The bar is given on the sheet.
+ * outline of a place smaller than a cell gives way to a box around the text. Without a way to go on there is no arrow. The
+ * bar is given on the sheet.
  */
-export function caretShapes(field: Field, place: Place, way: Point, bar: { at: Point; height: number } | null, text: Standing | null = null): Shape[] {
+export function caretShapes(field: Field, place: Place, way: Point | null, bar: { at: Point; height: number } | null, text: Standing | null = null): Shape[] {
   const { unit, lattice } = field;
   const line = { fill: "none", stroke: HIGHLIGHT, "stroke-width": pixels(0.035 * unit), "stroke-linejoin": "round", "stroke-linecap": "round" };
   const halo = { ...line, stroke: "#ffffff", "stroke-width": pixels(0.08 * unit) };
@@ -102,8 +106,9 @@ export function caretShapes(field: Field, place: Place, way: Point, bar: { at: P
   const boxed = text !== null && read?.kind !== "cell" && read?.kind !== "part";
   const turned: Shape["attributes"] = text?.turn ? { transform: `rotate(${text.turn} ${pixels(text.at[0])} ${pixels(text.at[1])})` } : {};
   const outline = boxed ? closedPath(text.box) : placeOutline(field, place);
-  const shapes: Shape[] = [halo, line].map((look) => path(outline, { ...look, ...(boxed ? turned : {}) }));
-  if (!text && read?.kind !== "free") {
+  const under = text?.empty ? { ...halo, fill: "#ffffff" } : halo;
+  const shapes: Shape[] = [under, line].map((look) => path(outline, { ...look, ...(boxed ? turned : {}) }));
+  if (way && !text && read?.kind !== "free") {
     // An arrow inside the place points the way that typing goes. A shaft behind its head tells which end leads, also in a
     // triangle.
     const cell = read && "cell" in read ? read.cell : lattice.nearest(pointOf(lattice, place));

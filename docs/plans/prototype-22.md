@@ -479,7 +479,9 @@ of the widest circle that fits in a cell, less that inset. The wash covers the c
 the fills, so a shaded cell shows in a tinted region.
 
 With **Label** on, the caret waits in the corner of the area's first cell in reading order, wherever
-the drag began. Type the total and go on: the next drag draws the next area, a click only ends the
+the drag began. It shows an empty box there. As the eyes are where the drag ended, words beside the
+pointer ask for the total until something is typed, and the status bar lists the keys for it
+meanwhile. Type the total and go on: the next drag draws the next area, a click only ends the
 typing. Tab takes the caret, with what was typed, to the next corner where the area's outer wall
 turns outward, clockwise, and Shift+Tab takes it back. The label is an ordinary text that can be
 moved on its own. It stands on the spot towards the upper left corner of the cell, in the area's ink

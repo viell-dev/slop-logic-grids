@@ -15,7 +15,7 @@ import { Shapes } from "./Shapes";
 import { Studio } from "./studio";
 import SymbolSettings from "./SymbolSettings.vue";
 import TextSettings from "./TextSettings.vue";
-import { textHints, TOOLS } from "./toolList";
+import { LABEL_HINTS, textHints, TOOLS } from "./toolList";
 import ToolsetColumn from "./ToolsetColumn.vue";
 
 const studio = new Studio();
@@ -37,7 +37,12 @@ watch(() => state.title, (value) => { title.value = value; });
 watch([helpOpen, folded], () => studio.resize(), { flush: "post" });
 
 const tool = computed(() => TOOLS.find((entry) => entry.id === state.tool)!);
-const hints = computed(() => (state.tool === "text" ? textHints(tool.value, state.text, state.cluesOn) : tool.value.hints));
+const hints = computed(() => {
+  if (state.tool === "area" && state.caret) return LABEL_HINTS;
+  return state.tool === "text" ? textHints(tool.value, state.text, state.cluesOn) : tool.value.hints;
+});
+/** Words stand beside a point of the sheet, and where it ends they keep inside it. */
+const beside = ([x, y]: readonly [number, number]) => ({ grid: `minmax(0, ${y + 12}px) max-content / minmax(0, ${x + 28}px) max-content` });
 const kept = computed(() => (state.changed ? "Not saved" : state.file ? "Saved" : ""));
 const where = computed(() => [state.where, state.content].filter(Boolean).join(" · "));
 
@@ -276,14 +281,12 @@ onBeforeUnmount(() => {
       @blur="studio.caretBlur()"
     />
 
-    <div v-if="state.pipette?.at && state.pipette.ink" class="doing" aria-hidden="true">
-      <span class="taking" :style="{ translate: `${state.pipette.at[0] + 28}px ${state.pipette.at[1] + 12}px` }">
+    <div v-if="state.pipette?.at && state.pipette.ink" class="doing" :style="beside(state.pipette.at)" aria-hidden="true">
+      <span class="taking">
         <i :style="{ background: state.pipette.ink }" />{{ state.pipette.ink }}
       </span>
     </div>
-    <div v-if="state.doing" class="doing" aria-hidden="true">
-      <span :style="{ translate: `${state.doing.at[0] + 28}px ${state.doing.at[1] + 12}px` }">{{ state.doing.words }}</span>
-    </div>
+    <div v-if="state.doing" class="doing" :style="beside(state.doing.at)" aria-hidden="true"><span>{{ state.doing.words }}</span></div>
 
     <aside class="panel" aria-label="Settings">
       <section>

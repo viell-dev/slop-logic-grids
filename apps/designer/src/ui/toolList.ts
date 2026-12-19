@@ -82,8 +82,6 @@ export const TOOLS: readonly ToolEntry[] = [
       { keys: ["Back up"], does: "takes back" },
       { keys: ["Right drag"], does: "erase" },
       { keys: ["Ctrl"], does: "keep both" },
-      { keys: ["Enter"], does: "end the label" },
-      { keys: ["Tab"], does: "another corner for it" },
       { keys: ["Space"], does: "pan" },
     ],
   },
@@ -108,6 +106,15 @@ export const TOOLS: readonly ToolEntry[] = [
       { keys: ["Ctrl", "Wheel"], does: "zoom" },
     ],
   },
+];
+
+/** The hints of Area while the caret waits for the label of a new area. */
+export const LABEL_HINTS: readonly Hint[] = [
+  { keys: ["Type"], does: "the total" },
+  { keys: ["Enter"], does: "end the label" },
+  { keys: ["Tab"], does: "another corner for it" },
+  { keys: ["Drag"], does: "the next area" },
+  { keys: ["Right drag"], does: "erase" },
 ];
 
 /**

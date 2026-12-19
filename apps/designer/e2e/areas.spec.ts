@@ -34,6 +34,29 @@ test("a drag draws a cage, the caret waits in its corner for the total, and the 
   });
 });
 
+test("words beside the pointer ask for the total until it is typed, also at the edge of the sheet", async ({ designer, page }) => {
+  await start(designer);
+  const asks = page.getByText("Type a total, or go on drawing");
+  const hint = page.locator("footer").getByText("the total");
+  await expect(hint).toHaveCount(0);
+  await designer.drag([[0.5, 0.5], [1.5, 0.5]]);
+  await expect(asks).toBeVisible();
+  await expect(hint).toBeVisible();
+  const [x] = await designer.at([1.5, 0.5]);
+  expect((await asks.boundingBox())!.x).toBeCloseTo(x + 28, 0);
+  // Where the sheet ends they keep inside it.
+  const sheet = (await designer.sheet.boundingBox())!;
+  await page.mouse.move(sheet.x + sheet.width - 5, sheet.y + sheet.height - 5);
+  await expect.poll(async () => {
+    const box = (await asks.boundingBox())!;
+    return [box.x + box.width, box.y + box.height].map(Math.round);
+  }).toEqual([sheet.x + sheet.width, sheet.y + sheet.height].map(Math.round));
+  await page.keyboard.type("1");
+  await expect(asks).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(hint).toHaveCount(0);
+});
+
 test("Tab takes a total to the next corner of its cage, and a mark placed on that corner moves it aside", async ({ designer, page }) => {
   await start(designer);
   await designer.drag([[1.5, 1.5], [2.5, 1.5]]);

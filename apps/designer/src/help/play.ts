@@ -118,7 +118,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     }
     const caret = typing?.caret;
     if (!caret) return pictureOf(document);
-    const heading = headingOf(caret.field.lattice, caret.way);
+    const heading = labelled ? null : headingOf(caret.field.lattice, caret.way);
     return [...pictureOf(document), ...caretPicture(document, "start", { ...caret, heading }, typing!.behind, size).shapes];
   };
   const take = (moment: Moment, way: readonly Point[], button: Button | null, keys: readonly string[] = [], pipette = false) => {
