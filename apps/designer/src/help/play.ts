@@ -14,6 +14,8 @@ import { caretPicture } from "../sheet/caret";
 import { caretShapes, gripShapes, tagShapes } from "../sheet/overlay";
 import { nearestText } from "../sheet/markShapes";
 import { pictureOf } from "../sheet/picture";
+import { sceneOf } from "../sheet/scene";
+import { boxShapes, coveredBy, outlineShapes } from "../sheet/selected";
 import type { Shape } from "../sheet/shapes";
 import { UNIT } from "../sheet/units";
 import { borderTool } from "../tools/border";
@@ -25,11 +27,12 @@ import { ClueStroke } from "../tools/clues";
 import { gridTool, gripsOf, isTab, sameGrip } from "../tools/grid";
 import { firstWay, headingOf } from "../tools/places";
 import { pictureColoursOf, toolsets } from "../tools/readyMade";
+import { Selecting, type SelectPress } from "../tools/select";
 import { MoveStroke, onTag } from "../tools/tags";
 import { textTool, type TextSettings, type TextTool } from "../tools/text";
 import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool";
 import type { ToolId } from "../tools/toolbox";
-import { TextPress, Typing } from "../tools/typing";
+import { ARROWS, TextPress, Typing } from "../tools/typing";
 import type { Button, Moment, Move, Row } from "./rows";
 
 export interface Picture {
@@ -57,6 +60,9 @@ const NAMED: Readonly<Record<string, string>> = {
   Enter: "Enter", Tab: "Tab", Space: "␣", Escape: "Esc", Backspace: "Bksp", Delete: "Del",
   ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓",
 };
+
+/** How near the hand has to come to something thin for Select to take it, as on the sheet at 100%. */
+const REACH = 4 / UNIT;
 
 /** The size of a pixel in the cells of a grid, as help draws it. */
 export const pixelOf = ({ unit }: Field): number => 1 / (UNIT * unit);
@@ -92,6 +98,9 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   /** The area whose label the caret waits for. */
   let labelled: Key | null = null;
   const size = tool === "area" ? LABEL.size : (row.look as TextSettings | undefined)?.size ?? 0;
+  /** What Select has taken, and a press of it that is held. */
+  const selecting = tool === "select" ? new Selecting(document) : null;
+  let pressed: SelectPress | null = null;
   /** A press of Text that is held, which shows where letting go puts the caret. */
   const held: { press: TextPress | null } = { press: null };
   const pictures = new Map<Moment, Picture>();
@@ -104,6 +113,10 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   let chosen = field.id;
 
   const shapes = (): Shape[] => {
+    if (selecting && !typing?.caret) {
+      const around = coveredBy(sceneOf(document), "start", selecting.keys).flatMap((one) => outlineShapes(one, 1 / UNIT));
+      return [...pictureOf(document), ...around, ...(pressed?.box ? boxShapes(pressed.box, 1 / UNIT) : [])];
+    }
     // Grid shows its grips, where the grid is at that moment, and which lines the clues describe that are being pulled.
     if (tool === "grid" && row.second) return [...pictureOf(document), ...gridsOf(document).flatMap((one) => tagShapes(one, pixelOf(one), one.id === chosen, false))];
     if (tool === "grid") {
@@ -118,7 +131,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     }
     const caret = typing?.caret;
     if (!caret) return pictureOf(document);
-    const heading = labelled ? null : headingOf(caret.field.lattice, caret.way);
+    const heading = labelled || selecting ? null : headingOf(caret.field.lattice, caret.way);
     return [...pictureOf(document), ...caretPicture(document, "start", { ...caret, heading }, typing!.behind, size).shapes];
   };
   const take = (moment: Moment, way: readonly Point[], button: Button | null, keys: readonly string[] = [], pipette = false) => {
@@ -159,6 +172,30 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       if (settings && "paint" in settings) settings.paint = colourUnder(document, field, move.way[0]!);
       const moment = row.frames.find((frame) => typeof frame === "object" && "point" in frame && frame.move === index && frame.point === 0);
       if (moment) take(moment, move.way, move.button, [], true);
+    } else if (selecting) {
+      const at = (i: number) => toSheet(field, move.way[i]!);
+      const held = { shift: keys.shift, alt: keys.alt };
+      if (move.button === "double") {
+        // Two clicks, and then the double click, as the sheet hears them.
+        for (let click = 0; click < 2; click++) selecting.press(at(0), REACH, held).release();
+        typing = selecting.open(at(0), REACH)?.typing ?? null;
+        reach(0);
+      } else if (move.button === "none") move.way.forEach((_, i) => reach(i));
+      else {
+        pressed = selecting.press(at(0), REACH, held);
+        move.way.forEach((_, i) => {
+          if (i > 0) pressed!.move(at(i), holdsAt(move, i) && (move.keys?.includes("Alt") ?? false));
+          if (i === move.way.length - 1) {
+            pressed!.release();
+            pressed = null;
+          }
+          reach(i);
+        });
+      }
+      if (move.sets) {
+        selecting.restyle(move.sets);
+        selecting.settle();
+      }
     } else if (tool === "text" && typing) typeWith(typing, drawing as TextTool, { ...ground, field: document.fields.at(move.way[0]!)! }, move, keys, held, reach);
     else if (move.button === "none") move.way.forEach((_, i) => reach(i));
     else {
@@ -196,6 +233,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     }
     move.typed?.forEach((name, k) => {
       if (typing) typeKey(typing, name, (key, shift) => labelled !== null && labelKey(typing!, document, labelled, key, shift));
+      else if (selecting) selectKey(selecting, name);
       if (tool === "symbol" && (name === "R" || name === `${SHIFT}R`)) turn(drawing as SymbolTool, settings as SymbolSettings, ground, move, name !== "R");
       if (tool === "fill" && (name === "R" || name === `${SHIFT}R`)) turnSplit(drawing as FillTool, settings as FillSettings, ground, move, name !== "R");
       typed.push(name);
@@ -204,6 +242,14 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     });
   });
   return { pictures: row.frames.map((moment) => pictures.get(moment)!), document, field, before };
+}
+
+/** A key of Select: an arrow moves what is selected, Delete takes it away, and R turns it. */
+function selectKey(selecting: Selecting, name: string): void {
+  const way = ARROWS[name];
+  if (way) selecting.nudge(way, false);
+  else if (name === "Delete") selecting.remove();
+  else if (name === "R" || name === `${SHIFT}R`) selecting.turn(name !== "R");
 }
 
 /** R turns the next symbol one step on the place under the hand, as the sheet does. */

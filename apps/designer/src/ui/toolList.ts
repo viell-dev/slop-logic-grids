@@ -20,6 +20,18 @@ export interface ToolEntry {
 /** The tools on the rail, in order. Those of later slices join here. */
 export const TOOLS: readonly ToolEntry[] = [
   {
+    id: "select", name: "Select", key: "V", icon: "select",
+    hints: [
+      { keys: ["Click"], does: "take the top mark" },
+      { keys: ["Alt", "Click"], does: "the one below" },
+      { keys: ["Shift", "Click"], does: "add or take out" },
+      { keys: ["Drag"], does: "move, or draw a box" },
+      { keys: ["Arrows"], does: "move by one step" },
+      { keys: ["Del"], does: "delete" },
+      { keys: ["Double-click"], does: "edit words, or take a whole border" },
+    ],
+  },
+  {
     id: "text", name: "Text", key: "T", icon: "text",
     hints: [
       { keys: ["Click"], does: "type there" },
@@ -106,6 +118,13 @@ export const TOOLS: readonly ToolEntry[] = [
       { keys: ["Ctrl", "Wheel"], does: "zoom" },
     ],
   },
+];
+
+/** The hints of Select while the words of a text are edited. */
+export const WORDS_HINTS: readonly Hint[] = [
+  { keys: ["Type"], does: "change the words" },
+  { keys: ["Shift", "Enter"], does: "another line" },
+  { keys: ["Enter"], does: "end the typing" },
 ];
 
 /** The hints of Area while the caret waits for the label of a new area. */

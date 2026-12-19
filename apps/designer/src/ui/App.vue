@@ -1,21 +1,18 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { sameSettings, toolsets, type ReadyMade } from "../tools/readyMade";
-import { nextMark, sampleOf, type Using } from "./sample";
-import AreaSettings from "./AreaSettings.vue";
-import BorderSettings from "./BorderSettings.vue";
+import type { Using } from "../tools/toolbox";
+import { nextMark, sampleOf } from "./sample";
 import GridSettings from "./GridSettings.vue";
 import HelpPanel from "./HelpPanel.vue";
 import Icon from "./Icon.vue";
-import LineSettings from "./LineSettings.vue";
+import LookSettings from "./LookSettings.vue";
 import NewDialog from "./NewDialog.vue";
-import PaintSettings from "./PaintSettings.vue";
 import { PIPETTE } from "./pipette";
+import SelectedPanel from "./SelectedPanel.vue";
 import { Shapes } from "./Shapes";
 import { Studio } from "./studio";
-import SymbolSettings from "./SymbolSettings.vue";
-import TextSettings from "./TextSettings.vue";
-import { LABEL_HINTS, textHints, TOOLS } from "./toolList";
+import { LABEL_HINTS, textHints, TOOLS, WORDS_HINTS } from "./toolList";
 import ToolsetColumn from "./ToolsetColumn.vue";
 
 const studio = new Studio();
@@ -39,6 +36,7 @@ watch([helpOpen, folded], () => studio.resize(), { flush: "post" });
 const tool = computed(() => TOOLS.find((entry) => entry.id === state.tool)!);
 const hints = computed(() => {
   if (state.tool === "area" && state.caret) return LABEL_HINTS;
+  if (state.tool === "select" && state.caret) return WORDS_HINTS;
   return state.tool === "text" ? textHints(tool.value, state.text, state.cluesOn) : tool.value.hints;
 });
 /** Words stand beside a point of the sheet, and where it ends they keep inside it. */
@@ -46,14 +44,25 @@ const beside = ([x, y]: readonly [number, number]) => ({ grid: `minmax(0, ${y + 
 const kept = computed(() => (state.changed ? "Not saved" : state.file ? "Saved" : ""));
 const where = computed(() => [state.where, state.content].filter(Boolean).join(" · "));
 
-const sample = computed(() =>
-  state.tool === "hand" || state.tool === "grid" ? null : sampleOf(state.tool, nextMark({ tool: state.tool, settings: state[state.tool] } as Using)));
+/** What the panel sets: marks that are there, when some are selected or a text is being edited, or else the next mark of the tool. */
+const using = computed((): Using | null => {
+  if (state.selected) return state.selected.using as Using | null;
+  return state.tool === "select" || state.tool === "hand" || state.tool === "grid" ? null : ({ tool: state.tool, settings: state[state.tool] } as Using);
+});
+const sample = computed(() => using.value && sampleOf(using.value.tool, nextMark(using.value, state.selected ? shortened(state.selected.text) : undefined)));
+/** The sample has room for a few characters. */
+const shortened = (text: string) => {
+  const characters = [...text.split("\n")[0]!];
+  return characters.length > 9 ? `${characters.slice(0, 8).join("")}…` : characters.join("");
+};
+/** Grid sets a grid, and so does Select as long as nothing is selected. */
+const setsGrid = computed(() => state.tool === "grid" || (state.tool === "select" && !state.selected));
 /** What the panel's heading says above the tool's name. */
-const eyebrow = computed(() => (state.tool === "hand" ? "Sheet" : state.tool === "grid" ? (state.grid?.name ?? "Grid") : "Next mark"));
+const eyebrow = computed(() => (state.selected ? "Selected" : state.tool === "hand" ? "Sheet" : setsGrid.value ? (state.grid?.name ?? "Grid") : "Next mark"));
 
 const sets = computed(() => toolsets(state.pictureColours));
 /** Whether the rail tool is a ready-made tool as it is: once a setting changes, it is the rail tool with other settings. */
-const using = (ready: ReadyMade) => state.tool === ready.tool && sameSettings(state[ready.tool], ready.settings);
+const inUse = (ready: ReadyMade) => state.tool === ready.tool && sameSettings(state[ready.tool], ready.settings);
 
 const types = (target: EventTarget | null) =>
   target instanceof HTMLElement && target !== caretField.value && target.matches("input, textarea, select");
@@ -122,6 +131,7 @@ function onKeydown(event: KeyboardEvent) {
     if (takesText(event.target)) return;
     if (key === "z") return run(() => (event.shiftKey ? studio.redo() : studio.undo()));
     if (key === "y") return run(() => studio.redo());
+    if (key === "a" && state.tool === "select") return run(() => studio.takeAll());
     return;
   }
   const caretTakes = studio.typingKeys && (event.target === caretField.value || (forCaret(event) && studio.keysToCaret()));
@@ -133,6 +143,8 @@ function onKeydown(event: KeyboardEvent) {
     if (studio.caretKey(event.key, event.shiftKey)) event.preventDefault();
     return;
   }
+  // A slider has no use for Delete, and it has the keyboard after a look was changed with it.
+  if ((key === "delete" || key === "backspace") && state.tool === "select" && !takesText(event.target)) return run(() => studio.deleteSelected());
   if (keepsKey(event.target, key)) return;
   const onSheet = event.target === host.value;
   if (key === " " && (onSheet || event.target === document.body)) return run(() => studio.holdSpace(true));
@@ -142,6 +154,7 @@ function onKeydown(event: KeyboardEvent) {
   if (key === "+" || key === "=") return run(() => studio.zoom(1));
   if (key === "-") return run(() => studio.zoom(-1));
   if (onSheet && studio.sheetKey(event.key, event.shiftKey)) return event.preventDefault();
+  if (key === "r" && state.tool === "select") return run(() => studio.turnSelected(event.shiftKey));
   if (key === "r" && state.tool === "symbol") return run(() => studio.turnSymbol(event.shiftKey));
   if (key === "r" && (state.tool === "fill" || state.tool === "text")) return run(() => studio.turnSplit(event.shiftKey));
   const chosen = TOOLS.find((entry) => entry.key.toLowerCase() === key);
@@ -242,7 +255,7 @@ onBeforeUnmount(() => {
       ><Icon :name="entry.icon" /><span>{{ entry.name }}</span><kbd aria-hidden="true">{{ entry.key }}</kbd></button>
     </nav>
 
-    <ToolsetColumn v-if="!folded" :toolsets="sets" :current="state.toolset" :using="using" :typing="state.typing" @use="studio.use($event)" @toolset="state.toolset = $event" />
+    <ToolsetColumn v-if="!folded" :toolsets="sets" :current="state.toolset" :using="inUse" :typing="state.typing" @use="studio.use($event)" @toolset="state.toolset = $event" />
 
     <main
       ref="host"
@@ -289,35 +302,26 @@ onBeforeUnmount(() => {
     <div v-if="state.doing" class="doing" :style="beside(state.doing.at)" aria-hidden="true"><span>{{ state.doing.words }}</span></div>
 
     <aside class="panel" aria-label="Settings">
-      <section>
+      <section @change="studio.settleLook()" @click="studio.settleLook()" @lostpointercapture="studio.settleLook()" @keyup="studio.settleLook()">
         <h2>
-          <span class="eyebrow">{{ eyebrow }}</span>{{ tool.name }}
+          <span class="eyebrow">{{ eyebrow }}</span>{{ state.selected ? `${tool.name} · ${state.selected.words}` : tool.name }}
           <button type="button" class="ask" :aria-label="`Help for ${tool.name}`" title="Help (F1)" :aria-pressed="helpOpen" @click="helpOpen = !helpOpen">?</button>
         </h2>
         <svg v-if="sample" class="sample" :viewBox="sample.box" aria-hidden="true"><Shapes :shapes="sample.shapes" /></svg>
-        <PaintSettings
-          v-if="state.tool === 'fill'"
-          :paint="state.fill.paint"
-          :facing="state.fill.facing"
+        <div v-if="state.selected?.kinds.length" class="sorts" role="group" aria-label="Select only">
+          <button v-for="{ kind, words } in state.selected.kinds" :key="kind" type="button" :title="`Select only the ${words}`" @click="studio.takeOnly(kind)">{{ words }}</button>
+        </div>
+        <LookSettings
+          v-if="using"
+          :key="state.selected ? 'selected' : 'next'"
+          :using="using"
           :own="state.colours"
-          label="Paint"
-          name="fill"
-          @paint="studio.setFill({ paint: $event })"
+          :placed="state.selected !== null"
+          @change="state.selected ? studio.restyle($event) : studio.setLook($event)"
           @turn="studio.turnSplit($event)"
         />
-        <BorderSettings v-else-if="state.tool === 'border'" :look="state.border" :own="state.colours" @change="studio.setBorder($event)" />
-        <TextSettings
-          v-else-if="state.tool === 'text'"
-          :look="state.text"
-          :own="state.colours"
-          @change="studio.setText($event)"
-          @turn="studio.turnSplit($event)"
-        />
-        <SymbolSettings v-else-if="state.tool === 'symbol'" :look="state.symbol" :own="state.colours" @change="studio.setSymbol($event)" />
-        <LineSettings v-else-if="state.tool === 'line'" :look="state.line" :own="state.colours" @change="studio.setLine($event)" />
-        <AreaSettings v-else-if="state.tool === 'area'" :look="state.area" :own="state.colours" @change="studio.setArea($event)" />
         <GridSettings
-          v-else-if="state.tool === 'grid' && state.grid"
+          v-else-if="setsGrid && state.grid"
           :grid="state.grid"
           :grids="state.grids"
           :beside="state.beside"
@@ -331,9 +335,17 @@ onBeforeUnmount(() => {
           @add="asks = 'grid'"
         />
       </section>
+      <SelectedPanel
+        v-if="state.tool === 'select'"
+        :here="state.here"
+        :selected="state.selected !== null"
+        @take="(key, more) => studio.take(key, more)"
+        @same="studio.takeSameLook()"
+        @remove="studio.deleteSelected()"
+      />
       <p v-if="state.unseen" class="note">
-        {{ state.unseen }} marks of this design are not shown. This version draws only the fills, borders, lines, symbols, texts and areas
-        of the start. The others are kept and saved with the file.
+        {{ state.unseen }} {{ state.unseen === 1 ? "mark of this design is" : "marks of this design are" }} not shown. This version draws only the fills, borders, lines, symbols, texts and areas
+        of the start. The rest is kept and saved with the file.
       </p>
     </aside>
     <HelpPanel v-if="helpOpen" class="panel" :tool="state.tool" @choose="studio.choose($event)" @close="helpOpen = false" />

@@ -313,8 +313,10 @@ a tool, or it will not.
 
 ## 6. Finding the place
 
-By arithmetic, never by asking the browser what is under the pointer. Browser hit testing is fine
-for Select.
+By arithmetic, never by asking the browser what is under the pointer. Select does the same with the
+shapes of the marks: what each one covers is worked out as plain areas, circles and strokes, which
+also give the outline around it. So it finds marks on every grid in tests without a browser, and the
+layers above the marks do not get in its way. A line counts as hit from 4 pixels beside it.
 
 1. Take the grid or clue block with a printed cell under the pointer. The one drawn last wins.
 2. Otherwise the nearest grid within one cell.
@@ -491,6 +493,11 @@ style, layout and paint of the next frame, without the wait for the frame to beg
 median and the 95th percentile. The limits in Prototype 22 are for the median, and the 95th
 percentile may be twice as long. The generator and the script live in the repository, so that a
 later change can be compared.
+
+The outline around a selection is drawn in paths of at most 50 marks each. One path around thousands
+of them took Chromium seconds to show after a step of zoom, and the same outline in pieces a
+fraction of that. A step of moving thousands of marks draws them all anew and takes about 0.1 ms for
+each.
 
 A trial before this plan used another scene with 15,000 marks on an older laptop processor (Core
 i7-8750H). Painting took 4.8 ms per move at the median and 11.6 ms at the 95th percentile this way,

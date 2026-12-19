@@ -27,6 +27,8 @@ export interface Move {
    * `Shift+ArrowRight` holds Shift for that key alone.
    */
   typed?: readonly string[];
+  /** Settings that the panel gives what is selected after the click, before the keys are typed. Only Select has them. */
+  sets?: Partial<TextSettings>;
   /** The pipette is picked up on the colour line before this click, which takes the colour there and draws nothing. */
   pipette?: true;
   /** The number key that takes up a ready-made tool of the row's toolset before this move: 1 the first, 0 the tenth. */
@@ -882,6 +884,83 @@ const areas: Row[] = [
   },
 ];
 
+const dot: SymbolLook = { shape: "dot", ink: "auto", size: 0.3 };
+
+const select: Row[] = [
+  {
+    caption: "Click takes the top mark, Alt the next.",
+    says: "A digit stands on a thermometer. A click takes the digit, which is on top, and an orange line goes round it. A click there with Alt held takes the thermometer below it instead.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: { ...drawn(THERMOMETER, "f:0,1 f:1,1 f:2,1 f:3,1"), ...written("5", "f:1,1") },
+    moves: [{ way: [[1.6, 1.6]], button: "left" }, { way: [[1.6, 1.6]], button: "left", keys: ["Alt"] }],
+    frames: ["before", { move: 0, point: 0 }, { move: 1, point: 0 }],
+  },
+  {
+    caption: "Dragging a mark moves it by whole cells.",
+    says: "A thermometer lies over three cells. It is dragged by its middle, and goes along cell by cell until it lies one cell further to the right and one further down. The digit under its way stays.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: { ...drawn(THERMOMETER, "f:0,0 f:1,0 f:1,1"), ...written("3", "f:3,0") },
+    moves: [{ way: [[1.5, 0.5], [2.4, 0.7], [2.5, 1.6]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "A drag from empty paper draws a box.",
+    says: "The drag starts where nothing is, and a box follows the hand. Letting go takes the two digits whose middles lie in it, and not the third. Dragging one of them then moves both.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: { ...written("1", "f:1,0"), ...written("2", "f:1,1"), ...written("3", "f:3,1") },
+    moves: [{ way: [[0.4, 0.2], [1.9, 1.8], [1.9, 1.8]], button: "left" }, { way: [[1.5, 1.5], [2.5, 2.5]], button: "left" }],
+    frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }, { move: 1, point: 1 }],
+  },
+  {
+    caption: "Shift and a click add or take out.",
+    says: "A click takes the first dot. With Shift held a click takes the second dot as well, and another click on the first takes it out again.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: { "symbol|e:1,0,W": dot, "symbol|e:2,1,W": dot },
+    moves: [{ way: [[1, 0.5]], button: "left" }, { way: [[2, 1.5]], button: "left", keys: ["Shift"] }, { way: [[1, 0.5]], button: "left", keys: ["Shift"] }],
+    frames: [{ move: 0, point: 0 }, { move: 1, point: 0 }, { move: 2, point: 0 }],
+  },
+  {
+    caption: "Double-click edits a text, words and look.",
+    says: "A double click on a black 1 puts the caret behind it. The panel shows the settings of this text, and red is chosen as its ink there. Then 2 is typed, and the text is a red 12. The other 1 stays as it was.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: written("1", "f:0,0 f:1,1"),
+    moves: [{ way: [[1.5, 1.5]], button: "double" }, { way: [[1.9, 1.9]], button: "none", sets: { ink: RED }, typed: ["2"] }],
+    frames: ["before", { move: 0, point: 0 }, { move: 1, key: 0 }],
+  },
+  {
+    caption: "Double-click takes a whole border.",
+    says: "A navy border turns a corner, and a red one goes on from its end. A double click on one side of the navy border takes all four of its sides, and none of the red one.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: { ...marks("border", "e:1,1,N e:2,1,N e:3,1,W e:3,2,W", border(NAVY)), ...marks("border", "e:3,2,N", border(RED)) },
+    moves: [{ way: [[1.5, 1.04]], button: "double" }],
+    frames: ["before", { move: 0, point: 0 }],
+  },
+  {
+    caption: "Arrows move what is selected, Delete removes it.",
+    says: "A click takes a teal cell. The right arrow moves it by one cell, the down arrow moves it down, and Delete takes it away. The navy cell stays.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: { ...painted(TEAL, "f:0,0"), ...painted(NAVY, "f:2,0") },
+    moves: [{ way: [[0.6, 0.6]], button: "left", typed: ["ArrowRight", "ArrowDown", "Delete"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 1 }, { move: 0, key: 2 }],
+  },
+  {
+    caption: "Alt moves a mark off the grid.",
+    says: "A dot lies on a side. Dragged with Alt held it goes wherever the hand goes, and stays there between the places of the grid.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: { "symbol|e:1,0,W": dot },
+    moves: [{ way: [[1, 0.5], [1.75, 1.2]], button: "left", keys: ["Alt"] }],
+    frames: ["before", { move: 0, point: 1 }],
+  },
+  {
+    caption: "R turns symbols and two colours.",
+    says: "A click takes an arrow that points up. R turns it to the next corner of its cell, and one more R to the next side.",
+    grid: { kind: "square", columns: 3, rows: 2 },
+    before: { "symbol|f:1,1": { shape: "arrow", ink: "auto", size: 0.7 } },
+    moves: [{ way: [[1.5, 1.5]], button: "left", typed: ["R", "R"] }],
+    frames: [{ move: 0, point: 0 }, { move: 0, key: 0 }, { move: 0, key: 1 }],
+  },
+];
+
 const ORANGE = "#e07a1f";
 
 const toolsets: Row[] = [
@@ -909,4 +988,4 @@ const toolsets: Row[] = [
 ];
 
 /** The rows of each tool, and of the toolsets, whose rows say which tool draws. */
-export const HELP: Record<ToolId | "toolsets", readonly Row[]> = { text, symbol: symbols, fill, border: tracing, line: lines, area: areas, grid: shaping, hand, toolsets };
+export const HELP: Record<ToolId | "toolsets", readonly Row[]> = { select, text, symbol: symbols, fill, border: tracing, line: lines, area: areas, grid: shaping, hand, toolsets };

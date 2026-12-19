@@ -12,7 +12,7 @@ import { fillMark } from "../tools/fill";
 import { lineTool } from "../tools/line";
 import { symbolMark } from "../tools/symbol";
 import { textMark } from "../tools/text";
-import type { DrawingToolId, Settings } from "../tools/toolbox";
+import type { DrawingToolId, Using } from "../tools/toolbox";
 
 const COLUMNS = 5;
 /** Half of each of two rows shows, with the line between them in the middle. */
@@ -70,9 +70,6 @@ export function sampleOf(tool: DrawingToolId, mark: Mark): { shapes: Shape[]; bo
   const box = tool === "area" ? `0 0 ${COLUMNS * UNIT} ${2 * UNIT}` : fillsCell(tool, mark) ? FIRST_ROW : BETWEEN_ROWS;
   return { shapes: pictureOf(document), box };
 }
-
-/** A tool with its settings. */
-export type Using = { [Id in DrawingToolId]: { tool: Id; settings: Settings[Id] } }[DrawingToolId];
 
 /** The next mark of a tool with these settings. A text says what it is given. */
 export function nextMark(using: Using, text = "7"): Mark {

@@ -30,15 +30,20 @@ export function washShapes(look: AreaLook, { rims, inner }: AreaRims): Shape[] {
   return [path(d, { fill: look.wash, "fill-rule": "evenodd", stroke: "none" })];
 }
 
+/** Where the outline of an area runs, loop by loop, and how far inside the rim of its cells. Nowhere for an area without one. */
+export function outlineLoops(look: AreaLook, { rims, unit }: AreaRims): { inset: number; loops: Point[][] } {
+  if (look.outline === "none") return { inset: 0, loops: [] };
+  const inset = look.outline === "sides" ? 0 : AREA_INSET * unit;
+  const side = Math.sign(rims.reduce((sum, rim) => sum + areaOf(rim), 0)) || 1;
+  return { inset, loops: rims.map((rim) => insetBy(tidy(rim), inset, side)) };
+}
+
 /**
  * The outline of an area, in the ink it shows in, left open where it passes under the boxes given, as under a total with a
  * halo. Nothing for an area without one.
  */
 export function outlineShapes(look: AreaLook, { rims, inner, unit }: AreaRims, ink: string, boxes: readonly (readonly Point[])[] = []): Shape[] {
-  if (look.outline === "none") return [];
-  const inset = look.outline === "sides" ? 0 : AREA_INSET * unit;
-  const side = Math.sign(rims.reduce((sum, rim) => sum + areaOf(rim), 0)) || 1;
-  const loops = rims.map((rim) => insetBy(tidy(rim), inset, side));
+  const { inset, loops } = outlineLoops(look, { rims, inner, unit });
   const radius = look.round ? Math.max(0, inner - inset) : 0;
   const width = pixels(look.width * unit);
   return loops.flatMap((loop) => {

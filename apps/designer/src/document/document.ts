@@ -82,6 +82,8 @@ export class DesignDocument {
   get colours(): readonly Ink[] { return this.ownColours; }
   get canUndo(): boolean { return this.past.length > 0; }
   get canRedo(): boolean { return this.future.length > 0; }
+  /** What stands for the step that an undo would take back, to remember something about it. */
+  get lastStep(): object | undefined { return this.past.at(-1); }
   marks(drawing: Drawing): ReadonlyMap<Key, Mark> { return this.maps[drawing]; }
 
   /** The marks of one kind on one place: the first one, then the others in the order of their numbers. */

@@ -35,7 +35,7 @@ export function lineShapes(look: LineLook, runs: readonly (readonly Point[])[], 
     shapes.push(path(closed ? closedPath(points) : openPath(points), { ...stroke, ...(look.dash === "solid" ? {} : dashes(look.dash, pixels(width), pixels(length))) }));
     ends.forEach((end, i) => {
       const [at, from] = i === 0 ? [run[0]!, run[1]!] : [run.at(-1)!, run.at(-2)!];
-      shapes.push(...endShapes(end, at, toward(from, at), width, radius, ink));
+      shapes.push(...endShapes(end, at, from, width, radius, ink));
     });
   });
   return shapes;
@@ -47,27 +47,30 @@ function inward(from: Point, to: Point, by: number): Point {
   return way ? add(from, scale(way, Math.min(by, distance(from, to)))) : from;
 }
 
-/** The end of a line at a stop, which it reaches going one way. */
-function endShapes(end: LineEnd, at: Point, way: Point | null, width: number, radius: number, ink: string): Shape[] {
-  const solid = { fill: "none", stroke: ink, "stroke-width": pixels(width) };
-  switch (end) {
-    case "bulb": return [path(circlePath(at, radius), { fill: ink })];
-    case "ring": return [path(circlePath(at, radius - width / 2), solid)];
-    case "arrow": {
-      if (!way) return [];
-      // Two arms back from the tip, 40 degrees off the line on either side.
-      const arm = radius * 0.75 + width;
-      const [cos, sin] = [Math.cos((140 * Math.PI) / 180), Math.sin((140 * Math.PI) / 180)];
-      const turned = (s: number): Point => [way[0] * cos - way[1] * s, way[0] * s + way[1] * cos];
-      const arms = [turned(sin), turned(-sin)].map((one) => add(at, scale(one, arm)));
-      return [path(openPath([arms[0]!, at, arms[1]!]), { ...solid, "stroke-linecap": "round", "stroke-linejoin": "round" })];
-    }
-    case "bar": {
-      if (!way) return [];
-      const across: Point = [-way[1], way[0]];
-      const reach = radius * 0.8;
-      return [path(openPath([add(at, scale(across, reach)), add(at, scale(across, -reach))]), { ...solid, "stroke-linecap": "round" })];
-    }
-    default: return [];
+/** The stroke across the end of a line at a stop: the two arms of an arrow or a bar. Null for an end without one. */
+export function strokeAtEnd(end: LineEnd, at: Point, from: Point, width: number, radius: number): Point[] | null {
+  const way = toward(from, at);
+  if (!way) return null;
+  if (end === "arrow") {
+    // Two arms back from the tip, 40 degrees off the line on either side.
+    const arm = radius * 0.75 + width;
+    const [cos, sin] = [Math.cos((140 * Math.PI) / 180), Math.sin((140 * Math.PI) / 180)];
+    const turned = (s: number): Point => [way[0] * cos - way[1] * s, way[0] * s + way[1] * cos];
+    const [left, right] = [turned(sin), turned(-sin)].map((one) => add(at, scale(one, arm))) as [Point, Point];
+    return [left, at, right];
   }
+  if (end === "bar") {
+    const across = scale([-way[1], way[0]], radius * 0.8);
+    return [add(at, across), subtract(at, across)];
+  }
+  return null;
+}
+
+/** The end of a line at a stop, which it reaches from a point. */
+function endShapes(end: LineEnd, at: Point, from: Point, width: number, radius: number, ink: string): Shape[] {
+  const solid = { fill: "none", stroke: ink, "stroke-width": pixels(width) };
+  if (end === "bulb") return [path(circlePath(at, radius), { fill: ink })];
+  if (end === "ring") return [path(circlePath(at, radius - width / 2), solid)];
+  const across = strokeAtEnd(end, at, from, width, radius);
+  return across ? [path(openPath(across), { ...solid, "stroke-linecap": "round", "stroke-linejoin": "round" })] : [];
 }

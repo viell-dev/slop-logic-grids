@@ -317,6 +317,39 @@ describe.each(samples())("Typing on $name", (sample) => {
     expect(texts()).toEqual({});
   });
 
+  it("keeps the look of an edited text also after all its words were deleted, and goes on with it after a pause", () => {
+    const { document, typing, texts, put } = sheet();
+    put(begin);
+    typing.type("1");
+    const key = text(begin);
+    const inked = { ...(document.get("start", key) as TextMark), look: { ...(document.get("start", key) as TextMark).look, ink: "#cc0000" as const } };
+    document.edit((draft) => draft.set("start", key, inked));
+    typing.edit(field, begin);
+    expect(typing.edited).toBe(key);
+    typing.show("");
+    expect(texts()).toEqual({});
+    typing.show("2");
+    expect(document.get("start", key)).toEqual({ ...inked, text: "2" });
+    typing.pause();
+    expect(typing.edited).toBe(key);
+    expect(typing.text).toBe("2");
+    // What changes its look meanwhile stays when the typing goes on.
+    document.edit((draft) => draft.set("start", key, { ...inked, look: { ...inked.look, weight: 700 }, text: "2" }));
+    typing.show("23");
+    typing.end();
+    expect(document.get("start", key)).toEqual({ ...inked, look: { ...inked.look, weight: 700 }, text: "23" });
+    for (const words of ["2", "2", "1"]) {
+      document.undo();
+      expect(texts()).toEqual({ [key]: words });
+    }
+    // A pause without any words left ends it.
+    typing.edit(field, begin);
+    typing.show("");
+    typing.pause();
+    expect(typing.edited).toBe(null);
+    expect(texts()).toEqual({});
+  });
+
   it("shows what an input method composes, and writes it once when it has finished", () => {
     const { document, typing, texts, put, caretAt } = sheet({ continues: true });
     put(begin);

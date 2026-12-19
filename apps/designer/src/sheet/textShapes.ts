@@ -276,6 +276,17 @@ function backed(width: number, height: number, backing: TextLook["backing"]): Po
   return backing === "box" ? [width + 2 * BOX_PAD, height + 2 * BOX_PAD] : [width, height];
 }
 
+/** Digits, capitals and signs, which do not reach below the line they stand on, but for the digits of the book face. */
+const ON_LINE = /^[\p{Nd}\p{Lu}\s+\-−×÷=<>!?.:%#&*]*$/u;
+const onLine = (line: string, { face }: TextLook) => ON_LINE.test(line) && !(face === "book" && /\d/.test(line));
+
+/** What a laid text covers with its backing: a circle for a disc or a ring, or else a box. In the units of the layout. */
+export function coverOf({ lines, size, at: [x, y], width }: Laid, look: TextLook): { radius: number } | { box: Point[] } {
+  const line = lines.every((one) => onLine(one, look)) ? HIGH : LINE;
+  const [wide, high] = backed(width, (lines.length - 1) * LINE + line, look.backing).map((length) => (length * size) / 2) as [number, number];
+  return look.backing === "disc" || look.backing === "ring" ? { radius: wide } : { box: [[x - wide, y - high], [x + wide, y - high], [x + wide, y + high], [x - wide, y + high]] };
+}
+
 /** A free text: its lines at its own size, in sheet units. */
 export function layFree(mark: TextMark, at: Point, measured: Measure = measure): Laid {
   const lines = mark.text.split("\n");

@@ -5,7 +5,7 @@
 import type { Lattice } from "../geometry/lattice";
 import { partName, readPlace, type Cell, type Place } from "../geometry/names";
 import { runName, slicesFrom, slicesOf } from "../geometry/shape";
-import { keyOf, type FillMark, type Key, type Mark } from "./design";
+import { keyOf, placeOf, type FillMark, type Key, type Mark } from "./design";
 import { same } from "./same";
 
 export interface Edit { key: Key; value: Mark | undefined }
@@ -54,6 +54,15 @@ export function fillAt(read: Look, lattice: Lattice, place: Place): FillMark | u
   const { fills } = fillsOf(read, cell, count);
   const first = fills[slices[0]!];
   return first && slices.every((slice) => same(fills[slice], first)) ? first : undefined;
+}
+
+/** The key of the one fill that covers all of a place, if there is one. */
+export function fillKeyAt(read: Look, lattice: Lattice, place: Place): Key | undefined {
+  const { cell, slices, count } = slicesAt(lattice, place);
+  return fillsOf(read, cell, count).keys.find((key) => {
+    const covered = new Set(slicesAt(lattice, placeOf(key)).slices);
+    return slices.every((slice) => covered.has(slice));
+  });
 }
 
 /** What has to be written so that a place has this fill, or none. Runs of equal fills are always one mark. */

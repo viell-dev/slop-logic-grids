@@ -7,11 +7,11 @@ knows. You draw the puzzle, write its rules in your own words, and keep it as a 
 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a new designer, written from the
 ground up in small steps. At the moment it makes grids of squares or triangles, several on one sheet
 if you like, and reshapes them, paints their cells in colours, patterns or two-colour tiles, traces
-borders, cuts cells into pieces, types text where a click puts the caret, places symbols, and draws
-lines, cages and regions in standard or own colours, also from ready-made tools in two toolsets.
-[The plan](./docs/plans/prototype-22.md) describes what follows. [Prototype
-21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
-regions on square grids and can still be run from its tag.
+borders, cuts cells into pieces, types text where a click puts the caret, places symbols, draws
+lines, cages and regions in standard or own colours, also from ready-made tools in two toolsets, and
+selects, restyles and moves what is drawn. [The plan](./docs/plans/prototype-22.md) describes what
+follows. [Prototype 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has
+text, borders and regions on square grids and can still be run from its tag.
 
 ![A turtle painted on a grid of triangles, with the settings and the help for Fill beside it](./docs/images/designer.png)
 
@@ -54,7 +54,7 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Turn the way typing goes | With **Continue**, drag out of the place that way, slantwise too. Arrow keys move and turn the caret           |
 | Type longer text         | Choose **Text** (T). Enter or a click elsewhere writes it, Shift+Enter breaks the line                         |
 | Type on a side or corner | Click near it, or Shift and an arrow. Shift-click writes in a corner of the cell, Alt-click anywhere           |
-| Edit a text              | Double-click it. Enter, Tab, Esc or a click elsewhere writes it                                                |
+| Edit a text              | Double-click it, with **Text** or **Select**. The panel changes its look meanwhile. Enter or Tab writes it     |
 | Paste rows of givens     | Click with **Text** and paste. Each line fills a line of cells, and tabs separate places                       |
 | Place symbols            | Choose **Symbol** (S) and click a place, or drag to stamp each place. The same symbol again erases it          |
 | Pick a symbol            | Search the shapes, type any character, or click a block shape together on the 5 × 5 pad                        |
@@ -70,6 +70,11 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Label a cage             | With **Label** on, type the total after the drag. The next drag writes it, a click only ends the typing        |
 | Grow or shrink an area   | Drag out of an area of the same look to grow it. A first step that stays inside takes cells away               |
 | Overlap areas            | Another look takes the cells it covers from areas with the same kind of outline. A cage and a region overlap   |
+| Take a mark again        | Choose **Select** (V) and click it. Alt-click takes the one below, and **Here** lists all marks of the cell    |
+| Take several marks       | Drag a box around them, or Shift-click each. Double-click takes a border with all that it runs on with         |
+| Take all of one look     | Take one of them and click **Select same look**                                                                |
+| Restyle marks            | Set their look in the panel under **Selected**. R turns symbols and splits, Delete takes the marks away        |
+| Move marks               | Drag what is selected, or press an arrow key. With Alt, texts, symbols and lines leave the grid                |
 | Take back the last cells | Back up before you let go of the button. What was there before comes back                                      |
 | Erase                    | Drag with the right button, or start where the chosen look already is                                          |
 | Drop a stroke            | Press Esc before you let go                                                                                    |

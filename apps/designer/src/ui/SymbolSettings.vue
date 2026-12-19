@@ -8,7 +8,8 @@ import type { Lands } from "../tools/places";
 import type { SymbolSettings } from "../tools/symbol";
 import ColourLine from "./ColourLine.vue";
 
-const props = defineProps<{ look: SymbolSettings; own: readonly Ink[] }>();
+/** `placed`: the settings are those of symbols that are there, and say nothing about where the next one goes. */
+const props = defineProps<{ look: SymbolSettings; own: readonly Ink[]; placed?: boolean }>();
 const emit = defineEmits<{ change: [look: Partial<SymbolSettings>] }>();
 
 const LANDS: readonly { lands: Lands; name: string; title: string }[] = [
@@ -103,7 +104,7 @@ const aims = computed(() => shapeKind(props.look.shape)?.aims === true);
     <input type="checkbox" :checked="look.open === true" @change="$emit('change', { open: ($event.target as HTMLInputElement).checked || undefined })" />
     <span>Open</span>
   </label>
-  <fieldset class="segments three">
+  <fieldset v-if="!placed" class="segments three">
     <legend>Lands on</legend>
     <label v-for="{ lands, name, title } in LANDS" :key="lands" :title="title">
       <input type="radio" name="symbol-lands" :value="lands" :checked="lands === look.lands" @change="$emit('change', { lands })" /><span>{{ name }}</span>
@@ -131,7 +132,7 @@ const aims = computed(() => shapeKind(props.look.shape)?.aims === true);
       @input="$emit('change', { turn: Number(($event.target as HTMLInputElement).value) })"
     />
   </label>
-  <label class="check" :title="aims ? 'Points toward the side or corner where the pointer is, turned on by the turn above' : 'Only arrows and chevrons aim'">
+  <label v-if="!placed" class="check" :title="aims ? 'Points toward the side or corner where the pointer is, turned on by the turn above' : 'Only arrows and chevrons aim'">
     <input type="checkbox" :checked="look.aims" :disabled="!aims" @change="$emit('change', { aims: ($event.target as HTMLInputElement).checked })" />
     <span>Aim with the pointer</span>
   </label>

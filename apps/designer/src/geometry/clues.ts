@@ -250,8 +250,10 @@ export function clueBlocks(
       heading: (along) => (along === axis ? base.heading(axis) : normal),
       shift(place, from, to) {
         const [[fromLine, fromSlot], [toLine, toSlot]] = [read(from), read(to)];
-        // A side may go by the name of the stack after it, which need not have one where it lands.
-        for (const own of slots.has(place) ? [place] : (ownNames.get(place) ?? [])) {
+        // A side or a corner between two stacks is part of both. It goes along with the one that the step starts from, and
+        // with the other where that one has none where it lands.
+        const names = slots.has(place) ? [place] : (ownNames.get(place) ?? []).toSorted((a, b) => Number(read(b)[0] === fromLine) - Number(read(a)[0] === fromLine));
+        for (const own of names) {
           const [line, index] = read(own);
           const rest = own.slice(prefix.length + 2).replace(/^-?\d+;-?\d+/, "");
           const moved = `${own.slice(0, prefix.length + 2)}${line + toLine - fromLine};${index + toSlot - fromSlot}${rest}`;

@@ -123,7 +123,7 @@ function placePaint(field: Field, place: Place, paint: Paint, from: number | und
 }
 
 /** The rims of an area's cells on the sheet, or null when none of them is there at the moment. */
-function areaRims(fields: Fields, area: AreaMark) {
+export function areaRims(fields: Fields, area: AreaMark) {
   const field = fields.of(area.cells[0]!);
   // A cell that is gone with its line of cells has no position, and the rest of the area is drawn without it.
   const cells = field ? area.cells.filter((cell) => field.lattice.corners(cell).length) : [];
@@ -181,7 +181,7 @@ function partings(scene: Scene, field: Field, cells: readonly Cell[], width: num
 const CIRCLE = 32;
 
 /** Where the stops of a line lie on the sheet, run by run, or null when one of them is not there at the moment. */
-function linePoints(fields: Fields, line: LineMark): Point[][] | null {
+export function linePoints(fields: Fields, line: LineMark): Point[][] | null {
   const points: Point[][] = [];
   for (const run of line.runs) {
     const own: Point[] = [];
@@ -232,39 +232,55 @@ function rowWith(scene: Scene, drawing: Drawing, place: Place, key: Key, mark: R
   return { keys, marks: keys.map((other) => (other === key ? mark : (own!.get(other) as RowMark))) };
 }
 
+/** Where a symbol stands on the sheet and how large it is there, or null when its place is not there at the moment. */
+export function symbolOnSheet(scene: Scene, key: Key, mark: SymbolMark, drawing: Drawing): { at: Point; size: number } | null {
+  const place = placeOfMark(key, mark);
+  const read = readPlace(place);
+  if (read?.kind === "free") return { at: read.at, size: mark.look.size };
+  const field = scene.fields.of(place);
+  if (!field || !read || read.kind === "spoke" || read.kind === "half" || !onSheet(field, place)) return null;
+  if (read.kind !== "side" && read.kind !== "corner") return { at: toSheet(field, pointOf(field.lattice, place)), size: mark.look.size * field.unit };
+  const row = rowWith(scene, drawing, place, key, mark);
+  const { marks, shrink } = layRow(field, place, row.marks);
+  return { at: toSheet(field, marks[row.keys.indexOf(key)]!.at), size: mark.look.size * shrink * field.unit };
+}
+
 /** A symbol, in its place or in the row of its side or corner. On a side it may bend the line beneath into its shape. */
 function symbolMarkShapes(scene: Scene, key: Key, mark: SymbolMark, drawing: Drawing): MarkShapes | null {
   const place = placeOfMark(key, mark);
   const read = readPlace(place);
-  const { ink, size } = mark.look;
-  if (read?.kind === "free") {
-    const placing = { at: read.at, size, ink: ink === "auto" ? inkOn(SHEET) : ink, paper: SHEET };
-    return { shapes: symbolShapes(mark, placing), at: read.at };
-  }
+  const { ink } = mark.look;
+  const placed = symbolOnSheet(scene, key, mark, drawing);
+  if (!placed || !read) return null;
+  const { at } = placed;
   const field = scene.fields.of(place);
-  if (!field || !read || read.kind === "spoke" || read.kind === "half" || !onSheet(field, place)) return null;
-  const cell = read.kind === "cell" ? place : "cell" in read ? read.cell : null;
-  const paper = (cell && paperOf(field, cell)) ?? SHEET;
-  let [at, scaled] = [pointOf(field.lattice, place), size];
-  if (read.kind === "side" || read.kind === "corner") {
-    const row = rowWith(scene, drawing, place, key, mark);
-    const { marks, shrink } = layRow(field, place, row.marks);
-    [at, scaled] = [marks[row.keys.indexOf(key)]!.at, size * shrink];
-    const joined = read.kind === "side" ? onSide(scene, field, place, row).find((one) => one.key === key)?.joined : null;
-    if (joined) {
-      // The bend reaches back along the line by half its width, under the end of the line there, so that they meet
-      // without a seam.
-      const [first, second] = joined.ends;
-      const back = (end: Point, from: Point): Point => add(end, scale(subtract(end, from), joined.width / 2 / Math.max(1e-9, Math.hypot(...subtract(end, from)))));
-      const points = [back(first, second), first, joined.tip, second, back(second, first)].map((p) => toSheet(field, p));
-      const shape = path(openPath(points), {
-        fill: "none", stroke: joined.ink, "stroke-width": pixels(joined.width * field.unit), "stroke-linejoin": "miter", "stroke-linecap": "butt",
-      });
-      return { shapes: [shape], at: toSheet(field, at) };
-    }
+  if (!field) return { shapes: symbolShapes(mark, { ...placed, ink: ink === "auto" ? inkOn(SHEET) : ink, paper: SHEET }), at };
+  const joined = read.kind === "side" ? onSide(scene, field, place, rowWith(scene, drawing, place, key, mark)).find((one) => one.key === key)?.joined : null;
+  if (joined) {
+    // The bend reaches back along the line by half its width, under the end of the line there, so that they meet
+    // without a seam.
+    const [first, second] = joined.ends;
+    const back = (end: Point, from: Point): Point => add(end, scale(subtract(end, from), joined.width / 2 / Math.max(1e-9, Math.hypot(...subtract(end, from)))));
+    const points = [back(first, second), first, joined.tip, second, back(second, first)].map((p) => toSheet(field, p));
+    const shape = path(openPath(points), {
+      fill: "none", stroke: joined.ink, "stroke-width": pixels(joined.width * field.unit), "stroke-linejoin": "miter", "stroke-linecap": "butt",
+    });
+    return { shapes: [shape], at };
   }
-  const placing = { at: toSheet(field, at), size: scaled * field.unit, ink: inkUnder(scene, field, place, ink), paper };
-  return { shapes: symbolShapes(mark, placing), at: placing.at };
+  const cell = "cell" in read ? read.cell : null;
+  const paper = (cell && paperOf(field, cell)) ?? SHEET;
+  return { shapes: symbolShapes(mark, { ...placed, ink: inkUnder(scene, field, place, ink), paper }), at };
+}
+
+/** A text as it is laid out on its place, in the units of its grid or of the sheet, or null when its place is not there at the moment. */
+export function textOnSheet(scene: Scene, key: Key, mark: TextMark, drawing: Drawing): { laid: Laid; field: Field | null } | null {
+  const place = placeOfMark(key, mark);
+  const read = readPlace(place);
+  if (read?.kind === "free") return { laid: layFree(mark, read.at), field: null };
+  const field = scene.fields.of(place);
+  if (!field || !read || read.kind === "spoke" || !onSheet(field, place)) return null;
+  const row = read.kind === "side" || read.kind === "corner" ? rowWith(scene, drawing, place, key, mark).marks : [mark];
+  return { laid: layText(field, place, mark, row, undefined, crowdAt(scene, drawing, field, place)), field };
 }
 
 /** A text, laid out with the others on its place, and the paint of the place where that is its backing. */
@@ -278,18 +294,16 @@ function writtenParts(scene: Scene, key: Key, mark: TextMark, drawing: Drawing):
   const onBacking = own === "auto" && (backing === "disc" || backing === "box" || fills)
     ? inkOn(...inksOfPaint(backingPaint).map((one) => (one === "auto" ? SHEET : one)))
     : null;
-  if (read?.kind === "free") {
-    const laid = layFree(mark, read.at);
+  const written = textOnSheet(scene, key, mark, drawing);
+  if (!written || !read) return null;
+  const { laid, field } = written;
+  if (!field) {
     // Without a backing a free text lies on the sheet, so Auto shows on that.
     const ink = onBacking ?? (own === "auto" ? inkOn(SHEET) : own);
-    return { shapes: textShapes(laid, mark, ink, { toSheet: (p) => p, unit: 1, paper: SHEET }), under: [], at: read.at };
+    return { shapes: textShapes(laid, mark, ink, { toSheet: (p) => p, unit: 1, paper: SHEET }), under: [], at: laid.at };
   }
-  const field = scene.fields.of(place);
-  if (!field || !read || read.kind === "spoke" || !onSheet(field, place)) return null;
-  const row = read.kind === "side" || read.kind === "corner" ? rowWith(scene, drawing, place, key, mark).marks : [mark];
-  const laid: Laid = layText(field, place, mark, row, undefined, crowdAt(scene, drawing, field, place));
   const ink = onBacking ?? inkUnder(scene, field, place, own);
-  const cell = read.kind === "cell" ? place : "cell" in read ? read.cell : null;
+  const cell = "cell" in read ? read.cell : null;
   const paper = (cell && paperOf(field, cell)) ?? SHEET;
   const outline = cell ? outlineOf(field.lattice, cell).map((p) => toSheet(field, p)) : undefined;
   const shapes = textShapes(laid, mark, ink, { toSheet: (p) => toSheet(field, p), unit: field.unit, cell: outline, paper });
@@ -297,7 +311,7 @@ function writtenParts(scene: Scene, key: Key, mark: TextMark, drawing: Drawing):
 }
 
 /** Whether a place has a position at the moment. A clue of a line that is gone has none. */
-function onSheet(field: Field, place: Place): boolean {
+export function onSheet(field: Field, place: Place): boolean {
   const { lattice } = field;
   const read = readPlace(place);
   if (read?.kind === "side" || read?.kind === "half") {

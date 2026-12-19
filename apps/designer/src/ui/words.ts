@@ -1,5 +1,5 @@
 /** Says in words where the pointer is and what is there. */
-import { keyOf, type AreaLook, type AreaMark, type BorderMark, type FillMark, type LineLook, type LineMark, type Paint, type SymbolLook, type SymbolMark, type TextMark } from "../document/design";
+import { keyOf, type AreaLook, type AreaMark, type BorderLook, type BorderMark, type FillMark, type LineLook, type LineMark, type Paint, type SymbolLook, type SymbolMark, type TextMark } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import { fillAt } from "../document/fills";
 import { isOnLine, lineKeys } from "../document/lines";
@@ -85,6 +85,9 @@ export function shapeWords({ shape, open }: SymbolLook): string {
   return open ? `open ${name}` : name;
 }
 
+/** A border's look: `dashed red`, or `blank`. */
+export const borderWords = ({ dash, ink }: BorderLook): string => (dash === "blank" ? "blank" : `${SOLID[dash]}${paintWords(ink)}`);
+
 /** A line's look: `dashed red line with bulb`. */
 export function lineWords({ dash, ink, ends }: LineLook): string {
   const shapes = [...new Set(ends.filter((end) => end !== "none"))];
@@ -123,7 +126,7 @@ export function contentWords(document: DesignDocument, drawing: Drawing, field: 
   }
   if (kind === "side") {
     const border = (one: Place) => marks.get(keyOf("border", one)) as BorderMark | undefined;
-    const look = ({ look: { dash, ink } }: BorderMark) => (dash === "blank" ? "blank" : `${SOLID[dash]}${paintWords(ink)}`);
+    const look = (mark: BorderMark) => borderWords(mark.look);
     const whole = border(place);
     if (whole) return `${look(whole)} border`;
     const halves = [border(halfName(place, 0)), border(halfName(place, 1))].filter((half) => half !== undefined);

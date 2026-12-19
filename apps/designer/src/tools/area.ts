@@ -225,6 +225,12 @@ export function nextLabelPlace(lattice: Lattice, area: AreaMark, place: Place, b
   return null;
 }
 
+/** Every spot that a label of an area can be on, the one it goes on first. */
+export function labelPlaces(lattice: Lattice, area: AreaMark): Place[] {
+  const first = labelPlace(lattice, area);
+  return first === null ? [] : [...new Set([first, ...outwardCorners(lattice, area).flat().map(({ spot }) => spot)])];
+}
+
 /**
  * A key while the caret waits for the label of an area. Tab takes it, with what waits there, toward the next corner of the
  * area's outer wall, and Shift and Tab back. Tells whether it did.

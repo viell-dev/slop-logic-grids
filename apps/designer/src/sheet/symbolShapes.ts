@@ -111,6 +111,15 @@ export function blockPath(cells: readonly (readonly [number, number])[]): string
   }).join("");
 }
 
+/** The outline of a symbol on the sheet, as path data, or null for a character. */
+export function outlineOfSymbol({ look: { shape }, turn = 0 }: SymbolMark, { at, size }: Pick<SymbolPlacing, "at" | "size">): string | null {
+  if (typeof shape === "object" && "character" in shape) return null;
+  return placePath(typeof shape === "string" ? (OUTLINES[shape] ?? OUTLINES.dot!) : blockPath(shape.cells), { at, size, turn });
+}
+
+/** How wide the line of an open symbol is. */
+export const openWidth = (size: number): number => Math.max(0.07 * size, 0.015);
+
 /** How a symbol is drawn: its middle and size on the sheet, its ink, and the paper an open shape is filled with. */
 export interface SymbolPlacing { at: Point; size: number; ink: string; paper: string }
 
@@ -131,11 +140,10 @@ export function symbolShapes(mark: SymbolMark, { at, size, ink, paper }: SymbolP
     };
     return [turn ? group([text], { transform: `rotate(${turn} ${x} ${y})` }) : text];
   }
-  const d = typeof shape === "string" ? (OUTLINES[shape] ?? OUTLINES.dot!) : blockPath(shape.cells);
-  const outline = placePath(d, { at, size, turn });
+  const outline = outlineOfSymbol(mark, { at, size })!;
   const fill = { "fill-rule": "evenodd" };
   if (!open) return [path(outline, { ...fill, fill: ink })];
-  return [path(outline, { ...fill, fill: paper, stroke: ink, "stroke-width": pixels(Math.max(0.07 * size, 0.015)), "stroke-linejoin": "round" })];
+  return [path(outline, { ...fill, fill: paper, stroke: ink, "stroke-width": pixels(openWidth(size)), "stroke-linejoin": "round" })];
 }
 
 /** The turn clockwise from up of a direction on the sheet. */
