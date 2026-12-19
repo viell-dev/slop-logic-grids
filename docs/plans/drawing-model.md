@@ -13,7 +13,7 @@ test fixture.
 ```ts
 interface Design {
   format: "logic-grids";
-  version: 4;
+  version: 6;
   id: string;                           // random, made once, kept through every save
   title: string;
   rules: string;                        // as typed, with a little CommonMark in it; never interpreted
@@ -218,7 +218,7 @@ interface ClueBlock {
   kind: "clues"; name: string; of: string;
   axis: string; end: "start" | "end";                        // which lines, and at which end of them
   depth: number; slot: number; gap: number;                  // slots per line, length of one slot, space to the grid
-  together: boolean;                                         // clues stay packed against the grid
+  shifts: boolean;                                           // clues make room for one that is typed
   look: { boxes: "none" | "tray" | "box"; paper?: Ink };
 }
 ```
@@ -230,9 +230,9 @@ interface ClueBlock {
 - A clue block has one stack per line, beyond the outermost cell of that line. Holes inside the grid
   make no extra stacks.
 - The axis and end of a clue block never change. `depth` cannot go below the slots in use.
-- With `together` the clues of a stack fill its slots from the grid outward. Typing keeps it that
-  way, by letting slots trade places with everything in them. Nothing is worked out when a design is
-  drawn or opened: a mark is where its name says.
+- With `shifts` a clue that finds no slot left moves the others of its stack out, and they close up
+  when one goes. Slots trade places with everything in them. A stack can have empty slots. Nothing
+  is worked out when a design is drawn or opened: a mark is where its name says.
 - The first corner of a slot is the highest one, and the one further left when two are as high. The
   others follow clockwise. So spoke 0 is at the same end of every slot, whichever way the stack
   runs.

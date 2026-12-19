@@ -96,7 +96,8 @@ export interface ClueBlock {
   depth: number;
   slot: number;
   gap: number;
-  together: boolean;
+  /** Whether clues move out for one that finds no slot left, and close up when one goes. */
+  shifts: boolean;
   look: { boxes: "none" | "tray" | "box"; paper?: Ink };
 }
 export type GridEntry = Grid | ClueBlock;

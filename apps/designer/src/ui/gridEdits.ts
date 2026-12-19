@@ -7,7 +7,7 @@ import type { ClueBlock, Grid, GridEntry, GridLook, Ink } from "../document/desi
 import type { DesignDocument, Draft } from "../document/document";
 import { besideOf, cornerBeside, cornered, cornerOf, gridsOf, placedBy, UNIT_SIZE, type Beside } from "../document/placing";
 import { reshape, slotsInUse, touching } from "../document/reshape";
-import { pack } from "../document/stacks";
+import { closeGaps } from "../document/stacks";
 import type { ClueSide } from "../geometry/clues";
 import type { Field } from "../geometry/fields";
 import { plural } from "../geometry/kinds";
@@ -97,15 +97,20 @@ export const setClues = (id: string, { depth, slot, gap }: ClueChange): GridEdit
   return slot === undefined ? `Gap to the grid ${next.gap.toFixed(2)} cell` : `Slots of ${next.slot.toFixed(1)} cells`;
 };
 
-/** Keeps the clues of a block together as they are typed, which first closes the slots between them, or lets every slot stay. */
-export const keepTogether = (id: string, together: boolean): GridEdit => (document, field) => {
+/** Lets the clues of a block make room as one is typed and close up as one goes, or keeps every slot where it is. */
+export const makeRoom = (id: string, shifts: boolean): GridEdit => (document, field) => {
   const block = field.blocks.find((one) => one.id === id)?.block;
   if (!block) return "";
-  document.edit((draft) => {
-    draft.set("grids", id, { ...block, together });
-    if (together) pack(document, draft, document.fields.get(id)!);
-  });
-  return together ? "Clues stay together" : "Every slot stays where it is";
+  change(document, [[id, { ...block, shifts }]]);
+  return shifts ? "Clues make room as you type" : "Every slot stays where it is";
+};
+
+/** Moves the clues of every line of a block up against the grid. */
+export const closeClueGaps = (id: string): GridEdit => (document, field) => {
+  const block = field.blocks.find((one) => one.id === id);
+  const { revision } = document;
+  if (block) document.edit((draft) => closeGaps(document, draft, block));
+  return document.revision === revision ? "There are no gaps between these clues" : "Gaps closed";
 };
 
 /** Takes a clue block away with every mark in it. */

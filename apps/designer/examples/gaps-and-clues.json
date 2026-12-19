@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 5,
+  "version": 6,
   "id": "example-gaps-and-clues",
   "title": "Gaps and clue blocks",
   "rules": "**Not a puzzle.** Two grids with gaps and clue blocks to draw borders and cuts in.",
@@ -14,12 +14,12 @@
     },
     "g1.top": {
       "kind": "clues", "name": "Above", "of": "g1", "axis": "y", "end": "start",
-      "depth": 2, "slot": 1, "gap": 0.12, "together": true,
+      "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
       "look": { "boxes": "box" }
     },
     "g1.left": {
       "kind": "clues", "name": "Left", "of": "g1", "axis": "x", "end": "start",
-      "depth": 3, "slot": 1, "gap": 0.12, "together": true,
+      "depth": 3, "slot": 1, "gap": 0.12, "shifts": true,
       "look": { "boxes": "box" }
     },
     "g2": {
@@ -30,17 +30,17 @@
     },
     "g2.rows": {
       "kind": "clues", "name": "Rows", "of": "g2", "axis": "r", "end": "start",
-      "depth": 2, "slot": 1, "gap": 0.12, "together": true,
+      "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
       "look": { "boxes": "box" }
     },
     "g2.up": {
       "kind": "clues", "name": "Rising", "of": "g2", "axis": "s", "end": "end",
-      "depth": 2, "slot": 1, "gap": 0.12, "together": true,
+      "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
       "look": { "boxes": "box" }
     },
     "g2.down": {
       "kind": "clues", "name": "Falling", "of": "g2", "axis": "q", "end": "end",
-      "depth": 2, "slot": 1, "gap": 0.12, "together": true,
+      "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
       "look": { "boxes": "box" }
     }
   },

@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 5,
+  "version": 6,
   "id": "example-two-grids",
   "title": "Two grids",
   "rules": "Fill in both grids so that every row and every column holds each of the numbers 1 to 4 once. Two cells that are joined by a line hold the same number.",

@@ -9,7 +9,7 @@ import type { Key, TextMark } from "../document/design";
 import type { DesignDocument, Draft, Drawing } from "../document/document";
 import { cutsIn } from "../document/pieces";
 import {
-  closeSlot, deepen, firstSlot, hasClue, landing, nextSlot, openSlot, packs, slotAt, type Opened, type Outward, type Slot,
+  closeSlot, deepen, firstClue, hasClue, nextSlot, openSlot, shifts, slotAt, within, type Opened, type Outward, type Slot,
 } from "../document/stacks";
 import { keyBeside, textOf, writeText, type Target } from "../document/texts";
 import type { Field } from "../geometry/fields";
@@ -24,7 +24,7 @@ export interface Caret {
   field: Field;
   target: Target;
   way: Way;
-  /** Where this line of the run began, for Enter with one character per place. */
+  /** Where this line of the run began, which says where Enter begins the next one. */
   run: Place;
   /** Whether the place keeps the character written there and further ones are ignored, as without Continue. */
   held?: boolean;
@@ -136,7 +136,7 @@ export class Typing {
     }
     const name = this.leave(place);
     const now = this.now(field);
-    const at = landing(this.document, now, name);
+    const at = within(now, name);
     this.caret = { field: now, target: { place: at }, way, run: at };
   }
 
@@ -301,7 +301,7 @@ export class Typing {
       for (const part of parts) {
         if (place === null) break;
         // The caret's own place keeps its key, so that a paste after Ctrl-click adds a text as typing does.
-        const target: Target = place === first.place ? first : { place: landing(this.document, caret.field, place) };
+        const target: Target = place === first.place ? first : { place };
         if (part.trim() && !hole) writeText(this.document, draft, this.drawing, target, this.mark(target, part));
         if (!hole) last = place;
         const next = nextPlace(caret.field, this.divides(), place, way, { columns: true });
@@ -310,7 +310,7 @@ export class Typing {
       start = nextLine(caret.field, this.divides(), start, way);
     }
     if (!this.continues) return;
-    const after = landing(this.document, caret.field, start ?? last ?? caret.run);
+    const after = start ?? last ?? caret.run;
     this.caret = { field: caret.field, target: { place: after }, way, run: after };
   }
 
@@ -419,12 +419,11 @@ export class Typing {
     move();
     if (this.caret === from || !this.caret) return false;
     if (open) {
-      const { target, run } = this.caret;
-      this.caret = { ...this.caret, target: { ...target, place: open.closed(target.place) }, run: open.closed(run) };
+      this.followClue(open.closed);
       this.dropAll();
     }
     const { field, target } = this.caret;
-    const place = landing(this.document, field, target.place);
+    const place = within(field, target.place);
     if (place !== target.place) this.caret = { ...this.caret, target: { place }, run: place };
     return true;
   }
@@ -501,18 +500,18 @@ export class Typing {
     }
     const line = nextLine(caret.field, this.divides(), caret.run, caret.way);
     if (line === null) return;
-    // Where clues stay together, a line begins with its first clue, or with the slot at the grid.
+    // Where clues make room, a line that has some begins with its first. Any other begins as far out as the one before.
     const slot = this.slot && this.alongClues ? slotAt(caret.field, line) : null;
-    const place = slot ? this.cell(firstSlot(this.document, caret.field, slot.line, this.outward)) : line;
-    this.caret = { ...caret, target: { place }, run: place, after: false };
+    const first = slot && firstClue(this.document, caret.field, slot.line, this.outward);
+    this.caret = { ...caret, target: { place: first ? this.cell(first) : line }, run: line, after: false };
   }
 
-  // ---- Clues that stay together ----------------------------------------------------------------------------------------
+  // ---- Clues that make room --------------------------------------------------------------------------------------------
 
-  /** The slot of the caret in a clue block whose clues stay together. */
+  /** The slot of the caret in a clue block whose clues make room. */
   private get slot(): Slot | null {
     const { caret } = this;
-    if (!caret || !packs(caret.field) || readPlace(caret.target.place)?.kind !== "cell") return null;
+    if (!caret || !shifts(caret.field) || readPlace(caret.target.place)?.kind !== "cell") return null;
     return slotAt(caret.field, caret.target.place);
   }
 
@@ -566,9 +565,16 @@ export class Typing {
   private close(): void {
     const { open, caret } = this;
     if (!open || !caret) return;
-    const { place } = caret.target;
-    this.caret = place === this.cell(open.slot) ? open.back : { ...caret, target: { place: open.closed(place) }, run: open.closed(caret.run) };
+    if (caret.target.place === this.cell(open.slot)) this.caret = open.back;
+    else this.followClue(open.closed);
     this.dropAll();
+  }
+
+  /** Keeps the caret on its clue when an open slot closes. Where its line began stays the same slot, unless it began with that clue. */
+  private followClue(closed: Opened["closed"]): void {
+    const { target, run } = this.caret!;
+    const place = closed(target.place);
+    this.caret = { ...this.caret!, target: { ...target, place }, run: run === target.place ? place : run };
   }
 
   /** Makes the caret ready for a text: behind a clue it goes on to the next one first. Tells whether there is room. */
@@ -578,10 +584,15 @@ export class Typing {
     return !this.caret?.after;
   }
 
-  /** On to the next clue of the line, or to a new one behind the last. A new one that is still empty has none behind it. */
+  /** On to the next slot of the line. Behind the last clue one opens where none is left. From an empty slot none does. */
   private nextClue(): void {
     const { caret, slot } = this;
-    if (!caret || !slot || !hasClue(this.document, caret.field, slot)) return;
+    if (!caret || !slot) return;
+    if (!hasClue(this.document, caret.field, slot)) {
+      const at = slot.at + this.outward;
+      if (at >= 0 && at < caret.field.block!.depth) this.caret = { ...caret, target: { place: this.cell({ line: slot.line, at }) } };
+      return;
+    }
     const draft = this.document.begin(this.drawing);
     this.step(draft, nextSlot(this.document, draft, caret.field, slot, this.outward), { ...caret, after: true });
   }
@@ -595,8 +606,8 @@ export class Typing {
       this.caret = back && this.placed(back);
       return;
     }
-    const place = next.field.lattice.cell(next.slot.line, next.slot.at);
-    this.caret = { field: next.field, target: { place }, way: this.caret!.way, run: place };
+    const { way, run } = this.caret!;
+    this.caret = { field: next.field, target: { place: next.field.lattice.cell(next.slot.line, next.slot.at) }, way, run };
   }
 
   /** Whether the caret is in a slot without a clue. */
@@ -604,17 +615,21 @@ export class Typing {
     return this.slot !== null && this.alongClues && !hasClue(this.document, this.caret!.field, this.slot);
   }
 
-  /** Back from an empty slot to the clue before it, where there is one. */
+  /** Back from an empty slot to the last clue before it, where there is one. */
   private goBack(): boolean {
     const { open, slot } = this;
     if (open) {
       if (open.back) this.close();
       return open.back !== null;
     }
-    const before = { line: slot!.line, at: slot!.at - this.outward };
-    if (!hasClue(this.document, this.caret!.field, before)) return false;
-    this.caret = { ...this.caret!, target: { place: this.cell(before) }, after: true };
-    return true;
+    const { field } = this.caret!;
+    for (let at = slot!.at - this.outward; at >= 0 && at < field.block!.depth; at -= this.outward) {
+      const before = { line: slot!.line, at };
+      if (!hasClue(this.document, field, before)) continue;
+      this.caret = { ...this.caret!, target: { place: this.cell(before) }, after: true };
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -647,8 +662,9 @@ export class Typing {
   }
 
   /**
-   * Clues pasted where they stay together: each line of the text is a stack, and tabs separate the clues. So do spaces
-   * with Continue, where Space goes to the next clue, and with one character per place every character is a clue.
+   * Clues pasted where they make room: each line of the text is a stack, and tabs separate the clues. So do spaces with
+   * Continue, where Space goes to the next clue, and with one character per place every character is a clue. One line
+   * begins at the caret, as typing does. In a list of several each stack ends against the grid.
    */
   private pasteClues(draft: Draft, lines: readonly string[]): void {
     const { single, continues } = this;
@@ -656,13 +672,19 @@ export class Typing {
     let { field } = caret;
     let slot = this.slot!;
     let target: Target | null = caret.after ? null : caret.target;
+    let { run } = caret;
     const way = this.outward;
+    const start = (line: number) => {
+      slot = firstClue(this.document, field, line, way) ?? { line, at: 0 };
+      run = field.lattice.cell(line, 0);
+      target = { place: field.lattice.cell(line, slot.at) };
+    };
+    if (lines.length > 1 && !firstClue(this.document, field, slot.line, way)) start(slot.line);
     for (const [i, line] of lines.entries()) {
       if (i > 0) {
         const below = nextLine(field, this.divides(), field.lattice.cell(slot.line, slot.at), caret.way);
         if (below === null) break;
-        slot = firstSlot(this.document, field, slotAt(field, below)!.line, way);
-        target = { place: field.lattice.cell(slot.line, slot.at) };
+        start(slotAt(field, below)!.line);
       }
       const parts = single ? characters(line) : line.split(continues ? /\s+/ : "\t");
       for (const part of parts.filter((one) => one.trim())) {
@@ -680,8 +702,7 @@ export class Typing {
         target = null;
       }
     }
-    const place = field.lattice.cell(slot.line, slot.at);
-    this.caret = { field, target: { place }, way: caret.way, run: place, after: continues && target === null };
+    this.caret = { field, target: { place: field.lattice.cell(slot.line, slot.at) }, way: caret.way, run, after: continues && target === null };
     this.written = [];
   }
 }

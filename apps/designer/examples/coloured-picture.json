@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 5,
+  "version": 6,
   "id": "example-coloured-picture",
   "title": "Coloured picture",
   "rules": "Colour cells to make a picture. The numbers above a column and beside a row give the lengths of its runs of coloured cells, in order and each in its colour. At least one cell stays empty between two runs of the same colour. Runs of different colours may touch. A line without numbers stays empty.",
@@ -14,12 +14,12 @@
     },
     "g1.top": {
       "kind": "clues", "name": "Columns, top", "of": "g1", "axis": "y", "end": "start",
-      "depth": 2, "slot": 1, "gap": 0.12, "together": true,
+      "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
       "look": { "boxes": "none" }
     },
     "g1.left": {
       "kind": "clues", "name": "Rows, left", "of": "g1", "axis": "x", "end": "start",
-      "depth": 3, "slot": 1, "gap": 0.12, "together": true,
+      "depth": 3, "slot": 1, "gap": 0.12, "shifts": true,
       "look": { "boxes": "none" }
     }
   },

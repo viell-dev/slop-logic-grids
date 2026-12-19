@@ -134,7 +134,7 @@ describe("A drag on a tab", () => {
     const document = make(squares(4, 3));
     drag(document, "Columns, top");
     expect(block(document, "g1.top")).toEqual({
-      kind: "clues", name: "Columns, top", of: "g1", axis: "y", end: "start", depth: 1, slot: 1, gap: 0.12, together: true, look: { boxes: "none" },
+      kind: "clues", name: "Columns, top", of: "g1", axis: "y", end: "start", depth: 1, slot: 1, gap: 0.12, shifts: true, look: { boxes: "none" },
     });
     document.undo();
     expect([...document.grids.keys()]).toEqual(["g1"]);
@@ -197,7 +197,7 @@ describe("The Clue blocks part of the panel", () => {
   it("lists the blocks and the sides without one", () => {
     const document = make(squares(4, 3));
     expect(of(document, addClues({ axis: "y", end: "start" }))).toBe("Clues for columns, top");
-    expect(gridPanel(main(document)).clues).toEqual([{ id: "g1.top", name: "Columns, top", depth: 1, slot: 1, gap: 0.12, together: true, leftOut: "" }]);
+    expect(gridPanel(main(document)).clues).toEqual([{ id: "g1.top", name: "Columns, top", depth: 1, slot: 1, gap: 0.12, shifts: true, leftOut: "" }]);
     expect(gridPanel(main(document)).free.map(({ name }) => name)).toEqual(["Rows, left", "Rows, right", "Columns, bottom"]);
   });
 

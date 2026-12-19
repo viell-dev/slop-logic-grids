@@ -52,7 +52,7 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Type a run of digits     | Switch on **Continue in the next place**. The caret moves on, Space skips a place, Enter starts the next line  |
 | Turn the way typing goes | With **Continue**, drag out of the place that way, slantwise too. Arrow keys move and turn the caret           |
 | Type longer text         | Choose **Text** (T). Enter or a click elsewhere writes it, Shift+Enter breaks the line                         |
-| Type on a side or corner | Click near it, or Shift and an arrow. Shift-click lands on a spot in the cell, Alt-click anywhere on the sheet |
+| Type on a side or corner | Click near it, or Shift and an arrow. Shift-click writes in a corner of the cell, Alt-click anywhere           |
 | Edit a text              | Double-click it. Enter, Tab, Esc or a click elsewhere writes it                                                |
 | Paste rows of givens     | Click with **Text** and paste. Each line fills a line of cells, and tabs separate places                       |
 | Place symbols            | Choose **Symbol** (S) and click a place, or drag to stamp each place. The same symbol again erases it          |
@@ -81,7 +81,7 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Space lines apart        | With **Grid**, drag a grip between two lines across them, or open a gap in the panel and type its size         |
 | Put clues beside a grid  | With **Grid**, pull a **+ clues** tab out, one slot for each cell of the way. **New** can begin with clues     |
 | Change clue slots        | With **Grid**, pull the grip on their outer edge or push it in, or set them in the panel                       |
-| Type stacks of clues     | Use a clue tool of **Picture clues**. Space adds a clue, Enter starts the next line, Alt+4 goes on in colour 2 |
+| Type stacks of clues     | With a clue tool of **Picture clues**, click where a stack starts. Space is the next clue, Enter the next line |
 | Leave out clue numbers   | With a clue tool, press Space in an empty slot. Later, double-click the clue and delete its number             |
 | Add another grid         | With **Grid**, click **Add grid**: other cells, another size. Drag its name to move it, with Alt anywhere      |
 | Shape another grid       | With **Grid**, click it, its name or its entry in the panel, where it can be named, sized, placed and removed  |
@@ -101,7 +101,7 @@ browser tests draw three exercises of the plan from New (layered 5 × 5, perfora
 picture) and two of its puzzles (three-axis picture, two grids). Each puzzle has a script beside it
 that finds its one solution.
 
-**Files need not stay readable while there are prototypes.** This one writes version 5, and cannot
+**Files need not stay readable while there are prototypes.** This one writes version 6, and cannot
 open the files of earlier prototypes. A file with marks that this version cannot draw yet opens all
 the same. The designer says how many there are and saves them unchanged, except that symbols in a
 cut cell move with its cuts as texts do.

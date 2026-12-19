@@ -206,7 +206,7 @@ function readClues(entry: Source, name: string): ClueBlock {
     depth: readWhole(field(entry, "depth"), `${name}: its slots`, 1, 100),
     slot: readNumber(field(entry, "slot"), `${name}: the length of a slot`, 0.1, 100),
     gap: readNumber(field(entry, "gap"), `${name}: its space to the grid`, 0, 100),
-    together: readFlag(field(entry, "together"), `${name}: whether its clues stay together`),
+    shifts: readFlag(field(entry, "shifts"), `${name}: whether its clues make room`),
     look: {
       boxes: readChoice(field(look, "boxes"), `${name}: its boxes`, ["none", "tray", "box"]),
       ...optional(look, "paper", (value) => readInk(value, `${name}: its paper`, false)),

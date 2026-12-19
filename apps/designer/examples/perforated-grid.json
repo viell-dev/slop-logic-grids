@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 5,
+  "version": 6,
   "id": "example-perforated-grid",
   "title": "Perforated grid",
   "rules": "**Not a puzzle.** The perforated grid exercise of the plan: a ruled 10 × 9 grid with nine holes in three offset rows, twelve walls with a diamond on each, and sixteen small numbers. e2e/exercises.spec.ts draws it from New and counts the actions.",

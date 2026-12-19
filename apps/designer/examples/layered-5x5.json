@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 5,
+  "version": 6,
   "id": "example-layered-5x5",
   "title": "Layered 5 × 5",
   "rules": "**Not a puzzle.** The layered 5 × 5 exercise of the plan: four cages with totals, letters and dots on sides, ringed numbers on corners, a grey cell with four chevrons, two thermometers, a bent line, and clues on two sides. e2e/exercises.spec.ts draws it from New and counts the actions.",
@@ -14,12 +14,12 @@
     },
     "g1.top": {
       "kind": "clues", "name": "Columns, top", "of": "g1", "axis": "y", "end": "start",
-      "depth": 1, "slot": 1, "gap": 0.12, "together": true,
+      "depth": 1, "slot": 1, "gap": 0.12, "shifts": true,
       "look": { "boxes": "none" }
     },
     "g1.left": {
       "kind": "clues", "name": "Rows, left", "of": "g1", "axis": "x", "end": "start",
-      "depth": 1, "slot": 1, "gap": 0.12, "together": true,
+      "depth": 1, "slot": 1, "gap": 0.12, "shifts": true,
       "look": { "boxes": "none" }
     }
   },

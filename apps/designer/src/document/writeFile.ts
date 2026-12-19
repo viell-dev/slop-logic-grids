@@ -5,7 +5,7 @@ import type { Design, GridEntry, Key, Look, Mark } from "./design";
 import { inksOfGrid, inksOfMark } from "./inks";
 
 export const FORMAT = "logic-grids";
-export const VERSION = 5;
+export const VERSION = 6;
 
 /**
  * A design as readable text: one line for every look and every mark. What was deleted or redrawn on the way leaves no
@@ -45,7 +45,7 @@ function gridText(grid: GridEntry): string {
   const lines = grid.kind === "clues"
     ? [
         { kind: grid.kind, name: grid.name, of: grid.of, axis: grid.axis, end: grid.end },
-        { depth: grid.depth, slot: grid.slot, gap: grid.gap, together: grid.together },
+        { depth: grid.depth, slot: grid.slot, gap: grid.gap, shifts: grid.shifts },
         { look: pick(grid.look, "boxes", "paper") },
       ]
     : [
