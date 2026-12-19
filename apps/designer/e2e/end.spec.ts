@@ -209,6 +209,7 @@ test("a mark that Start says as well by now adds nothing and is counted apart, a
 
 test("Move to End and Move to Start take what is selected along, as one step", async ({ designer, page }) => {
   await designer.load(writeDesign(drawn({ "fill|g1/f:1,1": fill("#22335c"), "text|g1/f:1,1": text("5") })));
+  await expect(designer.message()).toContainText("Opened");
   await page.keyboard.press("v");
   await designer.drag([[1.1, 1.1]]);
   await designer.button("Move to End").click();

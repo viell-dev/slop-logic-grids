@@ -173,7 +173,7 @@ export class DesignDocument {
       },
       commit: () => {
         for (const work of settling.splice(0)) work();
-        const out = to === "end" ? this.leaveOut(draft, log.filter(({ map }) => map === "end")) : 0;
+        const out = drawing === "end" || to === "end" ? this.leaveOut(draft, log.filter(({ map }) => map === "end")) : 0;
         close();
         const first = new Map<string, Change>();
         for (const { map, key, value } of log) {

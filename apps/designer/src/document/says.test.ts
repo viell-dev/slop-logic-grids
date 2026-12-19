@@ -116,6 +116,16 @@ describe.each(samples())("What Start says on $name", (sample) => {
     expect(end()).toEqual([]);
   });
 
+  it("leaves out what a step in End writes there, also when the step ends in Start", () => {
+    const { document, end } = design({ [`text|${cell}`]: text("5") });
+    const draft = document.begin("end", "start");
+    draft.set("end", `text|${cell}`, text("5"));
+    draft.set("start", `fill|${cell}`, fill("#22335c"));
+    draft.commit();
+    expect(end()).toEqual([]);
+    expect([document.undo(), document.redo()]).toEqual(["end", "start"]);
+  });
+
   it("tells with undo and redo which drawing a step belongs to, and none for one of the whole design", () => {
     const { document, write } = design({});
     write(`text|${cell}`, text("5"));
