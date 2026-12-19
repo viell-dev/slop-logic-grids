@@ -99,6 +99,15 @@ export const TOOLS: readonly ToolEntry[] = [
     ],
   },
   {
+    id: "eraser", name: "Eraser", key: "E", icon: "eraser",
+    hints: [
+      { keys: ["Click"], does: "erase the top mark" },
+      { keys: ["Drag"], does: "erase what it passes over" },
+      { keys: ["Back up"], does: "brings it back" },
+      { keys: ["Space"], does: "pan" },
+    ],
+  },
+  {
     id: "grid", name: "Grid", key: "G", icon: "grid",
     hints: [
       { keys: ["Click"], does: "cut a cell out or bring it back" },

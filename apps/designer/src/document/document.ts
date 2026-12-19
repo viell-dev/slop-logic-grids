@@ -50,6 +50,8 @@ export class DesignDocument {
   private draft: Draft | null = null;
   /** The keys with a number after `~`, by drawing and the key without it: the few places with more than one mark of a kind. */
   private readonly numbered = new Map<string, Set<Key>>();
+  /** The lines, areas and free marks of each drawing, which have a number in place of a place. */
+  private readonly loose: Record<Drawing, Set<Key>> = { start: new Set(), end: new Set() };
   private placed: Fields | null = null;
   /** The fields as they were lately. A drag on a grid goes back to those it started from before every step. */
   private lately: readonly Fields[] = [];
@@ -85,12 +87,15 @@ export class DesignDocument {
   /** What stands for the step that an undo would take back, to remember something about it. */
   get lastStep(): object | undefined { return this.past.at(-1); }
   marks(drawing: Drawing): ReadonlyMap<Key, Mark> { return this.maps[drawing]; }
+  /** The lines, areas and free marks, which can lie anywhere. Where another mark is, its name says. */
+  anywhere(drawing: Drawing): ReadonlySet<Key> { return this.loose[drawing]; }
 
   /** The marks of one kind on one place: the first one, then the others in the order of their numbers. */
   at(drawing: Drawing, kind: MarkKind, place: Place): Key[] {
     const key = keyOf(kind, place);
-    const more = [...(this.numbered.get(`${drawing} ${key}`) ?? [])].sort((a, b) => numberOf(a) - numberOf(b));
-    return this.maps[drawing].has(key) ? [key, ...more] : more;
+    const first = this.maps[drawing].has(key) ? [key] : [];
+    const more = this.numbered.size ? this.numbered.get(`${drawing} ${key}`) : undefined;
+    return more ? [...first, ...[...more].sort((a, b) => numberOf(a) - numberOf(b))] : first;
   }
 
   /** Where the grids and clue blocks lie, worked out again only when one of them changes. */
@@ -238,6 +243,11 @@ export class DesignDocument {
   }
 
   private number(drawing: Drawing, key: Key, there: boolean): void {
+    if (key.includes("|#")) {
+      if (there) this.loose[drawing].add(key);
+      else this.loose[drawing].delete(key);
+      return;
+    }
     const tilde = key.lastIndexOf("~");
     if (tilde < 0) return;
     const name = `${drawing} ${key.slice(0, tilde)}`;

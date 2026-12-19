@@ -21,6 +21,7 @@ import type { Shape } from "../sheet/shapes";
 import { UNIT } from "../sheet/units";
 import { borderTool } from "../tools/border";
 import { fillTool, turnedOn, type FillSettings, type FillTool } from "../tools/fill";
+import { ERASES_ALL, Erasing, type Erases } from "../tools/eraser";
 import { areaTool, LABEL, labelKey, labelPlace, labelSettings, type AreaSettings, type AreaTool } from "../tools/area";
 import { lineTool, type LineSettings } from "../tools/line";
 import { symbolTool, type SymbolSettings, type SymbolTool } from "../tools/symbol";
@@ -101,6 +102,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   const size = tool === "area" ? LABEL.size : (row.look as TextSettings | undefined)?.size ?? 0;
   /** What Select has taken, what it has copied, and a press of it that is held. */
   const selecting = tool === "select" ? new Selecting(document) : null;
+  const erasing = tool === "eraser" ? new Erasing(document, (row.look as Erases | undefined) ?? ERASES_ALL) : null;
   let copied = "";
   let pressed: SelectPress | null = null;
   /** A press of Text that is held, which shows where letting go puts the caret. */
@@ -201,6 +203,13 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
         selecting.restyle(move.sets);
         selecting.settle();
       }
+    } else if (erasing) {
+      const press = erasing.press(toSheet(field, move.way[0]!), REACH);
+      move.way.forEach((point, i) => {
+        if (i > 0) press.move(toSheet(field, point));
+        if (i === move.way.length - 1) press.release();
+        reach(i);
+      });
     } else if (tool === "text" && typing) typeWith(typing, drawing as TextTool, { ...ground, field: document.fields.at(move.way[0]!)! }, move, keys, held, reach);
     else if (move.button === "none") move.way.forEach((_, i) => reach(i));
     else {

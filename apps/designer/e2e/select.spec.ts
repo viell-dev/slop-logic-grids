@@ -1,34 +1,17 @@
 /** Taking marks with Select, changing and moving them, and the double click that edits a text with its look. */
 import type { Page } from "@playwright/test";
-import type { Design, Ink, Key, LineLook, Mark } from "../src/document/design";
+import type { Key, LineLook, Mark } from "../src/document/design";
 import { newDesign } from "../src/document/newDesign";
-import { readDesign } from "../src/document/readFile";
 import { writeDesign } from "../src/document/writeFile";
 import type { Point } from "../src/geometry/names";
 import { expect, test, type Designer } from "./designer";
-
-const fill = (paint: Ink): Mark => ({ look: { paint } });
-const text = (words: string): Mark => ({ look: { ink: "auto", size: 0.5, weight: 400, face: "sans" }, text: words });
-const dot: Mark = { look: { shape: "dot", ink: "#1a2030", size: 0.3 } };
-const thermometer = (...cells: string[]): Mark => ({ look: { ink: "#cdc6b8", width: 0.3, dash: "solid", ends: ["bulb", "none"] }, runs: [cells.map((cell) => `g1/f:${cell}`)] });
-const cage = (...cells: string[]): Mark => ({ look: { outline: "dashes", ink: "auto", width: 0.04 }, cells: cells.map((cell) => `g1/f:${cell}`) });
-
-/** A grid of 6 × 6 squares with these marks, and Select in hand. Sheet points are in cells, from the upper left corner of the grid. */
-async function start(designer: Designer, marks: Record<Key, Mark>, tool = "v"): Promise<void> {
-  const design = newDesign({ kind: "square", columns: 6, rows: 6 });
-  for (const [key, mark] of Object.entries(marks)) design.start.set(key, mark);
-  await designer.load(writeDesign(design));
-  await expect(designer.message()).toContainText("Opened");
-  await designer.page.keyboard.press(tool);
-}
-const saved = async (designer: Designer): Promise<Design["start"]> => readDesign((await designer.save()).text).start;
+import { cage, dot, fill, panel, saved, STACK, start, text, thermometer } from "./marks";
 
 const copyWords = async (page: Page, words: string) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.evaluate((text) => navigator.clipboard.writeText(text), words);
 };
 
-const panel = (page: Page) => page.getByRole("complementary", { name: "Settings" });
 const here = (page: Page) => page.getByRole("region", { name: "Here" }).getByRole("button");
 const chosen = (page: Page) => panel(page).getByRole("heading", { level: 2 });
 const ink = (page: Page, name: string) => panel(page).getByRole("group", { name: "Ink" }).getByRole("button", { name, exact: true });
@@ -36,11 +19,6 @@ const click = async (designer: Designer, point: Point, ...held: string[]) => {
   for (const key of held) await designer.page.keyboard.down(key);
   await designer.page.mouse.click(...(await designer.at(point)));
   for (const key of held) await designer.page.keyboard.up(key);
-};
-
-/** Four marks on one cell, from the top: a text, a line, a cage and a fill. */
-const STACK: Record<Key, Mark> = {
-  "fill|g1/f:1,1": fill("#ffe08a"), "area|#1": cage("1,1", "1,2"), "line|#2": thermometer("1,1", "2,1", "3,1"), "text|g1/f:1,1": text("5"),
 };
 
 test("Alt-click and Here take a mark from below others, and only that one changes and moves", async ({ designer, page }) => {

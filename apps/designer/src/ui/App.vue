@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { sameSettings, toolsets, type ReadyMade } from "../tools/readyMade";
-import type { Using } from "../tools/toolbox";
+import { draws, type Using } from "../tools/toolbox";
 import { nextMark, sampleOf } from "./sample";
+import EraserSettings from "./EraserSettings.vue";
 import GridSettings from "./GridSettings.vue";
 import HelpPanel from "./HelpPanel.vue";
 import Icon from "./Icon.vue";
@@ -47,7 +48,7 @@ const where = computed(() => [state.where, state.content].filter(Boolean).join("
 /** What the panel sets: marks that are there, when some are selected or a text is being edited, or else the next mark of the tool. */
 const using = computed((): Using | null => {
   if (state.selected) return state.selected.using as Using | null;
-  return state.tool === "select" || state.tool === "hand" || state.tool === "grid" ? null : ({ tool: state.tool, settings: state[state.tool] } as Using);
+  return draws(state.tool) ? ({ tool: state.tool, settings: state[state.tool] } as Using) : null;
 });
 const sample = computed(() => using.value && sampleOf(using.value.tool, nextMark(using.value, state.selected ? shortened(state.selected.text) : undefined)));
 /** The sample has room for a few characters. */
@@ -58,7 +59,7 @@ const shortened = (text: string) => {
 /** Grid sets a grid, and so does Select as long as nothing is selected. */
 const setsGrid = computed(() => state.tool === "grid" || (state.tool === "select" && !state.selected));
 /** What the panel's heading says above the tool's name. */
-const eyebrow = computed(() => (state.selected ? "Selected" : state.tool === "hand" ? "Sheet" : setsGrid.value ? (state.grid?.name ?? "Grid") : "Next mark"));
+const eyebrow = computed(() => (state.selected ? "Selected" : setsGrid.value ? (state.grid?.name ?? "Grid") : draws(state.tool) ? "Next mark" : "Sheet"));
 
 const sets = computed(() => toolsets(state.pictureColours));
 /** Whether the rail tool is a ready-made tool as it is: once a setting changes, it is the rail tool with other settings. */
@@ -330,6 +331,7 @@ onBeforeUnmount(() => {
           @change="state.selected ? studio.restyle($event) : studio.setLook($event)"
           @turn="studio.turnSplit($event)"
         />
+        <EraserSettings v-else-if="state.tool === 'eraser'" :erases="state.eraser" @change="studio.setErases($event)" />
         <GridSettings
           v-else-if="setsGrid && state.grid"
           :grid="state.grid"
