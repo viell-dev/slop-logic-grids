@@ -360,6 +360,15 @@ dialog footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .here small { flex: 1; min-width: 0; overflow: hidden; color: var(--quiet); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .here [aria-pressed="true"], .here [aria-pressed="true"]:hover { border-color: var(--start); background: #3a3222; }
 .here [aria-pressed="true"] b { background: var(--start); color: var(--ink); }
+.panel > .added { gap: 0.375rem; }
+.added h3 { display: flex; justify-content: space-between; }
+.added ul { display: grid; gap: 0.125rem; margin: 0; padding: 0; list-style: none; }
+.added li button { width: 100%; justify-content: flex-start; padding: 0.25rem 0.375rem; text-align: left; }
+.added b { flex: none; min-width: 1.5rem; font-variant-numeric: tabular-nums; }
+.added li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.added small { flex: none; color: var(--quiet); }
+.added .odd button { color: #ffcf85; }
+.added .note { padding: 0.25rem 0 0; }
 .with div { display: grid; grid-template-columns: 1fr 1fr; gap: 0.375rem; }
 .with button { padding: 0.3125rem; font-size: 0.75rem; border-color: var(--line); background: var(--deep); }
 .with .icon { width: 0.9375rem; height: 0.9375rem; }

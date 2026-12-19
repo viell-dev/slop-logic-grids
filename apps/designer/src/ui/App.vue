@@ -5,6 +5,7 @@ import { draws, type Using } from "../tools/toolbox";
 import { nextMark, sampleOf } from "./sample";
 import EraserSettings from "./EraserSettings.vue";
 import GridSettings from "./GridSettings.vue";
+import AddedPanel from "./AddedPanel.vue";
 import HelpPanel from "./HelpPanel.vue";
 import Icon from "./Icon.vue";
 import LookSettings from "./LookSettings.vue";
@@ -72,10 +73,10 @@ const shortened = (text: string) => {
   const characters = [...text.split("\n")[0]!];
   return characters.length > 9 ? `${characters.slice(0, 8).join("")}…` : characters.join("");
 };
-/** Grid sets a grid, and so does Select as long as nothing is selected. */
-const setsGrid = computed(() => state.tool === "grid" || (state.tool === "select" && !state.selected));
+/** Grid sets a grid, and so does Select in Start as long as nothing is selected. In End the panel lists what End adds then. */
+const setsGrid = computed(() => state.tool === "grid" || (state.tool === "select" && !state.selected && state.drawing === "start"));
 /** What the panel's heading says above the tool's name. */
-const eyebrow = computed(() => (state.selected ? "Selected" : setsGrid.value ? (state.grid?.name ?? "Grid") : draws(state.tool) ? "Next mark" : "Sheet"));
+const eyebrow = computed(() => (state.selected ? "Selected" : setsGrid.value ? (state.grid?.name ?? "Grid") : draws(state.tool) ? "Next mark" : state.tool === "select" ? "End" : "Sheet"));
 
 const nameFor = () => studio.nameForTool();
 const sets = computed(() => toolsets(state.pictureColours, state.myTools as ReadyMade[]));
@@ -421,13 +422,16 @@ onBeforeUnmount(() => {
         :here="state.here"
         :selected="state.selected !== null"
         :sharing="state.selected?.sharing ?? null"
+        :other="state.drawing === 'start' ? 'end' : 'start'"
         @take="(key, more) => studio.take(key, more)"
         @same="studio.takeSameLook()"
         @duplicate="studio.duplicate()"
         @arrange="studio.arrange($event)"
         @share="studio.share($event)"
+        @move="studio.moveToOther()"
         @remove="studio.deleteSelected()"
       />
+      <AddedPanel v-if="state.added" :added="state.added" @take="studio.takeAdded($event)" />
     </aside>
     <HelpPanel v-if="helpOpen" class="panel" :tool="state.tool" @choose="studio.choose($event)" @close="helpOpen = false" />
 

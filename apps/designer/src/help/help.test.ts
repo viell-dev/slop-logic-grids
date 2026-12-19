@@ -112,6 +112,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "A number takes up a ready-made tool.": { auto: "area=f:0,0+f:1,0+f:1,1 f:0,0#0=9" },
   "X goes to End. Draw the solution there.": { auto: "f:1,0=2 f:3,1=3", [N]: "end:f:0,0 end:f:1,0 end:f:2,0" },
   "Correct a clue in Start. End follows.": { auto: "f:1,0=3", [N]: "end:f:0,0 end:f:1,0 end:f:2,0" },
+  "Drawn in Start? Move to End takes it.": { auto: "f:3,1=3", [N]: "end:line=f:0,0-f:1,0-f:2,0" },
   "Erasing in End leaves Start as it is.": { [G]: "f:1,0" },
   "Typing in End passes the given numbers.": { auto: "f:2,0=4", [T]: "end:f:0,0=3 end:f:1,0=1 end:f:3,0=2" },
   "Picture clues follows the colours of the cells.": { "#e07a1f": "f:0,0 f:0,1 f:1,1 f:2,1", [N]: "f:2,0" },

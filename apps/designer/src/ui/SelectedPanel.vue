@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { Key } from "../document/design";
+import type { Drawing } from "../document/document";
 import type { Way } from "../sheet/stacking";
 import Icon from "./Icon.vue";
 import type { Here, Selected } from "./selected";
 
 /** What lies where the last click of Select was, and what can be done with the marks that are selected. */
-defineProps<{ here: Here | null; selected: boolean; sharing: Selected["sharing"] }>();
-defineEmits<{ take: [key: Key, more: boolean]; same: []; duplicate: []; arrange: [way: Way]; share: [how: "beside" | "over"]; remove: [] }>();
+defineProps<{ here: Here | null; selected: boolean; sharing: Selected["sharing"]; other: Drawing }>();
+defineEmits<{ take: [key: Key, more: boolean]; same: []; duplicate: []; arrange: [way: Way]; share: [how: "beside" | "over"]; move: []; remove: [] }>();
 
 const WAYS = [["beside", "Side by side"], ["over", "Over each other"]] as const;
 </script>
@@ -36,6 +37,7 @@ const WAYS = [["beside", "Side by side"], ["over", "Over each other"]] as const;
       <button type="button" title="A copy beside it (Ctrl+D). Ctrl+C, X and V copy, cut and paste" @click="$emit('duplicate')"><Icon name="duplicate" />Duplicate</button>
       <button type="button" class="delete" title="Delete (Del)" @click="$emit('remove')"><Icon name="delete" />Delete</button>
       <button type="button" class="wide" title="Every mark in the design that looks like these, wherever it is" @click="$emit('same')"><Icon name="alike" />Select same look</button>
+      <button type="button" class="wide" title="Take them to the other drawing, which shows then" @click="$emit('move')"><Icon :name="other" />Move to {{ other === "end" ? "End" : "Start" }}</button>
     </div>
   </section>
 </template>

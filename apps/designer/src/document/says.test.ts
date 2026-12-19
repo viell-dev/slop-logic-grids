@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { halfName, partName, spotName } from "../geometry/names";
 import { sidesOf, slicesOf } from "../geometry/shape";
 import { samples } from "../testing/kinds";
-import type { Ink, Key, Mark } from "./design";
+import type { FillMark, Ink, Key, Mark } from "./design";
 import { DesignDocument, type Drawing } from "./document";
+import { setFill } from "./fills";
 
 const look = { ink: "auto", size: 0.6, weight: 400, face: "sans" } as const;
 const fill = (paint: Ink, from?: number): Mark => ({ look: { paint }, ...(from === undefined ? {} : { from }) });
@@ -100,10 +101,17 @@ describe.each(samples())("What Start says on $name", (sample) => {
     expect(end()).toEqual([`text|${cell}`]);
   });
 
-  it("counts every slice of a cell that Start has filled in parts", () => {
+  it("takes a cell that was filled in parts in Start as filled once all of it has one paint", () => {
     const count = slicesOf(lattice, cell);
-    const halves = { [`fill|${partName(cell, 0, count / 2 - 1)}`]: fill("#22335c"), [`fill|${partName(cell, count / 2, count - 1)}`]: fill("#22335c") };
-    const { write, end } = design(halves);
+    const { document, write, end } = design({});
+    const paint = (first: number, last: number) => document.edit((draft) => {
+      for (const { key, value } of setFill((one) => draft.get("start", one), lattice, partName(cell, first, last), fill("#22335c") as FillMark)) draft.set("start", key, value);
+    });
+    paint(0, count / 2 - 1);
+    write(`fill|${cell}`, fill("#22335c"));
+    expect(end()).toEqual([`fill|${cell}`]);
+    document.undo();
+    paint(count / 2, count - 1);
     write(`fill|${cell}`, fill("#22335c"));
     expect(end()).toEqual([]);
   });

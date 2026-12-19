@@ -69,7 +69,7 @@ export function whereIs(document: DesignDocument, at: Point): string {
 }
 
 /** The ready-made tool that draws marks with this look. */
-function nameOf(toolsets: readonly Toolset[], kind: DrawingToolId, { look }: Mark): string | undefined {
+export function nameOf(toolsets: readonly Toolset[], kind: DrawingToolId, { look }: Mark): string | undefined {
   return toolsets.flatMap(({ tools }) => tools).find((ready) => ready.tool === kind && same(nextMark(ready).look, look))?.name;
 }
 

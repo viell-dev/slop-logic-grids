@@ -79,8 +79,8 @@ open over anything, and both stay inside the window. Help, when it is open, stan
 the panel.
 
 The top of the panel always shows a live sample of exactly what the next mark will look like. With
-Select and nothing selected, the panel shows the grid, and in End what End adds. When the window is
-narrow the status bar drops its last hints. Help has them all.
+Select and nothing selected, the panel shows the grid, and in End what End adds in its place. When
+the window is narrow the status bar drops its last hints. Help has them all.
 
 Keep Prototype 21's dark shell, light sheet and restrained accent colour. Amber belongs to Start,
 teal to End.
@@ -824,11 +824,14 @@ in empty clue slots the snapping places show faintly while editing and never in 
   its number, and a loop is visible across the discs it passes.
 - End cannot be mistaken for Start: teal frame with a hatched top edge, a tab that says which
   drawing is on top, the switch, and the word in the status bar.
-- **What End adds** lists the additions by look and count, for example "38 navy cells". It catches a
-  stray mark at once and is what Prototype 23 builds the answer from. A mark that says the same as a
-  given put below it later adds nothing and is counted apart. If the two differ, the list says so.
-  **Show only what End adds** hides Start for a moment.
-- Drew on the wrong one? Select and **Move to End** or **Move to Start**.
+- **What End adds** lists the additions by look, by where they lie and by count, for example "38
+  navy cells", below the settings of every tool. It catches a stray mark at once, as a click on a
+  line selects what it counts. It is also what Prototype 23 builds the answer from. A mark that says
+  the same as a given put below it later adds nothing and is counted apart. If the two differ, the
+  list says so. **Show only what End adds** hides Start for a moment.
+- Drew on the wrong one? Select and **Move to End** or **Move to Start**. The marks take the place
+  of the same sort of mark there, as if they were drawn there. That drawing shows from then on, with
+  them still selected. It is one step, and undo and redo go to the drawing where the marks are.
 - One undo history for both. Undoing a change in the other drawing switches to it and says so. The
   title, the grids and a colour that is changed everywhere belong to the whole design, and can be
   changed and undone in either.

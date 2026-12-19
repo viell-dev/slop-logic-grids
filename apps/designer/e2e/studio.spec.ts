@@ -162,7 +162,7 @@ test("help opens beside the drawing and the settings, follows the tool and shows
   // What is no tool has its rows too, and another tool brings its own again.
   await help.getByRole("button", { name: "Start and End" }).click();
   await expect(help.getByRole("heading", { level: 2 })).toHaveText("Start and End");
-  await expect(help.getByRole("listitem")).toHaveCount(4);
+  await expect(help.getByRole("listitem")).toHaveCount(5);
   await help.getByRole("button", { name: "Close" }).click();
   await expect(help).toBeHidden();
   // The question mark opens it and closes it, as the button at the top does.

@@ -592,3 +592,59 @@ describe("a double click", () => {
     expect(open(made, 5.5, 5.5)).toBeNull();
   });
 });
+
+describe.each(samples())("moving to the other drawing on $name", ({ document: plain, field, start }) => {
+  const { lattice } = field;
+  const side = sidesOf(lattice, start)[0]!;
+  const next = lattice.axes.flatMap((axis) => lattice.step(start, axis, 1)?.cell ?? [])[0]!;
+  const START: Record<Key, Mark> = {
+    [`fill|${start}`]: fill(),
+    [`text|${start}`]: text("5"),
+    [`border|${side}`]: border(),
+    [`symbol|${side}`]: symbol(),
+    "line|#1": line([[start, next]]),
+    "area|#2": area([start, next]),
+    "text|#3": { ...text("by me"), at: "@-1,-1" } as Mark,
+  };
+  function drawings(end: Record<Key, Mark> = {}) {
+    const document = new DesignDocument({ ...plain.toDesign(), start: new Map(Object.entries(START)), end: new Map(Object.entries(end)) });
+    const picks = { start: new Selecting(document, "start"), end: new Selecting(document, "end") };
+    return { document, picks, marks: () => ({ start: Object.fromEntries(document.marks("start")), end: Object.fromEntries(document.marks("end")) }) };
+  }
+
+  it("takes every kind of mark along as it is, selected there, and back again", () => {
+    const { document, picks, marks } = drawings();
+    const keys = Object.keys(START);
+    picks.start.take(keys);
+    picks.start.moveTo(picks.end);
+    expect(marks()).toEqual({ start: {}, end: START });
+    expect([picks.start.keys, [...picks.end.keys].sort()]).toEqual([[], keys.toSorted()]);
+    picks.end.moveTo(picks.start);
+    expect(marks()).toEqual({ start: START, end: {} });
+    // Each is one step, which is taken back in the drawing that it was made in and done again in the one where it ends.
+    expect([document.undo(), document.undo()]).toEqual(["end", "start"]);
+    expect(marks()).toEqual({ start: START, end: {} });
+    picks.start.replayed(undefined, "before");
+    expect(document.redo()).toBe("end");
+    picks.end.replayed(document.lastStep, "after");
+    expect(marks()).toEqual({ start: {}, end: START });
+    expect([...picks.end.keys].sort()).toEqual(keys.toSorted());
+  });
+
+  it("replaces what is the same sort there and leaves everything else", () => {
+    const { picks, marks } = drawings({ [`text|${start}`]: text("6"), [`text|${next}`]: text("7"), [`fill|${start}`]: fill("#0000ff") });
+    picks.start.take([`text|${start}`]);
+    picks.start.moveTo(picks.end);
+    const { [`text|${start}`]: _, ...left } = START;
+    expect(marks()).toEqual({ start: left, end: { [`text|${start}`]: text("5"), [`text|${next}`]: text("7"), [`fill|${start}`]: fill("#0000ff") } });
+  });
+
+  it("leaves out what the other drawing would only repeat", () => {
+    const { document, picks, marks } = drawings();
+    document.edit((draft) => draft.set("start", `text|${start}~1`, text("5", { size: 0.3 })));
+    picks.start.take([`text|${start}~1`]);
+    picks.start.moveTo(picks.end);
+    expect(marks()).toEqual({ start: START, end: {} });
+    expect(picks.end.keys).toEqual([]);
+  });
+});

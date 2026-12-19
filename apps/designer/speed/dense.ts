@@ -31,3 +31,13 @@ export function denseDesign(side: number): Design {
   }
   return { ...design, id: "00000000-0000-4000-8000-000000000000", title: `Dense ${side} × ${side}` };
 }
+
+/** The same with a solution in End that has a paint and a digit of its own in every cell. */
+export function solved(design: Design): Design {
+  const end = new Map<Key, Mark>();
+  for (const [key, mark] of design.start) {
+    if (key.startsWith("fill|")) end.set(key, { look: { paint: PAINTS[end.size % PAINTS.length]! } });
+    if (key.startsWith("text|")) end.set(key, { ...mark, look: { ink: "#1f7a74", size: 0.6, weight: 400, face: "sans" }, text: String(end.size % 9 + 1) } as Mark);
+  }
+  return { ...design, end };
+}
