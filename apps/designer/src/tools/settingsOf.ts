@@ -56,7 +56,7 @@ export function settingsOf(fields: Fields, key: Key, mark: Mark): Using {
 }
 
 /** Which sorts of place a tool lands on with a setting. On a spot it also lands with Shift. */
-const LANDS: Readonly<Record<string, readonly Lands[]>> = { cell: ["cell", "piece"], part: ["piece", "cell"], spot: ["spot", "cell"], side: ["side"], corner: ["corner"] };
+const LANDS: Readonly<Record<string, readonly Lands[]>> = { cell: ["cell", "piece"], part: ["piece"], spot: ["spot", "cell"], side: ["side"], corner: ["corner"] };
 
 /**
  * The settings with which a tool goes on drawing marks like this one, turned as it is. What the mark does not tell stays

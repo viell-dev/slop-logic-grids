@@ -75,6 +75,10 @@ describe("the look of a mark that a tool takes up", () => {
     // One character per place would not write these, and Cell would not land there.
     expect(like("text|g1/f:1,1", text("12"), { text: { lands: "side" } })).toMatchObject({ lands: "auto", single: false });
     expect(like("text|g1/e:1,1,N", text("5"), { text: { lands: "side" } })).toMatchObject({ lands: "side" });
+    // Cell writes over the cuts of a cell, and Piece also where there are none.
+    expect(like("text|g1/p:1,1,0-3", text("5"), { text: { lands: "cell" } })).toMatchObject({ lands: "auto" });
+    expect(like("text|g1/p:1,1,0-3", text("5"), { text: { lands: "piece" } })).toMatchObject({ lands: "piece" });
+    expect(like("text|g1/f:1,1", text("5"), { text: { lands: "piece" } })).toMatchObject({ lands: "piece" });
     expect(like("text|#1", { ...text("5"), at: "@1,1" } as Mark, { text: { lands: "corner" } })).toMatchObject({ lands: "corner" });
     const symbol = (shape: string) => ({ look: { shape, ink: "auto", size: 0.3 }, turn: 90 }) as Mark;
     expect(like("symbol|g1/f:1,1", symbol("arrow"))).toMatchObject({ turn: 90, aims: false });
