@@ -402,6 +402,8 @@ standard one. Every colour setting in every tool is the same line:
   type or paste. The field has saturation across and brightness up. A code has three, four, six or
   eight hex digits, with or without `#`. Every change is the line's colour at once. Until something
   is drawn with it, the colour shows on the **Own colour** button and not yet under **This design**.
+  Paper belongs to the design, so the grid shows it while it is mixed. Letting go keeps it, as one
+  colour of the design and one step to undo.
   If the drawing already uses the current colour, the picker also offers **Change it everywhere**,
   with the number of marks. That recolours all of them in Start and End, cells and clues alike, as
   one undo step. It comes with selecting and revising in slice 8.

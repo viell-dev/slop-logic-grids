@@ -6,10 +6,10 @@ import { codeOf, hsvaOf, type Hsva } from "./colours";
 
 /**
  * An own colour: a field of saturation across and brightness up for the hue, the hue and the opacity, and the code to
- * type or paste. Every change is the line's colour at once.
+ * type or paste. Every change is the line's colour at once. It settles once the hand lets go, or leaves the code.
  */
 const props = defineProps<{ modelValue: Ink | undefined; label: string }>();
-const emit = defineEmits<{ "update:modelValue": [ink: Ink] }>();
+const emit = defineEmits<{ "update:modelValue": [ink: Ink]; settle: [] }>();
 
 /** Where the picker starts: the line's colour, or a teal when the line has Auto or None. */
 const begin = (ink: Ink | undefined): Hsva => (ink && ink !== "auto" ? hsvaOf(ink) : { h: 175, s: 0.7, v: 0.6, a: 1 });
@@ -74,21 +74,23 @@ const value = (event: Event) => Number((event.target as HTMLInputElement).value)
       :style="{ backgroundColor: `hsl(${hsva.h} 100% 50%)` }"
       @pointerdown="press"
       @pointermove="drag"
+      @lostpointercapture="emit('settle')"
       @keydown="key"
+      @keyup="emit('settle')"
     >
       <span :style="{ left: percent(hsva.s), top: percent(1 - hsva.v), background: codeOf({ ...hsva, a: 1 }) }" />
     </div>
     <label class="slider">
       <span>Hue</span><output>{{ Math.round(hsva.h) }}°</output>
-      <input type="range" class="hue" aria-label="Hue" min="0" max="359" step="1" :value="Math.round(hsva.h)" @input="set({ h: value($event) })" />
+      <input type="range" class="hue" aria-label="Hue" min="0" max="359" step="1" :value="Math.round(hsva.h)" @input="set({ h: value($event) })" @change="emit('settle')" />
     </label>
     <label class="slider">
       <span>Opacity</span><output>{{ percent(hsva.a) }}</output>
-      <input type="range" aria-label="Opacity" min="0" max="100" step="1" :value="Math.round(hsva.a * 100)" @input="set({ a: value($event) / 100 })" />
+      <input type="range" aria-label="Opacity" min="0" max="100" step="1" :value="Math.round(hsva.a * 100)" @input="set({ a: value($event) / 100 })" @change="emit('settle')" />
     </label>
     <label class="code">
       <span>Code</span>
-      <input type="text" spellcheck="false" autocomplete="off" :value="code" :aria-invalid="!valid" @input="typeCode(($event.target as HTMLInputElement).value)" />
+      <input type="text" spellcheck="false" autocomplete="off" :value="code" :aria-invalid="!valid" @input="typeCode(($event.target as HTMLInputElement).value)" @change="emit('settle')" />
     </label>
   </div>
 </template>

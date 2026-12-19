@@ -7,8 +7,8 @@ import { GAP, type GridPanel } from "../tools/grid";
 import { PRESETS, presetOf, type Boxes } from "../tools/looks";
 import ColourLine from "./ColourLine.vue";
 import {
-  addClues, changeLook, keepTogether, openGap, placeGrid, removeClues, removeGrid, renameGrid, setBoxes, setClues, setGap, sizeCells, slotWords, usePreset,
-  type ClueChange, type GridEdit,
+  addClues, changeLook, keepTogether, mixPaper, openGap, placeGrid, removeClues, removeGrid, renameGrid, setBoxes, setClues, setGap, sizeCells, slotWords, usePreset,
+  type ClueChange, type GridEdit, type GridMix,
 } from "./gridEdits";
 import Icon from "./Icon.vue";
 
@@ -21,7 +21,7 @@ const props = defineProps<{
   chosen: string | null;
   own: readonly Ink[];
 }>();
-const emit = defineEmits<{ edit: [edit: GridEdit]; choose: [clues: string]; shape: [grid: string]; add: [] }>();
+const emit = defineEmits<{ edit: [edit: GridEdit]; mix: [mix: GridMix]; settle: []; choose: [clues: string]; shape: [grid: string]; add: [] }>();
 const look = (change: Partial<GridLook>) => emit("edit", changeLook(change));
 
 const LINES: readonly { lines: GridLook["lines"]; name: string }[] = [
@@ -148,7 +148,7 @@ function change(next: ClueChange, event?: Event): void {
       <input type="radio" name="grid-frame" :value="frame" :checked="frame === grid.look.frame" @change="look({ frame })" /><span>{{ name }}</span>
     </label>
   </fieldset>
-  <ColourLine :model-value="grid.look.paper" label="Paper" none :own="own" @update:model-value="look({ paper: $event })" />
+  <ColourLine :model-value="grid.look.paper" label="Paper" none :own="own" @update:model-value="emit('mix', mixPaper($event))" @settle="emit('settle')" />
   <fieldset class="gaps">
     <legend>Gaps</legend>
     <ul v-if="grid.gaps.length">

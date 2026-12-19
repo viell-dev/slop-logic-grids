@@ -9,10 +9,10 @@ import { PIPETTE } from "./pipette";
 /**
  * The same line for every colour setting of every tool: the standard colours, then the design's own. Auto or None comes
  * first where it applies. None is no colour at all. Own colour mixes one or takes its code, and the pipette takes one
- * from the sheet.
+ * from the sheet. While one is mixed every change is the line's colour, and it settles once the hand lets go.
  */
 const props = defineProps<{ label: string; modelValue: Ink | undefined; own: readonly Ink[]; auto?: boolean; none?: boolean }>();
-const emit = defineEmits<{ "update:modelValue": [ink: Ink | undefined] }>();
+const emit = defineEmits<{ "update:modelValue": [ink: Ink | undefined]; settle: [] }>();
 
 const line = useId();
 const pipette = inject(PIPETTE, null);
@@ -22,7 +22,10 @@ const unlisted = computed(() => {
   const ink = props.modelValue;
   return ink && isOwn(ink) && !props.own.includes(ink) ? ink : null;
 });
-const take = (ink: Ink) => emit("update:modelValue", ink);
+function take(ink: Ink | undefined): void {
+  emit("update:modelValue", ink);
+  emit("settle");
+}
 </script>
 
 <template>
@@ -35,7 +38,7 @@ const take = (ink: Ink) => emit("update:modelValue", ink);
         class="auto"
         title="Black or white, whichever shows on what lies beneath"
         :aria-pressed="modelValue === 'auto'"
-        @click="emit('update:modelValue', 'auto')"
+        @click="take('auto')"
       ><span aria-hidden="true" />Auto</button>
       <button
         v-if="none"
@@ -43,7 +46,7 @@ const take = (ink: Ink) => emit("update:modelValue", ink);
         class="auto none"
         title="No colour"
         :aria-pressed="modelValue === undefined"
-        @click="emit('update:modelValue', undefined)"
+        @click="take(undefined)"
       ><span aria-hidden="true" />None</button>
       <button
         v-for="{ ink, name } in STANDARD"
@@ -54,7 +57,7 @@ const take = (ink: Ink) => emit("update:modelValue", ink);
         :aria-label="name"
         :title="name"
         :aria-pressed="ink === modelValue"
-        @click="emit('update:modelValue', ink)"
+        @click="take(ink)"
       />
     </div>
     <div v-if="own.length" class="line">
@@ -68,7 +71,7 @@ const take = (ink: Ink) => emit("update:modelValue", ink);
         :aria-label="ink"
         :title="ink"
         :aria-pressed="ink === modelValue"
-        @click="emit('update:modelValue', ink)"
+        @click="take(ink)"
       />
     </div>
     <div class="line">
@@ -89,6 +92,6 @@ const take = (ink: Ink) => emit("update:modelValue", ink);
         @click="pipette.pick(line, take)"
       ><Icon name="pipette" />Pipette</button>
     </div>
-    <ColourPicker v-if="mixing" :model-value="modelValue" :label="label" @update:model-value="take" />
+    <ColourPicker v-if="mixing" :model-value="modelValue" :label="label" @update:model-value="emit('update:modelValue', $event)" @settle="emit('settle')" />
   </fieldset>
 </template>
