@@ -119,13 +119,22 @@ button:disabled { color: #7b8492; cursor: default; }
 .toolset { grid-area: toolset; display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line); overflow-y: auto; container: toolset / inline-size; }
 .toolset header { display: flex; align-items: center; gap: 0.25rem; padding: 0.375rem 0.25rem 0.375rem 0.5rem; border-bottom: 1px solid var(--line); }
 .toolset select { flex: 1; min-width: 0; padding: 0.1875rem 0.25rem; border: 1px solid var(--edge); border-radius: 0.1875rem; background: var(--deep); color: var(--text); font: inherit; font-weight: 600; }
-.toolset ul { display: grid; gap: 0.125rem; margin: 0; padding: 0.375rem 0.25rem; list-style: none; }
+.toolset ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.125rem; margin: 0; padding: 0.375rem 0.25rem; list-style: none; }
 .toolset li button { width: 100%; justify-content: flex-start; gap: 0.5rem; padding: 0.25rem 0.375rem 0.25rem 0.25rem; text-align: left; }
 .toolset li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toolset li kbd { color: var(--quiet); }
+.toolset .none { margin: 0; padding: 0.375rem 0.75rem; color: var(--quiet); }
+.keeps { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: auto; padding: 0.375rem 0.25rem; border-top: 1px solid var(--line); }
+.keeps button { flex: 1; min-width: 0; padding: 0.25rem 0.375rem; font-size: 0.75rem; }
+.keeps .wide { flex-basis: 100%; }
+.keeps .wide span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.keeps label { display: grid; flex-basis: 100%; gap: 0.25rem; color: var(--quiet); font-size: 0.75rem; }
+.keeps input { min-width: 0; padding: 0.1875rem 0.375rem; border: 1px solid var(--edge); border-radius: 0.1875rem; background: var(--deep); color: var(--text); }
 .thumb { flex: none; width: 1.75rem; height: 1.75rem; border-radius: 0.125rem; background: var(--cream); }
 .toolset [aria-pressed="true"], .toolset [aria-pressed="true"]:hover { background: var(--start); color: var(--ink); }
 @container toolset (max-width: 8rem) {
+  .keeps button { flex-basis: 100%; }
+  .keeps .wide span { white-space: normal; }
   .toolset li span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .toolset li button { justify-content: space-between; }
 }

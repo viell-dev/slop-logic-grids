@@ -62,7 +62,8 @@ const setsGrid = computed(() => state.tool === "grid" || (state.tool === "select
 /** What the panel's heading says above the tool's name. */
 const eyebrow = computed(() => (state.selected ? "Selected" : setsGrid.value ? (state.grid?.name ?? "Grid") : draws(state.tool) ? "Next mark" : "Sheet"));
 
-const sets = computed(() => toolsets(state.pictureColours));
+const nameFor = () => studio.nameForTool();
+const sets = computed(() => toolsets(state.pictureColours, state.myTools as ReadyMade[]));
 /** Whether the rail tool is a ready-made tool as it is: once a setting changes, it is the rail tool with other settings. */
 const inUse = (ready: ReadyMade) => state.tool === ready.tool && sameSettings(state[ready.tool], ready.settings);
 
@@ -217,6 +218,8 @@ onMounted(() => {
   window.addEventListener("pointerdown", () => { clicked = true; }, { signal, capture: true });
   window.addEventListener("blur", onBlur, { signal });
   window.addEventListener("beforeunload", onBeforeUnload, { signal });
+  // Another window has kept a tool.
+  window.addEventListener("storage", () => studio.readMyTools(), { signal });
 });
 onBeforeUnmount(() => {
   observer.disconnect();
@@ -268,7 +271,21 @@ onBeforeUnmount(() => {
       ><Icon :name="entry.icon" /><span>{{ entry.name }}</span><kbd aria-hidden="true">{{ entry.key }}</kbd></button>
     </nav>
 
-    <ToolsetColumn v-if="!folded" :toolsets="sets" :current="state.toolset" :using="inUse" :typing="state.typing" @use="studio.use($event)" @toolset="state.toolset = $event" />
+    <ToolsetColumn
+      v-if="!folded"
+      :toolsets="sets"
+      :current="state.toolset"
+      :using="inUse"
+      :typing="state.typing"
+      :own="state.myTool"
+      :name-for="nameFor"
+      :tool="state.tool"
+      @use="studio.use($event)"
+      @toolset="state.toolset = $event"
+      @keep="studio.keepTool($event)"
+      @rename="studio.renameTool($event)"
+      @remove="studio.removeTool()"
+    />
 
     <main
       ref="host"

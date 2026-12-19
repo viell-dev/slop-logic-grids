@@ -11,7 +11,7 @@ import { halfName, readPlace, type Cell, type Place, type Point } from "../geome
 import { wayWords } from "../geometry/arrows";
 import { centreOf, middle, outlineOf, slicesFrom, slicesOf, spokeEnd, subtract } from "../geometry/shape";
 import { areaKeys } from "../tools/area";
-import type { DrawingToolId } from "../tools/toolbox";
+import type { DrawingToolId, Using } from "../tools/toolbox";
 
 const lowest = new WeakMap<Field, Record<string, number>>();
 
@@ -99,6 +99,28 @@ export function areaWords({ outline, ink, wash }: AreaLook): string {
   if (outline === "none") return `${wash ? paintWords(wash) : "plain"} patch`;
   const kind = outline === "sides" ? "region" : "cage";
   return `${outline === "dashes" ? "dashed " : ""}${paintWords(ink)} ${kind}${wash ? ` on ${paintWords(wash)}` : ""}`;
+}
+
+/** What a tool with these settings draws, for a name to begin with: `Dashed red line with bulb`. */
+export function toolWords(using: Using): string {
+  const words = (): string => {
+    switch (using.tool) {
+      case "fill": return `${paintWords(using.settings.paint)} cell`;
+      case "border": return `${borderWords(using.settings)} border`;
+      case "line": return lineWords(using.settings);
+      case "area": return areaWords(using.settings);
+      case "symbol": return shapeWords(using.settings);
+      case "text": {
+        const { ink, weight, backing, backingPaint } = using.settings;
+        const text = `${weight === 700 ? "bold " : ""}${ink === "auto" ? "" : `${paintWords(ink)} `}text`;
+        if (!backing) return text;
+        return backing === "halo" || backing === "ring" ? `${text} in a ${backing}` : `${text} on ${paintWords(backingPaint ?? "#ffffff")}`;
+      }
+    }
+  };
+  // Auto is no colour that a name has to say.
+  const [first = "", ...rest] = words().replace(/\bautomatic /, "");
+  return first.toUpperCase() + rest.join("");
 }
 
 /** What is there of the sort that the tool draws. */

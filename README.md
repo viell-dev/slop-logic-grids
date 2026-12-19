@@ -8,9 +8,9 @@ knows. You draw the puzzle, write its rules in your own words, and keep it as a 
 ground up in small steps. At the moment it makes grids of squares or triangles, several on one sheet
 if you like, and reshapes them, paints their cells in colours, patterns or two-colour tiles, traces
 borders, cuts cells into pieces, types text where a click puts the caret, places symbols, draws
-lines, cages and regions in standard or own colours, also from ready-made tools in two toolsets, and
-selects, restyles, moves, copies and erases what is drawn. [The plan](./docs/plans/prototype-22.md)
-describes what follows. [Prototype
+lines, cages and regions in standard or own colours, also from ready-made tools and ones of your
+own, and selects, restyles, moves, copies and erases what is drawn. [The
+plan](./docs/plans/prototype-22.md) describes what follows. [Prototype
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
 regions on square grids and can still be run from its tag.
 
@@ -39,6 +39,7 @@ next to it and around it. It can begin with slots for clues on its sides.
 | To do this               | Do this                                                                                                        |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------- |
 | Pick a ready-made tool   | Choose a toolset beside the tools, then click one of its tools or press its number, with Alt while typing      |
+| Keep a tool of your own  | Set a tool up, click **Save current as tool** under the toolset and name it. It is then in **My tools**        |
 | Paint cells              | Choose **Fill** (F) and drag over them, or click one                                                           |
 | Paint part of a cell     | Hold Shift with **Fill**. A cell that is not cut gives the part at its nearest side                            |
 | Paint a pattern          | Choose **Pattern** under **Paint**: hatch, cross-hatch or dots. The lines run on from one cell to the next     |
@@ -108,7 +109,8 @@ next to it and around it. It can begin with slots for clues on its sides.
 
 **Save** (Ctrl+S) writes an editable JSON file, to a place you choose or as a download, depending on
 the browser. **Open** (Ctrl+O) reads it again. Designs are not kept in the browser yet, so save
-before you close the page. Undo lasts until you open or make another design.
+before you close the page. Undo lasts until you open or make another design. **My tools** are no
+part of a design. This browser keeps them until you remove them or clear its data for this site.
 
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
 grids with gaps and with clue blocks, and the same grids with texts on every sort of place. The

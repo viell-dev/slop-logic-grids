@@ -35,7 +35,8 @@ import { cluesAt, ClueStroke, ROOM } from "../tools/clues";
 import { GapStroke, gridPanel, gripAt, gripsOf, GripStroke, gridTool, sameGrip, type Grip, type GridPanel } from "../tools/grid";
 import type { LineSettings } from "../tools/line";
 import { firstWay, headingOf } from "../tools/places";
-import { NUMBER_GRIDS, paintedWith, pictureColoursOf, toolsets, type ReadyMade } from "../tools/readyMade";
+import { freeName, tidy, withTool } from "../tools/myTools";
+import { MY_TOOLS, NUMBER_GRIDS, paintedWith, pictureColoursOf, sameSettings, toolsets, type ReadyMade, type Toolset } from "../tools/readyMade";
 import { PICKER, Selecting, type SelectPress } from "../tools/select";
 import type { SymbolSettings } from "../tools/symbol";
 import { MoveStroke, onTag } from "../tools/tags";
@@ -46,8 +47,9 @@ import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool
 import { TextPress, Typing, type LeftOff } from "../tools/typing";
 import { besideWords, slotWords, type GridEdit, type GridMix } from "./gridEdits";
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
+import { Shelf } from "./shelf";
 import { counted, hereOf, markWords, selectedOf, whereIs, type Here, type Selected } from "./selected";
-import { contentWords, facingWords, paintWords, placeWords } from "./words";
+import { contentWords, facingWords, paintWords, placeWords, toolWords } from "./words";
 
 /** Fields of the page that keep the keyboard while the pointer goes over the sheet. */
 const TYPES_INTO = "textarea, select, input:not([type=checkbox], [type=radio], [type=range], [type=button])";
@@ -112,6 +114,9 @@ export class Studio {
     /** The toolset whose ready-made tools the column lists, and the colours that Picture clues has cells and clues for. */
     toolset: NUMBER_GRIDS.name,
     pictureColours: [] as Ink[],
+    /** The tools of My tools, and the name of the one that was taken up last, while its rail tool is in use. */
+    myTools: [] as ReadyMade[],
+    myTool: null as string | null,
     /** The colour line that has the pipette, and what it would take where the pointer is in the window. */
     pipette: null as { line: string; ink: Ink | null; at: Point | null } | null,
     /** Copy a look while it is in hand: whether I is held for it, what a click would do, and where the pointer is in the window. */
@@ -197,6 +202,7 @@ export class Studio {
   private covered: readonly Covered[] = [];
   /** What was selected when the panel last took its settings from it. */
   private settingsFrom: readonly Key[] | null = null;
+  private readonly shelf = new Shelf();
   private drag: Drag | null = null;
   private pointer: Point | null = null;
   /** The dots near the pointer, which change only when it moves or the grid does. */
@@ -217,6 +223,7 @@ export class Studio {
   constructor() {
     this.tools = toolbox(this.state);
     this.open(newDesign({ kind: "square", columns: 9, rows: 9 }));
+    this.readMyTools();
   }
 
   /** The typing of the tool in use: Text's, Select's, or Area's for a label. */
@@ -979,13 +986,13 @@ export class Studio {
     // The caret goes round the text that is being edited.
     if (moved) this.covered = edited !== null ? [] : coveredBy(sceneOf(document), "start", keys);
     if (this.changed("zoom", view.zoom) || moved) sheet?.setSelection(this.covered.flatMap((one) => outlineShapes(one, 1 / (UNIT * view.zoom))));
-    if ((drag?.kind === "select" && drag.press.moves) || !this.changed("panel", keys, selecting.where, this.touches, edited, state.pictureColours)) return;
+    if ((drag?.kind === "select" && drag.press.moves) || !this.changed("panel", keys, selecting.where, this.touches, edited, state.pictureColours, state.myTools)) return;
     // While a look is made up, its settings are what the panel has set, and not read back from the mark.
     if (this.settingsFrom !== keys || !state.selected) {
       this.settingsFrom = keys;
       state.selected = selectedOf(document, "start", selecting, selecting.settings);
     } else state.selected = selectedOf(document, "start", selecting, state.selected.using as Using | null);
-    state.here = state.tool === "select" ? hereOf(document, "start", selecting, toolsets(state.pictureColours as Ink[])) : null;
+    state.here = state.tool === "select" ? hereOf(document, "start", selecting, this.toolsets) : null;
   }
 
   /** Whether something that is shown has to be worked out again, as what it is worked out from is not what it was the last time. */
@@ -1342,6 +1349,7 @@ export class Studio {
     if (this.state.tool !== tool || tool !== "select") this.selecting.clear();
     const { cursor, tool: before } = this;
     this.state.tool = tool;
+    this.state.myTool = null;
     // The cursor stays about where it is, on a place that this tool knows.
     if (cursor && before && this.tool) {
       const point = before.cursor.point(this.groundOf(cursor.field), cursor.standing.place);
@@ -1373,6 +1381,7 @@ export class Studio {
       this.syncField();
     } else this.choose(ready.tool);
     this.setAll(ready);
+    this.state.myTool = this.state.toolset === MY_TOOLS ? ready.name : null;
     this.say(ready.name);
     this.refreshOverlay();
   }
@@ -1386,9 +1395,63 @@ export class Studio {
 
   /** Takes up the ready-made tool at a place in the list of the toolset, from 0. */
   pick(index: number): void {
-    const toolset = toolsets(this.state.pictureColours).find(({ name }) => name === this.state.toolset);
+    const toolset = this.toolsets.find(({ name }) => name === this.state.toolset);
     const ready = toolset?.tools[index];
     if (ready) this.use(ready);
+  }
+
+  private get toolsets(): readonly Toolset[] {
+    return toolsets(this.state.pictureColours as Ink[], this.state.myTools as ReadyMade[]);
+  }
+
+  // ---- My tools ------------------------------------------------------------------------------------------------------
+
+  /** Shows the tools that the browser keeps now, also those that another window has just kept. */
+  readMyTools(): void {
+    this.state.myTools = this.shelf.read();
+    this.state.myTool = this.state.myTools.some(({ name }) => name === this.state.myTool) ? this.state.myTool : null;
+    this.refreshOverlay();
+  }
+
+  /** A name for the tool in use to begin with, which no other tool of My tools has. */
+  nameForTool(): string {
+    const { tool } = this.state;
+    if (!draws(tool)) return "";
+    const using = { tool, settings: this.state[tool] } as Using;
+    const ready = this.toolsets.flatMap(({ tools }) => tools).find((one) => one.tool === tool && sameSettings(one.settings, using.settings));
+    return freeName(this.state.myTools as ReadyMade[], tidy(ready?.name ?? toolWords(using)));
+  }
+
+  /** Keeps the tool in use with its settings as a tool of My tools. One that has this name gives its place to it. */
+  keepTool(name: string): void {
+    const { tool } = this.state;
+    if (!draws(tool) || !tidy(name)) return;
+    const ready = { name: tidy(name), tool, settings: JSON.parse(JSON.stringify(this.state[tool])) } as ReadyMade;
+    this.changeMyTools((tools) => withTool(tools, ready), ready.name, `Saved “${ready.name}” in ${MY_TOOLS}`);
+    this.state.toolset = MY_TOOLS;
+  }
+
+  /** Gives the tool of My tools that is in use another name. */
+  renameTool(to: string): void {
+    const [from, name] = [this.state.myTool, tidy(to)];
+    if (!from || !name || from === name) return;
+    this.changeMyTools((tools) => {
+      const ready = tools.find((one) => one.name === from);
+      return ready ? withTool(tools, { ...ready, name }, from) : [...tools];
+    }, name, `“${from}” is “${name}” now`);
+  }
+
+  /** Takes the tool that is in use out of My tools. Its settings stay in the hand. */
+  removeTool(): void {
+    const { myTool } = this.state;
+    this.changeMyTools((tools) => tools.filter(({ name }) => name !== myTool), null, `Took “${myTool}” out of ${MY_TOOLS}`);
+  }
+
+  private changeMyTools(next: (tools: readonly ReadyMade[]) => ReadyMade[], inHand: string | null, words: string): void {
+    const kept = this.shelf.change(next);
+    this.state.myTool = inHand;
+    this.readMyTools();
+    this.say(kept ? words : `${words}, but only until the page closes: this browser keeps nothing for it`);
   }
 
   // ---- The pipette ---------------------------------------------------------------------------------------------------
