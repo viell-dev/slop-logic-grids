@@ -9,7 +9,8 @@ import { toField, toSheet, type Field, type Fields } from "../geometry/fields";
 import { halfName, partName, readPlace, spokeName, spotName, type Cell, type Place, type Point } from "../geometry/names";
 import { around, pointOf, sidesOf, slicesOf } from "../geometry/shape";
 import { awayFrom, bodiesOf } from "./bodies";
-import { LAYERS, linePoints, onSheet, placeOfMark } from "./markShapes";
+import { heightOf } from "./layers";
+import { linePoints, onSheet, placeOfMark } from "./markShapes";
 import type { Scene } from "./scene";
 
 /** The marks at a point: those under it, and all that are in its cell, each the top one first. */
@@ -81,15 +82,15 @@ export function marksAt(document: DesignDocument, scene: Scene, drawing: Drawing
   }
   const found = [...near].flatMap((key) => {
     const bodies = bodiesOf(scene, drawing, key, marks.get(key)!);
-    const hits = bodies.map((body) => ({ key, layer: LAYERS.indexOf(body.layer), away: awayFrom(body, at) })).filter(({ away }) => away <= reach);
-    return hits.length ? [hits.reduce((best, hit) => (hit.layer > best.layer || (hit.layer === best.layer && hit.away < best.away) ? hit : best))] : [];
+    const hits = bodies.map((body) => ({ key, height: heightOf(body.layer), away: awayFrom(body, at) })).filter(({ away }) => away <= reach);
+    return hits.length ? [hits.reduce((best, hit) => (hit.height > best.height || (hit.height === best.height && hit.away < best.away) ? hit : best))] : [];
   });
-  const under = found.sort((a, b) => b.layer - a.layer || a.away - b.away || compareKeys(b.key, a.key)).map(({ key }) => key);
-  const layers = new Map([...new Set([...under, ...here])].flatMap((key) => {
+  const under = found.sort((a, b) => b.height - a.height || a.away - b.away || compareKeys(b.key, a.key)).map(({ key }) => key);
+  const heights = new Map([...new Set([...under, ...here])].flatMap((key) => {
     const [body] = bodiesOf(scene, drawing, key, marks.get(key)!);
-    return body ? [[key, LAYERS.indexOf(body.layer)]] : [];
+    return body ? [[key, heightOf(body.layer)]] : [];
   }) as [Key, number][]);
-  return { cell, under, here: [...layers].sort(([a, i], [b, k]) => k - i || compareKeys(b, a)).map(([key]) => key) };
+  return { cell, under, here: [...heights].sort(([a, i], [b, k]) => k - i || compareKeys(b, a)).map(([key]) => key) };
 }
 
 /** Whether a line passes a cell, or an area has it. */

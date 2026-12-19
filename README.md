@@ -9,9 +9,10 @@ ground up in small steps. At the moment it makes grids of squares or triangles, 
 if you like, and reshapes them, paints their cells in colours, patterns or two-colour tiles, traces
 borders, cuts cells into pieces, types text where a click puts the caret, places symbols, draws
 lines, cages and regions in standard or own colours, also from ready-made tools in two toolsets, and
-selects, restyles and moves what is drawn. [The plan](./docs/plans/prototype-22.md) describes what
-follows. [Prototype 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has
-text, borders and regions on square grids and can still be run from its tag.
+selects, restyles, moves and copies what is drawn. [The plan](./docs/plans/prototype-22.md)
+describes what follows. [Prototype
+21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
+regions on square grids and can still be run from its tag.
 
 ![A turtle painted on a grid of triangles, with the settings and the help for Fill beside it](./docs/images/designer.png)
 
@@ -75,6 +76,10 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Take all of one look     | Take one of them and click **Select same look**                                                                |
 | Restyle marks            | Set their look in the panel under **Selected**. R turns symbols and splits, Delete takes the marks away        |
 | Move marks               | Drag what is selected, or press an arrow key. With Alt, texts, symbols and lines leave the grid                |
+| Copy marks               | Drag them with Ctrl, or press Ctrl+D for a copy beside them. Again and again it makes a row                    |
+| Copy to another place    | Press Ctrl+C or Ctrl+X, point at a cell and press Ctrl+V, also in another design with cells of that shape      |
+| Put a mark over another  | Select it and click **Bring forward** or **Send back**, or press Page Up or Page Down                          |
+| Put marks side by side   | Select one that shares its cell and choose **Side by side**. On a side or corner they stand so already         |
 | Take back the last cells | Back up before you let go of the button. What was there before comes back                                      |
 | Erase                    | Drag with the right button, or start where the chosen look already is                                          |
 | Drop a stroke            | Press Esc before you let go                                                                                    |

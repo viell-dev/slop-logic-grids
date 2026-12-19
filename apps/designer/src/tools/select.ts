@@ -1,22 +1,25 @@
 /**
- * The tool that takes marks to look at, restyle, move and delete them. A click takes the mark on top, Alt-click the one
- * below, and a drag moves what it starts on or draws a box. What is selected stays so while other things change, and an
- * undo selects again what the step it takes back had changed.
+ * The tool that takes marks to look at, restyle, move, copy and delete them. A click takes the mark on top, Alt-click the
+ * one below, and a drag moves what it starts on, or with Ctrl a copy of it, or draws a box. What is selected stays so while
+ * other things change, and an undo selects again what the step it takes back had changed.
  */
+import { asCopies } from "../document/copying";
 import { kindOf, type Key, type Mark, type MarkKind, type TextMark } from "../document/design";
 import type { DesignDocument, Draft, Drawing } from "../document/document";
-import { allFree, movedTo, nudged, slid, stepsFrom } from "../document/moving";
+import { allFree, beside, firstCell, middleOf, movedTo, nudged, placesOf, slid, stepsFrom } from "../document/moving";
 import { placedOf, putDown, restyled, takeAway, type Placed } from "../document/placed";
 import { same } from "../document/same";
+import { allOn, sharedAs, sharing, type SharedMark } from "../document/together";
 import { compareKeys } from "../document/writeFile";
 import { toSheet } from "../geometry/fields";
-import { readPlace, type Cell, type Point } from "../geometry/names";
+import { readPlace, type Cell, type Place, type Point } from "../geometry/names";
 import { add, centreOf, pointOf, scale, subtract } from "../geometry/shape";
-import { bodiesOf } from "../sheet/bodies";
+import { bodiesOf, boxAround } from "../sheet/bodies";
 import { marksAt, marksIn, type Hits } from "../sheet/hits";
 import { borderLines } from "../sheet/borderShapes";
 import { placeOfMark } from "../sheet/markShapes";
 import { sceneOf } from "../sheet/scene";
+import { pastNext, type Way } from "../sheet/stacking";
 import { labelPlaces, labelSettings, type AreaSettings } from "./area";
 import { lineTool } from "./line";
 import { settingsOf, turned, withSettings, wouldHide } from "./settingsOf";
@@ -30,6 +33,8 @@ const WORDS: TextSettings = { ink: "auto", size: 0.6, weight: 400, face: "sans",
 
 /** How far an arrow key moves marks that stand off the grid, on the sheet, and how far with Shift. */
 const NUDGE = { fine: 0.1, whole: 1 };
+/** How far from marks off the grid a copy of them lies, on the sheet. */
+const APART = 0.2;
 
 /** Where the keyboard's cursor goes with Select: from cell to cell, and with Shift to the corners and the sides, as that of Line does. */
 export const PICKER: PointerTool = lineTool({ ink: "auto", width: 0.1, dash: "solid", ends: ["none", "none"], through: "auto" });
@@ -200,10 +205,111 @@ export class Selecting {
     return true;
   }
 
+  // ---- Copies --------------------------------------------------------------------------------------------------------
+
+  /** Puts a copy of what is selected beside it, and selects that. Tells whether there was a place for it. */
+  duplicate(): boolean {
+    this.settle();
+    return this.putBeside(placedOf(this.document, this.drawing, this.own));
+  }
+
+  /**
+   * Puts copies of marks down and selects them: the first cell of theirs goes to a point of the sheet, as near as a step
+   * takes it that works for all of them. Without a point they go beside where they came from. Tells whether anything has
+   * changed, which it has not where the same marks are already.
+   */
+  paste(marks: readonly Placed[], at: Point | null, reach: number): boolean {
+    this.settle();
+    if (!marks.length) return false;
+    if (!at) return this.putBeside(marks);
+    const { document } = this;
+    const { fields } = document;
+    const from = firstCell(fields, marks);
+    const moved = from ? movedTo(fields, marks, from, at).marks : slid(fields, marks, subtract(at, this.firstFree(marks)), () => 0)!;
+    this.spot = { at, reach };
+    return this.putCopies(moved);
+  }
+
+  private putBeside(marks: readonly Placed[]): boolean {
+    const { document, drawing } = this;
+    const { fields } = document;
+    if (!marks.length) return false;
+    if (!allFree(marks)) {
+      const taken = this.taken(new Set(marks.map(({ key }) => kindOf(key))));
+      const there = beside(fields, marks, (copies) => !copies.some(({ key, mark }) => placesOf({ key, mark }).some((place) => taken.has(`${kindOf(key)} ${place}`))));
+      return there !== null && this.putCopies(there, marks);
+    }
+    const boxes = marks.flatMap(({ key, mark }) => bodiesOf(sceneOf(document, [drawing]), drawing, key, mark).map(boxAround));
+    const width = boxes.reduce((most, box) => Math.max(most, box[2]), -Infinity) - boxes.reduce((least, box) => Math.min(least, box[0]), Infinity);
+    return this.putCopies(slid(fields, marks, [width + APART, 0], () => 0)!, marks);
+  }
+
+  /** The places that have marks of some kinds, each behind its kind. */
+  private taken(kinds: ReadonlySet<string>): Set<string> {
+    const marks = [...this.document.marks(this.drawing)].filter(([key]) => kinds.has(kindOf(key)));
+    return new Set(marks.flatMap(([key, mark]) => placesOf({ key, mark }).map((place) => `${kindOf(key)} ${place}`)));
+  }
+
+  private putCopies(copies: readonly Placed[], from?: readonly Placed[]): boolean {
+    const { document, drawing } = this;
+    const { revision } = document;
+    const before = this.own;
+    const draft = document.begin(drawing);
+    this.own = putDown(document, draft, drawing, asCopies(copies, () => document.nextNumber()));
+    if (from) this.follow(from, copies);
+    this.keep(draft, before);
+    return document.revision !== revision;
+  }
+
+  /** The point of the first from the top left of some marks off the grid. */
+  private firstFree(marks: readonly Placed[]): Point {
+    return marks.map((one) => whereOf(this.document, one)).reduce((a, b) => (b[0] + b[1] < a[0] + a[1] ? b : a));
+  }
+
+  // ---- What lies over what --------------------------------------------------------------------------------------------
+
+  /** Brings what is selected forward past the next thing that lies over it, or sends it back. Tells whether there was any. */
+  arrange(way: Way): boolean {
+    this.settle();
+    const { document, drawing, own } = this;
+    const orders = pastNext(document, [drawing], drawing, own, way);
+    if (!orders.size) return false;
+    const draft = document.begin(drawing);
+    for (const [key, z] of orders) {
+      const { z: _, ...mark } = document.get(drawing, key)!;
+      draft.set(drawing, key, (z ? { ...mark, z } : mark) as Mark);
+    }
+    this.keep(draft, own);
+    return true;
+  }
+
+  /** The places of the texts and symbols that are selected where there are others, which make room for each other or do not. */
+  private get shared(): Place[] {
+    const { document, drawing } = this;
+    const places = this.own.filter((key) => ["text", "symbol"].includes(kindOf(key))).map((key) => placeOfMark(key, document.get(drawing, key)));
+    return [...new Set(places)].filter((place) => allOn(document, drawing, place).length > 1);
+  }
+
+  /** How the marks on the first such place share it, or null when there is none. */
+  get sharing(): "beside" | "over" | null {
+    const [place] = this.shared;
+    if (place === undefined) return null;
+    return sharing(place, this.document.get(this.drawing, allOn(this.document, this.drawing, place)[0]!) as SharedMark);
+  }
+
+  /** Puts all marks on the places of what is selected side by side, or over each other. */
+  share(how: "beside" | "over"): void {
+    this.settle();
+    const { document, drawing, own } = this;
+    const draft = document.begin(drawing);
+    for (const place of this.shared) for (const key of allOn(document, drawing, place)) draft.set(drawing, key, sharedAs(place, document.get(drawing, key)!, how));
+    this.keep(draft, own);
+  }
+
   /** The list of what is there goes along with a mark that moves. */
   follow(before: readonly Placed[], after: readonly Placed[]): void {
     if (!this.spot || !before.length) return;
-    const by = subtract(middleOf(this.document, after[0]!), middleOf(this.document, before[0]!));
+    const by = subtract(whereOf(this.document, after[0]!), whereOf(this.document, before[0]!));
     // One whose place is not on the sheet at the moment has gone nowhere that shows.
     if (by.every(Number.isFinite)) this.spot = { ...this.spot, at: add(this.spot.at, by) };
   }
@@ -316,23 +422,18 @@ export class Selecting {
 }
 
 /** Where a mark is on the sheet, to tell how far it has gone. */
-function middleOf({ fields }: DesignDocument, { key, mark }: Placed): Point {
-  const place = "runs" in mark ? mark.runs[0]![0]! : "cells" in mark ? mark.cells[0]! : placeOfMark(key, mark);
-  const read = readPlace(place);
-  const field = fields.of(place);
-  return read?.kind === "free" ? read.at : toSheet(field!, pointOf(field!.lattice, place));
-}
+const whereOf = ({ fields }: DesignDocument, one: Placed): Point => middleOf(fields, placesOf(one)[0]!);
 
 /** What a drag of Select does: it moves what is selected, or draws a box around what will be. */
 type Pull =
   | { kind: "box"; to: Point; adds: boolean }
-  | { kind: "move"; draft: Draft; marks: readonly Placed[]; from: { cell: Cell; centre: Point } | null; to: string; moved: readonly Placed[] };
+  | { kind: "move"; draft: Draft; marks: readonly Placed[]; from: { cell: Cell; centre: Point } | null; to: string; moved: readonly Placed[]; copies: boolean };
 
 /** A press of Select with the left button, as the sheet and help both take it. Points are on the sheet. */
 export class SelectPress {
   private pull: Pull | null = null;
   private readonly before: readonly Key[];
-  /** The numbers of marks that the drag takes off the grid, the same at every move. */
+  /** The numbers of marks that the drag takes off the grid, and of copies, the same at every move. */
   private readonly numbers = new Map<Key, number>();
 
   constructor(
@@ -355,11 +456,16 @@ export class SelectPress {
     return this.pull?.kind === "move";
   }
 
-  /** The pointer moves. The first move decides what the drag does. Shift counts from the press, and Alt as it is held. */
-  move(to: Point, alt: boolean): void {
+  /** Whether what it moves is a copy. */
+  get copies(): boolean {
+    return this.pull?.kind === "move" && this.pull.copies;
+  }
+
+  /** The pointer moves. The first move decides what the drag does. Shift counts from the press, and Alt and Ctrl as they are held. */
+  move(to: Point, { alt, ctrl }: { alt: boolean; ctrl: boolean }): void {
     this.pull ??= this.begin(to);
     if (this.pull.kind === "box") this.pull.to = to;
-    else this.carry(this.pull, subtract(to, this.from), alt);
+    else this.carry(this.pull, subtract(to, this.from), alt, ctrl);
   }
 
   /** With Shift a drag always draws a box. Without it, it moves what is selected where it starts on it, or else the top mark there. */
@@ -372,10 +478,10 @@ export class SelectPress {
     const grabbed = marks.filter(({ key }) => under.includes(key));
     const cell = stepsFrom(document.fields, [...grabbed, ...marks], from);
     const field = cell && document.fields.of(cell);
-    return { kind: "move", draft: document.begin(drawing), marks, from: field ? { cell, centre: toSheet(field, centreOf(field.lattice, cell)) } : null, to: "", moved: marks };
+    return { kind: "move", draft: document.begin(drawing), marks, from: field ? { cell, centre: toSheet(field, centreOf(field.lattice, cell)) } : null, to: "", moved: marks, copies: false };
   }
 
-  private carry(pull: Pull & { kind: "move" }, by: Point, alt: boolean): void {
+  private carry(pull: Pull & { kind: "move" }, by: Point, alt: boolean, copies: boolean): void {
     const { document, drawing, selecting } = this;
     const { draft, marks, from } = pull;
     const { fields } = document;
@@ -383,13 +489,19 @@ export class SelectPress {
     // Marks on a grid go by its steps. Alt takes them off it, and those off every grid have no steps.
     const free = (alt || !from) && slid(fields, marks, by, number);
     const step = free || !from ? null : movedTo(fields, marks, from.cell, add(from.centre, by));
-    const to = step?.to ?? `${by}`;
+    const to = `${step?.to ?? by} ${copies}`;
     if (to === pull.to) return;
     pull.to = to;
+    pull.copies = copies;
     pull.moved = free || step?.marks || marks;
     draft.rewind(0);
     const keys = marks.map(({ key }) => key);
     if (step?.to === from?.cell && !free) return selecting.hold(keys);
+    if (copies) {
+      // A mark that has only gone off the grid has a number already.
+      const taken = new Map(pull.moved.map((one, i) => [one.key, marks[i]!.key]));
+      return selecting.hold(putDown(document, draft, drawing, asCopies(pull.moved, (key) => number(taken.get(key)!))));
+    }
     takeAway(document, draft, drawing, keys);
     selecting.hold(putDown(document, draft, drawing, pull.moved));
   }

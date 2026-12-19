@@ -26,6 +26,7 @@ export const TOOLS: readonly ToolEntry[] = [
       { keys: ["Alt", "Click"], does: "the one below" },
       { keys: ["Shift", "Click"], does: "add or take out" },
       { keys: ["Drag"], does: "move, or draw a box" },
+      { keys: ["Ctrl", "Drag"], does: "copy" },
       { keys: ["Arrows"], does: "move by one step" },
       { keys: ["Del"], does: "delete" },
       { keys: ["Double-click"], does: "edit words, or take a whole border" },

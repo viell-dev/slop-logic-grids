@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { keyOf, type Key, type Mark, type TextLook } from "../document/design";
+import { keyOf, type Key, type LineMark, type Mark, type TextLook, type TextMark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
+import { placedOf } from "../document/placed";
+import { writeText } from "../document/texts";
+import { putOn } from "../document/together";
 import { toSheet } from "../geometry/fields";
 import type { Place, Point } from "../geometry/names";
 import { centreOf, sidesOf } from "../geometry/shape";
+import { bodiesOf, overlap } from "../sheet/bodies";
+import { sceneOf } from "../sheet/scene";
 import { samples } from "../testing/kinds";
 import { Selecting, type Held } from "./select";
 
 const NONE: Held = { shift: false, alt: false };
+/** Nothing is held while it moves. */
+const LEFT = { alt: false, ctrl: false };
 const SHIFT: Held = { shift: true, alt: false };
 const ALT: Held = { shift: false, alt: true };
 const REACH = 0.07;
@@ -23,13 +30,16 @@ const area = (cells: Place[]): Mark => ({ look: { outline: "dashes", ink: "auto"
 function sheet(marks: Record<Key, Mark>) {
   const document = new DesignDocument(newDesign({ kind: "square", columns: 6, rows: 6 }, { dots: false, lines: "solid", frame: "heavy" }, { sides: [], slots: 1 }));
   document.edit((draft) => { for (const [key, mark] of Object.entries(marks)) draft.set("start", key, mark); });
+  // Marks that are drawn or opened take their numbers from the document.
+  const highest = Math.max(0, ...Object.keys(marks).map((key) => Number(/\|#(\d+)$/.exec(key)?.[1] ?? 0)));
+  while (highest && document.nextNumber() < highest) continue;
   const select = new Selecting(document);
   const on = (x: number, y: number) => toSheet(document.fields.get("g1")!, [x, y]);
   const click = (x: number, y: number, held = NONE) => select.press(on(x, y), REACH, held).release();
-  const drag = (from: [number, number], to: [number, number], held = NONE, alt = false) => {
+  const drag = (from: [number, number], to: [number, number], held = NONE, live: { alt?: boolean; ctrl?: boolean } = {}) => {
     const press = select.press(on(...from), REACH, held);
     const way = [0.25, 0.5, 0.75, 1].map((t): [number, number] => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]);
-    for (const [x, y] of way) press.move(on(x, y), alt);
+    for (const [x, y] of way) press.move(on(x, y), { alt: live.alt ?? false, ctrl: live.ctrl ?? false });
     return press;
   };
   return { document, select, on, click, drag, marks: () => Object.fromEntries(document.marks("start")) };
@@ -159,16 +169,16 @@ describe("moving marks", () => {
     const [before, { revision }] = [marks(), document];
     const on = (x: number, y: number) => toSheet(document.fields.get("g1")!, [x, y]);
     const press = select.press(on(1.5, 1.5), REACH, NONE);
-    press.move(on(3.5, 1.5), false);
+    press.move(on(3.5, 1.5), LEFT);
     expect(marks()["text|g1/f:3,1"]).toEqual(text("5"));
-    press.move(on(4.5, 1.5), false);
+    press.move(on(4.5, 1.5), LEFT);
     expect(marks()["text|g1/f:3,1"]).toEqual(text("9"));
-    press.move(on(1.6, 1.4), false);
+    press.move(on(1.6, 1.4), LEFT);
     expect(marks()).toEqual(before);
     press.release();
     expect(document.revision).toBe(revision);
     const other = select.press(on(1.5, 1.5), REACH, NONE);
-    other.move(on(3.5, 1.5), false);
+    other.move(on(3.5, 1.5), LEFT);
     other.drop();
     expect(marks()).toEqual(before);
     expect(select.keys).toEqual(["text|g1/f:1,1"]);
@@ -185,7 +195,7 @@ describe("moving marks", () => {
 
   it("goes off the grid with Alt, and back on it step by step without", () => {
     const { document, select, drag, marks } = sheet({ "text|g1/f:1,1": text("5"), "fill|g1/f:3,3": fill() });
-    drag([1.5, 1.5], [1.75, 1.9], NONE, true).release();
+    drag([1.5, 1.5], [1.75, 1.9], NONE, { alt: true }).release();
     const [key] = select.keys as [Key];
     expect(key).toBe("text|#1");
     expect((marks()[key] as { at: Place }).at).toBe(`@${toSheet(document.fields.get("g1")!, [1.75, 1.9]).join()}`);
@@ -193,7 +203,7 @@ describe("moving marks", () => {
     drag([1.75, 1.9], [4.2, 4.2]).release();
     expect((marks()[key] as { at: Place }).at).toBe(`@${toSheet(document.fields.get("g1")!, [4.2, 4.2]).join()}`);
     select.take(["fill|g1/f:3,3"]);
-    drag([3.1, 3.1], [5.2, 3.3], NONE, true).release();
+    drag([3.1, 3.1], [5.2, 3.3], NONE, { alt: true }).release();
     expect(select.keys).toEqual(["fill|g1/f:5,3"]);
   });
 
@@ -232,6 +242,179 @@ describe.each(samples().filter(({ name }) => name !== "two stacked layers"))("a 
       expect(select.nudge([-way[0], -way[1]], false)).toBe(true);
       expect([...document.marks("start")].sort()).toEqual(before);
     }
+  });
+});
+
+describe("copying marks", () => {
+  it("leaves the marks with Ctrl and takes a copy along, also when Ctrl comes or goes during the drag", () => {
+    const { document, select, on, drag, marks } = sheet({ ...STACK, "text|g1/f:4,4": text("9") });
+    const before = marks();
+    select.take(["text|g1/f:1,1", "line|#1"]);
+    const press = drag([1.5, 1.5], [1.5, 3.5], NONE, { ctrl: true });
+    expect(press.copies).toBe(true);
+    const copied = { ...before, "text|g1/f:1,3": text("5"), "line|#3": line([["g1/f:1,3", "g1/f:2,3", "g1/f:3,3"]]) };
+    expect(marks()).toEqual(copied);
+    // Without Ctrl the marks go themselves, and with it again the copy has the number that it had.
+    press.move(on(1.5, 3.5), LEFT);
+    expect(marks()["text|g1/f:1,1"]).toBeUndefined();
+    expect(marks()["line|#1"]).toEqual(copied["line|#3"]);
+    press.move(on(1.5, 3.6), { alt: false, ctrl: true });
+    expect(marks()).toEqual(copied);
+    press.release();
+    expect(select.keys).toEqual(["text|g1/f:1,3", "line|#3"]);
+    const step = document.lastStep;
+    document.undo();
+    select.replayed(step, "before");
+    expect(marks()).toEqual(before);
+    expect(select.keys).toEqual(["text|g1/f:1,1", "line|#1"]);
+    // A copy takes the place of what is the same sort, as drawing does.
+    select.take(["text|g1/f:1,1"]);
+    drag([1.5, 1.5], [4.5, 4.5], NONE, { ctrl: true }).release();
+    expect(marks()).toEqual({ ...before, "text|g1/f:4,4": text("5") });
+    // Where it started there is nothing to copy.
+    const { revision } = document;
+    drag([4.5, 4.5], [4.6, 4.4], NONE, { ctrl: true }).release();
+    expect(document.revision).toBe(revision);
+  });
+
+  it("takes a copy off the grid with Alt", () => {
+    const { document, select, drag, marks } = sheet({ "text|g1/f:1,1": text("5"), "text|#7": { ...text("x"), at: "@9,9" } as Mark });
+    select.take(["text|g1/f:1,1", "text|#7"]);
+    drag([1.5, 1.5], [1.75, 1.9], NONE, { alt: true, ctrl: true }).release();
+    const at = toSheet(document.fields.get("g1")!, [1.75, 1.9]);
+    expect(Object.keys(marks())).toHaveLength(4);
+    expect(select.keys.map((key) => (marks()[key] as { at: Place }).at)).toEqual([`@${at.join()}`, "@9.25,9.4"]);
+    expect(marks()["text|g1/f:1,1"]).toEqual(text("5"));
+    expect((marks()["text|#7"] as { at: Place }).at).toBe("@9,9");
+  });
+
+  it("puts a copy beside, and again and again a row of them", () => {
+    const { document, select, marks } = sheet({ "fill|g1/f:1,1": fill(), "text|g1/f:1,1": text("5") });
+    select.all();
+    for (let i = 0; i < 4; i++) expect(select.duplicate()).toBe(true);
+    expect(Object.keys(marks()).filter((key) => key.startsWith("fill"))).toEqual([1, 2, 3, 4, 5].map((x) => `fill|g1/f:${x},1`));
+    expect(select.keys).toEqual(["fill|g1/f:5,1", "text|g1/f:5,1"]);
+    // At the rim it goes on beneath, and each copy was a step of its own.
+    select.duplicate();
+    expect(select.keys).toEqual(["fill|g1/f:5,2", "text|g1/f:5,2"]);
+    for (let i = 0; i < 5; i++) document.undo();
+    expect(Object.keys(marks())).toHaveLength(2);
+    select.clear();
+    expect(select.duplicate()).toBe(false);
+  });
+
+  it("never puts a copy over the one that it came from, or over another", () => {
+    const { select, marks } = sheet({ "line|#1": { look: { ink: "#222222", width: 0.2, dash: "solid", ends: ["none", "none"] }, runs: [["g1/f:0,1", "g1/f:5,1"]] } });
+    select.all();
+    for (let i = 0; i < 5; i++) select.duplicate();
+    const rows = Object.values(marks()).map((mark) => (mark as LineMark).runs[0]![0]);
+    expect(rows).toEqual([1, 2, 3, 4, 5, 0].map((y) => `g1/f:0,${y}`));
+  });
+
+  it("puts a copy of what stands off the grid clear beside it", () => {
+    const { select, marks } = sheet({ "symbol|#1": { ...symbol("dot", 1), at: "@8,0" } as Mark, "symbol|#2": { ...symbol("dot", 1), at: "@9,1" } as Mark });
+    select.all();
+    select.duplicate();
+    expect(select.keys.map((key) => (marks()[key] as { at: Place }).at)).toEqual(["@10.2,0", "@11.2,1"]);
+  });
+
+  it("pastes with the first cell at a point, over the same sort, and tells when nothing has changed", () => {
+    const { document, select, on, marks } = sheet({ ...STACK, "text|g1/f:4,3": text("7") });
+    const before = marks();
+    const copy = placedOf(document, "start", ["fill|g1/f:1,1", "text|g1/f:1,1", "line|#1"]);
+    expect(select.paste(copy, on(4.4, 3.7), REACH)).toBe(true);
+    expect(marks()).toEqual({ ...before, "fill|g1/f:4,3": fill(), "text|g1/f:4,3": text("5"), "line|#3": line([["g1/f:4,3", "g1/f:5,3", "g1/f:6,3"]]) });
+    expect(select.keys).toEqual(["fill|g1/f:4,3", "text|g1/f:4,3", "line|#3"]);
+    expect(select.here!.here).toEqual(["text|g1/f:4,3", "line|#3", "fill|g1/f:4,3"]);
+    expect(select.paste(copy.slice(0, 2), on(1.5, 1.5), REACH)).toBe(false);
+    expect(select.keys).toEqual(["fill|g1/f:1,1", "text|g1/f:1,1"]);
+    // Nowhere in particular, it goes beside.
+    select.paste(copy.slice(1, 2), null, REACH);
+    expect(select.keys).toEqual(["text|g1/f:2,1"]);
+    expect(select.paste([], null, REACH)).toBe(false);
+    const free = [{ key: "text|#1", mark: { ...text("a"), at: "@9,9" } as Mark }, { key: "text|#2", mark: { ...text("b"), at: "@8,8" } as Mark }];
+    select.paste(free, [1, 2], REACH);
+    expect(select.keys.map((key) => (marks()[key] as { at: Place }).at)).toEqual(["@2,3", "@1,2"]);
+  });
+});
+
+describe("what lies over what", () => {
+  it("is changed as one step, and undone", () => {
+    const { document, select, marks } = sheet(STACK);
+    const before = marks();
+    select.take(["line|#1"]);
+    expect(select.arrange(1)).toBe(true);
+    expect(marks()["line|#1"]!.z).toBeGreaterThan(0);
+    expect(select.at(toSheet(document.fields.get("g1")!, [1.5, 1.5]), REACH).under[0]).toBe("line|#1");
+    expect(select.arrange(1)).toBe(false);
+    // Back where it belongs there is nothing left to keep.
+    expect(select.arrange(-1)).toBe(true);
+    expect(marks()).toEqual(before);
+    document.undo();
+    document.undo();
+    expect(marks()).toEqual(before);
+    expect(select.keys).toEqual(["line|#1"]);
+  });
+
+  it("goes along with a mark that is moved, copied or given another look", () => {
+    const { select, marks } = sheet(STACK);
+    select.take(["line|#1"]);
+    select.arrange(1);
+    const { z } = marks()["line|#1"]!;
+    select.nudge([0, 1], false);
+    select.restyle({ ink: "#ff0000" });
+    select.settle();
+    select.duplicate();
+    expect(select.keys.map((key) => marks()[key]!.z)).toEqual([z]);
+  });
+});
+
+describe("marks on one place", () => {
+  const side = "g1/e:2,2,W";
+  const how = (made: ReturnType<typeof sheet>) => Object.values(made.marks()).map(({ share }) => share ?? null);
+
+  it("stand side by side on a side and lie over each other in a cell, until that is changed for all of them", () => {
+    const made = sheet({ [`symbol|${side}`]: symbol(), [`text|${side}`]: text("1"), "text|g1/f:4,4": text("2"), "symbol|g1/f:4,4": symbol("square"), "text|g1/f:0,0": text("3") });
+    const { document, select, marks } = made;
+    const before = marks();
+    select.take(["text|g1/f:0,0"]);
+    expect(select.sharing).toBeNull();
+    select.take([`text|${side}`]);
+    expect(select.sharing).toBe("beside");
+    select.take(["text|g1/f:4,4"]);
+    expect(select.sharing).toBe("over");
+    const apart = () => {
+      const [a, b] = ["text|g1/f:4,4", "symbol|g1/f:4,4"].map((key) => bodiesOf(sceneOf(document), "start", key, document.get("start", key)!)[0]!);
+      return !overlap(a!, b!);
+    };
+    expect(apart()).toBe(false);
+    select.share("beside");
+    expect(select.sharing).toBe("beside");
+    expect(apart()).toBe(true);
+    expect(how(made)).toEqual([null, null, "beside", "beside", null]);
+    // For several places it becomes the same on all.
+    select.take([`symbol|${side}`, "symbol|g1/f:4,4", "text|g1/f:0,0"]);
+    select.share("over");
+    expect(how(made)).toEqual(["over", "over", null, null, null]);
+    document.undo();
+    document.undo();
+    expect(marks()).toEqual(before);
+  });
+
+  it("take a new one in as they stand, and one that is moved there or typed", () => {
+    const made = sheet({ "text|g1/f:4,4": { ...text("2"), share: "beside" } as Mark, "symbol|g1/f:4,4": { ...symbol("square"), share: "beside" } as Mark, "symbol|g1/f:1,1": symbol("dot"), [`text|${side}`]: text("1") });
+    const { document, select, marks } = made;
+    const [add] = putOn(document, "start", "text", "g1/f:4,4", text("7"), "add");
+    expect(add).toEqual({ key: "text|g1/f:4,4~1", value: { ...text("7"), share: "beside" } });
+    document.edit((draft) => writeText(document, draft, "start", { place: "g1/f:4,4", key: "text|g1/f:4,4~1" }, text("8") as TextMark));
+    expect(marks()["text|g1/f:4,4~1"]).toEqual({ ...text("8"), share: "beside" });
+    // A row that is moved stays one, and does as the others where there are any.
+    select.take(["text|g1/f:4,4", "text|g1/f:4,4~1"]);
+    select.nudge([1, 0], false);
+    expect(marks()["text|g1/f:5,4"]).toEqual({ ...text("2"), share: "beside" });
+    select.take(["text|g1/f:5,4"]);
+    select.paste(placedOf(document, "start", ["text|g1/f:5,4"]), toSheet(document.fields.get("g1")!, [1.5, 1.5]), REACH);
+    expect(marks()["text|g1/f:1,1"]).toEqual(text("2"));
   });
 });
 

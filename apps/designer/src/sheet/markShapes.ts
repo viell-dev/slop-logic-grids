@@ -2,6 +2,7 @@ import { kindOf, placeOf, type AreaMark, type BorderMark, type FillMark, type Ke
 import type { DesignDocument, Drawing } from "../document/document";
 import { slicesAt } from "../document/fills";
 import { inksOfPaint, SHEET } from "../document/inks";
+import { sharing } from "../document/together";
 import { toSheet, type Field, type Fields } from "../geometry/fields";
 import { halfName, readPlace, spokeName, spotName, type Cell, type Place, type Point } from "../geometry/names";
 import { outlinesOf } from "../geometry/outline";
@@ -13,7 +14,7 @@ import { paperOf } from "./gridShapes";
 import { areaOf, insetBy } from "./outlinePath";
 import { EDGE, paintShapes } from "./paintShapes";
 import { lineShapes } from "./lineShapes";
-import { crowdAt, gapsOn, inkUnder, inkUnderAll, interrupts, marksOf, onSide, rowMarks, rowOrder, sceneOf, type Scene } from "./scene";
+import { crowdAt, gapsOn, inkUnder, inkUnderAll, interrupts, marksOf, onSide, rowOrder, rowsOn, sceneOf, type Row, type Scene } from "./scene";
 import { path, type Shape } from "./shapes";
 import { symbolShapes } from "./symbolShapes";
 import { boxOf, isRound, layFree, layRow, layText, ROOM, textShapes, type Laid, type RowMark } from "./textShapes";
@@ -23,33 +24,6 @@ import { openPath, pixels, UNIT } from "./units";
 export interface MarkShapes { shapes: Shape[]; at: Point }
 /** A mark with the part of it apart that lies with the fills: the wash of an area, and a backing that fills the whole place of a text. */
 export interface MarkParts extends MarkShapes { under: Shape[] }
-
-/** What lies above what, from the bottom up. The guides help while editing, and no picture of the design has them. */
-export const LAYERS = [
-  "paper", "guides", "start wash", "start fill", "start backing", "end wash", "end fill", "end backing", "printed", "start area", "start line", "start border",
-  "start symbol", "end area", "end line", "end border", "end symbol", "start text", "end text",
-] as const;
-export type Layer = (typeof LAYERS)[number];
-
-const DRAWN = new Set(["fill", "border", "line", "symbol", "text", "area"]);
-
-/**
- * The layer of a mark, or null for a kind that this version of the sheet does not draw yet. The outline of an area lies
- * above the printed lines, and a text above everything.
- */
-export function layerOf(drawing: Drawing, key: Key): Layer | null {
-  const kind = kindOf(key);
-  return DRAWN.has(kind) ? (`${drawing} ${kind}` as Layer) : null;
-}
-
-/**
- * The layer of the part of a mark that lies with the fills. The wash of an area lies under them, so that a shaded cell shows
- * in a tinted region. The backing of a whole place lies over them, and under the lines and borders as they do.
- */
-export function layerUnder(drawing: Drawing, key: Key): Layer | null {
-  const kind = kindOf(key);
-  return kind === "area" ? `${drawing} wash` : kind === "text" ? `${drawing} backing` : null;
-}
 
 /** Where a mark stands: the place of its key, or for a free one the point it holds. */
 export const placeOfMark = (key: Key, mark?: Mark): Place => (mark && "at" in mark && mark.at) || placeOf(key);
@@ -159,20 +133,19 @@ function partings(scene: Scene, field: Field, cells: readonly Cell[], width: num
   const borders = new Set(cells.flatMap((cell) => [...lattice.corners(cell), ...sidesOf(lattice, cell)]));
   return scene.shown.flatMap((drawing) => {
     const halos = cells.flatMap((cell) => [cell, ...lattice.corners(cell).flatMap((_, i) => [spotName(cell, 2 * i), spotName(cell, 2 * i + 1)])]
-      .flatMap((place) => rowMarks(scene, drawing, place).marks.flatMap((mark): Point[][] => {
+      .flatMap((place) => rowsOn(scene, drawing, place).flatMap(({ marks }) => marks.flatMap((mark): Point[][] => {
         if (!("text" in mark) || mark.look.backing !== "halo") return [];
-        const laid = layText(field, place, mark, [mark], undefined, crowdAt(scene, drawing, field, place));
+        const laid = layText(field, place, mark, marks, undefined, crowdAt(scene, drawing, field, place));
         const [low, , high] = boxOf(laid) as [Point, Point, Point, Point];
         const turn = ((mark.turn ?? 0) * Math.PI) / 180;
         return [box(laid.at, [Math.cos(turn), Math.sin(turn)], [(high[0] - low[0]) / 2 + room, (high[1] - low[1]) / 2 + room])];
-      })));
-    const rows = [...borders].flatMap((place) => {
-      const { marks } = rowMarks(scene, drawing, place);
+      }))));
+    const rows = [...borders].flatMap((place) => rowsOn(scene, drawing, place).flatMap(({ marks }) => {
       if (!marks.some(interrupts)) return [];
       const { marks: laid, way } = layRow(field, place, marks);
       return laid.flatMap(({ at, extent, across }, i) => (!interrupts(marks[i]!) ? [] : isRound(marks[i]!)
         ? [circle(at, across / 2 + room)] : [box(at, way, [extent / 2 + room, across / 2 + room])]));
-    });
+    }));
     return [...halos, ...rows].map((outline) => outline.map((p) => toSheet(field, p)));
   });
 }
@@ -224,12 +197,15 @@ export function nearestText(document: DesignDocument, drawing: Drawing, place: P
   return scene.row(drawing, place).filter((key) => kindOf(key) === "text").toSorted((a, b) => away(a) - away(b))[0];
 }
 
-/** The symbols and texts of the row that a mark stands in, with the mark in its place, also one that is not drawn yet. */
-function rowWith(scene: Scene, drawing: Drawing, place: Place, key: Key, mark: RowMark): { keys: Key[]; marks: RowMark[] } {
+/** The row that a mark stands in, with the mark in its place, also one that is not drawn yet. One that lies over the others is alone. */
+function rowWith(scene: Scene, drawing: Drawing, place: Place, key: Key, mark: RowMark): Row {
+  if (sharing(place, mark) === "over") return { keys: [key], marks: [mark] };
   const own = marksOf(scene, drawing);
   const listed = scene.row(drawing, place);
-  const keys = (listed.includes(key) ? listed : [...listed, key].sort(rowOrder)).filter((other) => other === key || own?.has(other));
-  return { keys, marks: keys.map((other) => (other === key ? mark : (own!.get(other) as RowMark))) };
+  const row = (listed.includes(key) ? listed : [...listed, key].sort(rowOrder))
+    .map((other) => ({ key: other, mark: other === key ? mark : (own?.get(other) as RowMark | undefined) }))
+    .filter((one): one is { key: Key; mark: RowMark } => one.mark !== undefined && sharing(place, one.mark) === "beside");
+  return { keys: row.map((one) => one.key), marks: row.map((one) => one.mark) };
 }
 
 /** Where a symbol stands on the sheet and how large it is there, or null when its place is not there at the moment. */
@@ -239,8 +215,8 @@ export function symbolOnSheet(scene: Scene, key: Key, mark: SymbolMark, drawing:
   if (read?.kind === "free") return { at: read.at, size: mark.look.size };
   const field = scene.fields.of(place);
   if (!field || !read || read.kind === "spoke" || read.kind === "half" || !onSheet(field, place)) return null;
-  if (read.kind !== "side" && read.kind !== "corner") return { at: toSheet(field, pointOf(field.lattice, place)), size: mark.look.size * field.unit };
   const row = rowWith(scene, drawing, place, key, mark);
+  if (read.kind !== "side" && read.kind !== "corner" && row.keys.length < 2) return { at: toSheet(field, pointOf(field.lattice, place)), size: mark.look.size * field.unit };
   const { marks, shrink } = layRow(field, place, row.marks);
   return { at: toSheet(field, marks[row.keys.indexOf(key)]!.at), size: mark.look.size * shrink * field.unit };
 }
@@ -279,8 +255,8 @@ export function textOnSheet(scene: Scene, key: Key, mark: TextMark, drawing: Dra
   if (read?.kind === "free") return { laid: layFree(mark, read.at), field: null };
   const field = scene.fields.of(place);
   if (!field || !read || read.kind === "spoke" || !onSheet(field, place)) return null;
-  const row = read.kind === "side" || read.kind === "corner" ? rowWith(scene, drawing, place, key, mark).marks : [mark];
-  return { laid: layText(field, place, mark, row, undefined, crowdAt(scene, drawing, field, place)), field };
+  const { marks } = rowWith(scene, drawing, place, key, mark);
+  return { laid: layText(field, place, mark, marks, undefined, crowdAt(scene, drawing, field, place)), field };
 }
 
 /** A text, laid out with the others on its place, and the paint of the place where that is its backing. */

@@ -11,7 +11,7 @@ import { fillKeyAt, setFill, slicesAt } from "./fills";
 import { lineKeys, runsThrough, writeWithout } from "./lines";
 import { piecesOf } from "./pieces";
 import { sameSort } from "./rules";
-import { keyBeside, sameSortAt } from "./together";
+import { joining, keyBeside, sameSortAt } from "./together";
 
 /** A mark with the key that says where it goes. */
 export interface Placed { key: Key; mark: Mark }
@@ -51,9 +51,10 @@ export function putDown(document: DesignDocument, draft: Draft, drawing: Drawing
   for (const { item, key } of placed) makeRoom(document, draft, drawing, { key, mark: item.mark });
   for (const { item, key } of placed) {
     const kind = kindOf(key);
-    const own = (kind === "text" || kind === "symbol") && !numbered(key) ? keyBeside(document, drawing, placeOf(key), kind) : key;
+    const shares = (kind === "text" || kind === "symbol") && !numbered(key);
+    const own = shares ? keyBeside(document, drawing, placeOf(key), kind) : key;
     if (kind === "fill") setPaint(document, draft, drawing, key, item.mark as FillMark);
-    else draft.set(drawing, own, item.mark);
+    else draft.set(drawing, own, shares ? joining(document, drawing, placeOf(key), item.mark) : item.mark);
     keys.set(item, own);
   }
   // Fills and halves of sides that look the same become one mark, also with what was there.

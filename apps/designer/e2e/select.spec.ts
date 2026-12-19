@@ -23,6 +23,11 @@ async function start(designer: Designer, marks: Record<Key, Mark>, tool = "v"): 
 }
 const saved = async (designer: Designer): Promise<Design["start"]> => readDesign((await designer.save()).text).start;
 
+const copyWords = async (page: Page, words: string) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate((text) => navigator.clipboard.writeText(text), words);
+};
+
 const panel = (page: Page) => page.getByRole("complementary", { name: "Settings" });
 const here = (page: Page) => page.getByRole("region", { name: "Here" }).getByRole("button");
 const chosen = (page: Page) => panel(page).getByRole("heading", { level: 2 });
@@ -200,4 +205,131 @@ test("the pipette gives its colour to the text that is being edited", async ({ d
   await page.keyboard.type("6");
   await page.keyboard.press("Enter");
   expect((await saved(designer)).get("text|g1/f:1,1")).toMatchObject({ look: { ink: "#7a2f5c" }, text: "56" });
+});
+
+test("Ctrl+C and Ctrl+V put a copy where the pointer is, Ctrl+X takes the marks along, also to another design", async ({ designer, page }) => {
+  await start(designer, STACK);
+  await designer.drag([[0.2, 0.2], [1.5, 1.5], [4.5, 3]]);
+  await expect(chosen(page)).toContainText("4 marks");
+  await page.keyboard.press("Control+c");
+  await expect(designer.message()).toHaveText("4 marks copied");
+  await designer.move([2.5, 4.5]);
+  await page.keyboard.press("Control+v");
+  await expect(designer.message()).toHaveText("4 marks pasted");
+  // The file numbers areas and lines in their order.
+  const { "line|#2": line, ...others } = STACK;
+  const copies = { "fill|g1/f:2,4": fill("#ffe08a"), "area|#2": cage("2,4", "2,5"), "line|#4": thermometer("2,4", "3,4", "4,4"), "text|g1/f:2,4": text("5") };
+  expect(Object.fromEntries(await saved(designer))).toEqual({ ...others, "line|#3": line, ...copies });
+  // The copies are what is selected, and the cut takes them out again.
+  await page.keyboard.press("Control+x");
+  await expect(designer.message()).toHaveText("4 marks cut");
+  await designer.expectMarks(Object.keys(STACK));
+  // Another design takes them too. This one is not saved, so opening it asks.
+  page.once("dialog", (dialog) => dialog.accept());
+  await start(designer, {});
+  await designer.move([0.5, 0.5]);
+  await page.keyboard.press("Control+v");
+  await designer.expectMarks(["fill|g1/f:0,0", "area|#1", "line|#2", "text|g1/f:0,0"]);
+  await page.keyboard.press("Control+z");
+  await designer.expectMarks([]);
+});
+
+test("a paste says what it has no place for, and that the clipboard has no marks", async ({ designer, page }) => {
+  await start(designer, { "symbol|g1/f:1,1": dot });
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Control+c");
+  await designer.load(writeDesign(newDesign({ kind: "triangle", side: 2 })));
+  await expect(designer.message()).toContainText("Opened");
+  await page.keyboard.press("Control+v");
+  await expect(designer.message()).toHaveText("There is no grid here that these marks fit on");
+  await copyWords(page, "only words");
+  await page.keyboard.press("Control+v");
+  await expect(designer.message()).toHaveText("There are no marks on the clipboard");
+});
+
+test("Ctrl+V puts words into a text, and marks on the sheet with any tool, which takes up Select", async ({ designer, page }) => {
+  await start(designer, { "text|g1/f:1,1": text("12") });
+  await copyWords(page, "34");
+  await page.mouse.dblclick(...(await designer.at([1.5, 1.5])));
+  await page.keyboard.press("Control+v");
+  await page.keyboard.press("Enter");
+  const first = { "text|g1/f:1,1": text("1234") };
+  expect(Object.fromEntries(await saved(designer))).toEqual(first);
+  await page.keyboard.press("Control+c");
+  // The caret waits with words of its own, which are written before the marks come.
+  await page.keyboard.press("t");
+  await click(designer, [3.5, 1.5]);
+  await page.keyboard.type("5");
+  await designer.move([2.5, 4.5]);
+  await page.keyboard.press("Control+v");
+  await expect(chosen(page)).toHaveText(/Selected\s*Select · 1 text/);
+  const after = Object.fromEntries(await saved(designer));
+  expect(after).toMatchObject({ ...first, "text|g1/f:3,1": { text: "5" }, "text|g1/f:2,4": text("1234") });
+  expect(Object.keys(after)).toHaveLength(3);
+});
+
+test("Ctrl copies during a drag, also where it is pressed on the way, and Duplicate puts a copy beside", async ({ designer, page }) => {
+  await start(designer, { "symbol|g1/f:1,1": dot });
+  await designer.press([1.5, 1.5]);
+  await designer.move([2, 2], [3.5, 3.5]);
+  await designer.expectMarks(["symbol|g1/f:3,3"]);
+  await page.keyboard.down("Control");
+  await designer.expectMarks(["symbol|g1/f:1,1", "symbol|g1/f:3,3"]);
+  await page.keyboard.up("Control");
+  await designer.expectMarks(["symbol|g1/f:3,3"]);
+  await page.keyboard.down("Control");
+  await page.mouse.up();
+  await page.keyboard.up("Control");
+  await designer.expectMarks(["symbol|g1/f:1,1", "symbol|g1/f:3,3"]);
+  // The copy is selected now. It is one step, and so is each copy of Duplicate.
+  await designer.button("Duplicate").click();
+  await page.keyboard.press("Control+d");
+  await designer.expectMarks(["symbol|g1/f:1,1", "symbol|g1/f:3,3", "symbol|g1/f:4,3", "symbol|g1/f:5,3"]);
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Control+z");
+  await designer.expectMarks(["symbol|g1/f:1,1"]);
+});
+
+test("Bring forward and Send back change what is drawn on top, and what a click takes", async ({ designer, page }) => {
+  const route: Mark = { look: { ink: "#c8452f", width: 0.3, dash: "solid", ends: ["none", "none"] }, runs: [["g1/f:2,0", "g1/f:2,1", "g1/f:2,2"]] };
+  await start(designer, { "line|#1": thermometer("1,1", "2,1", "3,1"), "line|#2": route, "text|g1/f:2,1": text("5") });
+  const order = () => designer.sheet.locator("[data-key]").evaluateAll((all) => [...new Set(all.map((one) => (one as SVGElement).dataset.key))]);
+  await expect.poll(order).toEqual(["line|#1", "line|#2", "text|g1/f:2,1"]);
+  await click(designer, [3.5, 1.5]);
+  await designer.button("Bring forward").click();
+  await expect.poll(order).toEqual(["line|#2", "line|#1", "text|g1/f:2,1"]);
+  await page.keyboard.press("PageUp");
+  await expect.poll(order).toEqual(["line|#2", "text|g1/f:2,1", "line|#1"]);
+  await page.keyboard.press("PageUp");
+  await expect(designer.message()).toHaveText("Nothing lies over it");
+  await page.keyboard.press("Escape");
+  await click(designer, [2.5, 1.5]);
+  await expect(here(page)).toHaveText([/Line.*bulb/, /Text “5”/, /Line/]);
+  for (let i = 0; i < 2; i++) await designer.button("Send back").click();
+  await expect.poll(order).toEqual(["line|#1", "line|#2", "text|g1/f:2,1"]);
+  await page.keyboard.press("PageDown");
+  await page.keyboard.press("PageDown");
+  await expect(designer.message()).toHaveText("Nothing lies under it");
+});
+
+test("the marks on one place stand side by side or lie over each other, and one that comes does as they do", async ({ designer, page }) => {
+  await start(designer, { "symbol|g1/f:1,1": dot, "text|g1/f:1,1": text("3"), "text|g1/f:4,4": text("8") });
+  const middle = (key: Key) => designer.sheet.locator(`[data-key="${key}"]`).first().evaluate((one) => { const { left, right } = one.getBoundingClientRect(); return (left + right) / 2; });
+  const apart = async () => (await middle("text|g1/f:1,1")) - (await middle("symbol|g1/f:1,1"));
+  await click(designer, [4.5, 4.5]);
+  await expect(panel(page).getByRole("group", { name: "On one place" })).toBeHidden();
+  await click(designer, [1.5, 1.5]);
+  await expect(panel(page).getByRole("radio", { name: "Over each other" })).toBeChecked();
+  await expect.poll(apart).toBeLessThan(2);
+  await panel(page).getByText("Side by side", { exact: true }).click();
+  await expect.poll(apart).toBeGreaterThan(10);
+  expect((await saved(designer)).get("symbol|g1/f:1,1")).toMatchObject({ share: "beside" });
+  // A second text that is typed there stands in the row too.
+  await page.keyboard.press("t");
+  await page.keyboard.down("Control");
+  await page.mouse.click(...(await designer.at([1.5, 1.5])));
+  await page.keyboard.up("Control");
+  await page.keyboard.type("4");
+  await page.keyboard.press("Enter");
+  expect((await saved(designer)).get("text|g1/f:1,1~1")).toMatchObject({ text: "4", share: "beside" });
+  expect((await middle("text|g1/f:1,1~1")) - (await middle("text|g1/f:1,1"))).toBeGreaterThan(5);
 });

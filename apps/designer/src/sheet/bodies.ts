@@ -9,11 +9,12 @@ import { isClosed } from "../document/lines";
 import { fillsPlace } from "../document/texts";
 import { toSheet, type Field } from "../geometry/fields";
 import type { Place, Point } from "../geometry/names";
-import { add, distance, outlineOf, scale, sliceOutline, subtract } from "../geometry/shape";
+import { add, centreOf, distance, outlineOf, pointOf, scale, sliceOutline, subtract } from "../geometry/shape";
 import { outlineLoops } from "./areaShapes";
 import { borderLines } from "./borderShapes";
 import { bulbRadius, strokeAtEnd } from "./lineShapes";
-import { areaRims, layerUnder, layerOf, linePoints, symbolOnSheet, textOnSheet, type Layer } from "./markShapes";
+import { layerOf, layerUnder, type Layer } from "./layers";
+import { areaRims, linePoints, symbolOnSheet, textOnSheet } from "./markShapes";
 import type { Scene } from "./scene";
 import { openWidth, outlineOfSymbol } from "./symbolShapes";
 import { coverOf } from "./textShapes";
@@ -21,19 +22,23 @@ import { coverOf } from "./textShapes";
 /** A part of a mark that lies in one layer of the sheet. Points and lengths are on the sheet. */
 export interface Body {
   layer: Layer;
-  /** Outlines that enclose what is covered, where one inside another is a hole. */
+  /** Whether it is the part that lies with the fills: the wash of an area, or the backing of a text that fills its place. */
+  under?: true;
+  /** Outlines that enclose what is covered, where one inside another is a hole, with points that are in it: one in each cell. */
   loops?: Point[][];
+  inside?: Point[];
   circle?: { at: Point; radius: number };
   strokes?: { runs: Point[][]; width: number };
   /** What shows of a circle, as path data and with the width of its line: the shape of a symbol. The pointer hits the circle. */
   shape?: { d: string; width: number };
 }
 
-/** The outline of a cell, or of the part of one, on the sheet. */
-function pieceOf(field: Field, place: Place): Point[] {
+/** What a cell, or a part of one, covers on the sheet. Nothing when it is not there at the moment. */
+function pieceOf(field: Field, place: Place): Pick<Body, "loops" | "inside">[] {
   const { cell, slices } = slicesAt(field.lattice, place);
   const outline = outlineOf(field.lattice, cell);
-  return outline.length ? sliceOutline(outline, slices[0]!, slices.at(-1)!).map((p) => toSheet(field, p)) : [];
+  if (!outline.length) return [];
+  return [{ loops: [sliceOutline(outline, slices[0]!, slices.at(-1)!).map((p) => toSheet(field, p))], inside: [toSheet(field, pointOf(field.lattice, place))] }];
 }
 
 const turnedAround = ([x, y]: Point, degrees: number) => ([a, b]: Point): Point => {
@@ -43,14 +48,11 @@ const turnedAround = ([x, y]: Point, degrees: number) => ([a, b]: Point): Point 
 
 /** What a mark covers, the part on top first. Empty when its place is not on the sheet at the moment. */
 export function bodiesOf(scene: Scene, drawing: Drawing, key: Key, mark: Mark): Body[] {
-  const layer = layerOf(drawing, key)!;
-  const under = layerUnder(drawing, key)!;
+  const layer = layerOf(drawing, key, mark);
+  const under = layerUnder(drawing, key, mark);
   const { fields } = scene;
   switch (kindOf(key)) {
-    case "fill": {
-      const outline = pieceOf(fields.of(placeOf(key))!, placeOf(key));
-      return outline.length ? [{ layer, loops: [outline] }] : [];
-    }
+    case "fill": return pieceOf(fields.of(placeOf(key))!, placeOf(key)).map((piece) => ({ layer, ...piece }));
     case "border": {
       const field = fields.of(placeOf(key))!;
       const runs = borderLines(field, placeOf(key));
@@ -68,12 +70,12 @@ export function bodiesOf(scene: Scene, drawing: Drawing, key: Key, mark: Mark): 
       if (!written) return [];
       const { laid, field } = written;
       const on = (p: Point): Point => (field ? toSheet(field, p) : p);
-      const backing: Body[] = fillsPlace(key, mark as TextMark) ? [{ layer: under, loops: [pieceOf(field!, placeOf(key))] }] : [];
+      const backing: Body[] = fillsPlace(key, mark as TextMark) ? pieceOf(field!, placeOf(key)).map((piece) => ({ layer: under, under: true, ...piece })) : [];
       // A clue without a number is nothing more than its paint.
       if (!(mark as TextMark).text) return backing;
       const cover = coverOf(laid, mark.look as TextMark["look"]);
       if ("radius" in cover) return [{ layer, circle: { at: on(laid.at), radius: cover.radius * (field?.unit ?? 1) } }, ...backing];
-      return [{ layer, loops: [cover.box.map(on).map(turnedAround(on(laid.at), (mark as TextMark).turn ?? 0))] }, ...backing];
+      return [{ layer, loops: [cover.box.map(on).map(turnedAround(on(laid.at), (mark as TextMark).turn ?? 0))], inside: [on(laid.at)] }, ...backing];
     }
     case "line": {
       const line = mark as LineMark;
@@ -96,7 +98,8 @@ export function bodiesOf(scene: Scene, drawing: Drawing, key: Key, mark: Mark): 
       if (!rims) return [];
       const { loops } = outlineLoops(look, rims);
       const outline: Body[] = loops.length ? [{ layer, strokes: { runs: loops.map((loop) => [...loop, loop[0]!]), width: look.width * rims.unit } }] : [];
-      return [...outline, { layer: under, loops: rims.rims }];
+      const inside = rims.cells.map((cell) => toSheet(rims.field, centreOf(rims.field.lattice, cell)));
+      return [...outline, { layer: under, under: true, loops: rims.rims, inside }];
     }
   }
 }
@@ -128,4 +131,53 @@ export function awayFrom({ loops, circle, strokes }: Body, p: Point): number {
   let least = Infinity;
   for (const run of strokes!.runs) for (let i = 1; i < run.length; i++) least = Math.min(least, fromStretch(p, run[i - 1]!, run[i]!));
   return Math.max(0, least - strokes!.width / 2);
+}
+
+/** How deep two shapes have to reach into each other to overlap, on the sheet. Cells side by side only touch. */
+const DEEP = 0.005;
+
+/** The stretches that a shape is drawn along or bounded by, and how far it reaches beyond them. */
+function stretchesOf({ loops, circle, strokes }: Body): { stretches: [Point, Point][]; beyond: number } {
+  if (circle) return { stretches: [[circle.at, circle.at]], beyond: circle.radius };
+  const runs = loops ? loops.map((loop) => [...loop, loop[0]!]) : strokes!.runs;
+  return { stretches: runs.flatMap((run) => run.slice(1).map((b, i): [Point, Point] => [run[i]!, b])), beyond: loops ? 0 : strokes!.width / 2 };
+}
+
+/** Which side of a stretch a point lies on: positive, negative, or 0 on its line. */
+const sideOf = ([a, b]: readonly [Point, Point], p: Point): number => Math.sign(Math.round(((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) * 1e6));
+
+/** Whether two stretches cross between their ends. */
+const cross = (a: [Point, Point], b: [Point, Point]): boolean =>
+  sideOf(a, b[0]) * sideOf(a, b[1]) < 0 && sideOf(b, a[0]) * sideOf(b, a[1]) < 0;
+
+/** The box around a shape: left, top, right and bottom. */
+export function boxAround(body: Body): [number, number, number, number] {
+  const { stretches, beyond } = stretchesOf(body);
+  const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const stretch of stretches) {
+    for (const [x, y] of stretch) {
+      box[0] = Math.min(box[0], x - beyond);
+      box[1] = Math.min(box[1], y - beyond);
+      box[2] = Math.max(box[2], x + beyond);
+      box[3] = Math.max(box[3], y + beyond);
+    }
+  }
+  return box;
+}
+
+/** Whether two shapes cover some of the same sheet. Touching along a line is not covering. */
+export function overlap(one: Body, other: Body): boolean {
+  const [a, b] = [stretchesOf(one), stretchesOf(other)];
+  const near = a.beyond + b.beyond - DEEP;
+  for (const s of a.stretches) {
+    for (const t of b.stretches) {
+      if (cross(s, t)) return true;
+      if (near > 0 && Math.min(fromStretch(s[0], ...t), fromStretch(s[1], ...t), fromStretch(t[0], ...s), fromStretch(t[1], ...s)) < near) return true;
+    }
+  }
+  // Nothing of their edges meets, so one lies in the other as a whole or they are apart.
+  const holds = ({ loops }: Body, { inside }: Body, { stretches }: typeof a) => loops !== undefined
+    && [...(inside ?? []), ...stretches.map(([from, to]): Point => [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2])]
+      .some((p) => within(loops, p) && loops.every((loop) => loop.every((from, i) => fromStretch(p, from, loop[(i + 1) % loop.length]!) > DEEP)));
+  return holds(one, other, b) || holds(other, one, a);
 }

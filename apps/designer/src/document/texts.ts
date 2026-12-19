@@ -5,7 +5,7 @@
 import { readPlace, type Place } from "../geometry/names";
 import { placeOf, type FillMark, type Key, type TextMark } from "./design";
 import type { DesignDocument, Draft, Drawing } from "./document";
-import { eraseLast, putOn } from "./together";
+import { eraseLast, joining, putOn } from "./together";
 
 export { keyBeside } from "./together";
 
@@ -36,7 +36,7 @@ export interface Target {
 /** Writes a text, or takes the texts away when there is none. */
 export function writeText(document: DesignDocument, draft: Draft, drawing: Drawing, target: Target, mark: TextMark | undefined): void {
   const free = readPlace(target.place)?.kind === "free";
-  if (target.key) return draft.set(drawing, target.key, mark && (free ? { ...mark, at: target.place } : mark));
+  if (target.key) return draft.set(drawing, target.key, mark && (free ? { ...mark, at: target.place } : joining(document, drawing, target.place, mark, target.key)));
   if (!mark) {
     for (const key of free ? [] : document.at(drawing, "text", target.place)) draft.set(drawing, key, undefined);
     return;

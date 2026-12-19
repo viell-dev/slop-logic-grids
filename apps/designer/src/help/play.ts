@@ -1,4 +1,5 @@
 import type { AreaMark, BorderLook, Ink, Key, LineMark, Mark } from "../document/design";
+import { copyOf, fitted, readCopy } from "../document/copying";
 import { DesignDocument } from "../document/document";
 import { fillsOn } from "../document/fills";
 import { SHEET } from "../document/inks";
@@ -58,7 +59,7 @@ export const LOOK = { dots: false, lines: "dotted", frame: "thin", paper: "#f4ef
 /** Keys that have a name, and what their caps say. A space is shown among the characters it was typed between. */
 const NAMED: Readonly<Record<string, string>> = {
   Enter: "Enter", Tab: "Tab", Space: "␣", Escape: "Esc", Backspace: "Bksp", Delete: "Del",
-  ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓",
+  ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", PageUp: "PgUp", PageDown: "PgDn",
 };
 
 /** How near the hand has to come to something thin for Select to take it, as on the sheet at 100%. */
@@ -98,8 +99,9 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   /** The area whose label the caret waits for. */
   let labelled: Key | null = null;
   const size = tool === "area" ? LABEL.size : (row.look as TextSettings | undefined)?.size ?? 0;
-  /** What Select has taken, and a press of it that is held. */
+  /** What Select has taken, what it has copied, and a press of it that is held. */
   const selecting = tool === "select" ? new Selecting(document) : null;
+  let copied = "";
   let pressed: SelectPress | null = null;
   /** A press of Text that is held, which shows where letting go puts the caret. */
   const held: { press: TextPress | null } = { press: null };
@@ -180,11 +182,14 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
         for (let click = 0; click < 2; click++) selecting.press(at(0), REACH, held).release();
         typing = selecting.open(at(0), REACH)?.typing ?? null;
         reach(0);
-      } else if (move.button === "none") move.way.forEach((_, i) => reach(i));
-      else {
+      } else if (move.button === "none") {
+        if (move.shares) selecting.share(move.shares);
+        move.way.forEach((_, i) => reach(i));
+      } else {
         pressed = selecting.press(at(0), REACH, held);
         move.way.forEach((_, i) => {
-          if (i > 0) pressed!.move(at(i), holdsAt(move, i) && (move.keys?.includes("Alt") ?? false));
+          const held = (key: "Alt" | "Ctrl") => holdsAt(move, i) && (move.keys?.includes(key) ?? false);
+          if (i > 0) pressed!.move(at(i), { alt: held("Alt"), ctrl: held("Ctrl") });
           if (i === move.way.length - 1) {
             pressed!.release();
             pressed = null;
@@ -233,6 +238,8 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     }
     move.typed?.forEach((name, k) => {
       if (typing) typeKey(typing, name, (key, shift) => labelled !== null && labelKey(typing!, document, labelled, key, shift));
+      else if (selecting && name === "Ctrl+C") copied = copyOf(document, "start", selecting.keys);
+      else if (selecting && name === "Ctrl+V") selecting.paste(fitted(readCopy(copied)!, document.fields, field).marks, toSheet(field, move.way.at(-1)!), REACH);
       else if (selecting) selectKey(selecting, name);
       if (tool === "symbol" && (name === "R" || name === `${SHIFT}R`)) turn(drawing as SymbolTool, settings as SymbolSettings, ground, move, name !== "R");
       if (tool === "fill" && (name === "R" || name === `${SHIFT}R`)) turnSplit(drawing as FillTool, settings as FillSettings, ground, move, name !== "R");
@@ -244,10 +251,11 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   return { pictures: row.frames.map((moment) => pictures.get(moment)!), document, field, before };
 }
 
-/** A key of Select: an arrow moves what is selected, Delete takes it away, and R turns it. */
+/** A key of Select: an arrow moves what is selected, Page Up and Page Down change its order, Delete takes it away, and R turns it. */
 function selectKey(selecting: Selecting, name: string): void {
   const way = ARROWS[name];
   if (way) selecting.nudge(way, false);
+  else if (name === "PageUp" || name === "PageDown") selecting.arrange(name === "PageUp" ? 1 : -1);
   else if (name === "Delete") selecting.remove();
   else if (name === "R" || name === `${SHIFT}R`) selecting.turn(name !== "R");
 }
@@ -327,11 +335,14 @@ function typeWith(typing: Typing, tool: TextTool, ground: Ground, move: Move, ke
   });
 }
 
-/** Before the name of a key, holds Shift for that key. */
+/** Before the name of a key, holds Shift or Ctrl for that key. */
 const SHIFT = "Shift+";
+const CTRL = "Ctrl+";
 /** What a key's cap says, or nothing for a character. */
-const capOf = (name: string): string | undefined =>
-  name.startsWith(SHIFT) ? `Shift ${capOf(name.slice(SHIFT.length)) ?? name.slice(SHIFT.length)}` : NAMED[name];
+const capOf = (name: string): string | undefined => {
+  const held = [SHIFT, CTRL].find((key) => name.startsWith(key));
+  return held ? `${held.slice(0, -1)} ${capOf(name.slice(held.length)) ?? name.slice(held.length)}` : NAMED[name];
+};
 
 /**
  * A key as the hidden field of the sheet takes it: the label of an area uses it, or typing does, or it is a character of

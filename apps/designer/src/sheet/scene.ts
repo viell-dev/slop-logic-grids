@@ -3,6 +3,7 @@ import type { DesignDocument, Drawing } from "../document/document";
 import { fillsOn, slicesAt, type Edit } from "../document/fills";
 import { SHEET } from "../document/inks";
 import { cutsIn, piecesOf } from "../document/pieces";
+import { allOn, sharing } from "../document/together";
 import { shapeKind } from "../document/symbols";
 import type { Field, Fields } from "../geometry/fields";
 import { halfName, readPlace, type Cell, type Corner, type Place, type Point, type Side } from "../geometry/names";
@@ -20,7 +21,7 @@ export interface Scene {
   readonly fields: Fields;
   readonly shown: readonly Drawing[];
   readonly drawings: readonly Marks[];
-  /** The symbols and then the texts on a place, each in their order, which stand side by side on a side or a corner. */
+  /** The symbols and then the texts on a place, each in their order. */
   row(drawing: Drawing, place: Place): Key[];
 }
 
@@ -28,7 +29,7 @@ export const sceneOf = (document: DesignDocument, shown: readonly Drawing[] = ["
   get fields() { return document.fields; },
   shown,
   drawings: shown.map((drawing) => document.marks(drawing)),
-  row: (drawing, place) => [...document.at(drawing, "symbol", place), ...document.at(drawing, "text", place)],
+  row: (drawing, place) => allOn(document, drawing, place),
 });
 
 /** The marks of one drawing of a scene. */
@@ -65,19 +66,33 @@ export function sceneAfter(scene: Scene, drawing: Drawing, edits: readonly Edit[
   };
 }
 
-/** The symbols and texts of a row, as marks. */
-export function rowMarks(scene: Scene, drawing: Drawing, place: Place): { keys: Key[]; marks: RowMark[] } {
+/** Some symbols and texts that stand side by side on a place. */
+export interface Row { keys: Key[]; marks: RowMark[] }
+
+/**
+ * The symbols and texts on a place in rows around it: those that stand side by side, and each that lies over the others
+ * in a row of its own.
+ */
+export function rowsOn(scene: Scene, drawing: Drawing, place: Place): Row[] {
   const own = marksOf(scene, drawing);
-  const keys = scene.row(drawing, place).filter((key) => own?.has(key));
-  return { keys, marks: keys.map((key) => own!.get(key) as RowMark) };
+  const beside: Row = { keys: [], marks: [] };
+  const rows = [beside];
+  for (const key of scene.row(drawing, place)) {
+    const mark = own?.get(key) as RowMark | undefined;
+    if (!mark) continue;
+    const row = sharing(place, mark) === "beside" ? beside : rows[rows.push({ keys: [], marks: [] }) - 1]!;
+    row.keys.push(key);
+    row.marks.push(mark);
+  }
+  return rows.filter(({ keys }) => keys.length);
 }
 
 /** The marks on the corner that a spot of a cell leans toward, which a text on the spot keeps clear of. */
-export function crowdAt(scene: Scene, drawing: Drawing, field: Field, place: Place): RowMark[] {
+export function crowdAt(scene: Scene, drawing: Drawing, field: Field, place: Place): RowMark[][] {
   const read = readPlace(place);
   if (read?.kind !== "spot" || read.spoke % 2) return [];
   const corner = field.lattice.corners(read.cell)[read.spoke >> 1];
-  return corner === undefined ? [] : rowMarks(scene, drawing, corner).marks;
+  return corner === undefined ? [] : rowsOn(scene, drawing, corner).map(({ marks }) => marks);
 }
 
 /** Whether the printed line of a side has made room for a border, on each of its halves. */
@@ -168,12 +183,11 @@ export function gapsOn(scene: Scene, side: Side): Stretch[] {
   if (!field || readPlace(side)?.kind !== "side") return [];
   const ends = field.lattice.ends(side);
   return scene.shown.flatMap((drawing) => {
-    const row = rowMarks(scene, drawing, side);
     return [
-      ...onSide(scene, field, side, row)
+      ...rowsOn(scene, drawing, side).flatMap((row) => onSide(scene, field, side, row)
         .filter((_, i) => interrupts(row.marks[i]!))
-        .map(({ along, reach }): Stretch => [along - reach, along + reach]),
-      ...ends.flatMap((corner, end) => fromCorner(field, side, corner, end, rowMarks(scene, drawing, corner).marks)),
+        .map(({ along, reach }): Stretch => [along - reach, along + reach])),
+      ...ends.flatMap((corner, end) => rowsOn(scene, drawing, corner).flatMap(({ marks }) => fromCorner(field, side, corner, end, marks))),
     ];
   });
 }
@@ -241,8 +255,9 @@ function coloursOf(scene: Scene, field: Field, cell: Cell, slices: readonly numb
   scene.drawings.forEach((marks, i) => {
     paints.push(fillsOn((key) => marks.get(key), cell, count));
     for (const place of places) {
-      for (const mark of rowMarks(scene, scene.shown[i]!, place).marks) {
-        if (!("text" in mark) || mark.look.backing !== "place") continue;
+      for (const key of scene.row(scene.shown[i]!, place)) {
+        const mark = marks.get(key) as RowMark | undefined;
+        if (!mark || !("text" in mark) || mark.look.backing !== "place") continue;
         const tile: FillMark = { look: { paint: mark.look.backingPaint ?? "#ffffff" }, ...(mark.from ? { from: mark.from } : {}) };
         const covered = new Set(slicesAt(field.lattice, place).slices);
         paints.push(Array.from({ length: count }, (_, slice) => (covered.has(slice) ? tile : undefined)));
