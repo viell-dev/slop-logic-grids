@@ -110,8 +110,13 @@ export const TOOLS: readonly ToolEntry[] = [
   },
 ];
 
-/** The hints of Text. With Continue the keys go on from place to place, and in a clue block from clue to clue. */
-export function textHints({ hints }: ToolEntry, { continues, single }: TextSettings, clues: boolean): readonly Hint[] {
+/**
+ * The hints of Text. With Continue the keys go on from place to place, and in a clue block from clue to clue. A backing of
+ * two colours can be turned while the caret shows.
+ */
+export function textHints({ hints: all }: ToolEntry, { continues, single, backingPaint }: TextSettings, clues: boolean): readonly Hint[] {
+  const splits = typeof backingPaint === "object" && "split" in backingPaint;
+  const hints = splits ? [...all, { keys: ["Alt", "R"], does: "turn the split" }] : all;
   if (!continues) return hints;
   const [click, ...rest] = hints.filter(({ keys }) => !keys.includes("Enter"));
   const keys: Hint[] = [

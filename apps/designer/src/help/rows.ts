@@ -461,6 +461,16 @@ const text: Row[] = [
     frames: [{ move: 0, key: 0 }, { move: 0, key: 1 }, { move: 0, key: 4 }],
   },
   {
+    caption: "Space leaves a clue without its number.",
+    says: "The rows of a triangular grid have clue slots at the left, and each clue fills its slot with its colour. Space in the empty slot of the first row leaves a teal clue without a number there and moves it out. 3 is typed in the slot that opens, and Enter goes to the next row, where 2 is typed.",
+    grid: { kind: "triangle", side: 2 },
+    clues: { sides: [{ axis: "r", end: "start" }], slots: 2 },
+    look: { ...CONTINUE, single: false, backing: "place", backingPaint: TEAL },
+    // The hand moves aside before typing, so that the clues show.
+    moves: [{ way: [[1.13, 0.43]], button: "left" }, { way: [[2.6, 1.9]], button: "none", typed: ["Space", "3", "Enter", "2"] }],
+    frames: [{ move: 0, point: 0 }, { move: 1, key: 0 }, { move: 1, key: 3 }],
+  },
+  {
     caption: "Near a corner or side, it lands there.",
     says: "A click near a corner where four cells meet puts the caret there, 3 is typed and Enter ends it. A click near the middle of a side puts 2 on the side.",
     grid: { kind: "square", columns: 3, rows: 2 },

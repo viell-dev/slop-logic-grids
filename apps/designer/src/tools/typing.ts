@@ -176,6 +176,11 @@ export class Typing {
     this.put(text ? this.mark(this.caret.target, text) : undefined);
   }
 
+  /** Shows the text that waits as the settings are now, once one of them has changed. An edited text keeps its look. */
+  restyle(): void {
+    if (this.pending?.text && !this.pending.editing) this.show(this.pending.text);
+  }
+
   /**
    * A key that typing uses. Tells whether it did; otherwise the hidden field takes it. The slant is the way of two arrows
    * held together, if they are.
@@ -417,8 +422,17 @@ export class Typing {
     return true;
   }
 
-  /** On to the next place, except from a slot that is open for a clue and still empty. */
+  /**
+   * On to the next place, except from a slot that is open for a clue and still empty. Where a clue fills its whole slot
+   * with a paint, it needs no number, so an empty slot gets one without.
+   */
   private goOn(): void {
+    if (this.isEmpty && this.settings.backing === "place") {
+      const { target, run } = this.caret!;
+      this.put(this.mark(target, ""));
+      this.keep();
+      if (this.single) this.written.push({ target, run });
+    }
     if (!this.open) this.go(() => this.moveOn());
   }
 

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { AreaMark, GridEntry, Ink, Mark, Paint, TextLook } from "../document/design";
+import type { GridEntry, Ink, Mark, Paint, TextLook } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { setFill } from "../document/fills";
 import { wedgeAt } from "../document/pieces";
@@ -11,7 +11,7 @@ import { contrast, inkOn, seen } from "./contrast";
 import { gridShapes, paperOf } from "./gridShapes";
 import { SHEET } from "../document/inks";
 import { readDesign } from "../document/readFile";
-import { areaParts, markOutline, markShapes, nearestText } from "./markShapes";
+import { markOutline, markParts, markShapes, nearestText } from "./markShapes";
 import { mergedLook } from "./merged";
 import { pictureOf } from "./picture";
 import type { Shape } from "./shapes";
@@ -269,7 +269,7 @@ describe("the total of a cage", () => {
     const scene = sceneOf(document);
     const field = document.fields.list[0]!;
     const laid = layText(field, "g1/f:1,1#0", total, [total], undefined, crowdAt(scene, "start", field, "g1/f:1,1#0"));
-    const outline = String(areaParts(scene, document.marks("start").get("area|#1") as AreaMark)!.outline[0]!.attributes.d);
+    const outline = String(markParts(scene, "area|#1", document.marks("start").get("area|#1")!)!.shapes[0]!.attributes.d);
     return { field, laid, outline };
   };
   const ring: Mark = { look: { ink: "#1a2030", size: 0.4, weight: 400, face: "sans", backing: "ring" }, text: "2" };
@@ -386,6 +386,33 @@ describe("texts", () => {
     expect(shapes[0]!.tag).toBe("path");
     expect(shapes.at(-1)!.attributes.transform).toMatch(/^rotate\(45 /);
     expect(JSON.stringify(shapes.at(-1))).not.toContain("#c8452f");
+  });
+
+  it("lies on the fills with a backing of its place, where the Auto ink of a border shows on it, also without a character", () => {
+    const own = new DesignDocument(newDesign({ kind: "square", columns: 1, rows: 1 }));
+    const inkOfBorder = (backingPaint: Ink) => {
+      own.edit((draft) => {
+        draft.set("start", "fill|g1/f:0,0", { look: { paint: "#ffffff" } });
+        draft.set("start", "text|g1/f:0,0", { look: { ...look, backing: "place", backingPaint }, text: "" });
+      });
+      const under = markParts(sceneOf(own), "text|g1/f:0,0", own.get("start", "text|g1/f:0,0")!, "start")!;
+      expect([under.under.length, under.shapes.length]).toEqual([1, 0]);
+      const border: Mark = { look: { ink: "auto", width: 0.1, dash: "solid" } };
+      return JSON.stringify(markShapes(sceneOf(own), "border|g1/r:0,0,0", border)!.shapes).match(/"stroke":"(#[0-9a-f]+)"/)?.[1];
+    };
+    expect(inkOfBorder("#1a2030")).toBe("#ffffff");
+    expect(inkOfBorder("#f2d36b")).not.toBe("#ffffff");
+  });
+
+  it("leaves a strip between two clues that fill their slots, and none between two cells", () => {
+    const { document: own } = clues("box");
+    const reach = (place: string) => {
+      const shape = markShapes(sceneOf(own), `text|${place}`, { look: { ...look, backing: "place", backingPaint: "#1a2030" }, text: "" })!.shapes[0]!;
+      const across = String(shape.attributes.d).match(/-?[\d.]+/g)!.map(Number).filter((_, i) => i % 2 === 0);
+      return [Math.min(...across), Math.max(...across)] as const;
+    };
+    expect(reach("t/f:1;0")[0] - reach("t/f:0;0")[1]).toBeCloseTo(0.03 * 56 + 1.2, 1);
+    expect(reach("g/f:1,0")[0] - reach("g/f:0,0")[1]).toBe(0);
   });
 
   it("finds the text of a row nearest to a point, among the texts of the drawing asked for", () => {

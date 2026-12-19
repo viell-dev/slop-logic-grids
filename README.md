@@ -44,7 +44,7 @@ can begin with slots for clues on its sides.
 | Paint two colours        | Choose **Split** and both colours. R turns the split, Shift+R back. Triangles split from a corner to a side    |
 | Mix an own colour        | Click **Own colour** under a colour line. Mix it, set its opacity, or type or paste its code                   |
 | Take a colour up again   | Click **Pipette**, then the sheet: a cell, half a tile, a line or a number. Esc puts it away                   |
-| Put a clue on a colour   | Give a text a disc, box or place **Backing** with any paint of **Fill**. R turns a split while no caret shows  |
+| Put a clue on a colour   | Give a text a disc, box or place **Backing** with any paint of **Fill**. R turns a split, Alt+R while typing   |
 | Paint a picture's clues  | In **Picture clues** each colour of the cells has a cell and a clue tool, in the order the colours came        |
 | Trace borders            | Choose **Border** (B) and drag along the sides, from corner to corner                                          |
 | Cut a cell into pieces   | Hold Shift and trace through the centre, or stop at the middle of a side. **Fill** paints each piece           |
@@ -82,6 +82,7 @@ can begin with slots for clues on its sides.
 | Put clues beside a grid  | With **Grid**, pull a **+ clues** tab out, one slot for each cell of the way. **New** can begin with clues     |
 | Change clue slots        | With **Grid**, pull the grip on their outer edge or push it in, or set them in the panel                       |
 | Type stacks of clues     | Use a clue tool of **Picture clues**. Space adds a clue, Enter starts the next line, Alt+4 goes on in colour 2 |
+| Leave out clue numbers   | Press Space in an empty slot with a clue tool of **Picture clues**. The clue keeps its colour                  |
 | Add another grid         | With **Grid**, click **Add grid**: other cells, another size. Drag its name to move it, with Alt anywhere      |
 | Shape another grid       | With **Grid**, click it, its name or its entry in the panel, where it can be named, sized, placed and removed  |
 | Join two grids           | Hold Alt and drag a **Line** from one to the other. Its ends follow when a grid is moved                       |

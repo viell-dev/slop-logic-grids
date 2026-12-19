@@ -17,6 +17,8 @@ import { TextPress, Typing } from "./typing";
 /** Longer text that continues, as the clue tools have it, and one character per place. */
 const CLUES: TextSettings = { ink: "auto", size: 0.5, weight: 400, face: "sans", lands: "cell", turn: 0, single: false, continues: true };
 const SINGLE: TextSettings = { ...CLUES, single: true };
+/** Clues that fill their whole slot, as those of Picture clues do. */
+const TILES: TextSettings = { ...CLUES, backing: "place", backingPaint: "#c8452f" };
 const NONE = { alt: false, ctrl: false };
 const KEY = /^(Enter|Escape|Tab|Backspace|Delete|Arrow\w+)$/;
 
@@ -46,10 +48,10 @@ function sheet(clues: ClueBlock, over: Partial<Grid> = {}, settings = CLUES, mor
     press: (line: number, at: number) => new TextPress(typing, tool, ground(), centreOf(field().lattice, slot(line, at)), NO_KEYS).release(),
     /** The caret's slot, counted from the grid. */
     caret: () => typing.caret && field().lattice.position(typing.caret.target.place),
-    /** The clues of a line from the grid outward, with a dash for an empty slot between them. */
+    /** The clues of a line from the grid outward, with a dash for an empty slot between them and a dot for a clue without a number. */
     stack: (line: number) => Array.from({ length: reachOf(document, field(), line) }, (_, at) => {
       const [key] = document.at("start", "text", slot(line, at));
-      return key ? (document.get("start", key) as TextMark).text : "-";
+      return key ? (document.get("start", key) as TextMark).text || "·" : "-";
     }).join(" "),
     put: (key: string, mark: Mark, drawing: "start" | "end" = "start") => document.edit((draft) => draft.set(drawing, key, mark)),
     /** Types words, and presses the keys that are given by their names. */
@@ -138,6 +140,41 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
       document.undo();
       expect([stack(line!), document.canUndo]).toEqual(["", false]);
     }
+  });
+
+  it.each([["in longer text", TILES], ["with one character to a slot", { ...TILES, single: true }]])("need no number %s where they fill their slot", (_, settings) => {
+    const { document, type, stack, lines, click, depth, caret } = open(settings);
+    const [line, other, third] = lines as [number, number, number];
+    click(line, 0);
+    // Space after a number goes on, and in the slot that is still empty it leaves the paint alone. The last one is not needed.
+    type("3", "Space", "Space", "2", "Space", "Enter");
+    expect([stack(line), caret()]).toEqual([read("3", "·", "2"), { line: other, at: 0 }]);
+    type("Space", "Space", "Enter", "Enter");
+    expect([stack(other), stack(third), depth()]).toEqual(["· ·", "", 3]);
+    document.undo();
+    expect(stack(other)).toBe("·");
+    document.undo();
+    // Backspace takes it away like any other, and a number can be typed over it.
+    click(line, nth(1, 3));
+    type("Backspace", "Escape");
+    expect(stack(line)).toBe(read("3", "2"));
+    document.undo();
+    click(line, nth(1, 3));
+    type("7", "Escape");
+    expect(stack(line)).toBe(read("3", "7", "2"));
+  });
+
+  it("with one character to a slot are taken back one by one, also those without a number", () => {
+    const { type, stack, lines: [line], click } = open({ ...TILES, single: true });
+    click(line!, 0);
+    // The slot where the caret waits is open at the grid, where clues are read toward it.
+    const waits = toward ? ["-"] : [];
+    type("3", "Space", "Space", "Space");
+    expect(stack(line!)).toBe([...waits, read("3", "·", "·")].join(" "));
+    type("Backspace");
+    expect(stack(line!)).toBe([...waits, read("3", "·")].join(" "));
+    type("Backspace");
+    expect(stack(line!)).toBe([...waits, "3"].join(" "));
   });
 
   it("are left by an arrow for the clue that lies that way, where it is once the open slot has closed", () => {
@@ -293,7 +330,7 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
     for (let seed = 1; seed <= 12; seed++) {
       const random = chance(seed);
       const pick = (count: number) => Math.floor(random() * count);
-      const { document, typing, type, stack, lines, press, depth, field, slot } = open(seed % 2 ? CLUES : SINGLE);
+      const { document, typing, type, stack, lines, press, depth, field, slot } = open([CLUES, SINGLE, TILES, { ...TILES, single: true }][seed % 4]!);
       const before = document.toDesign();
       const pressed: string[] = [];
       for (let i = 0; i < 60; i++) {

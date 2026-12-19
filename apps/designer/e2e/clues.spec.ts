@@ -20,7 +20,7 @@ const grip = (designer: Designer, depth: number) => off(designer, [2, -0.12 - de
 interface File {
   grids: Record<string, { depth?: number; slot?: number; gap?: number; together?: boolean; cells?: number[][] }>;
   looks: Record<string, { backingPaint?: unknown }>;
-  start: Record<string, { look: string; text?: string }>;
+  start: Record<string, { look: string; text?: string; from?: number }>;
 }
 const saved = async (designer: Designer) => JSON.parse((await designer.save()).text) as File;
 
@@ -124,6 +124,28 @@ test("clues are typed one after the other, end against the grid, and the block g
   for (let i = 0; i < 3; i++) await page.keyboard.press("Control+z");
   expect(await clues(designer)).toEqual({ "0;0": "3" });
   expect((await saved(designer)).grids["g1.top"]!.depth).toBe(1);
+});
+
+test("Space leaves a clue without a number, and Alt and R turn the two colours of the clue being typed", async ({ designer, page }) => {
+  await start(designer);
+  await designer.drag([await tab(designer)]);
+  await page.getByRole("combobox", { name: "Toolset" }).selectOption("Picture clues");
+  await page.keyboard.press("2");
+  await designer.drag([[0.5, -0.5]]);
+  // A clue of one cell, then a 3, and nothing is left behind where the caret waits for the next line.
+  await page.keyboard.type(" 3");
+  await page.keyboard.press("Enter");
+  await page.getByRole("radio", { name: "Split" }).check();
+  await page.keyboard.press("Alt+r");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Alt+Shift+r");
+  await page.keyboard.type("2");
+  await page.keyboard.press("Escape");
+  expect(await clues(designer)).toEqual({ "0;1": "", "0;0": "3", "1;1": "", "1;0": "2" });
+  const { start: marks } = await saved(designer);
+  expect(["1;1", "1;0"].map((slot) => marks[`text|g1.top/f:${slot}`]!.from)).toEqual([2, undefined]);
+  await designer.move([0.5, -1.5]);
+  await expect(designer.where()).toHaveText("column 1 · clue 2 from the grid · navy without a number");
 });
 
 test("a list of clues is pasted at once, and a double click on a clue beside an open slot edits it", async ({ designer, page }) => {

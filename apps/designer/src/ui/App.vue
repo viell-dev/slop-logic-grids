@@ -104,7 +104,12 @@ function onKeydown(event: KeyboardEvent) {
   const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1];
   const picks = digit !== undefined && !takesText(event.target);
   const pick = () => studio.pick((Number(digit) + 9) % 10);
-  if (event.altKey) return picks ? run(pick) : key === "n" ? run(askNew) : undefined;
+  if (event.altKey) {
+    if (picks) return run(pick);
+    if (key === "n") return run(askNew);
+    // R alone is a letter while the caret shows.
+    return key === "r" && state.tool === "text" ? run(() => studio.turnSplit(event.shiftKey)) : undefined;
+  }
   if (event.ctrlKey || event.metaKey) {
     if (key === "s") return run(save);
     if (key === "o") return run(openFile);
@@ -118,12 +123,12 @@ function onKeydown(event: KeyboardEvent) {
   if (picks && !event.shiftKey && !caretTakes) return run(pick);
   // Enter keeps what was typed in a field, and the keys belong to the tools again.
   if (key === "enter" && event.target instanceof HTMLInputElement && takesText(event.target)) return run(keepTyping);
-  if (keepsKey(event.target, key)) return;
   // While the caret shows, every character is text and never a shortcut.
   if (caretTakes) {
     if (studio.caretKey(event.key, event.shiftKey)) event.preventDefault();
     return;
   }
+  if (keepsKey(event.target, key)) return;
   const onSheet = event.target === host.value;
   if (key === " " && (onSheet || event.target === document.body)) return run(() => studio.holdSpace(true));
   // The first Esc drops what is being drawn. The next one leaves the sheet, so that Tab reaches the controls.

@@ -99,14 +99,14 @@ test("Picture clues has a cell and a clue for each colour that cells are painted
   await expect(ready(page, "Clue 4")).toHaveAccessibleName("Clue 4, #e07a1f");
   await page.keyboard.press("Control+z");
   await expect(ready(page, "Cell 4")).toHaveCount(1);
-  // The clue of a colour is a number on a box of it.
+  // The clue of a colour is a number on a cell of it.
   await ready(page, "Clue 2").click();
   await designer.drag([[2.5, 0.5]]);
   await page.keyboard.type("3");
   await page.keyboard.press("Escape");
   expect(await saved(designer)).toEqual({
     "fill f:0,0": { paint: "#c8452f" },
-    "text f:2,0": expect.objectContaining({ backing: "box", backingPaint: "#c8452f", text: "3" }),
+    "text f:2,0": expect.objectContaining({ backing: "place", backingPaint: "#c8452f", text: "3" }),
   });
 });
 

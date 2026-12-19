@@ -1,7 +1,8 @@
 import { keyOf, kindOf, placeOf, type BorderMark, type FillMark, type Ink, type Key, type Mark, type SymbolMark } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
-import { fillsOn, type Edit } from "../document/fills";
+import { fillsOn, slicesAt, type Edit } from "../document/fills";
 import { SHEET } from "../document/inks";
+import { cutsIn, piecesOf } from "../document/pieces";
 import { shapeKind } from "../document/symbols";
 import type { Field, Fields } from "../geometry/fields";
 import { halfName, readPlace, type Cell, type Corner, type Place, type Point, type Side } from "../geometry/names";
@@ -233,9 +234,31 @@ function leavesBox(from: Point, toward: Point, middle: Point, way: Point, [along
 function coloursOf(scene: Scene, field: Field, cell: Cell, slices: readonly number[]): Ink[] {
   const count = slicesOf(field.lattice, cell);
   const paper = paperOf(field, cell) ?? SHEET;
-  const fills: (FillMark | undefined)[][] = scene.drawings.map((marks) => fillsOn((key) => marks.get(key), cell, count));
-  return slices.map((slice) =>
-    seen([...fills.toReversed().flatMap((own) => (own[slice] ? [inkAt(own[slice], slice, count)] : [])), paper]));
+  const pieces = piecesOf(field.lattice, cutsIn(scene.drawings), cell);
+  const places = pieces[0] === cell ? pieces : [cell, ...pieces];
+  // From the bottom up: the fills of each drawing, and over them the backings of its texts that fill the cell or a piece.
+  const paints: (FillMark | undefined)[][] = [];
+  scene.drawings.forEach((marks, i) => {
+    paints.push(fillsOn((key) => marks.get(key), cell, count));
+    for (const place of places) {
+      for (const mark of rowMarks(scene, scene.shown[i]!, place).marks) {
+        if (!("text" in mark) || mark.look.backing !== "place") continue;
+        const tile: FillMark = { look: { paint: mark.look.backingPaint ?? "#ffffff" }, ...(mark.from ? { from: mark.from } : {}) };
+        const covered = new Set(slicesAt(field.lattice, place).slices);
+        paints.push(Array.from({ length: count }, (_, slice) => (covered.has(slice) ? tile : undefined)));
+      }
+    }
+  });
+  // Nearly always a slice shows what the one before it does, which is not worked out again.
+  let before: Ink[] = [];
+  let colour: Ink | undefined;
+  return slices.map((slice) => {
+    const inks = [paper];
+    for (const own of paints) if (own[slice]) inks.unshift(inkAt(own[slice], slice, count));
+    if (colour === undefined || inks.length !== before.length || inks.some((ink, i) => ink !== before[i])) colour = seen(inks);
+    before = inks;
+    return colour;
+  });
 }
 
 /** The cells that a place lies on, each with the slices that it touches. */

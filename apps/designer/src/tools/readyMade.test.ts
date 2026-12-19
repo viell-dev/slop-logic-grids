@@ -40,7 +40,7 @@ describe("Picture clues", () => {
     const { tools } = pictureClues([NAVY, ORANGE]);
     expect(tools.map(({ name }) => name)).toEqual(["Cell 1", "Clue 1", "Cell 2", "Clue 2", "Ruled out", "Half cell", "Half clue", "Wall"]);
     expect(tools[2]!.settings).toMatchObject({ paint: ORANGE });
-    expect(tools[3]!.settings).toMatchObject({ backing: "box", backingPaint: ORANGE, ink: "auto" });
+    expect(tools[3]!.settings).toMatchObject({ backing: "place", backingPaint: ORANGE, ink: "auto" });
     expect(tools[5]!.settings).toMatchObject({ paint: { split: [NAVY, ORANGE] } });
   });
 

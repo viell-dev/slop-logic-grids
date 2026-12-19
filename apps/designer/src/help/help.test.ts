@@ -32,6 +32,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "On squares a drag can go slantwise.": { auto: "f:0,0=1 f:1,1=2 f:2,2=3" },
   "Space skips a place. Enter starts a line.": { auto: "f:0,0=1 f:2,0=2 f:0,1=3" },
   "Clues move out for the next one.": { auto: "g1.top/f:0;1=3 g1.top/f:0;0=1 g1.top/f:1;0=2" },
+  "Space leaves a clue without its number.": { [T]: "g1.left/f:0;1= g1.left/f:0;0=3 g1.left/f:1;0=2" },
   "Near a corner or side, it lands there.": { auto: "v:1,1=3 e:2,0,W=2" },
   "Shift lands on the spots of a cell.": { auto: "f:1,0#0=a" },
   "Shift and the arrows reach every place.": { auto: "e:1,0,W=>" },

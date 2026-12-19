@@ -74,6 +74,10 @@ export function placeWords(field: Field, place: Place, traces: boolean): string 
   return `${way(spokeEnd(outlineOf(lattice, cell), spokes[spokes.length >> 1] ?? read.first))} piece of ${cellWords(field, cell)}`;
 }
 
+/** What a text says, or for a clue without a number the paint that shows it: `“12”`, `navy without a number`. */
+export const textWords = ({ text, look: { backingPaint = "#ffffff" } }: TextMark): string =>
+  (text ? `“${text.replace(/\n/g, " ")}”` : `${paintWords(backingPaint)} without a number`);
+
 /** A symbol's name: `open dot`, `“A”` or `block`. */
 export function shapeWords({ shape, open }: SymbolLook): string {
   const name = typeof shape === "string" ? shape : "character" in shape ? `“${shape.character}”` : "block";
@@ -99,8 +103,8 @@ export function contentWords(document: DesignDocument, drawing: Drawing, field: 
   const kind = readPlace(place)?.kind;
   if (tool === "text") {
     if (kind === "free") return "";
-    const texts = document.at(drawing, "text", place).map((key) => (marks.get(key) as TextMark).text);
-    return texts.length ? texts.map((text) => `“${text.replace(/\n/g, " ")}”`).join(" and ") : "no text";
+    const texts = document.at(drawing, "text", place).map((key) => textWords(marks.get(key) as TextMark));
+    return texts.length ? texts.join(" and ") : "no text";
   }
   if (tool === "symbol") {
     if (kind === "free") return "";
