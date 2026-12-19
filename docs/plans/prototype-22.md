@@ -632,8 +632,20 @@ typed is written and the caret goes. The next text tool brings it back behind wh
 as long as nothing was pressed on the sheet and nothing changed in between. Putting the pipette away
 brings it back too, so a colour can be taken from the sheet in the middle of a stack.
 
-Switching toolset changes the list and nothing else: no mark, no rail tool, no setting. **Save
-current as tool** keeps the current tool in **My tools** in this browser. It comes with slice 8.
+Switching toolset changes the list and nothing else: no mark, no rail tool, no setting.
+
+**My tools** is a toolset of one's own. **Save current as tool**, at the foot of the column, keeps
+the tool in use with its settings there, under a name that is typed in place. It begins with the
+look in words, such as “Dashed red line”. They work as other ready-made tools do, with number keys
+in the order in which they were saved.
+
+- While a saved tool is in use as it was saved, the column has **Rename** and **Remove** for it.
+  With another setting changed it has **Update** instead, which saves the settings under the same
+  name.
+- A name that another tool already has turns **Save** and **Rename** into **Replace**.
+- They are kept in this browser and not in the design. Another window has them at once. What cannot
+  be read is left out, and the rest is there. Where the browser refuses to keep anything, they last
+  until the page is closed, and the status bar says so.
 
 ## 7. The grid
 

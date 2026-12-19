@@ -73,8 +73,11 @@ export function pictureClues(colours: readonly Ink[]): Toolset {
   };
 }
 
-/** The toolsets, with Picture clues in these colours. */
-export const toolsets = (colours: readonly Ink[]): readonly Toolset[] => [NUMBER_GRIDS, pictureClues(colours)];
+export const MY_TOOLS = "My tools";
+
+/** The toolsets, with Picture clues in these colours, and the tools that a person keeps for themselves. */
+export const toolsets = (colours: readonly Ink[], own: readonly ReadyMade[] = []): readonly Toolset[] =>
+  [NUMBER_GRIDS, pictureClues(colours), { name: MY_TOOLS, tools: own }];
 
 /** The colours of the fills among some marks, in their order, each once. */
 export function paintedWith(marks: Iterable<[Key, Mark]>, known: readonly Ink[] = []): Ink[] {

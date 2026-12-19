@@ -330,7 +330,8 @@ function readTool(value: unknown, tools: Source): string {
 const DASHES = ["solid", "dashed", "dotted"] as const;
 const ENDS = ["none", "bulb", "ring", "arrow", "bar"] as const;
 
-function readLook(kind: MarkKind, value: unknown, looks: Source): Look {
+/** The look that a name stands for among some looks. What else is written with it is left out. */
+export function readLook(kind: MarkKind, value: unknown, looks: Source): Look {
   const id = readString(value, "The look of a mark");
   const name = `The look "${id}"`;
   const look = asObject(field(looks, id), name);
