@@ -1,0 +1,19 @@
+import { expect, it } from "vitest";
+import { drawnAs, example, linesWithClues, picturesFor } from "../src/testing/pictures";
+
+it("has clues in three directions, an empty line in each, and one solution", () => {
+  const document = example("three-axis-picture");
+  const lines = linesWithClues(document, "g1");
+  expect(lines).toHaveLength(18);
+  expect(lines.filter(({ runs }) => !runs.length).map(({ name }) => name)).toEqual(["g1.left 5", "g1.lower-right 0", "g1.upper-right 3"]);
+  const solutions = picturesFor(lines);
+  // The rows from their first triangle to their last. The top one begins with one that points up.
+  expect(solutions.map((picture) => drawnAs(document, "g1", picture, new Map([["#c8452f", "R"], ["#22335c", "N"]])))).toEqual([[
+    "....R..",
+    "....RRR..",
+    "..R.RRRRR..",
+    "..NNNNNNNNN",
+    "..NNNNNNN",
+    ".......",
+  ]]);
+});

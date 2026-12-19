@@ -81,7 +81,7 @@ can begin with slots for clues on its sides.
 | Space lines apart        | With **Grid**, drag a grip between two lines across them, or open a gap in the panel and type its size         |
 | Put clues beside a grid  | With **Grid**, pull a **+ clues** tab out, one slot for each cell of the way. **New** can begin with clues     |
 | Change clue slots        | With **Grid**, pull the grip on their outer edge or push it in, or set them in the panel                       |
-| Type stacks of clues     | Use a clue tool of **Picture clues**, or **Continue**. Space adds the next clue, Enter starts the next line    |
+| Type stacks of clues     | Use a clue tool of **Picture clues**. Space adds a clue, Enter starts the next line, Alt+4 goes on in colour 2 |
 | Add another grid         | With **Grid**, click **Add grid**: other cells, another size. Drag its name to move it, with Alt anywhere      |
 | Shape another grid       | With **Grid**, click it, its name or its entry in the panel, where it can be named, sized, placed and removed  |
 | Join two grids           | Hold Alt and drag a **Line** from one to the other. Its ends follow when a grid is moved                       |
@@ -95,8 +95,10 @@ the browser. **Open** (Ctrl+O) reads it again. Designs are not kept in the brows
 before you close the page. Undo lasts until you open or make another design.
 
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
-grids with gaps and with clue blocks, the same grids with texts on every sort of place, and the
-layered 5 × 5 and perforated grid exercises of the plan as the browser tests draw them.
+grids with gaps and with clue blocks, and the same grids with texts on every sort of place. The
+browser tests draw three exercises of the plan from New (layered 5 × 5, perforated grid, coloured
+picture) and two of its puzzles (three-axis picture, two grids). Each puzzle has a script beside it
+that finds its one solution.
 
 **Files need not stay readable while there are prototypes.** This one writes version 5, and cannot
 open the files of earlier prototypes. A file with marks that this version cannot draw yet opens all
