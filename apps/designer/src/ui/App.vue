@@ -285,12 +285,11 @@ onBeforeUnmount(() => {
       <span :style="{ translate: `${state.doing.at[0] + 28}px ${state.doing.at[1] + 12}px` }">{{ state.doing.words }}</span>
     </div>
 
-    <HelpPanel v-if="helpOpen" class="panel" :tool="state.tool" @choose="studio.choose($event)" @close="helpOpen = false" />
-    <aside v-else class="panel" aria-label="Settings">
+    <aside class="panel" aria-label="Settings">
       <section>
         <h2>
           <span class="eyebrow">{{ eyebrow }}</span>{{ tool.name }}
-          <button type="button" class="ask" :aria-label="`Help for ${tool.name}`" title="Help (F1)" @click="helpOpen = true">?</button>
+          <button type="button" class="ask" :aria-label="`Help for ${tool.name}`" title="Help (F1)" :aria-pressed="helpOpen" @click="helpOpen = !helpOpen">?</button>
         </h2>
         <svg v-if="sample" class="sample" :viewBox="sample.box" aria-hidden="true"><Shapes :shapes="sample.shapes" /></svg>
         <PaintSettings
@@ -332,6 +331,7 @@ onBeforeUnmount(() => {
         of the start. The others are kept and saved with the file.
       </p>
     </aside>
+    <HelpPanel v-if="helpOpen" class="panel" :tool="state.tool" @choose="studio.choose($event)" @close="helpOpen = false" />
 
     <footer class="status">
       <div class="hints">

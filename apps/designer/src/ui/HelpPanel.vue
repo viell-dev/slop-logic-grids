@@ -18,6 +18,9 @@ defineEmits<{ choose: [tool: ToolId]; close: [] }>();
 /** The rows shown: those of the active tool, which they follow, or those of the toolsets. */
 const section = ref<ToolId | "toolsets">(props.tool);
 watch(() => props.tool, (tool) => { section.value = tool; });
+/** Other rows are read from their top, however far the ones before them were scrolled. */
+const panel = ref<HTMLElement>();
+watch(section, () => panel.value?.scrollTo(0, 0), { flush: "post" });
 const TOOLSETS = { name: "Toolsets", icon: "toolset", key: "1–0" } as const;
 const current = computed(() => (section.value === "toolsets" ? TOOLSETS : TOOLS.find((entry) => entry.id === section.value)!));
 const rows = computed(() => HELP[section.value].map((row) => {
@@ -47,7 +50,7 @@ const reach = (row: Row, axis: 0 | 1, way: 1 | -1) =>
 </script>
 
 <template>
-  <section class="help" aria-label="Help">
+  <section ref="panel" class="help" aria-label="Help">
     <header>
       <Icon :name="current.icon" />
       <h2>{{ current.name }}</h2>

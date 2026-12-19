@@ -13,7 +13,7 @@ lines, cages and regions in standard or own colours, also from ready-made tools 
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
 regions on square grids and can still be run from its tag.
 
-![A turtle painted on a grid of triangles, with help for Fill open beside it](./docs/images/designer.png)
+![A turtle painted on a grid of triangles, with the settings and the help for Fill beside it](./docs/images/designer.png)
 
 ## Run it
 
@@ -87,7 +87,7 @@ can begin with slots for clues on its sides.
 | Shape another grid       | With **Grid**, click it, its name or its entry in the panel, where it can be named, sized, placed and removed  |
 | Join two grids           | Hold Alt and drag a **Line** from one to the other. Its ends follow when a grid is moved                       |
 | Draw without a mouse     | Tab to the sheet, move with the arrow keys, Enter starts and ends a stroke. Esc leaves the sheet               |
-| Look up a tool           | Press F1 or the **?** beside the tool's name. The pictures show the hand, the keys and what they leave behind  |
+| Look up a tool           | Press F1 or the **?** by the tool's name, again to close it. A narrow window shows it in place of the settings |
 
 ## Keep your work
 

@@ -75,7 +75,8 @@ Use these words and no others.
 No maximum width. The sheet takes everything that is left. Small grids are not stretched: 100% is 56
 px for a cell, which is the first view. **Fit** shows everything on the sheet and stops at 140%.
 **Home** shows the main grid. Free zoom goes further. Only the toolset list and the colour picker
-open over anything, and both stay inside the window.
+open over anything, and both stay inside the window. Help, when it is open, stands to the right of
+the panel.
 
 The top of the panel always shows a live sample of exactly what the next mark will look like. With
 Select and nothing selected, the panel shows the grid, and in End what End adds. When the window is
@@ -86,7 +87,7 @@ teal to End.
 
 ### Help
 
-![Help open beside the drawing, showing the active tool](./images/p22-help.png)
+![Help open to the right of the settings, showing the active tool](./images/p22-help.png)
 
 **Still pictures with a short text beside them.** Each thing a tool can do is one row: a caption of
 at most eight words and two to four frames that show the hand, the keys held and what is on the
@@ -94,10 +95,14 @@ grid. No video, no animation, no page of prose. The picture at the top of [secti
 5](#5-how-every-drawing-tool-behaves) is made this way and is the model.
 
 - **Closed until asked for.** One click on the **?** beside the tool's name, or F1, opens the rows
-  for that tool. Another click closes them. Nothing ever opens help by itself.
-- Open, it takes the place of the panel and makes it 420 px wide, so the drawing stays visible and
-  the author can look and try at the same time. It follows the active tool. A list at the top leads
-  to every other tool, the grid, and Start and End.
+  for that tool. Another click closes them, and so does **Close**, which stays in sight while the
+  rows scroll. Nothing ever opens help by itself.
+- Open, it stands to the right of the panel, so that the author can read a row, change a setting and
+  try it on the drawing at the same time. It is about 420 px wide, more in a wide window so that its
+  pictures are larger, and a little less in a small one. In a window up to 1264 px wide it takes the
+  place of the panel, as the drawing would not have enough room beside both.
+- It follows the active tool, and the rows of another tool start at their top. A list at the top
+  leads to every other tool, the grid, and Start and End.
 - The tool's own stroke comes first. The common rules follow and look the same for every tool,
   because they are the same.
 - **The frames are drawn by the designer itself.** A row is data: a small starting grid, the path of
@@ -956,8 +961,10 @@ Answers from 17 December 2026, recorded in
 [#106](https://github.com/viell-dev/slop-logic-grids/issues/106). A finding from a trial can still
 change any of them. Numbers 20 and 21 are how this plan takes up what the owner added while reading.
 Numbers 26 to 28 are the owner's answers to the slice 5 trial in
-[#132](https://github.com/viell-dev/slop-logic-grids/issues/132), and number 29 is a finding from
-slice 7 in [#94](https://github.com/viell-dev/slop-logic-grids/issues/94).
+[#132](https://github.com/viell-dev/slop-logic-grids/issues/132), number 29 is a finding from slice
+7 in [#94](https://github.com/viell-dev/slop-logic-grids/issues/94), and number 11 was changed after
+someone new had drawn with Help alone in
+[#142](https://github.com/viell-dev/slop-logic-grids/issues/142).
 
 | #   | Decision                                                                                                                                                                                                                                                                                                                                                 | Where              |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
@@ -971,7 +978,7 @@ slice 7 in [#94](https://github.com/viell-dev/slop-logic-grids/issues/94).
 | 8   | Prototype 20's application, engine and checks leave `main`, as does Prototype 21's code; tags keep both                                                                                                                                                                                                                                                  | Slice 1            |
 | 9   | Files need not stay readable between prototypes until the project aims for 0.1.0                                                                                                                                                                                                                                                                         | Section 9          |
 | 10  | Snapping dots can be part of the finished look, not only an editing help                                                                                                                                                                                                                                                                                 | Section 7, Looks   |
-| 11  | Help opens beside the drawing in place of the panel, so that it can be read while drawing                                                                                                                                                                                                                                                                | Section 4, Help    |
+| 11  | Help opens to the right of the panel, so that it can be read while drawing and while changing a setting. At first it took the panel's place                                                                                                                                                                                                              | Section 4, Help    |
 | 20  | Own colours are as close at hand as the standard ones, with a pipette on every colour line. How they work with toolsets is tried out                                                                                                                                                                                                                     | Section 6, Colours |
 | 21  | Export opens a preview in which the rules can be added beside or below the puzzle under a title of their own, and the author's name after the puzzle's title. The rules may use a small part of CommonMark                                                                                                                                               | Section 9          |
 | 26  | **Picture clues** keeps following the colours of the design: a picture has a set palette, rarely of more than eight colours                                                                                                                                                                                                                              | Section 6          |
