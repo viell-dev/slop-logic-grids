@@ -12,5 +12,5 @@ export default defineConfig({
     // Notices for bundled npm packages; scripts/notices.mjs appends the project license.
     license: { fileName: "licenses.md" },
   },
-  test: { include: ["src/**/*.test.ts"], environment: "node" },
+  test: { include: ["src/**/*.test.ts", "examples/*.test.ts"], environment: "node" },
 });

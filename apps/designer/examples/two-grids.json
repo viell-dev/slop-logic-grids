@@ -1,0 +1,39 @@
+{
+  "format": "logic-grids",
+  "version": 5,
+  "id": "example-two-grids",
+  "title": "Two grids",
+  "rules": "Fill in both grids so that every row and every column holds each of the numbers 1 to 4 once. Two cells that are joined by a line hold the same number.",
+  "colours": ["#f4efe3"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "dotted", "frame": "heavy", "paper": "#f4efe3" }
+    },
+    "g2": {
+      "kind": "square", "name": "Grid 2", "at": [7, 0.8], "unit": 0.6,
+      "cells": [[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "dotted", "frame": "heavy", "paper": "#f4efe3" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "#cdc7ba", "width": 0.3, "dash": "solid", "ends": ["bulb", "bulb"] },
+    "l2": { "ink": "auto", "size": 0.6, "weight": 400, "face": "sans" }
+  },
+  "tools": {},
+  "start": {
+    "line|#1": { "look": "l1", "runs": [["g2/f:1,0", "g1/f:2,0"]] },
+    "line|#2": { "look": "l1", "runs": [["g2/f:1,2", "g1/f:3,1"]] },
+    "line|#3": { "look": "l1", "runs": [["g2/f:0,3", "g1/f:3,2"]] },
+    "text|g1/f:0,3": { "look": "l2", "text": "3" },
+    "text|g1/f:1,0": { "look": "l2", "text": "2" },
+    "text|g1/f:2,1": { "look": "l2", "text": "4" },
+    "text|g1/f:3,3": { "look": "l2", "text": "4" },
+    "text|g2/f:0,2": { "look": "l2", "text": "3" },
+    "text|g2/f:2,1": { "look": "l2", "text": "3" }
+  },
+  "end": {}
+}

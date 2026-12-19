@@ -1,0 +1,50 @@
+{
+  "format": "logic-grids",
+  "version": 5,
+  "id": "example-coloured-picture",
+  "title": "Coloured picture",
+  "rules": "Colour cells to make a picture. The numbers above a column and beside a row give the lengths of its runs of coloured cells, in order and each in its colour. At least one cell stays empty between two runs of the same colour. Runs of different colours may touch. A line without numbers stays empty.",
+  "colours": [],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 4], [1, 0, 4], [2, 0, 4], [3, 0, 4], [4, 0, 4]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    },
+    "g1.top": {
+      "kind": "clues", "name": "Columns, top", "of": "g1", "axis": "y", "end": "start",
+      "depth": 2, "slot": 1, "gap": 0.12, "together": true,
+      "look": { "boxes": "none" }
+    },
+    "g1.left": {
+      "kind": "clues", "name": "Rows, left", "of": "g1", "axis": "x", "end": "start",
+      "depth": 3, "slot": 1, "gap": 0.12, "together": true,
+      "look": { "boxes": "none" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "auto", "size": 0.5, "weight": 400, "face": "sans", "backing": "box", "backingPaint": "#c8452f" },
+    "l2": { "ink": "auto", "size": 0.5, "weight": 400, "face": "sans", "backing": "box", "backingPaint": "#2f9c95" }
+  },
+  "tools": {},
+  "start": {
+    "text|g1.left/f:0;0": { "look": "l1", "text": "1" },
+    "text|g1.left/f:0;1": { "look": "l1", "text": "1" },
+    "text|g1.left/f:0;2": { "look": "l1", "text": "1" },
+    "text|g1.left/f:1;0": { "look": "l1", "text": "5" },
+    "text|g1.left/f:2;0": { "look": "l1", "text": "3" },
+    "text|g1.left/f:3;0": { "look": "l2", "text": "1" },
+    "text|g1.left/f:3;1": { "look": "l2", "text": "1" },
+    "text|g1.left/f:4;0": { "look": "l2", "text": "2" },
+    "text|g1.top/f:0;0": { "look": "l1", "text": "2" },
+    "text|g1.top/f:1;0": { "look": "l1", "text": "2" },
+    "text|g1.top/f:2;0": { "look": "l2", "text": "2" },
+    "text|g1.top/f:2;1": { "look": "l1", "text": "3" },
+    "text|g1.top/f:3;0": { "look": "l2", "text": "1" },
+    "text|g1.top/f:3;1": { "look": "l1", "text": "2" },
+    "text|g1.top/f:4;0": { "look": "l2", "text": "1" },
+    "text|g1.top/f:4;1": { "look": "l1", "text": "2" }
+  },
+  "end": {}
+}
