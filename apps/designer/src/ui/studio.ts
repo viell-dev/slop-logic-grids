@@ -1861,7 +1861,10 @@ export class Studio {
     if (document.revision !== revision) {
       const tools = DRAWING.flatMap((tool) => {
         const look = had.find(({ settings }) => settings === state[tool])?.look;
-        return look ? [{ tool, before: recoloured(look, from, from), after: recoloured(look, from, to) }] : [];
+        if (!look) return [];
+        const after = recoloured(look, from, to);
+        // A backing that was white without saying so is that again.
+        return [{ tool, before: Object.fromEntries(Object.keys(after).map((name) => [name, look[name as keyof typeof look]])), after }];
       });
       this.turns.set(document.lastStep!, { from, to, tools });
     }

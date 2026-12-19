@@ -73,6 +73,19 @@ describe("changing a colour everywhere", () => {
     expect([state.fill.paint, state.line.ink]).toEqual([{ split: [RED, TEAL] }, GOLD]);
   });
 
+  it("leaves a tool without a paint behind its texts after undo, where it had none", () => {
+    const studio = painted("#ffffff");
+    const { state } = studio;
+    Object.assign(state.text, { backing: "disc" });
+    studio.changeEverywhere("#ffffff", GOLD);
+    studio.settleLook();
+    expect(state.text.backingPaint).toBe(GOLD);
+    studio.undo();
+    expect("backingPaint" in state.text).toBe(false);
+    studio.redo();
+    expect(state.text.backingPaint).toBe(GOLD);
+  });
+
   it("is kept before anything else is done, and is no step when the colour is the same again", () => {
     const studio = painted(RED);
     studio.changeEverywhere(RED, GOLD);
