@@ -9,7 +9,7 @@ ground up in small steps. At the moment it makes grids of squares or triangles, 
 if you like, and reshapes them, paints their cells in colours, patterns or two-colour tiles, traces
 borders, cuts cells into pieces, types text where a click puts the caret, places symbols, draws
 lines, cages and regions in standard or own colours, also from ready-made tools in two toolsets, and
-selects, restyles, moves and copies what is drawn. [The plan](./docs/plans/prototype-22.md)
+selects, restyles, moves, copies and erases what is drawn. [The plan](./docs/plans/prototype-22.md)
 describes what follows. [Prototype
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
 regions on square grids and can still be run from its tag.
@@ -82,6 +82,7 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Put marks side by side   | Select one that shares its cell and choose **Side by side**. On a side or corner they stand so already         |
 | Take back the last cells | Back up before you let go of the button. What was there before comes back                                      |
 | Erase                    | Drag with the right button, or start where the chosen look already is                                          |
+| Erase marks of any kind  | Choose **Eraser** (E). A click takes the top mark, a drag all that it passes. Switch off the kinds to keep     |
 | Drop a stroke            | Press Esc before you let go                                                                                    |
 | Undo and redo            | Ctrl+Z and Ctrl+Y. A drag is one step                                                                          |
 | Move the sheet           | Hold Space or the middle button and drag, choose **Hand** (H), or turn the wheel                               |

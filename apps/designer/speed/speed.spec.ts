@@ -94,6 +94,14 @@ for (const side of [50, 100]) {
     await page.mouse.down();
     report("move a mark", await cost(page, session, (i) => page.mouse.move(...row[38 - i]!), 30), limits(8));
     await page.mouse.up();
+    // The Eraser looks at everything that it runs over, however long the way from one move to the next is.
+    await page.keyboard.press("e");
+    const below = await Promise.all(Array.from({ length: 40 }, (_, i) => designer.at([i + 0.5, 13.4])));
+    await page.mouse.move(...below[0]!);
+    await page.mouse.down();
+    report("erase", await cost(page, session, (i) => page.mouse.move(...below[i]!), 40), limits(8));
+    await page.mouse.up();
+    await page.keyboard.press("v");
     // An outline goes round every mark, as wide on the screen at every zoom.
     await page.keyboard.press("Control+a");
     await page.keyboard.down("Control");

@@ -1,8 +1,8 @@
 /**
- * Which marks lie at a point of the sheet, and which ones in a box, by arithmetic like everything the tools do. What lies
- * on top comes first, in the order in which the sheet draws.
+ * Which marks lie at a point of the sheet, and which ones in a box, by arithmetic like everything the tools do. What lies on
+ * top at a point comes first, in the order in which the sheet draws.
  */
-import { kindOf, keyOf, placeOf, type AreaMark, type Key, type LineMark, type Mark } from "../document/design";
+import { kindOf, keyOf, type AreaMark, type Key, type LineMark, type Mark } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import { compareKeys } from "../document/writeFile";
 import { toField, toSheet, type Field, type Fields } from "../geometry/fields";
@@ -21,9 +21,6 @@ export interface Hits {
   /** What the cell holds besides, with what is under the point. Marks on its sides and corners count only under it. */
   here: Key[];
 }
-
-/** Lines, areas and free marks have a number in place of a place, and can be anywhere. */
-const numbered = (key: Key): boolean => key.includes("|#");
 
 /** The marks on a cell itself and on its spots, parts and spokes. */
 function inCell(document: DesignDocument, drawing: Drawing, { lattice }: Field, cell: Cell): Key[] {
@@ -54,10 +51,8 @@ function nearCell(document: DesignDocument, drawing: Drawing, { lattice }: Field
   return [...borders.filter((key) => marks.has(key)), ...standingOn(document, drawing, [...cells.filter((one) => one !== cell), ...sides, ...corners])];
 }
 
-/**
- * The marks at a point of the sheet. `reach` is how near the pointer has to come to something thin, also on the sheet.
- */
-export function marksAt(document: DesignDocument, scene: Scene, drawing: Drawing, at: Point, reach: number): Hits {
+/** The marks that can reach to a point, and those that its cell holds. They are the same for all points of a cell. */
+export function nearby(document: DesignDocument, scene: Scene, drawing: Drawing, at: Point): { cell: Cell | null; near: Set<Key>; here: Set<Key> } {
   const marks = document.marks(drawing);
   const [own] = scene.fields.printedAt(at);
   const cell = own ? own.lattice.cellAt(toField(own, at)) : null;
@@ -75,11 +70,20 @@ export function marksAt(document: DesignDocument, scene: Scene, drawing: Drawing
     }
     for (const key of nearCell(document, drawing, field, nearest)) near.add(key);
   }
-  for (const [key, mark] of marks) {
-    if (!numbered(key)) continue;
+  for (const key of document.anywhere(drawing)) {
+    const mark = marks.get(key)!;
     if (!("cells" in mark) || mark.cells.some((one) => cells.has(one))) near.add(key);
     if (cell !== null && holds(mark, cell)) here.add(key);
   }
+  return { cell, near, here };
+}
+
+/**
+ * The marks at a point of the sheet. `reach` is how near the pointer has to come to something thin, also on the sheet.
+ */
+export function marksAt(document: DesignDocument, scene: Scene, drawing: Drawing, at: Point, reach: number): Hits {
+  const marks = document.marks(drawing);
+  const { cell, near, here } = nearby(document, scene, drawing, at);
   const found = [...near].flatMap((key) => {
     const bodies = bodiesOf(scene, drawing, key, marks.get(key)!);
     const hits = bodies.map((body) => ({ key, height: heightOf(body.layer), away: awayFrom(body, at) })).filter(({ away }) => away <= reach);

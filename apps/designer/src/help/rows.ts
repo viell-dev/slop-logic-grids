@@ -6,6 +6,7 @@ import type { AreaMark, BorderLook, Key, LineLook, LineMark, Look, Paint, Symbol
 import type { NewClues, Size } from "../document/newDesign";
 import type { Point } from "../geometry/names";
 import type { AreaSettings } from "../tools/area";
+import type { Erases } from "../tools/eraser";
 import type { FillSettings } from "../tools/fill";
 import type { LineSettings } from "../tools/line";
 import { symbolLook, type SymbolSettings } from "../tools/symbol";
@@ -55,8 +56,8 @@ export interface Row {
    * clue block of it, and so do the stops of a line. Lines are numbered in the order they are drawn, as `line|#1`.
    */
   before?: Readonly<Record<Key, Look | TextMark | LineMark | AreaMark>>;
-  /** The look that the tool draws with. */
-  look?: FillSettings | BorderLook | TextSettings | SymbolSettings | LineSettings | AreaSettings;
+  /** The look that the tool draws with, or the kinds that the Eraser takes when some are switched off. */
+  look?: FillSettings | BorderLook | TextSettings | SymbolSettings | LineSettings | AreaSettings | Erases;
   /** For a row of Grid that is about clues: the tabs that pull them out show as well, and the clue blocks there are. */
   tabs?: true;
   clues?: NewClues;
@@ -995,6 +996,45 @@ const select: Row[] = [
   },
 ];
 
+const erasing: Row[] = [
+  {
+    caption: "A click erases the top mark.",
+    says: "A digit stands on a thermometer, over a teal cell. A click there takes the digit, which is on top. A second click takes the thermometer, the whole of it, and the cell stays teal.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: { ...painted(TEAL, "f:1,1"), ...drawn(THERMOMETER, "f:0,1 f:1,1 f:2,1 f:3,1"), ...written("5", "f:1,1") },
+    moves: [{ way: [[1.6, 1.6]], button: "left" }, { way: [[1.6, 1.6]], button: "left" }],
+    frames: ["before", { move: 0, point: 0 }, { move: 1, point: 0 }],
+  },
+  {
+    caption: "A drag erases all that it passes.",
+    says: "The drag goes over a teal cell with a digit, then over one side of a red border, and then over the lower half of a navy line. Those go, and the rest of the border and of the line stays.",
+    grid: { kind: "square", columns: 4, rows: 3 },
+    before: {
+      ...painted(TEAL, "f:0,1 f:0,2"), ...written("5", "f:0,1"), ...marks("border", "e:1,0,W e:1,1,W e:1,2,W", border(RED)),
+      ...drawn({ ...THERMOMETER, ink: NAVY, ends: ["none", "none"] }, "f:2,0 f:2,1 f:2,2"),
+    },
+    moves: [{ way: [[0.4, 1.7], [1.5, 1.8], [2.6, 1.9]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "Backing up brings marks back.",
+    says: "A drag over the top row empties the second and the third cell. Going back with the button still held brings the third cell back.",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    before: { ...painted(TEAL, "f:1,0 f:2,0"), ...written("3", "f:1,0"), ...written("7", "f:2,0") },
+    moves: [{ way: [[0.4, 0.4], [2.6, 0.4], [1.4, 0.7]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
+    caption: "Kinds that are switched off stay.",
+    says: "Only Fills is on in the panel. The same drag over two teal cells with digits empties the cells, and the digits stay.",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    before: { ...painted(TEAL, "f:1,0 f:2,0"), ...written("3", "f:1,0"), ...written("7", "f:2,0") },
+    look: { text: false, symbol: false, fill: true, border: false, line: false, area: false },
+    moves: [{ way: [[0.4, 0.4], [3.4, 0.4]], button: "left" }],
+    frames: ["before", { move: 0, point: 1 }],
+  },
+];
+
 const ORANGE = "#e07a1f";
 
 const toolsets: Row[] = [
@@ -1022,4 +1062,4 @@ const toolsets: Row[] = [
 ];
 
 /** The rows of each tool, and of the toolsets, whose rows say which tool draws. */
-export const HELP: Record<ToolId | "toolsets", readonly Row[]> = { select, text, symbol: symbols, fill, border: tracing, line: lines, area: areas, grid: shaping, hand, toolsets };
+export const HELP: Record<ToolId | "toolsets", readonly Row[]> = { select, text, symbol: symbols, fill, border: tracing, line: lines, area: areas, eraser: erasing, grid: shaping, hand, toolsets };

@@ -103,6 +103,10 @@ const ENDS: Record<string, Record<string, string>> = {
   "A region and a cage share cells.": { [K]: "area=f:1,0+f:1,1", [N]: "area=f:0,0+f:1,0+f:2,0" },
   "Round corners over two cells make a pill.": { [N]: "area=f:0,0+f:1,0" },
   "The right button takes cells from any area.": { [K]: "area=f:0,0+f:2,0", [N]: "area=f:0,1+f:2,1" },
+  "A click erases the top mark.": { [T]: "f:1,1" },
+  "A drag erases all that it passes.": { [T]: "f:0,2", [R]: "e:1,0,W e:1,2,W", [N]: "line=f:2,0-f:2,1" },
+  "Backing up brings marks back.": { [T]: "f:2,0", auto: "f:2,0=7" },
+  "Kinds that are switched off stay.": { auto: "f:1,0=3 f:2,0=7" },
   "A number takes up a ready-made tool.": { auto: "area=f:0,0+f:1,0+f:1,1 f:0,0#0=9" },
   "Picture clues follows the colours of the cells.": { "#e07a1f": "f:0,0 f:0,1 f:1,1 f:2,1", [N]: "f:2,0" },
   "Each drag is its own line.": { [N]: "line=f:0,0-f:1,0-f:2,0(none,arrow) line=f:2,0-f:2,1-f:3,1(none,arrow)" },
@@ -214,5 +218,5 @@ it("moves the second grid in the row about names, and leaves the first where it 
 });
 
 it("has an expected end for every row of a tool that draws and no other", () => {
-  expect(Object.keys(ENDS).sort()).toEqual([...HELP.select, ...HELP.text, ...HELP.symbol, ...HELP.fill, ...HELP.border, ...HELP.line, ...HELP.area, ...HELP.toolsets].map((row) => row.caption).sort());
+  expect(Object.keys(ENDS).sort()).toEqual([...HELP.select, ...HELP.text, ...HELP.symbol, ...HELP.fill, ...HELP.border, ...HELP.line, ...HELP.area, ...HELP.eraser, ...HELP.toolsets].map((row) => row.caption).sort());
 });

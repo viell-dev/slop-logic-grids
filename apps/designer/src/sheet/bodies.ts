@@ -33,6 +33,9 @@ export interface Body {
   shape?: { d: string; width: number };
 }
 
+/** What a part covers, whatever layer it lies in. */
+export type Cover = Omit<Body, "layer">;
+
 /** What a cell, or a part of one, covers on the sheet. Nothing when it is not there at the moment. */
 function pieceOf(field: Field, place: Place): Pick<Body, "loops" | "inside">[] {
   const { cell, slices } = slicesAt(field.lattice, place);
@@ -105,7 +108,7 @@ export function bodiesOf(scene: Scene, drawing: Drawing, key: Key, mark: Mark): 
 }
 
 /** How far a point is from a stretch between two others. */
-function fromStretch(p: Point, a: Point, b: Point): number {
+export function fromStretch(p: Point, a: Point, b: Point): number {
   const along = subtract(b, a);
   const length = along[0] ** 2 + along[1] ** 2;
   const t = length ? Math.min(1, Math.max(0, ((p[0] - a[0]) * along[0] + (p[1] - a[1]) * along[1]) / length)) : 0;
@@ -137,7 +140,7 @@ export function awayFrom({ loops, circle, strokes }: Body, p: Point): number {
 const DEEP = 0.005;
 
 /** The stretches that a shape is drawn along or bounded by, and how far it reaches beyond them. */
-function stretchesOf({ loops, circle, strokes }: Body): { stretches: [Point, Point][]; beyond: number } {
+function stretchesOf({ loops, circle, strokes }: Cover): { stretches: [Point, Point][]; beyond: number } {
   if (circle) return { stretches: [[circle.at, circle.at]], beyond: circle.radius };
   const runs = loops ? loops.map((loop) => [...loop, loop[0]!]) : strokes!.runs;
   return { stretches: runs.flatMap((run) => run.slice(1).map((b, i): [Point, Point] => [run[i]!, b])), beyond: loops ? 0 : strokes!.width / 2 };
@@ -166,7 +169,7 @@ export function boxAround(body: Body): [number, number, number, number] {
 }
 
 /** Whether two shapes cover some of the same sheet. Touching along a line is not covering. */
-export function overlap(one: Body, other: Body): boolean {
+export function overlap(one: Cover, other: Cover): boolean {
   const [a, b] = [stretchesOf(one), stretchesOf(other)];
   const near = a.beyond + b.beyond - DEEP;
   for (const s of a.stretches) {
@@ -176,7 +179,7 @@ export function overlap(one: Body, other: Body): boolean {
     }
   }
   // Nothing of their edges meets, so one lies in the other as a whole or they are apart.
-  const holds = ({ loops }: Body, { inside }: Body, { stretches }: typeof a) => loops !== undefined
+  const holds = ({ loops }: Cover, { inside }: Cover, { stretches }: typeof a) => loops !== undefined
     && [...(inside ?? []), ...stretches.map(([from, to]): Point => [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2])]
       .some((p) => within(loops, p) && loops.every((loop) => loop.every((from, i) => fromStretch(p, from, loop[(i + 1) % loop.length]!) > DEEP)));
   return holds(one, other, b) || holds(other, one, a);

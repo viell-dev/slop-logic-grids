@@ -29,6 +29,7 @@ import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type Size, type 
 import type { Stroke } from "../strokes/stroke";
 import { stopWord } from "../strokes/stops";
 import { LABEL, labelKey, labelPlace, labelSettings, type AreaSettings } from "../tools/area";
+import { ERASES_ALL, Erasing, type ErasePress, type Erases } from "../tools/eraser";
 import { turnedOn, type FillSettings } from "../tools/fill";
 import { cluesAt, ClueStroke, ROOM } from "../tools/clues";
 import { GapStroke, gridPanel, gripAt, gripsOf, GripStroke, gridTool, sameGrip, type Grip, type GridPanel } from "../tools/grid";
@@ -39,12 +40,12 @@ import { PICKER, Selecting, type SelectPress } from "../tools/select";
 import type { SymbolSettings } from "../tools/symbol";
 import { MoveStroke, onTag } from "../tools/tags";
 import { turnedBacking, type TextSettings } from "../tools/text";
-import { toolbox, type DrawingToolId, type Settings, type ToolId, type Using } from "../tools/toolbox";
+import { draws, toolbox, type DrawingToolId, type Settings, type ToolId, type Using } from "../tools/toolbox";
 import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool";
 import { TextPress, Typing, type LeftOff } from "../tools/typing";
 import { besideWords, slotWords, type GridEdit, type GridMix } from "./gridEdits";
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
-import { counted, hereOf, selectedOf, whereIs, type Here, type Selected } from "./selected";
+import { counted, hereOf, markWords, selectedOf, whereIs, type Here, type Selected } from "./selected";
 import { contentWords, facingWords, paintWords, placeWords } from "./words";
 
 /** Fields of the page that keep the keyboard while the pointer goes over the sheet. */
@@ -72,8 +73,12 @@ type Drag =
   | { kind: "press"; pointer: number; from: Point; waiting: Point[] | null; ground: Ground; stroke: TextPress }
   /** A press of Select, which is a click until it has gone far enough to move marks or draw a box. */
   | { kind: "select"; pointer: number; from: Point; waiting: boolean; press: SelectPress }
+  /** A press of the Eraser, which takes the top mark as a click, and what it passes over as a drag. */
+  | { kind: "erase"; pointer: number; from: Point; waiting: boolean; press: ErasePress }
   /** A drag that Esc has dropped, or a press that only chose a grid. Nothing more happens until the button is let go. */
   | { kind: "done"; pointer: number };
+/** Whether a drag is at work on marks. */
+const changes = ({ kind }: Drag): boolean => ["draw", "select", "erase"].includes(kind);
 
 /** How near the pointer has to come to something thin for Select to take it: in pixels, and at most in cells. */
 const REACH = { pixels: 4, cells: 0.15 };
@@ -95,6 +100,8 @@ export class Studio {
     border: { ink: "auto", width: 0.1, dash: "solid" } as BorderLook,
     line: { ink: "auto", width: 0.15, dash: "solid", ends: ["none", "none"], through: "auto" } as LineSettings,
     area: { outline: "dashes", ink: "auto", width: 0.04, label: true } as AreaSettings,
+    /** The kinds of marks that the Eraser takes. */
+    eraser: { ...ERASES_ALL } as Erases,
     /** Whether Shift counts at the moment, and what a stroke with it is doing, where the pointer is in the window. */
     shift: false,
     doing: null as { words: string; at: Point } | null,
@@ -145,6 +152,7 @@ export class Studio {
   private readonly tools: ReturnType<typeof toolbox>;
   private readonly shaper = gridTool();
   private selecting!: Selecting;
+  private erasing!: Erasing;
   /**
    * Typing where a click put the caret, and the label of an area that Area has just drawn. The hidden field takes the keys
    * and what input methods put together.
@@ -240,6 +248,7 @@ export class Studio {
     this.words = new Typing(document, this.state.text);
     this.labelled = null;
     this.selecting = new Selecting(document);
+    this.erasing = new Erasing(document, this.state.eraser);
     if (this.drag) this.drag = { kind: "done", pointer: this.drag.pointer };
     this.handle = undefined;
     this.savedRevision = 0;
@@ -316,7 +325,7 @@ export class Studio {
   /** Whether leaving now would lose something, a stroke in the making included. Changes nothing. */
   get unsaved(): boolean {
     return this.state.changed || this.typed !== null || this.mixing !== null || this.selecting.changing || this.typing.unwritten
-      || this.drag?.kind === "draw" || (this.drag?.kind === "select" && this.drag.press.moves);
+      || this.drag?.kind === "draw" || (this.drag?.kind === "select" && this.drag.press.moves) || (this.drag?.kind === "erase" && this.drag.press.drags);
   }
 
   setTitle(title: string): void {
@@ -329,7 +338,7 @@ export class Studio {
 
   /** Takes back the last step, or does it again. With Select what the step had changed is then selected. */
   private replay(way: "before" | "after"): void {
-    if (this.drag?.kind === "draw" || this.drag?.kind === "select") return;
+    if (this.drag && changes(this.drag)) return;
     this.finish();
     // The typing ends, and a click or a key puts the caret down again.
     this.typing.end();
@@ -501,7 +510,8 @@ export class Studio {
 
   private get tool(): PointerTool | null {
     const { tool } = this.state;
-    return tool === "hand" ? null : tool === "grid" ? this.shaper : tool === "select" ? PICKER : this.tools[tool];
+    if (draws(tool)) return this.tools[tool];
+    return tool === "hand" ? null : tool === "grid" ? this.shaper : PICKER;
   }
 
   /** What the tool draws on at a point of the sheet. Grid shapes the chosen grid wherever the pointer is, also from one of its clue blocks. */
@@ -580,6 +590,7 @@ export class Studio {
     }
     if (event.button !== 0 && event.button !== 2) return;
     if (this.state.tool === "select") return event.button === 0 ? this.pressSelect(event, pixel) : undefined;
+    if (this.state.tool === "eraser") return this.pressEraser(event, pixel);
     const keys: Keys = { ...heldIn(event), erase: event.button === 2 };
     const at = fromPixel(this.view, pixel);
     const other = this.otherGrid(at);
@@ -658,6 +669,15 @@ export class Studio {
     this.refreshOverlay();
   }
 
+  /** A press of the Eraser, with either button. */
+  private pressEraser(event: PointerEvent, pixel: Point): void {
+    this.say("");
+    const at = fromPixel(this.view, pixel);
+    this.last = this.document.fields.printedAt(at)[0] ?? this.last;
+    this.drag = { kind: "erase", pointer: event.pointerId, from: pixel, waiting: true, press: this.erasing.press(at, this.reach) };
+    this.refreshOverlay();
+  }
+
   /**
    * A double click edits the words of a text, which is then selected, so that its look can change as well. With Text it is
    * the text under the pointer, or else the one on the place nearest to it. With Select it also goes into other marks.
@@ -709,6 +729,13 @@ export class Studio {
       drag.waiting = false;
       drag.press.move(fromPixel(this.view, pixel), heldIn(event));
       this.refreshOverlay();
+    } else if (drag.kind === "erase") {
+      this.pointer = pixel;
+      if (drag.waiting && distance(pixel, drag.from) < CLICK) return;
+      drag.waiting = false;
+      const merged = event.getCoalescedEvents?.() ?? [];
+      for (const one of merged.length ? merged : [event]) drag.press.move(fromPixel(this.view, this.pixel(one)));
+      this.refreshOverlay();
     }
   }
 
@@ -749,6 +776,7 @@ export class Studio {
       this.syncField();
     }
     if (drag.kind === "select") drag.press.release();
+    if (drag.kind === "erase") this.releaseEraser(drag.press);
     this.typingEnded();
     this.refresh();
     this.hover(this.pixel(event), event);
@@ -825,9 +853,8 @@ export class Studio {
   /** What there is on a place for the tool in use: its kind of mark, or for Grid whether the cell is printed. */
   private contentAt(field: Field, place: Place, traces: boolean): string {
     const { tool } = this.state;
-    if (tool === "hand" || tool === "select") return "";
     if (tool === "grid") return field.cells.has(place) ? "printed" : "not printed";
-    return contentWords(this.document, "start", field, place, tool, traces);
+    return !draws(tool) ? "" : contentWords(this.document, "start", field, place, tool, traces);
   }
 
   /** Shows what a click or Enter would do where the pointer or the cursor is. */
@@ -852,6 +879,7 @@ export class Studio {
     const sheet = { setOverlay: (shapes: Shape[], hides?: Parameters<Sheet["setOverlay"]>[1]) => shown.setOverlay([...grips, ...shapes], hides) };
     if (state.tool === "text" || this.typing.caret) return this.refreshCaret();
     if (state.tool === "select") return this.refreshSelect();
+    if (state.tool === "eraser") return this.refreshEraser();
     const trail = drag?.kind === "draw" ? drag.stroke.trail : null;
     state.shift = this.keys.shift || trail?.fine === true;
     if (cursor && tool) {
@@ -956,11 +984,10 @@ export class Studio {
 
   /** What a click of Select would take where the pointer or the cursor is, faintly, or the box that a drag draws. */
   private refreshSelect(): void {
-    const { sheet, state, drag, cursor, pointer, selecting, document, view } = this;
+    const { sheet, state, drag, cursor, selecting, document, view } = this;
     if (!sheet) return;
     const pixel = 1 / (UNIT * view.zoom);
-    const stands = cursor && PICKER.cursor.point(this.groundOf(cursor.field), cursor.standing.place);
-    const at = cursor ? toSheet(cursor.field, stands!) : pointer && fromPixel(view, pointer);
+    const at = this.pointed;
     if (!at || this.space || drag) {
       if (!at || !drag) [state.where, state.content] = ["", ""];
       const box = drag?.kind === "select" ? drag.press.box : null;
@@ -974,10 +1001,43 @@ export class Studio {
     state.gripped = !cursor && !this.keys.shift && selecting.moves(under);
     state.copying = state.gripped && this.keys.ctrl;
     const [top] = under;
-    const faint = top !== undefined && !selecting.keys.includes(top)
-      ? coveredBy(sceneOf(document), "start", [top]).flatMap((one) => outlineShapes(one, pixel, true))
-      : [];
-    sheet.setOverlay([...faint, ...(cursor ? cursorShapes(cursor.field, cursor.standing.place, stands, false) : [])]);
+    sheet.setOverlay([...this.faint(top !== undefined && !selecting.keys.includes(top) ? top : undefined), ...this.pickerShapes()]);
+  }
+
+  /** What a click of the Eraser would take where the pointer or the cursor is. A drag shows itself. */
+  private refreshEraser(): void {
+    const { sheet, state, drag, cursor, document, erasing } = this;
+    if (!sheet) return;
+    const at = this.pointed;
+    const rubs = drag?.kind === "erase" && drag.press.drags;
+    if (!at || this.space || (drag && drag.kind !== "erase")) {
+      if (!at || !drag) [state.where, state.content] = ["", ""];
+      return sheet.setOverlay([]);
+    }
+    const [top] = erasing.at(at, this.reach).under;
+    state.where = cursor ? this.whereWords(cursor.field, cursor.standing.place, true) : whereIs(document, at);
+    const none = Object.values(state.eraser).some(Boolean) ? "nothing to erase" : "every kind is switched off";
+    state.content = rubs ? "" : top === undefined ? none : markWords(top, document.get("start", top)!);
+    sheet.setOverlay(rubs ? [] : [...this.faint(top), ...this.pickerShapes()]);
+  }
+
+  /** The point of the sheet that Select and the Eraser are on: that of the keyboard's cursor, or else of the pointer. */
+  private get pointed(): Point | null {
+    const { cursor, pointer, view } = this;
+    if (cursor) return toSheet(cursor.field, PICKER.cursor.point(this.groundOf(cursor.field), cursor.standing.place));
+    return pointer && fromPixel(view, pointer);
+  }
+
+  /** A faint outline around a mark that a click would take. */
+  private faint(key: Key | undefined): Shape[] {
+    return key === undefined ? [] : coveredBy(sceneOf(this.document), "start", [key]).flatMap((one) => outlineShapes(one, 1 / (UNIT * this.view.zoom), true));
+  }
+
+  private pickerShapes(): Shape[] {
+    const { cursor } = this;
+    if (!cursor) return [];
+    const { field, standing: { place } } = cursor;
+    return cursorShapes(field, place, PICKER.cursor.point(this.groundOf(field), place), false);
   }
 
   /**
@@ -1335,7 +1395,7 @@ export class Studio {
   /** Changes settings of the tool in use, for its next mark. */
   setLook(look: Partial<Settings[DrawingToolId]>): void {
     const { tool } = this.state;
-    if (tool === "select" || tool === "grid" || tool === "hand") return;
+    if (!draws(tool)) return;
     change(this.state[tool], look);
     this.refreshOverlay();
   }
@@ -1522,6 +1582,20 @@ export class Studio {
     this.refreshOverlay();
   }
 
+  /** Switches kinds of marks on or off for the Eraser. */
+  setErases(erases: Partial<Erases>): void {
+    Object.assign(this.state.eraser, erases);
+    this.refreshOverlay();
+  }
+
+  /** Lets go of the Eraser, and says which mark a click has taken. */
+  private releaseEraser(press: ErasePress): void {
+    const [top] = press.drags ? [] : press.under;
+    const words = top === undefined ? null : markWords(top, this.document.get("start", top)!);
+    press.release();
+    if (!press.drags) this.say(words === null ? "There is nothing to erase there" : `${words} erased`);
+  }
+
   /** Gives what is selected other settings. They show at once, and are one change once the hand lets go. */
   restyle(look: Partial<Settings[DrawingToolId]>): void {
     this.writeTyping();
@@ -1629,7 +1703,12 @@ export class Studio {
       this.drag = { kind: "done", pointer: drag.pointer };
       if (drag.press.moves) drag.press.release();
     }
-    if (typed || drag?.kind === "draw" || drag?.kind === "select") this.refreshOverlay();
+    if (drag?.kind === "erase") {
+      this.drag = { kind: "done", pointer: drag.pointer };
+      if (drag.press.drags) drag.press.release();
+      else drag.press.drop();
+    }
+    if (typed || (drag && changes(drag))) this.refreshOverlay();
   }
 
   /** Drops the stroke in the making. Tells whether there was one, or a cursor or the pipette to put away. */
@@ -1647,7 +1726,7 @@ export class Studio {
       // Letting go puts no caret down.
       this.drag = { kind: "done", pointer: this.drag.pointer };
       this.say("Drag dropped");
-    } else if (this.drag?.kind === "select") {
+    } else if (this.drag?.kind === "select" || this.drag?.kind === "erase") {
       this.drag.press.drop();
       this.drag = { kind: "done", pointer: this.drag.pointer };
       this.say("Drag dropped");
@@ -1699,6 +1778,7 @@ export class Studio {
     }
     if (key !== "Enter" || !this.tool) return false;
     if (this.state.tool === "select") return this.takeAtCursor(shift);
+    if (this.state.tool === "eraser") return this.eraseAtCursor();
     if (this.typed) this.finish();
     else {
       this.cursor ??= this.firstCursor(this.tool);
@@ -1729,6 +1809,17 @@ export class Studio {
     const { selecting } = this;
     const below = !shift && selecting.keys.length === 1 && selecting.at(at, this.reach).here.includes(selecting.keys[0]!);
     selecting.click(at, this.reach, { shift, alt: below });
+    this.refreshOverlay();
+    return true;
+  }
+
+  /** Enter erases the top mark where the keyboard's cursor is, and again the one below it. */
+  private eraseAtCursor(): boolean {
+    this.cursor ??= this.firstCursor(PICKER);
+    const at = this.cursor && this.pointed;
+    if (!at) return false;
+    this.releaseEraser(this.erasing.press(at, this.reach));
+    this.refresh();
     this.refreshOverlay();
     return true;
   }

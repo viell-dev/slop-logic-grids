@@ -7,6 +7,7 @@ import type { Row } from "../help/rows";
 import { strokeShape } from "../sheet/borderShapes";
 import { lineShapes } from "../sheet/lineShapes";
 import { symbolShapes } from "../sheet/symbolShapes";
+import { KINDS, type Erases } from "../tools/eraser";
 import { lineLook, type LineSettings } from "../tools/line";
 import { symbolMark, type SymbolSettings } from "../tools/symbol";
 import { paintShapes } from "../sheet/paintShapes";
@@ -58,8 +59,8 @@ const moved = computed(() => {
 const sample = computed(() => {
   // The pipette changes the look as the row goes on.
   const look = props.picture.look ?? props.look;
-  // Text shows the keys that were typed instead.
-  if (!look || "face" in look) return [];
+  // Text shows the keys that were typed instead, and the Eraser the names of the kinds that it takes.
+  if (!look || "face" in look || "fill" in look) return [];
   if ("paint" in look) return paintShapes(look.paint, [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5]], [0, 1, 2, 3, 4, 5, 6, 7]);
   if ("shape" in look) {
     const ink = look.ink === "auto" ? "#1a2030" : look.ink;
@@ -69,6 +70,8 @@ const sample = computed(() => {
   if ("ends" in look) return lineShapes(lineLook(look as LineSettings), [[[0.16, 0.25], [0.42, 0.25]]], 0.5, look.ink === "auto" ? "#1a2030" : look.ink);
   return [strokeShape(look as BorderLook, [[0.02, 0.25], [0.5, 0.25]], 1, look.ink, true)];
 });
+/** The kinds that the Eraser takes, where some are switched off. */
+const kinds = computed(() => (props.look && "fill" in props.look ? KINDS.filter(({ kind }) => (props.look as Erases)[kind]).map(({ name }) => name) : []));
 /** A double click holds the left button, twice. */
 const held = (button: string) => props.picture.button === button || (button === "left" && props.picture.button === "double");
 
@@ -109,6 +112,7 @@ const HAND = "M-5 1v-6a1.600 1.600 0 0 1 3 0v-2a1.600 1.600 0 0 1 3 0v2a1.600 1.
         <rect :x="-width / 2" y="-15" :width="width" height="28" rx="5" class="key" />
         <text y="5" class="label">{{ key }}</text>
       </g>
+      <text v-for="(name, i) in kinds" :key="name" x="26" :y="90 + 20 * i" class="label">✓ {{ name }}</text>
       <g v-if="!caps.length && sample.length" transform="translate(12 78)"><Shapes :shapes="sample" /></g>
     </g>
     <circle cx="15" cy="15" r="13" class="number" /><text x="15" y="21" class="label number">{{ number }}</text>

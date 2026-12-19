@@ -245,7 +245,7 @@ section, this section counts. These differences are known and meant:
 | Border B | Sides                                    | –                                             | Traces from corner to corner                  | May also walk through the middle of a cell         | –                                                       |
 | Line L   | Cells, corners, or the middles of sides  | –                                             | Traces through places, diagonals included     | May stop on cells, corners and middles in one line | One straight piece from press to release                |
 | Area A   | Cells                                    | A one-cell area, or takes the cell out of one | Draws an area, grows one, or takes cells out  | –                                                  | –                                                       |
-| Eraser E | Any mark                                 | Erases the top mark                           | Erases the kinds that are switched on         | –                                                  | –                                                       |
+| Eraser E | Any mark                                 | Erases the top mark                           | Erases what it passes over, piece by piece    | –                                                  | –                                                       |
 | Grid G   | Grids                                    | Cuts or restores a cell                       | Shapes the grid, see [section 7](#7-the-grid) | –                                                  | Moves a grid without snapping                           |
 | Hand H   | The sheet                                | –                                             | Pans                                          | –                                                  | –                                                       |
 
@@ -551,6 +551,24 @@ as with Text's **One character per place** off, until Enter, Esc or the next pre
   to End**, **Move to Start**.
 - Hold **I** while no caret shows, or press **Copy a look** in the panel, and click a mark to load
   its whole look into the tool. The [pipette](#colours) takes a single colour.
+
+### Eraser
+
+The right button of a drawing tool erases only what that tool draws. The Eraser takes marks of every
+kind, also several on one place.
+
+- A click takes the top mark, the whole of it. A faint outline shows it before, and the status bar
+  names it. Clicking on takes the marks below one after the other.
+- A drag rubs out what the pointer passes over: the sides of a border, the stretches of a line from
+  stop to stop, the cells of an area, the piece of a cell that is painted, and whole texts and
+  symbols. What is left of a line or an area stays.
+- A drag along a border leaves alone the ones that only end there, so that a wall comes out without
+  the walls that meet it.
+- Backing up brings back what the last step took, as with every tool that draws. One drag is one
+  undo step, and Esc drops it.
+- The panel has a switch for each kind: texts, symbols, fills, borders, lines and areas. A kind that
+  is switched off stays, for a click as for a drag. A coloured clue is a text.
+- With the keyboard the arrows move a cursor as for Select, and Enter takes the top mark there.
 
 ### Ready-made tools
 

@@ -12,8 +12,13 @@ export interface Settings { text: TextSettings; symbol: SymbolSettings; fill: Fi
 export type DrawingToolId = keyof Settings;
 /** A tool with its settings. */
 export type Using = { [Id in DrawingToolId]: { tool: Id; settings: Settings[Id] } }[DrawingToolId];
-/** Select takes the marks that there are, Grid shapes the grid, and Hand only moves the sheet. None of them draws. */
-export type ToolId = "select" | DrawingToolId | "grid" | "hand";
+/**
+ * Select takes the marks that there are, the Eraser takes them away, Grid shapes the grid, and Hand only moves the sheet.
+ * None of them draws.
+ */
+export type ToolId = "select" | DrawingToolId | "eraser" | "grid" | "hand";
+/** Whether a tool draws marks, with settings of its own for the next one. */
+export const draws = (tool: ToolId): tool is DrawingToolId => !["select", "eraser", "grid", "hand"].includes(tool);
 
 /** Every tool that draws. They read their settings anew for each mark. */
 export const toolbox = (settings: Settings): Record<DrawingToolId, DrawingTool> & { text: TextTool; symbol: SymbolTool; fill: FillTool; area: AreaTool } => ({

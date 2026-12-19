@@ -157,7 +157,7 @@ button:disabled { color: #7b8492; cursor: default; }
 .sheet:focus-visible { outline-offset: -2px; }
 .sheet.pointed:focus-visible { outline: none; }
 /* The cover has the cursor. On the sheet every mark would inherit it and be styled again whenever it changes. */
-.sheet.fill .cover, .sheet.border .cover, .sheet.grid .cover { cursor: crosshair; }
+.sheet.fill .cover, .sheet.border .cover, .sheet.eraser .cover, .sheet.grid .cover { cursor: crosshair; }
 .sheet.grid.gripped .cover { cursor: grab; }
 .sheet.select.gripped .cover { cursor: move; }
 .sheet.select.copying .cover { cursor: copy; }
@@ -329,6 +329,12 @@ dialog footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .with .icon { width: 0.9375rem; height: 0.9375rem; }
 .with .delete { color: #ff9a8d; }
 .with .wide { grid-column: 1 / -1; }
+
+/* Eraser */
+
+.erases { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.erases legend { grid-column: 1 / -1; }
+.erases button { border-color: var(--line); background: var(--deep); }
 
 /* Symbol */
 

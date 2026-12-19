@@ -74,7 +74,7 @@ function nameOf(toolsets: readonly Toolset[], kind: DrawingToolId, { look }: Mar
 }
 
 /** A mark in a few words: what it is, with what it says, or how far it goes. */
-function markWords(key: Key, mark: Mark): string {
+export function markWords(key: Key, mark: Mark): string {
   switch (kindOf(key)) {
     case "text": return `Text ${textWords(mark as TextMark)}`;
     case "symbol": return `Symbol · ${shapeWords((mark as SymbolMark).look)}`;
