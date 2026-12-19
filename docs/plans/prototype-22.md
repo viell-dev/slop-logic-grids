@@ -609,8 +609,9 @@ With **Keep together** typing follows these rules:
   clue needs no number.
 - **A clue can go without its number** where its backing fills the place, as in the clue tools of
   **Picture clues**. Space or Tab in an empty slot leaves the colour there and goes on. Enter does
-  not, so an empty line stays empty. Picture puzzles use this for a colour that stands alone, and
-  for tiles in two colours.
+  not, so an empty line stays empty. A double click and Backspace take the number out of a clue that
+  has one, and one more Backspace the clue. Picture puzzles use this for a colour that stands alone,
+  and for tiles in two colours.
 - With one character per place the caret waits behind the clue it wrote, and the next character gets
   a slot of its own.
 - A click on an empty slot lands on the one against the clues, however far out it is. Beyond a full

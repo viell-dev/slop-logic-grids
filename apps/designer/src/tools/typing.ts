@@ -173,7 +173,14 @@ export class Typing {
     if (!this.takes()) return;
     this.pending ??= { text, editing };
     this.pending.text = text;
-    this.put(text ? this.mark(this.caret.target, text) : undefined);
+    this.put(text || this.keepsPaint ? this.mark(this.caret.target, text) : undefined);
+  }
+
+  /** Whether an edited text is a clue that fills its slot, of which the paint stays when its number is taken out. */
+  private get keepsPaint(): boolean {
+    const { caret } = this;
+    const edited = this.pending?.editing && caret?.field.block && caret.target.key;
+    return Boolean(edited) && (this.document.get(this.drawing, caret!.target.key!) as TextMark | undefined)?.look.backing === "place";
   }
 
   /** Shows the text that waits as the settings are now, once one of them has changed. An edited text keeps its look. */
@@ -320,12 +327,12 @@ export class Typing {
 
   /** Writes what waits at the caret. A slot that is open and still empty closes. */
   write(): void {
-    const { pending, slot } = this;
+    const { pending, slot, keepsPaint } = this;
     if (!pending) return this.close();
     this.pending = null;
     if (!this.making) return;
     // An edited text with nothing left of it goes, and so does its slot.
-    if (!pending.text && slot) closeSlot(this.document, this.making.draft, this.caret!.field, slot);
+    if (!pending.text && slot && !keepsPaint) closeSlot(this.document, this.making.draft, this.caret!.field, slot);
     this.keep();
     if (pending.text && slot && this.continues && this.alongClues) this.caret = { ...this.caret!, after: true };
   }
