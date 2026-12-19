@@ -566,8 +566,9 @@ kind, also several on one place.
   the walls that meet it.
 - Backing up brings back what the last step took, as with every tool that draws. One drag is one
   undo step, and Esc drops it.
-- The panel has a switch for each kind: texts, symbols, fills, borders, lines and areas. A kind that
-  is switched off stays, for a click as for a drag. A coloured clue is a text.
+- The panel has a switch for each kind: texts, symbols, fills, borders, lines and areas. The Eraser
+  passes over a kind that is switched off as if it were not there, so a click takes the top one of
+  the other marks. A coloured clue is a text.
 - With the keyboard the arrows move a cursor as for Select, and Enter takes the top mark there.
 
 ### Ready-made tools
