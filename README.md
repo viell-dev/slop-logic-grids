@@ -31,9 +31,9 @@ keyboard.
 
 ## Draw
 
-**New** (Alt+N) asks for squares or triangles and for a size, typed or dragged over its picture. The
-grid is a patch of dots on an endless sheet, and you can paint on it, next to it and around it. It
-can begin with slots for clues on its sides.
+**New** (Alt+N) asks for squares or triangles, for a size, typed or dragged over its picture, and
+for dots, ruled lines or paper. The grid is a patch on an endless sheet, and you can paint on it,
+next to it and around it. It can begin with slots for clues on its sides.
 
 | To do this               | Do this                                                                                                        |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------- |

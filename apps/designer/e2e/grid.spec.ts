@@ -149,6 +149,27 @@ test("New takes its size from a drag over its picture, on squares and on triangl
   await expect(page.getByRole("complementary", { name: "Settings" })).toContainText("5 rows × 7 columns, 35 cells");
 });
 
+test("New asks for the look and shows it, and Add grid takes that of the grid beside it", async ({ designer, page }) => {
+  await designer.button("New").click();
+  const dialog = page.getByRole("dialog", { name: "New design" });
+  await expect(dialog.getByRole("radio", { name: "Dots" })).toBeChecked();
+  const lines = dialog.locator('.picture [stroke="#a7adb8"]');
+  await expect(lines).toHaveCount(0);
+  await dialog.getByText("Ruled").click();
+  await expect(lines.first()).toBeAttached();
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await page.keyboard.press("g");
+  await expect(page.getByRole("complementary", { name: "Settings" }).getByRole("button", { name: "Ruled" })).toHaveAttribute("aria-pressed", "true");
+  await designer.button("Add grid").click();
+  const another = page.getByRole("dialog", { name: "Add grid" });
+  await expect(another.getByText("Look")).toHaveCount(0);
+  await expect(another.locator('.picture [stroke="#a7adb8"]').first()).toBeAttached();
+  await another.getByRole("button", { name: "Add" }).click();
+  const { grids } = JSON.parse((await designer.save()).text) as { grids: Record<string, { look: unknown }> };
+  expect(grids.g1!.look).toEqual({ dots: false, lines: "solid", frame: "heavy" });
+  expect(grids.g2!.look).toEqual(grids.g1!.look);
+});
+
 test("a preset sets the parts of the look, a part changes on its own, and each is one step without moving a mark", async ({ designer, page }) => {
   await start(designer);
   const panel = page.getByRole("complementary", { name: "Settings" });

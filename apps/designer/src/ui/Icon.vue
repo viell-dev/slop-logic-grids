@@ -23,6 +23,8 @@ const ICONS = {
   toolset: ["M10 6h10M10 12h10M10 18h10", "M4 5h3v3H4zM4 11h3v3H4zM4 17h3v3H4z"],
   pipette: ["M13.5 7.5l3 3M15 9l-8.5 8.5-3 1 1-3L13 7", "M13.5 6.5l3-3a2.1 2.1 0 0 1 3 3l-3 3z"],
   grid: ["M4 4h16v16H4zM4 12h16M12 4v16", "M12 12h8v8h-8z"],
+  squares: ["M4 4h16v16H4zM4 12h16M12 4v16"],
+  triangles: ["M12 4 3 20h18zM7.5 12h9L12 20z"],
   hand: ["M8 12V6a1.5 1.5 0 0 1 3 0V5a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0v2a1.5 1.5 0 0 1 3 0v6a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.4L3.600 14a1.500 1.500 0 0 1 2.600-1.500L8 14.500M11 6v5M14 6v5M17 8v3"],
 } satisfies Record<string, [stroke: string, fill?: string]>;
 

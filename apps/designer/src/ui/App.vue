@@ -344,10 +344,10 @@ onBeforeUnmount(() => {
       <span id="where" class="where" :aria-live="state.byKeyboard ? 'polite' : 'off'">{{ where }}</span>
     </footer>
 
-    <NewDialog v-if="asks === 'design'" @create="(size, clues) => studio.create(size, clues)" @close="asks = null" />
+    <NewDialog v-if="asks === 'design'" @create="(size, clues, _unit, look) => studio.create(size, clues, look)" @close="asks = null" />
     <NewDialog
       v-else-if="asks === 'grid' && state.grid"
-      :beside="{ kind: state.grid.kind, unit: state.grid.unit }"
+      :beside="{ kind: state.grid.kind, unit: state.grid.unit, look: state.grid.look }"
       @create="(size, clues, unit) => studio.addGrid(size, clues, unit)"
       @close="asks = null"
     />
