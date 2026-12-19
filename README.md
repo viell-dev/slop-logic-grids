@@ -82,7 +82,7 @@ can begin with slots for clues on its sides.
 | Put clues beside a grid  | With **Grid**, pull a **+ clues** tab out, one slot for each cell of the way. **New** can begin with clues     |
 | Change clue slots        | With **Grid**, pull the grip on their outer edge or push it in, or set them in the panel                       |
 | Type stacks of clues     | Use a clue tool of **Picture clues**. Space adds a clue, Enter starts the next line, Alt+4 goes on in colour 2 |
-| Leave out clue numbers   | Press Space in an empty slot with a clue tool of **Picture clues**. The clue keeps its colour                  |
+| Leave out clue numbers   | With a clue tool, press Space in an empty slot. Later, double-click the clue and delete its number             |
 | Add another grid         | With **Grid**, click **Add grid**: other cells, another size. Drag its name to move it, with Alt anywhere      |
 | Shape another grid       | With **Grid**, click it, its name or its entry in the panel, where it can be named, sized, placed and removed  |
 | Join two grids           | Hold Alt and drag a **Line** from one to the other. Its ends follow when a grid is moved                       |

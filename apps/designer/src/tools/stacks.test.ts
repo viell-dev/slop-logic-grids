@@ -164,6 +164,37 @@ describe.each(SIDES)("Clues $name", ({ clues, over, toward }) => {
     expect(stack(line)).toBe(read("3", "7", "2"));
   });
 
+  it("lose only their number when it is edited away, where they fill their slot, and go with one more Backspace", () => {
+    const { document, type, stack, lines: [line], click, typing, field, slot } = open(TILES);
+    click(line!, 0);
+    type("3", "Space", "1", "Escape");
+    const clue = slot(line!, nth(1, 2));
+    const edit = () => {
+      typing.edit(field(), clue, keyOf("text", clue));
+      typing.show("");
+    };
+    edit();
+    expect(stack(line!)).toBe(read("3", "·"));
+    type("Escape");
+    expect(stack(line!)).toBe(read("3", "·"));
+    document.undo();
+    edit();
+    type("Backspace", "Escape");
+    expect(stack(line!)).toBe("3");
+    document.undo();
+    expect(stack(line!)).toBe(read("3", "1"));
+    // A double click on a clue without a number leaves it as it is, and what is typed there becomes its number.
+    edit();
+    type("Escape");
+    typing.edit(field(), clue, keyOf("text", clue));
+    type("Escape");
+    expect(stack(line!)).toBe(read("3", "·"));
+    typing.edit(field(), clue, keyOf("text", clue));
+    typing.show("2");
+    type("Escape");
+    expect(stack(line!)).toBe(read("3", "2"));
+  });
+
   it("with one character to a slot are taken back one by one, also those without a number", () => {
     const { type, stack, lines: [line], click } = open({ ...TILES, single: true });
     click(line!, 0);
