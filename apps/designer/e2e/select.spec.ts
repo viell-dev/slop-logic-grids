@@ -202,8 +202,7 @@ test("Ctrl+C and Ctrl+V put a copy where the pointer is, Ctrl+X takes the marks 
   await page.keyboard.press("Control+x");
   await expect(designer.message()).toHaveText("4 marks cut");
   await designer.expectMarks(Object.keys(STACK));
-  // Another design takes them too. This one is not saved, so opening it asks.
-  page.once("dialog", (dialog) => dialog.accept());
+  // Another design takes them too.
   await start(designer, {});
   await designer.move([0.5, 0.5]);
   await page.keyboard.press("Control+v");

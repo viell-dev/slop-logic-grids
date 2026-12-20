@@ -179,3 +179,17 @@ function wordsOn(document: DesignDocument, drawing: Drawing, field: Field, place
   const fill: FillMark | undefined = fillAt((key) => marks.get(key), field.lattice, place);
   return fill ? paintWords(fill.look.paint) : null;
 }
+
+const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
+
+/** When something was, as a person would say it at another moment. */
+export function whenWords(then: number, now: number): string {
+  const minutes = Math.floor((now - then) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return minutes === 1 ? "a minute ago" : `${minutes} minutes ago`;
+  const [day, today, yesterday] = [new Date(then), new Date(now), new Date(now)].map((date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()));
+  yesterday!.setDate(yesterday!.getDate() - 1);
+  if (day!.getTime() === today!.getTime()) return `today, ${CLOCK.format(then)}`;
+  return day!.getTime() === yesterday!.getTime() ? `yesterday, ${CLOCK.format(then)}` : DAY.format(then);
+}

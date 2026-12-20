@@ -21,6 +21,7 @@ import { readPlace, type Place, type Point } from "../geometry/names";
 import { boundsOf, type Bounds } from "../geometry/outline";
 import { centreOf, distance, dot, outlineOf } from "../geometry/shape";
 import { caretBar, caretPicture } from "../sheet/caret";
+import { extentOf } from "../sheet/picture";
 import { topAt } from "../sheet/hits";
 import { aimShapes, caretShapes, choiceShapes, cursorShapes, gripShapes, nearbyDots, previewShapes, rimShapes, shapingShapes, stopShapes, tagShapes } from "../sheet/overlay";
 import { markOutline, nearestText, placeOfMark } from "../sheet/markShapes";
@@ -53,6 +54,9 @@ import { NO_KEYS, type Ground, type Keys, type PointerTool } from "../tools/tool
 import { TextPress, Typing, type LeftOff } from "../tools/typing";
 import { besideWords, slotWords, type GridEdit, type GridMix } from "./gridEdits";
 import { fileName, openFile, saveFile, type FileHandle } from "./files";
+import { Keeping } from "./keeping";
+import type { DesignStore } from "./keptDesigns";
+import { openedHere } from "./openTabs";
 import { Shelf } from "./shelf";
 import { addedBy, type Added } from "./adds";
 import { counted, hereOf, markWords, selectedOf, whereIs, type Here, type Selected } from "./selected";
@@ -151,8 +155,12 @@ export class Studio {
     /** Goes up with every step that is kept, undone or redone, for what is counted in the design. */
     revision: 0,
     zoom: 1,
+    /** Whether the design has changed since it was saved as a file, and the name of that file. */
     changed: false,
     file: "",
+    /** Whether this browser has the design, or refuses to keep it, and whether the last steps are still on their way. */
+    kept: "no" as "no" | "yes" | "refused",
+    keeping: false,
     where: "",
     content: "",
     /** Whether the place in words is that of the keyboard's cursor, which is worth announcing. */
@@ -214,6 +222,8 @@ export class Studio {
   private window: Size = { width: 0, height: 0 };
   private handle: FileHandle | undefined;
   private savedRevision = 0;
+  /** What keeps the design in this browser. */
+  private keeping: Keeping | null = null;
   private last: Field | null = null;
   /**
    * The Grid panel of each grid as it is. A change to any grid or clue block makes new fields, so a panel never outlives
@@ -253,10 +263,12 @@ export class Studio {
   /** The last save that was asked for. The next one starts when it has ended. */
   private saving: Promise<void> = Promise.resolve();
 
-  constructor() {
+  /** `store` is where designs are kept, and `first` the one to go on with, as it was when the designer was last left. */
+  constructor(private readonly store: DesignStore | null = null, first: { design: Design; stamp: string } | null = null) {
     this.tools = toolbox(this.state);
-    this.open(newDesign({ kind: "square", columns: 9, rows: 9 }));
+    this.open(first?.design ?? newDesign({ kind: "square", columns: 9, rows: 9 }), first?.stamp);
     this.readMyTools();
+    if (first) this.say(`${first.design.title ? `“${first.design.title}”` : "Your last design"}, as you left it`);
   }
 
   /** The typing of the tool in use: Text's, Select's, or Area's for a label. */
@@ -288,7 +300,8 @@ export class Studio {
 
   // ---- The design ----------------------------------------------------------------------------------------------------
 
-  private open(design: Design): void {
+  /** Puts another design in place of the open one. `stamp` is the one that the browser keeps it with, if it does. */
+  private open(design: Design, stamp: string | null = null): void {
     const document = new DesignDocument(design);
     // The new design is drawn before anything of the old one goes, so one that cannot be drawn changes nothing.
     const sheet = this.host ? new Sheet(this.host, document) : null;
@@ -309,6 +322,9 @@ export class Studio {
     this.handle = undefined;
     this.savedRevision = 0;
     this.state.file = "";
+    void this.keeping?.now();
+    this.state.kept = stamp === null ? "no" : "yes";
+    this.keeping = this.store && this.keepingOf(this.store, document, stamp);
     this.state.colours = [...document.colours];
     this.state.pictureColours = pictureColoursOf([...document.marks("start"), ...document.marks("end")]);
     document.onLeftOut = (marks) => this.say(marks === 1 ? "Start has this already, so End adds nothing" : `${counted(marks, "mark")} left out, as Start has the same`);
@@ -320,6 +336,43 @@ export class Studio {
     });
     this.refresh();
     if (sheet) this.adopt(sheet);
+  }
+
+  /** Keeps a design while it is open. What comes of it after another one was opened concerns nobody any more. */
+  private keepingOf(store: DesignStore, document: DesignDocument, stamp: string | null): Keeping {
+    const { state } = this;
+    const own = () => this.document === document;
+    openedHere(stamp === null ? null : document.id);
+    const keeping = new Keeping(store, document, stamp, {
+      kept: () => {
+        if (!own()) return;
+        if (state.kept !== "yes") openedHere(document.id);
+        state.kept = "yes";
+        state.keeping = keeping.behind;
+      },
+      copied: () => {
+        if (!own()) return;
+        openedHere(document.id);
+        // The file belongs to the design that the other tab goes on with.
+        this.handle = undefined;
+        this.savedRevision = -1;
+        state.file = "";
+        this.refresh();
+        this.say("Another tab has changed this design since, so this one goes on as a copy");
+      },
+      refused: (error) => {
+        // The bar at the top goes on saying so, and once is enough for the reason.
+        if (!own() || state.kept === "refused") return;
+        state.kept = "refused";
+        this.say(`This browser does not keep the design, so save it as a file. ${error instanceof Error ? error.message : ""}`);
+      },
+    });
+    return keeping;
+  }
+
+  /** Gives the browser what it does not have yet, as the window may be closed next. */
+  async keepNow(): Promise<void> {
+    await this.keeping?.now();
   }
 
   /** Text, labels and the Eraser work on the drawing on top from now on. */
@@ -390,13 +443,29 @@ export class Studio {
       const file = await openFile();
       if (!file) return;
       const design = readDesign(file.text);
-      if (!this.mayLeave()) return;
-      this.open(design);
+      if (!(await this.mayLeave())) return;
+      const ids = { stamp: crypto.randomUUID(), copyId: crypto.randomUUID() };
+      // Where the browser refuses, the first change of the design tells.
+      const kept = await this.store?.keepFile({ design, ...ids }).catch(() => null);
+      this.open(design, kept?.stamp);
       this.handle = file.handle;
       this.state.file = file.name;
-      this.say(`Opened ${file.name}`);
+      this.say(`Opened ${file.name}${kept?.split ? ". The other version of it that was here stays under Open, as a copy" : ""}`);
     } catch (error) {
       this.say(`That file was not opened. ${error instanceof Error ? error.message : ""}`);
+    }
+  }
+
+  /** Opens a design that this browser keeps. */
+  async openKept(id: string): Promise<void> {
+    if (!this.store || id === this.document.id) return;
+    try {
+      if (!(await this.mayLeave())) return;
+      const { design, stamp } = await this.store.open(id);
+      this.open(design, stamp);
+      this.say(`Opened ${design.title ? `“${design.title}”` : "a design without a title"}`);
+    } catch (error) {
+      this.say(`That design was not opened. ${error instanceof Error ? error.message : ""}`);
     }
   }
 
@@ -430,15 +499,21 @@ export class Studio {
     return this.saving;
   }
 
-  /** Asks before unsaved work would be lost. Designs are not kept in the browser yet. */
-  mayLeave(): boolean {
+  /** Whether another design may take the place of this one. It asks only where the browser refuses to keep designs. */
+  async mayLeave(): Promise<boolean> {
     this.settle();
-    return !this.state.changed || confirm("The changes to this design are not saved. Go on without them?");
+    await this.keeping?.now();
+    return !this.unkept || confirm("This browser does not keep the changes to this design, and they are not saved. Go on without them?");
+  }
+
+  /** Whether changes are neither in a file nor in the browser. */
+  private get unkept(): boolean {
+    return this.state.changed && (this.keeping?.behind ?? true);
   }
 
   /** Whether leaving now would lose something, a stroke in the making included. Changes nothing. */
   get unsaved(): boolean {
-    return this.state.changed || this.typed !== null || this.mixing !== null || this.turning !== null || this.selecting.changing || this.typing.unwritten
+    return this.unkept || this.typed !== null || this.mixing !== null || this.turning !== null || this.selecting.changing || this.typing.unwritten
       || this.drag?.kind === "draw" || (this.drag?.kind === "select" && this.drag.press.moves) || (this.drag?.kind === "erase" && this.drag.press.drags);
   }
 
@@ -492,6 +567,8 @@ export class Studio {
     if (state.revision !== document.revision && !same(state.colours, document.colours)) state.colours = [...document.colours];
     state.revision = document.revision;
     state.changed = document.revision !== this.savedRevision;
+    state.keeping = this.keeping?.behind ?? false;
+    this.keeping?.soon();
     const field = this.shapedGrid();
     const grid = field && (this.panels.get(field) ?? this.panelOf(field));
     if (grid === this.panel && document.fields === this.listed) return;
@@ -591,16 +668,10 @@ export class Studio {
     if (zooms) this.showSelected();
   }
 
-  private bounds(fields: readonly Field[]): Bounds {
-    const points = fields.flatMap((field) => [...field.cells].flatMap((cell) =>
-      outlineOf(field.lattice, cell).map((p) => toSheet(field, p))));
-    return boundsOf(points) ?? { left: 0, top: 0, right: 1, bottom: 1 };
-  }
-
   /** The main grid with its clues at full size, or smaller when the window cannot hold it. */
   home(): void {
     const [main] = this.document.fields.list;
-    this.setView(show(this.bounds(main ? [main, ...main.blocks] : []), this.window, 1, this.room));
+    this.setView(show((main && boundsOn([main, ...main.blocks])) ?? extentOf(this.document, []), this.window, 1, this.room));
   }
 
   /** What Home and Fit leave beside the grid: while Grid is chosen, enough for its tabs and grips, and in End for its tab. */
@@ -610,9 +681,7 @@ export class Studio {
 
   /** Everything on the sheet. */
   fit(): void {
-    const { left, top, right, bottom } = this.bounds(this.document.fields.list);
-    const marked = this.shownDrawings.flatMap((drawing) => [...this.document.marks(drawing)].flatMap(([key, mark]) => markOutline(this.document.fields, key, mark)));
-    this.setView(show(boundsOf([[left, top], [right, bottom], ...marked])!, this.window, undefined, this.room));
+    this.setView(show(extentOf(this.document, this.shownDrawings), this.window, undefined, this.room));
   }
 
   zoom(direction: 1 | -1): void {

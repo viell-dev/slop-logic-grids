@@ -113,11 +113,21 @@ next to it and around it. It can begin with slots for clues on its sides.
 
 ## Keep your work
 
+**Your browser keeps every design** from the first change on, as you draw. Close the page whenever
+you like, and the designer goes on with the design you changed last. **New** leaves the others as
+they are. **Open** (Ctrl+O) lists them, where you can also delete one. Clearing the browser's data
+for this site deletes all of them, a browser that runs out of space may do so too, and no other
+browser or computer has them. If the browser refuses to keep a design, the bar at the top says **Not
+saved** and the status bar says why.
+
 **Save** (Ctrl+S) writes an editable JSON file, to a place you choose or as a download, depending on
-the browser. **Open** (Ctrl+O) reads it again. Designs are not kept in the browser yet, so save
-before you close the page. Undo lasts until you open or make another design. **My tools** are no
-part of a design. This browser keeps them until you remove them or clear its data for this site. If
-it refuses to, the status bar says so, and they last until you close the page.
+the browser. Use it for a backup, or to take a design elsewhere. **Choose a file** in **Open** reads
+it again. If you open a file while the browser has another version of the same design, that version
+stays in the list as a copy.
+
+You can have a design open in two tabs. If you change it in both, the second one goes on as a copy,
+so nothing is overwritten. Undo lasts until you open or make another design, or close the page. **My
+tools** are no part of a design. This browser keeps them in the same way.
 
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
 grids with gaps and with clue blocks, and the same grids with texts on every sort of place. The

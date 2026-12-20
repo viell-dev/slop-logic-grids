@@ -10,7 +10,9 @@ import HelpPanel from "./HelpPanel.vue";
 import Icon from "./Icon.vue";
 import LookSettings from "./LookSettings.vue";
 import NewDialog from "./NewDialog.vue";
+import OpenDialog from "./OpenDialog.vue";
 import { EVERYWHERE } from "./everywhere";
+import type { DesignStore } from "./keptDesigns";
 import { PIPETTE } from "./pipette";
 import SelectedPanel from "./SelectedPanel.vue";
 import { Shapes } from "./Shapes";
@@ -18,7 +20,9 @@ import { Studio } from "./studio";
 import { LABEL_HINTS, LOOK_HINTS, textHints, TOOLS, WORDS_HINTS } from "./toolList";
 import ToolsetColumn from "./ToolsetColumn.vue";
 
-const studio = new Studio();
+/** Where designs are kept, and the one that the designer goes on with. */
+const props = defineProps<{ store: DesignStore; first: ConstructorParameters<typeof Studio>[1] | undefined }>();
+const studio = new Studio(props.store, props.first);
 const { state } = studio;
 provide(PIPETTE, { line: computed(() => state.pipette?.line ?? null), pick: (line, take) => studio.pipette(line, take) });
 provide(EVERYWHERE, {
@@ -34,8 +38,8 @@ const host = ref<HTMLElement>();
 const caretField = ref<HTMLTextAreaElement>();
 const helpOpen = ref(false);
 const folded = ref(false);
-/** What the window for a size asks for: a new design, or another grid beside the one that Grid shapes. */
-const asks = ref<"design" | "grid" | null>(null);
+/** What a window over the designer asks for: a new design, another grid beside the one that Grid shapes, or which design to open. */
+const asks = ref<"design" | "grid" | "open" | null>(null);
 /** Whether the pointer gave the sheet the keyboard. Only Tab has to show where it has gone. */
 const pointed = ref(false);
 /** What the title field holds while it is typed in. The design takes it when the field is left. */
@@ -59,7 +63,12 @@ const hints = computed(() => {
 });
 /** Words stand beside a point of the sheet, and where it ends they keep inside it. */
 const beside = ([x, y]: readonly [number, number]) => ({ grid: `minmax(0, ${y + 12}px) max-content / minmax(0, ${x + 28}px) max-content` });
-const kept = computed(() => (state.changed ? "Not saved" : state.file ? "Saved" : ""));
+/** Where the design is safe, and what its file does not have yet. */
+const kept = computed(() => {
+  if (!state.changed) return { words: state.file ? "Saved" : state.kept === "yes" ? "Kept in this browser" : "", title: state.file };
+  if (state.kept !== "yes") return { words: state.keeping && state.kept === "no" ? "" : "Not saved", title: "" };
+  return { words: "Kept in this browser", title: state.file ? `${state.file} does not have the last changes` : "Save (Ctrl+S) writes it as a file" };
+});
 const where = computed(() => [state.where, state.content].filter(Boolean).join(" · "));
 
 /** What the panel sets: marks that are there, when some are selected or a text is being edited, or else the next mark of the tool. */
@@ -106,18 +115,20 @@ function keepTyping() {
   if (types(document.activeElement)) (document.activeElement as HTMLElement).blur();
 }
 
-function askNew() {
+async function askNew() {
   keepTyping();
-  if (studio.mayLeave()) asks.value = "design";
+  if (await studio.mayLeave()) asks.value = "design";
+}
+async function askOpen() {
+  keepTyping();
+  // The list has the last steps as well.
+  await studio.keepNow();
+  asks.value = "open";
 }
 
 const save = () => {
   keepTyping();
   void studio.save();
-};
-const openFile = () => {
-  keepTyping();
-  void studio.openFile();
 };
 
 /**
@@ -148,7 +159,7 @@ function onKeydown(event: KeyboardEvent) {
   }
   if (event.ctrlKey || event.metaKey) {
     if (key === "s") return run(save);
-    if (key === "o") return run(openFile);
+    if (key === "o") return run(askOpen);
     if (key === "0") return run(() => studio.fit());
     if (takesText(event.target)) return;
     if (key === "z") return run(() => (event.shiftKey ? studio.redo() : studio.undo()));
@@ -208,7 +219,11 @@ function onClipboard(event: ClipboardEvent) {
   if (state.tool !== "select" || event.target === caretField.value) return;
   if (document.getSelection()?.isCollapsed ?? true) studio.copySelected(event, event.type === "cut");
 }
-const onBeforeUnload = (event: BeforeUnloadEvent) => { if (studio.unsaved) event.preventDefault(); };
+/** The browser keeps the steps within a moment. While it asks whether to leave, there is time for the last of them. */
+const onBeforeUnload = (event: BeforeUnloadEvent) => {
+  if (studio.unsaved) event.preventDefault();
+  void studio.keepNow();
+};
 
 function onPress(event: PointerEvent) {
   pointed.value = true;
@@ -238,6 +253,7 @@ onMounted(() => {
   window.addEventListener("pointerdown", () => { clicked = true; }, { signal, capture: true });
   window.addEventListener("blur", onBlur, { signal });
   window.addEventListener("beforeunload", onBeforeUnload, { signal });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) void studio.keepNow(); }, { signal });
   // Another window has kept a tool.
   window.addEventListener("storage", () => studio.readMyTools(), { signal });
 });
@@ -256,7 +272,7 @@ onBeforeUnmount(() => {
         <Icon name="toolset" />
       </button>
       <button type="button" title="New (Alt+N)" @click="askNew"><Icon name="new" /><span>New</span></button>
-      <button type="button" title="Open (Ctrl+O)" @click="openFile"><Icon name="open" /><span>Open</span></button>
+      <button type="button" title="Open (Ctrl+O)" @click="askOpen"><Icon name="open" /><span>Open</span></button>
       <button type="button" title="Save (Ctrl+S)" @click="save"><Icon name="save" /><span>Save</span></button>
       <span class="rule" />
       <button type="button" class="only-icon" aria-label="Undo" title="Undo (Ctrl+Z)" :disabled="!state.canUndo" @click="studio.undo()"><Icon name="undo" /></button>
@@ -269,7 +285,7 @@ onBeforeUnmount(() => {
           :size="Math.max(14, title.length)"
           @change="studio.setTitle(title)"
         />
-        <small>{{ kept }}</small>
+        <small :title="kept.title" :aria-busy="state.keeping && state.kept !== 'refused'">{{ kept.words }}</small>
       </span>
       <span class="drawings" role="group" aria-label="Drawing">
         <button
@@ -453,5 +469,6 @@ onBeforeUnmount(() => {
       @create="(size, clues, unit) => studio.addGrid(size, clues, unit)"
       @close="asks = null"
     />
+    <OpenDialog v-else-if="asks === 'open'" :store="store" :here="studio.document.id" @open="studio.openKept($event)" @file="studio.openFile()" @close="asks = null" />
   </div>
 </template>

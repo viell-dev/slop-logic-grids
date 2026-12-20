@@ -838,9 +838,18 @@ in empty clue slots the snapping places show faintly while editing and never in 
 
 ## 9. Files, rules and export
 
-- **Every change is kept in this browser** shortly after it happens. **Open** lists those designs
-  and files. **New** never discards anything. The same design open in two tabs never overwrites
-  itself: the tab that is behind goes on as a copy and says so.
+- **Every change is kept in this browser** shortly after it happens, without the stroke in the
+  making. Nobody has to think of it: the bar at the top says that the design is kept, or that the
+  browser refuses to. Leaving asks only then, or when a stroke or a step is still on its way.
+- The designer goes on with the design that was changed last, or after a reload with the one that
+  the tab had open. It begins with a new one when there is none, or when another tab has that one
+  open.
+- **Open** lists those designs with a picture, the last one changed first, and opens files. A design
+  can be deleted there, and brought back as long as the list shows. **New** never discards anything.
+  A new design in which nothing was drawn leaves nothing behind.
+- The same design open in two tabs never overwrites itself: the tab that is behind goes on as a copy
+  and says so. A file that is opened is kept as well, and where another version of it is in the
+  list, that one stays there as a copy.
 - **Save** writes one readable JSON file with the title, rules, own colours, grids, Start and End.
 - A file from a later version, a damaged file or an unknown grid kind is refused with a reason and
   leaves the open design untouched. Opening a file never runs anything from it.

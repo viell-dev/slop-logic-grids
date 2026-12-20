@@ -65,10 +65,16 @@ function checkVersion(file: Source): void {
   if (typeof format !== "string" || !format.startsWith("logic-grid")) {
     throw new Error("This is not a Logic Grids design.");
   }
-  if (format !== FORMAT || (typeof version === "number" && version < VERSION)) {
-    throw new Error("An earlier prototype made this file, and this one cannot read it. Draw the puzzle again.");
-  }
-  if (version !== VERSION) throw new Error("A later version of Logic Grids made this file.");
+  const wrong = wrongVersion(format === FORMAT ? version : 0);
+  if (wrong) throw new Error(wrong);
+}
+
+/** Why a design of some version cannot be read, if it cannot. */
+export function wrongVersion(version: unknown): string | null {
+  if (version === VERSION) return null;
+  return typeof version === "number" && version < VERSION
+    ? "An earlier prototype made this design, and this one cannot read it. Draw the puzzle again."
+    : "A later version of Logic Grids made this design.";
 }
 
 function readId(value: unknown, name: string): string {

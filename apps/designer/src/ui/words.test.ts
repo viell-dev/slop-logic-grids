@@ -5,7 +5,7 @@ import { newDesign } from "../document/newDesign";
 import { fileName } from "./files";
 import { NUMBER_GRIDS } from "../tools/readyMade";
 import type { Using } from "../tools/toolbox";
-import { cellWords, contentWords, paintWords, placeWords, toolWords } from "./words";
+import { cellWords, contentWords, paintWords, placeWords, toolWords, whenWords } from "./words";
 
 describe("where the pointer is, in words", () => {
   it("counts rows and columns from the first printed ones", () => {
@@ -116,4 +116,17 @@ it("says what a tool draws, for a name to begin with", () => {
   expect(toolWords({ tool: "text", settings: { ...text, weight: 700, backing: "place", backingPaint: { split: ["#22335c", "#c8452f"] } } })).toBe("Bold text on navy and red");
   expect(toolWords({ tool: "fill", settings: { paint: { pattern: "hatch", ink: "#7a3e8f" } } })).toBe("#7a3e8f hatch cell");
   expect(toolWords({ tool: "border", settings: { ink: "#c8452f", width: 0.1, dash: "blank" } })).toBe("Blank border");
+});
+
+it("says when something was, the nearer the closer", () => {
+  const at = (...time: [number, number, number, number, number]) => new Date(...time).getTime();
+  const now = at(2026, 11, 20, 14, 30);
+  expect(whenWords(now - 20_000, now)).toBe("just now");
+  expect(whenWords(now - 60_000, now)).toBe("a minute ago");
+  expect(whenWords(at(2026, 11, 20, 13, 31), now)).toBe("59 minutes ago");
+  expect(whenWords(at(2026, 11, 20, 0, 5), now)).toBe("today, 00:05");
+  expect(whenWords(at(2026, 11, 19, 23, 5), now)).toBe("yesterday, 23:05");
+  expect(whenWords(at(2026, 11, 18, 23, 5), now)).toBe("18 December 2026");
+  // A clock that was set back must not give a time that is to come.
+  expect(whenWords(now + 3_600_000, now)).toBe("just now");
 });
