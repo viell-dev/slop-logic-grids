@@ -10,7 +10,8 @@ if you like, and reshapes them, paints their cells in colours, patterns or two-c
 borders, cuts cells into pieces, types text where a click puts the caret, places symbols, draws
 lines, cages and regions in standard or own colours, also from ready-made tools and ones of your
 own, and selects, restyles, moves, copies and erases what is drawn. The rules stand beside it, with
-bold words and lists. [The plan](./docs/plans/prototype-22.md) describes what follows. [Prototype
+bold words and lists, and the puzzle can be saved as a picture together with them. [The
+plan](./docs/plans/prototype-22.md) describes what follows. [Prototype
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
 regions on square grids and can still be run from its tag.
 
@@ -110,6 +111,9 @@ next to it and around it. It can begin with slots for clues on its sides.
 | See only the solution    | In End, click **Show only what End adds** on the tab above the sheet, and again to see Start                   |
 | Write the rules          | Click **Write the rules…** at the end of the panel, later the rules. Esc or a click elsewhere ends it          |
 | Format the rules         | Ctrl+B for bold, Ctrl+I for italics, or the buttons, also for lists. Help for **Rules** shows the signs        |
+| Share it as a picture    | Click **Export** (Ctrl+E), choose what the page shows, then **Save PNG**. Esc goes back to drawing             |
+| Share the solution too   | In **Export**, choose **End** and save a second picture                                                        |
+| Put your name on it      | Type it under **By** in **Export**. It follows the title on the picture, and is not in the design's file       |
 | Draw without a mouse     | Tab to the sheet, move with the arrow keys, Enter starts and ends a stroke. Esc leaves the sheet               |
 | Look up a tool           | Press F1 or the **?** by the tool's name, again to close it. A narrow window shows it in place of the settings |
 

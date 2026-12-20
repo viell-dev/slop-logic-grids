@@ -444,6 +444,17 @@ export class Studio {
     return top && markWords(top.key, this.mark(top.key, "start")!);
   }
 
+  /** Keeps what is being drawn or typed, before the page is shown for export. */
+  rest(): void {
+    this.putPipetteAway(false);
+    this.state.looking = null;
+    this.settle();
+    this.typing.end();
+    this.syncField();
+    this.refreshOverlay();
+    this.typingEnded();
+  }
+
   create(size: GridSize, clues?: NewClues, look?: GridLook): void {
     this.open(newDesign(size, look, clues));
     this.say("New design");
