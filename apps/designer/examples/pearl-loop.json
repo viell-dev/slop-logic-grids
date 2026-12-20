@@ -1,0 +1,32 @@
+{
+  "format": "logic-grids",
+  "version": 6,
+  "id": "example-pearl-loop",
+  "title": "Pearl loop",
+  "rules": "Draw one closed loop from cell to cell, up, down and to the sides, through every pearl. It never crosses or touches itself.\n\n- It goes **straight** through a white pearl and turns in the cell before it, in the one behind it, or in both.\n- It **turns** on a black pearl and goes straight on through the next cell on both sides.",
+  "colours": [],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 5], [1, 0, 5], [2, 0, 5], [3, 0, 5], [4, 0, 5], [5, 0, 5]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    }
+  },
+  "looks": {
+    "l1": { "shape": "dot", "ink": "#1a2030", "size": 0.7 },
+    "l2": { "shape": "dot", "ink": "auto", "size": 0.7, "open": true },
+    "l3": { "ink": "#2f6fbf", "width": 0.14, "dash": "solid", "ends": ["none", "none"] }
+  },
+  "tools": {},
+  "start": {
+    "symbol|g1/f:0,2": { "look": "l1" },
+    "symbol|g1/f:0,3": { "look": "l2" },
+    "symbol|g1/f:1,5": { "look": "l2" },
+    "symbol|g1/f:4,1": { "look": "l1" },
+    "symbol|g1/f:4,5": { "look": "l1" }
+  },
+  "end": {
+    "line|#1": { "look": "l3", "runs": [["g1/f:2,1", "g1/f:3,1", "g1/f:4,1", "g1/f:4,2", "g1/f:4,3", "g1/f:4,4", "g1/f:4,5", "g1/f:3,5", "g1/f:2,5", "g1/f:1,5", "g1/f:0,5", "g1/f:0,4", "g1/f:0,3", "g1/f:0,2", "g1/f:1,2", "g1/f:2,2", "g1/f:2,1"]] }
+  }
+}
