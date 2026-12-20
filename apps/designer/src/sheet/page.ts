@@ -22,6 +22,8 @@ export interface PageSettings {
   name: string;
   rules: "none" | "right" | "below";
   rulesTitle: string;
+  /** How much larger the letters of the rules are than usual. */
+  rulesSize: number;
   background: "sheet" | "white" | "none";
 }
 
@@ -44,7 +46,12 @@ const UNDER = 0.6;
 const COLUMN = 7;
 const TITLE = { size: 0.55, line: 0.66, bold: true };
 const NAME = { size: 0.28, line: 0.36 };
+/** The title of the rules grows with them, until it is as large as that of the puzzle. */
 const RULES_TITLE = { size: 0.36, line: 0.46, bold: true };
+const rulesTitleLook = (by: number) => {
+  const size = Math.min(RULES_TITLE.size * by, TITLE.size);
+  return { ...RULES_TITLE, size, line: (RULES_TITLE.line / RULES_TITLE.size) * size };
+};
 /** How high the capitals of a font stand, and the room between the title and the name, in ems and units. */
 const CAPITAL = 0.72;
 const BEFORE_NAME = 0.2;
@@ -79,10 +86,11 @@ export function layPage(bounds: Bounds, words: { readonly title: string; readonl
   const blocks = settings.rules === "none" ? [] : readRules(words.rules);
   const over = blocks.length ? settings.rulesTitle.trim() : "";
   const beside = settings.rules === "right";
+  const overLook = rulesTitleLook(settings.rulesSize);
 
   // The last lines of both titles stand on one line, with the others above them.
   const title = heading ? setWords(heading, TITLE, 0, 0, room, measured) : null;
-  const rulesTitle = over ? setWords(over, RULES_TITLE, 0, 0, beside ? COLUMN : room, measured) : null;
+  const rulesTitle = over ? setWords(over, overLook, 0, 0, beside ? COLUMN : room, measured) : null;
   const lines = Math.max(title?.height ?? 0, (beside && rulesTitle?.height) || 0);
   const base = MARGIN + CAPITAL * TITLE.size + lines;
   let top = title || (beside && rulesTitle) ? base + UNDER : MARGIN;
@@ -100,11 +108,11 @@ export function layPage(bounds: Bounds, words: { readonly title: string; readonl
   }
   let [right, bottom] = [MARGIN + left, top + high];
   if (blocks.length) {
-    const rules = setRules(blocks, beside ? COLUMN : room, measured);
+    const rules = scaled(setRules(blocks, (beside ? COLUMN : room) / settings.rulesSize, measured), settings.rulesSize);
     const x = beside ? right + BESIDE : MARGIN;
     let y = beside ? top : bottom + UNDER;
     if (rulesTitle) {
-      const capitals = CAPITAL * RULES_TITLE.size;
+      const capitals = CAPITAL * overLook.size;
       put(moved(rulesTitle, x, beside ? base - rulesTitle.height : y + capitals));
       if (!beside) y += capitals + rulesTitle.height + UNDER / 2;
     }
@@ -124,6 +132,10 @@ export function layPage(bounds: Bounds, words: { readonly title: string; readonl
 
 const moved = (column: Column, x: number, y: number): Column =>
   ({ ...column, lines: column.lines.map((line) => ({ ...line, x: line.x + x, y: line.y + y })) });
+
+const scaled = (column: Column, by: number): Column => ({
+  lines: column.lines.map(({ x, y, size, runs }) => ({ x: x * by, y: y * by, size: size * by, runs })), width: column.width * by, height: column.height * by,
+});
 
 /** A line of words. They are set as they were measured, at every size and zoom, and keep the spaces between them. */
 const textOf = ({ x, y, size, runs }: Written, ink: Ink): Shape => ({

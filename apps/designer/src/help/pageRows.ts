@@ -28,12 +28,16 @@ export function pagePuzzle(): DesignDocument {
   return new DesignDocument(design);
 }
 
-const PLAIN: PageSettings = { drawing: "start", title: true, name: "", rules: "none", rulesTitle: "Rules", background: "sheet" };
+const PLAIN: PageSettings = { drawing: "start", title: true, name: "", rules: "none", rulesTitle: "Rules", rulesSize: 1, background: "sheet" };
 
 export const PAGE_HELP: readonly PageRow[] = [
   {
     caption: "The rules stand beside the puzzle or below.", says: "With Right the rules stand beside the puzzle, with Below under it, each time with their own title.",
     pages: [{ ...PLAIN, rules: "right" }, { ...PLAIN, rules: "below" }],
+  },
+  {
+    caption: "A few rules can have larger letters.", says: "With Text size of the rules at 1.6 the same rules take up more of the room beside the puzzle.",
+    pages: [{ ...PLAIN, rules: "right" }, { ...PLAIN, rules: "right", rulesSize: 1.6 }],
   },
   {
     caption: "The name under By follows the title.", says: "At first the title stands alone. With Alex typed under By it says Trio by Alex.",
