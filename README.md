@@ -12,8 +12,8 @@ regions, with ready-made tools and ones of your own. Whatever is drawn can be se
 moved, copied and erased. The rules stand beside the puzzle, the solution is drawn over it, and both
 can be saved as pictures.
 
-All of its parts are there, and the repository owner is trying them out. [The
-plan](./docs/plans/prototype-22.md) says how each of them behaves. The designer draws and never
+It is finished as a prototype: the repository owner has drawn puzzles of their own with it. [The
+plan](./docs/plans/prototype-22.md) says how each part of it behaves. The designer draws and never
 judges. Playing a puzzle in it comes with [Prototype
 23](https://github.com/viell-dev/slop-logic-grids/milestone/23). The previous designer, [Prototype
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21), can still be run from
@@ -116,6 +116,7 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Write the rules          | Click **Write the rules…** at the end of the panel, later the rules. Esc or a click elsewhere ends it          |
 | Format the rules         | Ctrl+B for bold, Ctrl+I for italics, or the buttons, also for lists. Help for **Rules** shows the signs        |
 | Share it as a picture    | Click **Export** (Ctrl+E), choose what the page shows, then **Save PNG**. Esc goes back to drawing             |
+| Make a few rules larger  | Move **Text size of the rules** in **Export**. They fill more of the room beside the puzzle                    |
 | Share the solution too   | In **Export**, choose **End** and save a second picture                                                        |
 | Put your name on it      | Type it under **By** in **Export**. It follows the title on the picture, and is not in the design's file       |
 | Draw without a mouse     | Move with the arrow keys. Enter starts and ends a stroke. Esc leaves the sheet for Tab, and goes back to it    |
