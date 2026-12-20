@@ -24,6 +24,12 @@ export const blockAt = ([x, y]: Point): string => `${Math.floor(x / BLOCK)} ${Ma
 /** The look of a grid, or of a clue block. */
 const lookOf = ({ grid, block }: Field): ClueLook => (block ?? grid).look;
 
+/** Whether a grid or a clue block shows anything on its own. An empty clue block without a look is seen only while editing. */
+export function isPrinted(field: Field): boolean {
+  const { lines, frame, paper } = lookOf(field);
+  return lines !== "none" || frame !== "none" || paper !== undefined || (!field.block && field.grid.look.dots);
+}
+
 /** What a grid or clue block shows before anything is drawn on it. */
 export interface PrintedGrid {
   paper: Shape[];
