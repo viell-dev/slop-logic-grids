@@ -9,6 +9,8 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    // One page needs nearly all of it from the start, so it stays in one piece.
+    chunkSizeWarningLimit: 1000,
     // Notices for bundled npm packages; scripts/notices.mjs appends the project license.
     license: { fileName: "licenses.md" },
   },

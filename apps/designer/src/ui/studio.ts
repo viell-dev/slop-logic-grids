@@ -138,6 +138,7 @@ export class Studio {
     shift: false,
     doing: null as { words: string; at: Point } | null,
     title: "",
+    rules: "",
     /** The design's own colours, for the colour lines. */
     colours: [] as Ink[],
     /** The toolset whose ready-made tools the column lists, and the colours that Picture clues has cells and clues for. */
@@ -222,6 +223,8 @@ export class Studio {
   private window: Size = { width: 0, height: 0 };
   private handle: FileHandle | undefined;
   private savedRevision = 0;
+  /** The step of the writing of the rules that is going on. */
+  private wrote: object | null = null;
   /** What keeps the design in this browser. */
   private keeping: Keeping | null = null;
   private last: Field | null = null;
@@ -528,6 +531,20 @@ export class Studio {
     if (title !== this.document.title) this.document.edit((draft) => draft.set("about", "title", title), null);
   }
 
+  /** Takes the rules as they are while somebody writes them. Until the writing ends it is one step. */
+  writeRules(rules: string): void {
+    const { document } = this;
+    if (rules === document.rules) return;
+    this.settle();
+    if (this.wrote && document.lastStep === this.wrote) document.undo();
+    const before = document.lastStep;
+    document.edit((draft) => draft.set("about", "rules", rules), null);
+    this.wrote = document.lastStep === before ? null : document.lastStep!;
+  }
+  rulesWritten(): void {
+    this.wrote = null;
+  }
+
   undo(): void { this.replay("before"); }
   redo(): void { this.replay("after"); }
 
@@ -568,6 +585,7 @@ export class Studio {
   private refresh(): void {
     const { state, document } = this;
     state.title = document.title;
+    state.rules = document.rules;
     state.canUndo = document.canUndo;
     state.canRedo = document.canRedo;
     if (state.revision !== document.revision && !same(state.colours, document.colours)) state.colours = [...document.colours];

@@ -14,6 +14,7 @@ import OpenDialog from "./OpenDialog.vue";
 import { EVERYWHERE } from "./everywhere";
 import type { DesignStore } from "./keptDesigns";
 import { PIPETTE } from "./pipette";
+import RulesPanel from "./RulesPanel.vue";
 import SelectedPanel from "./SelectedPanel.vue";
 import { Shapes } from "./Shapes";
 import { Studio } from "./studio";
@@ -220,6 +221,7 @@ function onClipboard(event: ClipboardEvent) {
   if (document.getSelection()?.isCollapsed ?? true) studio.copySelected(event, event.type === "cut");
 }
 const onBeforeUnload = (event: BeforeUnloadEvent) => {
+  keepTyping();
   if (studio.unsaved) event.preventDefault();
   studio.handOver();
 };
@@ -447,6 +449,7 @@ onBeforeUnmount(() => {
         @remove="studio.deleteSelected()"
       />
       <AddedPanel v-if="state.added" :added="state.added" @take="studio.takeAdded($event)" />
+      <RulesPanel :rules="state.rules" @write="studio.writeRules($event)" @done="studio.rulesWritten()" />
     </aside>
     <HelpPanel v-if="helpOpen" class="panel" :tool="state.tool" @choose="studio.choose($event)" @close="helpOpen = false" />
 

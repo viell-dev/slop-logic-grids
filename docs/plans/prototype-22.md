@@ -102,7 +102,7 @@ grid. No video, no animation, no page of prose. The picture at the top of [secti
   pictures are larger, and a little less in a small one. In a window up to 1264 px wide it takes the
   place of the panel, as the drawing would not have enough room beside both.
 - It follows the active tool, and the rows of another tool start at their top. A list at the top
-  leads to every other tool, the grid, and Start and End.
+  leads to every other tool, the grid, Start and End, and the rules.
 - The tool's own stroke comes first. The common rules follow and look the same for every tool,
   because they are the same.
 - **The frames are drawn by the designer itself.** A row is data: a small starting grid, the path of
@@ -868,12 +868,16 @@ that holds every kind of mark.
 
 The rules are written in the panel. They show formatted, and a click on them opens the text as it
 was typed. Buttons for bold, italics and the two lists put the signs in, as do Ctrl+B and Ctrl+I.
+The same key ends bold or italics again behind the words. Enter goes on with a list, and in an empty
+item it ends the list. Esc or a click elsewhere shows the rules formatted again, and all that was
+written until then is one step of Undo.
 
 They use **a small part of CommonMark**: paragraphs, bold, italics, bulleted and numbered lists, and
 the backslash that turns a sign back into a character. One line break stays a line break. Every
 other sign stays as typed, so a rule may start with `>` or `#`, and headings, quotes, links,
 pictures and HTML do nothing. Bold and italics still work beside them. Use a tested CommonMark
-parser with the rest switched off, and build the text from what it returns, never from HTML.
+parser with the rest switched off, and build the text from what it returns, never from HTML. The
+rows in Help show the signs that are typed, and beside them what the same code makes of those.
 
 The program reads the formatting and nothing more. It never interprets a rule.
 

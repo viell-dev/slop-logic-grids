@@ -1,22 +1,25 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { boundsOn, gridsOf } from "../document/placing";
+import { readRules } from "../document/rulesText";
 import { toSheet } from "../geometry/fields";
 import type { Point } from "../geometry/names";
 import { play, pixelOf } from "../help/play";
 import { HELP, type Row, type Subject } from "../help/rows";
+import { RULES_HELP } from "../help/rulesRows";
 import { gripBounds, gripsOf, isTab } from "../tools/grid";
 import { tagOf } from "../tools/tags";
 import type { ToolId } from "../tools/toolbox";
 import HelpFrame from "./HelpFrame.vue";
 import Icon from "./Icon.vue";
+import RulesText from "./RulesText.vue";
 import { TOOLS } from "./toolList";
 
 const props = defineProps<{ tool: ToolId }>();
 defineEmits<{ choose: [tool: ToolId]; close: [] }>();
 
 /** The rows shown: those of the active tool, which they follow, or those of a subject that is no tool. */
-const section = ref<Subject>(props.tool);
+const section = ref<Subject | "rules">(props.tool);
 watch(() => props.tool, (tool) => { section.value = tool; });
 /** Other rows are read from their top, however far the ones before them were scrolled. */
 const panel = ref<HTMLElement>();
@@ -24,9 +27,10 @@ watch(section, () => panel.value?.scrollTo(0, 0), { flush: "post" });
 const MORE = [
   { id: "toolsets", name: "Toolsets", icon: "toolset", key: "1–0" },
   { id: "drawings", name: "Start and End", icon: "end", key: "X" },
+  { id: "rules", name: "Rules", icon: "numbers", key: "" },
 ] as const;
 const current = computed(() => [...TOOLS, ...MORE].find(({ id }) => id === section.value)!);
-const rows = computed(() => HELP[section.value].map((row) => {
+const rows = computed(() => (section.value === "rules" ? [] : HELP[section.value]).map((row) => {
   const tool = row.tool ?? (section.value as ToolId);
   const { pictures, document, field, before } = play(tool, row);
   // The grid as it was at first, every clue block there ever was, and where another grid was and went.
@@ -57,7 +61,7 @@ const reach = (row: Row, axis: 0 | 1, way: 1 | -1) =>
     <header>
       <Icon :name="current.icon" />
       <h2>{{ current.name }}</h2>
-      <kbd>{{ current.key }}</kbd>
+      <kbd v-if="current.key">{{ current.key }}</kbd>
       <span class="eyebrow">Help</span>
       <button type="button" class="quiet" @click="$emit('close')"><Icon name="close" />Close</button>
     </header>
@@ -71,7 +75,16 @@ const reach = (row: Row, axis: 0 | 1, way: 1 | -1) =>
       >{{ entry.name }}</button>
       <button v-for="entry in MORE" :key="entry.id" type="button" :aria-pressed="entry.id === section" @click="section = entry.id">{{ entry.name }}</button>
     </nav>
-    <ol>
+    <ol v-if="section === 'rules'">
+      <li v-for="(row, i) in RULES_HELP" :key="row.caption">
+        <h3><span aria-hidden="true">{{ i + 1 }}</span>{{ row.caption }}<kbd v-for="key in row.keys" :key="key">{{ key }}</kbd></h3>
+        <div class="frames rules">
+          <div class="typed"><span class="hidden">Typed: </span>{{ row.typed }}</div>
+          <div class="formatted"><span class="hidden">Shown: </span><RulesText :blocks="readRules(row.typed)" /></div>
+        </div>
+      </li>
+    </ol>
+    <ol v-else>
       <li v-for="(row, i) in rows" :key="row.caption">
         <h3><span aria-hidden="true">{{ i + 1 }}</span>{{ row.caption }}</h3>
         <p class="hidden">{{ row.says }}</p>
