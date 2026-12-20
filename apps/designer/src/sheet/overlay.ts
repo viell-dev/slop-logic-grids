@@ -173,18 +173,22 @@ export function nearbyDots(field: Field, p: Point, reach = 2.6): Shape[] {
   const own = toField(field, p);
   const first = field.lattice.nearest(own);
   if (!first) return [];
+  // From corner to corner over the cells between them. This runs for every move of the pointer, so each corner counts once,
+  // or once on either side of a gap.
   const cells = new Set([first]);
-  const points = new Map<string, Point>();
+  const seen = new Set<string>();
+  const points: Point[] = [];
   for (const cell of cells) {
     for (const corner of field.lattice.corners(cell)) {
       const point = field.lattice.point(corner, cell);
-      const away = distance(point, own);
-      if (away > reach) continue;
-      if (!field.lattice.cells(corner).some((other) => field.cells.has(other))) points.set(corner, point);
-      for (const other of around(field.lattice, cell)) if (distance(field.lattice.point(corner, cell), own) < reach) cells.add(other);
+      if (distance(point, own) > reach || seen.has(String(point))) continue;
+      seen.add(String(point));
+      const beside = field.lattice.cells(corner);
+      if (!beside.some((other) => field.cells.has(other))) points.push(point);
+      for (const other of beside) cells.add(other);
     }
   }
-  return [...points.values()].map((point) =>
+  return points.map((point) =>
     path(circlePath(toSheet(field, point), 0.032 * field.unit), {
       fill: "#8d8371", "fill-opacity": Math.round(45 * (1 - distance(point, own) / reach)) / 100,
     }));
