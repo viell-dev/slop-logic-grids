@@ -1151,9 +1151,10 @@ Answers from 17 December 2026, recorded in
 change any of them. Numbers 20 and 21 are how this plan takes up what the owner added while reading.
 Numbers 26 to 28 are the owner's answers to the slice 5 trial in
 [#132](https://github.com/viell-dev/slop-logic-grids/issues/132), number 29 is a finding from slice
-7 in [#94](https://github.com/viell-dev/slop-logic-grids/issues/94), and numbers 30 to 32 are the
-answers to its trial in [#162](https://github.com/viell-dev/slop-logic-grids/issues/162). Number 11
-was changed after someone new had drawn with Help alone in
+7 in [#94](https://github.com/viell-dev/slop-logic-grids/issues/94), numbers 30 to 32 are the
+answers to its trial in [#162](https://github.com/viell-dev/slop-logic-grids/issues/162), and number
+33 is from the last trial in [#189](https://github.com/viell-dev/slop-logic-grids/issues/189).
+Number 11 was changed after someone new had drawn with Help alone in
 [#142](https://github.com/viell-dev/slop-logic-grids/issues/142).
 
 | #   | Decision                                                                                                                                                                                                                                                                                                                                                 | Where              |
@@ -1178,5 +1179,6 @@ was changed after someone new had drawn with Help alone in
 | 30  | A stack of clues begins on the slot that is clicked and may have gaps. Clues move out by themselves only where no slot is left                                                                                                                                                                                                                           | Section 7          |
 | 31  | Fill changes the colour of a clue that fills its slot, and a wrong number key in a stack of clues does not lose the place                                                                                                                                                                                                                                | Section 6          |
 | 32  | Clue blocks have lines, a frame and paper of their own                                                                                                                                                                                                                                                                                                   | Section 7, Looks   |
+| 33  | On the exported page the rules have a text size of their own, so that a few of them can be larger. A picture is saved at size one unless somebody chooses a larger one                                                                                                                                                                                   | Section 9          |
 
 Numbers 12 to 19 and 22 to 25 are in [Prototype 23](./prototype-23.md#13-decided-with-the-owner).
