@@ -1,0 +1,48 @@
+{
+  "format": "logic-grids",
+  "version": 6,
+  "id": "example-nine-boxes",
+  "title": "Nine boxes",
+  "rules": "Every row, every column and every box with a heavy rim holds each of the digits 1 to 9 once.",
+  "colours": [],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 8], [1, 0, 8], [2, 0, 8], [3, 0, 8], [4, 0, 8], [5, 0, 8], [6, 0, 8], [7, 0, 8], [8, 0, 8]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "heavyEvery": 3, "frame": "heavy" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "auto", "size": 0.6, "weight": 400, "face": "sans" }
+  },
+  "tools": {},
+  "start": {
+    "text|g1/f:0,0": { "look": "l1", "text": "8" },
+    "text|g1/f:0,1": { "look": "l1", "text": "9" },
+    "text|g1/f:0,3": { "look": "l1", "text": "3" },
+    "text|g1/f:0,4": { "look": "l1", "text": "5" },
+    "text|g1/f:0,6": { "look": "l1", "text": "1" },
+    "text|g1/f:1,3": { "look": "l1", "text": "6" },
+    "text|g1/f:1,5": { "look": "l1", "text": "4" },
+    "text|g1/f:1,7": { "look": "l1", "text": "8" },
+    "text|g1/f:2,2": { "look": "l1", "text": "2" },
+    "text|g1/f:3,2": { "look": "l1", "text": "7" },
+    "text|g1/f:3,7": { "look": "l1", "text": "1" },
+    "text|g1/f:3,8": { "look": "l1", "text": "4" },
+    "text|g1/f:4,0": { "look": "l1", "text": "1" },
+    "text|g1/f:4,6": { "look": "l1", "text": "6" },
+    "text|g1/f:5,0": { "look": "l1", "text": "5" },
+    "text|g1/f:5,3": { "look": "l1", "text": "4" },
+    "text|g1/f:6,3": { "look": "l1", "text": "7" },
+    "text|g1/f:6,7": { "look": "l1", "text": "6" },
+    "text|g1/f:7,0": { "look": "l1", "text": "7" },
+    "text|g1/f:7,1": { "look": "l1", "text": "8" },
+    "text|g1/f:7,2": { "look": "l1", "text": "5" },
+    "text|g1/f:7,5": { "look": "l1", "text": "2" },
+    "text|g1/f:7,6": { "look": "l1", "text": "9" },
+    "text|g1/f:8,3": { "look": "l1", "text": "5" },
+    "text|g1/f:8,4": { "look": "l1", "text": "8" }
+  },
+  "end": {}
+}
