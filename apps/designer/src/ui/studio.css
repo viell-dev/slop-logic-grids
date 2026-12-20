@@ -19,6 +19,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--shell); color: var(--text); font: 400 0.8125rem/1.35 "Segoe UI", system-ui, sans-serif; }
 button, input, textarea { font: inherit; color: inherit; }
+::placeholder { color: var(--quiet); opacity: 1; }
 h2, h3, p, ol, ul, fieldset { margin: 0; padding: 0; border: 0; }
 :focus-visible { outline: 2px solid var(--start); outline-offset: 1px; }
 .icon { width: 1.125rem; height: 1.125rem; flex: none; }
@@ -102,7 +103,6 @@ button:disabled { color: #7b8492; cursor: default; }
   text-align: center;
   text-overflow: ellipsis;
 }
-.title input::placeholder { color: var(--quiet); }
 .title small { min-width: 4rem; color: var(--quiet); font-size: 0.75rem; }
 .zoom { min-width: 3rem; text-align: center; }
 
