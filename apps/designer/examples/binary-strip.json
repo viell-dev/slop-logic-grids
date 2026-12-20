@@ -1,0 +1,60 @@
+{
+  "format": "logic-grids",
+  "version": 6,
+  "id": "example-binary-strip",
+  "title": "Binary strip",
+  "rules": "Write 0 or 1 in every empty cell.\n\n- Each row and each column holds as many zeros as ones.\n- No three neighbours in a row or a column hold the same digit.\n\nThe small digits in a corner only say what could still go there.",
+  "colours": [],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 7], [1, 0, 7], [2, 0, 7], [3, 0, 7]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "auto", "size": 0.6, "weight": 400, "face": "sans" },
+    "l2": { "ink": "auto", "size": 0.3, "weight": 400, "face": "sans" },
+    "l3": { "ink": "#2f6fbf", "size": 0.6, "weight": 400, "face": "sans" }
+  },
+  "tools": {},
+  "start": {
+    "text|g1/f:0,0": { "look": "l1", "text": "0" },
+    "text|g1/f:0,2": { "look": "l1", "text": "0" },
+    "text|g1/f:1,2": { "look": "l1", "text": "1" },
+    "text|g1/f:1,3": { "look": "l1", "text": "1" },
+    "text|g1/f:3,0": { "look": "l1", "text": "0" },
+    "text|g1/f:4,0#0": { "look": "l2", "text": "01" },
+    "text|g1/f:5,0#0": { "look": "l2", "text": "01" },
+    "text|g1/f:6,0": { "look": "l1", "text": "1" },
+    "text|g1/f:7,3": { "look": "l1", "text": "1" }
+  },
+  "end": {
+    "text|g1/f:0,1": { "look": "l3", "text": "1" },
+    "text|g1/f:0,3": { "look": "l3", "text": "1" },
+    "text|g1/f:1,0": { "look": "l3", "text": "0" },
+    "text|g1/f:1,1": { "look": "l3", "text": "0" },
+    "text|g1/f:2,0": { "look": "l3", "text": "1" },
+    "text|g1/f:2,1": { "look": "l3", "text": "1" },
+    "text|g1/f:2,2": { "look": "l3", "text": "0" },
+    "text|g1/f:2,3": { "look": "l3", "text": "0" },
+    "text|g1/f:3,1": { "look": "l3", "text": "1" },
+    "text|g1/f:3,2": { "look": "l3", "text": "1" },
+    "text|g1/f:3,3": { "look": "l3", "text": "0" },
+    "text|g1/f:4,0": { "look": "l3", "text": "1" },
+    "text|g1/f:4,1": { "look": "l3", "text": "0" },
+    "text|g1/f:4,2": { "look": "l3", "text": "0" },
+    "text|g1/f:4,3": { "look": "l3", "text": "1" },
+    "text|g1/f:5,0": { "look": "l3", "text": "0" },
+    "text|g1/f:5,1": { "look": "l3", "text": "1" },
+    "text|g1/f:5,2": { "look": "l3", "text": "1" },
+    "text|g1/f:5,3": { "look": "l3", "text": "0" },
+    "text|g1/f:6,1": { "look": "l3", "text": "0" },
+    "text|g1/f:6,2": { "look": "l3", "text": "1" },
+    "text|g1/f:6,3": { "look": "l3", "text": "0" },
+    "text|g1/f:7,0": { "look": "l3", "text": "1" },
+    "text|g1/f:7,1": { "look": "l3", "text": "0" },
+    "text|g1/f:7,2": { "look": "l3", "text": "0" }
+  }
+}

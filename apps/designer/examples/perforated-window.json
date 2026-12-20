@@ -1,0 +1,58 @@
+{
+  "format": "logic-grids",
+  "version": 6,
+  "id": "example-perforated-window",
+  "title": "Perforated window",
+  "rules": "Cut the window along its lines into pieces of four cells.\n\n- A block shape shows the shape of the piece that it lies in, which may be turned or turned over. No piece holds two of them.\n- The walls are cuts already.\n- The pieces on both sides of a **black** diamond have the same shape, turned or turned over. Those beside an **open** one do not.",
+  "colours": [],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 6], [1, 0, 0], [1, 2, 2], [1, 4, 4], [1, 6, 6], [2, 0, 6], [3, 0, 6], [4, 1, 1], [4, 3, 3], [4, 5, 6], [5, 0, 6]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "auto", "width": 0.12, "dash": "solid" },
+    "l2": { "shape": "diamond", "ink": "auto", "size": 0.3, "open": true },
+    "l3": { "shape": "diamond", "ink": "auto", "size": 0.3 },
+    "l4": { "shape": { "cells": [[1, 1], [1, 2], [1, 3], [2, 3]] }, "ink": "auto", "size": 0.7 },
+    "l5": { "shape": { "cells": [[1, 1], [1, 2], [2, 2], [1, 3]] }, "ink": "auto", "size": 0.7 },
+    "l6": { "shape": { "cells": [[1, 1], [1, 2], [1, 3], [1, 4]] }, "ink": "auto", "size": 0.7 },
+    "l7": { "ink": "#2f6fbf", "width": 0.12, "dash": "solid" }
+  },
+  "tools": {},
+  "start": {
+    "border|g1/e:1,2,W": { "look": "l1" },
+    "border|g1/e:3,3,W": { "look": "l1" },
+    "border|g1/e:5,2,W": { "look": "l1" },
+    "border|g1/e:6,4,N": { "look": "l1" },
+    "symbol|g1/e:1,2,W": { "look": "l2" },
+    "symbol|g1/e:3,3,W": { "look": "l2" },
+    "symbol|g1/e:5,2,W": { "look": "l3" },
+    "symbol|g1/e:6,4,N": { "look": "l2" },
+    "symbol|g1/f:0,0": { "look": "l4" },
+    "symbol|g1/f:2,3": { "look": "l5" },
+    "symbol|g1/f:2,5": { "look": "l6" }
+  },
+  "end": {
+    "border|g1/e:0,2,N": { "look": "l7" },
+    "border|g1/e:1,3,N": { "look": "l7" },
+    "border|g1/e:1,5,N": { "look": "l7" },
+    "border|g1/e:2,1,N": { "look": "l7" },
+    "border|g1/e:2,3,W": { "look": "l7" },
+    "border|g1/e:3,0,W": { "look": "l7" },
+    "border|g1/e:3,2,W": { "look": "l7" },
+    "border|g1/e:3,5,N": { "look": "l7" },
+    "border|g1/e:4,2,N": { "look": "l7" },
+    "border|g1/e:4,3,N": { "look": "l7" },
+    "border|g1/e:4,3,W": { "look": "l7" },
+    "border|g1/e:4,5,W": { "look": "l7" },
+    "border|g1/e:5,3,N": { "look": "l7" },
+    "border|g1/e:5,5,N": { "look": "l7" },
+    "border|g1/e:6,0,W": { "look": "l7" },
+    "border|g1/e:6,3,N": { "look": "l7" },
+    "border|g1/e:6,4,W": { "look": "l7" }
+  }
+}

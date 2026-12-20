@@ -27,7 +27,83 @@ test("a picture on triangles with clues in three directions and empty lines", as
   await hand.click([3.8, -0.5]);
   await hand.type("Enter Alt+4 1 Alt+2 1 Enter Alt+4 5 Alt+2 3 Enter Alt+4 3 Alt+2 4 Enter Alt+4 1 Alt+2 4 Enter 4 Escape");
 
+  // Every triangle is crossed by the middle of its row, from left to right.
+  await hand.key("x");
+  const inRow = (row: number, nth: number): Point => [3 + (nth - Math.min(row, 5 - row)) / 2, (row + 0.5) * Math.sqrt(0.75)];
+  await hand.key("1");
+  await hand.drag(inRow(3, 2), inRow(3, 10));
+  await hand.drag(inRow(4, 2), inRow(4, 8));
+  await hand.key("3");
+  await hand.click(inRow(0, 4));
+  await hand.drag(inRow(1, 4), inRow(1, 6));
+  await hand.click(inRow(2, 2));
+  await hand.drag(inRow(2, 4), inRow(2, 8));
+
   await hand.finishes("three-axis-picture");
+});
+
+test("a picture with tiles in two colours, whose clues are one colour or the same tiles", async ({ designer }) => {
+  // An orange gem round a plum one. `a` is a tile with orange to the upper right and `b` to the upper left.
+  const gem = ["..OOOOOO..", ".ObPPPPaO.", "ObPPPPPPaO", "OOOOOOOOOO", ".PaOOOObP.", "..PaOObP..", "...PabP...", "....PP...."];
+  const hand = new Hand(designer);
+  await hand.create(async (dialog) => {
+    await hand.size(dialog, 10, 8);
+    for (const side of ["Columns, top", "Rows, left"]) await hand.press(dialog.getByLabel(side));
+  });
+  await hand.key("g");
+  await hand.press(hand.panel.getByRole("button", { name: "Ruled" }));
+  await hand.fill(hand.panel.getByLabel("Heavier every"), "5");
+  await hand.key("Enter");
+
+  // The picture comes first, in End. Its two colours take the places of navy and red among the ready-made tools, so the half
+  // cell and all clues have them too.
+  await hand.key("x");
+  await hand.toolset("Picture clues");
+  const paint = async (tile: string) => {
+    for (const [y, row] of gem.entries()) {
+      for (const { 0: run, index } of row.matchAll(new RegExp(`${tile}+`, "g"))) {
+        const [from, to]: Point[] = [[index + 0.5, y + 0.5], [index + run.length - 0.5, y + 0.5]];
+        await (run.length > 1 ? hand.drag(from!, to!) : hand.click(from!));
+      }
+    }
+  };
+  await hand.key("1");
+  await hand.press(hand.panel.getByRole("button", { name: "Own colour" }));
+  for (const [tool, tile, colour] of [["Cell 1", "O", "#e07a1f"], ["Cell 2", "P", "#7a3e8f"]] as const) {
+    await hand.ready(tool);
+    await hand.fill(hand.panel.getByRole("textbox", { name: "Code" }), colour);
+    await paint(tile);
+  }
+  await hand.key("8");
+  await paint("a");
+  await hand.key("Shift+R");
+  await paint("b");
+
+  // The clues in Start, each stack read from its line. A run of one colour gets its number, and a tile in two colours needs
+  // none: Space goes to its slot unless it is the first, and one more leaves the colours there. Alt+Shift+R turns them, and
+  // taking the tool up again turns them back.
+  await hand.key("x");
+  const keys = { O: "Alt+2", P: "Alt+4", a: "Alt+9", b: "Alt+9 Alt+Shift+R" } as const;
+  let last = "";
+  const stack = (tiles: string): string => {
+    const typed: string[] = [];
+    for (const [run] of tiles.matchAll(/([OPab])\1*/g)) {
+      const tile = run[0] as keyof typeof keys;
+      if (tile !== last) typed.push(keys[tile]);
+      if ("OP".includes(tile)) typed.push(String(run.length));
+      else typed.push(...(typed.length > 1 ? ["Space", "Space"] : ["Space"]));
+      last = tile;
+    }
+    return [...typed, "Enter"].join(" ");
+  };
+  await hand.key("2");
+  await hand.click([0.5, -0.5]);
+  await hand.type([...gem[0]!].map((_, x) => stack(gem.map((row) => row[x]).join(""))).join(" "));
+  await hand.key("Escape");
+  await hand.click([-0.5, 0.5]);
+  await hand.type(gem.map(stack).join(" "));
+  await hand.key("Escape");
+  await hand.finishes("split-colour-picture");
 });
 
 test("two grids with cells of different sizes and lines that join them", async ({ designer, page }) => {
@@ -61,5 +137,7 @@ test("two grids with cells of different sizes and lines that join them", async (
     await hand.key(digit);
   }
   await hand.key("Escape");
+  const solution = ["4.13", "13.2", "2431", ".12.", "4123", "24.1", ".214", "1342"];
+  await hand.answer(solution, { at: (column, row) => (row < 4 ? large(column, row) : small(column, row - 4)) });
   await hand.finishes("two-grids");
 });

@@ -1,0 +1,91 @@
+{
+  "format": "logic-grids",
+  "version": 6,
+  "id": "example-crowded-board",
+  "title": "Crowded board",
+  "rules": "Every row and every column holds each of the digits 1 to 5 once.\n\n- Digits rise along the thermometer from its bulb.\n- The digits in the dashed cage add up to its number.\n- A ringed number is the sum of the four cells around it.\n- A number beside the grid is the sum of the first two cells seen from there.\n- The two digits in the pill follow each other.\n- The digits beside a wall differ by two or more, a sign points to the smaller of its two, and with a black dot one is twice the other.",
+  "colours": [],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 4], [1, 0, 4], [2, 0, 4], [3, 0, 4], [4, 0, 4]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    },
+    "g1.top": {
+      "kind": "clues", "name": "Columns, top", "of": "g1", "axis": "y", "end": "start",
+      "depth": 1, "slot": 1, "gap": 0.12, "shifts": true,
+      "look": { "lines": "none", "frame": "none" }
+    },
+    "g1.bottom": {
+      "kind": "clues", "name": "Columns, bottom", "of": "g1", "axis": "y", "end": "end",
+      "depth": 1, "slot": 1, "gap": 0.12, "shifts": true,
+      "look": { "lines": "none", "frame": "none" }
+    },
+    "g1.left": {
+      "kind": "clues", "name": "Rows, left", "of": "g1", "axis": "x", "end": "start",
+      "depth": 1, "slot": 1, "gap": 0.12, "shifts": true,
+      "look": { "lines": "none", "frame": "none" }
+    },
+    "g1.right": {
+      "kind": "clues", "name": "Rows, right", "of": "g1", "axis": "x", "end": "end",
+      "depth": 1, "slot": 1, "gap": 0.12, "shifts": true,
+      "look": { "lines": "none", "frame": "none" }
+    }
+  },
+  "looks": {
+    "l1": { "outline": "dashes", "ink": "auto", "width": 0.04 },
+    "l2": { "outline": "line", "ink": "auto", "width": 0.04, "round": true },
+    "l3": { "ink": "auto", "width": 0.12, "dash": "solid" },
+    "l4": { "ink": "#cdc7ba", "width": 0.3, "dash": "solid", "ends": ["bulb", "none"] },
+    "l5": { "shape": "chevron", "ink": "auto", "size": 0.3 },
+    "l6": { "shape": "dot", "ink": "#1a2030", "size": 0.24 },
+    "l7": { "ink": "auto", "size": 0.6, "weight": 400, "face": "sans" },
+    "l8": { "ink": "auto", "size": 0.3, "weight": 400, "face": "sans", "backing": "halo" },
+    "l9": { "ink": "auto", "size": 0.35, "weight": 400, "face": "sans", "backing": "ring" },
+    "l10": { "ink": "#2f6fbf", "size": 0.6, "weight": 400, "face": "sans" }
+  },
+  "tools": {},
+  "start": {
+    "area|#1": { "look": "l1", "cells": ["g1/f:1,2", "g1/f:2,2", "g1/f:2,3"] },
+    "area|#2": { "look": "l2", "cells": ["g1/f:3,4", "g1/f:4,4"] },
+    "border|g1/e:3,2,W": { "look": "l3" },
+    "line|#3": { "look": "l4", "runs": [["g1/f:2,2", "g1/f:3,2", "g1/f:4,2"]] },
+    "symbol|g1/e:3,2,W": { "look": "l5", "turn": 270 },
+    "symbol|g1/e:3,2,W~1": { "look": "l6" },
+    "text|g1.bottom/f:1;0": { "look": "l7", "text": "7" },
+    "text|g1.left/f:3;0": { "look": "l7", "text": "6" },
+    "text|g1.right/f:3;0": { "look": "l7", "text": "8" },
+    "text|g1.top/f:2;0": { "look": "l7", "text": "8" },
+    "text|g1/f:1,2#0": { "look": "l8", "text": "6" },
+    "text|g1/v:1,2": { "look": "l9", "text": "13" },
+    "text|g1/v:3,4": { "look": "l9", "text": "11" }
+  },
+  "end": {
+    "text|g1/f:0,0": { "look": "l10", "text": "2" },
+    "text|g1/f:0,1": { "look": "l10", "text": "5" },
+    "text|g1/f:0,2": { "look": "l10", "text": "1" },
+    "text|g1/f:0,3": { "look": "l10", "text": "4" },
+    "text|g1/f:0,4": { "look": "l10", "text": "3" },
+    "text|g1/f:1,0": { "look": "l10", "text": "1" },
+    "text|g1/f:1,1": { "look": "l10", "text": "4" },
+    "text|g1/f:1,2": { "look": "l10", "text": "3" },
+    "text|g1/f:1,3": { "look": "l10", "text": "2" },
+    "text|g1/f:1,4": { "look": "l10", "text": "5" },
+    "text|g1/f:2,0": { "look": "l10", "text": "5" },
+    "text|g1/f:2,1": { "look": "l10", "text": "3" },
+    "text|g1/f:2,2": { "look": "l10", "text": "2" },
+    "text|g1/f:2,3": { "look": "l10", "text": "1" },
+    "text|g1/f:2,4": { "look": "l10", "text": "4" },
+    "text|g1/f:3,0": { "look": "l10", "text": "3" },
+    "text|g1/f:3,1": { "look": "l10", "text": "2" },
+    "text|g1/f:3,2": { "look": "l10", "text": "4" },
+    "text|g1/f:3,3": { "look": "l10", "text": "5" },
+    "text|g1/f:3,4": { "look": "l10", "text": "1" },
+    "text|g1/f:4,0": { "look": "l10", "text": "4" },
+    "text|g1/f:4,1": { "look": "l10", "text": "1" },
+    "text|g1/f:4,2": { "look": "l10", "text": "5" },
+    "text|g1/f:4,3": { "look": "l10", "text": "3" },
+    "text|g1/f:4,4": { "look": "l10", "text": "2" }
+  }
+}

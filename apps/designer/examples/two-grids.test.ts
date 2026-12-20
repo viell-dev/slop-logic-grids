@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { LineMark, TextMark } from "../src/document/design";
+import type { Key, LineMark, TextMark } from "../src/document/design";
 import { gridOf } from "../src/geometry/names";
 import { example } from "../src/testing/pictures";
 
@@ -15,7 +15,7 @@ function squares(filled: Numbers = []): Numbers[] {
     .flatMap((number) => squares([...filled, number]));
 }
 
-it("has one solution, for which every given and every line is needed", () => {
+it("has one solution, which End shows, and needs every given and every line", () => {
   const document = example("two-grids");
   const cells = (grid: string) => [...document.fields.get(grid)!.cells].sort((a, b) => {
     const [from, to] = [a, b].map((cell) => document.fields.get(grid)!.lattice.position(cell));
@@ -40,6 +40,7 @@ it("has one solution, for which every given and every line is needed", () => {
     const joins = given.flatMap((clue) => ("from" in clue ? [clue] : []));
     return first!.flatMap((a) => second!.filter((b) => joins.every(({ from, to }) => a[from] === b[to])).map((b) => [a, b].map((square) => square.join("").match(/..../g))));
   };
-  expect(solve(clues)).toEqual([[["4213", "1342", "2431", "3124"], ["4123", "2431", "3214", "1342"]]]);
+  const digit = (cell: string) => (["start", "end"] as const).map((drawing) => (document.get(drawing, `text|${cell}` as Key) as TextMark | undefined)?.text ?? "").join("");
+  expect(solve(clues)).toEqual([places.map((cells) => cells.map(digit).join("").match(/..../g))]);
   for (const clue of clues) expect(solve(clues.filter((other) => other !== clue)).length, JSON.stringify(clue)).toBeGreaterThan(1);
 });

@@ -137,10 +137,11 @@ overwritten. Undo lasts until you open or make another design, or close the page
 no part of a design. This browser keeps them in the same way.
 
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
-grids with gaps and with clue blocks, and the same grids with texts on every sort of place. The
-browser tests draw five exercises of the plan from New (layered 5 × 5, split sums, coloured picture,
-perforated grid, mixed 6 × 6) and two of its puzzles (three-axis picture, two grids). Each puzzle
-has a script beside it that finds its one solution.
+grids with gaps and with clue blocks, and the same grids with texts on every sort of place. Sixteen
+of them are small puzzles with their rules and with the solution in End: Latin squares, sums, loops,
+pictures, a word search and more. The browser tests draw these from New, as well as five exercises
+of the plan (layered 5 × 5, split sums, coloured picture, perforated grid, mixed 6 × 6). Each puzzle
+has a script beside it that finds its one solution and compares End with it.
 
 **Files need not stay readable while there are prototypes.** This one writes version 6, and cannot
 open the files of earlier prototypes. A file with marks that this version cannot draw yet opens all

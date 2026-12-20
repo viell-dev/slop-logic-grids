@@ -197,7 +197,7 @@ test("the mixed 6 × 6 takes at most 60 actions from New, with a row in End and 
   await hand.click([0.5, 0.5]);
   await hand.type("315264 Escape");
   await hand.key("l");
-  await hand.press(page.locator("fieldset", { hasText: "Ink" }).getByRole("button", { name: "Blue", exact: true }));
+  await hand.press(hand.ink("Blue"));
   await hand.press(hand.panel.getByRole("group", { name: "Starts with" }).getByRole("button", { name: "No end", exact: true }));
   await hand.drag([2.5, 4.5], [3.5, 4.5], [3.5, 3.5]);
   // Back in Start, the last of the small numbers is corrected. End says nothing about it, so nothing is to be done there.
