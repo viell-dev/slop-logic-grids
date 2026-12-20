@@ -174,8 +174,6 @@ test("two arrows held together trace a slanted side, also when the first arrow h
     return marks;
   };
   const rightFirst = await slanted("ArrowRight", "ArrowDown");
-  // The design before is left without saving.
-  page.once("dialog", (dialog) => dialog.accept());
   expect(await slanted("ArrowDown", "ArrowRight")).toEqual(rightFirst);
 });
 

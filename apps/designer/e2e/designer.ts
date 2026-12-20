@@ -79,8 +79,9 @@ export class Designer {
   }
 
   async load(text: string, name = "puzzle.json"): Promise<void> {
-    const chooser = this.page.waitForEvent("filechooser");
     await this.page.keyboard.press("Control+o");
+    const chooser = this.page.waitForEvent("filechooser");
+    await this.button("Choose a file…").click();
     await (await chooser).setFiles({ name, mimeType: "application/json", buffer: Buffer.from(text) });
   }
 

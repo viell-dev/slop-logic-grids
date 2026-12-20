@@ -146,7 +146,6 @@ for (const side of [50, 100]) {
     await page.mouse.up();
 
     // What End adds is counted after every step, here of a solution that has something in every cell.
-    page.once("dialog", (dialog) => void dialog.accept());
     await designer.load(writeDesign(solved(denseDesign(side))));
     await expect(designer.message()).toContainText("Opened");
     await page.keyboard.press("Control+0");

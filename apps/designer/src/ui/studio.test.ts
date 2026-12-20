@@ -100,14 +100,14 @@ describe("a stroke of the keyboard", () => {
     expect(fills(studio)).toHaveLength(1);
   });
 
-  it("counts as unsaved work, so leaving asks first", () => {
+  it("counts as unsaved work, so leaving asks first", async () => {
     const studio = new Studio();
     studio.sheetKey("Enter", false);
     expect(studio.state.changed).toBe(false);
     expect(studio.unsaved).toBe(true);
     const confirm = vi.fn(() => false);
     vi.stubGlobal("confirm", confirm);
-    expect(studio.mayLeave()).toBe(false);
+    expect(await studio.mayLeave()).toBe(false);
     expect(confirm).toHaveBeenCalledOnce();
     expect(fills(studio)).toHaveLength(1);
   });

@@ -46,13 +46,15 @@ export interface Draft {
 interface Step { changes: Change[]; drawing: Drawing | null; to: Drawing | null }
 
 export class DesignDocument {
-  readonly id: string;
+  private name: string;
   private readonly maps: { [M in MapName]: Map<string, Maps[M]> };
   private readonly ownColours: Ink[];
   private readonly past: Step[] = [];
   private readonly future: Step[] = [];
   private readonly listeners = new Set<(touched: readonly Touched[]) => void>();
   private draft: Draft | null = null;
+  /** What the draft in the making has changed, with the values from before. */
+  private making: readonly { map: MapName; key: string; value: Maps[MapName] | undefined }[] = [];
   /** The keys with a number after `~`, by drawing and the key without it: the few places with more than one mark of a kind. */
   private readonly numbered = new Map<string, Set<Key>>();
   /** The lines, areas and free marks of each drawing, which have a number in place of a place. */
@@ -69,7 +71,7 @@ export class DesignDocument {
   onLeftOut: ((marks: number) => void) | null = null;
 
   constructor(design: Design) {
-    this.id = design.id;
+    this.name = design.id;
     this.maps = {
       grids: new Map(design.grids),
       start: new Map(design.start),
@@ -85,6 +87,7 @@ export class DesignDocument {
     this.running = numbers.reduce((a, b) => Math.max(a, b), 0);
   }
 
+  get id(): string { return this.name; }
   get title(): string { return this.maps.about.get("title") ?? ""; }
   get rules(): string { return this.maps.about.get("rules") ?? ""; }
   get grids(): ReadonlyMap<string, GridEntry> { return this.maps.grids; }
@@ -147,7 +150,9 @@ export class DesignDocument {
     const log: { map: MapName; key: string; value: Maps[MapName] | undefined }[] = [];
     const settling: (() => void)[] = [];
     const close = () => {
-      if (this.draft === draft) this.draft = null;
+      if (this.draft !== draft) return;
+      this.draft = null;
+      this.making = [];
     };
     const draft: Draft = {
       get: (map, key) => this.get(map, key),
@@ -191,6 +196,7 @@ export class DesignDocument {
       },
     };
     this.draft = draft;
+    this.making = log;
     return draft;
   }
 
@@ -209,6 +215,24 @@ export class DesignDocument {
   /** Does a step again and tells which drawing it ends in, if it belongs to one. */
   redo(): Drawing | null {
     return this.replay(this.future, this.past, "after");
+  }
+
+  /** Goes on under another id, as a copy of the design that it was. */
+  renew(id: string): void {
+    this.name = id;
+  }
+
+  /** The design without what is in the making. */
+  asOfLastStep(): Design {
+    const design = this.toDesign();
+    for (const { map, key, value } of this.making.toReversed()) {
+      if (map === "about") design[key as "title" | "rules"] = value as string;
+      else if (value === undefined) design[map].delete(key);
+      else (design[map] as Map<string, unknown>).set(key, value);
+    }
+    // A grid that comes back is in its old place, as names depend on it.
+    if (this.making.some(({ map }) => map === "grids")) design.grids = new Map([...design.grids].sort(([a], [b]) => this.listed.get(a)! - this.listed.get(b)!));
+    return design;
   }
 
   toDesign(): Design {

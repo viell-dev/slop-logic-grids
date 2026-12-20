@@ -536,9 +536,13 @@ followed the other after 7.5 ms against 210 ms.
   open](./prototype-22.md#9-files-rules-and-export) while there are prototypes.
 - Nothing in a file is ever run, loaded from elsewhere or inserted as markup. The rules are parsed,
   and the text is built from the result.
-- Every design has an entry in this browser under its `id`, with a counter that goes up at every
-  save. A tab whose counter is behind, because another tab has saved since, goes on under a new `id`
-  as a copy and says so. Nothing is overwritten and nothing is lost.
+- Every design has an entry in this browser under its `id`, with a stamp that is new at every write.
+  A tab that finds a stamp it does not know, because another tab has written since, goes on under a
+  new `id` as a copy and says so. Looking and writing are one step for the browser. Nothing is
+  overwritten and nothing is lost.
+- The browser gets the marks as text, a few hundred at a time and while it is idle. Writing a file
+  after every step would stop the drawing for 0.15 s at 50 × 50 and 0.6 s at 100 × 100, and handing
+  over the marks as they are for 0.1 s. Opening such a design reads it as a file is read.
 - Opening a file whose `id` is already here shows the file. If the version in this browser is
   different, it stays in the list as a copy.
 

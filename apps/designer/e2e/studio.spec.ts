@@ -97,9 +97,12 @@ test("Save keeps what was typed in the title and the stroke that is being drawn"
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 });
 
-test("asks before it drops work that is not saved", async ({ designer, page }) => {
+test("asks before it drops work that neither a file nor the browser has", async ({ designer, page }) => {
+  await page.evaluate(() => { IDBFactory.prototype.open = () => { throw new DOMException("It is full.", "QuotaExceededError"); }; });
+  await page.evaluate(() => { IDBDatabase.prototype.transaction = () => { throw new DOMException("It is full.", "QuotaExceededError"); }; });
   await designer.drag([[0.5, 0.5]]);
   await expect(page.getByText("Not saved")).toBeVisible();
+  await expect(designer.message()).toHaveText("This browser does not keep the design, so save it as a file. It is full.");
   page.once("dialog", (dialog) => dialog.dismiss());
   await page.keyboard.press("Alt+n");
   await expect(page.getByRole("dialog")).toBeHidden();
