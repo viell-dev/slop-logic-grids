@@ -124,6 +124,8 @@ const switchDrawing = () => showDrawing(drawing.value === "start" ? "end" : "sta
 const zoom = (direction: 1 | -1) => (page.value ?? studio).zoom(direction);
 const fit = () => (page.value ?? studio).fit();
 
+const toSheet = () => host.value?.focus({ preventScroll: true });
+
 /** Lets a text field keep what was typed in it, as leaving it does, before the design is saved or left. */
 function keepTyping() {
   if (types(document.activeElement)) (document.activeElement as HTMLElement).blur();
@@ -141,7 +143,7 @@ async function closeExport() {
   exporting.value = null;
   await nextTick();
   pointed.value = clicked;
-  host.value?.focus({ preventScroll: true });
+  toSheet();
 }
 const switchExport = () => (exporting.value ? closeExport() : openExport());
 function setExport(settings: Partial<ExportSettings>) {
@@ -220,17 +222,25 @@ function onKeydown(event: KeyboardEvent) {
     if (studio.caretKey(event.key, event.shiftKey)) event.preventDefault();
     return;
   }
+  const onSheet = event.target === host.value;
+  const nowhere = event.target === document.body;
+  // From a control that was reached with Tab, Esc goes back to the sheet.
+  if (key === "escape" && !clicked && !onSheet && !nowhere && !event.defaultPrevented) return run(toSheet);
   // A slider has no use for Delete, and it has the keyboard after a look was changed with it.
   if ((key === "delete" || key === "backspace") && state.tool === "select" && !takesText(event.target)) return run(() => studio.deleteSelected());
   if (keepsKey(event.target, key)) return;
-  const onSheet = event.target === host.value;
-  if (key === " " && (onSheet || event.target === document.body)) return run(() => studio.holdSpace(true));
+  if (key === " " && (onSheet || nowhere)) return run(() => studio.holdSpace(true));
   // The first Esc drops what is being drawn. The next one leaves the sheet, so that Tab reaches the controls.
   if (key === "escape") return studio.escape() ? event.preventDefault() : onSheet ? host.value?.blur() : undefined;
   if (key === "home") return run(() => studio.home());
   if (key === "+" || key === "=") return run(() => zoom(1));
   if (key === "-") return run(() => zoom(-1));
-  if (onSheet && studio.sheetKey(event.key, event.shiftKey)) return event.preventDefault();
+  if ((onSheet || nowhere) && studio.sheetKey(event.key, event.shiftKey)) {
+    event.preventDefault();
+    // With Text the caret's field has the keyboard by now.
+    if (nowhere && document.activeElement === document.body) toSheet();
+    return;
+  }
   if ((key === "pageup" || key === "pagedown") && state.tool === "select") return run(() => studio.arrange(key === "pageup" ? 1 : -1));
   if (key === "r" && state.tool === "select") return run(() => studio.turnSelected(event.shiftKey));
   if (key === "r" && state.tool === "symbol") return run(() => studio.turnSymbol(event.shiftKey));

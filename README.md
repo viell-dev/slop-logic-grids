@@ -114,7 +114,7 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Share it as a picture    | Click **Export** (Ctrl+E), choose what the page shows, then **Save PNG**. Esc goes back to drawing             |
 | Share the solution too   | In **Export**, choose **End** and save a second picture                                                        |
 | Put your name on it      | Type it under **By** in **Export**. It follows the title on the picture, and is not in the design's file       |
-| Draw without a mouse     | Tab to the sheet, move with the arrow keys, Enter starts and ends a stroke. Esc leaves the sheet               |
+| Draw without a mouse     | Move with the arrow keys. Enter starts and ends a stroke. Esc leaves the sheet for Tab, and goes back to it    |
 | Look up a tool           | Press F1 or the **?** by the tool's name, again to close it. A narrow window shows it in place of the settings |
 
 ## Keep your work
@@ -139,9 +139,10 @@ no part of a design. This browser keeps them in the same way.
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
 grids with gaps and with clue blocks, and the same grids with texts on every sort of place. Sixteen
 of them are small puzzles with their rules and with the solution in End: Latin squares, sums, loops,
-pictures, a word search and more. The browser tests draw these from New, as well as five exercises
-of the plan (layered 5 × 5, split sums, coloured picture, perforated grid, mixed 6 × 6). Each puzzle
-has a script beside it that finds its one solution and compares End with it.
+pictures, a word search and more. The browser tests draw these from New, as well as the six
+exercises of the plan (layered 5 × 5, split sums, coloured picture, perforated grid, nine boxes,
+mixed 6 × 6). Each puzzle has a script beside it that finds its one solution and compares End with
+it.
 
 **Files need not stay readable while there are prototypes.** This one writes version 6, and cannot
 open the files of earlier prototypes. A file with marks that this version cannot draw yet opens all

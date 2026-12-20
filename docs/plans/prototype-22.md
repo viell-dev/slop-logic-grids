@@ -999,7 +999,8 @@ Everything else is written new.
   Border, Line and Area can be drawn without a pointer. Two arrows held together go slantwise, to a
   place at most 37° off that way, and the opposite arrow always goes back. Border's cursor stands on
   corners, with Shift also on middles and centres, and its strokes cut where they go. Esc leaves the
-  sheet, and Tab then goes through the controls.
+  sheet, and Tab then goes through the controls. Esc goes back from there, and so does an arrow key
+  while nothing has the keyboard, as after New.
 - The status bar says in words where the cursor is and what is there, and announces it politely.
 - Ink is checked against what is under it. **Auto** picks black or white part by part. Tools, Start
   and End, and selection differ by shape or text as well as colour. Interface text meets 4.5 : 1.
