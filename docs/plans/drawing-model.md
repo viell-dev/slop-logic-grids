@@ -518,6 +518,17 @@ the 100 × 100 grid a step of zoom took 430 ms, and 25 ms without it. So an outl
 thousand marks or more is put away while the view moves, and is there again once it rests. A step of
 moving thousands of marks draws them all anew and takes about 0.1 ms for each.
 
+What End adds is listed after every step, and what was found out about a mark is kept until that
+mark, Start or a grid changes. Holding each of 20,000 marks against Start again took 60 ms of a
+step.
+
+**One step over the limit at 100 × 100 is the browser's own.** Chromium clears its memory now and
+then, for the first time some seconds after a design was opened. With the 12,500 elements of that
+sheet this takes about 85 ms at once. In about every second run of the speed test it fell into a
+step of zoom, which then took up to 130 ms, and once 259 ms. All other moves, steps of zoom and
+undos stay below 100 ms. Fewer elements make it shorter, and less waste with every move of the
+pointer makes it rarer.
+
 A trial before this plan used another scene with 15,000 marks on an older laptop processor (Core
 i7-8750H). Painting took 4.8 ms per move at the median and 11.6 ms at the 95th percentile this way,
 against 26.8 and 28.8 ms when Vue draws the marks, as in Prototype 21. While zooming, one frame

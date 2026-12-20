@@ -1070,16 +1070,17 @@ left.
 Draw each from New with ideal aim and count. An action is a click, a drag or a key press. Count
 pointing separately where a tool aims without a click, as both numbers belong in the result. Keep
 the finished drawing and the script that draws it in the repository, so that the count can be
-repeated. The estimate is from paper, the limit is a ceiling.
+repeated. The estimate is from paper, the limit is a ceiling. The last column is what the browser
+test counts. None of the six needs pointing without a click.
 
-| Exercise                                                                                                                                                                            | Prototype 21 | Estimate | Limit |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -----------: | -------: | ----: |
-| Layered 5 × 5: four cages with totals, four letters and four dots on sides, three ringed numbers, a grey cell with four chevrons, two thermometers, a bent line, clues on two sides | 178          | 81       | 100   |
-| Split sums 5 × 5: fourteen dark cells, nine cuts, thirteen totals                                                                                                                   | 84           | 46       | 60    |
-| Coloured picture 5 × 5: two clue blocks, two clue colours, sixteen numbers                                                                                                          | 100          | 53       | 65    |
-| Perforated grid: nine holes, walls with a diamond on each, sixteen small clues                                                                                                      | 185          | 89       | 100   |
-| 9 × 9 with 25 givens and boxes                                                                                                                                                      | 87           | 59       | 60    |
-| Mixed 6 × 6: corner numbers, arrows, a path, inequality signs, a cage, a fill, then End and a correction                                                                            | 86           | 49       | 60    |
+| Exercise                                                                                                                                                                            | Prototype 21 | Estimate | Limit | Counted |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -----------: | -------: | ----: | ------: |
+| Layered 5 × 5: four cages with totals, four letters and four dots on sides, three ringed numbers, a grey cell with four chevrons, two thermometers, a bent line, clues on two sides | 178          | 81       | 100   | 67      |
+| Split sums 5 × 5: fourteen dark cells, nine cuts, thirteen totals                                                                                                                   | 84           | 46       | 60    | 52      |
+| Coloured picture 5 × 5: two clue blocks, two clue colours, sixteen numbers                                                                                                          | 100          | 53       | 65    | 47      |
+| Perforated grid: nine holes, walls with a diamond on each, sixteen small clues                                                                                                      | 185          | 89       | 100   | 75      |
+| 9 × 9 with 25 givens and boxes                                                                                                                                                      | 87           | 59       | 60    | 60      |
+| Mixed 6 × 6: corner numbers, arrows, a path, inequality signs, a cage, a fill, then End and a correction                                                                            | 86           | 49       | 60    | 55      |
 
 The 9 × 9 estimate was 29 and its limit 40 while typing went where the pointer was. Since the caret
 moves only by a click or a key ([#117](https://github.com/viell-dev/slop-logic-grids/issues/117)),
