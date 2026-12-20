@@ -35,10 +35,10 @@ describe("changing a colour everywhere", () => {
     const studio = painted(PLUM, "#123456", RED);
     const lists = () => [[...studio.state.colours], [...studio.state.pictureColours]];
     const before = lists();
-    expect(before).toEqual([[PLUM, "#123456"], [...FIRST, PLUM, "#123456"]]);
+    expect(before).toEqual([[PLUM, "#123456"], [PLUM, "#123456", RED]]);
     for (const ink of ["#111111", "#222222", GOLD] as Ink[]) studio.changeEverywhere(PLUM, ink);
     studio.settleLook();
-    const after = [[GOLD, "#123456"], [...FIRST, GOLD, "#123456"]];
+    const after = [[GOLD, "#123456"], [GOLD, "#123456", RED]];
     expect(lists()).toEqual(after);
     studio.undo();
     expect(lists()).toEqual(before);
@@ -110,6 +110,6 @@ describe("mixing a colour for what is selected", () => {
     expect(studio.state.pictureColours).toEqual(FIRST);
     studio.settleLook();
     expect(paints(studio)).toEqual([GOLD, GOLD]);
-    expect(studio.state.pictureColours).toEqual([...FIRST, GOLD]);
+    expect(studio.state.pictureColours).toEqual([GOLD, ...FIRST.slice(1)]);
   });
 });

@@ -631,12 +631,17 @@ as in **Here**, it is the name in the toolset that the column lists.
 
 **Picture clues follows the colours of the design.** It starts with navy, red and teal. When a
 design is opened, it lists the colours that its cells are painted with, in their order, filled up to
-three with those. A colour that cells are painted with while the design is open joins at the end and
-stays until the design is closed, so that no colour moves under the hand. Each colour has its cell
-and then its clue, a number on a slot filled with the colour, numbered in that order. A colour that
-joins takes the next number keys, and the colours already there keep theirs. Then come ruled out (a
-grey cross), a half cell and a half clue in the first two colours, and a wall. This is a first
-attempt at making colourful pictures comfortable.
+three with those. A clue that fills its slot counts as a painted cell. While the design is open, a
+new colour takes the place of the first of navy, red and teal that nothing is painted with, and once
+those are in use it joins at the end. It stays until the design is closed, so no colour that is in
+use moves under the hand. Each colour has its cell and then its clue, a number on a slot filled with
+the colour, numbered in that order, and their number keys follow it. Then come ruled out (a grey
+cross), a half cell and a half clue in the first two colours, and a wall. This is a first attempt at
+making colourful pictures comfortable.
+
+At first a new colour always joined at the end, and only fills counted. The [split-colour
+picture](#sixteen-proof-puzzles) showed what that costs: for two colours of one's own the half cell
+and the half clue stayed navy and red, and a clue forgot its colour at its next number key.
 
 Taking up a ready-made tool chooses its rail tool and sets every setting as the ready-made tool has
 it. Once a setting changes, it is the rail tool with other settings and no longer shows as chosen.

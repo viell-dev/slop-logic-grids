@@ -115,7 +115,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "Drawn in Start? Move to End takes it.": { auto: "f:3,1=3", [N]: "end:line=f:0,0-f:1,0-f:2,0" },
   "Erasing in End leaves Start as it is.": { [G]: "f:1,0" },
   "Typing in End passes the given numbers.": { auto: "f:2,0=4", [T]: "end:f:0,0=3 end:f:1,0=1 end:f:3,0=2" },
-  "Picture clues follows the colours of the cells.": { "#e07a1f": "f:0,0 f:0,1 f:1,1 f:2,1", [N]: "f:2,0" },
+  "Picture clues follows the colours of the cells.": { "#e07a1f": "f:0,0 f:0,1 f:1,1 f:2,0 f:2,1" },
   "Hold I and click to draw more alike.": { [R]: "line=f:0,0-f:1,0-f:2,0 line=f:1,1-f:2,1-f:3,1" },
   "Each drag is its own line.": { [N]: "line=f:0,0-f:1,0-f:2,0(none,arrow) line=f:2,0-f:2,1-f:3,1(none,arrow)" },
 };

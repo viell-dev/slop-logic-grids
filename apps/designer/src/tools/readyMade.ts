@@ -125,20 +125,34 @@ export const MY_TOOLS = "My tools";
 export const toolsets = (colours: readonly Ink[], own: readonly ReadyMade[] = []): readonly Toolset[] =>
   [BASICS, NUMBER_GRIDS, pictureClues(colours), LOOPS_AND_WALLS, WORDS, { name: MY_TOOLS, tools: own }];
 
-/** The colours of the fills among some marks, in their order, each once. */
-export function paintedWith(marks: Iterable<[Key, Mark]>, known: readonly Ink[] = []): Ink[] {
+/** The colours that cells are painted with, by fills and by clues that fill their slots, in the order of the marks, each once. */
+export function paintedWith(marks: Iterable<[Key, Mark]>): Ink[] {
+  const colours = new Set<Ink>();
+  for (const [, { look }] of marks) {
+    const paint = "paint" in look ? look.paint : "backing" in look && look.backing === "place" ? look.backingPaint : undefined;
+    if (paint) for (const ink of inksOfPaint(paint)) colours.add(ink);
+  }
+  return [...colours];
+}
+
+/**
+ * The colours of Picture clues once cells are painted with some more, while the design is open. A new colour takes the
+ * place of the first that the list starts with and no cell is painted with, and after those it joins at the end. So
+ * every colour in use stays where it is under the hand.
+ */
+export function withColours(known: readonly Ink[], more: readonly Ink[], used: readonly Ink[]): Ink[] {
   const colours = [...known];
-  for (const [key, mark] of marks) {
-    if (!key.startsWith("fill|") || !("look" in mark) || !("paint" in mark.look)) continue;
-    for (const ink of inksOfPaint(mark.look.paint)) if (!colours.includes(ink)) colours.push(ink);
+  for (const ink of more) {
+    if (colours.includes(ink)) continue;
+    const spare = colours.findIndex((one) => PICTURE_START.includes(one) && !used.includes(one));
+    colours.splice(spare < 0 ? colours.length : spare, 1, ink);
   }
   return colours;
 }
 
 /**
  * The colours of Picture clues when a design is opened: those its cells are painted with, filled up to three with the
- * colours it starts with. While the design is open, colours only join it at the end, so that nothing moves under the
- * hand.
+ * colours it starts with.
  */
 export const pictureColoursOf = (marks: Iterable<[Key, Mark]>): Ink[] => {
   const colours = paintedWith(marks);

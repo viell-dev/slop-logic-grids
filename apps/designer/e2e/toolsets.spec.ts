@@ -114,10 +114,12 @@ test("Picture clues has a cell and a clue for each colour that cells are painted
   await page.getByRole("button", { name: "Own colour" }).click();
   await page.getByRole("textbox", { name: "Code" }).fill("#e07a1f");
   await designer.drag([[1.5, 0.5]]);
-  await expect(ready(page, "Cell 4")).toHaveAccessibleName("Cell 4, #e07a1f");
-  await expect(ready(page, "Clue 4")).toHaveAccessibleName("Clue 4, #e07a1f");
+  // Nothing is navy, so the new colour takes its place, and red stays under its number.
+  await expect(ready(page, "Cell 1")).toHaveAccessibleName("Cell 1, #e07a1f");
+  await expect(ready(page, "Clue 1")).toHaveAccessibleName("Clue 1, #e07a1f");
   await page.keyboard.press("Control+z");
-  await expect(ready(page, "Cell 4")).toHaveCount(1);
+  await expect(ready(page, "Cell 1")).toHaveAccessibleName("Cell 1, #e07a1f");
+  await expect(ready(page, "Cell 4")).toHaveCount(0);
   // The clue of a colour is a number on a cell of it.
   await ready(page, "Clue 2").click();
   await designer.drag([[2.5, 0.5]]);
