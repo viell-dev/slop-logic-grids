@@ -132,9 +132,9 @@ no part of a design. This browser keeps them in the same way.
 
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
 grids with gaps and with clue blocks, and the same grids with texts on every sort of place. The
-browser tests draw three exercises of the plan from New (layered 5 × 5, perforated grid, coloured
-picture) and two of its puzzles (three-axis picture, two grids). Each puzzle has a script beside it
-that finds its one solution.
+browser tests draw five exercises of the plan from New (layered 5 × 5, split sums, coloured picture,
+perforated grid, mixed 6 × 6) and two of its puzzles (three-axis picture, two grids). Each puzzle
+has a script beside it that finds its one solution.
 
 **Files need not stay readable while there are prototypes.** This one writes version 6, and cannot
 open the files of earlier prototypes. A file with marks that this version cannot draw yet opens all

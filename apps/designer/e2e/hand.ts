@@ -29,6 +29,12 @@ export class Hand {
   }
   press = (control: Locator): Promise<void> => this.act(() => control.click());
   click = (point: Point): Promise<void> => this.act(() => this.designer.drag([point]));
+  /** A click or a drag with Shift held, which lands on the finer stops too. */
+  finer = (...points: Point[]): Promise<void> => this.act(async () => {
+    await this.designer.page.keyboard.down("Shift");
+    await this.designer.drag(points);
+    await this.designer.page.keyboard.up("Shift");
+  });
   drag = (...points: Point[]): Promise<void> => this.act(() => this.designer.drag(points));
   /** A drag with Alt held. */
   pull = (...points: Point[]): Promise<void> => this.act(async () => {
