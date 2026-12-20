@@ -513,8 +513,10 @@ later change can be compared.
 
 The outline around a selection is drawn in paths of at most 50 marks each. One path around thousands
 of them took Chromium seconds to show after a step of zoom, and the same outline in pieces a
-fraction of that. A step of moving thousands of marks draws them all anew and takes about 0.1 ms for
-each.
+fraction of that. It was still the most expensive thing on the sheet: with everything selected on
+the 100 × 100 grid a step of zoom took 430 ms, and 25 ms without it. So an outline around about a
+thousand marks or more is put away while the view moves, and is there again once it rests. A step of
+moving thousands of marks draws them all anew and takes about 0.1 ms for each.
 
 A trial before this plan used another scene with 15,000 marks on an older laptop processor (Core
 i7-8750H). Painting took 4.8 ms per move at the median and 11.6 ms at the 95th percentile this way,

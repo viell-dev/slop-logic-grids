@@ -102,12 +102,12 @@ for (const side of [50, 100]) {
     report("erase", await cost(page, session, (i) => page.mouse.move(...below[i]!), 40), limits(8));
     await page.mouse.up();
     await page.keyboard.press("v");
-    // An outline goes round every mark, as wide on the screen at every zoom.
+    // An outline goes round every mark. It is put away while the view moves and comes back, as wide on the screen as before.
     await page.keyboard.press("Control+a");
     await page.keyboard.down("Control");
-    await reportQuickest("zoom on all", () => cost(page, session, (i) => page.mouse.wheel(0, i % 4 < 2 ? -60 : 60), 8), { median: side === 50 ? 75 : 600 });
+    await reportQuickest("zoom on all", () => cost(page, session, (i) => page.mouse.wheel(0, i % 4 < 2 ? -60 : 60), 8), limits(16));
     await page.keyboard.up("Control");
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(1500);
 
     // A grip of Grid is so many pixels above the middle of the grid. Each step adds or takes away lines, or slots, after
     // which the grid itself is worked out again, so that a step may take longer than a move that draws.

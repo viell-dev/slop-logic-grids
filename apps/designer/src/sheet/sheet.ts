@@ -18,6 +18,12 @@ import type { View } from "./view";
 const SVG = "http://www.w3.org/2000/svg";
 
 /**
+ * An outline around marks in more paths than this, of fifty marks each, is put away while the view moves. A browser takes
+ * many times as long for each step with it as without, and it is there again as soon as the view rests.
+ */
+const MANY = 40;
+
+/**
  * Draws a design into an element, one element for every mark, and keeps it up to date by key. Fills and borders that
  * look the same share one path in each block. Every layer is divided into blocks, so that a change repaints little. What
  * lies on a grid or clue block is drawn at home, in an element for that grid that takes it to its place. Only what can reach
@@ -53,6 +59,7 @@ export class Sheet {
   private settled = 0;
   private shownOverlay = "[[],[]]";
   private shownSelection: readonly Shape[] = [];
+  private manySelected = false;
   /** The marks that the overlay shows elsewhere for now. */
   private hidden = new Set<string>();
 
@@ -120,8 +127,12 @@ export class Sheet {
   setView({ zoom, x, y }: View): void {
     // While it is moving the sheet is kept as a picture. Afterwards it is drawn sharp at its new size.
     this.world.style.willChange = "transform";
+    if (this.manySelected) this.selection.style.display = "none";
     clearTimeout(this.settled);
-    this.settled = window.setTimeout(() => { this.world.style.willChange = ""; }, 160);
+    this.settled = window.setTimeout(() => {
+      this.world.style.willChange = "";
+      this.selection.style.display = "";
+    }, 160);
     this.world.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
   }
 
@@ -129,6 +140,7 @@ export class Sheet {
   setSelection(shapes: readonly Shape[]): void {
     if (shapes === this.shownSelection) return;
     this.shownSelection = shapes;
+    this.manySelected = shapes.reduce((paths, { children = [] }) => paths + children.length, 0) > MANY;
     this.selection.replaceChildren(...shapes.map(toElement));
   }
 
