@@ -51,20 +51,23 @@ const widths = new Map<string, number>();
 let canvas: CanvasRenderingContext2D | null | undefined;
 
 /** Measures with the browser's own fonts, and remembers what it has measured. */
-export const measure: Measure = (text, { face, weight }) => {
-  const name = `${face} ${weight} ${text}`;
+export const measure: Measure = (text, { face, weight }) => widthIn(text, `${weight} 100px ${FACES[face]}`);
+
+/** How wide a text is in ems, in a font as CSS names it with letters of 100 px. */
+export function widthIn(text: string, font: string): number {
+  const name = `${font} ${text}`;
   const known = widths.get(name);
   if (known !== undefined) return known;
   canvas ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   let width = estimate(text);
   if (canvas) {
-    canvas.font = `${weight} 100px ${FACES[face]}`;
+    canvas.font = font;
     width = canvas.measureText(plainText(text)).width / 100;
   }
   if (widths.size > 5000) widths.clear();
   widths.set(name, width);
   return width;
-};
+}
 
 /** About as wide as most fonts draw it: narrow digits and letters, wide signs from other scripts. */
 export function estimate(text: string): number {

@@ -2,9 +2,11 @@ import type { DesignDocument, Drawing } from "../document/document";
 import { SHEET } from "../document/inks";
 import { compareKeys } from "../document/writeFile";
 import { toSheet } from "../geometry/fields";
+import type { Point } from "../geometry/names";
 import { boundsOf, type Bounds } from "../geometry/outline";
 import { outlineOf } from "../geometry/shape";
-import { gridShapes } from "./gridShapes";
+import { bodiesOf, boxAround } from "./bodies";
+import { gridShapes, isPrinted } from "./gridShapes";
 import { heightOf, layerOf, layerUnder, type Layer } from "./layers";
 import { markOutline, markParts } from "./markShapes";
 import { openings, sceneOf } from "./scene";
@@ -39,6 +41,21 @@ export function extentOf(document: DesignDocument, shown: readonly Drawing[]): B
   return boundsOf([...cells, ...marks]) ?? { left: 0, top: 0, right: 1, bottom: 1 };
 }
 
+/**
+ * What is drawn takes up this much of the sheet: the grids and clue blocks with something printed, and all that the marks
+ * cover. Where nothing is drawn at all, it is the place of the grids.
+ */
+export function drawnBounds(document: DesignDocument, shown: readonly Drawing[]): Bounds {
+  const scene = sceneOf(document, shown);
+  const cells = document.fields.list.filter(isPrinted)
+    .flatMap((field) => [...field.cells].flatMap((cell) => outlineOf(field.lattice, cell).map((point) => toSheet(field, point))));
+  const marks = shown.flatMap((drawing) => [...document.marks(drawing)].flatMap(([key, mark]) => bodiesOf(scene, drawing, key, mark).flatMap((body): Point[] => {
+    const [left, top, right, bottom] = boxAround(body);
+    return left <= right ? [[left, top], [right, bottom]] : [];
+  })));
+  return boundsOf([...cells, ...marks]) ?? extentOf(document, shown);
+}
+
 /** The picture as an image of its own, with a little of the sheet around it, for a place where it only has to be seen. */
 export function imageOf(document: DesignDocument, shown: readonly Drawing[]): Blob {
   const { left, top, right, bottom } = extentOf(document, shown);
@@ -47,5 +64,9 @@ export function imageOf(document: DesignDocument, shown: readonly Drawing[]): Bl
   const svg = window.document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
   svg.append(...[{ tag: "rect", attributes: { x: x!, y: y!, width: width!, height: height!, fill: SHEET } } satisfies Shape, ...pictureOf(document, shown)].map(toElement));
-  return new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" });
+  return fileOf(svg);
 }
+
+/** An SVG as a file. A text can hold characters that such a file must not have, and they are left out. */
+export const fileOf = (svg: SVGSVGElement): Blob =>
+  new Blob([new XMLSerializer().serializeToString(svg).replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "")], { type: "image/svg+xml" });
