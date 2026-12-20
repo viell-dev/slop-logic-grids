@@ -85,9 +85,10 @@ export function nextMark(using: Using, text = "7"): Mark {
 
 /**
  * A small picture of a ready-made tool: its next mark on one cell, on the side between two halves of cells, or over two
- * by two cells for a mark that runs from cell to cell. A text can say what it is given.
+ * by two cells for a mark that runs from cell to cell. A text can say what it is given, and a tool that writes one
+ * character after the other shows a letter.
  */
-export function thumbOf(using: Using, text = using.tool === "text" && !using.settings.single ? "12" : "5"): { shapes: Shape[]; box: string } {
+export function thumbOf(using: Using, text = using.tool !== "text" || !using.settings.single ? "12" : using.settings.continues ? "A" : "5"): { shapes: Shape[]; box: string } {
   const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }, { dots: false, lines: "dotted", frame: "none", paper: "#f4efe3" }));
   const { lattice } = document.fields.list[0]!;
   const mark = nextMark(using, text);

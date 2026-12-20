@@ -612,13 +612,22 @@ never code**, so it can never do something the rail cannot.
 | Number grids    | Given digit, answer digit, small number, wall, cage, thermometer, arrow, white dot, black dot, greater than, ringed number, dark cell |
 | Picture clues   | Three colours as cell and as clue, ruled out, half cell, half clue, wall                                                              |
 | Loops and walls | Wall, loop, cross, white pearl, black pearl, area number, dashed guide, shaded cell                                                   |
-| Words           | Letter, block, cut block, clue text, bend arrow, highlight                                                                            |
+| Words           | Letter, block, cut block, clue text, bent arrow, highlight                                                                            |
 
-Slice 5 brings **Number grids** and **Picture clues**, the two that its trial needs, and no saving.
-The other three follow once the trial shows that the toolsets get used ([section
-15](#15-risks-and-the-cheapest-way-to-find-out)). In Number grids the digits land in cells, small
-and ringed numbers where the pointer is, and the dots and the greater-than sign on sides. A
-thermometer is a sand line with a bulb, and an arrow a grey line from a ring.
+Slice 5 brought **Number grids** and **Picture clues**, the two that its trial needed. The other
+three came with the proof puzzles, as the trial showed that the toolsets get used. The designer
+opens with **Number grids** listed.
+
+In Number grids the digits land in cells, small and ringed numbers where the pointer is, and the
+dots and the greater-than sign on sides. A thermometer is a sand line with a bulb, and an arrow a
+grey line from a ring. **Letter** has **Continue** on, so a word is typed in one go. A loop is blue,
+as answers are, and shows over black and white pearls when it is drawn in End. A highlight is
+see-through and keeps every drag apart, so words that share letters stay several and show where they
+cross. The bent arrow is the character ↳, which R turns. The other way round is ↴, typed in its
+place.
+
+Several toolsets can have a tool that draws the same. Where a mark goes by the name of such a tool,
+as in **Here**, it is the name in the toolset that the column lists.
 
 **Picture clues follows the colours of the design.** It starts with navy, red and teal. When a
 design is opened, it lists the colours that its cells are painted with, in their order, filled up to
