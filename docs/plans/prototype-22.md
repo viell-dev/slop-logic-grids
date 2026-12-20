@@ -102,7 +102,7 @@ grid. No video, no animation, no page of prose. The picture at the top of [secti
   pictures are larger, and a little less in a small one. In a window up to 1264 px wide it takes the
   place of the panel, as the drawing would not have enough room beside both.
 - It follows the active tool, and the rows of another tool start at their top. A list at the top
-  leads to every other tool, the grid, Start and End, and the rules.
+  leads to every other tool, the grid, Start and End, the rules, and the export.
 - The tool's own stroke comes first. The common rules follow and look the same for every tool,
   because they are the same.
 - **The frames are drawn by the designer itself.** A row is data: a small starting grid, the path of
@@ -885,9 +885,13 @@ The program reads the formatting and nothing more. It never interprets a rule.
 
 ![The page as it will be exported, with the rules beside the puzzle](./images/p22-export.png)
 
-**Export** opens a preview. The sheet shows the page exactly as the picture will be, without
-anything that only helps editing, and the panel holds its settings. **Save PNG** writes it, Esc or
-**Close** goes back.
+**Export** (Ctrl+E) opens a preview in the place of the tools and the sheet. It shows the page
+exactly as the picture will be, without anything that only helps editing, and the panel holds its
+settings. **Save PNG** writes it, Esc or **Close** goes back to the tool that was active.
+
+The bar at the top stays: the title can still be typed there, Start and End choose the drawing, and
+zoom and Fit act on the page. A drag moves the page. Until somebody moves or zooms it, all of it
+stays in sight. The toolset button and **Home** have nothing to act on and are left out.
 
 | Setting            | Choices                                                  |
 | ------------------ | -------------------------------------------------------- |
@@ -907,6 +911,11 @@ anything that only helps editing, and the panel holds its settings. **Save PNG**
   would be.
 - **Rules below** move there with their title. The left edges of both titles and of the rules line
   up.
+- **On a white page** halos and open symbols are white as well. Without a background the preview
+  shows small squares where the picture is see-through.
+- **No side can have more than 16,384 pixels,** as browsers do not promise larger pictures. Sizes
+  that would give more are not offered, and the panel says why.
+- **The file** has the puzzle's title as its name, followed by "(End)" for the solution.
 
 The page is cut to what is drawn. Its measures are in sheet units, so grids with other cell sizes do
 not change it, and at size one a unit is 56 px whatever the zoom. Rules on the right form a column
@@ -967,11 +976,11 @@ Everything else is written new.
 ## 12. Keyboard and accessibility
 
 - Every tool and every command in the top bar has a key, shown where the command is. Shortcuts never
-  fire while a text field or the caret has the keyboard. New, Open, Save and Show everything (Alt+N,
-  Ctrl+O, Ctrl+S and Ctrl+0) are exceptions, and the first three keep what was typed. So are Alt
-  with a number and Alt+X on the sheet, but not while an input method is composing. A switch or a
-  slider that has the keyboard keeps Space and the arrows and leaves letters and Undo to the tools.
-  The rules field has its own two keys for bold and italics.
+  fire while a text field or the caret has the keyboard. New, Open, Save, Export and Show everything
+  (Alt+N, Ctrl+O, Ctrl+S, Ctrl+E and Ctrl+0) are exceptions, and the first four keep what was typed.
+  So are Alt with a number and Alt+X on the sheet, but not while an input method is composing. A
+  switch or a slider that has the keyboard keeps Space and the arrows and leaves letters and Undo to
+  the tools. The rules field has its own two keys for bold and italics.
 - With the sheet focused, arrow keys move a visible cursor. Enter starts and ends a stroke, so Fill,
   Border, Line and Area can be drawn without a pointer. Two arrows held together go slantwise, to a
   place at most 37° off that way, and the opposite arrow always goes back. Border's cursor stands on

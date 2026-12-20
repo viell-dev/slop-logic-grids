@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
+import type { Drawing } from "../document/document";
 import { sameSettings, toolsets, type ReadyMade } from "../tools/readyMade";
 import { draws, type Using } from "../tools/toolbox";
 import { nextMark, sampleOf } from "./sample";
 import EraserSettings from "./EraserSettings.vue";
+import ExportView from "./ExportView.vue";
+import { exportSettings, keepExportSettings, type ExportSettings } from "./exporting";
 import GridSettings from "./GridSettings.vue";
 import AddedPanel from "./AddedPanel.vue";
 import HelpPanel from "./HelpPanel.vue";
@@ -18,7 +21,7 @@ import RulesPanel from "./RulesPanel.vue";
 import SelectedPanel from "./SelectedPanel.vue";
 import { Shapes } from "./Shapes";
 import { Studio } from "./studio";
-import { LABEL_HINTS, LOOK_HINTS, textHints, TOOLS, WORDS_HINTS } from "./toolList";
+import { LABEL_HINTS, LOOK_HINTS, PAGE_HINTS, textHints, TOOLS, WORDS_HINTS } from "./toolList";
 import ToolsetColumn from "./ToolsetColumn.vue";
 
 /** Where designs are kept, and the one that the designer goes on with. */
@@ -41,6 +44,10 @@ const helpOpen = ref(false);
 const folded = ref(false);
 /** What a window over the designer asks for: a new design, another grid beside the one that Grid shapes, or which design to open. */
 const asks = ref<"design" | "grid" | "open" | null>(null);
+/** How the page is exported, while it is shown for that. The tools and the sheet are away then. */
+const exporting = ref<ExportSettings | null>(null);
+const page = ref<InstanceType<typeof ExportView>>();
+const pageZoom = ref(1);
 /** Whether the pointer gave the sheet the keyboard. Only Tab has to show where it has gone. */
 const pointed = ref(false);
 /** What the title field holds while it is typed in. The design takes it when the field is left. */
@@ -57,6 +64,7 @@ const DRAWINGS = [
 
 const tool = computed(() => TOOLS.find((entry) => entry.id === state.tool)!);
 const hints = computed(() => {
+  if (exporting.value) return PAGE_HINTS;
   if (state.looking) return LOOK_HINTS;
   if (state.tool === "area" && state.caret) return LABEL_HINTS;
   if (state.tool === "select" && state.caret) return WORDS_HINTS;
@@ -109,11 +117,43 @@ let clicked = false;
 const forCaret = ({ target, key }: KeyboardEvent) =>
   clicked && !takesText(target) && !(target instanceof HTMLSelectElement) && (key.length === 1 || ["Enter", "Backspace", "Delete", "Dead"].includes(key));
 
-const switchDrawing = () => studio.setDrawing(state.drawing === "start" ? "end" : "start");
+/** The drawing that shows: the one that is drawn on, or the one on the page that is exported. */
+const drawing = computed(() => exporting.value?.drawing ?? state.drawing);
+const showDrawing = (next: Drawing) => (exporting.value ? setExport({ drawing: next }) : studio.setDrawing(next));
+const switchDrawing = () => showDrawing(drawing.value === "start" ? "end" : "start");
+const zoom = (direction: 1 | -1) => (page.value ?? studio).zoom(direction);
+const fit = () => (page.value ?? studio).fit();
 
 /** Lets a text field keep what was typed in it, as leaving it does, before the design is saved or left. */
 function keepTyping() {
   if (types(document.activeElement)) (document.activeElement as HTMLElement).blur();
+}
+
+function openExport() {
+  keepTyping();
+  studio.rest();
+  exporting.value = exportSettings(studio.document.id);
+  studio.say("The page as the picture will show it");
+}
+async function closeExport() {
+  if (!exporting.value) return;
+  keepTyping();
+  exporting.value = null;
+  await nextTick();
+  pointed.value = clicked;
+  host.value?.focus({ preventScroll: true });
+}
+const switchExport = () => (exporting.value ? closeExport() : openExport());
+function setExport(settings: Partial<ExportSettings>) {
+  if (!exporting.value) return;
+  exporting.value = { ...exporting.value, ...settings };
+  keepExportSettings(studio.document.id, exporting.value);
+}
+/** Another design takes the place of this one, and is shown with the tools. */
+async function begin(open: () => unknown) {
+  const { document } = studio;
+  await open();
+  if (studio.document !== document) exporting.value = null;
 }
 
 async function askNew() {
@@ -146,6 +186,7 @@ function onKeydown(event: KeyboardEvent) {
     action();
   };
   if (key === "f1") return run(() => { helpOpen.value = !helpOpen.value; });
+  if (exporting.value) return onPageKey(event, key, run);
   // A number takes up a ready-made tool of the toolset, 1 the first and 0 the tenth. With Alt it does so while the caret
   // shows as well, and writes the text first.
   const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1];
@@ -161,7 +202,8 @@ function onKeydown(event: KeyboardEvent) {
   if (event.ctrlKey || event.metaKey) {
     if (key === "s") return run(save);
     if (key === "o") return run(askOpen);
-    if (key === "0") return run(() => studio.fit());
+    if (key === "0") return run(fit);
+    if (key === "e") return run(openExport);
     if (takesText(event.target)) return;
     if (key === "z") return run(() => (event.shiftKey ? studio.redo() : studio.undo()));
     if (key === "y") return run(() => studio.redo());
@@ -186,8 +228,8 @@ function onKeydown(event: KeyboardEvent) {
   // The first Esc drops what is being drawn. The next one leaves the sheet, so that Tab reaches the controls.
   if (key === "escape") return studio.escape() ? event.preventDefault() : onSheet ? host.value?.blur() : undefined;
   if (key === "home") return run(() => studio.home());
-  if (key === "+" || key === "=") return run(() => studio.zoom(1));
-  if (key === "-") return run(() => studio.zoom(-1));
+  if (key === "+" || key === "=") return run(() => zoom(1));
+  if (key === "-") return run(() => zoom(-1));
   if (onSheet && studio.sheetKey(event.key, event.shiftKey)) return event.preventDefault();
   if ((key === "pageup" || key === "pagedown") && state.tool === "select") return run(() => studio.arrange(key === "pageup" ? 1 : -1));
   if (key === "r" && state.tool === "select") return run(() => studio.turnSelected(event.shiftKey));
@@ -197,6 +239,25 @@ function onKeydown(event: KeyboardEvent) {
   if (key === "i" && !event.shiftKey) return run(() => { if (!event.repeat) studio.copyLook(true); });
   const chosen = TOOLS.find((entry) => entry.key.toLowerCase() === key);
   if (chosen) run(() => studio.choose(chosen.id));
+}
+/** The keys while the page is shown for export: those of the top bar, and Esc to go back. */
+function onPageKey(event: KeyboardEvent, key: string, run: (action: () => unknown) => void) {
+  if (key === "escape") return run(closeExport);
+  if (event.altKey) return key === "n" ? run(askNew) : key === "x" ? run(switchDrawing) : undefined;
+  if (event.ctrlKey || event.metaKey) {
+    if (key === "s") return run(save);
+    if (key === "o") return run(askOpen);
+    if (key === "e") return run(closeExport);
+    if (key === "0") return run(fit);
+    if (takesText(event.target)) return;
+    if (key === "z") return run(() => (event.shiftKey ? studio.redo() : studio.undo()));
+    return key === "y" ? run(() => studio.redo()) : undefined;
+  }
+  if (takesText(event.target)) return key === "enter" ? run(keepTyping) : undefined;
+  if (key === "+" || key === "=") return run(() => zoom(1));
+  if (key === "-") return run(() => zoom(-1));
+  if (key === "home") return run(fit);
+  if (key === "x") return run(switchDrawing);
 }
 function onKeyup(event: KeyboardEvent) {
   if (event.key === " ") studio.holdSpace(false);
@@ -215,7 +276,7 @@ function onBlur() {
 }
 /** The clipboard is for marks, but for what a field, the caret or some words on the page that are selected have to do with it. */
 function onClipboard(event: ClipboardEvent) {
-  if (asks.value || event.defaultPrevented || takesText(event.target)) return;
+  if (asks.value || exporting.value || event.defaultPrevented || takesText(event.target)) return;
   if (event.type === "paste") return studio.pasteCopied(event);
   if (state.tool !== "select" || event.target === caretField.value) return;
   if (document.getSelection()?.isCollapsed ?? true) studio.copySelected(event, event.type === "cut");
@@ -266,15 +327,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="studio" :class="{ 'with-help': helpOpen, folded, 'on-end': state.drawing === 'end' }">
+  <div class="studio" :class="{ 'with-help': helpOpen, folded, 'on-end': drawing === 'end' }">
     <header class="top">
       <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20" />Logic Grids</span>
-      <button type="button" class="only-icon" aria-label="Toolset" :title="folded ? 'Show the toolset' : 'Fold the toolset away'" :aria-pressed="!folded" @click="folded = !folded">
+      <button v-if="!exporting" type="button" class="only-icon" aria-label="Toolset" :title="folded ? 'Show the toolset' : 'Fold the toolset away'" :aria-pressed="!folded" @click="folded = !folded">
         <Icon name="toolset" />
       </button>
       <button type="button" title="New (Alt+N)" @click="askNew"><Icon name="new" /><span>New</span></button>
       <button type="button" title="Open (Ctrl+O)" @click="askOpen"><Icon name="open" /><span>Open</span></button>
       <button type="button" title="Save (Ctrl+S)" @click="save"><Icon name="save" /><span>Save</span></button>
+      <button type="button" title="Export a picture (Ctrl+E)" :aria-pressed="exporting !== null" @click="switchExport"><Icon name="export" /><span>Export</span></button>
       <span class="rule" />
       <button type="button" class="only-icon" aria-label="Undo" title="Undo (Ctrl+Z)" :disabled="!state.canUndo" @click="studio.undo()"><Icon name="undo" /></button>
       <button type="button" class="only-icon" aria-label="Redo" title="Redo (Ctrl+Y)" :disabled="!state.canRedo" @click="studio.redo()"><Icon name="redo" /></button>
@@ -295,21 +357,21 @@ onBeforeUnmount(() => {
           type="button"
           :class="id"
           :title="`${title} (${state.typing ? 'Alt+X' : 'X'})`"
-          :aria-pressed="state.drawing === id"
+          :aria-pressed="drawing === id"
           aria-keyshortcuts="X Alt+X"
-          @click="studio.setDrawing(id)"
+          @click="showDrawing(id)"
         ><Icon :name="id" />{{ name }}</button>
       </span>
       <span class="rule" />
-      <button type="button" class="only-icon" aria-label="Zoom out" title="Zoom out (-)" @click="studio.zoom(-1)"><Icon name="minus" /></button>
-      <output class="zoom" aria-label="Zoom">{{ Math.round(state.zoom * 100) }}%</output>
-      <button type="button" class="only-icon" aria-label="Zoom in" title="Zoom in (+)" @click="studio.zoom(1)"><Icon name="plus" /></button>
-      <button type="button" title="Show everything (Ctrl+0)" @click="studio.fit()"><Icon name="fit" /><span>Fit</span></button>
-      <button type="button" title="Show the main grid (Home)" @click="studio.home()"><Icon name="home" /><span>Home</span></button>
+      <button type="button" class="only-icon" aria-label="Zoom out" title="Zoom out (-)" @click="zoom(-1)"><Icon name="minus" /></button>
+      <output class="zoom" aria-label="Zoom">{{ Math.round((exporting ? pageZoom : state.zoom) * 100) }}%</output>
+      <button type="button" class="only-icon" aria-label="Zoom in" title="Zoom in (+)" @click="zoom(1)"><Icon name="plus" /></button>
+      <button type="button" title="Show everything (Ctrl+0)" @click="fit"><Icon name="fit" /><span>Fit</span></button>
+      <button v-if="!exporting" type="button" title="Show the main grid (Home)" @click="studio.home()"><Icon name="home" /><span>Home</span></button>
       <button type="button" title="Help (F1)" :aria-pressed="helpOpen" @click="helpOpen = !helpOpen"><Icon name="help" /><span>Help</span></button>
     </header>
 
-    <nav class="rail" aria-label="Tools">
+    <nav class="rail" aria-label="Tools" :inert="exporting !== null">
       <button
         v-for="entry in TOOLS"
         :key="entry.id"
@@ -323,6 +385,7 @@ onBeforeUnmount(() => {
 
     <ToolsetColumn
       v-if="!folded"
+      :inert="exporting !== null"
       :toolsets="sets"
       :current="state.toolset"
       :using="inUse"
@@ -340,6 +403,7 @@ onBeforeUnmount(() => {
     <main
       ref="host"
       class="sheet"
+      :inert="exporting !== null"
       :class="[state.tool, { panning: state.panning, pointed, pipette: state.pipette !== null || state.looking !== null, gripped: state.gripped, copying: state.copying }]"
       tabindex="0"
       role="application"
@@ -356,7 +420,7 @@ onBeforeUnmount(() => {
       @blur="pointed = false"
     />
 
-    <div v-if="state.drawing === 'end'" class="end">
+    <div v-if="state.drawing === 'end'" class="end" :inert="exporting !== null">
       <p class="end-tab">
         <strong>End</strong>
         {{ state.onlyEnd ? "only what it adds · Start is hidden" : "the solved puzzle · Start is underneath and locked" }}
@@ -390,7 +454,20 @@ onBeforeUnmount(() => {
     <div v-if="state.looking?.at && state.looking.words" class="doing" :style="beside(state.looking.at)" aria-hidden="true"><span>{{ state.looking.words }}</span></div>
     <div v-if="state.doing" class="doing" :style="beside(state.doing.at)" aria-hidden="true"><span>{{ state.doing.words }}</span></div>
 
-    <aside class="panel" aria-label="Settings">
+    <ExportView
+      v-if="exporting"
+      ref="page"
+      v-model:zoom="pageZoom"
+      :document="studio.document"
+      :revision="state.revision"
+      :title="state.title"
+      :rules="state.rules"
+      :settings="exporting"
+      @change="setExport($event)"
+      @say="studio.say($event)"
+      @close="closeExport"
+    />
+    <aside v-else class="panel" aria-label="Settings">
       <section @change="studio.settleLook()" @click="studio.settleLook()" @lostpointercapture="studio.settleLook()" @keyup="studio.settleLook()">
         <h2>
           <span class="eyebrow">{{ eyebrow }}</span>{{ state.selected ? `${tool.name} · ${state.selected.words}` : tool.name }}
@@ -451,7 +528,7 @@ onBeforeUnmount(() => {
       <AddedPanel v-if="state.added" :added="state.added" @take="studio.takeAdded($event)" />
       <RulesPanel :rules="state.rules" @write="studio.writeRules($event)" @done="studio.rulesWritten()" />
     </aside>
-    <HelpPanel v-if="helpOpen" class="panel" :tool="state.tool" @choose="studio.choose($event)" @close="helpOpen = false" />
+    <HelpPanel v-if="helpOpen" class="panel" :tool="state.tool" :exporting="exporting !== null" @choose="studio.choose($event)" @close="helpOpen = false" />
 
     <footer class="status">
       <div class="hints">
@@ -460,17 +537,17 @@ onBeforeUnmount(() => {
         </span>
       </div>
       <span role="status" class="message">{{ state.message }}</span>
-      <strong class="drawing">{{ state.drawing === "end" ? "End" : "Start" }}</strong>
-      <span id="where" class="where" :aria-live="state.byKeyboard ? 'polite' : 'off'">{{ where }}</span>
+      <strong class="drawing">{{ exporting ? "Export · " : "" }}{{ drawing === "end" ? "End" : "Start" }}</strong>
+      <span id="where" class="where" :aria-live="state.byKeyboard ? 'polite' : 'off'">{{ exporting ? "" : where }}</span>
     </footer>
 
-    <NewDialog v-if="asks === 'design'" @create="(size, clues, _unit, look) => studio.create(size, clues, look)" @close="asks = null" />
+    <NewDialog v-if="asks === 'design'" @create="(size, clues, _unit, look) => begin(() => studio.create(size, clues, look))" @close="asks = null" />
     <NewDialog
       v-else-if="asks === 'grid' && state.grid"
       :beside="{ kind: state.grid.kind, unit: state.grid.unit, look: state.grid.look }"
       @create="(size, clues, unit) => studio.addGrid(size, clues, unit)"
       @close="asks = null"
     />
-    <OpenDialog v-else-if="asks === 'open'" :store="store" :here="studio.document.id" @open="studio.openKept($event)" @file="studio.openFile()" @close="asks = null" />
+    <OpenDialog v-else-if="asks === 'open'" :store="store" :here="studio.document.id" @open="begin(() => studio.openKept($event))" @file="begin(() => studio.openFile())" @close="asks = null" />
   </div>
 </template>

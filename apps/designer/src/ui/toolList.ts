@@ -17,6 +17,13 @@ export interface ToolEntry {
   hints: readonly Hint[];
 }
 
+/** What the status bar says while the page is shown for export. */
+export const PAGE_HINTS: readonly Hint[] = [
+  { keys: ["Esc"], does: "close" },
+  { keys: ["Drag"], does: "move the page" },
+  { keys: ["Ctrl", "Wheel"], does: "zoom" },
+];
+
 /** The tools on the rail, in order. Those of later slices join here. */
 export const TOOLS: readonly ToolEntry[] = [
   {

@@ -6,6 +6,7 @@ const ICONS = {
   new: ["M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6"],
   open: ["M3 19V5h6l2 2h8v3M3 19l3-9h16l-3 9z"],
   save: ["M12 4v11M7 11l5 5 5-5M4 20h16"],
+  export: ["M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 4M15.500 9h.01"],
   undo: ["M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"],
   redo: ["m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h4"],
   minus: ["M5 12h14"],
