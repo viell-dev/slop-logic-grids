@@ -208,3 +208,26 @@ test("the mixed 6 × 6 takes at most 60 actions from New, with a row in End and 
 
   await hand.finishes("mixed-6x6", 60);
 });
+
+test("a 9 × 9 takes at most 60 actions from New: twenty-five givens and the boxes", async ({ designer }) => {
+  const hand = new Hand(designer);
+  await hand.create(async (dialog) => {
+    await hand.size(dialog, 9, 9);
+    await hand.press(dialog.getByText("Ruled"));
+  });
+  // The boxes are heavier lines of the grid. The number in the field is replaced, and Enter settles it.
+  await hand.key("g");
+  await hand.fill(hand.panel.getByLabel("Heavier every"), "3");
+  await hand.key("Enter");
+
+  // Each given takes a click and its digit. The last one needs no Esc, as Save writes what is typed.
+  await hand.key("1");
+  const givens = ["8...15.7.", "9......8.", "..27...5.", "36...47.5", "5.......8", ".4.....2.", "1...6..9.", ".8.1..6..", "...4....."];
+  for (const [y, row] of givens.entries()) {
+    for (const { 0: digit, index } of row.matchAll(/\d/g)) {
+      await hand.click([index + 0.5, y + 0.5]);
+      await hand.key(digit);
+    }
+  }
+  await hand.finishes("nine-boxes", 60);
+});
