@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./designer";
 
 const example = () => readFile(new URL("../../../docs/plans/example-design.json", import.meta.url), "utf8");
@@ -78,6 +79,21 @@ test("plain keys belong to the title while it has the keyboard", async ({ design
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Control+z");
   await expect(title).toHaveValue("");
+});
+
+test("a long title covers none of the buttons beside it", async ({ designer, page }) => {
+  const title = page.getByRole("textbox", { name: "Title" });
+  for (const width of [1440, 1280, 1000]) {
+    await page.setViewportSize({ width, height: 800 });
+    await title.fill("M".repeat(100));
+    const edges = async (one: Locator) => { const box = (await one.boundingBox())!; return [box.x, box.x + box.width] as const; };
+    const [before, field, state, after] = await Promise.all([
+      edges(designer.button("Redo")), edges(title), edges(page.locator(".title small")), edges(page.getByRole("group", { name: "Drawing" })),
+    ]);
+    expect(field[0]).toBeGreaterThanOrEqual(before[1]);
+    expect(field[1] - field[0]).toBeGreaterThan(80);
+    expect(state[1]).toBeLessThanOrEqual(after[0]);
+  }
 });
 
 test("Save keeps what was typed in the title and the stroke that is being drawn", async ({ designer, page }) => {
