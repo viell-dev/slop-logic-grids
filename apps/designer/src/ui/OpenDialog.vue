@@ -13,8 +13,11 @@ const props = defineProps<{ store: DesignStore; here: string | null }>();
 const emit = defineEmits<{ open: [id: string]; file: []; close: [] }>();
 const dialog = ref<HTMLDialogElement>();
 
-/** `wrong` says why one cannot be opened, and `back` brings a deleted one back, as long as the list shows. */
-interface Row extends Entry { picture?: string; wrong?: string; back?: () => Promise<void>; elsewhere: boolean }
+/**
+ * `wrong` says why one cannot be opened. `gone` is one that is being deleted or is deleted, and then `back` brings it
+ * back, as long as the list shows.
+ */
+interface Row extends Entry { picture?: string; wrong?: string; gone?: boolean; back?: () => Promise<void>; elsewhere: boolean }
 const rows = ref<Row[] | null>(null);
 const trouble = ref("");
 const now = Date.now();
@@ -38,11 +41,14 @@ async function picture(all: readonly Row[]): Promise<void> {
   for (const row of all) {
     await new Promise(requestAnimationFrame);
     if (closed) return;
-    if (row.wrong || row.back) continue;
+    if (row.wrong || row.gone || row.picture) continue;
     try {
-      row.picture = URL.createObjectURL(imageOf(new DesignDocument((await props.store.open(row.id)).design), ["start", "end"]));
+      const { design } = await props.store.open(row.id);
+      const image = imageOf(new DesignDocument(design), ["start", "end"]);
+      if (!closed) row.picture = URL.createObjectURL(image);
     } catch (error) {
-      row.wrong = reasonOf(error);
+      // One that was deleted meanwhile has nothing wrong with it.
+      if (!row.gone) row.wrong = reasonOf(error);
     }
   }
 }
@@ -52,9 +58,12 @@ onBeforeUnmount(() => {
 });
 
 async function remove(row: Row): Promise<void> {
+  if (row.gone) return;
+  row.gone = true;
   try {
     row.back = await props.store.remove(row.id);
   } catch (error) {
+    row.gone = false;
     trouble.value = `That design was not deleted. ${reasonOf(error)}`;
   }
 }
@@ -62,9 +71,11 @@ async function bringBack(row: Row): Promise<void> {
   try {
     await row.back?.();
     delete row.back;
+    row.gone = false;
   } catch (error) {
     trouble.value = `That design was not brought back. ${reasonOf(error)}`;
   }
+  await picture([row]);
 }
 
 /** The browser tells a little late that a dialog has closed, and until then the keys would count for nothing. */

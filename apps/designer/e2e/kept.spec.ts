@@ -66,7 +66,7 @@ test("New leaves the design before it under Open, and one that nothing was drawn
   await page.keyboard.press("Control+o");
   await expect(names(page)).toHaveText(["Second", "First"]);
   await expect(list(page).getByRole("listitem").first()).toContainText("just now · open here");
-  await expect(list(page).getByRole("img", { includeHidden: true })).toHaveCount(2);
+  await expect(list(page).locator("li img")).toHaveCount(2);
   await list(page).getByRole("button", { name: "First", exact: false }).first().click();
   await expect(designer.message()).toHaveText("Opened “First”");
   await designer.expectMarks(["fill|g1/f:0,0"]);
@@ -125,10 +125,14 @@ test("a design can be deleted from the list, and brought back as long as the lis
   await settled(page);
   await designer.create("Squares", { Columns: 4, Rows: 4 });
   await page.keyboard.press("Control+o");
-  await list(page).getByRole("button", { name: "Delete “Gone”" }).click();
+  // A double click deletes once, and what it deleted comes back whole, with its picture.
+  await list(page).getByRole("button", { name: "Delete “Gone”" }).evaluate((button: HTMLElement) => { button.click(); button.click(); });
   await expect(list(page).getByRole("listitem")).toContainText("“Gone” is deleted");
   await list(page).getByRole("button", { name: "Undo" }).click();
   await expect(names(page)).toHaveText(["Gone"]);
+  await expect(list(page).getByRole("button", { name: /^Gone/ })).toBeEnabled();
+  await expect(list(page).locator("li img")).toHaveCount(1);
+  await expect(list(page).getByRole("alert")).toBeHidden();
   await list(page).getByRole("button", { name: "Delete “Gone”" }).click();
   await expect(list(page).getByRole("button", { name: "Undo" })).toBeVisible();
   await page.keyboard.press("Escape");
