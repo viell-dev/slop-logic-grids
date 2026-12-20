@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Ink, Key, Mark } from "../document/design";
 import { LIMITS } from "./limits";
-import { NUMBER_GRIDS, paintedWith, pictureClues, pictureColoursOf, PICTURE_START, sameSettings, toolsets } from "./readyMade";
+import { BASICS, LOOPS_AND_WALLS, NUMBER_GRIDS, paintedWith, pictureClues, pictureColoursOf, PICTURE_START, sameSettings, toolsets, WORDS } from "./readyMade";
 
 const NAVY: Ink = "#22335c";
 const ORANGE: Ink = "#e07a1f";
@@ -27,11 +27,22 @@ describe("ready-made tools", () => {
     for (const { tools } of toolsets(PICTURE_START)) expect(new Set(tools.map(({ name }) => name)).size).toBe(tools.length);
   });
 
-  it("give Number grids the tools of the plan, the first ten with keys", () => {
-    expect(NUMBER_GRIDS.tools.map(({ name, tool }) => `${name}:${tool}`)).toEqual([
+  it.each([
+    [BASICS, ["Digit:text", "Letter:text", "Small number:text", "Fill:fill", "Wall:border", "Thin line:line", "Dot:symbol", "Cage:area"]],
+    [NUMBER_GRIDS, [
       "Given digit:text", "Answer digit:text", "Small number:text", "Wall:border", "Cage:area", "Thermometer:line", "Arrow:line",
       "White dot:symbol", "Black dot:symbol", "Greater than:symbol", "Ringed number:text", "Dark cell:fill",
-    ]);
+    ]],
+    [LOOPS_AND_WALLS, [
+      "Wall:border", "Loop:line", "Cross:symbol", "White pearl:symbol", "Black pearl:symbol", "Area number:text", "Dashed guide:border", "Shaded cell:fill",
+    ]],
+    [WORDS, ["Letter:text", "Block:fill", "Cut block:fill", "Clue text:text", "Bent arrow:symbol", "Highlight:line"]],
+  ])("give $name the tools of the plan", ({ tools }, expected) => {
+    expect(tools.map(({ name, tool }) => `${name}:${tool}`)).toEqual(expected);
+  });
+
+  it("are listed in the order of the plan, with one's own at the end", () => {
+    expect(toolsets(PICTURE_START).map(({ name }) => name)).toEqual(["Basics", "Number grids", "Picture clues", "Loops and walls", "Words", "My tools"]);
   });
 });
 

@@ -394,7 +394,7 @@ onBeforeUnmount(() => {
       :name-for="nameFor"
       :tool="state.tool"
       @use="studio.use($event)"
-      @toolset="state.toolset = $event"
+      @toolset="studio.showToolset($event)"
       @keep="studio.keepTool($event)"
       @rename="studio.renameTool($event)"
       @remove="studio.removeTool()"

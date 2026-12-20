@@ -85,6 +85,25 @@ test("Alt and a number write what was typed and take up the tool while the caret
   });
 });
 
+test("Letter types a word in one go, and a mark goes by the name of the tool in the toolset that is listed", async ({ designer, page }) => {
+  await designer.create("Squares", { Columns: 4, Rows: 2 });
+  const toolset = page.getByRole("combobox", { name: "Toolset" });
+  await toolset.selectOption("Words");
+  await page.keyboard.press("1");
+  await designer.drag([[0.5, 0.5]]);
+  await page.keyboard.type("GRID");
+  await page.keyboard.press("Escape");
+  const letter = (text: string) => expect.objectContaining({ text, size: 0.6 });
+  expect(await saved(designer)).toEqual({ "text f:0,0": letter("G"), "text f:1,0": letter("R"), "text f:2,0": letter("I"), "text f:3,0": letter("D") });
+  await page.keyboard.press("v");
+  await designer.drag([[1.5, 0.5]]);
+  const here = page.getByRole("complementary", { name: "Settings" });
+  for (const [name, tool] of [["Words", "Letter"], ["Number grids", "Given digit"], ["Basics", "Digit"]] as const) {
+    await toolset.selectOption(name);
+    await expect(here.getByText(tool, { exact: true })).toBeVisible();
+  }
+});
+
 test("Picture clues has a cell and a clue for each colour that cells are painted with, and keeps them while the design is open", async ({ designer, page }) => {
   await designer.create("Squares", { Columns: 3, Rows: 1 });
   await page.getByRole("combobox", { name: "Toolset" }).selectOption("Picture clues");

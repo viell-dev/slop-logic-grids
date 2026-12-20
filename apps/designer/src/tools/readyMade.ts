@@ -3,7 +3,7 @@
  * tool can do nothing that its rail tool cannot do with the same settings. Toolsets are named lists of them.
  */
 import type { Ink, Key, Mark, Paint } from "../document/design";
-import { inksOfPaint } from "../document/inks";
+import { inksOfPaint, WHITE } from "../document/inks";
 import { FACING } from "../document/splits";
 import type { AreaSettings } from "./area";
 import type { FillSettings } from "./fill";
@@ -19,6 +19,8 @@ const BLACK: Ink = "#1a2030";
 const GREY: Ink = "#6b7280";
 const SAND: Ink = "#cdc7ba";
 const BLUE: Ink = "#2f6fbf";
+/** See-through, so that words that share letters show where they do. */
+const TEAL_WASH: Ink = "#2f9c9566";
 
 const TEXT: TextSettings = { ink: "auto", size: 0.6, weight: 400, face: "sans", lands: "cell", turn: 0, single: true, continues: false };
 const SYMBOL: SymbolSettings = { shape: "dot", ink: "auto", size: 0.24, line: "cut", lands: "side", turn: 0, aims: true };
@@ -29,16 +31,33 @@ const text = (name: string, look: Partial<TextSettings>): ReadyMade => ({ name, 
 const symbol = (name: string, look: Partial<SymbolSettings>): ReadyMade => ({ name, tool: "symbol", settings: { ...SYMBOL, ...look } });
 const line = (name: string, look: Partial<LineSettings>): ReadyMade => ({ name, tool: "line", settings: { ...LINE, ...look } });
 const fill = (name: string, paint: Paint): ReadyMade => ({ name, tool: "fill", settings: { paint, facing: FACING } satisfies FillSettings });
-const CAGE: AreaSettings = { outline: "dashes", ink: "auto", width: 0.04, label: true };
+const CAGE: ReadyMade = { name: "Cage", tool: "area", settings: { outline: "dashes", ink: "auto", width: 0.04, label: true } satisfies AreaSettings };
+const SMALL_NUMBER = text("Small number", { size: 0.3, lands: "auto", single: false });
+/** Each letter goes into the next cell, so that a word is typed in one go. */
+const LETTER = text("Letter", { continues: true });
+
+export const BASICS: Toolset = {
+  name: "Basics",
+  tools: [
+    text("Digit", {}),
+    LETTER,
+    SMALL_NUMBER,
+    fill("Fill", SAND),
+    WALL,
+    line("Thin line", { ink: "auto", through: "auto" }),
+    symbol("Dot", { lands: "auto" }),
+    CAGE,
+  ],
+};
 
 export const NUMBER_GRIDS: Toolset = {
   name: "Number grids",
   tools: [
     text("Given digit", {}),
     text("Answer digit", { ink: BLUE }),
-    text("Small number", { size: 0.3, lands: "auto", single: false }),
+    SMALL_NUMBER,
     WALL,
-    { name: "Cage", tool: "area", settings: CAGE },
+    CAGE,
     line("Thermometer", { ink: SAND, width: 0.3, ends: ["bulb", "none"] }),
     line("Arrow", { ends: ["ring", "arrow"] }),
     symbol("White dot", { open: true }),
@@ -46,6 +65,33 @@ export const NUMBER_GRIDS: Toolset = {
     symbol("Greater than", { shape: "chevron", size: 0.3 }),
     text("Ringed number", { size: 0.35, lands: "auto", single: false, backing: "ring" }),
     fill("Dark cell", BLACK),
+  ],
+};
+
+/** A pearl is a disc that fills most of its cell. Symbols lie over lines, but a loop drawn in End passes over those of Start. */
+export const LOOPS_AND_WALLS: Toolset = {
+  name: "Loops and walls",
+  tools: [
+    WALL,
+    line("Loop", { ink: BLUE, width: 0.14 }),
+    symbol("Cross", { shape: "cross", ink: GREY }),
+    symbol("White pearl", { size: 0.7, open: true, lands: "cell" }),
+    symbol("Black pearl", { size: 0.7, ink: BLACK, lands: "cell" }),
+    text("Area number", { size: 0.5, single: false }),
+    { name: "Dashed guide", tool: "border", settings: { ink: GREY, width: 0.04, dash: "dashed" } },
+    fill("Shaded cell", GREY),
+  ],
+};
+
+export const WORDS: Toolset = {
+  name: "Words",
+  tools: [
+    LETTER,
+    fill("Block", BLACK),
+    fill("Cut block", { split: [BLACK, WHITE] }),
+    text("Clue text", { size: 0.2, single: false }),
+    symbol("Bent arrow", { shape: { character: "↳" }, size: 0.3, lands: "auto" }),
+    line("Highlight", { ink: TEAL_WASH, width: 0.6, apart: true }),
   ],
 };
 
@@ -75,9 +121,9 @@ export function pictureClues(colours: readonly Ink[]): Toolset {
 
 export const MY_TOOLS = "My tools";
 
-/** The toolsets, with Picture clues in these colours, and the tools that a person keeps for themselves. */
+/** The toolsets in the order of their list, with Picture clues in these colours, and the tools that a person keeps for themselves. */
 export const toolsets = (colours: readonly Ink[], own: readonly ReadyMade[] = []): readonly Toolset[] =>
-  [NUMBER_GRIDS, pictureClues(colours), { name: MY_TOOLS, tools: own }];
+  [BASICS, NUMBER_GRIDS, pictureClues(colours), LOOPS_AND_WALLS, WORDS, { name: MY_TOOLS, tools: own }];
 
 /** The colours of the fills among some marks, in their order, each once. */
 export function paintedWith(marks: Iterable<[Key, Mark]>, known: readonly Ink[] = []): Ink[] {

@@ -1230,20 +1230,20 @@ export class Studio {
     // The caret goes round the text that is being edited.
     if (moved) this.covered = edited !== null ? [] : coveredBy(sceneOf(document, [drawing]), drawing, keys);
     if (this.changed("zoom", view.zoom) || moved) sheet?.setSelection(this.covered.flatMap((one) => outlineShapes(one, 1 / (UNIT * view.zoom))));
-    if ((drag?.kind === "select" && drag.press.moves) || !this.changed("panel", keys, selecting.where, this.touches, edited, state.pictureColours, state.myTools)) return;
+    if ((drag?.kind === "select" && drag.press.moves) || !this.changed("panel", keys, selecting.where, this.touches, edited, state.pictureColours, state.myTools, state.toolset)) return;
     // While a look is made up, its settings are what the panel has set, and not read back from the mark.
     if (this.settingsFrom !== keys || !state.selected) {
       this.settingsFrom = keys;
       state.selected = selectedOf(document, drawing, selecting, selecting.settings);
     } else state.selected = selectedOf(document, drawing, selecting, state.selected.using as Using | null);
-    state.here = state.tool === "select" ? hereOf(document, drawing, selecting, this.toolsets) : null;
+    state.here = state.tool === "select" ? hereOf(document, drawing, selecting, this.toolsetsByUse) : null;
   }
 
   /** Lists what End adds, anew after every step that is kept, undone or done again. */
   private listAdded(): void {
     const { document, state } = this;
-    if (!this.changed("added", document.revision, state.drawing, state.pictureColours, state.myTools)) return;
-    state.added = state.drawing === "end" ? addedBy(document, this.toolsets) : null;
+    if (!this.changed("added", document.revision, state.drawing, state.pictureColours, state.myTools, state.toolset)) return;
+    state.added = state.drawing === "end" ? addedBy(document, this.toolsetsByUse) : null;
   }
 
   /** Whether something that is shown has to be worked out again, as what it is worked out from is not what it was the last time. */
@@ -1658,6 +1658,17 @@ export class Studio {
   private get toolsets(): readonly Toolset[] {
     return toolsets(this.state.pictureColours as Ink[], this.state.myTools as ReadyMade[]);
   }
+  /** The one that the column lists comes first, as marks go by its names where several have a tool that draws them. */
+  private get toolsetsByUse(): readonly Toolset[] {
+    const { toolset } = this.state;
+    return this.toolsets.toSorted((a, b) => Number(b.name === toolset) - Number(a.name === toolset));
+  }
+
+  /** Lists the tools of another toolset in the column. */
+  showToolset(name: string): void {
+    this.state.toolset = name;
+    this.refreshOverlay();
+  }
 
   // ---- My tools ------------------------------------------------------------------------------------------------------
 
@@ -1673,7 +1684,7 @@ export class Studio {
     const { tool } = this.state;
     if (!draws(tool)) return "";
     const using = { tool, settings: this.state[tool] } as Using;
-    const ready = this.toolsets.flatMap(({ tools }) => tools).find((one) => one.tool === tool && sameSettings(one.settings, using.settings));
+    const ready = this.toolsetsByUse.flatMap(({ tools }) => tools).find((one) => one.tool === tool && sameSettings(one.settings, using.settings));
     return freeName(this.state.myTools as ReadyMade[], tidy(ready?.name ?? toolWords(using)));
   }
 
