@@ -219,10 +219,9 @@ function onClipboard(event: ClipboardEvent) {
   if (state.tool !== "select" || event.target === caretField.value) return;
   if (document.getSelection()?.isCollapsed ?? true) studio.copySelected(event, event.type === "cut");
 }
-/** The browser keeps the steps within a moment. While it asks whether to leave, there is time for the last of them. */
 const onBeforeUnload = (event: BeforeUnloadEvent) => {
   if (studio.unsaved) event.preventDefault();
-  void studio.keepNow();
+  studio.handOver();
 };
 
 function onPress(event: PointerEvent) {

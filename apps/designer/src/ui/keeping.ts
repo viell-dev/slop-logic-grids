@@ -1,6 +1,7 @@
 /** Keeps the open design in this browser, shortly after every step. */
 import type { DesignDocument } from "../document/document";
-import { packed, type DesignStore } from "./keptDesigns";
+import { VERSION } from "../document/writeFile";
+import { packed, type DesignStore, type Keep } from "./keptDesigns";
 
 export interface Heard {
   /** The browser has the design as it was at some step. */
@@ -22,8 +23,12 @@ const whenIdle = (go: () => void): void => {
 export class Keeping {
   /** The stamps that this tab has written or opened the design with. */
   private readonly known = new Set<string>();
+  /** The id that the design goes on with when another tab has changed it. */
+  private copyId = crypto.randomUUID();
   /** The revision that the browser has. */
   private had: number;
+  /** The revision that was handed over last. */
+  private handed = 0;
   private waiting = false;
   /** How many wait for it, so that it does not wait for anything itself, and what ends the waiting that has begun. */
   private hurries = 0;
@@ -61,6 +66,17 @@ export class Keeping {
     return this.last;
   }
 
+  /** Hands over what has changed, as this page may be gone before the browser answers. Nothing in here waits for anything. */
+  leave(): void {
+    if (!this.behind) return;
+    const { document, store } = this;
+    const mark = this.mark();
+    this.handed = document.revision;
+    void packed(document.asOfLastStep()).then((design) => store.leave({ ...mark, design })).catch(() => undefined);
+    // The page may also stay, and then this tells when the browser refuses.
+    void this.now();
+  }
+
   /** Waits until `begin` calls back or somebody hurries, and gives what tells when a few milliseconds have gone since. */
   private pause(begin: (go: () => void) => void): Promise<() => boolean> | null {
     if (this.hurries) return null;
@@ -79,19 +95,30 @@ export class Keeping {
     if (!this.behind) return;
     const { document } = this;
     const { revision } = document;
-    const stamp = crypto.randomUUID();
-    this.known.add(stamp);
+    const mark = this.mark();
     try {
       const design = await packed(document.asOfLastStep(), () => this.pause(whenIdle));
-      const id = await this.store.keep({ design, stamp, known: this.known, copyId: crypto.randomUUID() });
+      // A later one was handed over meanwhile, and this one must not take its place. The next write has all of it.
+      if (revision < this.handed) return;
+      const id = await this.store.keep({ ...mark, design });
       this.had = revision;
       const copied = id !== document.id;
-      if (copied) document.renew(id);
+      if (copied) {
+        document.renew(id);
+        this.copyId = crypto.randomUUID();
+      }
       this.heard.kept();
       if (copied) this.heard.copied();
     } catch (error) {
       // The next step tries again.
       this.heard.refused(error);
     }
+  }
+
+  /** A new stamp, and all that the browser needs to find out whether another tab has written since. */
+  private mark(): Omit<Keep, "design"> {
+    const stamp = crypto.randomUUID();
+    this.known.add(stamp);
+    return { stamp, known: this.known, copyId: this.copyId, changed: Date.now(), version: VERSION };
   }
 }

@@ -543,6 +543,10 @@ followed the other after 7.5 ms against 210 ms.
 - The browser gets the marks as text, a few hundred at a time and while it is idle. Writing a file
   after every step would stop the drawing for 0.15 s at 50 × 50 and 0.6 s at 100 × 100, and handing
   over the marks as they are for 0.1 s. Opening such a design reads it as a file is read.
+- A page that closes cannot wait for an answer. It hands over the design in one go, and the next tab
+  that uses the list files it by the same rule. When a page was closed by a script within 0.4 s of a
+  step, on a busy computer, one that asked for the stamp first lost that step about every other
+  time, and one that hands over once in some 900.
 - Opening a file whose `id` is already here shows the file. If the version in this browser is
   different, it stays in the list as a copy.
 

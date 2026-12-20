@@ -370,9 +370,14 @@ export class Studio {
     return keeping;
   }
 
-  /** Gives the browser what it does not have yet, as the window may be closed next. */
+  /** Gives the browser what it does not have yet. */
   async keepNow(): Promise<void> {
     await this.keeping?.now();
+  }
+
+  /** The same for a page that may be gone before the browser answers. */
+  handOver(): void {
+    this.keeping?.leave();
   }
 
   /** Text, labels and the Eraser work on the drawing on top from now on. */
@@ -511,9 +516,10 @@ export class Studio {
     return this.state.changed && (this.keeping?.behind ?? true);
   }
 
-  /** Whether leaving now would lose something, a stroke in the making included. Changes nothing. */
+  /** Whether closing the page now would lose something, a stroke in the making included. Steps are handed over. Changes nothing. */
   get unsaved(): boolean {
-    return this.unkept || this.typed !== null || this.mixing !== null || this.turning !== null || this.selecting.changing || this.typing.unwritten
+    const refused = this.state.kept === "refused" || !this.store?.ready;
+    return (this.unkept && refused) || this.typed !== null || this.mixing !== null || this.turning !== null || this.selecting.changing || this.typing.unwritten
       || this.drag?.kind === "draw" || (this.drag?.kind === "select" && this.drag.press.moves) || (this.drag?.kind === "erase" && this.drag.press.drags);
   }
 
