@@ -143,6 +143,12 @@ test("a tab that is loaded again goes on with its own design, also with one that
   await expect(page.getByLabel("Title")).toHaveValue("");
 });
 
+test("a tab that is loaded again right after the first step of a new design goes on with it", async ({ designer, page }) => {
+  await designer.drag([[0.5, 0.5]]);
+  await page.reload();
+  await designer.expectMarks(["fill|g1/f:0,0"]);
+});
+
 test("a design can be deleted from the list, and brought back as long as the list shows", async ({ designer, page }) => {
   await title(designer, "Gone");
   await settled(page);
