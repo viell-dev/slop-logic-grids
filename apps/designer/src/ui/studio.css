@@ -18,8 +18,8 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--shell); color: var(--text); font: 400 0.8125rem/1.35 "Segoe UI", system-ui, sans-serif; }
-button, input { font: inherit; color: inherit; }
-h2, h3, p, ol, fieldset { margin: 0; padding: 0; border: 0; }
+button, input, textarea { font: inherit; color: inherit; }
+h2, h3, p, ol, ul, fieldset { margin: 0; padding: 0; border: 0; }
 :focus-visible { outline: 2px solid var(--start); outline-offset: 1px; }
 .icon { width: 1.125rem; height: 1.125rem; flex: none; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -375,6 +375,24 @@ dialog footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .here small { flex: 1; min-width: 0; overflow: hidden; color: var(--quiet); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .here [aria-pressed="true"], .here [aria-pressed="true"]:hover { border-color: var(--start); background: #3a3222; }
 .here [aria-pressed="true"] b { background: var(--start); color: var(--ink); }
+.rules h3 { display: flex; align-items: center; min-height: 1.625rem; }
+.rules h3 .eyebrow { flex: 1; }
+.signs { display: flex; gap: 0.125rem; }
+.rules textarea { width: 100%; min-height: 8rem; max-height: 60vh; padding: 0.375rem 0.5rem; border: 1px solid var(--edge); border-radius: 0.25rem; background: var(--deep); resize: vertical; field-sizing: content; }
+.rules .write { justify-content: flex-start; padding: 0.375rem 0.5rem; border: 1px dashed var(--edge); color: var(--quiet); }
+.rules > .formatted { cursor: text; }
+/* The rules as they read, in the panel and in their help. */
+.formatted { overflow-wrap: anywhere; }
+.formatted p { white-space: pre-wrap; }
+.formatted :is(ul, ol) { padding: 0; list-style: none; }
+.formatted li { display: flex; gap: 0.375rem; padding: 0; border: 0; }
+.formatted li div { min-width: 0; }
+.formatted li + li { margin-top: 0.1875rem; }
+.formatted :is(p, ul, ol) + :is(p, ul, ol), .formatted .loose li + li { margin-top: 0.5rem; }
+.formatted li:not(.loose > li) p + :is(ul, ol) { margin-top: 0.1875rem; }
+.formatted .sign { flex: none; min-width: 0.75rem; text-align: right; color: var(--quiet); }
+.frames.rules > div { padding: 0.5rem; border: 1px solid var(--line); border-radius: 0.375rem; }
+.frames.rules .typed { background: var(--deep); white-space: pre-wrap; overflow-wrap: anywhere; }
 .panel > .added { gap: 0.375rem; }
 .added h3 { display: flex; justify-content: space-between; }
 .added ul { display: grid; gap: 0.125rem; margin: 0; padding: 0; list-style: none; }

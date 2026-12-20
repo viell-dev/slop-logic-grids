@@ -9,8 +9,8 @@ ground up in small steps. At the moment it makes grids of squares or triangles, 
 if you like, and reshapes them, paints their cells in colours, patterns or two-colour tiles, traces
 borders, cuts cells into pieces, types text where a click puts the caret, places symbols, draws
 lines, cages and regions in standard or own colours, also from ready-made tools and ones of your
-own, and selects, restyles, moves, copies and erases what is drawn. [The
-plan](./docs/plans/prototype-22.md) describes what follows. [Prototype
+own, and selects, restyles, moves, copies and erases what is drawn. The rules stand beside it, with
+bold words and lists. [The plan](./docs/plans/prototype-22.md) describes what follows. [Prototype
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
 regions on square grids and can still be run from its tag.
 
@@ -108,6 +108,8 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Check the solution       | In End, the panel counts what End adds by look. A click on a line of that list selects those marks             |
 | Drew on the wrong one?   | Select it and click **Move to End** or **Move to Start** in the panel                                          |
 | See only the solution    | In End, click **Show only what End adds** on the tab above the sheet, and again to see Start                   |
+| Write the rules          | Click **Write the rules…** at the end of the panel, later the rules. Esc or a click elsewhere ends it          |
+| Format the rules         | Ctrl+B for bold, Ctrl+I for italics, or the buttons, also for lists. Help for **Rules** shows the signs        |
 | Draw without a mouse     | Tab to the sheet, move with the arrow keys, Enter starts and ends a stroke. Esc leaves the sheet               |
 | Look up a tool           | Press F1 or the **?** by the tool's name, again to close it. A narrow window shows it in place of the settings |
 
