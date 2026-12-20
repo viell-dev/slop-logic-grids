@@ -222,6 +222,8 @@ export class Studio {
   private sheet: Sheet | null = null;
   private view: View = { zoom: 1, x: 0, y: 0 };
   private window: Size = { width: 0, height: 0 };
+  /** Play opens at the same scale, looking at the same point on the sheet. */
+  get viewport() { return { view: this.view, size: this.window }; }
   private handle: FileHandle | undefined;
   private savedRevision = 0;
   /** The step of the writing of the rules that is going on. */

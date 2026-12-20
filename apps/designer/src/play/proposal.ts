@@ -1,0 +1,156 @@
+import { keyOf, kindOf, placeOf, type FillMark, type Key, type Mark } from "../document/design";
+import type { DesignDocument } from "../document/document";
+import { startSays } from "../document/says";
+import { gridOf, type Cell } from "../geometry/names";
+import { characters } from "../tools/typing";
+
+/** What the solver can see. No positions from the answer belong here. */
+export interface Write {
+  choices: string[];
+  long: boolean;
+  grids: string[];
+  given: Map<Cell, string>;
+  skip: Set<Cell>;
+}
+
+export interface Proposal {
+  write: Write | null;
+  /** The author's side only. A cell name includes its grid. */
+  answer: Map<Cell, string>;
+  missing: Map<string, Key[]>;
+  total: number;
+  ready: boolean;
+}
+
+/** Fold full-width letters and digits only. Other compatibility forms may be different puzzle symbols. */
+export function answerText(text: string): string {
+  return text.replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .replace(/[０-９Ａ-Ｚａ-ｚ]/gu, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .trim().normalize("NFC");
+}
+
+function choicesOf(used: Set<string>): string[] {
+  const choices = new Set(used);
+  for (const range of ["123456789", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"]) {
+    if ([...range].some((c) => used.has(c)) || (range[0] === "1" && used.has("0"))) {
+      for (const c of range) choices.add(c);
+    }
+  }
+  return [...choices].sort();
+}
+
+/** Suggest a stop only when the blanks are exactly all cells of one or more distinct fill looks. */
+function stops(document: DesignDocument, grids: string[], occupied: ReadonlyMap<Cell, string>): Set<Cell> {
+  const skip = new Set<Cell>();
+  if (grids.reduce((sum, id) => sum + document.fields.get(id)!.cells.size, 0) === occupied.size) return skip;
+  for (const id of grids) {
+    const used = new Set<string>();
+    const blanks = new Map<Cell, string>();
+    for (const cell of document.fields.get(id)!.cells) {
+      const fill = document.get("start", keyOf("fill", cell)) as FillMark | undefined;
+      if (!fill && !occupied.has(cell)) {
+        blanks.clear();
+        break;
+      }
+      if (!fill) continue;
+      const look = JSON.stringify([fill.look.paint, fill.from ?? 0]);
+      if (occupied.has(cell)) used.add(look);
+      else blanks.set(cell, look);
+    }
+    if (![...blanks.values()].some((look) => used.has(look))) {
+      for (const cell of blanks.keys()) skip.add(cell);
+    }
+  }
+  return skip;
+}
+
+/** Read the additions, never the order in which the author drew them or the ready-made tools they used. */
+export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): Proposal {
+  // A full number grid repeats the same handful of texts thousands of times. Split each into graphemes just once.
+  const known = new Map<string, { text: string; parts: string[] }>();
+  const read = (raw: string) => {
+    let value = known.get(raw);
+    if (!value) {
+      const text = answerText(raw);
+      value = { text, parts: characters(text) };
+      known.set(raw, value);
+    }
+    return value;
+  };
+  const missing = new Map<string, Key[]>();
+  const miss = (reason: string, key: Key) => {
+    const keys = missing.get(reason) ?? [];
+    keys.push(key);
+    missing.set(reason, keys);
+  };
+  const texts = new Map<Cell, string>();
+  const keys = new Map<Cell, Key>();
+  const used = new Set<string>();
+  const on = new Set<string>();
+  let long = false;
+  let total = 0;
+  for (const [key, mark] of document.marks("end")) {
+    if (repeated ? repeated.has(key) : startSays(document, key, mark)) continue;
+    total++;
+    if (!("text" in mark)) {
+      miss("No answer tool yet for " + kindOf(key) + " marks", key);
+      continue;
+    }
+    const cell = placeOf(key);
+    const field = document.fields.of(cell);
+    if (!field?.cells.has(cell)) {
+      miss("Write needs text in a printed cell", key);
+      continue;
+    }
+    const { text, parts } = read(mark.text);
+    if (!text || /[\r\n\t]/.test(text)) {
+      miss("Write needs visible text on one line", key);
+      continue;
+    }
+    for (const part of parts) used.add(part);
+    long ||= parts.length > 1;
+    on.add(field.id);
+    if (texts.has(cell)) {
+      miss("Two answers in one cell", key);
+      continue;
+    }
+    keys.set(cell, key);
+    texts.set(cell, text);
+  }
+
+  const answer = new Map<Cell, string>();
+  if (!used.size) return { write: null, answer, missing, total, ready: false };
+  const grids = [...document.grids.keys()].filter((id) => on.has(id));
+  const choices = choicesOf(used);
+  const offered = new Set(choices);
+  const given = new Map<Cell, string>();
+  for (const [key, mark] of document.marks("start")) {
+    if (!("text" in mark)) continue;
+    const cell = placeOf(key);
+    if (!on.has(gridOf(cell) ?? "") || !document.fields.of(cell)?.cells.has(cell)) continue;
+    const { text, parts } = read(mark.text);
+    if (parts.length && (long || parts.length === 1) && parts.every((c) => offered.has(c))) given.set(cell, text);
+  }
+  for (const [cell, text] of given) answer.set(cell, text);
+  for (const [cell, text] of texts) {
+    if (given.has(cell) && given.get(cell) !== text) miss("A different answer is locked in Start", keys.get(cell)!);
+    else answer.set(cell, text);
+  }
+  const write = { choices, long, grids, given, skip: stops(document, grids, answer) };
+  return { write, answer, missing, total, ready: !missing.size };
+}
+
+/** Both lists include the givens. Compare the whole answer, including anything in an otherwise empty cell. */
+export function matches(proposal: Proposal, marks: ReadonlyMap<Key, Mark>): boolean {
+  const { write, answer, ready } = proposal;
+  if (!ready || !write) return false;
+  const actual = new Map(write.given);
+  for (const [key, mark] of marks) {
+    if (!("text" in mark)) continue;
+    const text = answerText(mark.text);
+    if (text) actual.set(placeOf(key), text);
+  }
+  if (actual.size !== answer.size) return false;
+  for (const [cell, text] of actual) if (answer.get(cell) !== text) return false;
+  return true;
+}

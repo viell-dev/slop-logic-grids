@@ -1,0 +1,185 @@
+import { onBeforeUnmount, onMounted, ref, type Ref } from "vue";
+import { boundsOn } from "../document/placing";
+import { isArrow } from "../geometry/arrows";
+import { toField, toSheet, type Field } from "../geometry/fields";
+import type { Point } from "../geometry/names";
+import { centreOf } from "../geometry/shape";
+import type { Game } from "../play/game";
+import { answerSelection } from "../sheet/answerSelection";
+import { extentOf } from "../sheet/picture";
+import { Sheet } from "../sheet/sheet";
+import { UNIT } from "../sheet/units";
+import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type View, type Size } from "../sheet/view";
+import { cellWords } from "./words";
+
+/** Only the shell is reactive. The sheet hears each changed key directly, just as in the designer. */
+export function usePlaySheet(game: Game, start: { view: View; size: Size }, help: Ref<boolean>) {
+  const host = ref<HTMLElement>();
+  const input = ref<HTMLTextAreaElement>();
+  const where = ref("");
+  const zoom = ref(start.view.zoom);
+  const canUndo = ref(false);
+  const canRedo = ref(false);
+  const selected = ref(0);
+  const result = ref(game.result);
+  const { sheet: document } = game;
+  let sheet: Sheet;
+  let { view, size } = start;
+  let drag: { id: number; field: Field; action: NonNullable<ReturnType<Game["drag"]>> } | undefined;
+  let pan: { id: number; at: Point } | undefined;
+
+  const setView = (next: View) => {
+    view = next;
+    zoom.value = next.zoom;
+    sheet.setView(view);
+  };
+  function resize() {
+    const { clientWidth: width, clientHeight: height } = host.value!;
+    setView({ ...view, x: view.x + Math.round((width - size.width) / 2), y: view.y + Math.round((height - size.height) / 2) });
+    size = { width, height };
+  }
+  const fit = () => setView(show(extentOf(document, ["start", "end"]), size));
+  function home() {
+    const main = document.fields.list[0]!;
+    setView(show(boundsOn([main, ...main.blocks])!, size, 1));
+  }
+  const scale = (by: 1 | -1) => setView(zoomAt(view, [size.width / 2, size.height / 2], stepZoom(view.zoom, by)));
+  const pixel = (event: MouseEvent): Point => {
+    const { left, top } = host.value!.getBoundingClientRect();
+    return [event.clientX - left, event.clientY - top];
+  };
+  function wheel(event: WheelEvent) {
+    event.preventDefault();
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1;
+    const [dx, dy] = [event.deltaX * unit, event.deltaY * unit];
+    if (event.ctrlKey || event.metaKey) setView(zoomAt(view, pixel(event), wheelZoom(view.zoom, dy, !event.deltaMode && Math.abs(dy) < 50)));
+    else if (event.shiftKey && !dx) setView({ ...view, x: view.x - dy });
+    else setView({ ...view, x: view.x - dx, y: view.y - dy });
+  }
+
+  function refresh(follow = false) {
+    canUndo.value = document.canUndo;
+    canRedo.value = document.canRedo;
+    selected.value = game.selected.length;
+    result.value = game.result;
+    sheet.setSelection(answerSelection(game));
+    const { cursor, proposal: { write } } = game;
+    if (!cursor || !write) {
+      where.value = "";
+      return;
+    }
+    const field = document.fields.of(cursor)!;
+    const given = write.given.get(cursor);
+    const value = given ? `Given ${given}` : write.skip.has(cursor) ? "Left out" : game.text(cursor) || "Empty";
+    where.value = [cellWords(field, cursor), value, selected.value > 1 ? `${selected.value} selected` : ""].filter(Boolean).join(" · ");
+    if (follow) {
+      const [x, y] = toPixel(view, toSheet(field, centreOf(field.lattice, cursor)));
+      const margin = field.unit * UNIT * view.zoom;
+      const shift = (p: number, length: number) => {
+        const edge = Math.min(margin, length / 2);
+        return Math.max(edge, Math.min(length - edge, p)) - p;
+      };
+      const [dx, dy] = [shift(x, size.width), shift(y, size.height)];
+      if (dx || dy) setView({ ...view, x: view.x + dx, y: view.y + dy });
+    }
+  }
+
+  const focus = () => input.value!.focus({ preventScroll: true });
+  function press(event: PointerEvent) {
+    if (drag || pan || !event.isPrimary) return;
+    focus();
+    const at = pixel(event);
+    if (event.button === 1) pan = { id: event.pointerId, at };
+    else {
+      const point = fromPixel(view, at);
+      const [field] = document.fields.printedAt(point);
+      if (!field) return;
+      const action = game.drag(field, toField(field, point), event.button === 2, event.shiftKey);
+      if (!action) return;
+      drag = { id: event.pointerId, field, action };
+      refresh();
+    }
+    host.value!.setPointerCapture(event.pointerId);
+  }
+  function move(event: PointerEvent) {
+    if (pan?.id === event.pointerId) {
+      const at = pixel(event);
+      setView({ ...view, x: view.x + at[0] - pan.at[0], y: view.y + at[1] - pan.at[1] });
+      pan.at = at;
+    } else if (drag?.id === event.pointerId) {
+      drag.action.move(toField(drag.field, fromPixel(view, pixel(event))));
+      refresh();
+    }
+  }
+  function finish(cancel = false) {
+    drag?.action.finish(cancel);
+    drag = pan = undefined;
+    refresh();
+  }
+  function release(event: PointerEvent) {
+    if (event.pointerId !== (drag ?? pan)?.id) return;
+    const cancel = event.type !== "pointerup";
+    if (!cancel) move(event);
+    finish(cancel);
+  }
+  function act(work: () => void, follow = false) {
+    if (drag || pan) return;
+    work();
+    refresh(follow);
+  }
+  const history = (action: Parameters<Game["history"]>[0]) => act(() => game.history(action), action === "restart");
+  const type = (value: string) => act(() => game.type(value));
+  const clear = (back = false) => act(() => game.clear(back));
+
+  /** Composition and dead keys go through the input field, never through key names. */
+  function typed(event: Event) {
+    if ((event as InputEvent).isComposing) return;
+    const field = input.value!;
+    if (field.value) type(field.value);
+    field.value = "";
+  }
+  function keydown(event: KeyboardEvent) {
+    if (event.isComposing || event.keyCode === 229) return;
+    const key = event.key;
+    const run = (action: () => void) => {
+      event.preventDefault();
+      action();
+    };
+    if (key === "Escape") return run(() => {
+      if (drag || pan) finish(true);
+      else if (event.target === input.value) host.value!.focus();
+      else focus();
+    });
+    if (key === "F1" && game.proposal.write) return run(() => { help.value = !help.value; });
+    if (event.ctrlKey || event.metaKey) {
+      if (key === "Enter") return run(() => act(() => game.check()));
+      if (key === "0") return run(fit);
+      if (key.toLowerCase() === "z") return run(() => history(event.shiftKey ? "redo" : "undo"));
+      if (key.toLowerCase() === "y") return run(() => history("redo"));
+      return;
+    }
+    if (event.altKey) return;
+    if (key === "Home") return run(home);
+    if (event.target !== input.value) return;
+    if (key === "Tab") return run(() => act(() => game.nextEmpty(event.shiftKey), true));
+    if (isArrow(key)) return run(() => act(() => game.arrow(key, event.shiftKey), true));
+    if (key === "Delete" || key === "Backspace") return run(() => clear(key === "Backspace"));
+    if ((key === "+" || key === "=" || key === "-") && !game.proposal.write?.choices.includes(key)) return run(() => scale(key === "-" ? -1 : 1));
+  }
+
+  const observer = new ResizeObserver(resize);
+  onMounted(() => {
+    sheet = new Sheet(host.value!, document, ["start", "end"]);
+    resize();
+    observer.observe(host.value!);
+    if (!game.cursor) game.nextEmpty();
+    refresh();
+    focus();
+  });
+  onBeforeUnmount(() => {
+    observer.disconnect();
+    drag?.action.finish(true);
+    sheet.dispose();
+  });
+  return { host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed, focus, act, type, clear, history, scale, fit, home };
+}

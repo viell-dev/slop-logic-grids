@@ -1,9 +1,8 @@
-import type { Draft } from "../document/document";
 import { cutsOf, pieceAt, wedgeAt, type Divides } from "../document/pieces";
 import type { Lattice } from "../geometry/lattice";
 import { readPlace, type Cell, type Place, type Point } from "../geometry/names";
 import { depths, sidesOf, spokeEnd } from "../geometry/shape";
-import type { Decide } from "./steps";
+import type { Decide, Rewindable } from "./steps";
 import { Stroke } from "./stroke";
 import { cellular, remember, sideOfLine, Walk, type Boundary, type Positions } from "./walk";
 
@@ -68,7 +67,7 @@ export function cellsBetween(lattice: Lattice, from: Cell, to: Cell): Cell[] {
  * tool that takes whole cells only.
  */
 export function paintStroke(
-  draft: Draft,
+  draft: Rewindable,
   lattice: Lattice,
   press: Point,
   shift: boolean,

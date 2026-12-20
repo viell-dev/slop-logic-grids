@@ -146,10 +146,11 @@ the same sort is replaced and different things live together, backing up restore
 undo, borders and lines do nothing on a click. Alt and Ctrl have no use for drawing here: answers
 sit on the grid, one of a sort. Only these differ:
 
-- **Write** selects first. Click, drag or Shift-click to select, then type; the character goes into
-  every selected cell. When answers are one character long, typing the same character again clears
-  it, and so does Backspace. Longer answers grow until the cursor moves, Backspace takes the last
-  character, and a repeated character is simply written twice. Delete clears either.
+- **Write** selects first. Click or drag to select, Shift-click to add cells. Plain typing writes an
+  answer in every selected cell, in one undo step. Only a note key or a note tool makes it a note.
+  When answers are one character long, typing the same character again clears it, and so does
+  Backspace. Longer answers grow until the cursor moves, Backspace takes the last character, and a
+  repeated character is simply written twice. Delete clears either.
 - Arrow keys move and select only the new cell, Shift and arrows extend, Tab goes to the next empty
   cell. Entering the sheet selects the first empty cell if nothing is selected. Esc leaves the
   sheet, and Tab then goes through the controls.
@@ -254,8 +255,8 @@ never part of the puzzle.
 
 ## 5. Checking
 
-**Check is a button.** Nothing is compared, and nothing hints at the answer, until it is pressed or
-the solver has switched on a helper that does. There are exactly three answers:
+**Check is a button** (Ctrl+Enter). Nothing is compared, and nothing hints at the answer, until it
+is pressed or the solver has switched on a helper that does. There are exactly three answers:
 
 | State            | What it says                                                                                                                                           |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |

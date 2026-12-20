@@ -28,6 +28,14 @@ const PARTS: Record<string, (page: Page, designer: Designer) => Promise<unknown>
     await designer.drag([[1.5, 1.5]]);
   },
   "End": pressing("x"),
+  "Play": async (page, designer) => {
+    await page.keyboard.press("x");
+    await page.getByRole("button", { name: /^Answer digit/ }).click();
+    await designer.drag([[0.5, 0.5]]);
+    await page.keyboard.press("7");
+    await designer.button("Play").click();
+    await designer.button("Check").click();
+  },
   "the rules being written": (page) => panel(page).getByText("Write the rules…").click(),
   "My tools with a name being typed": async (page) => {
     await page.getByRole("combobox", { name: "Toolset" }).selectOption("My tools");

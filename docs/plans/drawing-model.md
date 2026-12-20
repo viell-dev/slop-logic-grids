@@ -37,6 +37,11 @@ missing are added in the order of the file.
 
 An End without marks counts as no End.
 
+While trying a puzzle, the player uses a separate document. Its grids and Start are copies of the
+designer’s maps and its upper drawing begins empty. It uses the same keys, strokes and undo as the
+designer. Only the comparison reads the saved answer after the tools have been proposed. The trial
+adds nothing to the design file.
+
 ## 2. Places
 
 Every place has a short name that a person can read. `g1/` in front says which grid it belongs to.
