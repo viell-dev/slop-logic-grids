@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Ink, Key, Mark } from "../document/design";
 import { LIMITS } from "./limits";
-import { BASICS, LOOPS_AND_WALLS, NUMBER_GRIDS, paintedWith, pictureClues, pictureColoursOf, PICTURE_START, sameSettings, toolsets, WORDS } from "./readyMade";
+import { BASICS, LOOPS_AND_WALLS, NUMBER_GRIDS, paintedWith, pictureClues, pictureColoursOf, PICTURE_START, sameSettings, toolsets, withColours, WORDS } from "./readyMade";
 
 const NAVY: Ink = "#22335c";
 const ORANGE: Ink = "#e07a1f";
@@ -61,10 +61,24 @@ describe("Picture clues", () => {
     expect(pictureColoursOf(filled({ paint: ORANGE }, { paint: { split: [PLUM, NAVY] } }))).toEqual([ORANGE, PLUM, NAVY]);
   });
 
-  it("follows the fills only, and adds new colours at the end", () => {
-    const marks: [Key, Mark][] = [...filled({ paint: { pattern: "dots", ink: PLUM } }), ["border|g1/s:0,0,0", { look: { ink: ORANGE, width: 0.1, dash: "solid" } }]];
-    expect(paintedWith(marks, PICTURE_START)).toEqual([...PICTURE_START, PLUM]);
-    expect(paintedWith(filled({ paint: NAVY }), PICTURE_START)).toEqual(PICTURE_START);
+  it("follows what cells are painted with, by fills and by clues that fill their slots", () => {
+    const words = { ink: "auto", size: 0.5, weight: 400, face: "sans" } as const;
+    expect(paintedWith([
+      ...filled({ paint: { pattern: "dots", ink: PLUM } }),
+      ["border|g1/e:0,0,W", { look: { ink: ORANGE, width: 0.1, dash: "solid" } }],
+      ["text|g1/f:0,0", { look: { ...words, backing: "disc", backingPaint: ORANGE }, text: "1" }],
+      ["text|g1.top/f:0;0", { look: { ...words, backing: "place", backingPaint: { split: [NAVY, PLUM] } }, text: "" }],
+    ])).toEqual([PLUM, NAVY]);
+  });
+
+  it("gives a new colour the place of one that it starts with and nothing has, and after those one at the end", () => {
+    const [, red, teal] = PICTURE_START as [Ink, Ink, Ink];
+    expect(withColours(PICTURE_START, [red], [red])).toEqual(PICTURE_START);
+    expect(withColours(PICTURE_START, [ORANGE, PLUM], [ORANGE, PLUM])).toEqual([ORANGE, PLUM, teal]);
+    expect(withColours(PICTURE_START, [ORANGE], [NAVY, ORANGE])).toEqual([NAVY, ORANGE, teal]);
+    expect(withColours(PICTURE_START, [ORANGE], [...PICTURE_START, ORANGE])).toEqual([...PICTURE_START, ORANGE]);
+    // A colour of one's own keeps its place, also once nothing has it any more.
+    expect(withColours([ORANGE, red, teal], [PLUM], [red, teal, PLUM])).toEqual([ORANGE, red, teal, PLUM]);
   });
 });
 

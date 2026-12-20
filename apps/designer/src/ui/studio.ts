@@ -42,7 +42,7 @@ import { GapStroke, gridPanel, gripAt, gripsOf, GripStroke, gridTool, sameGrip, 
 import type { LineSettings } from "../tools/line";
 import { firstWay, headingOf } from "../tools/places";
 import { freeName, tidy, withTool } from "../tools/myTools";
-import { MY_TOOLS, NUMBER_GRIDS, paintedWith, pictureColoursOf, sameSettings, toolsets, type ReadyMade, type Toolset } from "../tools/readyMade";
+import { MY_TOOLS, NUMBER_GRIDS, paintedWith, pictureColoursOf, sameSettings, toolsets, withColours, type ReadyMade, type Toolset } from "../tools/readyMade";
 import { PICKER, Selecting, type SelectPress } from "../tools/select";
 import type { SymbolSettings } from "../tools/symbol";
 import { MoveStroke, onTag } from "../tools/tags";
@@ -646,20 +646,21 @@ export class Studio {
   }
 
   /**
-   * A colour that cells are painted with joins Picture clues at the end, and stays while the design is open. What only shows
-   * while a colour is mixed does not.
+   * A colour that cells are painted with joins Picture clues and stays while the design is open. What only shows while a
+   * colour is mixed does not.
    */
   private notePainted(touched: readonly Touched[]): void {
-    for (const { map, key } of touched) if ((map === "start" || map === "end") && key.startsWith("fill|")) this.painted.add(`${map} ${key}`);
+    for (const { map, key } of touched) if ((map === "start" || map === "end") && /^(fill|text)\|/.test(key)) this.painted.add(`${map} ${key}`);
     if (!this.painted.size || this.document.revision === this.state.revision) return;
-    const fills = [...this.painted].flatMap((name): [Key, Mark][] => {
+    const marks = [...this.painted].flatMap((name): [Key, Mark][] => {
       const [drawing, key] = [name.slice(0, name.indexOf(" ")) as Drawing, name.slice(name.indexOf(" ") + 1)];
       const mark = this.mark(key, drawing);
       return mark ? [[key, mark]] : [];
     });
     this.painted.clear();
-    const colours = paintedWith(fills, this.state.pictureColours);
-    if (colours.length !== this.state.pictureColours.length) this.state.pictureColours = colours;
+    const known = this.state.pictureColours as Ink[];
+    const more = paintedWith(marks).filter((ink) => !known.includes(ink));
+    if (more.length) this.state.pictureColours = withColours(known, more, paintedWith([...this.document.marks("start"), ...this.document.marks("end")]));
   }
 
   say(message: string): void {

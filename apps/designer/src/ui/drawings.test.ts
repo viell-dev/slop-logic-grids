@@ -56,7 +56,7 @@ describe("Start and End", () => {
 
   it("both give their colours to Picture clues, also in a design that is opened, which shows Start", async () => {
     const studio = solved();
-    expect(studio.state.pictureColours.slice(3)).toEqual([PLUM, GOLD]);
+    expect(studio.state.pictureColours.slice(0, 2)).toEqual([PLUM, GOLD]);
     const text = writeDesign(studio.document.toDesign());
     studio.create({ kind: "square", columns: 3, rows: 3 });
     expect([studio.state.drawing, studio.state.pictureColours.length]).toEqual(["start", 3]);

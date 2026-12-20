@@ -28,7 +28,7 @@ import { symbolTool, type SymbolSettings, type SymbolTool } from "../tools/symbo
 import { ClueStroke } from "../tools/clues";
 import { gridTool, gripsOf, isTab, sameGrip } from "../tools/grid";
 import { firstWay, headingOf } from "../tools/places";
-import { pictureColoursOf, toolsets } from "../tools/readyMade";
+import { paintedWith, PICTURE_START, toolsets, withColours } from "../tools/readyMade";
 import { recolour } from "../tools/recolour";
 import { Selecting, type SelectPress } from "../tools/select";
 import { likeIt, lookOf } from "../tools/settingsOf";
@@ -182,7 +182,8 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     }
     if (move.picks !== undefined && settings) {
       // A number takes up a ready-made tool of the row's toolset, as on the sheet.
-      const toolset = toolsets(pictureColoursOf(document.marks("start"))).find(({ name }) => name === row.toolset)!;
+      const painted = paintedWith(document.marks("start"));
+      const toolset = toolsets(withColours(PICTURE_START, painted, painted)).find(({ name }) => name === row.toolset)!;
       setAll(toolset.tools[(move.picks + 9) % 10]!.settings);
       typed.push(String(move.picks));
     }

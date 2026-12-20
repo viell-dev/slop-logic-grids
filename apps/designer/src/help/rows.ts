@@ -1092,11 +1092,11 @@ const toolsets: Row[] = [
   },
   {
     caption: "Picture clues follows the colours of the cells.",
-    says: "The first cell was painted in an own orange, so in Picture clues the first cell tool paints orange. The key 1 takes it up, and a drag paints the bottom row.",
+    says: "Two cells were painted in an own orange and nothing in navy, so in Picture clues the first cell tool paints orange instead. The key 1 takes it up, and a drag paints the bottom row.",
     tool: "fill",
     toolset: "Picture clues",
     grid: { kind: "square", columns: 3, rows: 2 },
-    before: { ...painted(ORANGE, "f:0,0"), ...painted(NAVY, "f:2,0") },
+    before: painted(ORANGE, "f:0,0 f:2,0"),
     look: { paint: TEAL },
     moves: [{ way: [[0.5, 1.5], [1.5, 1.5], [2.5, 1.5]], button: "left", picks: 1 }],
     frames: ["before", { move: 0, point: 2 }],
