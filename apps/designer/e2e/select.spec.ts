@@ -4,6 +4,7 @@ import type { Key, LineLook, Mark } from "../src/document/design";
 import { newDesign } from "../src/document/newDesign";
 import { writeDesign } from "../src/document/writeFile";
 import type { Point } from "../src/geometry/names";
+import { denseDesign } from "../speed/dense";
 import { expect, test, type Designer } from "./designer";
 import { cage, dot, fill, panel, saved, STACK, start, text, thermometer } from "./marks";
 
@@ -309,4 +310,34 @@ test("the marks on one place stand side by side or lie over each other, and one 
   await page.keyboard.press("Enter");
   expect((await saved(designer)).get("text|g1/f:1,1~1")).toMatchObject({ text: "4", share: "beside" });
   expect((await middle("text|g1/f:1,1~1")) - (await middle("text|g1/f:1,1"))).toBeGreaterThan(5);
+});
+
+test("the outline around very many marks is put away while the view moves, and a small one stays", async ({ designer, page }) => {
+  await designer.load(writeDesign(denseDesign(20)));
+  await expect(designer.message()).toContainText("Opened");
+  await page.keyboard.press("v");
+  // Every change of how the outline is shown is noted, as it comes back on its own.
+  const outline = designer.sheet.locator("[data-layer=selection]");
+  const noted = () => page.evaluate(() => (window as { noted?: string[] }).noted!);
+  await outline.evaluate((element: SVGSVGElement) => {
+    const list: string[] = [];
+    Object.assign(window, { noted: list });
+    new MutationObserver(() => { if (list.at(-1) !== element.style.display) list.push(element.style.display); }).observe(element, { attributes: true, attributeFilter: ["style"] });
+  });
+  const zoom = async () => {
+    await page.mouse.move(...(await designer.at([2.5, 2.5])));
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, 60);
+    await page.keyboard.up("Control");
+  };
+  await page.keyboard.press("Control+a");
+  await expect(chosen(page)).toContainText("marks");
+  await zoom();
+  await expect.poll(noted).toEqual(["none", ""]);
+  await page.keyboard.press("Escape");
+  await click(designer, [2.5, 2.5]);
+  await expect(chosen(page)).toContainText("1 text");
+  await zoom();
+  await page.waitForTimeout(300);
+  expect(await noted()).toEqual(["none", ""]);
 });
