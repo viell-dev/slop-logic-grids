@@ -226,7 +226,7 @@ export class DesignDocument {
   asOfLastStep(): Design {
     const design = this.toDesign();
     for (const { map, key, value } of this.making.toReversed()) {
-      if (map === "about") design[key as "title" | "rules"] = value as string;
+      if (map === "about") design[key as "title" | "rules"] = (value as string | undefined) ?? "";
       else if (value === undefined) design[map].delete(key);
       else (design[map] as Map<string, unknown>).set(key, value);
     }

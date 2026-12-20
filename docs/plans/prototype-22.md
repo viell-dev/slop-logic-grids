@@ -846,7 +846,7 @@ in empty clue slots the snapping places show faintly while editing and never in 
   open.
 - **Open** lists those designs with a picture, the last one changed first, and opens files. A design
   can be deleted there, and brought back as long as the list shows. **New** never discards anything.
-  A new design in which nothing was drawn leaves nothing behind.
+  A new design in which nothing was changed leaves nothing behind.
 - The same design open in two tabs never overwrites itself: the tab that is behind goes on as a copy
   and says so. A file that is opened is kept as well, and where another version of it is in the
   list, that one stays there as a copy.

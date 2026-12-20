@@ -33,8 +33,9 @@ export function openedBefore(): string | null | undefined {
 }
 
 /**
- * The design that a tab begins with: the one it had open before it was loaded again, or in a new tab the one that was
- * changed last. If another tab has that one open, or there is none, it begins with a new design.
+ * The design that a tab begins with. One that is loaded again, or is a duplicate of another, goes on with the design that
+ * it had open. A new one takes the design that was changed last, or begins with a new one when there is none or when
+ * another tab has that one open.
  */
 export async function goesOnWith(store: DesignStore): Promise<Awaited<ReturnType<DesignStore["open"]>> | null> {
   try {

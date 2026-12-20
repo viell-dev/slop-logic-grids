@@ -75,6 +75,7 @@ export interface DesignStore {
 
 const ENTRIES = "entries";
 const DESIGNS = "designs";
+const GONE = "It is not in this browser any more.";
 
 export class KeptDesigns implements DesignStore {
   private opened: Promise<IDBDatabase> | null = null;
@@ -89,7 +90,7 @@ export class KeptDesigns implements DesignStore {
   async open(id: string): Promise<{ design: Design; stamp: string }> {
     const [entry, design] = await this.run("readonly", async (entries, designs) =>
       [(await result(entries.get(id))) as Entry | undefined, (await result(designs.get(id))) as Packed | undefined] as const);
-    if (!entry || !design) throw new Error("It is not in this browser any more.");
+    if (!entry || !design) throw new Error(GONE);
     const wrong = wrongVersion(entry.version);
     if (wrong) throw new Error(wrong);
     // It is read as a file is, so that one that is damaged is found out here and not later.
@@ -121,11 +122,12 @@ export class KeptDesigns implements DesignStore {
 
   async remove(id: string): Promise<() => Promise<void>> {
     const [entry, design] = await this.run("readwrite", async (entries, designs) => {
-      const both = [(await result(entries.get(id))) as Entry, (await result(designs.get(id))) as Packed] as const;
+      const both = [(await result(entries.get(id))) as Entry | undefined, (await result(designs.get(id))) as Packed | undefined] as const;
       entries.delete(id);
       designs.delete(id);
       return both;
     });
+    if (!entry || !design) throw new Error(GONE);
     // A tab that has it open may have kept it again, and that one is newer.
     return () => this.run("readwrite", async (entries, designs) => {
       if (!(await result(entries.get(id)))) put(entries, designs, entry, design);

@@ -125,9 +125,10 @@ the browser. Use it for a backup, or to take a design elsewhere. **Choose a file
 it again. If you open a file while the browser has another version of the same design, that version
 stays in the list as a copy.
 
-You can have a design open in two tabs. If you change it in both, the second one goes on as a copy,
-so nothing is overwritten. Undo lasts until you open or make another design, or close the page. **My
-tools** are no part of a design. This browser keeps them in the same way.
+A new tab begins with a new design while another tab has the last one open. You can open the same
+design in both. If you change it in both, the second one goes on as a copy, so nothing is
+overwritten. Undo lasts until you open or make another design, or close the page. **My tools** are
+no part of a design. This browser keeps them in the same way.
 
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
 grids with gaps and with clue blocks, and the same grids with texts on every sort of place. The
