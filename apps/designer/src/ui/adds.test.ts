@@ -3,7 +3,7 @@ import type { Ink, Key, Mark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
 import { toolsets } from "../tools/readyMade";
-import { addedBy } from "./adds";
+import { EndAdds } from "./adds";
 import { nextMark } from "./sample";
 
 const NAVY = "#22335c";
@@ -21,7 +21,7 @@ function added(start: Record<Key, Mark>, end: Record<Key, Mark>) {
     for (const [key, mark] of Object.entries(start)) draft.set("start", key, mark);
     for (const [key, mark] of Object.entries(end)) draft.set("end", key, mark);
   }, null);
-  const { groups, ...rest } = addedBy(document, toolsets([]));
+  const { groups, ...rest } = new EndAdds(document).list(toolsets([]));
   return { ...rest, groups, lines: groups.map(({ keys, name, what }) => `${keys.length} ${name}, ${what}`) };
 }
 
@@ -61,5 +61,47 @@ describe("What End adds", () => {
     expect(differ).toEqual(["text|g1/f:1,0"]);
     expect(words).toBe("2 marks");
     expect(lines).toEqual(["1 Answer digit, text in cells", "1 Red cell, fill in cells"]);
+  });
+
+  it("is the same list when it is kept up step by step as when it is made anew", () => {
+    const document = new DesignDocument(newDesign({ kind: "square", columns: 4, rows: 4 }, undefined, { sides: [{ axis: "y", end: "start" }], slots: 1 }));
+    const kept = new EndAdds(document);
+    const list = () => {
+      const now = kept.list(toolsets([]));
+      expect(now).toEqual(new EndAdds(document).list(toolsets([])));
+      // A mark that comes back is the last one of its drawing, and so are the groups of one size in another order.
+      return [now.words, ...now.groups.map(({ keys, name }) => `${keys.length} ${name}`).sort(), `${now.again.length} again`, `${now.differ.length} over another`];
+    };
+    expect(list()).toEqual(["0 marks", "0 again", "0 over another"]);
+    const steps: [() => void, string[]][] = [
+      [() => document.edit((draft) => ["0,0", "1,0", "2,0"].forEach((cell) => draft.set("end", `text|g1/f:${cell}`, digit("5"))), "end"), ["3 marks", "3 Answer digit", "0 again", "0 over another"]],
+      [() => document.edit((draft) => draft.set("end", "fill|g1/f:1,0", fill(NAVY)), "end"), ["4 marks", "1 Navy cell", "3 Answer digit", "0 again", "0 over another"]],
+      // Start changes beneath: the same digit, another one, and the same paint.
+      [() => document.edit((draft) => draft.set("start", "text|g1/f:0,0", text("5")), "start"), ["3 marks", "1 Navy cell", "2 Answer digit", "1 again", "0 over another"]],
+      [() => document.edit((draft) => draft.set("start", "text|g1/f:1,0", text("6")), "start"), ["3 marks", "1 Navy cell", "2 Answer digit", "1 again", "1 over another"]],
+      [() => document.edit((draft) => draft.set("start", "fill|g1/f:1,0", fill(NAVY)), "start"), ["2 marks", "2 Answer digit", "2 again", "1 over another"]],
+      // A mark of End gets another look, and another one goes.
+      [() => document.edit((draft) => draft.set("end", "text|g1/f:2,0", text("5", { ink: NAVY, size: 0.3 })), "end"), ["2 marks", "1 Answer digit", "1 Navy text", "2 again", "1 over another"]],
+      [() => document.edit((draft) => draft.set("end", "text|g1/f:1,0", undefined), "end"), ["1 mark", "1 Navy text", "2 again", "0 over another"]],
+    ];
+    for (const [step, expected] of steps) {
+      step();
+      expect(list()).toEqual(expected);
+    }
+    for (const [, expected] of steps.slice(0, -1).reverse()) {
+      document.undo();
+      expect(list()).toEqual(expected);
+    }
+    for (const [, expected] of steps.slice(1)) {
+      document.redo();
+      expect(list()).toEqual(expected);
+    }
+    // A stroke in the making that is dropped leaves nothing behind.
+    const draft = document.begin("end");
+    draft.set("end", "fill|g1/f:3,3", fill(NAVY));
+    draft.set("end", "text|g1/f:2,0", undefined);
+    expect(list()).toEqual(["1 mark", "1 Navy cell", "2 again", "0 over another"]);
+    draft.drop();
+    expect(list()).toEqual(steps.at(-1)![1]);
   });
 });
