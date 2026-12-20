@@ -58,7 +58,7 @@ import { Keeping } from "./keeping";
 import type { DesignStore } from "./keptDesigns";
 import { openedHere } from "./openTabs";
 import { Shelf } from "./shelf";
-import { addedBy, type Added } from "./adds";
+import { EndAdds, type Added } from "./adds";
 import { counted, hereOf, markWords, selectedOf, whereIs, type Here, type Selected } from "./selected";
 import { contentWords, facingWords, paintWords, placeWords, toolWords, usesWords } from "./words";
 
@@ -197,6 +197,7 @@ export class Studio {
   private readonly shaper = gridTool();
   /** What is selected in each drawing. Each remembers it for the steps made there, which undo can take back from the other. */
   private picks!: Record<Drawing, Selecting>;
+  private endAdds!: EndAdds;
   private erasing!: Erasing;
   /**
    * Typing where a click put the caret, and the label of an area that Area has just drawn. The hidden field takes the keys
@@ -320,6 +321,7 @@ export class Studio {
     this.turning = null;
     this.painted.clear();
     this.picks = { start: new Selecting(document, "start"), end: new Selecting(document, "end") };
+    this.endAdds = new EndAdds(document);
     this.takeUpDrawing();
     if (this.drag) this.drag = { kind: "done", pointer: this.drag.pointer };
     this.handle = undefined;
@@ -1244,7 +1246,7 @@ export class Studio {
   private listAdded(): void {
     const { document, state } = this;
     if (!this.changed("added", document.revision, state.drawing, state.pictureColours, state.myTools, state.toolset)) return;
-    state.added = state.drawing === "end" ? addedBy(document, this.toolsetsByUse) : null;
+    state.added = state.drawing === "end" ? this.endAdds.list(this.toolsetsByUse) : null;
   }
 
   /** Whether something that is shown has to be worked out again, as what it is worked out from is not what it was the last time. */
