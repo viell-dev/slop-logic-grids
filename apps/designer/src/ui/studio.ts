@@ -380,7 +380,10 @@ export class Studio {
 
   /** The same for a page that may be gone before the browser answers. */
   handOver(): void {
-    this.keeping?.leave();
+    if (!this.keeping?.behind) return;
+    this.keeping.leave();
+    // A new design is in none of the browser's lists yet, and the tab has to find it when it is loaded again.
+    if (this.state.kept !== "yes") openedHere(this.document.id);
   }
 
   /** Text, labels and the Eraser work on the drawing on top from now on. */
