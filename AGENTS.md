@@ -29,8 +29,11 @@ Changes to scope need an owner decision recorded in an issue.
   every change that an older reader would get wrong.
 - Puzzles in this repository are original. Do not add puzzles, screenshots or layouts from other
   people's games and sites, here or in issues and pull requests.
-- The player is [Prototype 23](./docs/plans/prototype-23.md). Do not build any of it yet. Open its
-  plan only to check that a choice made now does not get in its way.
+- [Prototype 23](./docs/plans/prototype-23.md) adds the player to the designer. Read its plan and
+  the current [milestone](https://github.com/viell-dev/slop-logic-grids/milestone/23) issue before
+  changing it. The player compares marks with the saved answer. It never interprets the rules or
+  writes to the design. Keep answer tools and comparison in `play/`, with shared drawing behaviour
+  in the same modules as the designer.
 - Earlier prototypes are reachable by tag only. There is no parity or migration requirement.
 
 ## Repository workflow

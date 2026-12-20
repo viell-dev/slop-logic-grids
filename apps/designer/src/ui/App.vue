@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 import type { Drawing } from "../document/document";
+import { Game } from "../play/game";
+import { propose } from "../play/proposal";
 import { sameSettings, toolsets, type ReadyMade } from "../tools/readyMade";
 import { draws, type Using } from "../tools/toolbox";
 import { nextMark, sampleOf } from "./sample";
@@ -14,6 +16,8 @@ import Icon from "./Icon.vue";
 import LookSettings from "./LookSettings.vue";
 import NewDialog from "./NewDialog.vue";
 import OpenDialog from "./OpenDialog.vue";
+import AnswerPanel from "./AnswerPanel.vue";
+import Player from "./Player.vue";
 import { EVERYWHERE } from "./everywhere";
 import type { DesignStore } from "./keptDesigns";
 import { PIPETTE } from "./pipette";
@@ -126,6 +130,41 @@ const fit = () => (page.value ?? studio).fit();
 
 const toSheet = () => host.value?.focus({ preventScroll: true });
 
+const playing = shallowRef<Game | null>(null);
+const answers = ref<InstanceType<typeof AnswerPanel>>();
+const proposal = computed(() => {
+  // End already keeps track of what repeats Start, even on a sheet with thousands of marks.
+  return propose(studio.document, new Set(state.added?.again));
+});
+let trial: { design: typeof studio.document; revision: number; game: Game } | undefined;
+function play() {
+  keepTyping();
+  studio.rest();
+  studio.holdSpace(false);
+  studio.letGo();
+  const design = studio.document;
+  if (trial?.design !== design || trial.revision !== design.revision) {
+    trial = { design, revision: design.revision, game: new Game(design, propose(design)) };
+  }
+  observer.disconnect();
+  playing.value = trial.game;
+}
+
+async function returnTo(drawing: Drawing, setup = false) {
+  playing.value = null;
+  studio.setDrawing(drawing);
+  if (setup) {
+    helpOpen.value = false;
+    studio.choose("select");
+    studio.escape();
+  }
+  await nextTick();
+  observer.observe(host.value!);
+  studio.resize();
+  if (setup) answers.value?.focus();
+  else toSheet();
+}
+
 /** Lets a text field keep what was typed in it, as leaving it does, before the design is saved or left. */
 function keepTyping() {
   if (types(document.activeElement)) (document.activeElement as HTMLElement).blur();
@@ -155,7 +194,10 @@ function setExport(settings: Partial<ExportSettings>) {
 async function begin(open: () => unknown) {
   const { document } = studio;
   await open();
-  if (studio.document !== document) exporting.value = null;
+  if (studio.document !== document) {
+    exporting.value = null;
+    trial = undefined;
+  }
 }
 
 async function askNew() {
@@ -180,7 +222,7 @@ const save = () => {
  */
 function onKeydown(event: KeyboardEvent) {
   // The keys of an input method belong to it.
-  if (asks.value || event.isComposing || event.keyCode === 229) return;
+  if (playing.value || asks.value || event.isComposing || event.keyCode === 229) return;
   const key = event.key.toLowerCase();
   if (key === "tab") clicked = false;
   const run = (action: () => unknown) => {
@@ -196,6 +238,7 @@ function onKeydown(event: KeyboardEvent) {
   const pick = () => studio.pick((Number(digit) + 9) % 10);
   if (event.altKey) {
     if (picks) return run(pick);
+    if (key === "p") return run(play);
     if (key === "n") return run(askNew);
     if (key === "x") return run(switchDrawing);
     // R alone is a letter while the caret shows.
@@ -270,12 +313,13 @@ function onPageKey(event: KeyboardEvent, key: string, run: (action: () => unknow
   if (key === "x") return run(switchDrawing);
 }
 function onKeyup(event: KeyboardEvent) {
+  if (playing.value) return;
   if (event.key === " ") studio.holdSpace(false);
   studio.releaseKey(event.key);
 }
 const MODIFIERS = ["Shift", "Alt", "Control", "Meta"];
 const onModifier = (event: KeyboardEvent) => {
-  if (!MODIFIERS.includes(event.key)) return;
+  if (playing.value || !MODIFIERS.includes(event.key)) return;
   // Alt pressed and let go during a drag turns a line straight and back. It must not then also open the browser's menu.
   if (studio.hold(event) && event.key === "Alt") event.preventDefault();
 };
@@ -286,7 +330,7 @@ function onBlur() {
 }
 /** The clipboard is for marks, but for what a field, the caret or some words on the page that are selected have to do with it. */
 function onClipboard(event: ClipboardEvent) {
-  if (asks.value || exporting.value || event.defaultPrevented || takesText(event.target)) return;
+  if (playing.value || asks.value || exporting.value || event.defaultPrevented || takesText(event.target)) return;
   if (event.type === "paste") return studio.pasteCopied(event);
   if (state.tool !== "select" || event.target === caretField.value) return;
   if (document.getSelection()?.isCollapsed ?? true) studio.copySelected(event, event.type === "cut");
@@ -337,7 +381,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="studio" :class="{ 'with-help': helpOpen, folded, 'on-end': drawing === 'end' }">
+  <Player v-if="playing" :game="playing" :start="studio.viewport" @leave="returnTo" />
+  <div v-show="!playing" class="studio" :class="{ 'with-help': helpOpen, folded, 'on-end': drawing === 'end' }">
     <header class="top">
       <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20" />Logic Grids</span>
       <button v-if="!exporting" type="button" class="only-icon" aria-label="Toolset" :title="folded ? 'Show the toolset' : 'Fold the toolset away'" :aria-pressed="!folded" @click="folded = !folded">
@@ -371,6 +416,7 @@ onBeforeUnmount(() => {
           aria-keyshortcuts="X Alt+X"
           @click="showDrawing(id)"
         ><Icon :name="id" />{{ name }}</button>
+        <button v-if="!exporting" type="button" class="play" title="Play this puzzle (Alt+P)" aria-keyshortcuts="Alt+P" aria-pressed="false" @click="play"><Icon name="play" />Play</button>
       </span>
       <span class="rule" />
       <button type="button" class="only-icon" aria-label="Zoom out" title="Zoom out (-)" @click="zoom(-1)"><Icon name="minus" /></button>
@@ -535,6 +581,7 @@ onBeforeUnmount(() => {
         @move="studio.moveToOther()"
         @remove="studio.deleteSelected()"
       />
+      <AnswerPanel v-if="state.added && !state.selected" ref="answers" :proposal="proposal" :repeats="state.added.again.length" @take="studio.takeAdded($event)" />
       <AddedPanel v-if="state.added" :added="state.added" @take="studio.takeAdded($event)" />
       <RulesPanel :rules="state.rules" @write="studio.writeRules($event)" @done="studio.rulesWritten()" />
     </aside>

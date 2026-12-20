@@ -13,9 +13,9 @@ moved, copied and erased. The rules stand beside the puzzle, the solution is dra
 can be saved as pictures.
 
 It is finished as a prototype: the repository owner has drawn puzzles of their own with it. [The
-plan](./docs/plans/prototype-22.md) says how each part of it behaves. The designer draws and never
-judges. Playing a puzzle in it comes with [Prototype
-23](https://github.com/viell-dev/slop-logic-grids/milestone/23). The previous designer, [Prototype
+plan](./docs/plans/prototype-22.md) says how each part of it behaves. [Prototype
+23](https://github.com/viell-dev/slop-logic-grids/milestone/23) is under way. Its first part lets
+you [play puzzles with written answers](#play) in the designer. The previous designer, [Prototype
 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21), can still be run from
 its tag.
 
@@ -122,6 +122,30 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Draw without a mouse     | Move with the arrow keys. Enter starts and ends a stroke. Esc leaves the sheet for Tab, and goes back to it    |
 | Look up a tool           | Press F1 or the **?** by the tool's name, again to close it. A narrow window shows it in place of the settings |
 
+## Play
+
+Draw the clues in **Start** and write the answers in cells in **End**. Or open [Binary
+strip](./apps/designer/examples/binary-strip.json) or [Four
+elements](./apps/designer/examples/four-elements.json) with **Open** and **Choose a file**. Press
+**Play** (Alt+P) from either drawing. Start stays on the sheet. Your answers go over it in blue.
+**Start** and **End** take you back to drawing, with the design and its undo history intact.
+
+- **Write** takes its characters from End. Digits and letters come with the rest of their set to
+  keep missing ones a secret. A character in Start that Write could enter is a given and stays put.
+- Click a cell, drag across several or Shift-click to add more. Type or use the buttons. The same
+  character again clears it. Where End has longer answers, keep typing to add characters instead.
+  Backspace takes the last one. Delete, **Clear** and the right button erase whole answers.
+- Arrows move, Shift and arrows extend the selection, Tab goes to the next empty cell. Esc leaves
+  the sheet for the controls. **Show me** (F1) shows pictures with this puzzle’s characters.
+- **Check** (Ctrl+Enter) compares with the saved answer. It knows nothing of the rules. **Tell me
+  when it is solved** announces a match on its own and starts off. **Start again** clears the
+  answers in one step that you can undo.
+
+In End, **Answer tools** shows what can be entered. For now only text in whole cells can be
+answered. If something is missing, click its reason to select it. Until everything is covered, you
+can play without checking. Your answers last until you change the design, open another one or close
+the page. The [player plan](./docs/plans/prototype-23.md) lists what comes next.
+
 ## Keep your work
 
 **Your browser keeps every design** from the first change on, as you draw. Close the page whenever
@@ -149,10 +173,10 @@ exercises of the plan (layered 5 × 5, split sums, coloured picture, perforated 
 mixed 6 × 6). Each puzzle has a script beside it that finds its one solution and compares End with
 it.
 
-**Files need not stay readable while there are prototypes.** This one writes version 6, and cannot
-open the files of earlier prototypes. A file with marks that this version cannot draw yet opens all
-the same. The designer says how many there are and saves them unchanged, except that symbols in a
-cut cell move with its cuts as texts do.
+**Files need not stay readable while there are prototypes.** The designer still reads and writes
+version 6 from Prototype 22. A file with marks that this version cannot draw yet opens all the same.
+The designer says how many there are and saves them unchanged, except that symbols in a cut cell
+move with its cuts as texts do.
 
 ## Contributing and reporting problems
 
