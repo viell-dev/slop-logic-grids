@@ -47,12 +47,19 @@ test("what was drawn is there after the browser was closed in the middle of a st
   await expect(names(tab.page)).toHaveText(["Half done"]);
 });
 
-test("a step is kept at once, so that closing the browser right after it does not lose it", async ({ designer, page }) => {
-  for (const x of [0, 1, 2, 3]) await designer.drag([[x + 0.5, 0.5]]);
-  const asked = page.waitForEvent("dialog", { timeout: 1000 }).then((dialog) => dialog.accept(), () => undefined);
-  await Promise.all([page.waitForEvent("close"), page.close({ runBeforeUnload: true })]);
-  await asked;
-  await (await another(designer)).expectMarks([0, 1, 2, 3].map((x) => `fill|g1/f:${x},0`));
+test("a step is kept at once, so that closing the browser right after it does not lose it", async ({ designer }) => {
+  const marks: string[] = [];
+  let tab = designer;
+  // Again and again, as what is not handed over in one go is there only sometimes.
+  for (const x of [0, 1, 2, 3, 4, 5]) {
+    await tab.drag([[x + 0.5, 0.5]]);
+    marks.push(`fill|g1/f:${x},0`);
+    const { page: closing } = tab;
+    // It does not ask either. A question would keep the page open, and the test with it.
+    await Promise.all([closing.waitForEvent("close"), closing.close({ runBeforeUnload: true })]);
+    tab = await another(designer);
+    await tab.expectMarks(marks);
+  }
 });
 
 test("New leaves the design before it under Open, and one that nothing was drawn in leaves nothing", async ({ designer, page }) => {
@@ -103,6 +110,22 @@ test("a design that two tabs have open is never overwritten, as the tab that is 
   await page.keyboard.press("Control+o");
   await list(page).getByRole("button", { name: /^Shared/ }).last().click();
   await designer.expectMarks(["fill|g1/f:0,0", "fill|g1/f:2,0"]);
+});
+
+test("a tab that closes right after a step leaves a copy where another tab has changed the design", async ({ designer, page }) => {
+  await title(designer, "Shared");
+  await settled(page);
+  const other = await again(designer, "Shared");
+  await other.drag([[1.5, 0.5]]);
+  await settled(other.page);
+  await designer.drag([[2.5, 0.5]]);
+  await Promise.all([page.waitForEvent("close"), page.close({ runBeforeUnload: true })]);
+  await other.drag([[3.5, 0.5]]);
+  await other.page.keyboard.press("Control+o");
+  await expect(names(other.page)).toHaveText(["Shared", "Shared"]);
+  await expect(list(other.page).getByRole("listitem").first()).toContainText("open here");
+  await list(other.page).getByRole("button", { name: /^Shared/ }).filter({ hasText: "a copy" }).click();
+  await other.expectMarks(["fill|g1/f:2,0"]);
 });
 
 test("a tab that is loaded again goes on with its own design, also with one that is new", async ({ designer, page }) => {

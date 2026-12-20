@@ -7,8 +7,10 @@ import { Keeping, type Heard } from "./keeping";
 import { packed, unpacked, type DesignStore, type Keep } from "./keptDesigns";
 
 /** A store as the browser's, where each thing that is asked for is done in its turn and answered later. */
-class Memory implements Pick<DesignStore, "keep"> {
+class Memory implements Pick<DesignStore, "keep" | "leave"> {
   readonly designs = new Map<string, { design: Design; stamp: string }>();
+  readonly left: Keep[] = [];
+  leave(keep: Keep): void { this.left.push(keep); }
   writes = 0;
   full = false;
   keep({ design, stamp, known, copyId }: Keep): Promise<string> {
@@ -79,6 +81,43 @@ describe("keeping the open design", () => {
     draft.commit();
     await vi.runAllTimersAsync();
     expect(store.marks()).toEqual([["1,0"]]);
+  });
+
+  it("hands over the last step of a page that closes without waiting for anything, also in the middle of a write", async () => {
+    const store = new Memory();
+    const { document, keeping, paint } = tab(store);
+    paint("0,0");
+    void keeping.now();
+    await vi.advanceTimersByTimeAsync(1);
+    paint("1,0");
+    document.begin().set("start", "fill|g1/f:2,0", { look: { paint: "#c8452f" } });
+    keeping.leave();
+    // No timer runs from here on, only what is done at once.
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(store.writes).toBe(0);
+    expect(store.left.map(({ design }) => [...unpacked(design).start.keys()])).toEqual([["fill|g1/f:0,0", "fill|g1/f:1,0"]]);
+    // The page stays after all, and the step is kept once more with a stamp that the tab knows.
+    await vi.runAllTimersAsync();
+    expect(keeping.behind).toBe(false);
+    expect(store.marks()).toEqual([["0,0", "1,0"]]);
+    expect(store.left[0]!.known.has(store.designs.get(document.id)!.stamp)).toBe(true);
+    keeping.leave();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(store.left).toHaveLength(1);
+  });
+
+  it("does not put an older state in the place of one that was handed over while it was packing", async () => {
+    const store = new Memory();
+    const { document, keeping, paint } = tab(store, newDesign({ kind: "square", columns: 30, rows: 30 }));
+    const cells = Array.from({ length: 800 }, (_, i) => `${i % 30},${Math.floor(i / 30)}`);
+    document.edit((draft) => { for (const cell of cells) draft.set("start", `fill|g1/f:${cell}`, { look: { paint: "#22335c" } }); });
+    // It has packed the first portion and waits before the second one.
+    await vi.advanceTimersByTimeAsync(225);
+    paint("29,29");
+    keeping.leave();
+    await vi.runAllTimersAsync();
+    expect(store.left.map(({ design }) => unpacked(design).start.size)).toEqual([801]);
+    expect([store.writes, store.designs.get(document.id)!.design.start.size, keeping.behind]).toEqual([1, 801, false]);
   });
 
   it("goes on as a copy where another tab has written since, with all that it has asked for", async () => {

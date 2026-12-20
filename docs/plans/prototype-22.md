@@ -840,7 +840,7 @@ in empty clue slots the snapping places show faintly while editing and never in 
 
 - **Every change is kept in this browser** shortly after it happens, without the stroke in the
   making. Nobody has to think of it: the bar at the top says that the design is kept, or that the
-  browser refuses to. Leaving asks only then, or when a stroke or a step is still on its way.
+  browser refuses to. Leaving asks only then, or in the middle of a stroke.
 - The designer goes on with the design that was changed last, or after a reload with the one that
   the tab had open. It begins with a new one when there is none, or when another tab has that one
   open.
