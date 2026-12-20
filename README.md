@@ -3,19 +3,23 @@
 Logic Grids is a desktop browser app for drawing grid puzzles of any kind, also ones that no program
 knows. You draw the puzzle, write its rules in your own words, and keep it as a file.
 
-**An unreleased prototype in the making.** [Prototype
+**An unreleased prototype.** [Prototype
 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a new designer, written from the
-ground up in small steps. At the moment it makes grids of squares or triangles, several on one sheet
-if you like, and reshapes them, paints their cells in colours, patterns or two-colour tiles, traces
-borders, cuts cells into pieces, types text where a click puts the caret, places symbols, draws
-lines, cages and regions in standard or own colours, also from ready-made tools and ones of your
-own, and selects, restyles, moves, copies and erases what is drawn. The rules stand beside it, with
-bold words and lists, and the puzzle can be saved as a picture together with them. [The
-plan](./docs/plans/prototype-22.md) describes what follows. [Prototype
-21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21) has text, borders and
-regions on square grids and can still be run from its tag.
+ground up. It makes grids of squares or triangles, several on one sheet if you like, and reshapes
+them. It paints cells in colours, patterns or two-colour tiles, cuts them into pieces, traces
+borders, types text where a click puts the caret, places symbols, and draws lines, cages and
+regions, with ready-made tools and ones of your own. Whatever is drawn can be selected, restyled,
+moved, copied and erased. The rules stand beside the puzzle, the solution is drawn over it, and both
+can be saved as pictures.
 
-![A turtle painted on a grid of triangles, with the settings and the help for Fill beside it](./docs/images/designer.png)
+All of its parts are there, and the repository owner is trying them out. [The
+plan](./docs/plans/prototype-22.md) says how each of them behaves. The designer draws and never
+judges. Playing a puzzle in it comes with [Prototype
+23](https://github.com/viell-dev/slop-logic-grids/milestone/23). The previous designer, [Prototype
+21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21), can still be run from
+its tag.
+
+![A small number puzzle with a thermometer, a cage, ringed numbers and clues on all four sides, the settings for lines and the rules beside it](./docs/images/designer.png)
 
 ## Run it
 
