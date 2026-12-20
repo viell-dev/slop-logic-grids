@@ -402,7 +402,9 @@ dialog footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
 
 .page-view { grid-row: 2; grid-column: 1 / 4; z-index: 1; position: relative; overflow: hidden; background: #3b424d; cursor: grab; touch-action: none; user-select: none; }
 .page-view.dragged { cursor: grabbing; }
-.page-view svg { position: absolute; top: 0; left: 0; box-shadow: 0 0.375rem 1.5rem rgb(0 0 0 / 45%); }
+.page-view svg { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+/* What lies behind the page, beside it so that neither is drawn anew for the other. */
+.page-view .paper { position: absolute; top: 0; left: 0; box-shadow: 0 0.375rem 1.5rem rgb(0 0 0 / 45%); }
 /* Squares show through where the picture has no background. */
 .clear { background: repeating-conic-gradient(#dfe1e5 0 25%, #f4f5f6 0 50%) 0 0 / 1rem 1rem; }
 .why { color: var(--quiet); }

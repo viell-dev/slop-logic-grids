@@ -907,15 +907,16 @@ The bar at the top stays: the title can still be typed there, Start and End choo
 zoom and Fit act on the page. A drag moves the page. Until somebody moves or zooms it, all of it
 stays in sight. The toolset button and **Home** have nothing to act on and are left out.
 
-| Setting            | Choices                                                  |
-| ------------------ | -------------------------------------------------------- |
-| Drawing            | Start, End                                               |
-| Title              | on, off                                                  |
-| By                 | the author's name, empty at first                        |
-| Rules              | none, right of the puzzle, below it                      |
-| Title of the rules | "Rules", can be changed or emptied                       |
-| Background         | the sheet's colour, white, none                          |
-| Size               | once, twice or three times, with the pixels it will give |
+| Setting                | Choices                                              |
+| ---------------------- | ---------------------------------------------------- |
+| Drawing                | Start, End                                           |
+| Title                  | on, off                                              |
+| By                     | the author's name, empty at first                    |
+| Rules                  | none, right of the puzzle, below it                  |
+| Title of the rules     | "Rules", can be changed or emptied                   |
+| Text size of the rules | 0.8 to 2 times the usual size, 1 at first            |
+| Background             | the sheet's colour, white, none                      |
+| Size                   | once at first, twice or three times, with its pixels |
 
 - **The name** follows the title as "by …", in smaller letters on the same base line. If both do not
   fit on one line, it gets a line of its own under the title. Without a title or a name it is left
@@ -925,6 +926,8 @@ stays in sight. The toolset button and **Home** have nothing to act on and are l
   would be.
 - **Rules below** move there with their title. The left edges of both titles and of the rules line
   up.
+- **Few rules can be larger.** Their column stays as wide, so they take up more of the room beside
+  the puzzle or below it. Their title grows with them until it is as large as that of the puzzle.
 - **On a white page** halos and open symbols are white as well. Without a background the preview
   shows small squares where the picture is see-through.
 - **No side can have more than 16,384 pixels,** as browsers do not promise larger pictures. Sizes
@@ -934,10 +937,10 @@ stays in sight. The toolset button and **Home** have nothing to act on and are l
 The page is cut to what is drawn. Its measures are in sheet units, so grids with other cell sizes do
 not change it, and at size one a unit is 56 px whatever the zoom. Rules on the right form a column
 up to seven units wide, rules below are as wide as the drawing and at least seven units, and their
-letters are a quarter of a unit high. The first time they stand on the right, or nowhere when there
-are none. After that a design keeps its last settings in this browser, and a new one starts with the
-name and the title of the rules that were used last. The name goes into the picture and not into the
-file.
+letters are a quarter of a unit high at their usual size. The first time they stand on the right, or
+nowhere when there are none. After that a design keeps its last settings in this browser, and a new
+one starts with the name and the title of the rules that were used last. The name goes into the
+picture and not into the file.
 
 ## 10. Grids of other shapes
 

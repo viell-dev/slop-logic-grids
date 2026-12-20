@@ -78,6 +78,8 @@ test("a picture has the size and the background that were chosen, and a name of 
     return [...context.getImageData(2, 2, 1, 1).data];
   }, url);
   const first = await savePicture(page);
+  // At first it is as large as the page at 100 %.
+  await expect(panel(page).getByRole("radio", { name: "1×" })).toBeChecked();
   await expect(size).toHaveText(`${first.width} × ${first.height} pixels`);
   expect(first.name).toBe("Split sums.png");
   expect(await corner(first.url)).toEqual([0xfc, 0xfa, 0xf5, 255]);
@@ -85,7 +87,7 @@ test("a picture has the size and the background that were chosen, and a name of 
   await choose(page, "Background", "White");
   await choose(page, "Drawing", "End");
   const second = await savePicture(page);
-  expect([second.width, second.height]).toEqual([first.width * 1.5, first.height * 1.5]);
+  expect([second.width, second.height]).toEqual([first.width * 3, first.height * 3]);
   expect(second.name).toBe("Split sums (End).png");
   expect(await corner(second.url)).toEqual([255, 255, 255, 255]);
   await choose(page, "Background", "None");
@@ -132,6 +134,23 @@ test("each design keeps its last settings, and a new one starts with the name an
   await designer.button("Export").click();
   await expect(panel(page).getByRole("radio", { name: "Below" })).toBeChecked();
   expect((await designer.save()).text).not.toContain("Alex");
+});
+
+test("the rules can have larger letters, which each design keeps", async ({ designer, page }) => {
+  await show(designer, "split-sums", { rules: "Few words." });
+  const words = sheet(page).getByText("Few words.");
+  const letters = async () => Number(await words.locator("xpath=ancestor-or-self::*[local-name()='text']").getAttribute("font-size"));
+  const slider = panel(page).getByRole("slider", { name: "Text size of the rules" });
+  const usual = await letters();
+  await slider.focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+  await expect(slider).toHaveAttribute("aria-valuetext", "1.5 times");
+  expect(await letters()).toBeCloseTo(usual * 1.5, 1);
+  await page.keyboard.press("Escape");
+  await designer.button("Export").click();
+  await expect(slider).toHaveValue("1.5");
+  await choose(page, "Rules", "None");
+  await expect(slider).toHaveCount(0);
 });
 
 test("a design without a title and rules says where they are written, and has a page all the same", async ({ designer, page }) => {
@@ -200,7 +219,7 @@ test("help shows the page with its settings while it is exported, and the tool a
   await page.keyboard.press("F1");
   const help = page.getByRole("region", { name: "Help" });
   await expect(help.getByRole("heading", { level: 2 })).toHaveText("Export");
-  await expect(help.getByRole("heading", { level: 3 })).toHaveCount(4);
+  await expect(help.getByRole("heading", { level: 3 })).toHaveCount(5);
   await page.keyboard.press("Escape");
   await expect(help.getByRole("heading", { level: 2 })).toHaveText("Fill");
 });

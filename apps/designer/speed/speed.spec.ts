@@ -152,5 +152,15 @@ for (const side of [50, 100]) {
     await page.keyboard.press("x");
     await expect(page.getByRole("region", { name: "What End adds" })).toContainText("marks");
     await reportQuickest("a step in a full End", () => cost(page, session, (i) => page.mouse.click(...over[i]!), 10), limits(50));
+
+    // The page for export is one large drawing, which moves without being painted anew. That took the main thread 60 ms a move at 100 × 100.
+    await page.keyboard.press("Control+e");
+    await page.keyboard.press("Control+0");
+    await page.waitForTimeout(1000);
+    const [middleX, middleY] = [700, 500];
+    await page.mouse.move(middleX, middleY);
+    await page.mouse.down();
+    await reportQuickest("drag the page", () => cost(page, session, (i) => page.mouse.move(middleX + i * 8, middleY + i * 5), 30), side === 50 ? limits(8) : { median: 30, most: 100 });
+    await page.mouse.up();
   });
 }

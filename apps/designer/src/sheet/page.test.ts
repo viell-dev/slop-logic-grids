@@ -10,7 +10,7 @@ import { UNIT } from "./units";
 
 /** Every character is half an em wide. */
 const half: MeasureRun = ({ text }) => [...text].length / 2;
-const PLAIN: PageSettings = { drawing: "start", title: true, name: "", rules: "right", rulesTitle: "Rules", background: "sheet" };
+const PLAIN: PageSettings = { drawing: "start", title: true, name: "", rules: "right", rulesTitle: "Rules", rulesSize: 1, background: "sheet" };
 const square = (columns: number, rows: number) => ({ left: 0, top: 0, right: columns, bottom: rows });
 
 /** The lines on a page with the place and size of each in units. */
@@ -80,6 +80,20 @@ describe("the page", () => {
     expect(widest(14)).toBeLessThanOrEqual(14);
   });
 
+  it("sets larger rules in the same column, and their title larger as well until it is as large as the puzzle's", () => {
+    const words = { title: "Tides", rules: "One\n\n" + "word ".repeat(20) };
+    const sized = (rulesSize: number) => lay(square(9, 9), words, { rulesSize });
+    const [usual, large, largest] = [sized(1), sized(1.4), sized(2)];
+    const sizes = (page: Page) => [lineOf(page, "Tides").size, lineOf(page, "Rules").size, lineOf(page, "One").size].map((size) => Number(size.toFixed(2)));
+    expect([usual, large, largest].map(sizes)).toEqual([[0.55, 0.36, 0.25], [0.55, 0.5, 0.35], [0.55, 0.55, 0.5]]);
+    for (const page of [large, largest]) {
+      expect(page.at).toEqual(usual.at);
+      expect(page.width).toBeLessThanOrEqual(Math.ceil((0.7 + 9 + 0.9 + 7 + 0.7) * UNIT));
+      expect(lineOf(page, "Rules").y).toBe(lineOf(page, "Tides").y);
+      expect(linesOf(page).length).toBeGreaterThan(linesOf(usual).length);
+    }
+  });
+
   it("takes no room for rules that say nothing, or are to stay away", () => {
     const without = lay(square(5, 5), { title: "Tides" });
     expect(lay(square(5, 5), { title: "Tides", rules: " \n" })).toEqual(without);
@@ -89,20 +103,23 @@ describe("the page", () => {
   it("cuts nothing off, whatever is long, missing or wide", () => {
     const rules = ["", "One", "- **Long:** " + "words that go on and on ".repeat(40), "x".repeat(300), "- a\n  - b\n    - c\n      - deep inside of it"];
     const titles = ["", "T", "A very long title for a puzzle that says all that there is to say about it", "Unbreakablyextraordinarilylongword".repeat(3)];
+    let count = 0;
     for (const bounds of [square(1, 1), square(40, 2), square(2, 40), { left: -3.2, top: -7.9, right: 2.4, bottom: 1.1 }]) {
       for (const title of titles) for (const text of rules) for (const name of ["", "Alex", "Somebody with a name of many words indeed"]) {
         for (const where of ["right", "below"] as const) for (const rulesTitle of ["Rules", "", "What you have to know before you begin with this one"]) {
-          const page = lay(bounds, { title, rules: text }, { name, rules: where, rulesTitle });
+          // The sizes take turns, as all of them with everything else would be too many.
+          const rulesSize = [1, 0.8, 2][count++ % 3]!;
+          const page = lay(bounds, { title, rules: text }, { name, rules: where, rulesTitle, rulesSize });
           const [width, height] = [page.width / UNIT, page.height / UNIT];
           const inside = linesOf(page).every(({ x, y, size, text: own }) => x >= 0.69 && x + (own.length * size) / 2 <= width - 0.69 && y - 0.72 * size >= 0.69 && y <= height - 0.69);
           const drawn = page.at.map((at, i) => at / UNIT + (i ? bounds.top : bounds.left));
           const fits = drawn[0]! >= 0.69 && drawn[1]! >= 0.69 && drawn[0]! + bounds.right - bounds.left <= width - 0.69 && drawn[1]! + bounds.bottom - bounds.top <= height - 0.69;
-          if (!inside || !fits) expect.fail(JSON.stringify({ bounds, title, text, name, where, rulesTitle }));
+          if (!inside || !fits) expect.fail(JSON.stringify({ bounds, title, text, name, where, rulesTitle, rulesSize }));
           // Nothing runs into anything else: no two lines of words, and none of them into the drawing.
           const boxes = linesOf(page).map(({ x, y, size, text: own }) => [x, y - 0.7 * size, x + (own.length * size) / 2, y + 0.2 * size] as const);
           boxes.push([drawn[0]!, drawn[1]!, drawn[0]! + bounds.right - bounds.left, drawn[1]! + bounds.bottom - bounds.top]);
           const meet = boxes.some((a, i) => boxes.slice(i + 1).some((b) => a[0] < b[2] - 0.02 && b[0] < a[2] - 0.02 && a[1] < b[3] - 0.02 && b[1] < a[3] - 0.02));
-          if (meet) expect.fail(`overlap ${JSON.stringify({ bounds, title, text, name, where, rulesTitle })}`);
+          if (meet) expect.fail(`overlap ${JSON.stringify({ bounds, title, text, name, where, rulesTitle, rulesSize })}`);
         }
       }
     }

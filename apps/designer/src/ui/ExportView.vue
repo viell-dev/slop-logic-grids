@@ -6,7 +6,7 @@ import type { Point } from "../geometry/names";
 import { drawnFor, layPage } from "../sheet/page";
 import { UNIT } from "../sheet/units";
 import { show, stepZoom, wheelZoom, zoomAt, type View } from "../sheet/view";
-import { MOST_PIXELS, sizesFor, type ExportSettings } from "./exporting";
+import { MOST_PIXELS, RULES_SIZE, sizesFor, type ExportSettings } from "./exporting";
 import { fileName, PNG, saveFile } from "./files";
 import Icon from "./Icon.vue";
 import PagePicture from "./PagePicture.vue";
@@ -43,11 +43,20 @@ const host = ref<HTMLElement>();
 const view = shallowRef<View>({ zoom: 1, x: 0, y: 0 });
 /** Whether somebody has moved or zoomed the page. As long as nobody has, all of it stays in sight. */
 let moved = false;
+/** While it is moving the page is kept as a picture, like the sheet, as a large one takes long to draw. Afterwards it is drawn sharp. */
+const moving = ref(false);
+let settled = 0;
 const look = (next: View, byHand = true) => {
   view.value = next;
   zoomed.value = next.zoom;
   moved = byHand;
+  moving.value = true;
+  settle();
 };
+function settle() {
+  clearTimeout(settled);
+  settled = window.setTimeout(() => { moving.value = dragged.value !== null; }, 160);
+}
 const windowSize = () => ({ width: host.value!.clientWidth, height: host.value!.clientHeight });
 const fit = () => look(show({ left: 0, top: 0, right: page.value.width / UNIT, bottom: page.value.height / UNIT }, windowSize(), 1), false);
 function zoom(direction: 1 | -1) {
@@ -77,6 +86,10 @@ function onMove({ clientX, clientY }: PointerEvent) {
   dragged.value = [clientX, clientY];
   look({ ...view.value, x: view.value.x + clientX - x, y: view.value.y + clientY - y });
 }
+function onRelease() {
+  dragged.value = null;
+  settle();
+}
 const refit = () => { if (!moved) fit(); };
 watch(page, (now, before) => { if (now.width !== before.width || now.height !== before.height) refit(); });
 const observer = new ResizeObserver(refit);
@@ -86,7 +99,10 @@ onMounted(() => {
   host.value!.addEventListener("wheel", onWheel, { passive: false });
   fit();
 });
-onBeforeUnmount(() => observer.disconnect());
+onBeforeUnmount(() => {
+  observer.disconnect();
+  clearTimeout(settled);
+});
 
 // ---- Saving ------------------------------------------------------------------------------------------------------------
 
@@ -121,16 +137,22 @@ defineExpose({ fit, zoom, save });
     aria-label="Page"
     @pointerdown="onPress"
     @pointermove="onMove"
-    @pointerup="dragged = null"
-    @pointercancel="dragged = null"
+    @pointerup="onRelease"
+    @pointercancel="onRelease"
   >
+    <div
+      class="paper"
+      :class="{ clear: settings.background === 'none' }"
+      :style="{ width: `${page.width * view.zoom}px`, height: `${page.height * view.zoom}px`, transform: `translate(${view.x}px, ${view.y}px)`, willChange: moving ? 'transform' : 'auto' }"
+    />
     <PagePicture
       ref="picture"
       :drawn="drawn"
       :page="page"
       :background="settings.background"
-      :class="{ clear: settings.background === 'none' }"
-      :style="{ width: `${page.width * view.zoom}px`, height: `${page.height * view.zoom}px`, translate: `${view.x}px ${view.y}px` }"
+      :width="page.width"
+      :height="page.height"
+      :style="{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`, willChange: moving ? 'transform' : 'auto' }"
     />
   </div>
   <aside class="panel" aria-label="Export">
@@ -164,9 +186,22 @@ defineExpose({ fit, zoom, save });
         </label>
       </fieldset>
       <p v-if="!hasRules" class="why">This design has no rules yet. Close the export to write them in the panel.</p>
-      <div v-else-if="settings.rules !== 'none'" class="fields">
-        <label>Title of the rules<input :value="settings.rulesTitle" autocomplete="off" @input="$emit('change', { rulesTitle: written($event) })" /></label>
-      </div>
+      <template v-else-if="settings.rules !== 'none'">
+        <div class="fields">
+          <label>Title of the rules<input :value="settings.rulesTitle" autocomplete="off" @input="$emit('change', { rulesTitle: written($event) })" /></label>
+        </div>
+        <label class="slider">
+          <span>Text size of the rules</span><output>{{ settings.rulesSize.toFixed(1) }}×</output>
+          <input
+            type="range"
+            aria-label="Text size of the rules"
+            :aria-valuetext="`${settings.rulesSize.toFixed(1)} times`"
+            v-bind="RULES_SIZE"
+            :value="settings.rulesSize"
+            @input="$emit('change', { rulesSize: Number(written($event)) })"
+          />
+        </label>
+      </template>
       <fieldset class="segments three">
         <legend>Background</legend>
         <label v-for="{ background, name } in BACKGROUNDS" :key="background">

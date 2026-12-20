@@ -10,8 +10,11 @@ const PLACE = "logic-grids/export/1";
 /** Of so many designs the settings are kept, those that were exported last. */
 const MOST = 200;
 
+/** How small and large the letters of the rules can be, 1 being their usual size. */
+export const RULES_SIZE = { min: 0.8, max: 2, step: 0.1 };
+
 /** A design that was never exported begins with these, and with the name and the title of the rules that were used last. */
-const FIRST: ExportSettings = { drawing: "start", title: true, name: "", rules: "right", rulesTitle: "Rules", background: "sheet", size: 2 };
+const FIRST: ExportSettings = { drawing: "start", title: true, name: "", rules: "right", rulesTitle: "Rules", rulesSize: 1, background: "sheet", size: 1 };
 const CHOICES: { [K in "drawing" | "rules" | "background" | "size"]: readonly ExportSettings[K][] } = {
   drawing: ["start", "end"], rules: ["none", "right", "below"], background: ["sheet", "white", "none"], size: [1, 2, 3],
 };
@@ -25,9 +28,12 @@ function settingsFrom(value: unknown, otherwise: ExportSettings): ExportSettings
   if (!isRecord(value)) return otherwise;
   const choice = <K extends keyof typeof CHOICES>(name: K): ExportSettings[K] => CHOICES[name].find((one) => one === value[name]) ?? otherwise[name];
   const words = (name: "name" | "rulesTitle") => (typeof value[name] === "string" ? value[name] : otherwise[name]);
+  const { rulesSize } = value;
   return {
     drawing: choice("drawing"), title: typeof value.title === "boolean" ? value.title : otherwise.title, name: words("name"),
-    rules: choice("rules"), rulesTitle: words("rulesTitle"), background: choice("background"), size: choice("size"),
+    rules: choice("rules"), rulesTitle: words("rulesTitle"),
+    rulesSize: typeof rulesSize === "number" && rulesSize >= RULES_SIZE.min && rulesSize <= RULES_SIZE.max ? rulesSize : otherwise.rulesSize,
+    background: choice("background"), size: choice("size"),
   };
 }
 

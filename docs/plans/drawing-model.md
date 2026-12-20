@@ -518,6 +518,11 @@ the 100 × 100 grid a step of zoom took 430 ms, and 25 ms without it. So an outl
 thousand marks or more is put away while the view moves, and is there again once it rests. A step of
 moving thousands of marks draws them all anew and takes about 0.1 ms for each.
 
+The page for export is one SVG, and it is the picture that is saved. Like the sheet it is kept as a
+picture while it moves or zooms, and drawn sharp once it rests. The shadow of the page and the
+squares behind it are an element of their own that is kept in the same way. Without that each move
+of a full 100 × 100 page painted all of it and its shadow again, which took 120 ms.
+
 What End adds is listed after every step, and what was found out about a mark is kept until that
 mark, Start or a grid changes. Holding each of 20,000 marks against Start again took 60 ms of a
 step.
