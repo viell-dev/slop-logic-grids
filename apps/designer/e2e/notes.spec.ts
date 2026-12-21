@@ -98,6 +98,79 @@ test("mouse alone selects, notes, hides, clears and restores a row with both gui
   expect((await designer.save()).text).toBe(nine);
 });
 
+test("the two selection sizes have their own settings, with keypad shortcuts and a reverse cycle", async ({ designer, page }) => {
+  await open(designer);
+  const { button } = designer;
+  await button("Play").click();
+  const several = page.getByRole("combobox", { name: "Several cells" });
+  await expect(several).toHaveValue("Corner");
+  await several.selectOption("Centre");
+  await designer.drag([[1.5, 1.5], [3.5, 1.5]]);
+  await expect(button("Centre")).toHaveAttribute("aria-pressed", "true");
+  await button("7").click({ modifiers: ["Shift"] });
+  await expect(notes(designer, "corner")).toHaveText(["7", "7", "7"]);
+  await page.keyboard.press("Shift+Space");
+  await expect(button("Corner")).toHaveAttribute("aria-pressed", "true");
+  await button("3").click({ modifiers: ["Control"] });
+  await expect(notes(designer, "centre")).toHaveText(["3", "3", "3"]);
+  await expect(button("Corner")).toHaveAttribute("aria-pressed", "true");
+  await designer.drag([[1.5, 0.5]]);
+  await expect(button("Answer")).toHaveAttribute("aria-pressed", "true");
+  await expect(several).toHaveValue("Corner");
+  await button("Centre").click();
+  await designer.drag([[1.5, 1.5], [3.5, 1.5]]);
+  await expect(button("Centre")).toHaveAttribute("aria-pressed", "true");
+  await button("Answer").click();
+  await button("4").click();
+  await expect(notes(designer, "centre")).toHaveCount(0);
+  await designer.drag([[1.5, 0.5]]);
+  await expect(several).toHaveValue("Answer");
+  await page.reload();
+  await expect(several).toHaveValue("Answer");
+});
+
+test("clear a selection, retrace with Shift and find a digit from a given or answer", async ({ designer, page }, info) => {
+  await open(designer);
+  const { sheet, button } = designer;
+  await button("Play").click();
+  const helper = (name: string) => page.getByRole("switch", { name });
+  for (const name of ["Lines through my selection", "Lines through the pointer", "With the region around it", "Highlight matching digits"]) {
+    await helper(name).check();
+  }
+  const where = page.locator("#playing-where");
+  await designer.drag([[1.5, 1.5], [6.5, 1.5]]);
+  await page.keyboard.down("Shift");
+  await designer.drag([[1.5, 1.5], [3.5, 1.5], [1.5, 1.5]]);
+  await expect(where).toContainText("3 selected");
+  await designer.drag([[1.5, 1.5], [3.5, 1.5], [1.5, 1.5]]);
+  await page.keyboard.up("Shift");
+  await expect(where).toContainText("6 selected");
+  await button("8").click();
+  await button("4").click();
+  await designer.drag([[3.5, 1.5]]);
+  await expect(where).toBeEmpty();
+  await expect(button("8")).toBeDisabled();
+  await designer.drag([[2.5, 0.5]]);
+  await button("8").click();
+  const matches = sheet.locator('[data-guide="matching"]');
+  await expect(matches).toHaveCount(1);
+  const rims = await matches.locator("path").first().getAttribute("d");
+  await designer.drag([[0.5, 0.5]]);
+  await expect(where).toContainText("Given 8");
+  await expect(button("8")).toBeDisabled();
+  await expect(matches.locator("path").first()).toHaveAttribute("d", rims!);
+  await designer.move([4.5, 5.5]);
+  await expect(sheet.locator("[data-guide]")).toHaveCount(3);
+  await page.screenshot({ path: info.outputPath("matching.png") });
+  await designer.drag([[-0.5, 1.5]]);
+  await expect(where).toBeEmpty();
+  await expect(matches).toHaveCount(0);
+  await page.reload();
+  await expect(helper("Highlight matching digits")).toBeChecked();
+  await expect(where).toBeEmpty();
+  await expect(button("1")).toBeDisabled();
+});
+
 test("the pointer follows a clue, the last crossed clue ticks its stack, and a cross survives Hide notes", async ({ designer, page }, info) => {
   const design = readDesign(example("split-colour-picture"));
   const grid = design.grids.get("g1.left")!;
@@ -164,7 +237,7 @@ test("independent guide styles over a coloured grid and no irrelevant switches",
   await expect(designer.sheet.locator("[data-guide]")).toHaveCount(2);
   await page.screenshot({ path: info.outputPath("colour.png") });
   await designer.button("Help").click();
-  await page.getByText("Drag to note in every corner", { exact: false }).first().scrollIntoViewIfNeeded();
+  await page.getByRole("heading", { name: /hold Shift and type for corner notes/ }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("help.png") });
 });
 

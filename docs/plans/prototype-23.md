@@ -155,11 +155,15 @@ the same sort is replaced and different things live together, backing up restore
 undo, borders and lines do nothing on a click. Alt and Ctrl have no use for drawing here: answers
 sit on the grid, one of a sort. Only these differ:
 
-- **Write** selects first. Click or drag to select, Shift-click to add cells. In **Answer**, typing
-  writes an answer in every selected cell, in one undo step. See [Notes](#notes) for the other
-  modes. When answers are one character long, typing the same character again clears it, and so does
-  Backspace. Longer answers grow until the cursor moves, Backspace takes the last character, and a
-  repeated character is simply written twice. **Delete** erases in the current mode.
+- **Write** selects first. Click or drag to select. A click on a selected cell or blank paper clears
+  the selection. With Shift, a click or drag starting in the selection removes cells. Starting
+  outside it adds cells. Doubling back with Shift keeps every change. An ordinary drag still backs
+  up. A given can take the cursor and show guides without taking input.
+- In **Answer**, typing writes an answer in every selected cell, in one undo step. See
+  [Notes](#notes) for the other modes. When answers are one character long, typing the same
+  character again clears it, and so does Backspace. Longer answers grow until the cursor moves,
+  Backspace takes the last character, and a repeated character is simply written twice. **Delete**
+  erases in the current mode.
 - On the keypad the full set of digits runs from 1 to 9 in three rows. When 0 is also offered, it
   sits below 8. Other sets flow in the order offered.
 - Arrow keys move and select only the new cell, Shift and arrows extend, Tab goes to the next empty
@@ -235,13 +239,16 @@ painting makes is thin until the solver draws over it or a check announces a mat
 
 Notes are a layer of their own and are **never compared**.
 
-- Corner notes (Shift and a character), centre notes (Ctrl and a character) and colours. Space steps
-  through answer, corner and centre for keyboards and browsers that keep Ctrl for themselves. The
-  active one is always shown. All three modes work on the same selection, including several cells at
-  once. Following the [first trial](https://github.com/viell-dev/slop-logic-grids/issues/192), try
-  **Answer** by default for one cell and **Corner** for several. An explicit choice stays in force
-  until changed or the game is started again. **Colour** has its own keys. Space from there goes
-  back to **Answer**.
+- Following the [notes
+  trial](https://github.com/viell-dev/slop-logic-grids/issues/199#issuecomment-7920223238),
+  **Answer** for one cell has a separate **Several cells** choice. It starts in **Corner** and can
+  be changed to **Centre** or **Answer**, including on the selection itself. Choosing a note mode
+  for one cell uses it for any selection until the solver goes back to **Answer**. Starting again
+  resets both choices.
+- Space steps through **Answer**, **Corner** and **Centre** on the same selection. Shift+Space goes
+  the other way. **Colour** has its own keys. Space from there goes back to **Answer**. The active
+  mode is always shown. Hold Shift or Ctrl while typing a character or clicking its button for one
+  corner or centre note respectively, where the browser allows it.
 - A note goes into every selected cell. If all of them have it, it is removed from all.
 - A cell's written notes hide while it holds written text and come back when it is cleared.
 - A ✕ belongs to the answer tool it was made with and is stored with it, so a digit does not remove
@@ -266,6 +273,7 @@ never part of the puzzle.
 | **Lines through my selection**  | An amber wash over what **all** selected cells have in common. One cell: every line of cells through it. Several in one row: that row and no column. Nothing shared: nothing |
 | **Lines through the pointer**   | Thin blue lines along both edges of every line of cells through the cell under the pointer                                                                                   |
 | **With the region around it**   | Adds the region to both, for example a 3 × 3 box. Offered only when the puzzle has regions                                                                                   |
+| **Highlight matching text**     | On a single given or answer, a pink rim inside each cell with the same text, including visible corner and centre notes                                                       |
 | **Grey out used-up characters** | Dims a character that stands as often as the author set                                                                                                                      |
 | **Tell me when it is solved**   | Says **Solved!** by itself as soon as the answer matches, and nothing before that                                                                                            |
 | **Show mistakes at once**       | Marks what the saved answer does not have, see [checking](#5-checking)                                                                                                       |
@@ -558,6 +566,11 @@ must outline. That is nothing when it only lacks something, as for any unfinishe
 | Joining two areas by dragging from one into the other                 | Taking over cells turns out to be the wrong habit for area puzzles       |
 | Replay and solve time                                                 | When solved puzzles are stored for players                               |
 | Links, accounts, files that do not hold the answer                    | When there is a service                                                  |
+
+In the [notes
+trial](https://github.com/viell-dev/slop-logic-grids/issues/199#issuecomment-7920223238) the owner
+suggested a separate colour for “not here” in pictures. When revisiting mouse buttons, try it in
+place of ✕, keeping it distinct from the paper and leaving **Empty** available to erase.
 
 ## 13. Decided with the owner
 
