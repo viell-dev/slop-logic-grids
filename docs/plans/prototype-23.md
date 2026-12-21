@@ -471,7 +471,10 @@ in its new place, or the triangle painted the wrong colour. Nothing should show 
 star came from.
 
 [Seven by seven loop](../../apps/designer/examples/seven-by-seven-loop.json) is the mouse trial in
-scenario 3. It has no printed crosses. [Its
+scenario 3. In the [mouse
+trial](https://github.com/viell-dev/slop-logic-grids/issues/196#issuecomment-7915271037), the line
+followed the hand and backing up worked. Dots alone made it hard to see where to put crosses, so the
+example now has dotted grid lines. It has no printed crosses. [Its
 proof](../../apps/designer/examples/seven-by-seven-loop.test.ts) settles every side using only the
 numbers and the rule that a dot has two lines or none. [Edge
 loop](../../apps/designer/examples/edge-loop.json), [Pearl

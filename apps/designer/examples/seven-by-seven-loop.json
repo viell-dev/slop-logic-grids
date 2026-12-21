@@ -10,7 +10,7 @@
       "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
       "cells": [[0, 0, 6], [1, 0, 6], [2, 0, 6], [3, 0, 6], [4, 0, 6], [5, 0, 6], [6, 0, 6]],
       "gaps": [],
-      "look": { "dots": true, "lines": "none", "frame": "none" }
+      "look": { "dots": true, "lines": "dotted", "frame": "thin" }
     }
   },
   "looks": {
