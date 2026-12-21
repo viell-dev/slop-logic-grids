@@ -155,6 +155,7 @@ describe("comparing the whole answer", () => {
     game.nextEmpty();
     game.arrow("ArrowRight", true);
     game.arrow("ArrowRight", true);
+    game.setMode("Answer");
     game.type("x");
     expect(game.marks.size).toBe(2);
     game.check();
@@ -187,10 +188,10 @@ describe("comparing the whole answer", () => {
 
   it.each(["🜁", "11"])("runs every Show me row with %s", (value) => {
     const rows = answerRows(propose(puzzle(value)).write!);
-    expect(rows.map((row) => row.pictures.length)).toEqual([2, 2, 2, value === "11" ? 4 : 3, 3]);
+    expect(rows.map((row) => row.pictures.length)).toEqual([2, 2, 2, value === "11" ? 4 : 3, 3, 3, 4, 4, 3, 2]);
     const key = value === "11" ? "1" : value;
     const words = (marks: ReadonlyMap<Key, Mark>) => [...marks.values()].map((mark) => (mark as TextMark).text);
-    expect(rows.map((row) => words(row.marks))).toEqual([[key], [key, key], [], value === "11" ? [key] : [], []]);
+    expect(rows.map((row) => words(row.marks))).toEqual([[key], [key, key], [], value === "11" ? [key] : [], [], [], [], [key], [], []]);
     expect(rows[2]!.selected).toHaveLength(2);
   });
 });
@@ -217,6 +218,7 @@ it.each(samples())("selects, writes, erases, backs up and cancels on $name", (sa
   drag.finish();
   expect(game.selected).toEqual(cells.slice(0, 2));
   game.drag(field, c!, false, true)!.finish();
+  game.setMode("Answer");
   game.type("1");
   expect(game.marks.size).toBe(3);
   const erase = game.drag(field, a!, true, false)!;

@@ -10,6 +10,7 @@ import { borderShapes } from "./borderShapes";
 import { cursorShapes, HIGHLIGHT } from "./overlay";
 import { extentOf, pictureOf } from "./picture";
 import { path, type Shape } from "./shapes";
+import { guideShapes, noteShapes } from "./playingNotes";
 import { closedPath, openPath, UNIT } from "./units";
 
 /** The author sees both neighbours of each open edge against the actual End. */
@@ -29,8 +30,9 @@ export function openAreas(document: DesignDocument, { open, gaps }: Division) {
 }
 
 /** One rim around the selection. A dotted cursor can travel over givens without selecting them. */
-export function answerSelection({ selected, sheet, cursor, active, result, proposal: { division } }: Game): Shape[] {
-  const shapes: Shape[] = [];
+export function answerSelection(game: Game): Shape[] {
+  const { selected, sheet, cursor, active, result, proposal: { division } } = game;
+  const shapes = [...noteShapes(game), ...guideShapes(game)];
   if (division) {
     const list = divisionList(sheet.fields, division, sheet.marks("end"), sheet.walls);
     for (const part of list) {

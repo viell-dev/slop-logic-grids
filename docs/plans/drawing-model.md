@@ -23,7 +23,7 @@ interface Design {
   tools: Record<string, { name: string }>; // only in the file: the ready-made tools that marks name in `by`
   start: Record<Key, Mark>;
   end: Record<Key, Mark>;
-  play?: { fills?: "shade" | "divide"; borders?: "trace" | "divide" };
+  play?: { fills?: "shade" | "divide"; borders?: "trace" | "divide"; greyAfter?: number };
 }
 ```
 
@@ -40,8 +40,10 @@ An End without marks counts as no End.
 
 Version 7 adds the author's answers to the [two possible readings of
 End](./prototype-23.md#2-how-the-program-knows-what-a-solver-may-do). Each choice applies to the
-whole design where that question arises. Both are optional. Without either, the writer leaves out
-`play` and writes version 6. The reader accepts both versions.
+whole design where that question arises. The author can also set `greyAfter`, a whole number from 1
+to 250,000. It offers the solver a switch to dim characters once they appear that often, counting
+givens and answers. All three are optional. With none, the writer leaves out `play` and writes
+version 6. The reader accepts both versions.
 
 While trying a puzzle, the player uses a separate document. Its grids and Start are copies of the
 designer’s maps and its upper drawing begins empty. It uses the same keys, strokes and undo as the
@@ -49,6 +51,11 @@ designer. Only the comparison reads the saved answer after the tools have been p
 adds nothing to the design file. A game's Divide borders have a map of their own so a Trace on the
 same side stays independent. They use the same side, half and spoke keys. An implied border is read
 from the two areas next to it and has no mark of its own.
+
+The game also keeps notes by cell, crossed clues by Start key and ✕ by tool and place. Only the
+game's upper drawing and its Divide borders go to Check. The game saves its changes in the browser,
+including the undo position, so it can rebuild all of these maps from an empty answer. No solver
+change can refer to the designer's grids, Start or settings.
 
 ## 2. Places
 

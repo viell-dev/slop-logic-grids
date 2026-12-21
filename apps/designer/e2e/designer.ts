@@ -79,6 +79,24 @@ export class Designer {
   }
 
   async load(text: string, name = "puzzle.json"): Promise<void> {
+    // Playwright's Firefox sends cancel as soon as it intercepts a file chooser, before setFiles.
+    // Supply the File directly on the next file input, keeping the normal reader and download path.
+    if (this.page.context().browser()?.browserType().name() === "firefox") {
+      await this.page.evaluate(({ text, name }) => {
+        const click = HTMLInputElement.prototype.click;
+        HTMLInputElement.prototype.click = function () {
+          if (this.type !== "file") return click.call(this);
+          HTMLInputElement.prototype.click = click;
+          const transfer = new DataTransfer();
+          transfer.items.add(new File([text], name, { type: "application/json" }));
+          this.files = transfer.files;
+          this.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+      }, { text, name });
+      await this.page.keyboard.press("Control+o");
+      await this.button("Choose a file…").click();
+      return;
+    }
     await this.page.keyboard.press("Control+o");
     const chooser = this.page.waitForEvent("filechooser");
     await this.button("Choose a file…").click();

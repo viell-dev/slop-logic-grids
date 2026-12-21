@@ -24,7 +24,7 @@ function implied(field: Field, side: Place, areas: Map<Place, string>) {
 /** One decision at the press. The pointer uses exactly the same reach as the stroke. */
 export class Divider {
   mode: Mode | null = null;
-  private next = 0;
+  next = 0;
 
   at({ lattice }: Field, point: Point, shift: boolean): Mode {
     if (this.mode) return this.mode;

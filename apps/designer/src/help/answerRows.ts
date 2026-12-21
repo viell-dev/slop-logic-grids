@@ -3,6 +3,8 @@ import { newDesign } from "../document/newDesign";
 import { keyOf } from "../document/design";
 import { SQUARE } from "../document/splits";
 import type { Point } from "../geometry/names";
+import { toSheet } from "../geometry/fields";
+import { centreOf } from "../geometry/shape";
 import { KEYS, type Brush } from "../play/brushes";
 import { fillMark } from "../tools/fill";
 import { Game } from "../play/game";
@@ -11,44 +13,67 @@ import { answerSelection } from "../sheet/answerSelection";
 import { pictureOf } from "../sheet/picture";
 import { LOOK, type Picture } from "./play";
 
-type Move = "click" | "drag" | "type" | "erase" | "extend" | "backspace";
-interface Row { caption: string; says: string; moves: Move[] }
+type Move = "click" | "drag" | "type" | "erase" | "extend" | "backspace" | "corner" | "centre" | "space" | "colour" | "cross";
+interface Row { caption: string; says: string; moves: Move[]; answer?: true }
 
 /** The sample uses the solver's keys on a fresh pair of cells. No example is taken from the solution. */
 export function answerRows(write: Write) {
   const key = write.choices.find((c) => c.trim())!;
   const rows: Row[] = [
     { caption: "Select a cell and type", says: `Click the first cell. Type ${key} to write it there.`, moves: ["click", "type"] },
-    { caption: "Drag to write in several cells", says: `Drag across both cells. Type ${key} to write in both.`, moves: ["drag", "type"] },
+    { caption: "Choose Answer to write in several cells", says: `Choose Answer. Drag across both cells. Type ${key} to write in both.`, moves: ["drag", "type"], answer: true },
     { caption: "Shift and arrows add cells", says: "Click the first cell. Shift and the right arrow select the second too.", moves: ["click", "extend"] },
     write.long
       ? { caption: "Keep typing for a longer answer", says: `Type ${key} twice in one cell. Backspace removes the last character.`, moves: ["click", "type", "type", "backspace"] }
       : { caption: "The same character again clears it", says: `Type ${key} in the selected cell. Type it again to clear the cell.`, moves: ["click", "type", "type"] },
-    { caption: "The right button erases", says: "Write in both cells. Drag the right button across them to clear them.", moves: ["drag", "type", "erase"] },
+    { caption: "The right button erases", says: "Write in both cells. Drag the right button across them to clear them.", moves: ["drag", "type", "erase"], answer: true },
+    { caption: "Drag to note in every corner", says: `Drag across both cells. Type ${key}. Repeat to remove the notes.`, moves: ["drag", "type", "type"] },
+    { caption: "Space cycles Answer, Corner, Centre", says: `Click, press Space twice and type ${key} for a centre note.`, moves: ["click", "space", "space", "type"] },
+    { caption: "Shift for a corner, Ctrl for the centre", says: "Hold a key to note once. An answer hides both notes.", moves: ["click", "corner", "centre", "type"] },
+    { caption: "Choose Colour to tint cells", says: "Select two cells and pick the first colour. Pick it again to clear.", moves: ["drag", "colour", "colour"] },
+    { caption: "Right-click a clue to cross it out", says: "Click again with the right button to bring it back.", moves: ["cross", "cross"] },
   ];
-  return rows.map(({ caption, says, moves }) => {
+  return rows.map(({ caption, says, moves, answer }) => {
     const design = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 1 }, LOOK));
+    const given = new Map<string, string>();
+    if (moves.includes("cross")) {
+      const cell = design.fields.list[0]!.lattice.cell(0, 0);
+      given.set(cell, key);
+      design.edit((draft) => draft.set("start", keyOf("text", cell), {
+        text: key, look: { ink: "auto", weight: 400, face: "sans", size: 0.6 },
+      }));
+    }
     const game = new Game(design, {
-      ...propose(design), write: { ...write, grids: ["g1"], given: new Map(), skip: new Set() },
+      ...propose(design), write: { ...write, grids: ["g1"], given, skip: new Set() },
     });
     const field = game.sheet.fields.list[0]!;
+    if (answer) game.setMode("Answer");
     const start: Point = [0.5, 0.5];
     const end: Point = [1.5, 0.5];
     const pictures = moves.map((move): Picture => {
       const drag = move === "drag" || move === "erase";
+      const right = move === "erase" || move === "cross";
       if (move === "type") game.type(key);
+      else if (move === "space") game.cycle();
+      else if (move === "corner" || move === "centre") game.type(key, move === "corner" ? "Corner" : "Centre");
+      else if (move === "colour") {
+        game.setMode("Colour");
+        game.type("1");
+      }
       else if (move === "backspace") game.clear(true);
       else if (move === "extend") game.arrow("ArrowRight", true);
       else {
-        const action = game.drag(field, start, move === "erase", false)!;
+        const action = game.drag(field, start, right, false)!;
         if (drag) action.move(end);
         action.finish();
       }
       return {
         shapes: [...pictureOf(game.sheet, ["start", "end"]), ...answerSelection(game)],
-        moved: [0, 0], zoom: 1, way: drag ? [start, end] : [], gone: [], pointer: drag ? end : move === "click" ? start : [1.95, 1.15],
-        button: move === "erase" ? "right" : drag || move === "click" ? "left" : null,
-        keys: move === "extend" ? ["Shift", "→"] : [], typed: move === "type" ? [key] : move === "backspace" ? ["Bksp"] : [],
+        moved: [0, 0], zoom: 1, way: drag ? [start, end] : [], gone: [], pointer: drag ? end : move === "click" || right ? start : [1.95, 1.15],
+        button: right ? "right" : drag || move === "click" ? "left" : null,
+        keys: move === "extend" ? ["Shift", "→"] : move === "corner" ? ["Shift"] : move === "centre" ? ["Ctrl"] : [],
+        typed: move === "space" ? ["Space"] : move === "colour" ? ["1"] : move === "backspace" ? ["Bksp"]
+          : ["type", "corner", "centre"].includes(move) ? [key] : [],
         pipette: false, look: undefined, drawing: null,
       };
     });
@@ -59,7 +84,7 @@ export function answerRows(write: Write) {
 type Gesture = "click" | "drag" | "back" | "right" | "clue" | "next" | "empty" | "second";
 
 /** Run each row on a new sheet. The first cell of the pipette row is a printed clue, outside the answer places. */
-export function brushRows(brush: Brush) {
+export function brushRows(brush: Brush, withClues = false) {
   const shade = brush.name === "Shade";
   const noun = shade ? "colour" : "symbol";
   const rows: { caption: string; says: string; moves: Gesture[] }[] = [
@@ -72,7 +97,7 @@ export function brushRows(brush: Brush) {
     { caption: "Click a clue to take its " + noun, says: "Click the printed clue. Click the next place to use what you picked.", moves: ["clue", "second"] },
     { caption: "Pick by key, then 0 for Empty", says: "Press 2 and click to draw. Press 0 and drag to clear the answer.", moves: ["next", "click", "empty", "drag"] },
   );
-  return rows.map(({ caption, says, moves }) => {
+  const examples = rows.map(({ caption, says, moves }) => {
     const design = newDesign({ kind: "square", columns: 2, rows: 1 }, LOOK);
     const land = brush.lands.has("cell") ? "cell" : brush.lands.has("side") ? "side" : brush.lands.has("corner") ? "corner"
       : brush.lands.has("spot") ? "spot" : "cell";
@@ -110,4 +135,37 @@ export function brushRows(brush: Brush) {
     });
     return { caption, says, pictures, marks: game.marks, crosses: game.sheet.crosses };
   });
+  return withClues ? [...examples, crossedClue(brush)] : examples;
+}
+
+/** Show how a solver sets a tick without filling in a single cell. */
+function crossedClue(brush: Brush) {
+  const design = newDesign({ kind: "square", columns: 1, rows: 1 }, LOOK);
+  const grid = design.grids.get("g1")!;
+  if (grid.kind !== "clues") Object.assign(grid, { at: [1.15, 0.1], unit: 0.8 });
+  design.grids.set("left", {
+    kind: "clues", name: "Clues", of: "g1", axis: "x", end: "start", depth: 1, slot: 1, gap: 0.4,
+    shifts: false, look: { lines: "none", frame: "none" },
+  });
+  const document = new DesignDocument(design);
+  const block = document.fields.get("left")!;
+  const cell = block.lattice.cell(0, 0);
+  const choice = brush.choices[0]!;
+  document.edit((draft) => draft.set("start", keyOf("paint" in choice ? "fill" : "symbol", cell),
+    "paint" in choice ? fillMark(choice, SQUARE) : choice));
+  const game = new Game(document, { ...propose(document), brushes: [{ ...brush, grids: ["g1"] }] });
+  const at = centreOf(block.lattice, cell);
+  const pictures = [false, true, true].map((click): Picture => {
+    if (click) game.drag(block, at, true, false)!.finish();
+    return {
+      shapes: [...pictureOf(game.sheet, ["start", "end"]), ...answerSelection(game)],
+      moved: [0, 0], zoom: 1, way: [], gone: [], pointer: toSheet(block, at), button: click ? "right" : null,
+      keys: [], typed: [], pipette: false, look: undefined, drawing: null,
+    };
+  });
+  return {
+    caption: "Right-click the last clue for a tick",
+    says: "Cross out every clue in a stack. Right-click a clue again to bring it back and remove the tick.",
+    pictures, marks: game.marks, crosses: game.sheet.crosses,
+  };
 }

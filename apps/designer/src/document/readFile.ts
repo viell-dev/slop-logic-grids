@@ -37,6 +37,7 @@ export function readDesign(text: string): Design {
   const play = file.version === VERSION && file.play !== undefined ? asObject(file.play, "Play") : {};
   const fills = play.fills === undefined ? undefined : readChoice(play.fills, "Fills", ["shade", "divide"]);
   const borders = play.borders === undefined ? undefined : readChoice(play.borders, "Borders", ["trace", "divide"]);
+  const greyAfter = play.greyAfter === undefined ? undefined : readWhole(play.greyAfter, "Grey out after", 1, MOST_CELLS);
 
   const grids = readGrids(asObject(field(file, "grids"), "The list of grids"));
   const fields = new Fields(grids);
@@ -59,7 +60,7 @@ export function readDesign(text: string): Design {
     grids,
     start: drawing("start"),
     end: drawing("end"),
-    ...(fills || borders ? { play: { ...(fills && { fills }), ...(borders && { borders }) } } : {}),
+    ...(fills || borders || greyAfter ? { play: { ...(fills && { fills }), ...(borders && { borders }), ...(greyAfter && { greyAfter }) } } : {}),
   };
 }
 

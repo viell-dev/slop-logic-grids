@@ -128,7 +128,7 @@ export function divisionsFor(
   document: DesignDocument, areas: Map<Key, Mark>, drawings: Map<Key, Mark>, paths: Map<Key, Mark>,
   miss: (why: string, key: Key) => void,
 ) {
-  const questions = new Set<keyof Play>();
+  const questions = new Set<keyof Pick<Play, "fills" | "borders">>();
   const reading = document.play;
   const division: Division = { grids: [], given: new Set(), expected: new Set(), open: new Set(), gaps: new Set(), remaining: new Map(), count: 0 };
   const labels = new Map<Cell, Key>();

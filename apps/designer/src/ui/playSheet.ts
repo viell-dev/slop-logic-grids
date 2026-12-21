@@ -13,13 +13,16 @@ import { Sheet } from "../sheet/sheet";
 import { UNIT } from "../sheet/units";
 import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type View, type Size } from "../sheet/view";
 import { cellWords } from "./words";
+import { keepGame, keepHelpers, keepView, keptView } from "./keptGame";
+import type { Helpers } from "../play/guides";
 
 /** Only the shell is reactive. The sheet hears each changed key directly, just as in the designer. */
 export function usePlaySheet(game: Game, start: { view: View; size: Size }, help: Ref<boolean>) {
   const host = ref<HTMLElement>();
   const input = ref<HTMLTextAreaElement>();
   const where = ref("");
-  const zoom = ref(start.view.zoom);
+  let { view, size } = keptView(game) ?? start;
+  const zoom = ref(view.zoom);
   const canUndo = ref(false);
   const canRedo = ref(false);
   const selected = ref(0);
@@ -29,9 +32,14 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   const pipette = ref(false);
   const mode = ref(game.divider.mode);
   const pointer = ref<Mode>();
+  const writing = ref(game.mode);
+  const hidden = ref(game.hideNotes);
+  const helpers = ref({ ...game.guides.helpers });
+  const used = ref(game.usedUp());
+  const saved = ref(true);
+  const started = ref(false);
   const { sheet: document } = game;
   let sheet: Sheet;
-  let { view, size } = start;
   let drag: { id: number; field: Field; action: NonNullable<ReturnType<Game["drag"]>> } | undefined;
   let pan: { id: number; at: Point } | undefined;
 
@@ -39,11 +47,13 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     view = next;
     zoom.value = next.zoom;
     sheet.setView(view);
+    if (game.active) keepView(game, view, size);
   };
   function resize() {
     const { clientWidth: width, clientHeight: height } = host.value!;
-    setView({ ...view, x: view.x + Math.round((width - size.width) / 2), y: view.y + Math.round((height - size.height) / 2) });
+    const next = { ...view, x: view.x + Math.round((width - size.width) / 2), y: view.y + Math.round((height - size.height) / 2) };
     size = { width, height };
+    setView(next);
   }
   const fit = () => setView(show(extentOf(document, ["start", "end"]), size));
   function home() {
@@ -65,6 +75,13 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   }
 
   function refresh(follow = false) {
+    writing.value = game.mode;
+    hidden.value = game.hideNotes;
+    if (!drag && !pan) {
+      used.value = game.usedUp();
+      started.value = !!(game.marks.size || document.crossed.size || document.crosses.size || document.walls.size || document.notes.size);
+      if (game.active) saved.value = keepGame(game);
+    }
     active.value = game.active;
     mode.value = game.divider.mode;
     choice.value = game.choice;
@@ -111,7 +128,22 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     }
     host.value!.setPointerCapture(event.pointerId);
   }
+  function hover(event?: PointerEvent) {
+    const point = event && fromPixel(view, pixel(event));
+    const field = point && document.fields.printedAt(point)[0];
+    const at = point && field && field.lattice.cellAt(toField(field, point));
+    const cell = at && field?.cells.has(at) ? at : undefined;
+    if (game.guides.hover === cell) return;
+    game.guides.hover = cell;
+    if (!drag) sheet.setSelection(answerSelection(game));
+  }
+  function leave() {
+    pipette.value = false;
+    pointer.value = undefined;
+    if (game.guides.hover) hover();
+  }
   function move(event: PointerEvent) {
+    if (helpers.value.pointer) hover(event);
     if (pan?.id === event.pointerId) {
       const at = pixel(event);
       setView({ ...view, x: view.x + at[0] - pan.at[0], y: view.y + at[1] - pan.at[1] });
@@ -145,6 +177,14 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     if (drag || pan) return;
     work();
     refresh(follow);
+  }
+  function toggle(name: keyof Helpers) {
+    act(() => {
+      game.guides.helpers[name] = helpers.value[name] = !helpers.value[name];
+      if (name === "pointer") game.guides.hover = undefined;
+      keepHelpers(game.guides.helpers);
+      focus();
+    });
   }
   const history = (action: Parameters<Game["history"]>[0]) => act(() => game.history(action), action === "restart");
   const type = (value: string) => act(() => game.type(value));
@@ -180,6 +220,19 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
       else focus();
     });
     if (key === "F1" && game.active) return run(() => { help.value = !help.value; });
+    const writingHere = event.target === input.value && game.active === "Write";
+    if (writingHere && !event.altKey && !event.metaKey) {
+      if (key === " ") return run(() => act(() => game.cycle()));
+      const choices = game.proposal.write!.choices;
+      const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
+      const value = [digit, key, key.toUpperCase(), key.toLowerCase()].find((part) => part && choices.includes(part));
+      if (event.ctrlKey && value && !["z", "y", "v", "c", "x", "a"].includes(key.toLowerCase())) {
+        return run(() => act(() => game.type(value, "Centre")));
+      }
+      if (event.shiftKey && !event.ctrlKey && value) {
+        return run(() => act(() => game.type(value, "Corner")));
+      }
+    }
     if (event.ctrlKey || event.metaKey) {
       if (key === "Enter") return run(() => act(() => game.check()));
       if (key === "0") return run(fit);
@@ -216,11 +269,13 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   });
   onBeforeUnmount(() => {
     observer.disconnect();
+    game.guides.hover = undefined;
     drag?.action.finish(true);
     sheet.dispose();
   });
   return {
     host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
     focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer,
+    writing, hidden, helpers, used, toggle, leave, saved, started,
   };
 }

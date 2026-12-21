@@ -104,8 +104,8 @@ export interface ClueBlock {
 }
 export type GridEntry = Grid | ClueBlock;
 
-/** The author's reading of drawings that can also stand for a division. */
-export interface Play { fills?: "shade" | "divide"; borders?: "trace" | "divide" }
+/** The author's choices about division and when a character may be dimmed. */
+export interface Play { fills?: "shade" | "divide"; borders?: "trace" | "divide"; greyAfter?: number }
 
 /** A design as a value, for reading and writing files and for making new ones. */
 export interface Design {
