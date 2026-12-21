@@ -3,9 +3,19 @@ import { KINDS } from "../geometry/kinds";
 import { number } from "../geometry/names";
 import { ANSWERS, type Design, type GridEntry, type Key, type Look, type Mark, type Play } from "./design";
 import { inksOfGrid, inksOfMark } from "./inks";
+import { choicesIn, inksOfChoice } from "./choices";
 
 export const FORMAT = "logic-grids";
-export const VERSION = 8;
+export const VERSION = 9;
+
+function versionFor(play?: Play) {
+  if (!play) return 6;
+  if (!play.answers) return 7;
+  for (const [kind, tool] of Object.entries(play.answers)) {
+    if (kind !== "Write" && Object.keys(tool).some((field) => field !== "name")) return VERSION;
+  }
+  return 8;
+}
 
 /**
  * A design as readable text: one line for every look and every mark. What was deleted or redrawn on the way leaves no
@@ -22,13 +32,15 @@ export function writeDesign(design: Design): string {
   };
   const start = drawing(design.start);
   const end = drawing(design.end);
+  const play = design.play && playFields(design.play, looks);
 
   const used = new Set([...design.grids.values()].flatMap(inksOfGrid));
+  if (design.play) for (const choice of choicesIn(design.play)) for (const ink of inksOfChoice(choice)) used.add(ink);
   for (const marks of [design.start, design.end]) for (const mark of marks.values()) for (const ink of inksOfMark(mark)) used.add(ink);
 
   return `${block([
     entry("format", inline(FORMAT)),
-    entry("version", inline(design.play?.answers ? VERSION : design.play ? 7 : 6)),
+    entry("version", inline(versionFor(design.play))),
     entry("id", inline(design.id)),
     entry("title", inline(design.title)),
     entry("rules", inline(design.rules)),
@@ -38,18 +50,26 @@ export function writeDesign(design: Design): string {
     entry("tools", block(tools.list().map(([id, name]) => entry(id, inline({ name }))))),
     entry("start", block(start)),
     entry("end", block(end)),
-    ...(design.play ? [entry("play", inline(playFields(design.play)))] : []),
+    ...(play ? [entry("play", inline(play))] : []),
   ])}\n`;
 }
 
 /** The order in which the author changed settings must not affect a saved file. */
-function playFields(play: Play) {
+function playFields(play: Play, looks: Names<Look>) {
   const fields = pick(play, "fills", "borders", "greyAfter");
   if (play.answers) {
     const answers: Record<string, unknown> = {};
     for (const kind of ANSWERS) {
       const tool = play.answers[kind];
-      if (tool) answers[kind] = pick(tool, "name", "choices", "long", "ignoreCase");
+      if (!tool) continue;
+      const settings = pick(tool, "name", "choices", "long", "ignoreCase", "anyLook", "ignoreDirection", "directed", "perLine", "added");
+      if ("choices" in tool && Array.isArray(tool.choices)) {
+        settings.choices = tool.choices.map((item) => ({
+          look: looks.of(pick("look" in item ? item.look : item, ...LOOK_FIELDS) as unknown as Look),
+          ...pick(item, "turn", "facing"),
+        }));
+      }
+      answers[kind] = settings;
     }
     fields.answers = answers;
   }

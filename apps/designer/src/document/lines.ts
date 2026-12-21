@@ -46,7 +46,7 @@ interface Piece { stops: Place[]; first: boolean; last: boolean }
  * none. The piece with the first end comes first, or else the one with the second end. A side that was cut has no end,
  * so a piece without both of the line's ends has a look of its own. The far ends of branches never have one.
  */
-export function withoutStretch(line: LineMark, a: Place, b: Place): LineMark[] {
+export function withoutStretch(line: LineMark, a: Place, b: Place, keepEnds = false): LineMark[] {
   const cut = stretchName(a, b);
   if (!stretchesOf(line).has(cut)) return [line];
   const pieces: Piece[] = [];
@@ -62,6 +62,10 @@ export function withoutStretch(line: LineMark, a: Place, b: Place): LineMark[] {
     }
     if (piece.stops.length > 1) pieces.push({ ...piece, last: r === 0 });
   });
+  // In Play each surviving stretch must keep its answer choice and direction. Joining pieces can turn one round.
+  if (keepEnds && line.look.ends.some((end) => end !== "none")) {
+    return pieces.map(({ stops }) => ({ ...line, runs: [stops] }));
+  }
   // A closed line cut once opens where it was cut.
   if (isClosed(line)) for (const piece of pieces) piece.first = piece.last = false;
   joinPieces(pieces);
@@ -146,10 +150,10 @@ export const lineKeys = (marks: ReadonlyMap<Key, unknown>): Key[] => [...marks.k
  * Writes what is left of a line once a stretch has gone. The first piece keeps the line's number, and the others get new
  * ones, so undo and the order of drawing stay as they were for the rest.
  */
-export function writeWithout(draft: Draft, drawing: Drawing, key: Key, a: Place, b: Place, number: () => number): void {
+export function writeWithout(draft: Draft, drawing: Drawing, key: Key, a: Place, b: Place, number: () => number, keepEnds = false): void {
   const line = draft.get(drawing, key) as LineMark | undefined;
   if (!line) return;
-  const [kept, ...others] = withoutStretch(line, a, b);
+  const [kept, ...others] = withoutStretch(line, a, b, keepEnds);
   if (kept === line) return;
   draft.set(drawing, key, kept);
   for (const other of others) draft.set(drawing, `line|#${number()}`, other);

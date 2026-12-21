@@ -2,7 +2,7 @@ import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
 import type { Point } from "../geometry/names";
 import { Game } from "../play/game";
-import type { Pen } from "../play/paths";
+import { directionHelp, type Pen } from "../play/paths";
 import { propose } from "../play/proposal";
 import { answerSelection } from "../sheet/answerSelection";
 import { pictureOf } from "../sheet/picture";
@@ -64,7 +64,8 @@ export function pathRows(pen: Pen, choice: number) {
   const rows: Row[] = [
     {
       caption: trace ? "Drag along the sides" : "Drag through cells",
-      says: trace ? "A click draws nothing. Drag from one corner to another." : "A click draws nothing. Drag from the first cell to the last.",
+      says: trace ? "A click draws nothing. Drag from one corner to another."
+        : directionHelp(pen, choice) || "A click draws nothing. Drag from the first cell to the last.",
       moves: [{ way: [a] }, draw],
     },
     {

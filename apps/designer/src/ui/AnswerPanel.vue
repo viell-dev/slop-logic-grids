@@ -1,17 +1,22 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { visibleCharacters } from "../document/characters";
-import type { AnswerKind, Answers, Key, Play, WriteSettings } from "../document/design";
-import { choicesOf, keypadFor, toolName, type Proposal } from "../play/proposal";
+import type { AnswerKind, Answers, DrawingKind, DrawingSettings, Key, Play, WriteSettings } from "../document/design";
+import { choicesOf, keypadFor, matches, toolName, type Proposal } from "../play/proposal";
+import { offer, suggested, withoutChoice } from "../play/offers";
+import type { Using } from "../tools/toolbox";
+import { choiceWords } from "./words";
 import AnswerSample from "./AnswerSample.vue";
 
-const props = defineProps<{ proposal: Proposal; repeats: number }>();
+const props = defineProps<{ proposal: Proposal; using: Using | null; repeats: number }>();
 const emit = defineEmits<{ take: [keys: readonly Key[]]; read: [kind: "fills" | "borders", divide: boolean]; change: [play: Play] }>();
 const section = ref<HTMLElement>();
 defineExpose({ focus: () => section.value?.focus() });
 const covered = computed(() => props.proposal.total - [...props.proposal.missing.values()].reduce((sum, keys) => sum + keys.length, 0));
 const write = computed(() => props.proposal.write);
 const settings = computed(() => props.proposal.reading.answers?.Write);
+const custom = computed(() => props.proposal.reading.answers);
+const pending = computed(() => offer(props.proposal, props.using));
 const keypad = computed(() => keypadFor(write.value?.choices ?? []).keypad);
 const gaps = computed(() => {
   const keys = new Set(keypad.value);
@@ -25,11 +30,13 @@ const tools = computed(() => [
 const alreadyMatches = computed(() => {
   const { total, ready, brushes, pens, division, answer, write } = props.proposal;
   if (!total) return !!props.repeats;
-  return ready && !brushes.length && !pens.length && answer.size === (write?.given.size ?? 0)
-    && (!division || division.expected.size === division.given.size);
+  if (!ready || answer.size !== (write?.given.size ?? 0) || (division && division.expected.size !== division.given.size)) return false;
+  // Avoid listing every painted slice while drawing if there is no way Start can cover the answer.
+  if ([...brushes, ...pens].some((tool) => !tool.given.size && suggested(props.proposal, tool.name))) return false;
+  return matches(props.proposal, new Map());
 });
 
-function change(kind: AnswerKind, tool: Answers[AnswerKind]) {
+function change<K extends AnswerKind>(kind: K, tool: Answers[K]) {
   const play = { ...props.proposal.reading };
   const answers = { ...play.answers };
   if (tool && Object.keys(tool).length) answers[kind] = tool;
@@ -58,6 +65,19 @@ function setWrite<K extends keyof WriteSettings>(key: K, value: WriteSettings[K]
   if (value === undefined) delete tool[key];
   else tool[key] = value;
   change("Write", tool);
+}
+
+function drawing<K extends keyof DrawingSettings>(kind: DrawingKind, key: K, value: DrawingSettings[K]) {
+  const tool = { ...custom.value?.[kind] };
+  if (value === undefined) delete tool[key];
+  else tool[key] = value;
+  if (key === "choices" && !value && !suggested(props.proposal, kind)) change(kind, undefined);
+  else change(kind, tool);
+}
+
+function grouping(event: Event) {
+  const value = (event.target as HTMLSelectElement).value;
+  drawing("Connect", "perLine", value === "auto" ? undefined : value === "lines");
 }
 
 function characters(event: Event) {
@@ -103,11 +123,18 @@ function grey(event: Event) {
     </button>
     <p v-if="proposal.division?.open.size" class="note">Press Play to see the open edges and finish the areas.</p>
     <p v-else-if="proposal.missing.size" class="note">You can play without checking. Click a reason to select those marks.</p>
+    <button v-if="pending" type="button" class="add" :disabled="pending.present"
+      @click="drawing(pending.kind, 'choices', pending.choices)">
+      <AnswerSample :choice="pending.choice" />
+      {{ pending.present ? "Already in" : pending.adding ? "Add" : "Add to" }} {{ toolName(proposal, pending.kind) }}
+    </button>
+    <p v-if="!pending || pending.present" class="note">For another choice, set up Fill, Symbol, Border or Line above.</p>
     <p v-if="tools.length" class="note">The solver sees these names and choices.</p>
     <details v-for="tool of tools" :key="tool.name" open>
       <summary>
         <strong>{{ toolName(proposal, tool.name) }}</strong> ·
-        <span v-if="tool.name === 'Divide' && proposal.division">{{ proposal.division.count }} {{ proposal.division.count === 1 ? "area" : "areas" }}</span>
+        <span v-if="tool.name === 'Divide' && !proposal.suggestedDivision">Borders and paint</span>
+        <span v-else-if="tool.name === 'Divide' && proposal.division">{{ proposal.division.count }} {{ proposal.division.count === 1 ? "area" : "areas" }}</span>
         <span v-else-if="tool.name === 'Write'">{{ keypad.length }} {{ keypad.length === 1 ? "key" : "keys" }}</span>
         <span v-else-if="'choices' in tool">{{ tool.choices.length }} {{ tool.choices.length === 1 ? "choice" : "choices" }}</span>
       </summary>
@@ -133,16 +160,58 @@ function grey(event: Event) {
           <label class="check"><input type="checkbox" :checked="settings?.ignoreCase" @change="setWrite('ignoreCase', settings?.ignoreCase ? undefined : true)" />Ignore upper and lower case</label>
           <p class="note">{{ write.given.size }} given · {{ write.skip.size }} cells left out</p>
         </template>
-        <p v-else-if="tool.name === 'Divide'" class="note">Compare borders and cuts. Any colours count.</p>
+        <template v-else-if="tool.name === 'Divide'">
+          <p class="note">Compare borders and cuts. Any colours count.</p>
+          <button v-if="!proposal.suggestedDivision" type="button" class="quiet" @click="change('Divide', undefined)">Remove Divide</button>
+        </template>
         <template v-else-if="'choices' in tool">
-          <div class="samples"><AnswerSample v-for="(choice, i) of tool.choices" :key="i" :choice="choice" /></div>
+          <div class="samples">
+            <template v-for="(choice, i) of tool.choices" :key="i">
+              <button v-if="tool.choices.length > 1" type="button" class="remove" :aria-label="'Remove ' + choiceWords(choice)"
+                :title="'Remove ' + choiceWords(choice)" @click="drawing(tool.name, 'choices', withoutChoice(proposal, tool.name, tool.choices, choice))">
+                <AnswerSample :choice="choice" /><span aria-hidden="true">×</span>
+              </button>
+              <AnswerSample v-else :choice="choice" />
+            </template>
+          </div>
+          <button v-if="custom?.[tool.name]?.choices" type="button" class="quiet" @click="drawing(tool.name, 'choices', undefined)">
+            {{ suggested(proposal, tool.name) ? "Use choices from End" : "Remove " + tool.name }}
+          </button>
           <p v-if="'skip' in tool" class="note">{{ tool.given.size }} given · {{ tool.skip.size }} cells left out</p>
-          <p v-else-if="tool.name === 'Trace'" class="note">Compare sides and cuts. Any look counts.</p>
-          <p v-else class="note">{{ tool.choices.some(item => item.apart) ? "Keep separate lines apart. Compare other lines by joined cells." : "Compare joined cells." }}</p>
+          <label v-if="tool.name === 'Place'" class="check">
+            <input type="checkbox" :checked="custom?.Place?.ignoreDirection" @change="drawing('Place', 'ignoreDirection', custom?.Place?.ignoreDirection ? undefined : true)" />
+            Ignore symbol direction
+          </label>
+          <label v-else-if="tool.name === 'Trace'" class="check">
+            <input type="checkbox" :checked="custom?.Trace?.anyLook !== false" @change="drawing('Trace', 'anyLook', custom?.Trace?.anyLook === false ? undefined : false)" />
+            Any border look counts
+          </label>
+          <label v-else-if="tool.name === 'Shade'" class="check">
+            <input type="checkbox" :checked="custom?.Shade?.anyLook" @change="drawing('Shade', 'anyLook', custom?.Shade?.anyLook ? undefined : true)" />
+            Any colour counts as filled
+          </label>
+          <template v-else>
+            <label>Compare
+              <select :value="custom?.Connect?.perLine === undefined ? 'auto' : custom.Connect.perLine ? 'lines' : 'pairs'" @change="grouping">
+                <option value="auto">As drawn</option>
+                <option value="pairs">Joined cells</option>
+                <option value="lines">Each line</option>
+              </select>
+            </label>
+            <label class="check">
+              <input type="checkbox" :checked="custom?.Connect?.anyLook" @change="drawing('Connect', 'anyLook', custom?.Connect?.anyLook ? undefined : true)" />
+              Any line look counts
+            </label>
+            <label v-if="proposal.canDirect" class="check">
+              <input type="checkbox" :checked="custom?.Connect?.directed" @change="drawing('Connect', 'directed', custom?.Connect?.directed ? undefined : true)" />
+              Count direction from the arrow or bulb
+            </label>
+          </template>
         </template>
       </div>
     </details>
     <button v-if="!write" type="button" class="quiet add" @click="setWrite('choices', '123456789')">+ Add Write</button>
+    <button v-if="!proposal.division" type="button" class="quiet add" @click="change('Divide', { ...custom?.Divide, added: true })">+ Add Divide</button>
   </section>
 </template>
 
@@ -166,4 +235,7 @@ input:not([type="checkbox"]), select {
 .keys span { min-width: 1.25rem; padding: 0.125rem; text-align: center; border: 1px solid var(--edge); border-radius: 0.1875rem; background: var(--deep); font-weight: 600; }
 button { justify-content: flex-start; text-align: left; }
 .add { border: 1px dashed var(--edge); justify-content: center; }
+.add:not(:disabled):hover { border-color: var(--end); }
+.remove { padding: 0.125rem 0.375rem 0.125rem 0.125rem; gap: 0.25rem; border-color: var(--edge); }
+.remove span { color: var(--quiet); font-size: 1rem; }
 </style>

@@ -224,6 +224,17 @@ from End** goes back to the automatic set. Choose **Length** to allow one charac
 answers, and **Ignore upper and lower case** to let either case count. **Add Write** offers a keypad
 even before you draw an answer. You can play then, but there is nothing to check.
 
+For a drawing tool, set up **Fill**, **Symbol**, **Border** or **Line** as if you were going to
+draw. Under **Answer tools**, press **Add to Shade**, for example, to offer that paint without
+putting it in End. Press a picture marked **×** to take it off the list. **Use choices from End**
+restores the automatic list. You can also add any of these tools or **Divide** to an empty puzzle.
+
+Choose what Check cares about. **Shade** can count any colour as filled. **Place** can ignore which
+way a symbol points. **Trace** accepts any border look unless you switch that off. **Connect** can
+accept any line look and compare either the cells joined or each whole line. **As drawn** follows
+the Line tool's setting for each look. If a line has an arrow or bulb at just one end, you can make
+its direction count too.
+
 Where colours cover the grid or borders split it, **Play** asks once what matters. Choose **The
 colours matter** for a picture, **The loop matters** for a loop, or **It divides the grid** for
 areas. Change your choice under **Answer tools** in End. Check the area count there, especially when
@@ -257,11 +268,12 @@ exercises of the plan (layered 5 × 5, split sums, coloured picture, perforated 
 mixed 6 × 6). Each puzzle has a script beside it that finds its one solution and compares End with
 it.
 
-**Files need not stay readable while there are prototypes.** A design with custom tool names or
-Write settings uses version 8. Choices about colours, borders or greying out alone use version 7.
-Other designs use version 6 from Prototype 22. The designer reads all three. A file with marks that
-this version cannot draw yet opens all the same. The designer says how many there are and saves them
-unchanged, except that symbols in a cut cell move with its cuts as texts do.
+**Files need not stay readable while there are prototypes.** Custom drawing choices, comparison
+switches for drawings and a hand-added Divide use version 9. Tool names or Write settings alone use
+version 8. Choices about colours, borders or greying out alone use version 7. Other designs use
+version 6 from Prototype 22. The designer reads all four. A file with marks that this version cannot
+draw yet opens all the same. The designer says how many there are and saves them unchanged, except
+that symbols in a cut cell move with its cuts as texts do.
 
 ## Contributing and reporting problems
 

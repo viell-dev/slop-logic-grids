@@ -101,6 +101,12 @@ Checking, givens, matching highlights and greying out all use the same choice ab
 case. Each character is compared with one character, even where changing case would spell it with
 two letters.
 
+For a drawing choice, set up Fill, Symbol, Border or Line and press **Add** in the panel. This
+offers the look without drawing an example into End. Take out a choice with **×**. As with the
+keypad, the first edit sets the whole list until **Use choices from End**. With no example in End,
+an added tool starts on the grids, leaving clue blocks alone. Shade and Place begin on whole cells.
+**Add Divide** offers borders and paint together.
+
 | Setting        | Meaning                                                                                              |
 | -------------- | ---------------------------------------------------------------------------------------------------- |
 | Name           | What the solver reads, for example "Digit"                                                           |
@@ -181,10 +187,13 @@ sit on the grid, one of a sort. Only these differ:
   for cuts and half sides. Two halves cover the same ground as a whole side. **Connect** goes
   through the centres of touching cells, including cells that meet at a corner. A line with a free
   end, a jump or stops of another kind is left for the author to fix.
-- With **Each drag is its own line**, Connect keeps each drag separate and compares the whole path,
-  in either direction. A word can share letters or a stretch with another word. Retracing the whole
-  word erases that word alone. Other lines compare the pairs they join, however many strokes it
-  took.
+- With **Each drag is its own line**, Connect keeps each drag separate and compares the whole path.
+  A word can share letters or a stretch with another word. Retracing the whole word erases that word
+  alone. Other lines compare the pairs they join, however many strokes it took. **As drawn** uses
+  this setting from each look. **Joined cells** or **Each line** overrides it for the whole tool,
+  for drawing and checking alike. Either direction counts unless the author asks to compare
+  direction. Then read from the end with the arrow or bulb, whichever way the tool draws it. The
+  other pieces of a line keep their look and direction when the solver erases a stretch.
 
 ### Picking a colour or symbol
 
@@ -401,10 +410,11 @@ The rim and holes are left out, because they are borders already.
 
 Slice 4 introduced version 7 with the two optional choices in
 [`play`](./drawing-model.md#1-the-design). Slice 5 added optional `greyAfter` there. Slice 6 adds
-version 8 for changes to individual tools. One tool collects all marks of its kind. Only the
-author's changes are saved under that tool's name in `answers`, so drawing more of End can still
-change the rest. The [drawing model](./drawing-model.md#1-the-design) gives the fields in use now.
-The following is the target for the rest of the prototype.
+version 8 for names and Write settings and version 9 for drawing choices and comparisons. One tool
+collects all marks of its kind. Only the author's changes are saved under that tool's name in
+`answers`, so drawing more of End can still change the rest. The [drawing
+model](./drawing-model.md#1-the-design) gives the fields in use now. The following is the target for
+the rest of the prototype.
 
 ```ts
 type Kind = "Write" | "Shade" | "Place" | "Trace" | "Connect" | "Divide";
@@ -422,9 +432,10 @@ interface AnswerTool {
   given?: Look[]; scenery?: Look[];                               // where the author decided otherwise
   skip?: Look[];                                                  // cells with these fills take no answer
   long?: boolean;                                                 // Write: answers may have more than one character
+  added?: boolean;                                                // Divide without an example in End
   ignoreCase?: boolean; anyLook?: boolean; ignoreDirection?: boolean; directed?: boolean; perLine?: boolean;
 }
-type Choice = { look: Look; turn?: number; from?: number };
+type Choice = { look: string; turn?: number; facing?: number };   // look id, symbol turn or tile direction in degrees
 ```
 
 [Progress](../../apps/designer/src/play/game.ts) lives only in the browser. The

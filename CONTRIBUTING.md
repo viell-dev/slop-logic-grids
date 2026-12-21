@@ -50,8 +50,9 @@ in the pull request.
 
 [`docs/plans/example-design.json`](./docs/plans/example-design.json) holds every kind of mark on
 every kind of place, exactly as **Save** writes it, and a test compares the two. Files need not stay
-readable between prototypes yet, so there is no code that reads older versions. Raise the version
-with every change that an older reader would get wrong.
+readable between prototypes yet. The [drawing model](./docs/plans/drawing-model.md#1-the-design)
+lists the versions the reader accepts. Raise the version with every change that an older reader
+would get wrong.
 
 ### Earlier prototypes
 

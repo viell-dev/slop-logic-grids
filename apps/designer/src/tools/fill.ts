@@ -1,4 +1,4 @@
-import type { FillMark, Key, Paint, TextMark } from "../document/design";
+import type { FillMark, Key, PaintChoice, TextMark } from "../document/design";
 import { fillAt, setFill, slicesAt, type Edit } from "../document/fills";
 import { cutsIn, pieceAt, piecesOf, wedgeAt } from "../document/pieces";
 import { startsErasing } from "../document/rules";
@@ -12,10 +12,7 @@ import { remember } from "../strokes/walk";
 import type { DrawingTool, Ground, Keys } from "./tool";
 
 /** What Fill paints with: a paint, and for two colours the way the first one faces, in degrees clockwise from up. */
-export interface FillSettings {
-  paint: Paint;
-  facing?: number;
-}
+export type FillSettings = PaintChoice;
 
 /** The fill that a cell takes. Two colours are split as near the way they face as the cell allows. */
 export function fillMark({ paint, facing = FACING }: FillSettings, outline: readonly Point[]): FillMark {

@@ -31,7 +31,7 @@ const everywhere = inject(EVERYWHERE, null);
 const uses = computed(() => {
   const ink = props.modelValue;
   const found = mixing.value && ink && ink !== "auto" ? everywhere?.uses(ink) : undefined;
-  return found && found.marks + found.papers ? found : null;
+  return found && found.marks + found.papers + (found.choices ?? 0) ? found : null;
 });
 /** Whether a change is one of the whole design, and the colour that the last of these gave it. */
 const all = ref(false);

@@ -115,8 +115,12 @@ export function areaWords({ outline, ink, wash }: AreaLook): string {
 }
 
 /** How often a colour is used: `14 marks and 1 paper`. */
-export const usesWords = ({ marks, papers }: Uses): string =>
-  [...(marks || !papers ? [`${marks} ${plural("mark", marks)}`] : []), ...(papers ? [`${papers} ${plural("paper", papers)}`] : [])].join(" and ");
+export const usesWords = ({ marks, papers, choices }: Uses): string =>
+  new Intl.ListFormat("en").format([
+    ...(marks || !(papers || choices) ? [`${marks} ${plural("mark", marks)}`] : []),
+    ...(papers ? [`${papers} ${plural("paper", papers)}`] : []),
+    ...(choices ? [`${choices} answer ${plural("choice", choices)}`] : []),
+  ]);
 
 /** What a tool with these settings draws, for a name to begin with: `Dashed red line with bulb`. */
 export function toolWords(using: Using): string {

@@ -5,6 +5,7 @@ import { readRules } from "../document/rulesText";
 import AnswerSample from "./AnswerSample.vue";
 import { choiceWords } from "./words";
 import { KEYS } from "../play/brushes";
+import { directionHelp } from "../play/paths";
 import { answerRows, brushRows } from "../help/answerRows";
 import { divideRows, pathRows } from "../help/pathRows";
 import { WASHES, type Mode } from "../play/divide";
@@ -21,6 +22,7 @@ const props = defineProps<{ game: Game; start: { view: View; size: Size } }>();
 defineEmits<{ leave: [drawing: Drawing, setup?: boolean] }>();
 const { game } = props;
 const { write, brushes, pens, ready } = game.proposal;
+const settings = game.proposal.reading.answers;
 const drawing = [...brushes, ...pens];
 const several = game.tools.length > 1;
 const choices = write?.choices ?? [];
@@ -232,11 +234,16 @@ function check() {
           </template>
           <p v-else-if="!choice">Empty · Press 1 to draw again.</p>
           <template v-if="'lands' in brush">
+            <p v-if="brush.name === 'Shade' && settings?.Shade?.anyLook">Any colour counts as filled.</p>
+            <p v-if="brush.name === 'Place' && settings?.Place?.ignoreDirection">The direction of a symbol does not matter.</p>
             <p v-if="brush.lands.has('spot') && brush.lands.size > 1">Hold Shift for spots.</p>
             <p class="note">Start on the same {{ active === "Shade" ? "colour" : "symbol" }} to erase it.</p>
           </template>
           <template v-else>
             <p v-if="brush.name === 'Trace' && brush.cuts">Hold Shift to cut through a cell or draw half a side.</p>
+            <p v-if="brush.name === 'Trace' && settings?.Trace?.anyLook === false">The look of each border counts.</p>
+            <p v-if="brush.name === 'Connect' && settings?.Connect?.anyLook">Any line look counts.</p>
+            <p v-if="directionHelp(brush, choice)">{{ directionHelp(brush, choice) }}</p>
             <p v-if="apart">Each drag is a separate line. Draw the whole line again to erase it.</p>
             <p v-else-if="choice" class="note">{{ brush.choices.length === 1 ? "Drag along a line you drew to erase it." : "Start along a matching line to erase it." }}</p>
             <p class="note">Drag back without letting go to take back a turn.</p>

@@ -162,7 +162,7 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
   const settings = tools.reading.answers?.Write;
   const written = used.size ? { long } : null;
   if (!written && !settings?.choices) {
-    const ready = !!(tools.division || tools.brushes.length || tools.pens.length) && !missing.size;
+    const ready = total > 0 && !!(tools.division || tools.brushes.length || tools.pens.length) && !missing.size;
     return { ...tools, write: null, written, answer, missing, total, ready };
   }
   // With no examples, offer a hand-set keypad on the grids but keep the clue blocks for clues.
