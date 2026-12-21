@@ -104,8 +104,17 @@ export interface ClueBlock {
 }
 export type GridEntry = Grid | ClueBlock;
 
-/** The author's choices about division and when a character may be dimmed. */
-export interface Play { fills?: "shade" | "divide"; borders?: "trace" | "divide"; greyAfter?: number }
+/** Only explicit changes are saved. Everything else continues to follow the drawing. */
+export const ANSWERS = ["Write", "Shade", "Place", "Trace", "Connect", "Divide"] as const;
+export type AnswerKind = typeof ANSWERS[number];
+export interface WriteSettings { name?: string; choices?: string; long?: boolean; ignoreCase?: boolean }
+export type Answers = Partial<Record<AnswerKind, { name?: string }>> & { Write?: WriteSettings };
+export interface Play {
+  fills?: "shade" | "divide";
+  borders?: "trace" | "divide";
+  greyAfter?: number;
+  answers?: Answers;
+}
 
 /** A design as a value, for reading and writing files and for making new ones. */
 export interface Design {

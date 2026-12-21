@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import { kindOf, type AreaMark, type BorderLook, type Design, type GridLook, type Ink, type Key, type Mark, type MarkKind } from "../document/design";
+import { kindOf, type AreaMark, type BorderLook, type Design, type GridLook, type Ink, type Key, type Mark, type MarkKind, type Play } from "../document/design";
 import { sideWords } from "../document/clueBlocks";
 import { copyOf, fitted, readCopy } from "../document/copying";
 import { DesignDocument, type Draft, type Drawing, type Touched } from "../document/document";
@@ -550,14 +550,13 @@ export class Studio {
   }
 
   setReading(kind: "fills" | "borders", divide: boolean): void {
-    this.settle();
     const reading = divide ? "divide" : kind === "fills" ? "shade" : "trace";
-    this.document.edit((draft) => draft.set("about", kind, reading), null);
+    this.setPlay({ ...this.document.play, [kind]: reading });
   }
 
-  greyAfter(count: number | undefined): void {
+  setPlay(play: Play): void {
     this.settle();
-    this.document.edit((draft) => draft.set("about", "greyAfter", count ? String(count) : undefined), null);
+    this.document.edit((draft) => draft.set("play", "settings", Object.keys(play).length ? play : undefined), null);
   }
 
   finishAreas(remaining: Map<string, string[]>): void {

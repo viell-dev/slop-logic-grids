@@ -264,7 +264,7 @@ it("keys a solve by the printed puzzle and available moves, never by rule spelli
   doc.edit((d) => {
     d.set("about", "title", "New title");
     d.set("about", "rules", "Corrected");
-    d.set("about", "greyAfter", "8");
+    d.set("play", "settings", { greyAfter: 8 });
     d.set("end", "text|g1/f:1,0", text("9"));
   });
   expect(key(doc)).toBe(original);

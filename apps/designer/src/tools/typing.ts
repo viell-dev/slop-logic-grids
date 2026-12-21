@@ -5,6 +5,7 @@
  * each character is written at once; longer text waits at its place until a key or a click writes it. Every place
  * written is one step of the history, and nothing typed is ever thrown away.
  */
+import { characters } from "../document/characters";
 import type { Key, TextMark } from "../document/design";
 import type { DesignDocument, Draft, Drawing } from "../document/document";
 import { cutsIn } from "../document/pieces";
@@ -50,10 +51,6 @@ interface Making {
 
 /** How far a press moves, in cells, before a drag out of its place sets the way. */
 const SETS_WAY = 0.05;
-
-const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-/** The characters of a text as a reader counts them: an accent or a skin tone stays with its letter. */
-export const characters = (text: string): string[] => [...segmenter.segment(text)].map(({ segment }) => segment);
 
 export const ARROWS: Readonly<Record<string, Point>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 

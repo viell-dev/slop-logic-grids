@@ -1,11 +1,11 @@
 import { runsOf, cellsOf } from "../geometry/cells";
 import { KINDS } from "../geometry/kinds";
 import { number } from "../geometry/names";
-import type { Design, GridEntry, Key, Look, Mark } from "./design";
+import { ANSWERS, type Design, type GridEntry, type Key, type Look, type Mark, type Play } from "./design";
 import { inksOfGrid, inksOfMark } from "./inks";
 
 export const FORMAT = "logic-grids";
-export const VERSION = 7;
+export const VERSION = 8;
 
 /**
  * A design as readable text: one line for every look and every mark. What was deleted or redrawn on the way leaves no
@@ -28,7 +28,7 @@ export function writeDesign(design: Design): string {
 
   return `${block([
     entry("format", inline(FORMAT)),
-    entry("version", inline(design.play ? VERSION : 6)),
+    entry("version", inline(design.play?.answers ? VERSION : design.play ? 7 : 6)),
     entry("id", inline(design.id)),
     entry("title", inline(design.title)),
     entry("rules", inline(design.rules)),
@@ -38,8 +38,22 @@ export function writeDesign(design: Design): string {
     entry("tools", block(tools.list().map(([id, name]) => entry(id, inline({ name }))))),
     entry("start", block(start)),
     entry("end", block(end)),
-    ...(design.play ? [entry("play", inline(design.play))] : []),
+    ...(design.play ? [entry("play", inline(playFields(design.play)))] : []),
   ])}\n`;
+}
+
+/** The order in which the author changed settings must not affect a saved file. */
+function playFields(play: Play) {
+  const fields = pick(play, "fills", "borders", "greyAfter");
+  if (play.answers) {
+    const answers: Record<string, unknown> = {};
+    for (const kind of ANSWERS) {
+      const tool = play.answers[kind];
+      if (tool) answers[kind] = pick(tool, "name", "choices", "long", "ignoreCase");
+    }
+    fields.answers = answers;
+  }
+  return fields;
 }
 
 function gridText(grid: GridEntry): string {

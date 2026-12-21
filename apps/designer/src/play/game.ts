@@ -1,4 +1,5 @@
-import { kindOf, placeOf, type Key, type TextLook } from "../document/design";
+import { kindOf, placeOf, type AnswerKind, type Key, type TextLook } from "../document/design";
+import { characters } from "../document/characters";
 import { DesignDocument, type PlayHistory } from "../document/document";
 import { eraseText, textOf, writeText } from "../document/texts";
 import { cellTowards, stepped, wayOf, type Arrow, type Standing } from "../geometry/arrows";
@@ -6,17 +7,15 @@ import type { Field } from "../geometry/fields";
 import type { Cell, Point } from "../geometry/names";
 import { distance } from "../geometry/shape";
 import { paintStroke } from "../strokes/paint";
-import { characters } from "../tools/typing";
-import { answerText, matches, type Proposal } from "./proposal";
-import { KEYS, locked, type BrushName } from "./brushes";
+import { answerText, fold, matches, sameText, type Proposal } from "./proposal";
+import { KEYS, locked } from "./brushes";
 import { clueAt, cluesAt, draw, targetAt } from "./draw";
-import type { Pen } from "./paths";
 import { pathStroke, sideAt } from "./trace";
 import { Divider, WASHES } from "./divide";
 import { Guides } from "./guides";
 import { clearNote, COLOURS, WRITING, note, type Mode, type Writing } from "./notes";
 
-export type Tool = "Write" | BrushName | Pen["name"] | "Divide";
+export type Tool = AnswerKind;
 
 export type Result = "match" | "different" | "nothing" | null;
 export interface Progress {
@@ -125,10 +124,11 @@ export class Game {
     const value = write.given.get(cursor) ?? this.text(cursor);
     if (!value) return [];
     const cells: Cell[] = [];
-    for (const [cell, given] of write.given) if (given === value) cells.push(cell);
-    for (const [key, mark] of this.marks) if ("text" in mark && mark.text === value) cells.push(placeOf(key));
+    const matchesValue = (text: string) => sameText(text, value, !!this.proposal.reading.answers?.Write?.ignoreCase);
+    for (const [cell, given] of write.given) if (matchesValue(given)) cells.push(cell);
+    for (const [key, mark] of this.marks) if ("text" in mark && matchesValue(mark.text)) cells.push(placeOf(key));
     if (!this.hidden) for (const [cell, notes] of this.sheet.notes) {
-      if (!this.text(cell) && (notes.corner?.includes(value) || notes.centre?.includes(value))) cells.push(cell);
+      if (!this.text(cell) && (notes.corner?.some(matchesValue) || notes.centre?.some(matchesValue))) cells.push(cell);
     }
     return cells;
   }
@@ -138,12 +138,13 @@ export class Game {
     const { write } = this.proposal;
     if (!write?.greyAfter || !this.guides.helpers.grey) return new Set();
     const count = new Map<string, number>();
+    const compare = this.proposal.reading.answers?.Write?.ignoreCase ? fold : (key: string) => key;
     const add = (word: string) => {
-      for (const key of characters(word)) count.set(key, (count.get(key) ?? 0) + 1);
+      for (const key of characters(word).map(compare)) count.set(key, (count.get(key) ?? 0) + 1);
     };
     for (const word of write.given.values()) add(word);
     for (const mark of this.marks.values()) if ("text" in mark) add(mark.text);
-    return new Set(write.choices.filter((key) => (count.get(key) ?? 0) >= write.greyAfter!));
+    return new Set(write.choices.filter((key) => (count.get(compare(key)) ?? 0) >= write.greyAfter!));
   }
   get brush() { return this.proposal.brushes.find(({ name }) => name === this.active); }
   get pen() { return this.proposal.pens.find(({ name }) => name === this.active); }
@@ -357,8 +358,16 @@ export class Game {
     const text = input === " " ? input : answerText(input);
     const parts = characters(text);
     if (!parts.length || ((!write.long || mode !== "Answer") && parts.length > 1)) return;
-    const taken = parts.map((part) => write.choices.includes(part) ? part : part.toUpperCase());
-    if (!taken.every((c) => write.choices.includes(c))) return;
+    const taken: string[] = [];
+    for (const part of parts) {
+      if (write.choices.includes(part)) taken.push(part);
+      else if (this.proposal.reading.answers?.Write?.ignoreCase) {
+        const key = write.choices.find((key) => fold(part) === fold(key));
+        if (!key) return;
+        taken.push(key);
+      } else if (write.choices.includes(part.toUpperCase())) taken.push(part.toUpperCase());
+      else return;
+    }
     const value = taken.join("");
     if (mode !== "Answer") return this.writeNote(mode, value);
     const clear = !write.long && this.selected.every((cell) => this.text(cell) === value);

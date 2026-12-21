@@ -140,8 +140,9 @@ division](./apps/designer/examples/rectangle-division.json). For notes, [Nine bo
 Play](./apps/designer/examples/nine-boxes-play.json) has the same clues as the drawing exercise and
 a saved answer.
 
-- **Write** takes its characters from End. Digits and letters come with the rest of their set to
-  keep missing ones a secret. A character in Start that Write could enter is a given and stays put.
+- By default **Write** takes its characters from End. Digits and letters come with the rest of their
+  set to keep missing ones a secret. A character in Start that Write could enter is a given and
+  stays put.
 - Click or drag to select. Click a selected cell or blank paper to clear the selection. Shift-click
   or Shift-drag to add cells. Start on a selected cell to remove cells instead. With Shift, going
   back over a cell leaves the change in place.
@@ -154,8 +155,8 @@ a saved answer.
 - **Colour** tints the selected cells. A note goes in every selected cell. Repeat to clear it.
   Written notes hide under an answer and return when you clear it. **Delete** and the right button
   erase in the current mode.
-- In **Answer**, the same character again clears it. Where End has longer answers, keep typing to
-  add characters instead. Backspace takes the last one.
+- In **Answer**, the same character again clears it. Where longer answers are allowed, keep typing
+  to add characters instead. Backspace takes the last one.
 - Arrows move, Shift and arrows extend the selection, Tab goes to the next empty cell. Esc leaves
   the sheet for the controls. On the right, **How to answer** sits above the controls. **Show me**
   and **Help** (F1) open the same pictures for the selected tool.
@@ -205,11 +206,23 @@ design file. Reload to continue, or open the same design and press **Play**. A c
 Start or available moves starts a fresh game. Correcting a rule or fixing End keeps your game if the
 tools, choices and locked places stay the same. If the browser runs out of space, Play warns you.
 
-In End, **Answer tools** shows what can be entered. For now it covers text in whole cells, fills,
-symbols, areas, borders and lines through touching cells. For a loop you can start anywhere, go
-either way and draw it in several strokes. If something is missing, click its reason to select it.
-Until everything is covered, you can play without checking. The [player
+### Set up the answer
+
+In End, leave nothing selected to see **Answer tools**. For now it covers text in whole cells,
+fills, symbols, areas, borders and lines through touching cells. For a loop you can start anywhere,
+go either way and draw it in several strokes. If something is missing, click its reason to select
+it. Until everything is covered, you can play without checking. The [player
 plan](./docs/plans/prototype-23.md) lists what comes next.
+
+Give any tool a **Name** to use in Play, including in the pictures and the result of Check. Changing
+the name keeps your game and leaves the tool free to follow the drawing.
+
+For **Write**, type the **Characters** together to set the keypad yourself. For example, enter
+`1234★` to offer a star even if the answer never uses it. The buttons below show exactly what the
+solver will see. A short keypad can give away which digits or letters never occur. **Use characters
+from End** goes back to the automatic set. Choose **Length** to allow one character or longer
+answers, and **Ignore upper and lower case** to let either case count. **Add Write** offers a keypad
+even before you draw an answer. You can play then, but there is nothing to check.
 
 Where colours cover the grid or borders split it, **Play** asks once what matters. Choose **The
 colours matter** for a picture, **The loop matters** for a loop, or **It divides the grid** for
@@ -244,11 +257,11 @@ exercises of the plan (layered 5 × 5, split sums, coloured picture, perforated 
 mixed 6 × 6). Each puzzle has a script beside it that finds its one solution and compares End with
 it.
 
-**Files need not stay readable while there are prototypes.** A design with a saved choice about
-colours, borders or greying out characters uses version 7. Other designs still use version 6 from
-Prototype 22. The designer reads both. A file with marks that this version cannot draw yet opens all
-the same. The designer says how many there are and saves them unchanged, except that symbols in a
-cut cell move with its cuts as texts do.
+**Files need not stay readable while there are prototypes.** A design with custom tool names or
+Write settings uses version 8. Choices about colours, borders or greying out alone use version 7.
+Other designs use version 6 from Prototype 22. The designer reads all three. A file with marks that
+this version cannot draw yet opens all the same. The designer says how many there are and saves them
+unchanged, except that symbols in a cut cell move with its cuts as texts do.
 
 ## Contributing and reporting problems
 

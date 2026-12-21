@@ -5,10 +5,11 @@ import { isKind, KINDS } from "../geometry/kinds";
 import { LIMIT, readPlace, type Place, type Point, type Spelled } from "../geometry/names";
 import { isPlace, slicesOf } from "../geometry/shape";
 import {
-  keyOf, type AreaLook, type BorderLook, type ClueBlock, type Design, type FillLook, type Grid, type GridEntry, type Ink,
+  ANSWERS, keyOf, type Answers, type AreaLook, type BorderLook, type ClueBlock, type Design, type FillLook, type Grid, type GridEntry, type Ink,
   type Key, type LineLook, type Look, type Mark, type MarkKind, type Paint, type SymbolLook, type TextLook,
 } from "./design";
 import { slicesAt } from "./fills";
+import { visibleCharacters } from "./characters";
 import { storedTurn } from "./symbols";
 import { asObject, field, readChoice, readList, readNumber, readString } from "./jsonFields";
 import { FORMAT, VERSION } from "./writeFile";
@@ -34,7 +35,8 @@ export function readDesign(text: string): Design {
   }
   const file = asObject(parsed, "The design");
   checkVersion(file);
-  const play = file.version === VERSION && file.play !== undefined ? asObject(file.play, "Play") : {};
+  const play = file.version !== 6 && file.play !== undefined ? asObject(file.play, "Play") : {};
+  const answers = file.version === VERSION && play.answers !== undefined ? readAnswers(play.answers) : undefined;
   const fills = play.fills === undefined ? undefined : readChoice(play.fills, "Fills", ["shade", "divide"]);
   const borders = play.borders === undefined ? undefined : readChoice(play.borders, "Borders", ["trace", "divide"]);
   const greyAfter = play.greyAfter === undefined ? undefined : readWhole(play.greyAfter, "Grey out after", 1, MOST_CELLS);
@@ -60,8 +62,30 @@ export function readDesign(text: string): Design {
     grids,
     start: drawing("start"),
     end: drawing("end"),
-    ...(fills || borders || greyAfter ? { play: { ...(fills && { fills }), ...(borders && { borders }), ...(greyAfter && { greyAfter }) } } : {}),
+    ...(fills || borders || greyAfter || answers ? { play: {
+      ...(fills && { fills }), ...(borders && { borders }), ...(greyAfter && { greyAfter }), ...(answers && { answers }),
+    } } : {}),
   };
+}
+
+function readAnswers(value: unknown): Answers {
+  const answers: Answers = {};
+  for (const [key, settings] of Object.entries(asObject(value, "Answer tools"))) {
+    const kind = readChoice(key, "Answer tool", ANSWERS);
+    const tool = asObject(settings, kind);
+    const name = tool.name === undefined ? "" : readString(tool.name, "Tool name").trim();
+    if (name) answers[kind] = { name };
+    if (kind !== "Write") continue;
+    const write = answers.Write ??= {};
+    if (tool.choices !== undefined) {
+      const choices = readString(tool.choices, "Characters");
+      if (!visibleCharacters(choices).trim() || /[\r\n\t]/.test(choices)) throw new Error("Write needs visible characters on one line.");
+      write.choices = choices;
+    }
+    if (tool.long !== undefined) write.long = readFlag(tool.long, "Longer answers");
+    if (tool.ignoreCase !== undefined) write.ignoreCase = readFlag(tool.ignoreCase, "Ignore case");
+  }
+  return answers;
 }
 
 function checkVersion(file: Source): void {
@@ -76,7 +100,7 @@ function checkVersion(file: Source): void {
 
 /** Why a design of some version cannot be read, if it cannot. */
 export function wrongVersion(version: unknown): string | null {
-  if (version === 6 || version === VERSION) return null;
+  if (version === 6 || version === 7 || version === VERSION) return null;
   return typeof version === "number" && version < VERSION
     ? "An earlier prototype made this design, and this one cannot read it. Draw the puzzle again."
     : "A later version of Logic Grids made this design.";
