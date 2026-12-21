@@ -129,6 +129,7 @@ test("each design keeps its last settings, and a new one starts with the name an
   await expect(panel(page).getByLabel("Title of the rules")).toHaveValue("How to");
   await expect(panel(page).getByRole("radio", { name: "Right" })).toBeChecked();
   await page.reload();
+  await expect(designer.sheet).toBeVisible();
   await page.keyboard.press("Control+o");
   await page.getByRole("dialog", { name: "Open" }).getByRole("button", { name: /^Split sums/ }).click();
   await designer.button("Export").click();

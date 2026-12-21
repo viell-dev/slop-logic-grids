@@ -4,6 +4,10 @@ import type { Proposal } from "../play/proposal";
 import { puzzleKey } from "../play/progress";
 import { OFF, type Helpers } from "../play/guides";
 import type { Size, View } from "../sheet/view";
+import { KeptDesigns } from "./keptDesigns";
+
+/** Only puzzles opened to play go here. Opening a file to solve never writes to the designer's list. */
+export const puzzles = new KeptDesigns("logic-grids-puzzles");
 
 const HERE = "logic-grids/playing";
 const SETTINGS = "logic-grids/guides";
@@ -21,7 +25,7 @@ export function wasPlaying(id: string): boolean {
   catch { return false; }
 }
 
-export function openGame(design: DesignDocument, proposal: Proposal): Game {
+export function openGame(design: DesignDocument, proposal: Proposal) {
   const key = puzzleKey(design, proposal);
   let game: Game | undefined;
   try {
@@ -37,7 +41,8 @@ export function openGame(design: DesignDocument, proposal: Proposal): Game {
     const choices = JSON.parse(localStorage.getItem(SETTINGS) ?? "{}") as Helpers;
     for (const name of Object.keys(OFF) as (keyof Helpers)[]) game.guides.helpers[name] = choices[name] === true;
   } catch { /* The helpers start off. */ }
-  return game;
+  const kept = puzzles.keepPuzzle(key, design.toDesign()).then(() => true, () => false);
+  return { game, key, kept };
 }
 
 export function keepHelpers(choices: Helpers) {

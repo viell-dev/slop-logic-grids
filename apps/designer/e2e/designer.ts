@@ -14,7 +14,7 @@ export class Designer {
     await this.page.addInitScript(() => {
       for (const name of ["showOpenFilePicker", "showSaveFilePicker"]) Object.defineProperty(window, name, { value: undefined });
     });
-    await this.page.goto("./");
+    await this.page.goto("./?design");
     await expect(this.sheet).toBeVisible();
   }
 
@@ -79,6 +79,11 @@ export class Designer {
   }
 
   async load(text: string, name = "puzzle.json"): Promise<void> {
+    await this.page.keyboard.press("Control+o");
+    await this.chooseFile(text, name);
+  }
+
+  async chooseFile(text: string, name = "puzzle.json"): Promise<void> {
     // Playwright's Firefox sends cancel as soon as it intercepts a file chooser, before setFiles.
     // Supply the File directly on the next file input, keeping the normal reader and download path.
     if (this.page.context().browser()?.browserType().name() === "firefox") {
@@ -93,11 +98,9 @@ export class Designer {
           this.dispatchEvent(new Event("change", { bubbles: true }));
         };
       }, { text, name });
-      await this.page.keyboard.press("Control+o");
       await this.button("Choose a file…").click();
       return;
     }
-    await this.page.keyboard.press("Control+o");
     const chooser = this.page.waitForEvent("filechooser");
     await this.button("Choose a file…").click();
     await (await chooser).setFiles({ name, mimeType: "application/json", buffer: Buffer.from(text) });
