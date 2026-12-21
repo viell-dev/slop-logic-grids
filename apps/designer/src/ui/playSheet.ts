@@ -4,7 +4,8 @@ import { isArrow } from "../geometry/arrows";
 import { toField, toSheet, type Field } from "../geometry/fields";
 import type { Point } from "../geometry/names";
 import { centreOf } from "../geometry/shape";
-import type { Game } from "../play/game";
+import type { Game, Tool } from "../play/game";
+import { KEYS } from "../play/brushes";
 import { answerSelection } from "../sheet/answerSelection";
 import { extentOf } from "../sheet/picture";
 import { Sheet } from "../sheet/sheet";
@@ -22,6 +23,9 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   const canRedo = ref(false);
   const selected = ref(0);
   const result = ref(game.result);
+  const active = ref(game.active);
+  const choice = ref(game.choice);
+  const pipette = ref(false);
   const { sheet: document } = game;
   let sheet: Sheet;
   let { view, size } = start;
@@ -58,13 +62,15 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   }
 
   function refresh(follow = false) {
+    active.value = game.active;
+    choice.value = game.choice;
     canUndo.value = document.canUndo;
     canRedo.value = document.canRedo;
     selected.value = game.selected.length;
     result.value = game.result;
     sheet.setSelection(answerSelection(game));
     const { cursor, proposal: { write } } = game;
-    if (!cursor || !write) {
+    if (!cursor || !write || game.brush) {
       where.value = "";
       return;
     }
@@ -92,10 +98,10 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     if (event.button === 1) pan = { id: event.pointerId, at };
     else {
       const point = fromPixel(view, at);
-      const [field] = document.fields.printedAt(point);
+      const field = game.brush ? document.fields.at(point) : document.fields.printedAt(point)[0];
       if (!field) return;
       const action = game.drag(field, toField(field, point), event.button === 2, event.shiftKey);
-      if (!action) return;
+      if (!action) return refresh();
       drag = { id: event.pointerId, field, action };
       refresh();
     }
@@ -109,6 +115,10 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     } else if (drag?.id === event.pointerId) {
       drag.action.move(toField(drag.field, fromPixel(view, pixel(event))));
       refresh();
+    } else if (game.brush) {
+      const point = fromPixel(view, pixel(event));
+      const field = document.fields.at(point);
+      pipette.value = !!field && !!game.clue(field, toField(field, point), event.shiftKey);
     }
   }
   function finish(cancel = false) {
@@ -130,6 +140,15 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   const history = (action: Parameters<Game["history"]>[0]) => act(() => game.history(action), action === "restart");
   const type = (value: string) => act(() => game.type(value));
   const clear = (back = false) => act(() => game.clear(back));
+  const use = (tool: Tool) => act(() => {
+    game.use(tool);
+    pipette.value = false;
+    focus();
+  });
+  const pick = (index: number) => act(() => {
+    game.pick(index);
+    focus();
+  });
 
   /** Composition and dead keys go through the input field, never through key names. */
   function typed(event: Event) {
@@ -150,7 +169,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
       else if (event.target === input.value) host.value!.focus();
       else focus();
     });
-    if (key === "F1" && game.proposal.write) return run(() => { help.value = !help.value; });
+    if (key === "F1" && game.active) return run(() => { help.value = !help.value; });
     if (event.ctrlKey || event.metaKey) {
       if (key === "Enter") return run(() => act(() => game.check()));
       if (key === "0") return run(fit);
@@ -158,9 +177,18 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
       if (key.toLowerCase() === "y") return run(() => history("redo"));
       return;
     }
-    if (event.altKey) return;
+    if (event.altKey) {
+      const tool = game.tools[Number(key) - 1];
+      if (tool) return run(() => use(tool));
+      return;
+    }
     if (key === "Home") return run(home);
     if (event.target !== input.value) return;
+    if (game.brush) {
+      if (KEYS.includes(key.toLowerCase())) return run(() => type(key));
+      if (key === "+" || key === "=" || key === "-") return run(() => scale(key === "-" ? -1 : 1));
+      return;
+    }
     if (key === "Tab") return run(() => act(() => game.nextEmpty(event.shiftKey), true));
     if (isArrow(key)) return run(() => act(() => game.arrow(key, event.shiftKey), true));
     if (key === "Delete" || key === "Backspace") return run(() => clear(key === "Backspace"));
@@ -169,7 +197,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
 
   const observer = new ResizeObserver(resize);
   onMounted(() => {
-    sheet = new Sheet(host.value!, document, ["start", "end"]);
+    sheet = new Sheet(host.value!, document, ["start", "end"], true);
     resize();
     observer.observe(host.value!);
     if (!game.cursor) game.nextEmpty();
@@ -181,5 +209,8 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     drag?.action.finish(true);
     sheet.dispose();
   });
-  return { host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed, focus, act, type, clear, history, scale, fit, home };
+  return {
+    host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
+    focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette,
+  };
 }

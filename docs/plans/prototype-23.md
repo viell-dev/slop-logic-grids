@@ -176,6 +176,12 @@ sit on the grid, one of a sort. Only these differ:
   symbol and its direction. The pointer turns into a pipette where a click would take something, and
   the click does nothing else. This works wherever the active tool cannot answer, such as in clue
   blocks and beside the grid. Write has nothing to pick up.
+- Where Place offers spots as well as other places, Shift reaches the spots as in the designer. A
+  given and an answer on the same side or corner stand beside one another. Each has room even when
+  it is the first symbol of its drawing there.
+- An erased cut can leave two painted halves behind. If the halves make a whole colour or a
+  two-colour tile, Shade offers that choice. A part that cannot be entered needs a cut in Start. The
+  author sees it in the list of marks still to cover.
 
 ### The right button and erasing
 
@@ -443,6 +449,17 @@ the designer.
 ### Ten play puzzles
 
 Original constructions, built on the proof puzzles of Prototype 22 where possible.
+
+[Split-colour picture](../../apps/designer/examples/split-colour-picture.json), [One star per
+region](../../apps/designer/examples/one-star-per-region.json) and [Three-axis picture with a
+zero](../../apps/designer/examples/three-axis-with-zero.json) have [comparison and stroke
+tests](../../apps/designer/src/play/brushes.test.ts) and [browser
+solves](../../apps/designer/e2e/shade-place.spec.ts). The latter also try the overshoot of scenario
+2 on a 15 × 15 sheet. Crossing out finished clues belongs to slice 5.
+
+For Show mistakes at once, outline the extra shaded cell or the tile turned the other way, the star
+in its new place, or the triangle painted the wrong colour. Nothing should show at the empty place a
+star came from.
 
 | #   | Puzzle               | What it proves                                                                                                    |
 | --- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |

@@ -13,6 +13,16 @@ import { centreOf, middle, outlineOf, slicesFrom, slicesOf, spokeEnd, subtract }
 import { areaKeys } from "../tools/area";
 import type { Uses } from "../tools/recolour";
 import type { DrawingToolId, Using } from "../tools/toolbox";
+import type { Choice } from "../play/brushes";
+
+export function choiceWords(choice: Choice): string {
+  if ("paint" in choice) {
+    const paint = paintWords(choice.paint);
+    return choice.facing === undefined ? paint : paint + ", first colour " + facingWords(choice.facing);
+  }
+  const { look, turn } = choice;
+  return paintWords(look.ink) + " " + shapeWords(look) + (turn ? " turned " + turn + "°" : "");
+}
 
 const lowest = new WeakMap<Field, Record<string, number>>();
 

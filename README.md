@@ -14,10 +14,10 @@ can be saved as pictures.
 
 It is finished as a prototype: the repository owner has drawn puzzles of their own with it. [The
 plan](./docs/plans/prototype-22.md) says how each part of it behaves. [Prototype
-23](https://github.com/viell-dev/slop-logic-grids/milestone/23) is under way. Its first part lets
-you [play puzzles with written answers](#play) in the designer. The previous designer, [Prototype
-21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21), can still be run from
-its tag.
+23](https://github.com/viell-dev/slop-logic-grids/milestone/23) is under way. You can [play
+puzzles](#play) in the designer by writing, shading and placing symbols. The previous designer,
+[Prototype 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21), can still be
+run from its tag.
 
 ![A small number puzzle with a thermometer, a cage, ringed numbers and clues on all four sides, the settings for lines and the rules beside it](./docs/images/designer.png)
 
@@ -124,11 +124,15 @@ next to it and around it. It can begin with slots for clues on its sides.
 
 ## Play
 
-Draw the clues in **Start** and write the answers in cells in **End**. For a short puzzle, try [Four
-elements](./apps/designer/examples/four-elements.json) with **Open** and **Choose a file**. [Binary
-strip](./apps/designer/examples/binary-strip.json) takes more looking ahead. Press **Play** (Alt+P)
-from either drawing. Start stays on the sheet. Your answers go over it in blue. **Start** and
-**End** take you back to drawing, with the design and its undo history intact.
+Draw the clues in **Start** and the answer in **End**. Press **Play** (Alt+P) from either drawing.
+Start stays on the sheet. The tools on the right come from what End adds. **Start** and **End** take
+you back to drawing, with the design and its undo history intact.
+
+To try a short puzzle, use **Open** and **Choose a file** to open [Four
+elements](./apps/designer/examples/four-elements.json) or [One star per
+region](./apps/designer/examples/one-star-per-region.json). For shading, try [Split-colour
+picture](./apps/designer/examples/split-colour-picture.json) or [Three-axis
+picture](./apps/designer/examples/three-axis-with-zero.json) on triangles.
 
 - **Write** takes its characters from End. Digits and letters come with the rest of their set to
   keep missing ones a secret. A character in Start that Write could enter is a given and stays put.
@@ -139,14 +143,23 @@ from either drawing. Start stays on the sheet. Your answers go over it in blue. 
 - Arrows move, Shift and arrows extend the selection, Tab goes to the next empty cell. Esc leaves
   the sheet for the controls. On the right, **How to answer** sits above the controls. **Show me**
   and **Help** (F1) open the same pictures for the selected tool.
+- **Shade** colours cells. **Place** puts symbols on the grid. Click or drag to draw. Start on the
+  same colour or symbol to erase it. Drag back to take back part of a stroke. Undo takes back the
+  whole stroke.
+- When there are several choices, click one, press its key (1 to 9, then a to z), or click a clue
+  where the pointer becomes a pipette. A tile in two colours is picked up as a whole, the same way
+  round. Alt with a number switches tools.
+- With Shade and Place, the right button marks ✕ for “not here”. Start on a ✕ to clear crosses. An
+  answer and a ✕ replace each other. **Empty** (0) clears both for the selected tool. Crosses never
+  count when checking. A printed mark that the tool could draw is a given and stays put.
 - On the left, **Check** (Ctrl+Enter) and its result sit below the rules. Check compares with the
   saved answer. It knows nothing of the rules. **Tell me when it is solved** announces a match on
   its own and starts off. **Start again** clears the answers in one step that you can undo.
 
-In End, **Answer tools** shows what can be entered. For now only text in whole cells can be
-answered. If something is missing, click its reason to select it. Until everything is covered, you
-can play without checking. Your answers last until you change the design, open another one or close
-the page. The [player plan](./docs/plans/prototype-23.md) lists what comes next.
+In End, **Answer tools** shows what can be entered. For now it covers text in whole cells, fills and
+symbols on the grid. If something is missing, click its reason to select it. Until everything is
+covered, you can play without checking. Your answers last until you change the design, open another
+one or close the page. The [player plan](./docs/plans/prototype-23.md) lists what comes next.
 
 ## Keep your work
 

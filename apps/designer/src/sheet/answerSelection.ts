@@ -1,13 +1,27 @@
 import { toSheet } from "../geometry/fields";
 import { outlinesOf } from "../geometry/outline";
+import { pointOf } from "../geometry/shape";
 import type { Game } from "../play/game";
 import { cursorShapes, HIGHLIGHT } from "./overlay";
 import { path, type Shape } from "./shapes";
-import { closedPath } from "./units";
+import { closedPath, openPath } from "./units";
 
 /** One rim around the selection. A dotted cursor can travel over givens without selecting them. */
-export function answerSelection({ selected, sheet, cursor }: Game): Shape[] {
+export function answerSelection({ selected, sheet, cursor, active }: Game): Shape[] {
   const shapes: Shape[] = [];
+  let crosses = "";
+  for (const key of sheet.crosses.keys()) {
+    const place = key.slice(key.indexOf("|") + 1);
+    const field = sheet.fields.of(place)!;
+    const [x, y] = toSheet(field, pointOf(field.lattice, place));
+    const r = field.unit * 0.13;
+    crosses += openPath([[x - r, y - r], [x + r, y + r]]) + openPath([[x - r, y + r], [x + r, y - r]]);
+  }
+  if (crosses) {
+    shapes.push(path(crosses, { stroke: "#fff", "stroke-width": 5, "stroke-linecap": "round" }));
+    shapes.push(path(crosses, { stroke: "#435d80", "stroke-width": 2.5, "stroke-linecap": "round" }));
+  }
+  if (active !== "Write") return shapes;
   for (const field of sheet.fields.list) {
     const cells = selected.filter((cell) => field.cells.has(cell));
     if (cells.length) {

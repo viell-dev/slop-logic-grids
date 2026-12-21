@@ -1,0 +1,94 @@
+{
+  "format": "logic-grids",
+  "version": 6,
+  "id": "play-three-axis-picture",
+  "title": "Three-axis picture",
+  "rules": "Colour triangles to make a picture. The numbers at the end of a row or of a slanted strip give the lengths of its runs of coloured triangles, in order and each in its colour. At least one cell stays empty between two runs of the same colour. Runs of different colours may touch. A zero or a line without numbers means the whole line stays empty.",
+  "colours": [],
+  "grids": {
+    "g1": {
+      "kind": "triangle", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 5, 11], [1, 3, 11], [2, 1, 11], [3, 0, 10], [4, 0, 8], [5, 0, 6]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    },
+    "g1.left": {
+      "kind": "clues", "name": "Rows, left", "of": "g1", "axis": "r", "end": "start",
+      "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
+      "look": { "lines": "none", "frame": "none" }
+    },
+    "g1.lower-right": {
+      "kind": "clues", "name": "\\ strips, lower right", "of": "g1", "axis": "q", "end": "end",
+      "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
+      "look": { "lines": "none", "frame": "none" }
+    },
+    "g1.upper-right": {
+      "kind": "clues", "name": "/ strips, upper right", "of": "g1", "axis": "s", "end": "end",
+      "depth": 2, "slot": 1, "gap": 0.12, "shifts": true,
+      "look": { "lines": "none", "frame": "none" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "auto", "size": 0.5, "weight": 400, "face": "sans", "backing": "place", "backingPaint": "#c8452f" },
+    "l2": { "ink": "auto", "size": 0.5, "weight": 400, "face": "sans", "backing": "place", "backingPaint": "#22335c" },
+    "l3": { "ink": "auto", "size": 0.5, "weight": 400, "face": "sans" },
+    "l4": { "paint": "#c8452f" },
+    "l5": { "paint": "#22335c" }
+  },
+  "tools": {},
+  "start": {
+    "text|g1.left/f:0;0": { "look": "l1", "text": "1" },
+    "text|g1.left/f:1;0": { "look": "l1", "text": "3" },
+    "text|g1.left/f:2;0": { "look": "l1", "text": "5" },
+    "text|g1.left/f:2;1": { "look": "l1", "text": "1" },
+    "text|g1.left/f:3;0": { "look": "l2", "text": "9" },
+    "text|g1.left/f:4;0": { "look": "l2", "text": "7" },
+    "text|g1.left/f:5;0": { "look": "l3", "text": "0" },
+    "text|g1.lower-right/f:1;0": { "look": "l1", "text": "1" },
+    "text|g1.lower-right/f:1;1": { "look": "l2", "text": "4" },
+    "text|g1.lower-right/f:2;0": { "look": "l1", "text": "1" },
+    "text|g1.lower-right/f:2;1": { "look": "l2", "text": "4" },
+    "text|g1.lower-right/f:3;0": { "look": "l1", "text": "3" },
+    "text|g1.lower-right/f:3;1": { "look": "l2", "text": "4" },
+    "text|g1.lower-right/f:4;0": { "look": "l1", "text": "5" },
+    "text|g1.lower-right/f:4;1": { "look": "l2", "text": "3" },
+    "text|g1.lower-right/f:5;0": { "look": "l2", "text": "1" },
+    "text|g1.upper-right/f:4;0": { "look": "l2", "text": "1" },
+    "text|g1.upper-right/f:4;1": { "look": "l1", "text": "1" },
+    "text|g1.upper-right/f:5;0": { "look": "l2", "text": "3" },
+    "text|g1.upper-right/f:5;1": { "look": "l1", "text": "5" },
+    "text|g1.upper-right/f:6;0": { "look": "l2", "text": "4" },
+    "text|g1.upper-right/f:6;1": { "look": "l1", "text": "3" },
+    "text|g1.upper-right/f:7;0": { "look": "l2", "text": "4" },
+    "text|g1.upper-right/f:7;1": { "look": "l1", "text": "1" },
+    "text|g1.upper-right/f:8;0": { "look": "l2", "text": "4" }
+  },
+  "end": {
+    "fill|g1/f:1,2,R": { "look": "l4" },
+    "fill|g1/f:1,3,L": { "look": "l5" },
+    "fill|g1/f:1,3,R": { "look": "l5" },
+    "fill|g1/f:1,4,L": { "look": "l5" },
+    "fill|g1/f:1,4,R": { "look": "l5" },
+    "fill|g1/f:2,2,R": { "look": "l4" },
+    "fill|g1/f:2,3,L": { "look": "l5" },
+    "fill|g1/f:2,3,R": { "look": "l5" },
+    "fill|g1/f:2,4,L": { "look": "l5" },
+    "fill|g1/f:2,4,R": { "look": "l5" },
+    "fill|g1/f:3,1,R": { "look": "l4" },
+    "fill|g1/f:3,2,L": { "look": "l4" },
+    "fill|g1/f:3,2,R": { "look": "l4" },
+    "fill|g1/f:3,3,L": { "look": "l5" },
+    "fill|g1/f:3,3,R": { "look": "l5" },
+    "fill|g1/f:3,4,L": { "look": "l5" },
+    "fill|g1/f:3,4,R": { "look": "l5" },
+    "fill|g1/f:4,0,R": { "look": "l4" },
+    "fill|g1/f:4,1,L": { "look": "l4" },
+    "fill|g1/f:4,1,R": { "look": "l4" },
+    "fill|g1/f:4,2,L": { "look": "l4" },
+    "fill|g1/f:4,2,R": { "look": "l4" },
+    "fill|g1/f:4,3,L": { "look": "l5" },
+    "fill|g1/f:4,3,R": { "look": "l5" },
+    "fill|g1/f:4,4,L": { "look": "l5" },
+    "fill|g1/f:5,3,L": { "look": "l5" }
+  }
+}
