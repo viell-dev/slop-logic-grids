@@ -12,6 +12,7 @@ import { nextMark } from "./sample";
 import { areaWords, borderWords, cellWords, lineWords, paintWords, shapeWords, textWords } from "./words";
 
 export interface Selected {
+  keys: readonly Key[];
   /** How many there are: `1 line`, `3 texts`, or `5 marks` of several kinds. */
   words: string;
   /** The kinds, when there are several, with how many there are of each. */
@@ -40,6 +41,7 @@ export function selectedOf(document: DesignDocument, drawing: Drawing, { keys, k
   if (!mark) return null;
   const several = kinds.size > 1;
   return {
+    keys,
     words: counted(keys.length, several ? "mark" : kindOf(first!)),
     kinds: several ? [...kinds].map(([kind, count]) => ({ kind, words: counted(count, kind) })) : [],
     using,

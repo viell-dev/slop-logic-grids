@@ -36,6 +36,8 @@ export interface Move {
   shares?: "beside" | "over";
   /** Move to End or Move to Start is pressed, which takes what is selected to the other drawing and goes there. Only Select has it. */
   carries?: true;
+  /** After selecting marks in End, tick Leave out of answer. */
+  omit?: true;
   /** The pipette is picked up on the colour line before this click, which takes the colour there and draws nothing. */
   pipette?: true;
   /** The colour that the tool's one becomes in the whole design before this move, with Change it everywhere. Only Fill has it. */
@@ -1159,6 +1161,16 @@ const drawings: Row[] = [
     look: { ...CONTINUE, ink: TEAL },
     moves: [{ way: [[0.7, 0.7]], button: "left", typed: ["3", "1", "2"] }],
     frames: ["before", { move: 0, key: 1 }, { move: 0, key: 2 }],
+  },
+  {
+    caption: "Select the star. Tick Leave out of answer.",
+    says: "End holds three digits and a star. Select the star and tick Leave out of answer. The star stays in End. Play asks for just the digits.",
+    tool: "select",
+    grid: { kind: "square", columns: 4, rows: 1 },
+    drawing: "end",
+    solution: { ...written("3", "f:0,0"), ...written("1", "f:1,0"), ...written("2", "f:2,0"), ...written("★", "f:3,0") },
+    moves: [{ way: [[3.5, 0.5]], button: "left" }, { way: [[3.8, 0.8]], button: "none", omit: true }],
+    frames: [{ move: 0, point: 0 }, { move: 1, point: 0 }],
   },
 ];
 

@@ -33,7 +33,8 @@ const write = computed(() => props.proposal.write);
 const settings = computed(() => props.proposal.reading.answers?.Write);
 const custom = computed(() => props.proposal.reading.answers);
 const pending = computed(() => offer(props.proposal, props.using));
-const keypad = computed(() => keypadFor(write.value?.choices ?? []).keypad);
+const layout = computed(() => keypadFor(write.value?.choices ?? []));
+const keypad = computed(() => layout.value.keypad);
 const gaps = computed(() => {
   const keys = new Set(keypad.value);
   return choicesOf(keys).filter((key) => !keys.has(key));
@@ -131,7 +132,12 @@ function grey(event: Event) {
       </button>
       <button type="button" :aria-pressed="proposal.reading[kind] === 'divide'" @click="$emit('read', kind, true)">It divides the grid</button>
     </template>
-    <p v-if="proposal.total" :class="{ covered: !proposal.missing.size }">{{ covered }} of {{ proposal.total }} marks in End covered.</p>
+    <p v-if="proposal.total" :class="{ covered: !proposal.missing.size }">
+      {{ covered }} of {{ proposal.total }} {{ proposal.total === 1 ? "mark" : "marks" }} in End covered.
+    </p>
+    <button v-if="proposal.reading.leftOut?.length" type="button" class="quiet" @click="$emit('take', proposal.reading.leftOut)">
+      Select {{ proposal.reading.leftOut.length }} {{ proposal.reading.leftOut.length === 1 ? "mark" : "marks" }} left out
+    </button>
     <p v-if="alreadyMatches">Start alone already matches End.</p>
     <p v-else-if="!proposal.total">{{ tools.length ? "No saved answer. You can play without checking." : "Draw the answer in End or add a tool to play without checking." }}</p>
     <button v-for="[why, keys] of proposal.missing" :key="why" type="button" class="quiet problem" @click="$emit('take', keys)">
@@ -139,6 +145,7 @@ function grey(event: Event) {
     </button>
     <p v-if="proposal.division?.open.size" class="note">Press Play to see the open edges and finish the areas.</p>
     <p v-else-if="proposal.missing.size" class="note">You can play without checking. Click a reason to select those marks.</p>
+    <p v-if="proposal.total && !proposal.reading.leftOut?.length" class="note">Select marks in End to leave them out of the answer.</p>
     <button v-if="pending" type="button" class="add" :disabled="pending.present"
       @click="drawing(pending.kind, 'choices', pending.choices)">
       <AnswerSample :choice="pending.choice" />
@@ -158,7 +165,9 @@ function grey(event: Event) {
         <label>Name <input type="text" :aria-label="tool.name + ' name'" :value="toolName(proposal, tool.name)" @change="rename(tool.name, $event)" /></label>
         <template v-if="tool.name === 'Write' && write">
           <label>Characters <input type="text" spellcheck="false" :value="settings?.choices ?? write.choices.join('')" @change="characters" /></label>
-          <div class="keys" aria-label="Keypad in Play"><span v-for="key in keypad" :key="key">{{ key === " " ? "␣" : key }}</span></div>
+          <div class="keys" :class="{ phone: layout.phone }" aria-label="Keypad in Play">
+            <span v-for="key in keypad" :key="key" :class="{ zero: layout.withZero && key === '0' }">{{ key === " " ? "␣" : key }}</span>
+          </div>
           <p v-if="gaps.length" class="warning">The solver can see that {{ gaps.join(" ") }} {{ gaps.length === 1 ? "is" : "are" }} missing.</p>
           <p class="note">Type the keys together. A space adds a ␣ key for longer answers.</p>
           <button v-if="settings?.choices" type="button" class="quiet" @click="setWrite('choices', undefined)">
@@ -251,6 +260,8 @@ input:not([type="checkbox"]), select {
 }
 .note { padding: 0; }
 .keys, .samples { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.keys.phone { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.keys .zero { grid-column: 2; }
 .keys span { min-width: 1.25rem; padding: 0.125rem; text-align: center; border: 1px solid var(--edge); border-radius: 0.1875rem; background: var(--deep); font-weight: 600; }
 button { justify-content: flex-start; text-align: left; }
 .add { border: 1px dashed var(--edge); justify-content: center; }

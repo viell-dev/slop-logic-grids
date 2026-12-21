@@ -93,7 +93,9 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
   const on = new Set<string>();
   let long = false;
   let total = 0;
+  const leftOut = new Set(document.play.leftOut);
   for (const [key, mark] of document.marks("end")) {
+    if (leftOut.has(key)) continue;
     if (repeated ? repeated.has(key) : startSays(document, key, mark)) continue;
     total++;
     if ("cells" in mark) {
