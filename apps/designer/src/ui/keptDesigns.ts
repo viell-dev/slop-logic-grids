@@ -95,6 +95,15 @@ export class KeptDesigns implements DesignStore {
   private opened: Promise<IDBDatabase> | null = null;
   private database: IDBDatabase | null = null;
 
+  constructor(private readonly name = "logic-grids") {}
+
+  /** Play keeps a snapshot under the key of the game. A correction replaces it without changing the design's own id. */
+  async keepPuzzle(id: string, design: Design): Promise<void> {
+    const snapshot = await packed(design);
+    const entry = { id, title: design.title, stamp: crypto.randomUUID(), changed: Date.now(), version: VERSION, copy: false };
+    return this.run(async (entries, designs) => put(entries, designs, entry, snapshot));
+  }
+
   list(): Promise<Entry[]> {
     return this.run(async (entries) => {
       const all = (await result(entries.getAll())) as Entry[];
@@ -165,7 +174,7 @@ export class KeptDesigns implements DesignStore {
       this.database = null;
     };
     return new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("logic-grids", 1);
+      const request = indexedDB.open(this.name, 1);
       request.onupgradeneeded = () => {
         request.result.createObjectStore(ENTRIES, { keyPath: "id" });
         request.result.createObjectStore(DESIGNS);

@@ -490,6 +490,12 @@ done with it**:
 | **Play**   | Only the player. There is no Start / End switch, no way from here into the designer, and nothing of End on the page. The puzzles begun in this browser are listed here |
 | **Design** | The designer, with Start / End / Play. Play tries the puzzle in the same player and the switch leads back                                                              |
 
+The addresses end in `?play` and `?design`. The list under Play includes puzzles tried in the
+designer. It keeps a copy of the puzzle as it was opened to play, under the same key as the solver's
+progress. A correction that keeps the game replaces that copy. Opening a puzzle under Play never
+adds it to the designer's list or changes a design there. Reloading resumes the current game.
+Sharing the address alone opens the list without passing on a puzzle or anyone's progress.
+
 Whoever wants to see the solution opens the file under Design. The file holds it in readable form,
 and the player does not pretend otherwise. This keeps an honest solver from stumbling over the
 solution, and that is all it has to do for now. Nothing is uploaded.
@@ -514,8 +520,9 @@ notes a solver might expect to change.
 | 7   | **Open it to play**         | Open a file on the Play side without meeting the solution. Show mistakes at once, for every answer tool                                           |       |
 | 8   | **Proof**                   | The remaining play puzzles and scenarios, a person new to the puzzle, documentation, the owner's remaining findings                               | yes   |
 
-If the prototype gets too large, slice 7 moves out first. A person can then be shown the player in
-the designer.
+The owner [skipped the slice 6
+trial](https://github.com/viell-dev/slop-logic-grids/issues/207#issuecomment-7924856587) on build
+`7790b65` and asked to continue.
 
 ## 10. Proof
 

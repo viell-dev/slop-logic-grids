@@ -15,9 +15,10 @@ can be saved as pictures.
 It is finished as a prototype: the repository owner has drawn puzzles of their own with it. [The
 plan](./docs/plans/prototype-22.md) says how each part of it behaves. [Prototype
 23](https://github.com/viell-dev/slop-logic-grids/milestone/23) is under way. You can [play
-puzzles](#play) in the designer, take notes and come back to a game later. The previous designer,
-[Prototype 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21), can still be
-run from its tag.
+puzzles](#play) on their own or in the designer, take notes and come back to a game later. The
+previous designer, [Prototype
+21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21), can still be run from
+its tag.
 
 ![A small number puzzle with a thermometer, a cage, ringed numbers and clues on all four sides, the settings for lines and the rules beside it](./docs/images/designer.png)
 
@@ -30,6 +31,10 @@ and open the address that Vite prints.
 npm ci --ignore-scripts
 npm run dev
 ```
+
+Choose **Design** to draw a puzzle or **Play** to solve one. Bookmark either address to go straight
+there. To give someone a puzzle, send them the file and the address ending in `?play`. Nothing is
+uploaded. The file itself contains the answer, so opening it under **Design** can give it away.
 
 For static hosting, run `npm run build` and serve `apps/designer/dist/` over HTTP. The designer
 works on your own computer without an account or a server. Use a desktop browser with a mouse and a
@@ -124,13 +129,16 @@ next to it and around it. It can begin with slots for clues on its sides.
 
 ## Play
 
-Draw the clues in **Start** and the answer in **End**. Press **Play** (Alt+P) from either drawing.
-Start stays on the sheet. The tools on the right come from what End adds. **Start** and **End** take
-you back to drawing, with the design and its undo history intact.
+Under **Play**, use **Choose a file** or pick a puzzle you have played in this browser. **Puzzles**
+takes you back to that list. You can play without seeing the saved answer. If the author still needs
+to set up the answer, **Check** says “There is nothing to check.”
 
-To try a short puzzle, use **Open** and **Choose a file** to open [Four
-elements](./apps/designer/examples/four-elements.json) or [One star per
-region](./apps/designer/examples/one-star-per-region.json). For shading, try [Split-colour
+Under **Design**, draw the clues in **Start** and the answer in **End**. Press **Play** (Alt+P) from
+either drawing. Start stays on the sheet. The tools on the right come from what End adds. **Start**
+and **End** take you back to drawing, with the design and its undo history intact.
+
+To try a short puzzle, open [Four elements](./apps/designer/examples/four-elements.json) or [One
+star per region](./apps/designer/examples/one-star-per-region.json). For shading, try [Split-colour
 picture](./apps/designer/examples/split-colour-picture.json) or [Three-axis
 picture](./apps/designer/examples/three-axis-with-zero.json) on triangles. For lines, try [Seven by
 seven loop](./apps/designer/examples/seven-by-seven-loop.json), [Pearl
@@ -204,7 +212,7 @@ To offer **Grey out used-up digits**, set **Grey out after** in End under **Answ
 how many times each character can appear, including givens. You can still enter a dimmed character.
 
 Play keeps your answers, notes, selection, view and undo history in this browser, separate from the
-design file. Reload to continue, or open the same design and press **Play**. A change to the grids,
+design file. Reload to continue, or open the same puzzle from either side. A change to the grids,
 Start or available moves starts a fresh game. Correcting a rule or fixing End keeps your game if the
 tools, choices and locked places stay the same. If the browser runs out of space, Play warns you.
 
@@ -258,11 +266,12 @@ Under **Cells by colour**, choose **Left out** to keep a tool out of cells of th
 **Open** to let it use them. For example, leave dark squares out of Write in a sum puzzle. **Auto**
 follows the drawing again. These choices are separate for each tool.
 
-Where colours cover the grid or borders split it, **Play** asks once what matters. Choose **The
-colours matter** for a picture, **The loop matters** for a loop, or **It divides the grid** for
-areas. Change your choice under **Answer tools** in End. Check the area count there, especially when
-two areas touch in one colour. **Area** keeps them separate. **Fill** makes them one. If an area's
-edge is undecided in End, Play shows the gap and offers to make one area of the empty cells.
+In the designer, where colours cover the grid or borders split it, **Play** asks once what matters.
+Choose **The colours matter** for a picture, **The loop matters** for a loop, or **It divides the
+grid** for areas. Change your choice under **Answer tools** in End. Check the area count there,
+especially when two areas touch in one colour. **Area** keeps them separate. **Fill** makes them
+one. If an area's edge is undecided in End, Play shows the gap and offers to make one area of the
+empty cells. Save after answering so that other people can check their answers too.
 
 ## Keep your work
 

@@ -18,11 +18,13 @@ import { keepGame, keepHelpers, keepView, keptView } from "./keptGame";
 import type { Helpers } from "../play/guides";
 
 /** Only the shell is reactive. The sheet hears each changed key directly, just as in the designer. */
-export function usePlaySheet(game: Game, start: { view: View; size: Size }, help: Ref<boolean>) {
+export function usePlaySheet(game: Game, start: { view: View; size: Size } | undefined, help: Ref<boolean>) {
   const host = ref<HTMLElement>();
   const input = ref<HTMLTextAreaElement>();
   const where = ref("");
-  let { view, size } = keptView(game) ?? start;
+  const first = keptView(game) ?? start;
+  let view = first?.view ?? { x: 0, y: 0, zoom: 1 };
+  let size = first?.size ?? { width: 0, height: 0 };
   const zoom = ref(view.zoom);
   const canUndo = ref(false);
   const canRedo = ref(false);
@@ -275,7 +277,11 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   const observer = new ResizeObserver(resize);
   onMounted(() => {
     sheet = new Sheet(host.value!, document, ["start", "end"], true);
-    resize();
+    if (first) resize();
+    else {
+      size = { width: host.value!.clientWidth, height: host.value!.clientHeight };
+      fit();
+    }
     observer.observe(host.value!);
     refresh();
     focus();

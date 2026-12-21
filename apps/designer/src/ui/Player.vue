@@ -19,8 +19,8 @@ import Icon from "./Icon.vue";
 import { usePlaySheet } from "./playSheet";
 import RulesText from "./RulesText.vue";
 
-const props = defineProps<{ game: Game; start: { view: View; size: Size } }>();
-defineEmits<{ leave: [drawing: Drawing, setup?: boolean] }>();
+const props = defineProps<{ game: Game; designerView?: { view: View; size: Size }; unlisted?: boolean }>();
+defineEmits<{ leave: [drawing: Drawing, setup?: boolean]; close: [] }>();
 const { game } = props;
 const { write, brushes, pens, ready } = game.proposal;
 const settings = game.proposal.reading.answers;
@@ -50,7 +50,7 @@ const {
   host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
   focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer, aim,
   writing, multiple, setMultiple, hidden, helpers, used, toggle, leave, saved, started,
-} = usePlaySheet(game, props.start, help);
+} = usePlaySheet(game, props.designerView, help);
 const regions = game.active && game.guides.hasRegions;
 const guides = [
   ...(write ? [{ name: "selection", label: "Lines through my selection" } as const] : []),
@@ -129,7 +129,8 @@ function check() {
       <button type="button" class="only-icon" aria-label="Redo" title="Redo (Ctrl+Y)" :disabled="!canRedo" @click="history('redo')"><Icon name="redo" /></button>
       <button type="button" :disabled="!started" @click="history('restart')"><Icon name="restart" />Start again</button>
       <span class="title"><strong>{{ game.sheet.title || "Untitled puzzle" }}</strong></span>
-      <span class="drawings" role="group" aria-label="Drawing">
+      <button v-if="!designerView" type="button" class="quiet" @click="$emit('close')"><Icon name="open" />Puzzles</button>
+      <span v-else class="drawings" role="group" aria-label="Drawing">
         <button type="button" class="start" aria-pressed="false" @click="$emit('leave', 'start')"><Icon name="start" />Start</button>
         <button type="button" class="end" aria-pressed="false" @click="$emit('leave', 'end')"><Icon name="end" />End</button>
         <button type="button" class="play" aria-pressed="true" @click="focus"><Icon name="play" />Play</button>
@@ -160,19 +161,22 @@ function check() {
             <template v-else-if="result === 'different'">
               <strong>This does not match the saved answer.</strong>
               <p>Compared: {{ compared }}. Notes are ignored.</p>
-              <p class="note">It may be unfinished. Or the end state may need correcting.</p>
+              <p class="note">It may be unfinished.<template v-if="designerView"> Or the end state may need correcting.</template></p>
             </template>
             <template v-else>
               <strong>There is nothing to check.</strong>
-              <p v-if="game.proposal.missing.size">{{ game.proposal.missing.keys().next().value }}.</p>
-              <p v-else>There is no saved answer to compare.</p>
-              <button type="button" class="quiet" @click="$emit('leave', 'end', true)">See answer tools in End</button>
+              <template v-if="designerView">
+                <p v-if="game.proposal.missing.size">{{ game.proposal.missing.keys().next().value }}.</p>
+                <p v-else>There is no saved answer to compare.</p>
+                <button type="button" class="quiet" @click="$emit('leave', 'end', true)">See answer tools in End</button>
+              </template>
             </template>
           </div>
           <p v-else class="note">Press Check to compare with the saved answer.</p>
         </div>
       </section>
       <p v-if="!saved" role="alert">This browser could not save your progress. Keep this tab open.</p>
+      <p v-else-if="unlisted" role="alert">This browser could not keep the puzzle. Open the file again to continue.</p>
     </aside>
 
     <main
@@ -203,7 +207,7 @@ function check() {
           <p v-if="several" class="note">Help follows the selected tool.</p>
           <button type="button" class="quiet" :aria-expanded="help" :title="'Picture help for ' + nameOf(active) + ' (F1)'" @mousedown.prevent @click="help = !help"><Icon name="help" />Show me</button>
         </template>
-        <p v-else>No answer tools yet. Draw the answer in End to try its tools here.</p>
+        <p v-else>No answer tools yet.<template v-if="designerView"> Draw the answer in End to try its tools here.</template></p>
       </section>
       <section v-if="active">
         <h2 v-if="several"><span class="eyebrow">Answer with</span></h2>

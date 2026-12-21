@@ -4,7 +4,7 @@ import type { Drawing } from "../document/document";
 import { omitMarks } from "../document/design";
 import type { Game } from "../play/game";
 import { openGame, playingHere, wasPlaying } from "./keptGame";
-import { propose, type Proposal } from "../play/proposal";
+import { needsReading, propose, type Proposal } from "../play/proposal";
 import { gridNames } from "../play/where";
 import { sameSettings, toolsets, type ReadyMade } from "../tools/readyMade";
 import { draws, type Using } from "../tools/toolbox";
@@ -171,12 +171,12 @@ function play() {
   const design = studio.document;
   if (trial?.design !== design || trial.revision !== design.revision) {
     const tools = propose(design);
-    if ([...tools.questions].some((kind) => !tools.reading[kind]) || tools.division?.open.size) {
+    if (needsReading(tools)) {
       reading.value = tools;
       asks.value = "reading";
       return;
     }
-    trial = { design, revision: design.revision, game: openGame(design, tools) };
+    trial = { design, revision: design.revision, game: openGame(design, tools).game };
   }
   observer.disconnect();
   playing.value = trial.game;
@@ -428,7 +428,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Player v-if="playing" :game="playing" :start="studio.viewport" @leave="returnTo" />
+  <Player v-if="playing" :game="playing" :designer-view="studio.viewport" @leave="returnTo" />
   <div v-show="!playing" class="studio" :class="{ 'with-help': helpOpen, folded, 'on-end': drawing === 'end' }">
     <header class="top">
       <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20" />Logic Grids</span>

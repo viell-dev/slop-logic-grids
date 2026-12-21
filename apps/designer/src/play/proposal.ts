@@ -34,6 +34,11 @@ export function toolName(proposal: Proposal, kind: AnswerKind): string {
   return proposal.reading.answers?.[kind]?.name ?? kind;
 }
 
+/** Design asks the author. Play uses the plain tools and leaves checking off. */
+export function needsReading({ questions, reading, division }: Proposal): boolean {
+  return [...questions].some((kind) => !reading[kind]) || !!division?.open.size;
+}
+
 export const answerText = (text: string): string => visibleCharacters(text).trim();
 
 // Compare one key at a time. Even when ignoring case, one character cannot stand for two.
