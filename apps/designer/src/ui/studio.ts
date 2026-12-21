@@ -549,6 +549,23 @@ export class Studio {
     if (title !== this.document.title) this.document.edit((draft) => draft.set("about", "title", title), null);
   }
 
+  setReading(kind: "fills" | "borders", divide: boolean): void {
+    this.settle();
+    const reading = divide ? "divide" : kind === "fills" ? "shade" : "trace";
+    this.document.edit((draft) => draft.set("about", kind, reading), null);
+  }
+
+  finishAreas(remaining: Map<string, string[]>): void {
+    this.settle();
+    this.document.edit((draft) => {
+      for (const cells of remaining.values()) {
+        draft.set("end", "area|#" + this.document.nextNumber(), {
+          cells, look: { outline: "sides", ink: "#2f6fbf", width: 0.04 },
+        });
+      }
+    }, "end");
+  }
+
   /** Takes the rules as they are while somebody writes them. Until the writing ends it is one step. */
   writeRules(rules: string): void {
     const { document } = this;

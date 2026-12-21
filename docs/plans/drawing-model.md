@@ -13,7 +13,7 @@ test fixture.
 ```ts
 interface Design {
   format: "logic-grids";
-  version: 6;
+  version: 6 | 7;
   id: string;                           // random, made once, kept through every save
   title: string;
   rules: string;                        // as typed, with a little CommonMark in it; never interpreted
@@ -23,6 +23,7 @@ interface Design {
   tools: Record<string, { name: string }>; // only in the file: the ready-made tools that marks name in `by`
   start: Record<Key, Mark>;
   end: Record<Key, Mark>;
+  play?: { fills?: "shade" | "divide"; borders?: "trace" | "divide" };
 }
 ```
 
@@ -37,10 +38,17 @@ missing are added in the order of the file.
 
 An End without marks counts as no End.
 
+Version 7 adds the author's answers to the [two possible readings of
+End](./prototype-23.md#2-how-the-program-knows-what-a-solver-may-do). Each choice applies to the
+whole design where that question arises. Both are optional. Without either, the writer leaves out
+`play` and writes version 6. The reader accepts both versions.
+
 While trying a puzzle, the player uses a separate document. Its grids and Start are copies of the
 designer’s maps and its upper drawing begins empty. It uses the same keys, strokes and undo as the
 designer. Only the comparison reads the saved answer after the tools have been proposed. The trial
-adds nothing to the design file.
+adds nothing to the design file. A game's Divide borders have a map of their own so a Trace on the
+same side stays independent. They use the same side, half and spoke keys. An implied border is read
+from the two areas next to it and has no mark of its own.
 
 ## 2. Places
 

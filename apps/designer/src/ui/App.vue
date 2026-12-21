@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 import type { Drawing } from "../document/document";
 import { Game } from "../play/game";
-import { propose } from "../play/proposal";
+import { propose, type Proposal } from "../play/proposal";
 import { sameSettings, toolsets, type ReadyMade } from "../tools/readyMade";
 import { draws, type Using } from "../tools/toolbox";
 import { nextMark, sampleOf } from "./sample";
@@ -17,6 +17,7 @@ import LookSettings from "./LookSettings.vue";
 import NewDialog from "./NewDialog.vue";
 import OpenDialog from "./OpenDialog.vue";
 import AnswerPanel from "./AnswerPanel.vue";
+import ReadingDialog from "./ReadingDialog.vue";
 import Player from "./Player.vue";
 import { EVERYWHERE } from "./everywhere";
 import type { DesignStore } from "./keptDesigns";
@@ -47,7 +48,8 @@ const caretField = ref<HTMLTextAreaElement>();
 const helpOpen = ref(false);
 const folded = ref(false);
 /** What a window over the designer asks for: a new design, another grid beside the one that Grid shapes, or which design to open. */
-const asks = ref<"design" | "grid" | "open" | null>(null);
+const asks = ref<"design" | "grid" | "open" | "reading" | null>(null);
+const reading = shallowRef<Proposal>();
 /** How the page is exported, while it is shown for that. The tools and the sheet are away then. */
 const exporting = ref<ExportSettings | null>(null);
 const page = ref<InstanceType<typeof ExportView>>();
@@ -133,6 +135,8 @@ const toSheet = () => host.value?.focus({ preventScroll: true });
 const playing = shallowRef<Game | null>(null);
 const answers = ref<InstanceType<typeof AnswerPanel>>();
 const proposal = computed(() => {
+  // Changing a reading changes no mark, so the list of additions can stay the same.
+  void state.revision;
   // End already keeps track of what repeats Start, even on a sheet with thousands of marks.
   return propose(studio.document, new Set(state.added?.again));
 });
@@ -144,10 +148,28 @@ function play() {
   studio.letGo();
   const design = studio.document;
   if (trial?.design !== design || trial.revision !== design.revision) {
-    trial = { design, revision: design.revision, game: new Game(design, propose(design)) };
+    const tools = propose(design);
+    if ([...tools.questions].some((kind) => !tools.reading[kind]) || tools.division?.open.size) {
+      reading.value = tools;
+      asks.value = "reading";
+      return;
+    }
+    trial = { design, revision: design.revision, game: new Game(design, tools) };
   }
   observer.disconnect();
   playing.value = trial.game;
+}
+
+function decide(kind: "fills" | "borders", divide: boolean) {
+  asks.value = null;
+  studio.setReading(kind, divide);
+  play();
+}
+
+function reviewAreas(finish: boolean) {
+  asks.value = null;
+  if (finish) studio.finishAreas(reading.value!.division!.remaining);
+  void returnTo("end", true);
 }
 
 async function returnTo(drawing: Drawing, setup = false) {
@@ -581,7 +603,7 @@ onBeforeUnmount(() => {
         @move="studio.moveToOther()"
         @remove="studio.deleteSelected()"
       />
-      <AnswerPanel v-if="state.added && !state.selected" ref="answers" :proposal="proposal" :repeats="state.added.again.length" @take="studio.takeAdded($event)" />
+      <AnswerPanel v-if="state.added && !state.selected" ref="answers" :proposal="proposal" :repeats="state.added.again.length" @take="studio.takeAdded($event)" @read="(kind, divide) => studio.setReading(kind, divide)" />
       <AddedPanel v-if="state.added" :added="state.added" @take="studio.takeAdded($event)" />
       <RulesPanel :rules="state.rules" @write="studio.writeRules($event)" @done="studio.rulesWritten()" />
     </aside>
@@ -599,6 +621,7 @@ onBeforeUnmount(() => {
     </footer>
 
     <NewDialog v-if="asks === 'design'" @create="(size, clues, _unit, look) => begin(() => studio.create(size, clues, look))" @close="asks = null" />
+    <ReadingDialog v-else-if="asks === 'reading' && reading" :document="studio.document" :tools="reading" @read="decide" @review="reviewAreas" @close="asks = null" />
     <NewDialog
       v-else-if="asks === 'grid' && state.grid"
       :beside="{ kind: state.grid.kind, unit: state.grid.unit, look: state.grid.look }"

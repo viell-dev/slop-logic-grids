@@ -57,6 +57,11 @@ second makes it Divide. The answer is kept and can be changed. When End divides 
 borders belong to Divide. Trace is proposed beside it only for borders in a look of their own. Every
 border counts for one of the two, by its look, and never for both.
 
+The choice for fills and the choice for borders are each made once per design. A border drawing
+splits a grid when it increases the number of connected areas, counting pieces of cut cells and
+leaving holes out. Where End already paints areas, a separate border look that runs entirely inside
+them goes to Trace. Cuts and looks that run between areas belong to Divide.
+
 **Where the solver may answer.** Anywhere of that kind on the grids End draws on, never only in the
 right places. Showing which cells take an answer would give a picture puzzle away. A clue block
 joins in only when End adds something to it.
@@ -221,6 +226,11 @@ goes when the border appears, as part of the same stroke. A cut through a cell i
 because painting takes whole cells. Dragging from one area into another takes over its cells, as in
 the designer.
 
+The pointer reaches 0.15 of a cell's width in from a side. Shift starts a border for a cut, even
+from a cell centre. **Paint** alone always paints. **Empty** (0) clears by the same starting rule.
+**Auto** (1) goes on to the next colour for a new area. Keys 2 to 7 keep a colour. A border that
+painting makes is thin until the solver draws over it or a check announces a match.
+
 ### Notes
 
 Notes are a layer of their own and are **never compared**.
@@ -366,6 +376,10 @@ The rim and holes are left out, because they are borders already.
   the author is told how many were read in case two ran together.
 
 ## 7. What the file gains
+
+Slice 4 introduces version 7 with the two optional choices in
+[`play`](./drawing-model.md#1-the-design). Without a choice the file stays at version 6. The
+following is the target for the rest of the prototype. The author's full list comes in slice 6.
 
 ```ts
 interface Play { answers: AnswerTool[]; leftOut: Key[] }         // in the file beside "start" and "end"
@@ -513,7 +527,7 @@ must outline. That is nothing when it only lacks something, as for any unfinishe
 | "This does not match" frustrates when a stray mark is the cause                         | Scenario 2 with one stray cell                                                                         | The result offers to switch on **Show mistakes at once**                              |
 | In large pictures a stroke that replaces ✕, or a ✕ that replaces answers, destroys work | Slice 2: a 15 × 15 picture with many ✕                                                                 | A drag passes over the other kind unless it starts on one, as in many picture players |
 | Wash and lines are lost on a colourful puzzle                                           | Slice 5: both on the split-colour picture                                                              | The wash becomes an outline too, in its own colour and width                          |
-| Border and Paint get in each other's way near the edge of a cell                        | Slice 4: the owner solves one area puzzle each way. Start with a side reaching 0.15 into the cell      | The two buttons decide, and starting place does not                                   |
+| Border and Paint get in each other's way near the edge of a cell                        | Slice 4 tests all three solves at a reach of 0.15. Include scenario 4 in the slice 5 owner trial       | The two buttons decide, and starting place does not                                   |
 | Ctrl and a digit is taken by the browser                                                | Slice 5 in Chromium, Firefox and Safari                                                                | Space and the buttons remain                                                          |
 
 ## 12. Left out, and when to reconsider

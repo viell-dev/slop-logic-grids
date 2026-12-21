@@ -5,7 +5,7 @@ import type { Design, GridEntry, Key, Look, Mark } from "./design";
 import { inksOfGrid, inksOfMark } from "./inks";
 
 export const FORMAT = "logic-grids";
-export const VERSION = 6;
+export const VERSION = 7;
 
 /**
  * A design as readable text: one line for every look and every mark. What was deleted or redrawn on the way leaves no
@@ -28,7 +28,7 @@ export function writeDesign(design: Design): string {
 
   return `${block([
     entry("format", inline(FORMAT)),
-    entry("version", inline(VERSION)),
+    entry("version", inline(design.play ? VERSION : 6)),
     entry("id", inline(design.id)),
     entry("title", inline(design.title)),
     entry("rules", inline(design.rules)),
@@ -38,6 +38,7 @@ export function writeDesign(design: Design): string {
     entry("tools", block(tools.list().map(([id, name]) => entry(id, inline({ name }))))),
     entry("start", block(start)),
     entry("end", block(end)),
+    ...(design.play ? [entry("play", inline(design.play))] : []),
   ])}\n`;
 }
 

@@ -1,14 +1,45 @@
+import { borderAt } from "../document/cuts";
+import type { DesignDocument } from "../document/document";
 import { toSheet } from "../geometry/fields";
 import { outlinesOf } from "../geometry/outline";
-import { middle, pointOf } from "../geometry/shape";
+import { middle, outlineOf, pointOf } from "../geometry/shape";
 import type { Game } from "../play/game";
+import { divisionList, type Division } from "../play/division";
+import { WALL } from "../play/divide";
+import { borderShapes } from "./borderShapes";
 import { cursorShapes, HIGHLIGHT } from "./overlay";
+import { extentOf, pictureOf } from "./picture";
 import { path, type Shape } from "./shapes";
-import { closedPath, openPath } from "./units";
+import { closedPath, openPath, UNIT } from "./units";
+
+/** The author sees both neighbours of each open edge against the actual End. */
+export function openAreas(document: DesignDocument, { open, gaps }: Division) {
+  const { left, top, right, bottom } = extentOf(document, ["start", "end"]);
+  const box = [left - 0.1, top - 0.1, right - left + 0.2, bottom - top + 0.2].map((x) => x * UNIT).join(" ");
+  const shapes = pictureOf(document, ["start", "end"]);
+  for (const cell of open) {
+    const field = document.fields.of(cell)!;
+    const d = closedPath(outlineOf(field.lattice, cell).map((point) => toSheet(field, point)));
+    shapes.push(path(d, { fill: "#de493f44" }));
+  }
+  for (const side of gaps) {
+    shapes.push(...borderShapes(document.fields.of(side)!, side, { ...WALL, dash: "dashed" }, "#bb3026"));
+  }
+  return { box, shapes };
+}
 
 /** One rim around the selection. A dotted cursor can travel over givens without selecting them. */
-export function answerSelection({ selected, sheet, cursor, active }: Game): Shape[] {
+export function answerSelection({ selected, sheet, cursor, active, result, proposal: { division } }: Game): Shape[] {
   const shapes: Shape[] = [];
+  if (division) {
+    const list = divisionList(sheet.fields, division, sheet.marks("end"), sheet.walls);
+    for (const part of list) {
+      if (division.given.has(part)) continue;
+      const full = result === "match" || borderAt(sheet, "walls", part);
+      const look = full ? WALL : { ...WALL, width: 0.035 };
+      shapes.push(...borderShapes(sheet.fields.of(part)!, part, look, look.ink));
+    }
+  }
   let crosses = "";
   for (const key of sheet.crosses.keys()) {
     const [place, other] = key.slice(key.indexOf("|") + 1).split(" ") as [string, string?];

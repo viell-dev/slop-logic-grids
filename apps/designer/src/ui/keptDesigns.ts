@@ -130,7 +130,7 @@ export class KeptDesigns implements DesignStore {
       const there = (await result(entries.get(design.id))) as Entry | undefined;
       const kept = there && ((await result(designs.get(design.id))) as Packed | undefined);
       // Another tab that has the same one open is not behind because of that.
-      if (there && kept && there.version === VERSION && writeDesign(unpacked(kept)) === writeDesign(design)) return { stamp: there.stamp, split: false };
+      if (there && kept && !wrongVersion(there.version) && writeDesign(unpacked(kept)) === writeDesign(design)) return { stamp: there.stamp, split: false };
       if (there && kept) put(entries, designs, { ...there, id: copyId, copy: true }, { ...kept, id: copyId });
       put(entries, designs, { id: own.id, stamp, changed: Date.now(), title: own.title, version: VERSION, copy: false }, own);
       return { stamp, split: kept !== undefined };

@@ -135,7 +135,8 @@ picture](./apps/designer/examples/split-colour-picture.json) or [Three-axis
 picture](./apps/designer/examples/three-axis-with-zero.json) on triangles. For lines, try [Seven by
 seven loop](./apps/designer/examples/seven-by-seven-loop.json), [Pearl
 loop](./apps/designer/examples/pearl-loop.json) or [Cut-out word
-search](./apps/designer/examples/cut-out-word-search.json).
+search](./apps/designer/examples/cut-out-word-search.json). For areas, try [Rectangle
+division](./apps/designer/examples/rectangle-division.json).
 
 - **Write** takes its characters from End. Digits and letters come with the rest of their set to
   keep missing ones a secret. A character in Start that Write could enter is a given and stays put.
@@ -157,6 +158,15 @@ search](./apps/designer/examples/cut-out-word-search.json).
   back a turn. In a new stroke, start along a matching line to erase it.
 - If the author chose **Each drag is its own line**, draw each word in one drag. Words can share
   letters. Draw the same word again in either direction to erase it.
+- **Divide** lets you draw borders and paint areas in the same puzzle. Start on a side or corner for
+  a border, inside a cell for paint. The pointer changes shape. Press **Border** or **Paint** to use
+  just one, and press it again to use both. Hold Shift to cut through cells.
+- **Auto** gives each new area a colour. You can also keep one colour. Drag out of a painted area to
+  grow it, taking over the cells you cross. The right button clears paint inside a cell or marks ✕
+  on a side. **Empty** (0) clears paint, drawn borders and crosses.
+- Two areas make a border where they touch, even in one colour. Paint beside an empty cell leaves
+  that edge undecided. Draw the border yourself or paint the other side. Check compares the borders
+  and cuts. You can leave entire areas empty if you draw their borders.
 - With Shade, Place, Trace and Connect, the right button marks ✕ for “not here”. Click a side or
   drag to mark sides with Trace or pairs of cells with Connect. Start on a ✕ to clear crosses. An
   answer and a ✕ replace each other. **Empty** (0) clears both for the selected tool. Crosses never
@@ -166,11 +176,17 @@ search](./apps/designer/examples/cut-out-word-search.json).
   its own and starts off. **Start again** clears the answers in one step that you can undo.
 
 In End, **Answer tools** shows what can be entered. For now it covers text in whole cells, fills,
-symbols, borders and lines through touching cells. For a loop you can start anywhere, go either way
-and draw it in several strokes. If something is missing, click its reason to select it. Until
-everything is covered, you can play without checking. Your answers last until you change the design,
-open another one or close the page. The [player plan](./docs/plans/prototype-23.md) lists what comes
-next.
+symbols, areas, borders and lines through touching cells. For a loop you can start anywhere, go
+either way and draw it in several strokes. If something is missing, click its reason to select it.
+Until everything is covered, you can play without checking. Your answers last until you change the
+design, open another one or close the page. The [player plan](./docs/plans/prototype-23.md) lists
+what comes next.
+
+Where colours cover the grid or borders split it, **Play** asks once what matters. Choose **The
+colours matter** for a picture, **The loop matters** for a loop, or **It divides the grid** for
+areas. Change your choice under **Answer tools** in End. Check the area count there, especially when
+two areas touch in one colour. **Area** keeps them separate. **Fill** makes them one. If an area's
+edge is undecided in End, Play shows the gap and offers to make one area of the empty cells.
 
 ## Keep your work
 
@@ -199,10 +215,11 @@ exercises of the plan (layered 5 × 5, split sums, coloured picture, perforated 
 mixed 6 × 6). Each puzzle has a script beside it that finds its one solution and compares End with
 it.
 
-**Files need not stay readable while there are prototypes.** The designer still reads and writes
-version 6 from Prototype 22. A file with marks that this version cannot draw yet opens all the same.
-The designer says how many there are and saves them unchanged, except that symbols in a cut cell
-move with its cuts as texts do.
+**Files need not stay readable while there are prototypes.** A design with a saved choice about
+colours or borders uses version 7. Other designs still use version 6 from Prototype 22. The designer
+reads both. A file with marks that this version cannot draw yet opens all the same. The designer
+says how many there are and saves them unchanged, except that symbols in a cut cell move with its
+cuts as texts do.
 
 ## Contributing and reporting problems
 

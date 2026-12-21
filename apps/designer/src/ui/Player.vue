@@ -6,7 +6,8 @@ import AnswerSample from "./AnswerSample.vue";
 import { choiceWords } from "./words";
 import { KEYS } from "../play/brushes";
 import { answerRows, brushRows } from "../help/answerRows";
-import { pathRows } from "../help/pathRows";
+import { divideRows, pathRows } from "../help/pathRows";
+import { WASHES, type Mode } from "../play/divide";
 import type { Game } from "../play/game";
 import type { Size, View } from "../sheet/view";
 import HelpFrame from "./HelpFrame.vue";
@@ -35,15 +36,24 @@ const compared = list.format([
   ...(write ? [digits ? "digits" : "text"] : []),
   ...brushes.map(({ name }) => name === "Shade" ? "shading" : "symbols"),
   ...pens.map((tool) => tool.name === "Trace" ? "sides" : tool.choices.some((item) => item.apart) ? "lines" : "joined cells"),
+  ...(game.proposal.division ? ["area borders and cuts"] : []),
 ]);
 const {
   host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
-  focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette,
+  focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer,
 } = usePlaySheet(game, props.start, help);
+const dividing = computed(() => active.value === "Divide");
+function narrow(to: Mode) {
+  act(() => {
+    game.divider.mode = mode.value === to ? null : to;
+    focus();
+  });
+}
 const brush = computed(() => drawing.find(({ name }) => name === active.value));
 const pen = computed(() => pens.find(({ name }) => name === active.value));
 const apart = computed(() => pen.value?.name === "Connect" && pen.value.choices[choice.value - 1]?.apart);
 const rows = computed(() => {
+  if (dividing.value) return divideRows();
   const tool = brush.value;
   if (tool) return "lands" in tool ? brushRows(tool) : pathRows(tool, choice.value);
   return write ? answerRows(write) : [];
@@ -133,12 +143,12 @@ function check() {
     </aside>
 
     <main
-      ref="host" class="sheet" :class="{ picking: pipette }" tabindex="-1" role="application" aria-label="Sheet" aria-describedby="playing-where"
+      ref="host" class="sheet" :class="{ picking: pipette, painting: pointer === 'Paint', tracing: pointer === 'Border' }" tabindex="-1" role="application" aria-label="Sheet" aria-describedby="playing-where"
       @pointerdown="press" @pointermove="move" @pointerup="release" @pointercancel="release" @lostpointercapture="release"
       @mousedown.prevent @contextmenu.prevent @wheel="wheel"
     >
       <textarea
-        ref="input" class="caret-field" tabindex="-1" :aria-label="brush ? 'Choose ' + active : 'Write in the selection'" aria-describedby="playing-where" rows="1"
+        ref="input" class="caret-field" tabindex="-1" :aria-label="brush || dividing ? 'Choose ' + active : 'Write in the selection'" aria-describedby="playing-where" rows="1"
         autocomplete="off" autocapitalize="off" spellcheck="false" @input="typed" @compositionend="typed"
       />
     </main>
@@ -150,7 +160,9 @@ function check() {
           <p v-if="write"><b>Write</b> · Select cells, then type {{ write.long ? "one or more characters" : "one character" }} or use the buttons.</p>
           <p v-for="tool in brushes" :key="tool.name"><b>{{ tool.name }}</b> · Click or drag {{ tool.name === 'Shade' ? 'to colour' : 'to put symbols on' }} {{ places(tool.lands) }}.</p>
           <p v-for="tool in pens" :key="tool.name"><b>{{ tool.name }}</b> · {{ tool.name === 'Trace' ? 'Drag along sides from corner to corner.' : 'Drag from cell to cell.' }}</p>
-          <p v-if="pen"><b>Right button</b> · Click a side or drag to mark ✕ {{ active === 'Trace' ? 'on sides' : 'between cells' }}. Start on a ✕ to clear it.</p>
+          <p v-if="game.proposal.division"><b>Divide</b> · Drag along sides to draw borders. Start inside to paint. Two areas make a border where they meet.</p>
+          <p v-if="dividing"><b>Right button</b> · Mark ✕ on a side or clear paint inside a cell.</p>
+          <p v-else-if="pen"><b>Right button</b> · Click a side or drag to mark ✕ {{ active === 'Trace' ? 'on sides' : 'between cells' }}. Start on a ✕ to clear it.</p>
           <p v-else><b>Right button</b> · {{ brush ? 'Mark ✕ for “not here”. Start on a ✕ to clear it.' : 'Erase what you wrote.' }}</p>
           <p v-if="several" class="note">Help follows the selected tool.</p>
           <button type="button" class="quiet" :aria-expanded="help" :title="'Picture help for ' + active + ' (F1)'" @mousedown.prevent @click="help = !help"><Icon name="help" />Show me</button>
@@ -161,11 +173,35 @@ function check() {
         <h2><span class="eyebrow">Answer with</span></h2>
         <button v-for="(tool, i) of game.tools" :key="tool" type="button" class="tool" :aria-label="tool" :aria-pressed="active === tool" @click="use(tool)">
           <span v-if="tool === 'Write'" aria-hidden="true">{{ keypad.filter((c) => c.trim()).slice(0, 2).join(" ") }}</span>
+          <span v-else-if="tool === 'Divide'" aria-hidden="true"><Icon name="area" /></span>
           <span v-else-if="tool === active && !choice" aria-hidden="true">Empty</span>
           <AnswerSample v-else :choice="preview(tool)" />
           {{ tool }} <kbd v-if="several">Alt+{{ i + 1 }}</kbd>
         </button>
-        <template v-if="brush">
+        <template v-if="dividing">
+          <div class="picks" @mousedown.prevent>
+            <button type="button" :aria-pressed="mode === 'Border'" @click="narrow('Border')"><Icon name="border" />Border</button>
+            <button type="button" :aria-pressed="mode === 'Paint'" @click="narrow('Paint')"><Icon name="fill" />Paint</button>
+          </div>
+          <p class="note">{{ mode ? mode + " only. Press again to use both." : "Both on. Choose one to use it alone." }}</p>
+          <div v-if="mode === 'Border'" class="picks" @mousedown.prevent>
+            <button type="button" aria-label="Empty" :aria-pressed="!choice" @click="pick(0)">Empty <kbd>0</kbd></button>
+            <button type="button" aria-label="Draw" :aria-pressed="!!choice" @click="pick(1)">Draw <kbd>1</kbd></button>
+          </div>
+          <template v-else>
+            <h2><span class="eyebrow">Area colour</span></h2>
+            <div class="picks washes" @mousedown.prevent>
+              <button type="button" aria-label="Empty" title="Clear paint or drawn borders (0)" :aria-pressed="!choice" @click="pick(0)">Empty <kbd>0</kbd></button>
+              <button type="button" aria-label="Auto" title="Next colour for each new area (1)" :aria-pressed="choice === 1" @click="pick(1)">Auto <kbd>1</kbd></button>
+              <button v-for="([name, ink], i) in WASHES" :key="name" type="button" :aria-label="name" :title="name" :aria-pressed="choice === i + 2" @click="pick(i + 2)">
+                <span class="wash" :style="{ background: ink }"></span><kbd>{{ i + 2 }}</kbd>
+              </button>
+            </div>
+          </template>
+          <p v-if="mode !== 'Paint'" class="note">Draw over a border to erase it. Hold Shift to cut through cells.</p>
+          <p v-if="mode !== 'Border'" class="note">Drag out of an area to grow it. Drag within it to erase.</p>
+        </template>
+        <template v-else-if="brush">
           <template v-if="brush.choices.length > 1">
             <h2><span class="eyebrow">{{ pen ? "Looks" : active === "Shade" ? "Colours" : "Symbols" }}</span></h2>
             <div class="picks" @mousedown.prevent>
@@ -206,7 +242,7 @@ function check() {
     </aside>
 
     <section v-if="help" :key="active" class="panel help" aria-label="Help">
-      <header><Icon :name="active === 'Trace' ? 'border' : active === 'Connect' ? 'line' : active === 'Write' ? 'text' : active === 'Shade' ? 'fill' : 'symbol'" /><h2>{{ active }}</h2><button type="button" class="quiet" @click="help = false; focus()"><Icon name="close" />Close</button></header>
+      <header><Icon :name="dividing ? 'area' : active === 'Trace' ? 'border' : active === 'Connect' ? 'line' : active === 'Write' ? 'text' : active === 'Shade' ? 'fill' : 'symbol'" /><h2>{{ active }}</h2><button type="button" class="quiet" @click="help = false; focus()"><Icon name="close" />Close</button></header>
       <nav v-if="several" class="compact" aria-label="Answer with">
         <button v-for="tool of game.tools" :key="tool" type="button" :aria-pressed="active === tool" @click="use(tool)">{{ tool }}</button>
       </nav>
@@ -215,14 +251,19 @@ function check() {
           <h3><span aria-hidden="true">{{ i + 1 }}</span>{{ row.caption }}</h3>
           <p class="hidden">{{ row.says }}</p>
           <div class="frames" :class="{ three: row.pictures.length === 3 }">
-            <HelpFrame v-for="(picture, n) in row.pictures" :key="n" :picture="picture" :number="n + 1" :bounds="{ left: 0, top: 0, width: pen ? 3 : 2, height: pen ? 2 : 1 }" />
+            <HelpFrame v-for="(picture, n) in row.pictures" :key="n" :picture="picture" :number="n + 1" :bounds="{ left: 0, top: 0, width: pen || dividing ? 3 : 2, height: pen || dividing ? 2 : 1 }" />
           </div>
         </li>
       </ol>
     </section>
 
     <footer class="status">
-      <div v-if="brush" class="hints">
+      <div v-if="dividing" class="hints">
+        <span class="hint"><kbd>Drag</kbd> {{ mode || "border or paint" }}</span>
+        <span v-if="mode !== 'Paint'" class="hint"><kbd>Shift</kbd> cuts</span>
+        <span class="hint"><kbd>Right button</kbd> ✕ or clear paint</span>
+      </div>
+      <div v-else-if="brush" class="hints">
         <span v-if="pen" class="hint"><kbd>Drag</kbd> {{ active === "Trace" ? "along sides" : "through cells" }}</span>
         <span v-else class="hint"><kbd>Click</kbd> or drag to {{ active?.toLowerCase() }}</span>
         <span v-if="active === 'Trace'" class="hint"><kbd>Shift</kbd> cuts</span>
@@ -261,10 +302,21 @@ function check() {
 .tools h2:not(:first-child) { margin-top: 0.5rem; }
 .picking :deep(.cover) { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M2 22l2-6 10-10 4 4-10 10zM12 6l5-5a4 4 0 015 5l-5 5z' fill='white' stroke='%231a2030' stroke-width='2'/%3E%3C/svg%3E") 2 22, crosshair; }
 .tool { justify-content: flex-start; font-weight: 600; }
+.tracing :deep(.cover) { cursor: crosshair; }
+.painting :deep(.cover) { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M2 21Q4 19 4 16Q4 11 9 13L18 2Q23 0 22 5L12 16Q12 22 2 21Z' fill='white' stroke='%231a2030' stroke-width='2'/%3E%3Cpath d='M4 20L7 14L11 17Z' fill='%232f6fbf'/%3E%3C/svg%3E") 2 21, cell; }
+.wash { width: 1.375rem; height: 1.375rem; border-radius: 0.25rem; }
 .tool kbd { margin-left: auto; }
 .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr)); gap: 0.375rem; }
 .picks button, .tool { min-height: 2.625rem; padding: 0.375rem 0.5rem; border-color: var(--edge); }
 .picks button { justify-content: space-between; }
+.washes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.washes button { padding: 0.25rem; gap: 0.125rem; justify-content: center; }
+.washes button:nth-child(-n+2) { flex-direction: column; font-size: 0.75rem; }
+@media (max-width: 70rem) {
+  .washes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .washes button { grid-column: span 2; }
+  .washes button:nth-child(-n+2) { grid-column: span 3; flex-direction: row; gap: 0.5rem; }
+}
 .picks button[aria-pressed="true"], .tool[aria-pressed="true"] { border-color: var(--start); background: #3a3325; }
 .picks button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--start); }
 .tool span { min-width: 2.75rem; padding: 0.125rem; border-radius: 0.1875rem; background: var(--cream); color: #22559a; }

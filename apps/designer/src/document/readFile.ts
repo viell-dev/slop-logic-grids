@@ -34,6 +34,9 @@ export function readDesign(text: string): Design {
   }
   const file = asObject(parsed, "The design");
   checkVersion(file);
+  const play = file.version === VERSION && file.play !== undefined ? asObject(file.play, "Play") : {};
+  const fills = play.fills === undefined ? undefined : readChoice(play.fills, "Fills", ["shade", "divide"]);
+  const borders = play.borders === undefined ? undefined : readChoice(play.borders, "Borders", ["trace", "divide"]);
 
   const grids = readGrids(asObject(field(file, "grids"), "The list of grids"));
   const fields = new Fields(grids);
@@ -56,6 +59,7 @@ export function readDesign(text: string): Design {
     grids,
     start: drawing("start"),
     end: drawing("end"),
+    ...(fills || borders ? { play: { ...(fills && { fills }), ...(borders && { borders }) } } : {}),
   };
 }
 
@@ -71,7 +75,7 @@ function checkVersion(file: Source): void {
 
 /** Why a design of some version cannot be read, if it cannot. */
 export function wrongVersion(version: unknown): string | null {
-  if (version === VERSION) return null;
+  if (version === 6 || version === VERSION) return null;
   return typeof version === "number" && version < VERSION
     ? "An earlier prototype made this design, and this one cannot read it. Draw the puzzle again."
     : "A later version of Logic Grids made this design.";

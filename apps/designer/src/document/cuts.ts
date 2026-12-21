@@ -21,7 +21,7 @@ export const cutsSeen = (document: DesignDocument, drawing: Drawing): Divides =>
   cutsIn(drawing === "end" ? [document.marks("start"), document.marks("end")] : [document.marks("start")]);
 
 /** What each half of a side shows: the border of the whole side, or one of its own. */
-function halvesOf(draft: Pick<Draft, "get">, drawing: Drawing, side: Side): [BorderMark | undefined, BorderMark | undefined] {
+function halvesOf(draft: Pick<Draft, "get">, drawing: Drawing | "walls", side: Side): [BorderMark | undefined, BorderMark | undefined] {
   const whole = draft.get(drawing, keyOf("border", side)) as BorderMark | undefined;
   if (whole) return [whole, whole];
   const half = (end: 0 | 1) => draft.get(drawing, keyOf("border", halfName(side, end))) as BorderMark | undefined;
@@ -29,19 +29,19 @@ function halvesOf(draft: Pick<Draft, "get">, drawing: Drawing, side: Side): [Bor
 }
 
 /** The border that shows on a place. On half a side that may be the border of the whole side. */
-export function borderAt(draft: Pick<Draft, "get">, drawing: Drawing, place: Place): BorderMark | undefined {
+export function borderAt(draft: Pick<Draft, "get">, drawing: Drawing | "walls", place: Place): BorderMark | undefined {
   const read = readPlace(place);
   if (read?.kind === "half") return halvesOf(draft, drawing, read.side)[read.end];
   return draft.get(drawing, keyOf("border", place)) as BorderMark | undefined;
 }
 
 /** Sets a border. Where that changes how a cell is cut, what stands on its parts follows in the same change. */
-export function writeBorder(document: DesignDocument, draft: Draft, drawing: Drawing, lattice: Lattice, place: Place, mark: BorderMark | undefined): void {
+export function writeBorder(document: DesignDocument, draft: Draft, drawing: Drawing | "walls", lattice: Lattice, place: Place, mark: BorderMark | undefined): void {
   const key = keyOf("border", place);
   const read = readPlace(place);
   if (read?.kind === "side") return writeSide(draft, drawing, place, null, mark);
   if (read?.kind === "half") return writeSide(draft, drawing, read.side, read.end, mark);
-  if (read?.kind !== "spoke") return draft.set(drawing, key, mark);
+  if (read?.kind !== "spoke" || drawing === "walls") return draft.set(drawing, key, mark);
   // A cut in Start cuts End as well. A cut in End cuts only End.
   const drawings: Drawing[] = drawing === "start" ? ["start", "end"] : ["end"];
   const before = drawings.map((one) => cutsOf(lattice, cutsSeen(document, one), read.cell).join());
@@ -56,7 +56,7 @@ export function writeBorder(document: DesignDocument, draft: Draft, drawing: Dra
  * Sets the border of a whole side, or of one of its halves. A side whose halves look the same has one border under the
  * name of the side, and halves that differ have one each, so that a side drawn in two halves is erased as one.
  */
-function writeSide(draft: Draft, drawing: Drawing, side: Side, end: 0 | 1 | null, mark: BorderMark | undefined): void {
+function writeSide(draft: Draft, drawing: Drawing | "walls", side: Side, end: 0 | 1 | null, mark: BorderMark | undefined): void {
   const [first, second] = halvesOf(draft, drawing, side).map((half, i) => (end === null || end === i ? mark : half));
   const whole = first && second && same(first, second) ? first : undefined;
   draft.set(drawing, keyOf("border", side), whole);
