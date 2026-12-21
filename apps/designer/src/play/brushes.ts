@@ -15,6 +15,7 @@ import { outlineOf, slicesOf } from "../geometry/shape";
 import { fillMark, type FillSettings } from "../tools/fill";
 import type { Lands } from "../tools/places";
 import { allowsPlace, gridsFor } from "./where";
+import type { StartRules } from "./locks";
 
 export type Choice = FillSettings | SymbolMark;
 export { choiceKey };
@@ -26,6 +27,8 @@ export interface Brush {
   grids: string[];
   lands: Set<BrushPlace>;
   given: Map<Place, Mark[]>;
+  /** Painting a whole cell would also paint its given pieces. */
+  partial?: Set<Cell>;
   skip: Set<Cell>;
 }
 
@@ -132,7 +135,7 @@ export function drawingList(fields: Fields, marks: ReadonlyMap<Key, Mark>, given
 
 export function brushesFor(
   document: DesignDocument, additions: Map<Key, Mark>, miss: (reason: string, key: Key) => void,
-  stops: (grids: string[], occupied: Set<Cell>) => Set<Cell>,
+  start: StartRules,
 ) {
   const brushes: Brush[] = [];
   const suggestedBrushes = new Set<BrushName>();
@@ -206,7 +209,8 @@ export function brushesFor(
       const whole = field.cells.has(place);
       if (whole ? !lands.has("cell") : !lands.has(where(place)!) || !printed(field, place)) continue;
       const choice = asChoice(field, place, mark as FillMark | SymbolMark);
-      if (!choices.has(choiceKey(choice)) && !tileChoice(field, place, choice, choices.values())) continue;
+      const offered = choices.has(choiceKey(choice)) || !!tileChoice(field, place, choice, choices.values());
+      if (!start.given(name, key, (mark as FillMark | SymbolMark).look, offered)) continue;
       given.set(place, [...(given.get(place) ?? []), mark]);
       if (whole) occupied.add(place);
       else {
@@ -214,6 +218,11 @@ export function brushesFor(
         if ("cell" in read) occupied.add(read.cell);
       }
       givens.set(backing ? keyOf("fill", place) : key, mark);
+    }
+    const partial = new Set<Cell>();
+    if (kind === "fill" && lands.has("cell") && lands.has("piece")) for (const place of given.keys()) {
+      const read = readPlace(place);
+      if (read?.kind === "part") partial.add(read.cell);
     }
     const comparable = (mark: Mark): string => {
       if ("paint" in mark.look && settings?.Shade?.anyLook) return "filled";
@@ -230,13 +239,27 @@ export function brushesFor(
       const wanted = asChoice(field, place, mark as FillMark | SymbolMark);
       return choices.has(choiceKey(wanted)) || !!tileChoice(field, place, wanted, choices.values());
     };
+    // The same square can take either a tile or a piece. Compare only the slices they have in common.
+    const conflicts = (place: Place, mark: Mark) => {
+      if (kind !== "fill" || !lands.has("piece") || !lands.has("cell") || settings?.Shade?.anyLook) return false;
+      const read = readPlace(place);
+      if (read?.kind === "part" ? !given.has(read.cell) : !partial.has(place)) return false;
+      const { cell, slices, count } = slicesAt(document.fields.of(place)!.lattice, place);
+      const under = fillsOn((key) => givens.get(key), cell, count);
+      return slices.some((i) => under[i] && paintKey(paintAt(under[i], i, count)) !== paintKey(paintAt(mark as FillMark, i, count)));
+    };
+    const takesCells = lands.has("cell") || lands.has("piece") || lands.has("spot");
+    const skip = takesCells ? start.stops(name, grids, valid.length && lands.has("cell") ? occupied : undefined) : new Set<Cell>();
     for (const { key, place, mark } of valid) {
       const locked = given.get(place)?.find((other) => sameSort(kind, other, mark, place));
+      const read = skip.size ? readPlace(place) : null;
       if (settings?.[name]?.grids && !enabled.has(document.fields.of(place)!.id)) {
         miss(name + " is off on this grid", key);
       } else if (places && !lands.has(where(place)!)) {
         miss(name + " is off for this kind of place", key);
-      } else if (locked && !sameAnswer(locked, mark)) {
+      } else if (read && "cell" in read && skip.has(read.cell)) {
+        miss(name + " leaves this cell out", key);
+      } else if ((locked && !sameAnswer(locked, mark)) || conflicts(place, mark)) {
         miss("A different answer is locked in Start", key);
       } else if (custom && !offered(place, mark)) {
         miss(name === "Shade" ? "Shade does not offer this paint or tile" : "Place does not offer this symbol in this direction", key);
@@ -245,8 +268,8 @@ export function brushesFor(
         miss("Two answers of the same sort on one place", key);
       } else answers.set(place, [...(answers.get(place) ?? []), mark]);
     }
-    const skip = valid.length && lands.has("cell") ? stops(grids, occupied) : new Set<Cell>();
-    brushes.push({ name, choices: ordered(document, [...choices.values()]), grids, lands: new Set([...lands].sort()), given, skip });
+    brushes.push({ name, choices: ordered(document, [...choices.values()]), grids, lands: new Set([...lands].sort()),
+      given, skip, ...(partial.size && { partial }) });
   }
   // The designer updates the proposal after every step. Only a game needs the much longer lists of painted slices.
   const fields = document.fields;
@@ -264,6 +287,10 @@ export function brushesFor(
 }
 
 export function locked(brush: Brush, place: Place, choice?: Choice): boolean {
+  if (brush.name === "Shade") {
+    const read = readPlace(place);
+    return brush.given.has(place) || (read?.kind === "part" ? brush.given.has(read.cell) : !!brush.partial?.has(place));
+  }
   const there = brush.given.get(place);
   return !!there && (!choice || "paint" in choice || there.some((mark) => sameSort("symbol", mark, choice, place)));
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { visibleCharacters } from "../document/characters";
 import type { AnswerKind, Answers, DrawingKind, DrawingSettings, Key, Play, WriteSettings } from "../document/design";
 import { choicesOf, keypadFor, matches, toolName, type Proposal } from "../play/proposal";
@@ -8,9 +8,24 @@ import type { Using } from "../tools/toolbox";
 import { choiceWords } from "./words";
 import AnswerSample from "./AnswerSample.vue";
 import AnswerWhere from "./AnswerWhere.vue";
+import StartLooks from "./StartLooks.vue";
 
 const props = defineProps<{ proposal: Proposal; using: Using | null; repeats: number; names: ReadonlyMap<string, string> }>();
-const emit = defineEmits<{ take: [keys: readonly Key[]]; read: [kind: "fills" | "borders", divide: boolean]; change: [play: Play] }>();
+const emit = defineEmits<{
+  take: [keys: readonly Key[]]; read: [kind: "fills" | "borders", divide: boolean]; change: [play: Play];
+  show: [keys: readonly Key[] | null];
+}>();
+const showing = shallowRef<{ kind: AnswerKind; keys: readonly Key[] }>();
+function show(kind: AnswerKind, keys?: readonly Key[]) {
+  if (!keys && showing.value?.kind !== kind) return;
+  showing.value = keys && showing.value?.keys !== keys ? { kind, keys } : undefined;
+  emit("show", showing.value?.keys ?? null);
+}
+function clearOutline() {
+  if (showing.value) show(showing.value.kind);
+}
+watch(() => props.proposal, clearOutline);
+onBeforeUnmount(clearOutline);
 const section = ref<HTMLElement>();
 defineExpose({ focus: () => section.value?.focus() });
 const covered = computed(() => props.proposal.total - [...props.proposal.missing.values()].reduce((sum, keys) => sum + keys.length, 0));
@@ -131,7 +146,7 @@ function grey(event: Event) {
     </button>
     <p v-if="!pending || pending.present" class="note">For another choice, set up Fill, Symbol, Border or Line above.</p>
     <p v-if="tools.length" class="note">The solver sees these names and choices.</p>
-    <details v-for="tool of tools" :key="tool.name" open>
+    <details v-for="tool of tools" :key="tool.name" open @toggle="!($event.target as HTMLDetailsElement).open && show(tool.name)">
       <summary>
         <strong>{{ toolName(proposal, tool.name) }}</strong> ·
         <span v-if="tool.name === 'Divide' && !proposal.suggestedDivision">Borders and paint</span>
@@ -178,7 +193,7 @@ function grey(event: Event) {
           <button v-if="custom?.[tool.name]?.choices" type="button" class="quiet" @click="drawing(tool.name, 'choices', undefined)">
             {{ suggested(proposal, tool.name) ? "Use choices from End" : "Remove " + tool.name }}
           </button>
-          <p v-if="'skip' in tool" class="note">{{ tool.given.size }} given · {{ tool.skip.size }} cells left out</p>
+          <p v-if="'lands' in tool" class="note">{{ tool.given.size }} given · {{ tool.skip.size }} cells left out</p>
           <label v-if="tool.name === 'Place'" class="check">
             <input type="checkbox" :checked="custom?.Place?.ignoreDirection" @change="drawing('Place', 'ignoreDirection', custom?.Place?.ignoreDirection ? undefined : true)" />
             Ignore symbol direction
@@ -210,6 +225,8 @@ function grey(event: Event) {
           </template>
         </template>
         <AnswerWhere :kind="tool.name" :names="names" :proposal="proposal" @change="change(tool.name, $event)" />
+        <StartLooks :kind="tool.name" :proposal="proposal" :showing="showing?.keys"
+          @change="change(tool.name, $event)" @show="show(tool.name, $event)" />
       </div>
     </details>
     <button v-if="!write" type="button" class="quiet add" @click="setWrite('choices', '123456789')">+ Add Write</button>

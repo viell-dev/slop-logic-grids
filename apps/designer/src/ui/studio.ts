@@ -1252,9 +1252,12 @@ export class Studio {
     // An edited text without any words is not there for now, and the panel waits for the next ones.
     if (edited !== null && !this.mark(edited)) return;
     const { keys } = selecting;
-    const moved = this.changed("covered", keys, this.touches, edited);
+    const inspecting = drawing === "end" && !keys.length && !state.onlyEnd ? this.startKeys : null;
+    const moved = this.changed("covered", keys, this.touches, edited, inspecting);
     // The caret goes round the text that is being edited.
-    if (moved) this.covered = edited !== null ? [] : coveredBy(sceneOf(document, [drawing]), drawing, keys);
+    if (moved) this.covered = edited !== null ? [] : inspecting
+      ? coveredBy(sceneOf(document, this.shownDrawings), "start", inspecting)
+      : coveredBy(sceneOf(document, [drawing]), drawing, keys);
     if (this.changed("zoom", view.zoom) || moved) sheet?.setSelection(this.covered.flatMap((one) => outlineShapes(one, 1 / (UNIT * view.zoom))));
     if ((drag?.kind === "select" && drag.press.moves) || !this.changed("panel", keys, selecting.where, this.touches, edited, state.pictureColours, state.myTools, state.toolset)) return;
     // While a look is made up, its settings are what the panel has set, and not read back from the mark.
@@ -1263,6 +1266,15 @@ export class Studio {
       state.selected = selectedOf(document, drawing, selecting, selecting.settings);
     } else state.selected = selectedOf(document, drawing, selecting, state.selected.using as Using | null);
     state.here = state.tool === "select" ? hereOf(document, drawing, selecting, this.toolsetsByUse) : null;
+  }
+
+  private startKeys: readonly Key[] | null = null;
+
+  /** Outline marks under End without making them the designer's editable selection. */
+  showStartKeys(keys: readonly Key[] | null): void {
+    this.startKeys = keys;
+    if (keys && this.state.onlyEnd) this.showOnlyEnd(false);
+    this.showSelected();
   }
 
   /** Lists what End adds, anew after every step that is kept, undone or done again. */

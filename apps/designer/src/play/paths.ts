@@ -10,6 +10,7 @@ import { halfName, readPlace, type Place } from "../geometry/names";
 import { linked } from "../strokes/lineStops";
 import { printed } from "./brushes";
 import { gridsFor } from "./where";
+import type { StartRules } from "./locks";
 
 export type PathLook = BorderLook | LineLook;
 interface Places {
@@ -18,7 +19,7 @@ interface Places {
 }
 export type Pen = Places & (
   | { name: "Trace"; choices: BorderLook[]; cuts: boolean; sidesOnly?: true }
-  | { name: "Connect"; choices: LineLook[]; directed?: true }
+  | { name: "Connect"; choices: LineLook[]; directed?: true; skip?: Set<Place> }
 );
 
 export { lookKey };
@@ -121,7 +122,7 @@ function fieldFor(document: DesignDocument, key: Key, mark: Mark) {
   return field;
 }
 
-export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, miss: (reason: string, key: Key) => void) {
+export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, miss: (reason: string, key: Key) => void, start: StartRules) {
   const pens: Pen[] = [];
   const suggestedPens = new Set<Pen["name"]>();
   const lineLooks = new Map<string, LineLook>();
@@ -190,13 +191,18 @@ export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, mis
     for (const [key, original] of document.marks("start")) {
       if (kindOf(key) !== kind) continue;
       const mark = prepare(original);
-      if (!choices.has(lookKey(mark.look as PathLook))) continue;
       const field = fieldFor(document, key, mark);
       if (!field || !enabled.has(field.id) || (sidesOnly && readPlace(placeOf(key))?.kind === "spoke")) continue;
+      if (!start.given(name, key, original.look as PathLook, choices.has(lookKey(mark.look as PathLook)))) continue;
       givens.set(key, mark);
       for (const unit of units(key, mark)) given.set(unit, [...(given.get(unit) ?? []), mark]);
     }
+    const skip = name === "Connect" ? start.stops(name, grids) : undefined;
     for (const [key, mark] of valid) {
+      if (skip?.size && "runs" in mark && mark.runs.some((run) => run.some((cell) => skip.has(cell)))) {
+        miss("Connect leaves out a cell on this line", key);
+        continue;
+      }
       if (sidesOnly && readPlace(placeOf(key))?.kind === "spoke") {
         miss("Trace cannot cut through cells", key);
         continue;
@@ -224,7 +230,8 @@ export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, mis
     const ordered = [...choices.keys()].sort().map((key) => choices.get(key)!)
       .sort((a, b) => palette.indexOf(a.ink) - palette.indexOf(b.ink));
     pens.push(kind === "border" ? { name: "Trace", choices: ordered, grids, given, cuts, ...(sidesOnly && { sidesOnly: true as const }) }
-      : { name: "Connect", choices: ordered as LineLook[], grids, given, ...(options.directed && canDirect && { directed: true as const }) });
+      : { name: "Connect", choices: ordered as LineLook[], grids, given, ...(skip?.size && { skip }),
+        ...(options.directed && canDirect && { directed: true as const }) });
   }
   // Start is common to both lists. A line may pass over a printed stretch in End.
   let expected: Set<string> | undefined;

@@ -2,7 +2,7 @@ import { Fields } from "../geometry/fields";
 import { withinLimit, type Place } from "../geometry/names";
 import { keyOf, placeOf, type BorderMark, type Design, type GridEntry, type Ink, type Key, type Mark, type MarkKind, type Play } from "./design";
 import { inksOfGrid, inksOfMark, isOwn } from "./inks";
-import { choicesIn, inksOfChoice } from "./choices";
+import { answerInks } from "./choices";
 import { same } from "./same";
 import { startSays } from "./says";
 
@@ -95,7 +95,7 @@ export class DesignDocument {
     this.ownColours = [...design.colours];
     this.noteColours([...this.maps.grids.values()].flatMap(inksOfGrid));
     this.noteColours([...this.maps.start.values(), ...this.maps.end.values()].flatMap(inksOfMark));
-    if (design.play) this.noteColours(choicesIn(design.play).flatMap(inksOfChoice));
+    if (design.play) this.noteColours(answerInks(design.play));
     const numbers = [...this.maps.start.keys(), ...this.maps.end.keys()].map((key) => Number(/\|#(\d+)$/.exec(key)?.[1] ?? 0));
     this.running = numbers.reduce((a, b) => Math.max(a, b), 0);
     if (play) {
@@ -309,7 +309,7 @@ export class DesignDocument {
     this.past.push(step);
     this.future.length = 0;
     for (const { map, after } of step.changes) {
-      if (map === "play" && after) this.noteColours(choicesIn(after as Play).flatMap(inksOfChoice));
+      if (map === "play" && after) this.noteColours(answerInks(after as Play));
       if (!after || (map !== "grids" && map !== "start" && map !== "end")) continue;
       this.noteColours(map === "grids" ? inksOfGrid(after as GridEntry) : inksOfMark(after as Mark));
     }

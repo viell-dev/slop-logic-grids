@@ -111,7 +111,7 @@ function picturesFor(rows: Row[], pen?: Pen, choice = 0) {
       draft.set("end", "area|#1", { look: { outline: "sides", width: 0.05, ink: "auto" }, cells: [...design.fields.list[0]!.cells] });
     }, "end");
     const game = new Game(design, pen ? {
-      ...propose(design), pens: [{ ...pen, grids: ["g1"], given: new Map() }],
+      ...propose(design), pens: [{ ...pen, grids: ["g1"], given: new Map(), ...(pen.name === "Connect" && { skip: new Set<string>() }) }],
     } : propose(design));
     if (pen) game.pick(choice || 1);
     const field = game.sheet.fields.list[0]!;

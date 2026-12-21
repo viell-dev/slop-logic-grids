@@ -89,6 +89,7 @@ function connect(
   const visit = (a: Place, b: Place, decide: Decide) => {
     if (moved) moved();
     if (!field.cells.has(a) || !field.cells.has(b)) return;
+    if (pen.name === "Connect" && (pen.skip?.has(a) || pen.skip?.has(b))) return;
     const pair = stretchName(a, b);
     const cross = "Connect|" + pair;
     const given = pen.given.get(pair);

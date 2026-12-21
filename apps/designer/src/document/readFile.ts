@@ -5,12 +5,12 @@ import { isKind, KINDS } from "../geometry/kinds";
 import { LIMIT, readPlace, type Place, type Point, type Spelled } from "../geometry/names";
 import { isPlace, slicesOf } from "../geometry/shape";
 import {
-  ANSWERS, PLACES, keyOf, type Answers, type AreaLook, type BorderLook, type ClueBlock, type Design, type FillLook, type Grid, type GridEntry, type Ink,
+  ANSWERS, PLACES, ROLES, keyOf, type Answers, type AreaLook, type BorderLook, type ClueBlock, type Design, type FillLook, type Grid, type GridEntry, type Ink,
   type DrawingChoice, type DrawingKind, type Key, type LineLook, type Look, type Mark, type MarkKind, type Paint, type SymbolLook, type TextLook,
 } from "./design";
 import { slicesAt } from "./fills";
 import { visibleCharacters } from "./characters";
-import { different, paintChoice } from "./choices";
+import { cellRule, different, lockKey, paintChoice } from "./choices";
 import { storedTurn } from "./symbols";
 import { asObject, field, readChoice, readList, readNumber, readString } from "./jsonFields";
 import { FORMAT, VERSION } from "./writeFile";
@@ -107,6 +107,23 @@ function readAnswers(value: unknown, looks: Source, version: number, grids: Map<
       }
       (answers[kind] ??= {}).on = [...on];
     }
+    if (version >= 11 && tool.locks !== undefined) {
+      const kinds = { Write: "text", Shade: "fill", Place: "symbol", Connect: "line", Trace: "border", Divide: "border" } as const;
+      const seen = new Set<string>();
+      const locks = readList(tool.locks, kind + " locks").map((value) => {
+        const rule = asObject(value, "A setting for Start");
+        const role = readChoice(rule.role, "Role in Start", ROLES);
+        const cells = cellRule(role);
+        if (cells && (kind === "Trace" || kind === "Divide")) throw new Error(kind + " takes borders, not cells to leave out.");
+        const look = readLook(cells ? "fill" : kinds[kind], rule.look, looks);
+        if ("outline" in look) throw new Error("An area cannot be a given.");
+        const id = lockKey({ role, look });
+        if (seen.has(id)) throw new Error(kind + " has two settings for the same look in Start.");
+        seen.add(id);
+        return { role, look };
+      });
+      if (locks.length) (answers[kind] ??= {}).locks = locks;
+    }
     if (kind !== "Write") {
       if (version < 9) continue;
       if (kind === "Divide") {
@@ -152,7 +169,7 @@ function checkVersion(file: Source): void {
 
 /** Why a design of some version cannot be read, if it cannot. */
 export function wrongVersion(version: unknown): string | null {
-  if (version === 6 || version === 7 || version === 8 || version === 9 || version === VERSION) return null;
+  if (version === 6 || version === 7 || version === 8 || version === 9 || version === 10 || version === VERSION) return null;
   return typeof version === "number" && version < VERSION
     ? "An earlier prototype made this design, and this one cannot read it. Draw the puzzle again."
     : "A later version of Logic Grids made this design.";

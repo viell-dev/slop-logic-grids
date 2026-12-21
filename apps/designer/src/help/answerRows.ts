@@ -124,7 +124,7 @@ export function brushRows(brush: Brush, withClues = false) {
       document.edit((draft) => draft.set("start", keyOf(shade ? "fill" : "symbol", cell), "paint" in choice ? fillMark(choice, SQUARE) : choice));
     }
     const game = new Game(document, {
-      ...propose(document), brushes: [{ ...brush, grids: [field.id], lands: new Set([land]), given: new Map(), skip }],
+      ...propose(document), brushes: [{ ...brush, grids: [field.id], lands: new Set([land]), given: new Map(), partial: new Set(), skip }],
     });
     const pictures = moves.map((move): Picture => {
       const drag = move === "drag" || move === "right" || move === "back";

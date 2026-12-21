@@ -112,7 +112,10 @@ export const PLACES = {
   Trace: ["side", "cut"], Connect: ["cell"], Divide: ["side", "cut"],
 } as const;
 export type AnswerPlace = typeof PLACES[AnswerKind][number];
-export interface Where { grids?: string[]; on?: AnswerPlace[] }
+export const ROLES = ["given", "scenery", "skip", "open"] as const;
+export type Role = typeof ROLES[number];
+export interface Lock { look: Exclude<Look, AreaLook>; role: Role }
+export interface Where { grids?: string[]; on?: AnswerPlace[]; locks?: Lock[] }
 export interface WriteSettings extends Where { name?: string; choices?: string; long?: boolean; ignoreCase?: boolean }
 export type DrawingKind = Exclude<AnswerKind, "Write" | "Divide">;
 export type PaintChoice = FillLook & { facing?: number };

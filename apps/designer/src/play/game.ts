@@ -288,7 +288,8 @@ export class Game {
       }
       if (brush ? !targetAt(this.sheet, field, point, brush, extend) : !(division || pen!).grids.includes(field.id)) return null;
       const revision = this.sheet.revision;
-      const draft = this.sheet.begin("end");
+      // These are solver moves. End's automatic removal of repeats would discard an answer over identical scenery.
+      const draft = this.sheet.begin(null);
       const stroke = division
         ? this.divider.start(this.sheet, draft, field, point, division, this.choice, right, extend)
         : brush
@@ -309,7 +310,7 @@ export class Game {
     if (!first || !field.cells.has(first) || !this.proposal.write?.grids.includes(field.id)) return null;
     if (!right) return this.selectStroke(field, point, first, extend);
     const revision = this.sheet.revision;
-    const draft = this.sheet.begin("end");
+    const draft = this.sheet.begin(null);
     const stroke = paintStroke(draft, field.lattice, point, false, () => false, (cell) => {
       if (!field.cells.has(cell) || !this.canWrite(cell)) return;
       if (this.mode !== "Answer") clearNote(draft, cell, this.mode);
@@ -423,7 +424,7 @@ export class Game {
         const text = value(this.text(place));
         writeText(this.sheet, draft, "end", { place }, text ? { text, look: INK } : undefined);
       }
-    }, "end");
+    }, null);
     this.changed(revision);
   }
 

@@ -3,15 +3,16 @@ import { KINDS } from "../geometry/kinds";
 import { number } from "../geometry/names";
 import { ANSWERS, type Design, type GridEntry, type Key, type Look, type Mark, type Play } from "./design";
 import { inksOfGrid, inksOfMark } from "./inks";
-import { choicesIn, inksOfChoice } from "./choices";
+import { answerInks } from "./choices";
 
 export const FORMAT = "logic-grids";
-export const VERSION = 10;
+export const VERSION = 11;
 
 function versionFor(play?: Play) {
   if (!play) return 6;
   if (!play.answers) return 7;
-  if (Object.values(play.answers).some((tool) => tool.grids || tool.on)) return VERSION;
+  if (Object.values(play.answers).some((tool) => tool.locks?.length)) return VERSION;
+  if (Object.values(play.answers).some((tool) => tool.grids || tool.on)) return 10;
   const drawing = Object.entries(play.answers).some(([kind, tool]) =>
     kind !== "Write" && Object.keys(tool).some((field) => field !== "name"));
   return drawing ? 9 : 8;
@@ -35,7 +36,7 @@ export function writeDesign(design: Design): string {
   const play = design.play && playFields(design.play, looks);
 
   const used = new Set([...design.grids.values()].flatMap(inksOfGrid));
-  if (design.play) for (const choice of choicesIn(design.play)) for (const ink of inksOfChoice(choice)) used.add(ink);
+  if (design.play) for (const ink of answerInks(design.play)) used.add(ink);
   for (const marks of [design.start, design.end]) for (const mark of marks.values()) for (const ink of inksOfMark(mark)) used.add(ink);
 
   return `${block([
@@ -69,6 +70,9 @@ function playFields(play: Play, looks: Names<Look>) {
           ...pick(item, "turn", "facing"),
         }));
       }
+      if (tool.locks?.length) settings.locks = tool.locks.map(({ role, look }) => ({
+        role, look: looks.of(pick(look as Look & Record<string, unknown>, ...LOOK_FIELDS) as unknown as Look),
+      }));
       answers[kind] = settings;
     }
     fields.answers = answers;
