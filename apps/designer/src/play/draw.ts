@@ -17,7 +17,7 @@ import { Walk } from "../strokes/walk";
 import { fillMark } from "../tools/fill";
 import { landingPlaces } from "../tools/places";
 import { symbolStroke } from "../tools/symbol";
-import { accepts, asChoice, choiceKey, locked, type Brush, type Choice } from "./brushes";
+import { accepts, asChoice, choiceKey, locked, tileChoice, type Brush, type Choice } from "./brushes";
 
 function positions(sheet: DesignDocument, field: Field, brush: Brush, shift: boolean) {
   const { lands } = brush;
@@ -89,6 +89,8 @@ export function clueAt(sheet: DesignDocument, field: Field, point: Point, brush:
     }
     const index = choice && offered.indexOf(choiceKey(choice));
     if (index !== undefined && index >= 0) return index + 1;
+    const tile = choice && tileChoice(field, place, choice, brush.choices);
+    if (tile) return brush.choices.indexOf(tile) + 1;
     if (choice && "look" in choice) {
       // An author can print a smaller example of the symbol in a clue slot.
       const size = choice.look.size;

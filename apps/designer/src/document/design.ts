@@ -108,7 +108,21 @@ export type GridEntry = Grid | ClueBlock;
 export const ANSWERS = ["Write", "Shade", "Place", "Trace", "Connect", "Divide"] as const;
 export type AnswerKind = typeof ANSWERS[number];
 export interface WriteSettings { name?: string; choices?: string; long?: boolean; ignoreCase?: boolean }
-export type Answers = Partial<Record<AnswerKind, { name?: string }>> & { Write?: WriteSettings };
+export type DrawingKind = Exclude<AnswerKind, "Write" | "Divide">;
+export type PaintChoice = FillLook & { facing?: number };
+export type DrawingChoice = PaintChoice | Pick<SymbolMark, "look" | "turn"> | BorderLook | LineLook;
+export interface DrawingSettings {
+  name?: string;
+  choices?: DrawingChoice[];
+  anyLook?: boolean;
+  ignoreDirection?: boolean;
+  directed?: boolean;
+  perLine?: boolean;
+}
+export type Answers = Partial<Record<DrawingKind, DrawingSettings>> & {
+  Write?: WriteSettings;
+  Divide?: { name?: string; added?: boolean };
+};
 export interface Play {
   fills?: "shade" | "divide";
   borders?: "trace" | "divide";

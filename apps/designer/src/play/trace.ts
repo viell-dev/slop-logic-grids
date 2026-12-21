@@ -11,7 +11,7 @@ import { LineStroke } from "../strokes/lineStops";
 import type { Decide } from "../strokes/steps";
 import { traceStroke } from "../strokes/trace";
 import { landingPlaces } from "../tools/places";
-import { onGrid, parts, route, type Pen } from "./paths";
+import { hasDirection, onGrid, parts, route, type Pen } from "./paths";
 import { inside } from "./division";
 
 /** Use Auto's side reach (0.2) and leave its corners alone. */
@@ -81,6 +81,7 @@ function connect(
   const mark: LineMark | undefined = look && { look, runs: [] };
   const draw = !right && mark && lineWriter(sheet, draft, "end", mark, { ctrl: false, erase: false }, {
     locked: (line) => pen.given.has("word|" + route(line.runs[0]!)),
+    directed: pen.name === "Connect" && !!pen.directed && hasDirection(mark.look),
   });
   const visit = (a: Place, b: Place, decide: Decide) => {
     if (moved) moved();
@@ -96,7 +97,7 @@ function connect(
     if (right && given) return;
     const erase = right && decide(() => sheet.crosses.has(cross));
     if (!erase) {
-      for (const key of lineKeys(sheet.marks("end"))) writeWithout(draft, "end", key, a, b, () => sheet.nextNumber());
+      for (const key of lineKeys(sheet.marks("end"))) writeWithout(draft, "end", key, a, b, () => sheet.nextNumber(), true);
     }
     draft.set("crosses", cross, right && !erase ? true : undefined);
   };

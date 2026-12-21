@@ -12,7 +12,7 @@ type Plan = { does: "erase" } | { does: "take" } | { does: "draw"; key: Key };
 export function lineWriter(
   document: DesignDocument, draft: Draft, drawing: Drawing, mark: LineMark,
   keys: { erase: boolean; ctrl: boolean },
-  play?: { locked: (line: LineMark) => boolean },
+  play?: { locked: (line: LineMark) => boolean; directed?: boolean },
 ) {
   const number = () => document.nextNumber();
   const lines = () => lineKeys(document.marks(drawing));
@@ -27,7 +27,8 @@ export function lineWriter(
     const sorts = lines().filter((key) => sameSort("line", get(key), mark, a));
     const along = sorts.filter((key) => runsThrough(get(key), a, b));
     if (along.some((key) => looksLike(get(key), mark))) return { does: "erase" };
-    if (along.length) return fresh();
+    // Joining the beginning of an existing line can reverse a drag. A directed answer must keep its own way.
+    if (along.length || play?.directed) return fresh();
     // It leaves a line of the same look: it goes on from its end, or else branches from its middle.
     const own = sorts.filter((key) => looksLike(get(key), mark) && isOnLine(get(key), a));
     const from = own.findLast((key) => endsAt(get(key), a)) ?? own.at(-1);
@@ -51,7 +52,9 @@ export function lineWriter(
     // The stretch is taken from the other lines of the same sort, unless Ctrl keeps both or every drag keeps apart.
     const takes = decided.does === "erase" || !(keys.ctrl || mark.look.apart);
     for (const key of through) {
-      if (takes && key !== (decided.does === "draw" ? decided.key : null) && sameSort("line", get(key), mark, a)) writeWithout(draft, drawing, key, a, b, number);
+      if (takes && key !== (decided.does === "draw" ? decided.key : null) && sameSort("line", get(key), mark, a)) {
+        writeWithout(draft, drawing, key, a, b, number, !!play);
+      }
     }
     if (decided.does !== "draw") return;
     let { key } = decided;

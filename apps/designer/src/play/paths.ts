@@ -1,6 +1,7 @@
 /** Trace compares the sides of the grid. Connect compares stretches, unless the author kept whole lines apart. */
 import { kindOf, placeOf, type BorderLook, type Key, type LineLook, type LineMark, type Mark } from "../document/design";
 import type { DesignDocument } from "../document/document";
+import { choiceKey as lookKey } from "../document/choices";
 import { STANDARD } from "../document/inks";
 import { stretchName, stretchesOf } from "../document/lines";
 import { looksLike, sameSort } from "../document/rules";
@@ -16,11 +17,37 @@ interface Places {
 }
 export type Pen = Places & (
   | { name: "Trace"; choices: BorderLook[]; cuts: boolean }
-  | { name: "Connect"; choices: LineLook[] }
+  | { name: "Connect"; choices: LineLook[]; directed?: true }
 );
 
-export const lookKey = (look: PathLook) =>
-  JSON.stringify([look.ink, look.width, look.dash, ...("ends" in look ? [...look.ends, !!look.apart] : [])]);
+export { lookKey };
+
+const directs = (end: string) => end === "arrow" || end === "bulb";
+export const hasDirection = ({ ends }: LineLook) => directs(ends[0]) !== directs(ends[1]);
+
+export function directionHelp(pen: Pen, choice: number): string {
+  if (pen.name !== "Connect" || !pen.directed) return "";
+  const look = pen.choices[choice - 1];
+  if (!look || !hasDirection(look)) return "";
+  const [first, last] = look.ends;
+  return "Direction counts. Drag " + (directs(first) ? "from the " + first : "towards the " + last) + " end.";
+}
+
+/** Separate lines must be drawn as well as compared that way. Auto keeps the author's setting on each look. */
+export function grouped(look: LineLook, perLine?: boolean): LineLook {
+  if (perLine === undefined || perLine === !!look.apart) return look;
+  const { apart, ...plain } = look;
+  return perLine ? { ...plain, apart: true } : plain;
+}
+
+function lineIdentity(look: LineLook, options: Comparison) {
+  const { ends } = look;
+  const directed = !!options.directed && hasDirection(look);
+  const reverse = directed && directs(ends[1]);
+  const style = reverse ? { ...look, ends: [ends[1], ends[0]] as LineLook["ends"] } : look;
+  const key = (directed ? "directed|" : "") + (options.anyLine ? "" : lookKey(grouped(style, options.separate)));
+  return { key, directed, reverse };
+}
 
 /** Compare a whole side just as if it were drawn in two steps with Shift. */
 export function parts(place: Place): Place[] {
@@ -40,10 +67,10 @@ export function route(run: readonly Place[]): string {
 }
 
 interface Comparison {
-  anySide?: boolean;
-  anyLine?: boolean;
-  separate?: boolean;
-  directed?: boolean;
+  anySide?: boolean | undefined;
+  anyLine?: boolean | undefined;
+  separate?: boolean | undefined;
+  directed?: boolean | undefined;
 }
 
 export function pathList(marks: ReadonlyMap<Key, Mark>, options: Comparison = {}): Set<string> {
@@ -53,14 +80,10 @@ export function pathList(marks: ReadonlyMap<Key, Mark>, options: Comparison = {}
       const look = options.anySide === false ? lookKey(mark.look as BorderLook) : "";
       for (const part of parts(placeOf(key))) list.add(`side|${part}|${look}`);
     } else if ("runs" in mark) {
-      const { ends, apart } = mark.look;
-      const directs = (end: string) => end === "arrow" || end === "bulb";
-      const directed = options.directed && directs(ends[0]) !== directs(ends[1]);
-      const reverse = directed && directs(ends[1]);
-      const look = options.anyLine ? "" : lookKey(reverse ? { ...mark.look, ends: [ends[1], ends[0]] } : mark.look);
+      const { key: look, directed, reverse } = lineIdentity(mark.look, options);
       for (const stops of mark.runs) {
         const run = reverse ? stops.toReversed() : stops;
-        if (options.separate ?? apart) list.add(`line|${directed ? run.join(" ") : route(run)}|${look}`);
+        if (options.separate ?? mark.look.apart) list.add(`line|${directed ? run.join(" ") : route(run)}|${look}`);
         else for (let i = 1; i < run.length; i++) {
           const a = run[i - 1]!, b = run[i]!;
           list.add(`pair|${directed ? a + " " + b : stretchName(a, b)}|${look}`);
@@ -99,40 +122,84 @@ function fieldFor(document: DesignDocument, key: Key, mark: Mark) {
 
 export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, miss: (reason: string, key: Key) => void) {
   const pens: Pen[] = [];
+  const suggestedPens = new Set<Pen["name"]>();
+  const lineLooks = new Map<string, LineLook>();
   const givens = new Map<Key, Mark>();
+  const settings = document.play.answers;
+  const options = {
+    anySide: settings?.Trace?.anyLook, anyLine: settings?.Connect?.anyLook,
+    separate: settings?.Connect?.perLine, directed: settings?.Connect?.directed,
+  };
+  const prepare = (mark: Mark): Mark => "runs" in mark && options.separate !== undefined
+    ? { ...mark, look: grouped(mark.look, options.separate) } : mark;
+  const identity = (look: PathLook) => "ends" in look
+    ? (look.apart ? "line|" : "pair|") + lineIdentity(look, options).key
+    : options.anySide === false ? lookKey(look) : "side";
+  let canDirect = false;
   for (const kind of ["border", "line"] as const) {
+    const name = kind === "border" ? "Trace" : "Connect";
+    const custom = settings?.[name]?.choices;
     const valid = new Map<Key, Mark>();
     const on = new Set<string>();
     const choices = new Map<string, PathLook>();
     let cuts = false;
-    for (const [key, mark] of additions) {
+    for (const [key, original] of additions) {
       if (kindOf(key) !== kind) continue;
-      const field = fieldFor(document, key, mark);
+      const mark = prepare(original);
+      const field = fieldFor(document, key, options.separate === false ? mark : original);
       if (!field) {
         miss(kind === "border" ? "Trace needs a side or cut on the grid"
           : "Connect needs a path through touching cells on one grid, with each separate line in one drag", key);
         continue;
       }
-      valid.set(key, mark);
       on.add(field.id);
       if (kind === "border" && readPlace(placeOf(key))?.kind !== "side") cuts = true;
       const look = mark.look as PathLook;
       choices.set(lookKey(look), look);
+      if ("runs" in original) lineLooks.set(lookKey(original.look), original.look);
+      if ("ends" in look && hasDirection(look)) canDirect = true;
+      if (options.separate && mark !== original && !fieldFor(document, key, mark)) {
+        miss("Each separate line needs one continuous drag without branches or backtracking", key);
+        continue;
+      }
+      valid.set(key, mark);
     }
-    if (!valid.size) continue;
+    if (choices.size) suggestedPens.add(name);
+    else if (!custom) continue;
+    else for (const [id, grid] of document.grids) if (grid.kind !== "clues") on.add(id);
+    if (custom) {
+      choices.clear();
+      for (const item of custom) if ("dash" in item) {
+        const look: PathLook = "ends" in item ? grouped(item, options.separate) : item;
+        if ("ends" in item && hasDirection(item)) canDirect = true;
+        choices.set(lookKey(look), look);
+      }
+    }
+    const offered = new Set([...choices.values()].map(identity));
     const grids = [...document.grids.keys()].filter((id) => on.has(id));
     const given = new Map<string, Mark[]>();
     const used = new Map<string, Mark[]>();
-    for (const [key, mark] of document.marks("start")) {
-      if (kindOf(key) !== kind || !choices.has(lookKey(mark.look as PathLook))) continue;
+    for (const [key, original] of document.marks("start")) {
+      if (kindOf(key) !== kind) continue;
+      const mark = prepare(original);
+      if (!choices.has(lookKey(mark.look as PathLook))) continue;
       const field = fieldFor(document, key, mark);
       if (!field || !on.has(field.id)) continue;
       givens.set(key, mark);
       for (const unit of units(key, mark)) given.set(unit, [...(given.get(unit) ?? []), mark]);
     }
     for (const [key, mark] of valid) {
+      if (custom && !offered.has(identity(mark.look as PathLook))) {
+        miss(kind === "border" ? "Trace does not offer this border" : "Connect does not offer a matching line", key);
+        continue;
+      }
       for (const unit of units(key, mark)) {
-        const conflicts = (other: Mark) => sameSort(kind, mark, other, unit) && !looksLike(mark, other);
+        const conflicts = (other: Mark) => {
+          if (!sameSort(kind, mark, other, unit)) return false;
+          if (!looksLike(mark, other) && identity(mark.look as PathLook) !== identity(other.look as PathLook)) return true;
+          if (!options.directed || !("runs" in mark && "runs" in other) || !hasDirection(mark.look)) return false;
+          return directionAt(mark, unit) !== directionAt(other, unit);
+        };
         const locked = given.get(unit)?.some(conflicts);
         if (locked || used.get(unit)?.some(conflicts)) {
           miss(locked ? "A different answer is locked in Start" : "Two answers on the same stretch", key);
@@ -145,18 +212,25 @@ export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, mis
     const ordered = [...choices.keys()].sort().map((key) => choices.get(key)!)
       .sort((a, b) => palette.indexOf(a.ink) - palette.indexOf(b.ink));
     pens.push(kind === "border" ? { name: "Trace", choices: ordered, grids, given, cuts }
-      : { name: "Connect", choices: ordered as LineLook[], grids, given });
+      : { name: "Connect", choices: ordered as LineLook[], grids, given, ...(options.directed && canDirect && { directed: true as const }) });
   }
   // Start is common to both lists. A line may pass over a printed stretch in End.
   let expected: Set<string> | undefined;
   let common: Set<string> | undefined;
   function samePaths(marks: ReadonlyMap<Key, Mark>) {
-    common ??= pathList(givens);
-    expected ??= pathList(additions);
-    const drawn = pathList(marks);
+    common ??= pathList(givens, options);
+    expected ??= pathList(additions, options);
+    const drawn = pathList(marks, options);
     for (const item of expected) if (!drawn.has(item) && !common.has(item)) return false;
     for (const item of drawn) if (!expected.has(item) && !common.has(item)) return false;
     return true;
   }
-  return { pens, samePaths };
+  return { pens, suggestedPens, lineLooks, canDirect, samePaths };
+}
+
+function directionAt(mark: LineMark, unit: string): string | undefined {
+  for (const run of mark.runs) for (let i = 1; i < run.length; i++) {
+    const a = run[i - 1]!, b = run[i]!;
+    if (stretchName(a, b) === unit) return directs(mark.look.ends[0]) ? a : b;
+  }
 }

@@ -13,7 +13,7 @@ test fixture.
 ```ts
 interface Design {
   format: "logic-grids";
-  version: 6 | 7 | 8;
+  version: 6 | 7 | 8 | 9;
   id: string;                           // random, made once, kept through every save
   title: string;
   rules: string;                        // as typed, with a little CommonMark in it; never interpreted
@@ -27,22 +27,23 @@ interface Design {
 }
 interface Answers {
   Write?: { name?: string; choices?: string; long?: boolean; ignoreCase?: boolean };
-  Shade?: { name?: string };
-  Place?: { name?: string };
-  Trace?: { name?: string };
-  Connect?: { name?: string };
-  Divide?: { name?: string };
+  Shade?: { name?: string; choices?: Choice[]; anyLook?: boolean };
+  Place?: { name?: string; choices?: Choice[]; ignoreDirection?: boolean };
+  Trace?: { name?: string; choices?: Choice[]; anyLook?: boolean };
+  Connect?: { name?: string; choices?: Choice[]; anyLook?: boolean; perLine?: boolean; directed?: boolean };
+  Divide?: { name?: string; added?: boolean };
 }
+type Choice = { look: string; turn?: number; facing?: number };
 ```
 
 In memory every mark holds its look as a value that is never changed in place. Restyling gives the
 mark a new value. **Select same look** compares values. Sharing happens only when a file is written,
 so no look can be left over or missing.
 
-**Own colours** are all colours in marks and grids except the standard ones of the colour line. The
-list only keeps their order, so that they stand in the same place in the designer and the player.
-When a file is written, those that nothing uses are left out. When one is read, those that are
-missing are added in the order of the file.
+**Own colours** are all colours in marks, grids and answer choices except the standard ones of the
+colour line. The list only keeps their order, so that they stand in the same place in the designer
+and the player. When a file is written, those that nothing uses are left out. When one is read,
+those that are missing are added in the order of the file.
 
 An End without marks counts as no End.
 
@@ -56,8 +57,18 @@ Version 8 adds `answers`. The author can change the name of any tool and set the
 and case comparison for Write. A string of characters supplies the keys, one per distinct visible
 character, with a space as a key too. Setting `long` to false limits the answer to one character
 even if End holds longer text. A missing setting follows [the proposal from
-End](./prototype-23.md#3-setting-it-up). The writer uses version 7 without `answers` and version 6
-without `play`. The reader accepts all three.
+End](./prototype-23.md#3-setting-it-up).
+
+Version 9 adds choices and comparison settings for drawings. Each choice refers to a look in the
+same table as the marks, of the kind the tool draws. A symbol can have a `turn`. A split tile keeps
+`facing` in degrees clockwise from up for the first colour, since the spoke where it starts depends
+on the cell. Choices form a non-empty list. They can supply a tool without marks in End, as can
+`added` for Divide. For Connect, `perLine` overrides the `apart` setting of all its looks in Play,
+with false for joined pairs and true for whole lines. See [the comparison
+rules](./prototype-23.md#6-comparing-with-the-authors-answer) for the other switches.
+
+The writer uses the earliest version that holds the settings, down to version 7 without `answers`
+and version 6 without `play`. The reader accepts all four.
 
 While trying a puzzle, the player uses a separate document. Its grids and Start are copies of the
 designer’s maps and its upper drawing begins empty. It uses the same keys, strokes and undo as the

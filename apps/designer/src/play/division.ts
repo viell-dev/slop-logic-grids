@@ -223,6 +223,10 @@ export function divisionsFor(
     for (const part of borders) division.expected.add(part);
   }
 
+  const suggestedDivision = !!division.grids.length;
+  if (!suggestedDivision && reading.answers?.Divide?.added) {
+    for (const [id, grid] of document.grids) if (grid.kind !== "clues") division.grids.push(id);
+  }
   const printed = new Map<string, Place[]>();
   if (division.grids.length) for (const [key, mark] of document.marks("start")) {
     if (kindOf(key) !== "border") continue;
@@ -242,5 +246,5 @@ export function divisionsFor(
     const drawn = divisionList(document.fields, division, marks, walls);
     return drawn.size === division.expected.size && [...drawn].every((part) => division.expected.has(part));
   };
-  return { questions, reading, division: division.grids.length ? division : null, sameDivision };
+  return { questions, reading, suggestedDivision, division: division.grids.length ? division : null, sameDivision };
 }

@@ -1,5 +1,6 @@
 /** The choices and places the solver sees. Neither the order of End nor its occupied places survive here. */
-import { keyOf, kindOf, placeOf, type FillMark, type Key, type Mark, type Paint, type SymbolMark } from "../document/design";
+import { keyOf, kindOf, placeOf, type Answers, type FillMark, type Key, type Mark, type Paint, type SymbolMark } from "../document/design";
+import { choiceKey, paintChoice, paintKey } from "../document/choices";
 import type { DesignDocument } from "../document/document";
 import { fillsOn, slicesAt } from "../document/fills";
 import { inksOfPaint, STANDARD } from "../document/inks";
@@ -11,10 +12,11 @@ import { fillsPlace, paintOf } from "../document/texts";
 import type { Field, Fields } from "../geometry/fields";
 import { readPlace, type Cell, type Place } from "../geometry/names";
 import { outlineOf, slicesOf } from "../geometry/shape";
-import type { FillSettings } from "../tools/fill";
+import { fillMark, type FillSettings } from "../tools/fill";
 import type { Lands } from "../tools/places";
 
 export type Choice = FillSettings | SymbolMark;
+export { choiceKey };
 export type BrushName = "Shade" | "Place";
 export interface Brush {
   name: BrushName;
@@ -51,11 +53,17 @@ export function asChoice(field: Field | undefined, place: Place, mark: FillMark 
   if (!isSplit(paint) || !field) return { paint };
   const read = readPlace(place);
   if (!read || !("cell" in read)) return { paint };
-  return { paint, facing: facingOf(outlineOf(field.lattice, read.cell), (mark as FillMark).from ?? 0) };
+  return paintChoice({ paint }, facingOf(outlineOf(field.lattice, read.cell), (mark as FillMark).from ?? 0));
 }
 
-function paintKey(paint: Paint): string {
-  return typeof paint === "string" ? paint : "split" in paint ? paint.split.join("/") : paint.pattern + paint.ink;
+/** When the chosen direction falls between two spokes, recognise the tile the tool would actually draw here. */
+export function tileChoice(field: Field, place: Place, wanted: Choice, choices: Iterable<Choice>): Choice | undefined {
+  if (!("paint" in wanted) || !isSplit(wanted.paint)) return;
+  const read = readPlace(place);
+  if (!read || !("cell" in read)) return;
+  const outline = outlineOf(field.lattice, read.cell);
+  const mark = fillMark(wanted, outline);
+  for (const item of choices) if ("paint" in item && looksLike(fillMark(item, outline), mark)) return item;
 }
 
 function paintAt({ look: { paint }, from = 0 }: FillMark, slice: number, count: number): Paint {
@@ -81,13 +89,6 @@ function wholeTile(field: Field, cell: Cell, marks: ReadonlyMap<Key, Mark>): Fil
   if (paints.every((paint, i) => paint === paintAt(tile, i, count))) return tile;
 }
 
-/** Direction matters, also for the same pair of colours cut along the other diagonal. */
-export function choiceKey(choice: Choice): string {
-  if ("paint" in choice) return paintKey(choice.paint) + " " + (choice.facing ?? 0);
-  const { shape, ink, size, open, line } = choice.look;
-  return JSON.stringify([shape, ink, size, !!open, line ?? "cut", storedTurn(shape, choice.turn ?? 0)]);
-}
-
 function ordered(document: DesignDocument, choices: Choice[]): Choice[] {
   const colours = [...STANDARD.map(({ ink }) => ink), ...document.colours, "auto"];
   const rank = (choice: Choice) => {
@@ -107,7 +108,7 @@ function ordered(document: DesignDocument, choices: Choice[]): Choice[] {
 }
 
 /** Compare paint on each slice, and a set of symbols on each place. The key of a second symbol has no significance. */
-export function drawingList(fields: Fields, marks: ReadonlyMap<Key, Mark>, given: ReadonlySet<string>): Set<string> {
+export function drawingList(fields: Fields, marks: ReadonlyMap<Key, Mark>, given: ReadonlySet<string>, settings?: Answers): Set<string> {
   const list = new Set(given);
   for (const [key, mark] of marks) {
     const place = placeOf(key);
@@ -117,9 +118,12 @@ export function drawingList(fields: Fields, marks: ReadonlyMap<Key, Mark>, given
       const { cell, slices, count } = slicesAt(field.lattice, place);
       for (const slice of slices) {
         const part = paintAt(mark as FillMark, slice, count);
-        list.add(`fill|${cell}|${slice}|${paintKey(part)}`);
+        list.add(`fill|${cell}|${slice}|${settings?.Shade?.anyLook ? "" : paintKey(part)}`);
       }
-    } else if ("shape" in mark.look) list.add(`symbol|${place}|${choiceKey(mark as SymbolMark)}`);
+    } else if ("shape" in mark.look) {
+      const choice = settings?.Place?.ignoreDirection ? { look: mark.look } : mark as SymbolMark;
+      list.add(`symbol|${place}|${choiceKey(choice)}`);
+    }
   }
   return list;
 }
@@ -129,10 +133,13 @@ export function brushesFor(
   stops: (grids: string[], occupied: Set<Cell>) => Set<Cell>,
 ) {
   const brushes: Brush[] = [];
+  const suggestedBrushes = new Set<BrushName>();
+  const settings = document.play.answers;
   const givens = new Map<Key, Mark>();
   const divides = cutsIn([document.marks("start")]);
   for (const kind of ["fill", "symbol"] as const) {
     const name = kind === "fill" ? "Shade" : "Place";
+    const custom = settings?.[name]?.choices;
     const choices = new Map<string, Choice>();
     const on = new Set<string>();
     const lands = new Set<Lands>();
@@ -170,7 +177,16 @@ export function brushesFor(
       if (whole) occupied.add(place);
       else if (read && "cell" in read) occupied.add(read.cell);
     }
-    if (!choices.size) continue;
+    if (choices.size) suggestedBrushes.add(name);
+    else if (!custom) continue;
+    else {
+      for (const [id, grid] of document.grids) if (grid.kind !== "clues") on.add(id);
+      lands.add("cell");
+    }
+    if (custom) {
+      choices.clear();
+      for (const item of custom) if (!("dash" in item)) choices.set(choiceKey(item), item);
+    }
     const grids = [...document.grids.keys()].filter((id) => on.has(id));
     for (const [key, original] of document.marks("start")) {
       const backing = kind === "fill" && "text" in original && fillsPlace(key, original);
@@ -182,7 +198,7 @@ export function brushesFor(
       const whole = field.cells.has(place);
       if (whole ? !lands.has("cell") : !lands.has(where(place)!) || !printed(field, place)) continue;
       const choice = asChoice(field, place, mark as FillMark | SymbolMark);
-      if (!choices.has(choiceKey(choice))) continue;
+      if (!choices.has(choiceKey(choice)) && !tileChoice(field, place, choice, choices.values())) continue;
       given.set(place, [...(given.get(place) ?? []), mark]);
       if (whole) occupied.add(place);
       else {
@@ -191,15 +207,33 @@ export function brushesFor(
       }
       givens.set(backing ? keyOf("fill", place) : key, mark);
     }
+    const comparable = (mark: Mark): string => {
+      if ("paint" in mark.look && settings?.Shade?.anyLook) return "filled";
+      if ("shape" in mark.look && settings?.Place?.ignoreDirection) return choiceKey({ look: mark.look });
+      return "";
+    };
+    const equivalent = new Set([...choices.values()].map((item) => comparable("paint" in item ? { look: item } : item)));
+    const sameAnswer = (mark: Mark, other: Mark) => looksLike(mark, other)
+      || (!!comparable(mark) && comparable(other) === comparable(mark));
+    const offered = (place: Place, mark: Mark) => {
+      const value = comparable(mark);
+      if (value) return equivalent.has(value);
+      const field = document.fields.of(place)!;
+      const wanted = asChoice(field, place, mark as FillMark | SymbolMark);
+      return choices.has(choiceKey(wanted)) || !!tileChoice(field, place, wanted, choices.values());
+    };
     for (const { key, place, mark } of valid) {
-      if (kind === "fill" ? given.has(place) : given.get(place)?.some((other) => sameSort(kind, other, mark, place))) {
+      const locked = given.get(place)?.find((other) => sameSort(kind, other, mark, place));
+      if (locked && !sameAnswer(locked, mark)) {
         miss("A different answer is locked in Start", key);
+      } else if (custom && !offered(place, mark)) {
+        miss(name === "Shade" ? "Shade does not offer this paint or tile" : "Place does not offer this symbol in this direction", key);
       } else if (kind === "fill") continue; // Fill marks never overlap, even in a file.
-      else if (answers.get(place)?.some((other) => sameSort(kind, other, mark, place) && !looksLike(other, mark))) {
+      else if (answers.get(place)?.some((other) => sameSort(kind, other, mark, place) && !sameAnswer(other, mark))) {
         miss("Two answers of the same sort on one place", key);
       } else answers.set(place, [...(answers.get(place) ?? []), mark]);
     }
-    const skip = lands.has("cell") ? stops(grids, occupied) : new Set<Cell>();
+    const skip = valid.length && lands.has("cell") ? stops(grids, occupied) : new Set<Cell>();
     brushes.push({ name, choices: ordered(document, [...choices.values()]), grids, lands: new Set([...lands].sort()), given, skip });
   }
   // The designer updates the proposal after every step. Only a game needs the much longer lists of painted slices.
@@ -207,14 +241,14 @@ export function brushesFor(
   let given: Set<string> | undefined;
   let expected: Set<string> | undefined;
   const sameDrawing = (marks: ReadonlyMap<Key, Mark>): boolean => {
-    given ??= drawingList(fields, givens, new Set());
-    expected ??= drawingList(fields, additions, given);
-    const drawn = drawingList(fields, marks, given);
+    given ??= drawingList(fields, givens, new Set(), settings);
+    expected ??= drawingList(fields, additions, given, settings);
+    const drawn = drawingList(fields, marks, given, settings);
     if (drawn.size !== expected.size) return false;
     for (const item of drawn) if (!expected.has(item)) return false;
     return true;
   };
-  return { brushes, sameDrawing };
+  return { brushes, suggestedBrushes, sameDrawing };
 }
 
 export function locked(brush: Brush, place: Place, choice?: Choice): boolean {

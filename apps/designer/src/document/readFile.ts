@@ -6,10 +6,11 @@ import { LIMIT, readPlace, type Place, type Point, type Spelled } from "../geome
 import { isPlace, slicesOf } from "../geometry/shape";
 import {
   ANSWERS, keyOf, type Answers, type AreaLook, type BorderLook, type ClueBlock, type Design, type FillLook, type Grid, type GridEntry, type Ink,
-  type Key, type LineLook, type Look, type Mark, type MarkKind, type Paint, type SymbolLook, type TextLook,
+  type DrawingChoice, type DrawingKind, type Key, type LineLook, type Look, type Mark, type MarkKind, type Paint, type SymbolLook, type TextLook,
 } from "./design";
 import { slicesAt } from "./fills";
 import { visibleCharacters } from "./characters";
+import { different, paintChoice } from "./choices";
 import { storedTurn } from "./symbols";
 import { asObject, field, readChoice, readList, readNumber, readString } from "./jsonFields";
 import { FORMAT, VERSION } from "./writeFile";
@@ -36,7 +37,6 @@ export function readDesign(text: string): Design {
   const file = asObject(parsed, "The design");
   checkVersion(file);
   const play = file.version !== 6 && file.play !== undefined ? asObject(file.play, "Play") : {};
-  const answers = file.version === VERSION && play.answers !== undefined ? readAnswers(play.answers) : undefined;
   const fills = play.fills === undefined ? undefined : readChoice(play.fills, "Fills", ["shade", "divide"]);
   const borders = play.borders === undefined ? undefined : readChoice(play.borders, "Borders", ["trace", "divide"]);
   const greyAfter = play.greyAfter === undefined ? undefined : readWhole(play.greyAfter, "Grey out after", 1, MOST_CELLS);
@@ -44,6 +44,8 @@ export function readDesign(text: string): Design {
   const grids = readGrids(asObject(field(file, "grids"), "The list of grids"));
   const fields = new Fields(grids);
   const looks = asObject(field(file, "looks"), "The list of looks");
+  const answers = (file.version === 8 || file.version === VERSION) && play.answers !== undefined
+    ? readAnswers(play.answers, looks, file.version === VERSION) : undefined;
   const tools = asObject(field(file, "tools"), "The list of tools");
   const numbers = new Set<string>();
   const drawing = (name: "start" | "end") => {
@@ -68,14 +70,52 @@ export function readDesign(text: string): Design {
   };
 }
 
-function readAnswers(value: unknown): Answers {
+function readDrawingChoice(kind: DrawingKind, value: unknown, looks: Source): DrawingChoice {
+  const item = asObject(value, kind + " choice");
+  const id = field(item, "look");
+  switch (kind) {
+    case "Shade": {
+      const facing = item.facing === undefined ? undefined : readNumber(item.facing, "Tile direction", 0, 360);
+      return paintChoice(readLook("fill", id, looks) as FillLook, facing);
+    }
+    case "Place": {
+      const look = readLook("symbol", id, looks) as SymbolLook;
+      const turn = item.turn === undefined ? 0 : storedTurn(look.shape, readNumber(item.turn, "Symbol direction", -LIMIT, LIMIT));
+      return { look, ...(turn ? { turn } : {}) };
+    }
+    case "Trace": return readLook("border", id, looks) as BorderLook;
+    case "Connect": return readLook("line", id, looks) as LineLook;
+  }
+}
+
+function readAnswers(value: unknown, looks: Source, drawings: boolean): Answers {
   const answers: Answers = {};
   for (const [key, settings] of Object.entries(asObject(value, "Answer tools"))) {
     const kind = readChoice(key, "Answer tool", ANSWERS);
     const tool = asObject(settings, kind);
     const name = tool.name === undefined ? "" : readString(tool.name, "Tool name").trim();
     if (name) answers[kind] = { name };
-    if (kind !== "Write") continue;
+    if (kind !== "Write") {
+      if (!drawings) continue;
+      if (kind === "Divide") {
+        if (tool.added !== undefined) answers.Divide = { ...answers.Divide, added: readFlag(tool.added, "Add Divide") };
+        continue;
+      }
+      const settings = answers[kind] ??= {};
+      if (tool.choices !== undefined) {
+        const choices = readList(tool.choices, kind + " choices");
+        if (!choices.length) throw new Error(kind + " needs at least one choice.");
+        settings.choices = different(choices.map((item) => readDrawingChoice(kind, item, looks)));
+      }
+      if (kind === "Place") {
+        if (tool.ignoreDirection !== undefined) settings.ignoreDirection = readFlag(tool.ignoreDirection, "Ignore direction");
+      } else if (tool.anyLook !== undefined) settings.anyLook = readFlag(tool.anyLook, "Any look");
+      if (kind === "Connect") {
+        if (tool.directed !== undefined) settings.directed = readFlag(tool.directed, "Direction counts");
+        if (tool.perLine !== undefined) settings.perLine = readFlag(tool.perLine, "Separate lines");
+      }
+      continue;
+    }
     const write = answers.Write ??= {};
     if (tool.choices !== undefined) {
       const choices = readString(tool.choices, "Characters");
@@ -100,7 +140,7 @@ function checkVersion(file: Source): void {
 
 /** Why a design of some version cannot be read, if it cannot. */
 export function wrongVersion(version: unknown): string | null {
-  if (version === 6 || version === 7 || version === VERSION) return null;
+  if (version === 6 || version === 7 || version === 8 || version === VERSION) return null;
   return typeof version === "number" && version < VERSION
     ? "An earlier prototype made this design, and this one cannot read it. Draw the puzzle again."
     : "A later version of Logic Grids made this design.";
