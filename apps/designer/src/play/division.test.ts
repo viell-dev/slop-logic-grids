@@ -206,7 +206,9 @@ describe("which marks Divide compares", () => {
   });
 
   it("asks about a separating loop once, and saves the answer without changing the original drawing", () => {
-    const doc = example("seven-by-seven-loop");
+    const design = example("seven-by-seven-loop").toDesign();
+    delete design.play;
+    const doc = new DesignDocument(design);
     const before = writeDesign(doc.toDesign());
     const plain = propose(doc);
     expect(plain.questions).toEqual(new Set(["borders"]));

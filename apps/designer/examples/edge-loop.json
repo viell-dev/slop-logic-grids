@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 7,
   "id": "example-edge-loop",
   "title": "Edge loop",
   "rules": "Draw one closed loop from dot to dot along the sides of the cells. It never crosses or touches itself.\n\n- A number says how many sides of its cell the loop uses.\n- The loop does not use a side with a cross.",
@@ -49,5 +49,6 @@
     "border|g1/e:3,3,W": { "look": "l3" },
     "border|g1/e:4,0,W": { "look": "l3" },
     "border|g1/e:4,2,W": { "look": "l3" }
-  }
+  },
+  "play": { "borders": "trace" }
 }

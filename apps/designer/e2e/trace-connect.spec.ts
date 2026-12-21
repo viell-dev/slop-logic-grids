@@ -9,7 +9,6 @@ async function open(designer: Designer, name: string) {
   await designer.load(readFileSync(new URL(`../examples/${name}.json`, import.meta.url), "utf8"));
   await expect(designer.message()).toContainText("Opened");
   await designer.button("Play").click();
-  if (name === "seven-by-seven-loop" || name === "edge-loop") await designer.button("The loop matters").click();
   await designer.button("Fit").click();
 }
 

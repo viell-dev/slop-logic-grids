@@ -94,8 +94,10 @@ test("an open question, an uncovered answer or an empty puzzle reveals nothing a
   const missing = newDesign({ kind: "square", columns: 2, rows: 1 });
   missing.end.set("text|g1/f:1,0", text("9"));
   missing.play = { answers: { Write: { choices: "12" } } };
+  const loop = readDesign(example("seven-by-seven-loop"));
+  delete loop.play;
   const cases = [
-    [example("seven-by-seven-loop"), "Trace"],
+    [writeDesign(loop), "Trace"],
     [writeDesign(colours), "Shade"],
     [writeDesign(missing), "Write"],
     [example("nine-boxes"), null],

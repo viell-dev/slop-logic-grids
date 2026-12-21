@@ -115,7 +115,6 @@ test("a traced detour clears on undo, even with an unfinished loop", async ({ pa
   await designer.load(example("seven-by-seven-loop"));
   await expect(designer.message()).toContainText("Opened");
   await designer.button("Play").click();
-  await designer.button("The loop matters").click();
   await designer.button("Fit").click();
   await page.getByRole("switch", { name }).check();
   await designer.drag([[1, 1], [3, 1]]);

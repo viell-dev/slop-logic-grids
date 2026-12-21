@@ -541,9 +541,32 @@ trial](https://github.com/viell-dev/slop-logic-grids/issues/207#issuecomment-792
 | 4   | **Areas.** Solve by drawing borders only, by painting only, and half and half. Use other colours than the author, and one colour for two neighbours                                                           | All are Solved, the last one before everything is coloured. The remaining borders then appear                                                                          |
 | 5   | **An invented puzzle** with an unusual character and shading, played by someone who has never seen it                                                                                                         | They manage without being told how, using the rules and Show me, and understand what Check tells them                                                                  |
 
+The [browser trials](../../apps/designer/e2e/player-proof.spec.ts) open [Up and
+away](../../apps/designer/examples/up-and-away.json) for scenario 2 and
+[Fireflies](../../apps/designer/examples/fireflies.json) for scenario 5. The first backs up over a
+two-colour tile and a cross, undoes and redoes the run, crosses out a row of clues and finishes the
+picture. The second uses the ★ button and Shade and tries Check with one light missing. Only a
+person new to the puzzle can tell us whether the rules and **Show me** are enough.
+
+The [picture proof](../../apps/designer/examples/up-and-away.test.ts) and the [Fireflies
+proof](../../apps/designer/examples/fireflies.test.ts) work from the clues alone, then compare the
+one solution they find with End. These scripts run only in tests.
+
 ### Ten play puzzles
 
 Original constructions, built on the proof puzzles of Prototype 22 where possible.
+
+The [file tests](../../apps/designer/src/play/proof.test.ts) check that every puzzle below and every
+trial file opens ready to check, accepts the author's answer and saves unchanged. Both edge loops
+have **The loop matters** saved so the solver never needs to choose. The [opening
+tests](../../apps/designer/e2e/openToPlay.spec.ts) check what the solver sees when the author leaves
+a choice open, and that the solution stays out of the page.
+
+[Binary strip](../../apps/designer/examples/binary-strip.json) and the symbol Latin square [Four
+elements](../../apps/designer/examples/four-elements.json) have [writing
+tests](../../apps/designer/src/play/game.test.ts) and [browser
+solves](../../apps/designer/e2e/play.spec.ts). A pencilled zero leaves the answer unfinished and has
+no outline. A changed character gets an outline around that character alone.
 
 [Nine boxes for Play](../../apps/designer/examples/nine-boxes-play.json) keeps the 25 clues of the
 [exercise](../../apps/designer/examples/nine-boxes.json) and adds its [unique
@@ -582,6 +605,17 @@ outlines a whole highlight that joins parts of two words. Even if every pair bel
 that highlight belongs to none. In [Divide](../../apps/designer/src/play/division.test.ts) a painted
 area can cross a hidden border. The tests check that the outline follows the solver's paint, shrinks
 as drawn borders split it and disappears when the division matches.
+
+The [Rectangle division](../../apps/designer/examples/rectangle-division.json) [browser
+solves](../../apps/designer/e2e/divide.spec.ts) cover scenario 4. In the file tests, leaving an area
+empty and open gets no outline. Joining two rectangles with paint outlines the joined area. Drawing
+the missing border through that paint clears the outline. A spare border gets an outline of its own.
+
+[Shaded Latin board](../../apps/designer/examples/shaded-latin-board.json) has a [unique
+solution](../../apps/designer/examples/shaded-latin-board.test.ts). The [browser
+solve](../../apps/designer/e2e/player-proof.spec.ts) checks one cell twice. With the right shading
+and a wrong digit, only the digit gets an outline. With the right digit and the shading missing,
+nothing does. Both fail Check. The file tests also check that extra shading outlines just that cell.
 
 | #   | Puzzle               | What it proves                                                                                                    |
 | --- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |

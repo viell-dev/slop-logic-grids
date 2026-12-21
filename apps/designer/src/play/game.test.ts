@@ -107,15 +107,32 @@ describe("comparing the whole answer", () => {
 
   it.each(["binary-strip", "four-elements"])("%s needs every character but ignores its look", (name) => {
     const doc = example(name);
+    const proposal = propose(doc);
     const [key, mark] = [...doc.marks("end")].find(([, m]) => "text" in m && (name !== "binary-strip" || m.text === "0"))!;
     const changed = new Map(doc.marks("end"));
-    changed.set(key, text((mark as TextMark).text));
-    expect(matches(propose(doc), changed)).toBe(true);
-    expect(extraMarks(propose(doc), changed).size).toBe(0);
+    const value = (mark as TextMark).text;
+    const restyled = text(value);
+    restyled.look.face = "book";
+    changed.set(key, restyled);
+    expect(matches(proposal, changed)).toBe(true);
+    expect(extraMarks(proposal, changed).size).toBe(0);
     if (name === "binary-strip") changed.delete(key);
-    else changed.set(key, text("A"));
-    expect(matches(propose(doc), changed)).toBe(false);
-    expect([...extraMarks(propose(doc), changed)]).toEqual(name === "binary-strip" ? [] : [key]);
+    else changed.set(key, text(proposal.write!.choices.find((choice) => choice !== value)!));
+    expect(matches(proposal, changed)).toBe(false);
+    expect([...extraMarks(proposal, changed)]).toEqual(name === "binary-strip" ? [] : [key]);
+  });
+
+  it("treats a cleared cell just like one never touched", () => {
+    const game = play(puzzle("3"));
+    game.nextEmpty();
+    game.type("3");
+    game.arrow("ArrowRight", false);
+    expect(matches(game.proposal, game.marks)).toBe(true);
+    game.type("3");
+    expect(matches(game.proposal, game.marks)).toBe(false);
+    game.clear();
+    expect(matches(game.proposal, game.marks)).toBe(true);
+    expect(extraMarks(game.proposal, game.marks).size).toBe(0);
   });
 
   it("compares extras too, and only announces a match on request", () => {

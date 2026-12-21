@@ -91,6 +91,12 @@ describe("comparing paintings and sets of symbols, in both directions", () => {
       marks.set(f(partName(cell, half, 2 * half - 1)), mark);
       expect(matches(proposal, marks)).toBe(true);
       expect(proposal.extraDrawings(marks).size).toBe(0);
+      if (name === "three-axis-with-zero") {
+        const whole = new Map(document.marks("end"));
+        whole.set(key, fill("#22335c"));
+        expect(matches(proposal, whole)).toBe(false);
+        expect([...proposal.extraDrawings(whole)]).toEqual([key]);
+      }
       const extra = name === "split-colour-picture" ? f(a) : f(partName(cell, 0, half - 1));
       marks.set(extra, fill(name === "split-colour-picture" ? red : "#ffffff"));
       expect([...proposal.extraDrawings(marks)]).toEqual([extra]);
