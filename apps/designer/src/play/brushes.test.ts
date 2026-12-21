@@ -60,6 +60,9 @@ describe("comparing paintings and sets of symbols, in both directions", () => {
         const proposal = propose(puzzle(one));
         expect(proposal.ready).toBe(true);
         expect(matches(proposal, new Map(other))).toBe(same);
+        const wanted = list(one);
+        const extra = other.filter((entry) => [...list([entry])].some((item) => !wanted.has(item)));
+        expect(proposal.extraDrawings(new Map(other))).toEqual(new Set(extra.map(([key]) => key)));
       }
     }
   });
@@ -70,6 +73,7 @@ describe("comparing paintings and sets of symbols, in both directions", () => {
     const marks = new Map(document.marks("end"));
     expect(proposal.missing).toEqual(new Map());
     expect(matches(proposal, marks)).toBe(true);
+    expect(proposal.extraDrawings(marks).size).toBe(0);
     const [key, mark] = marks.entries().next().value!;
     if (name === "one-star-per-region") {
       marks.delete(key);
@@ -77,6 +81,7 @@ describe("comparing paintings and sets of symbols, in both directions", () => {
       expect(matches(proposal, marks)).toBe(true);
       marks.delete(key + "~1");
       marks.set(s(a), mark); // Same region. Only the star at its new place is extra.
+      expect([...proposal.extraDrawings(marks)]).toEqual([s(a)]);
     } else {
       const field = document.fields.list[0]!;
       const cell = key.slice(5);
@@ -85,10 +90,23 @@ describe("comparing paintings and sets of symbols, in both directions", () => {
       marks.set(f(partName(cell, 0, half - 1)), mark);
       marks.set(f(partName(cell, half, 2 * half - 1)), mark);
       expect(matches(proposal, marks)).toBe(true);
-      if (name === "split-colour-picture") marks.set(f(a), fill(red));
-      else marks.set(f(partName(cell, 0, half - 1)), fill("#ffffff"));
+      expect(proposal.extraDrawings(marks).size).toBe(0);
+      const extra = name === "split-colour-picture" ? f(a) : f(partName(cell, 0, half - 1));
+      marks.set(extra, fill(name === "split-colour-picture" ? red : "#ffffff"));
+      expect([...proposal.extraDrawings(marks)]).toEqual([extra]);
     }
     expect(matches(proposal, marks)).toBe(false);
+  });
+
+  it("outlines one turned two-colour tile once, regardless of how many slices are wrong", () => {
+    const document = example("split-colour-picture");
+    const marks = new Map(document.marks("end"));
+    const key = f("g1/f:1,2");
+    const tile = marks.get(key) as FillMark;
+    marks.set(key, { ...tile, from: (tile.from! + 4) % 8 });
+    const proposal = propose(document);
+    expect(matches(proposal, marks)).toBe(false);
+    expect([...proposal.extraDrawings(marks)]).toEqual([key]);
   });
 });
 

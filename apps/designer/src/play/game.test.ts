@@ -7,7 +7,7 @@ import { centres, lineOf, samples } from "../testing/kinds";
 import { example } from "../testing/pictures";
 import { answerRows } from "../help/answerRows";
 import { Game } from "./game";
-import { answerText, matches, propose } from "./proposal";
+import { answerText, extraMarks, matches, propose } from "./proposal";
 
 const text = (value: string): TextMark => ({ text: value, look: { ink: "auto", weight: 400, size: 0.6, face: "sans" } });
 function puzzle(...values: string[]) {
@@ -98,7 +98,10 @@ describe("comparing the whole answer", () => {
       if (!left) continue;
       const mark = text(right);
       mark.look = { ...mark.look, face: "book", ink: "#bc1234" };
-      expect(matches(propose(puzzle(left)), new Map([["text|g1/f:0,0", mark]]))).toBe(same);
+      const proposal = propose(puzzle(left));
+      const marks = new Map([["text|g1/f:0,0", mark]]);
+      expect(matches(proposal, marks)).toBe(same);
+      expect(extraMarks(proposal, marks).size).toBe(same || !right ? 0 : 1);
     }
   });
 
@@ -108,9 +111,11 @@ describe("comparing the whole answer", () => {
     const changed = new Map(doc.marks("end"));
     changed.set(key, text((mark as TextMark).text));
     expect(matches(propose(doc), changed)).toBe(true);
+    expect(extraMarks(propose(doc), changed).size).toBe(0);
     if (name === "binary-strip") changed.delete(key);
     else changed.set(key, text("A"));
     expect(matches(propose(doc), changed)).toBe(false);
+    expect([...extraMarks(propose(doc), changed)]).toEqual(name === "binary-strip" ? [] : [key]);
   });
 
   it("compares extras too, and only announces a match on request", () => {

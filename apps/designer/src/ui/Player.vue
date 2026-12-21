@@ -58,6 +58,7 @@ const guides = [
   ...(regions ? [{ name: "regions", label: "With the region around it" } as const] : []),
   ...(write ? [{ name: "matching", label: digits ? "Highlight matching digits" : "Highlight matching text" } as const] : []),
   ...(write?.greyAfter ? [{ name: "grey", label: "Grey out used-up " + (digits ? "digits" : "characters") } as const] : []),
+  ...(ready ? [{ name: "mistakes", label: "Show mistakes at once" } as const] : []),
 ];
 const dividing = computed(() => active.value === "Divide");
 const names = gridNames(game.sheet.grids);
@@ -165,6 +166,7 @@ function check() {
               <strong>This does not match the saved answer.</strong>
               <p>Compared: {{ compared }}. Notes are ignored.</p>
               <p class="note">It may be unfinished.<template v-if="designerView"> Or the end state may need correcting.</template></p>
+              <button v-if="!helpers.mistakes" type="button" class="quiet" @mousedown.prevent @click="toggle('mistakes')">Show mistakes at once</button>
             </template>
             <template v-else>
               <strong>There is nothing to check.</strong>
@@ -316,6 +318,7 @@ function check() {
           <input type="checkbox" role="switch" :checked="helpers[guide.name]" @change="toggle(guide.name)" />{{ guide.label }}
         </label>
         <label v-if="ready" @mousedown.prevent><input v-model="auto" type="checkbox" role="switch" />Tell me when it is solved</label>
+        <p v-if="ready && helpers.mistakes" class="note">Red outlines show what the saved answer doesn't have. Missing marks stay hidden.</p>
       </section>
     </aside>
 

@@ -75,24 +75,57 @@ interface Comparison {
   directed?: boolean | undefined;
 }
 
-export function pathList(marks: ReadonlyMap<Key, Mark>, options: Comparison = {}): Set<string> {
-  const list = new Set<string>();
+interface Walk { run: Place[]; look: string; directed: boolean }
+type ExtraPath = { part: Place; width: number } | { run: Place[]; width: number };
+
+/** A shorter highlight can still be one word. It may not borrow the rest from a second word. */
+function stretchOf({ run, look, directed }: Walk, words: Walk[]): boolean {
+  const fits = (word: Place[], step: number) => word.some((first, start) => {
+    if (first !== run[0]) return false;
+    const loop = word[0] === word.at(-1);
+    const size = word.length - 1;
+    return run.every((cell, i) => {
+      const index = start + step * i;
+      return cell === word[loop ? (index + size) % size : index];
+    });
+  });
+  return words.some((word) => word.look === look && run.length < word.run.length &&
+    (fits(word.run, 1) || (!directed && fits(word.run, -1))));
+}
+
+function eachPath(
+  marks: ReadonlyMap<Key, Mark>, options: Comparison, visit: (item: string, path: ExtraPath, word?: Walk) => void,
+) {
   for (const [key, mark] of marks) {
     if (kindOf(key) === "border") {
-      const look = options.anySide === false ? lookKey(mark.look as BorderLook) : "";
-      for (const part of parts(placeOf(key))) list.add(`side|${part}|${look}`);
+      const border = mark.look as BorderLook;
+      const look = options.anySide === false ? lookKey(border) : "";
+      for (const part of parts(placeOf(key))) {
+        visit(`side|${part}|${look}`, { part, width: border.width });
+      }
     } else if ("runs" in mark) {
       const { key: look, directed, reverse } = lineIdentity(mark.look, options);
       for (const stops of mark.runs) {
         const run = reverse ? stops.toReversed() : stops;
-        if (options.separate ?? mark.look.apart) list.add(`line|${directed ? run.join(" ") : route(run)}|${look}`);
-        else for (let i = 1; i < run.length; i++) {
+        if (options.separate ?? mark.look.apart) {
+          const item = `line|${directed ? run.join(" ") : route(run)}|${look}`;
+          visit(item, { run, width: mark.look.width }, { run, look, directed });
+        } else for (let i = 1; i < run.length; i++) {
           const a = run[i - 1]!, b = run[i]!;
-          list.add(`pair|${directed ? a + " " + b : stretchName(a, b)}|${look}`);
+          const item = `pair|${directed ? a + " " + b : stretchName(a, b)}|${look}`;
+          visit(item, { run: [a, b], width: mark.look.width });
         }
       }
     }
   }
+}
+
+export function pathList(marks: ReadonlyMap<Key, Mark>, options: Comparison = {}, words?: Walk[]): Set<string> {
+  const list = new Set<string>();
+  eachPath(marks, options, (item, _, word) => {
+    list.add(item);
+    if (word) words?.push(word);
+  });
   return list;
 }
 
@@ -234,17 +267,27 @@ export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, mis
         ...(options.directed && canDirect && { directed: true as const }) });
   }
   // Start is common to both lists. A line may pass over a printed stretch in End.
-  let expected: Set<string> | undefined;
-  let common: Set<string> | undefined;
+  const words: Walk[] = [];
+  let lists: { expected: Set<string>; common: Set<string> } | undefined;
+  function answer() {
+    return lists ??= { expected: pathList(additions, options, words), common: pathList(givens, options, words) };
+  }
   function samePaths(marks: ReadonlyMap<Key, Mark>) {
-    common ??= pathList(givens, options);
-    expected ??= pathList(additions, options);
+    const { expected, common } = answer();
     const drawn = pathList(marks, options);
     for (const item of expected) if (!drawn.has(item) && !common.has(item)) return false;
     for (const item of drawn) if (!expected.has(item) && !common.has(item)) return false;
     return true;
   }
-  return { pens, suggestedPens, lineLooks, canDirect, samePaths };
+  function extraPaths(marks: ReadonlyMap<Key, Mark>) {
+    const { expected, common } = answer();
+    const extra: ExtraPath[] = [];
+    eachPath(marks, options, (item, path, word) => {
+      if (!expected.has(item) && !common.has(item) && !(word && stretchOf(word, words))) extra.push(path);
+    });
+    return extra;
+  }
+  return { pens, suggestedPens, lineLooks, canDirect, samePaths, extraPaths };
 }
 
 function directionAt(mark: LineMark, unit: string): string | undefined {

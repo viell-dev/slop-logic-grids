@@ -383,7 +383,8 @@ mistake is something in the solver's list that is not in the author's.**
   separately a stretch of one of the author's lines is no mistake. It changes nothing else on the
   sheet and never says that the puzzle is solved.
 - It compares when a stroke ends or a character is written. A longer text is compared when the
-  cursor leaves it.
+  cursor leaves it. Changing tools or leaving Answer also finishes the text.
+- A mismatch offers the same switch as Helpers. Turning it on leaves the result in place.
 - The mark gets a red outline with pink behind it, the same for a digit, a cell, a symbol, a border
   and a line. The outline matters because red may be one of the puzzle's colours.
 - In Divide a border that the author does not have is outlined, drawn or implied. Painting cells as
@@ -558,9 +559,10 @@ tests](../../apps/designer/src/play/brushes.test.ts) and [browser
 solves](../../apps/designer/e2e/shade-place.spec.ts). The latter also try the overshoot of scenario
 2 on a 15 × 15 sheet.
 
-For Show mistakes at once, outline the extra shaded cell or the tile turned the other way, the star
-in its new place, or the triangle painted the wrong colour. Nothing should show at the empty place a
-star came from.
+The [mistake trials](../../apps/designer/e2e/mistakes.spec.ts) cover every answer tool. For Shade
+and Place, the [comparison tests](../../apps/designer/src/play/brushes.test.ts) check the extra
+shaded cell, the tile turned the other way, the star in its new place and the triangle painted the
+wrong colour. Nothing shows at the empty place a star came from.
 
 [Seven by seven loop](../../apps/designer/examples/seven-by-seven-loop.json) is the mouse trial in
 scenario 3. In the [mouse
@@ -575,9 +577,11 @@ search](../../apps/designer/examples/cut-out-word-search.json) have [comparison 
 tests](../../apps/designer/src/play/paths.test.ts). The [browser
 solves](../../apps/designer/e2e/trace-connect.spec.ts) include all four.
 
-Show mistakes at once should leave a missing side alone, outline a spare side or a wrong join, and
-outline a whole highlight that joins parts of two words. Even if every pair belongs to some word,
-that highlight belongs to none.
+Show mistakes at once leaves a missing side alone, outlines a spare side or a wrong join, and
+outlines a whole highlight that joins parts of two words. Even if every pair belongs to some word,
+that highlight belongs to none. In [Divide](../../apps/designer/src/play/division.test.ts) a painted
+area can cross a hidden border. The tests check that the outline follows the solver's paint, shrinks
+as drawn borders split it and disappears when the division matches.
 
 | #   | Puzzle               | What it proves                                                                                                    |
 | --- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |

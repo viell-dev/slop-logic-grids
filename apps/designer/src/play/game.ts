@@ -101,6 +101,7 @@ export class Game {
   }
 
   get cursor(): Cell | undefined { return this.standing?.place; }
+  get editing(): Cell[] | undefined { return this.growing ? this.selected : undefined; }
   setMultipleMode(mode: Writing): void {
     this.several = mode;
     this.growing = false;

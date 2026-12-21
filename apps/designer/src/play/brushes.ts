@@ -113,8 +113,9 @@ function ordered(document: DesignDocument, choices: Choice[]): Choice[] {
 }
 
 /** Compare paint on each slice, and a set of symbols on each place. The key of a second symbol has no significance. */
-export function drawingList(fields: Fields, marks: ReadonlyMap<Key, Mark>, given: ReadonlySet<string>, settings?: Answers): Set<string> {
-  const list = new Set(given);
+function eachDrawing(
+  fields: Fields, marks: ReadonlyMap<Key, Mark>, settings: Answers | undefined, visit: (item: string, key: Key) => void,
+) {
   for (const [key, mark] of marks) {
     const place = placeOf(key);
     if ("paint" in mark.look) {
@@ -123,13 +124,18 @@ export function drawingList(fields: Fields, marks: ReadonlyMap<Key, Mark>, given
       const { cell, slices, count } = slicesAt(field.lattice, place);
       for (const slice of slices) {
         const part = paintAt(mark as FillMark, slice, count);
-        list.add(`fill|${cell}|${slice}|${settings?.Shade?.anyLook ? "" : paintKey(part)}`);
+        visit(`fill|${cell}|${slice}|${settings?.Shade?.anyLook ? "" : paintKey(part)}`, key);
       }
     } else if ("shape" in mark.look) {
       const choice = settings?.Place?.ignoreDirection ? { look: mark.look } : mark as SymbolMark;
-      list.add(`symbol|${place}|${choiceKey(choice)}`);
+      visit(`symbol|${place}|${choiceKey(choice)}`, key);
     }
   }
+}
+
+export function drawingList(fields: Fields, marks: ReadonlyMap<Key, Mark>, given: ReadonlySet<string>, settings?: Answers): Set<string> {
+  const list = new Set(given);
+  eachDrawing(fields, marks, settings, (item) => list.add(item));
   return list;
 }
 
@@ -273,17 +279,30 @@ export function brushesFor(
   }
   // The designer updates the proposal after every step. Only a game needs the much longer lists of painted slices.
   const fields = document.fields;
-  let given: Set<string> | undefined;
-  let expected: Set<string> | undefined;
+  let lists: { given: Set<string>; expected: Set<string> } | undefined;
+  function answer() {
+    if (!lists) {
+      const given = drawingList(fields, givens, new Set(), settings);
+      lists = { given, expected: drawingList(fields, additions, given, settings) };
+    }
+    return lists;
+  }
   const sameDrawing = (marks: ReadonlyMap<Key, Mark>): boolean => {
-    given ??= drawingList(fields, givens, new Set(), settings);
-    expected ??= drawingList(fields, additions, given, settings);
+    const { given, expected } = answer();
     const drawn = drawingList(fields, marks, given, settings);
     if (drawn.size !== expected.size) return false;
     for (const item of drawn) if (!expected.has(item)) return false;
     return true;
   };
-  return { brushes, suggestedBrushes, sameDrawing };
+  function extraDrawings(marks: ReadonlyMap<Key, Mark>) {
+    const extra = new Set<Key>();
+    const { expected } = answer();
+    eachDrawing(fields, marks, settings, (item, key) => {
+      if (!expected.has(item)) extra.add(key);
+    });
+    return extra;
+  }
+  return { brushes, suggestedBrushes, sameDrawing, extraDrawings };
 }
 
 export function locked(brush: Brush, place: Place, choice?: Choice): boolean {

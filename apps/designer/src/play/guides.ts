@@ -5,8 +5,8 @@ import { halfName, type Cell } from "../geometry/names";
 import { across, sidesOf } from "../geometry/shape";
 import { heavyBetween } from "../sheet/gridShapes";
 
-export interface Helpers { selection: boolean; pointer: boolean; regions: boolean; grey: boolean; matching: boolean }
-export const OFF: Helpers = { selection: false, pointer: false, regions: false, grey: false, matching: false };
+export interface Helpers { selection: boolean; pointer: boolean; regions: boolean; grey: boolean; matching: boolean; mistakes: boolean }
+export const OFF: Helpers = { selection: false, pointer: false, regions: false, grey: false, matching: false, mistakes: false };
 
 export interface Band { field: Field; cells: Cell[] }
 

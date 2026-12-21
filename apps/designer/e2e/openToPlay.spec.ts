@@ -108,6 +108,7 @@ test("an open question, an uncovered answer or an empty puzzle reveals nothing a
     else await expect(page.getByText("No answer tools yet.")).toBeVisible();
     await expect(page.locator("dialog, .drawings")).toHaveCount(0);
     await expect(page.getByRole("switch", { name: "Tell me when it is solved" })).toHaveCount(0);
+    await expect(page.getByRole("switch", { name: "Show mistakes at once" })).toHaveCount(0);
     await button("Check").click();
     await expect(page.locator(".result")).toHaveText("There is nothing to check.");
     await expect(page.locator("body")).not.toContainText(/\bEnd\b/);

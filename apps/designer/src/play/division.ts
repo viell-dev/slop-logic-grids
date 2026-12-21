@@ -56,12 +56,50 @@ function seams(field: Field, areas: Map<Cell, Key>, borders: Set<Place>, open?: 
   }
 }
 
-export function divisionList(fields: Fields, division: Division, marks: ReadonlyMap<Key, Mark>, walls: ReadonlyMap<Key, Mark>) {
+export function divisionList(
+  fields: Fields, division: Division, marks: ReadonlyMap<Key, Mark>, walls: ReadonlyMap<Key, Mark>, areas = painted(marks),
+) {
   const list = new Set(division.given);
-  const areas = painted(marks);
   for (const id of division.grids) seams(fields.get(id)!, areas, list);
   for (const key of walls.keys()) for (const part of parts(placeOf(key))) list.add(part);
   return list;
+}
+
+/** Look only under paint. An open half-side with just one painted neighbour is still undecided. */
+export function extraDivision(
+  fields: Fields, division: Division, marks: ReadonlyMap<Key, Mark>, walls: ReadonlyMap<Key, Mark>,
+) {
+  const paint = painted(marks);
+  const drawn = divisionList(fields, division, marks, walls, paint);
+  const borders = [...drawn].filter((part) => !division.expected.has(part));
+  const areas: Place[][] = [];
+  if (!paint.size) return { borders, areas };
+  const crossed = new Map<Field, Set<Place>>();
+  for (const part of division.expected) {
+    if (drawn.has(part)) continue;
+    const read = readPlace(part);
+    const field = fields.of(part)!;
+    const covered = read?.kind === "spoke" ? paint.has(read.cell)
+      : read?.kind === "half" && field.lattice.beside(read.side).every((cell) => paint.has(cell));
+    if (!covered) continue;
+    if (!crossed.has(field)) crossed.set(field, new Set());
+    crossed.get(field)!.add(part);
+  }
+  for (const [field, hidden] of crossed) {
+    // Split the paint at the solver's borders first. Return whole connected areas, never the hidden sides.
+    const pieces = new Set<Place>();
+    const wrong = new Set<Place>();
+    const cells = [...paint.keys()].filter((cell) => field.cells.has(cell));
+    const { root } = joinPieces(field.lattice, cells, drawn, (piece, side, spoke) => {
+      pieces.add(piece);
+      if (hidden.has(side) || hidden.has(spoke)) wrong.add(piece);
+    });
+    const groups = new Map<Place, Place[]>();
+    for (const piece of wrong) groups.set(root(piece), []);
+    for (const piece of pieces) groups.get(root(piece))?.push(piece);
+    for (const group of groups.values()) areas.push(group);
+  }
+  return { borders, areas };
 }
 
 /** Count connected pieces. Match the two halves of each shared side by corner, even across a fold or gap. */
@@ -88,6 +126,13 @@ function countAreas({ cells, lattice }: Field, borders: Set<Place>): number {
     }
     return count;
   }
+  return joinPieces(lattice, cells, borders).count;
+}
+
+function joinPieces(
+  lattice: Field["lattice"], cells: Iterable<Cell>, borders: Set<Place>,
+  visit?: (piece: Place, side: Place, spoke: Place) => void,
+) {
   const parent = new Map<Place, Place>();
   const root = (piece: Place): Place => {
     while (parent.has(piece)) {
@@ -109,6 +154,7 @@ function countAreas({ cells, lattice }: Field, borders: Set<Place>): number {
         const side = sides[slice >> 1]!;
         const corner = corners[Math.ceil(slice / 2) % corners.length]!;
         const part = halfName(side, lattice.ends(side)[0] === corner ? 0 : 1);
+        visit?.(piece, part, spokeName(cell, slice));
         if (borders.has(part)) continue;
         const other = at.get(part);
         if (!other) at.set(part, piece);
@@ -123,7 +169,7 @@ function countAreas({ cells, lattice }: Field, borders: Set<Place>): number {
       }
     }
   }
-  return count;
+  return { count, root };
 }
 
 /** Take only the marks claimed by Divide out of Shade and Trace. A border look belongs to one tool throughout a grid. */

@@ -5,7 +5,7 @@
 import { kindOf, type Key, type MarkKind } from "../document/design";
 import type { Drawing } from "../document/document";
 import type { Point } from "../geometry/names";
-import { bodiesOf, type Body } from "./bodies";
+import { bodiesOf, type Body, type Cover } from "./bodies";
 import { HIGHLIGHT } from "./overlay";
 import { marksOf, type Scene } from "./scene";
 import { group, path, type Shape } from "./shapes";
@@ -30,7 +30,7 @@ function joined(pieces: readonly string[]): string[] {
 }
 
 /** What the parts of marks cover together. */
-export function covered(bodies: readonly Body[]): Covered {
+export function covered(bodies: readonly Cover[]): Covered {
   const filled: string[] = [];
   const strokes = new Map<number, string[]>();
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -65,7 +65,9 @@ function nameOf(text: string): string {
 }
 
 /** The line around what is covered. `pixel` is a pixel of the screen on the sheet. A faint one shows what a click would take. */
-export function outlineShapes({ filled, strokes, from, to }: Covered, pixel: number, faint = false): Shape[] {
+export function outlineShapes(
+  { filled, strokes, from, to }: Covered, pixel: number, faint = false, ink = HIGHLIGHT, edge = "#ffffff",
+): Shape[] {
   if (!filled.length && !strokes.length) return [];
   // Everything is drawn a little wider each time: first what is kept free, which masks the inside, then the edge and the line.
   const wider = (by: number, colour: string, fill = "none"): Shape[] => {
@@ -81,7 +83,7 @@ export function outlineShapes({ filled, strokes, from, to }: Covered, pixel: num
   const id = nameOf([...filled, ...strokes.flatMap(({ width, d }) => [width, d]), pixel, faint].join(" "));
   return [
     { tag: "mask", attributes: { id, maskUnits: "userSpaceOnUse", ...box }, children: [{ tag: "rect", attributes: { ...box, fill: "#ffffff" } }, ...wider(GAP, "#000000", "#000000")] },
-    group([...wider(GAP + LINE + EDGE, "#ffffff"), ...wider(GAP + LINE, HIGHLIGHT)], { mask: `url(#${id})`, ...(faint ? { opacity: 0.5 } : {}) }),
+    group([...wider(GAP + LINE + EDGE, edge), ...wider(GAP + LINE, ink)], { mask: `url(#${id})`, ...(faint ? { opacity: 0.5 } : {}) }),
   ];
 }
 

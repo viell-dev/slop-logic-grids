@@ -212,6 +212,12 @@ lines shared by all selected cells. Blue edges follow the pointer. Both can incl
 around the cells. With **Highlight matching digits**, click a given or an answer to see a pink rim
 inside every cell with that digit, including visible notes. This works for text too.
 
+**Show mistakes at once** outlines extra marks in red when you finish a stroke or type a character.
+For longer text it waits until you leave the cell. It never shows what's missing. In Divide, a
+painted area that crosses a border in the saved answer gets one outline around the whole area. You
+can split it by drawing a border. Switch this helper on under **Helpers** or after a mismatch under
+**Check**. Only Check and **Tell me when it is solved** announce a match.
+
 To offer **Grey out used-up digits**, set **Grey out after** in End under **Answer tools**. Choose
 how many times each character can appear, including givens. You can still enter a dimmed character.
 
