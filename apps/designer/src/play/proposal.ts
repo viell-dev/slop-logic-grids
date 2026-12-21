@@ -3,6 +3,7 @@ import type { DesignDocument } from "../document/document";
 import { startSays } from "../document/says";
 import { gridOf, type Cell } from "../geometry/names";
 import { characters } from "../tools/typing";
+import { brushesFor } from "./brushes";
 
 /** What the solver can see. No positions from the answer belong here. */
 export interface Write {
@@ -13,7 +14,7 @@ export interface Write {
   skip: Set<Cell>;
 }
 
-export interface Proposal {
+export interface Proposal extends ReturnType<typeof brushesFor> {
   write: Write | null;
   /** The author's side only. A cell name includes its grid. */
   answer: Map<Cell, string>;
@@ -40,7 +41,7 @@ function choicesOf(used: Set<string>): string[] {
 }
 
 /** Suggest a stop only when the blanks are exactly all cells of one or more distinct fill looks. */
-function stops(document: DesignDocument, grids: string[], occupied: ReadonlyMap<Cell, string>): Set<Cell> {
+function stops(document: DesignDocument, grids: string[], occupied: Pick<Set<Cell>, "size" | "has">): Set<Cell> {
   const skip = new Set<Cell>();
   if (grids.reduce((sum, id) => sum + document.fields.get(id)!.cells.size, 0) === occupied.size) return skip;
   for (const id of grids) {
@@ -84,6 +85,7 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
     missing.set(reason, keys);
   };
   const texts = new Map<Cell, string>();
+  const drawings = new Map<Key, Mark>();
   const keys = new Map<Cell, Key>();
   const used = new Set<string>();
   const on = new Set<string>();
@@ -92,6 +94,10 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
   for (const [key, mark] of document.marks("end")) {
     if (repeated ? repeated.has(key) : startSays(document, key, mark)) continue;
     total++;
+    if ("paint" in mark.look || "shape" in mark.look) {
+      drawings.set(key, mark);
+      continue;
+    }
     if (!("text" in mark)) {
       miss("No answer tool yet for " + kindOf(key) + " marks", key);
       continue;
@@ -119,7 +125,8 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
   }
 
   const answer = new Map<Cell, string>();
-  if (!used.size) return { write: null, answer, missing, total, ready: false };
+  const tools = brushesFor(document, drawings, miss, (grids, occupied) => stops(document, grids, occupied));
+  if (!used.size) return { ...tools, write: null, answer, missing, total, ready: !!tools.brushes.length && !missing.size };
   const grids = [...document.grids.keys()].filter((id) => on.has(id));
   const choices = choicesOf(used);
   const offered = new Set(choices);
@@ -137,14 +144,14 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
     else answer.set(cell, text);
   }
   const write = { choices, long, grids, given, skip: stops(document, grids, answer) };
-  return { write, answer, missing, total, ready: !missing.size };
+  return { ...tools, write, answer, missing, total, ready: !missing.size };
 }
 
 /** Both lists include the givens. Compare the whole answer, including anything in an otherwise empty cell. */
 export function matches(proposal: Proposal, marks: ReadonlyMap<Key, Mark>): boolean {
   const { write, answer, ready } = proposal;
-  if (!ready || !write) return false;
-  const actual = new Map(write.given);
+  if (!ready) return false;
+  const actual = new Map(write?.given);
   for (const [key, mark] of marks) {
     if (!("text" in mark)) continue;
     const text = answerText(mark.text);
@@ -152,5 +159,5 @@ export function matches(proposal: Proposal, marks: ReadonlyMap<Key, Mark>): bool
   }
   if (actual.size !== answer.size) return false;
   for (const [cell, text] of actual) if (answer.get(cell) !== text) return false;
-  return true;
+  return proposal.sameDrawing(marks);
 }

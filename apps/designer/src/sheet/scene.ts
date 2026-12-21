@@ -18,6 +18,8 @@ export type Marks = Pick<ReadonlyMap<Key, Mark>, "get" | "has">;
 
 /** What is on the sheet, for marks that depend on others: the grids, and the drawings that show from the bottom up. */
 export interface Scene {
+  /** In Play, answers on sides and corners take their place beside the printed symbols there. */
+  readonly sharedRows?: boolean;
   readonly fields: Fields;
   readonly shown: readonly Drawing[];
   readonly drawings: readonly Marks[];
@@ -25,7 +27,8 @@ export interface Scene {
   row(drawing: Drawing, place: Place): Key[];
 }
 
-export const sceneOf = (document: DesignDocument, shown: readonly Drawing[] = ["start"]): Scene => ({
+export const sceneOf = (document: DesignDocument, shown: readonly Drawing[] = ["start"], sharedRows = false): Scene => ({
+  sharedRows,
   get fields() { return document.fields; },
   shown,
   drawings: shown.map((drawing) => document.marks(drawing)),
@@ -74,15 +77,20 @@ export interface Row { keys: Key[]; marks: RowMark[] }
  * in a row of its own.
  */
 export function rowsOn(scene: Scene, drawing: Drawing, place: Place): Row[] {
-  const own = marksOf(scene, drawing);
+  const kind = scene.sharedRows && readPlace(place)?.kind;
+  const together = kind === "side" || kind === "corner";
+  if (together && drawing !== scene.shown[0]) return [];
   const beside: Row = { keys: [], marks: [] };
   const rows = [beside];
-  for (const key of scene.row(drawing, place)) {
-    const mark = own?.get(key) as RowMark | undefined;
-    if (!mark) continue;
-    const row = sharing(place, mark) === "beside" ? beside : rows[rows.push({ keys: [], marks: [] }) - 1]!;
-    row.keys.push(key);
-    row.marks.push(mark);
+  for (const layer of together ? scene.shown : [drawing]) {
+    const own = marksOf(scene, layer);
+    for (const key of scene.row(layer, place)) {
+      const mark = own?.get(key) as RowMark | undefined;
+      if (!mark) continue;
+      const row = sharing(place, mark) === "beside" ? beside : rows[rows.push({ keys: [], marks: [] }) - 1]!;
+      row.keys.push(key);
+      row.marks.push(mark);
+    }
   }
   return rows.filter(({ keys }) => keys.length);
 }

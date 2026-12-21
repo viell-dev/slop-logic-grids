@@ -11,7 +11,8 @@ import { freeName, readPlace, type Place, type Point } from "../geometry/names";
 import { add, dot, outlineOf, pointOf, scale, sidesOf, subtract } from "../geometry/shape";
 import { shapeKind, storedTurn } from "../document/symbols";
 import { bearing } from "../sheet/symbolShapes";
-import { Stroke } from "../strokes/stroke";
+import type { Decide, Rewindable } from "../strokes/steps";
+import { Stroke, type Walks } from "../strokes/stroke";
 import { Walk } from "../strokes/walk";
 import { arrowPlace, landingPlaces, shiftedPlace, type Lands } from "./places";
 import type { DrawingTool, Ground, Keys } from "./tool";
@@ -58,6 +59,17 @@ const sortOf = (place: Place): string | undefined => {
 };
 
 const unit = (p: Point): Point => scale(p, 1 / Math.hypot(...p));
+
+/** A symbol stroke keeps the sort of place it started on, in Play as in the designer. */
+export function symbolStroke(
+  draft: Rewindable, walks: Walks, press: Point, shift: boolean, draw: (place: Place, decide: Decide) => void,
+): Stroke {
+  let sort: string | undefined;
+  return new Stroke(draft, walks, press, shift, (steps, place) => {
+    sort ??= sortOf(place);
+    if (sortOf(place) === sort) steps.arrive(place, () => draw(place, steps.decide));
+  });
+}
 
 /** The ways a symbol on a place can aim: across a side, or to the corners and the middles of the sides around. */
 function waysFrom(lattice: Lattice, place: Place): Point[] {
@@ -121,17 +133,12 @@ export function symbolTool(settings: SymbolSettings): SymbolTool {
       const { document, drawing } = ground;
       const first = aim(ground, press, keys);
       const mark = first === null ? symbolMark(settings) : next(ground, first, press);
-      let sort: string | undefined;
-      const stroke = new Stroke(draft, { plain: walk(ground, press)(false), fine: walk(ground, press)(true) }, press, keys.shift, (steps, place) => {
+      const stroke = symbolStroke(draft, { plain: walk(ground, press)(false), fine: walk(ground, press)(true) }, press, keys.shift, (place, decide) => {
         if (keys.alt) return;
-        sort ??= sortOf(place);
-        if (sortOf(place) !== sort) return;
-        steps.arrive(place, () => {
-          const edits = keys.erase
-            ? eraseLast(document, drawing, "symbol", place)
-            : putOn(document, drawing, "symbol", place, mark, steps.decide(() => puttingOn(document, drawing, "symbol", place, mark, keys.ctrl)));
-          for (const { key, value } of edits) draft.set(drawing, key, value);
-        });
+        const edits = keys.erase
+          ? eraseLast(document, drawing, "symbol", place)
+          : putOn(document, drawing, "symbol", place, mark, decide(() => puttingOn(document, drawing, "symbol", place, mark, keys.ctrl)));
+        for (const { key, value } of edits) draft.set(drawing, key, value);
       });
       if (keys.alt && first !== null && !keys.erase) {
         for (const { key, value } of putOn(document, drawing, "symbol", first, free(ground, mark), "draw")) draft.set(drawing, key, value);

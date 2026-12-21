@@ -44,7 +44,7 @@ export function linesWithClues(document: DesignDocument, grid: string): PictureL
 
 function clueAt(document: DesignDocument, slot: Cell): Run[] {
   const mark = document.get("start", `text|${slot}` as Key) as TextMark | undefined;
-  if (!mark) return [];
+  if (!mark || mark.text === "0") return [];
   return [{ length: Number(mark.text || 1), tile: tileOf(mark.look.backingPaint, mark.from) }];
 }
 

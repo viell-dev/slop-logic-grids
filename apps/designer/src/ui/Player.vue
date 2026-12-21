@@ -2,7 +2,10 @@
 import { computed, nextTick, ref, watch } from "vue";
 import type { Drawing } from "../document/document";
 import { readRules } from "../document/rulesText";
-import { answerRows } from "../help/answerRows";
+import AnswerSample from "./AnswerSample.vue";
+import { choiceWords } from "./words";
+import { KEYS } from "../play/brushes";
+import { answerRows, brushRows } from "../help/answerRows";
 import type { Game } from "../play/game";
 import type { Size, View } from "../sheet/view";
 import HelpFrame from "./HelpFrame.vue";
@@ -13,7 +16,8 @@ import RulesText from "./RulesText.vue";
 const props = defineProps<{ game: Game; start: { view: View; size: Size } }>();
 defineEmits<{ leave: [drawing: Drawing, setup?: boolean] }>();
 const { game } = props;
-const { write, ready } = game.proposal;
+const { write, brushes, ready } = game.proposal;
+const several = game.tools.length > 1;
 const choices = write?.choices ?? [];
 const digits = choices.every((key) => /^[0-9]$/.test(key));
 // Only the complete sets use a telephone layout. The author sees the choices in their original order.
@@ -24,11 +28,22 @@ const phone = withZero || sequence === "123456789";
 const rules = readRules(game.sheet.rules);
 const help = ref(false);
 const report = ref<HTMLElement>();
-const rows = computed(() => write ? answerRows(write) : []);
+const list = new Intl.ListFormat("en");
+const compared = list.format([
+  ...(write ? [digits ? "digits" : "text"] : []),
+  ...brushes.map(({ name }) => name === "Shade" ? "shading" : "symbols"),
+]);
 const {
   host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
-  focus, act, type, clear, history, scale, fit, home,
+  focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette,
 } = usePlaySheet(game, props.start, help);
+const brush = computed(() => brushes.find(({ name }) => name === active.value));
+const rows = computed(() => brush.value ? brushRows(brush.value) : write ? answerRows(write) : []);
+const preview = (name: string) => {
+  const tool = brushes.find((one) => one.name === name)!;
+  return tool.choices[name === active.value && choice.value ? choice.value - 1 : 0]!;
+};
+const places = (lands: Set<string>) => list.format([...lands].map((land) => land + "s"));
 
 const setting = "logic-grids.tell-when-solved";
 function readSetting() {
@@ -75,7 +90,7 @@ function check() {
       <button type="button" class="only-icon" aria-label="Zoom in" title="Zoom in (+)" @click="scale(1)"><Icon name="plus" /></button>
       <button type="button" title="Show everything (Ctrl+0)" @click="fit"><Icon name="fit" /><span>Fit</span></button>
       <button type="button" title="Show the main grid (Home)" @click="home"><Icon name="home" /><span>Home</span></button>
-      <button type="button" title="Help (F1)" :disabled="!write" :aria-expanded="help" @click="help = !help"><Icon name="help" /><span>Help</span></button>
+      <button type="button" title="Help (F1)" :disabled="!active" :aria-expanded="help" @click="help = !help"><Icon name="help" /><span>Help</span></button>
     </header>
 
     <aside class="panel puzzle" aria-label="Puzzle">
@@ -94,7 +109,7 @@ function check() {
             </template>
             <template v-else-if="result === 'different'">
               <strong>This does not match the saved answer.</strong>
-              <p>Compared: {{ digits ? "digits" : "text" }}.</p>
+              <p>Compared: {{ compared }}.</p>
               <p class="note">It may be unfinished. Or the end state may need correcting.</p>
             </template>
             <template v-else>
@@ -109,12 +124,12 @@ function check() {
     </aside>
 
     <main
-      ref="host" class="sheet" tabindex="-1" role="application" aria-label="Sheet" aria-describedby="playing-where"
+      ref="host" class="sheet" :class="{ picking: pipette }" tabindex="-1" role="application" aria-label="Sheet" aria-describedby="playing-where"
       @pointerdown="press" @pointermove="move" @pointerup="release" @pointercancel="release" @lostpointercapture="release"
       @mousedown.prevent @contextmenu.prevent @wheel="wheel"
     >
       <textarea
-        ref="input" class="caret-field" tabindex="-1" aria-label="Write in the selection" aria-describedby="playing-where" rows="1"
+        ref="input" class="caret-field" tabindex="-1" :aria-label="brush ? 'Choose ' + active : 'Write in the selection'" aria-describedby="playing-where" rows="1"
         autocomplete="off" autocapitalize="off" spellcheck="false" @input="typed" @compositionend="typed"
       />
     </main>
@@ -122,26 +137,48 @@ function check() {
     <aside class="panel tools" aria-label="Answer tools">
       <section>
         <h2><span class="eyebrow">How to answer</span></h2>
-        <template v-if="write">
-          <p><b>Write</b> · Select cells, then type {{ write.long ? "one or more characters" : "one character" }} or use the buttons.</p>
-          <p><b>Right button</b> · Erase what you wrote.</p>
-          <button type="button" class="quiet" :aria-expanded="help" title="Picture help for Write (F1)" @mousedown.prevent @click="help = !help"><Icon name="help" />Show me</button>
+        <template v-if="active">
+          <p v-if="write"><b>Write</b> · Select cells, then type {{ write.long ? "one or more characters" : "one character" }} or use the buttons.</p>
+          <p v-for="tool in brushes" :key="tool.name"><b>{{ tool.name }}</b> · Click or drag {{ tool.name === 'Shade' ? 'to colour' : 'to put symbols on' }} {{ places(tool.lands) }}.</p>
+          <p><b>Right button</b> · {{ brush ? 'Mark ✕ for “not here”. Start on a ✕ to clear it.' : 'Erase what you wrote.' }}</p>
+          <p v-if="several" class="note">Help follows the selected tool.</p>
+          <button type="button" class="quiet" :aria-expanded="help" :title="'Picture help for ' + active + ' (F1)'" @mousedown.prevent @click="help = !help"><Icon name="help" />Show me</button>
         </template>
-        <p v-else>No answer tools yet. Write in a cell in End to try it here.</p>
+        <p v-else>No answer tools yet. Write, fill or place symbols in End to try them here.</p>
       </section>
-      <section v-if="write">
+      <section v-if="active">
         <h2><span class="eyebrow">Answer with</span></h2>
-        <button type="button" class="tool" aria-pressed="true" @click="focus">
-          <span aria-hidden="true">{{ keypad.filter((c) => c.trim()).slice(0, 2).join(" ") }}</span> Write
+        <button v-for="(tool, i) of game.tools" :key="tool" type="button" class="tool" :aria-label="tool" :aria-pressed="active === tool" @click="use(tool)">
+          <span v-if="tool === 'Write'" aria-hidden="true">{{ keypad.filter((c) => c.trim()).slice(0, 2).join(" ") }}</span>
+          <span v-else-if="tool === active && !choice" aria-hidden="true">Empty</span>
+          <AnswerSample v-else :choice="preview(tool)" />
+          {{ tool }} <kbd v-if="several">Alt+{{ i + 1 }}</kbd>
         </button>
-        <h2><span class="eyebrow">{{ digits ? "Digits" : "Characters" }}</span></h2>
-        <div class="keypad" :class="{ phone }" @mousedown.prevent>
-          <button v-for="key in keypad" :key="key" type="button" :class="{ zero: withZero && key === '0' }" :disabled="!selected" @click="type(key)">{{ key === " " ? "␣" : key }}</button>
-        </div>
-        <div class="erase" @mousedown.prevent>
-          <button v-if="write.long" type="button" class="quiet" aria-label="Backspace" title="Remove the last character" :disabled="!selected" @click="clear(true)">⌫</button>
-          <button type="button" class="quiet" title="Delete answers in selected cells" :disabled="!selected" @click="clear()">Delete</button>
-        </div>
+        <template v-if="brush">
+          <template v-if="brush.choices.length > 1">
+            <h2><span class="eyebrow">{{ active === "Shade" ? "Colours" : "Symbols" }}</span></h2>
+            <div class="picks" @mousedown.prevent>
+              <button type="button" aria-label="Empty" title="Empty (0)" :aria-pressed="choice === 0" @click="pick(0)">Empty <kbd>0</kbd></button>
+              <button v-for="(item, i) of brush.choices" :key="i" type="button" :title="choiceWords(item)" :aria-label="choiceWords(item)" :aria-pressed="choice === i + 1" @click="pick(i + 1)">
+                <AnswerSample :choice="item" /><kbd v-if="KEYS[i + 1]">{{ KEYS[i + 1] }}</kbd>
+              </button>
+            </div>
+            <p class="note">Press a key or click a clue to pick its {{ active === "Shade" ? "colour" : "symbol" }}.</p>
+          </template>
+          <p v-else-if="!choice">Empty · Press 1 to draw again.</p>
+          <p v-if="brush.lands.has('spot') && brush.lands.size > 1">Hold Shift for spots.</p>
+          <p class="note">Start on the same {{ active === "Shade" ? "colour" : "symbol" }} to erase it.</p>
+        </template>
+        <template v-else-if="write">
+          <h2><span class="eyebrow">{{ digits ? "Digits" : "Characters" }}</span></h2>
+          <div class="keypad" :class="{ phone }" @mousedown.prevent>
+            <button v-for="key in keypad" :key="key" type="button" :class="{ zero: withZero && key === '0' }" :disabled="!selected" @click="type(key)">{{ key === " " ? "␣" : key }}</button>
+          </div>
+          <div class="erase" @mousedown.prevent>
+            <button v-if="write.long" type="button" class="quiet" aria-label="Backspace" title="Remove the last character" :disabled="!selected" @click="clear(true)">⌫</button>
+            <button type="button" class="quiet" title="Delete answers in selected cells" :disabled="!selected" @click="clear()">Delete</button>
+          </div>
+        </template>
       </section>
       <section v-if="ready">
         <h2><span class="eyebrow">Helpers</span></h2>
@@ -149,8 +186,11 @@ function check() {
       </section>
     </aside>
 
-    <section v-if="help" class="panel help" aria-label="Help">
-      <header><Icon name="text" /><h2>Write</h2><button type="button" class="quiet" @click="help = false; focus()"><Icon name="close" />Close</button></header>
+    <section v-if="help" :key="active" class="panel help" aria-label="Help">
+      <header><Icon :name="active === 'Write' ? 'text' : active === 'Shade' ? 'fill' : 'symbol'" /><h2>{{ active }}</h2><button type="button" class="quiet" @click="help = false; focus()"><Icon name="close" />Close</button></header>
+      <nav v-if="several" class="compact" aria-label="Answer with">
+        <button v-for="tool of game.tools" :key="tool" type="button" :aria-pressed="active === tool" @click="use(tool)">{{ tool }}</button>
+      </nav>
       <ol>
         <li v-for="(row, i) of rows" :key="row.caption">
           <h3><span aria-hidden="true">{{ i + 1 }}</span>{{ row.caption }}</h3>
@@ -163,7 +203,13 @@ function check() {
     </section>
 
     <footer class="status">
-      <div v-if="write" class="hints">
+      <div v-if="brush" class="hints">
+        <span class="hint"><kbd>Click</kbd> or drag to {{ active?.toLowerCase() }}</span>
+        <span class="hint"><kbd>Right button</kbd> ✕</span>
+        <span v-if="brush.choices.length > 1" class="hint"><kbd>0</kbd> empty</span>
+        <span class="hint"><kbd>Esc</kbd> leave sheet</span>
+      </div>
+      <div v-else-if="write" class="hints">
         <span class="hint"><kbd>Click</kbd> or drag to select</span>
         <span class="hint"><kbd>Shift</kbd> add cells</span>
         <span class="hint"><kbd>Arrows</kbd> move</span>
@@ -183,14 +229,23 @@ function check() {
 .instructions { overflow-y: auto; min-height: 6rem; }
 .puzzle .comparison { flex: none; border: 0; }
 .comparison .main { min-height: 2.125rem; }
+.help nav.compact { display: none; }
 @media (max-width: 79rem) {
+  .help nav.compact { display: flex; }
   .studio.player.with-help { --aside: min(26.25rem, 48vw); }
 }
 .title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawings .play[aria-pressed], .drawings .play[aria-pressed]:hover { color: var(--ink); background: #9dc8ff; border-color: #9dc8ff; }
 .drawing { color: #9dc8ff; margin-left: auto; }
 .tools h2:not(:first-child) { margin-top: 0.5rem; }
-.tool { border-color: var(--start); background: #3a3325; justify-content: flex-start; font-weight: 600; }
+.picking :deep(.cover) { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M2 22l2-6 10-10 4 4-10 10zM12 6l5-5a4 4 0 015 5l-5 5z' fill='white' stroke='%231a2030' stroke-width='2'/%3E%3C/svg%3E") 2 22, crosshair; }
+.tool { justify-content: flex-start; font-weight: 600; }
+.tool kbd { margin-left: auto; }
+.picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr)); gap: 0.375rem; }
+.picks button, .tool { min-height: 2.625rem; padding: 0.375rem 0.5rem; border-color: var(--edge); }
+.picks button { justify-content: space-between; }
+.picks button[aria-pressed="true"], .tool[aria-pressed="true"] { border-color: var(--start); background: #3a3325; }
+.picks button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--start); }
 .tool span { min-width: 2.75rem; padding: 0.125rem; border-radius: 0.1875rem; background: var(--cream); color: #22559a; }
 .keypad { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.6rem, 1fr)); gap: 0.3125rem; }
 .keypad button { min-height: 2.625rem; padding: 0; border-color: var(--edge); background: #2c323b; font-size: 1.125rem; font-weight: 600; }

@@ -200,6 +200,10 @@ export function nearestText(document: DesignDocument, drawing: Drawing, place: P
 /** The row that a mark stands in, with the mark in its place, also one that is not drawn yet. One that lies over the others is alone. */
 function rowWith(scene: Scene, drawing: Drawing, place: Place, key: Key, mark: RowMark): Row {
   if (sharing(place, mark) === "over") return { keys: [key], marks: [mark] };
+  if (scene.sharedRows) {
+    const row = rowsOn(scene, scene.shown[0]!, place).find(({ marks }) => marks.includes(mark));
+    if (row) return row;
+  }
   const own = marksOf(scene, drawing);
   const listed = scene.row(drawing, place);
   const row = (listed.includes(key) ? listed : [...listed, key].sort(rowOrder))
@@ -218,7 +222,8 @@ export function symbolOnSheet(scene: Scene, key: Key, mark: SymbolMark, drawing:
   const row = rowWith(scene, drawing, place, key, mark);
   if (read.kind !== "side" && read.kind !== "corner" && row.keys.length < 2) return { at: toSheet(field, pointOf(field.lattice, place)), size: mark.look.size * field.unit };
   const { marks, shrink } = layRow(field, place, row.marks);
-  return { at: toSheet(field, marks[row.keys.indexOf(key)]!.at), size: mark.look.size * shrink * field.unit };
+  // A given and an answer can have the same key in their respective drawings.
+  return { at: toSheet(field, marks[row.marks.indexOf(mark)]!.at), size: mark.look.size * shrink * field.unit };
 }
 
 /** A symbol, in its place or in the row of its side or corner. On a side it may bend the line beneath into its shape. */
@@ -231,7 +236,8 @@ function symbolMarkShapes(scene: Scene, key: Key, mark: SymbolMark, drawing: Dra
   const { at } = placed;
   const field = scene.fields.of(place);
   if (!field) return { shapes: symbolShapes(mark, { ...placed, ink: ink === "auto" ? inkOn(SHEET) : ink, paper: SHEET }), at };
-  const joined = read.kind === "side" ? onSide(scene, field, place, rowWith(scene, drawing, place, key, mark)).find((one) => one.key === key)?.joined : null;
+  const row = read.kind === "side" && rowWith(scene, drawing, place, key, mark);
+  const joined = row ? onSide(scene, field, place, row)[row.marks.indexOf(mark)]?.joined : null;
   if (joined) {
     // The bend reaches back along the line by half its width, under the end of the line there, so that they meet
     // without a seam.

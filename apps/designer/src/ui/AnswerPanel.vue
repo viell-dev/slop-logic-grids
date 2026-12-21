@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import type { Key } from "../document/design";
 import type { Proposal } from "../play/proposal";
+import AnswerSample from "./AnswerSample.vue";
 
 const props = defineProps<{ proposal: Proposal; repeats: number }>();
 defineEmits<{ take: [keys: readonly Key[]] }>();
@@ -19,9 +20,14 @@ const write = computed(() => props.proposal.write);
       <p class="choices">{{ write.choices.join(" ") }}</p>
       <p class="note">{{ write.given.size }} given · {{ write.skip.size }} cells left out</p>
     </template>
+    <template v-for="brush in proposal.brushes" :key="brush.name">
+      <p><strong>{{ brush.name }}</strong> · {{ brush.choices.length }} {{ brush.choices.length === 1 ? "choice" : "choices" }}</p>
+      <div class="samples"><AnswerSample v-for="(choice, i) of brush.choices" :key="i" :choice="choice" /></div>
+      <p class="note">{{ brush.given.size }} given · {{ brush.skip.size }} cells left out</p>
+    </template>
     <p v-if="proposal.total">{{ covered }} of {{ proposal.total }} marks in End covered.</p>
-    <p v-if="(!proposal.total && repeats) || (proposal.ready && proposal.answer.size === write?.given.size)">Start alone already matches End.</p>
-    <p v-else-if="!proposal.total">Write answers in End to offer them in Play.</p>
+    <p v-if="(!proposal.total && repeats) || (proposal.ready && !proposal.brushes.length && proposal.answer.size === write?.given.size)">Start alone already matches End.</p>
+    <p v-else-if="!proposal.total">Write, fill or place symbols in End to offer them in Play.</p>
     <button v-for="[why, keys] of proposal.missing" :key="why" type="button" class="quiet" @click="$emit('take', keys)">
       <b>{{ keys.length }}</b> {{ why }}
     </button>
@@ -33,5 +39,6 @@ const write = computed(() => props.proposal.write);
 .panel > .answers { gap: 0.375rem; }
 .note { padding: 0; }
 .choices { color: var(--end); font-weight: 600; overflow-wrap: anywhere; }
+.samples { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 button { justify-content: flex-start; text-align: left; }
 </style>

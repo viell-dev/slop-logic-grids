@@ -5,7 +5,8 @@ import { inksOfGrid, inksOfMark, isOwn } from "./inks";
 import { same } from "./same";
 import { startSays } from "./says";
 
-export interface Maps { grids: GridEntry; start: Mark; end: Mark; about: string }
+/** Crosses belong only to a game. They travel with the answers through a draft and its history, never into a design. */
+export interface Maps { grids: GridEntry; start: Mark; end: Mark; about: string; crosses: true }
 export type MapName = keyof Maps;
 export type Drawing = "start" | "end";
 
@@ -77,6 +78,7 @@ export class DesignDocument {
       start: new Map(design.start),
       end: new Map(design.end),
       about: new Map([["title", design.title], ["rules", design.rules]]),
+      crosses: new Map(),
     };
     for (const id of this.maps.grids.keys()) this.listed.set(id, this.listed.size);
     for (const drawing of ["start", "end"] as const) for (const key of this.maps[drawing].keys()) this.number(drawing, key, true);
@@ -90,6 +92,7 @@ export class DesignDocument {
   get id(): string { return this.name; }
   get title(): string { return this.maps.about.get("title") ?? ""; }
   get rules(): string { return this.maps.about.get("rules") ?? ""; }
+  get crosses(): ReadonlyMap<string, true> { return this.maps.crosses; }
   get grids(): ReadonlyMap<string, GridEntry> { return this.maps.grids; }
   get colours(): readonly Ink[] { return this.ownColours; }
   get canUndo(): boolean { return this.past.length > 0; }
@@ -226,6 +229,7 @@ export class DesignDocument {
   asOfLastStep(): Design {
     const design = this.toDesign();
     for (const { map, key, value } of this.making.toReversed()) {
+      if (map === "crosses") continue;
       if (map === "about") design[key as "title" | "rules"] = (value as string | undefined) ?? "";
       else if (value === undefined) design[map].delete(key);
       else (design[map] as Map<string, unknown>).set(key, value);
@@ -267,7 +271,7 @@ export class DesignDocument {
     this.past.push(step);
     this.future.length = 0;
     for (const { map, after } of step.changes) {
-      if (!after || map === "about") continue;
+      if (!after || map === "about" || map === "crosses") continue;
       this.noteColours(map === "grids" ? inksOfGrid(after as GridEntry) : inksOfMark(after as Mark));
     }
     this.revision++;

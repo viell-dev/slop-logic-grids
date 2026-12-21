@@ -67,6 +67,7 @@ export class Sheet {
     private readonly host: HTMLElement,
     private readonly document: DesignDocument,
     shown: readonly Drawing[] = ["start"],
+    private readonly sharedRows = false,
   ) {
     this.home = homeOf(document);
     this.at = document.fields.list;
@@ -111,10 +112,10 @@ export class Sheet {
 
   private look(shown: readonly Drawing[]): void {
     this.shown = shown;
-    this.scene = sceneOf(this.document, shown);
+    this.scene = sceneOf(this.document, shown, this.sharedRows);
     const { drawings, row } = this.scene;
     const fields = () => this.home.fields;
-    this.homeScene = { get fields() { return fields(); }, shown, drawings, row };
+    this.homeScene = { get fields() { return fields(); }, shown, drawings, row, sharedRows: this.sharedRows };
   }
 
   /** Redraws what has changed, together with everything else that changes before the next frame. */
@@ -215,7 +216,7 @@ export class Sheet {
     const having = (place: Place) => [...new Set([...fields.around(place), ...this.home.fields.around(place)])].map(({ lattice }) => lattice);
     const both = (key: Key) => { for (const drawing of this.shown) marks.set(`${drawing} ${key}`, [drawing, key]); };
     for (const { map, key } of waiting) {
-      if (map === "about" || map === "grids" || !(this.shown.includes(map) || before.includes(map))) continue;
+      if ((map !== "start" && map !== "end") || !(this.shown.includes(map) || before.includes(map))) continue;
       marks.set(`${map} ${key}`, [map, key]);
       const kind = kindOf(key);
       const read = readPlace(placeOf(key));

@@ -7,6 +7,10 @@ import type { Cell, Point } from "../geometry/names";
 import { paintStroke } from "../strokes/paint";
 import { characters } from "../tools/typing";
 import { answerText, matches, type Proposal } from "./proposal";
+import { KEYS, type BrushName } from "./brushes";
+import { clueAt, draw, targetAt } from "./draw";
+
+export type Tool = "Write" | BrushName;
 
 export type Result = "match" | "different" | "nothing" | null;
 const INK: TextLook = { ink: "#2f6fbf", face: "sans", weight: 400, size: 0.6, backing: "halo" };
@@ -20,6 +24,9 @@ export class Game {
   selected: Cell[] = [];
   result: Result = null;
   auto = false;
+  readonly tools: Tool[] = [];
+  active: Tool | undefined;
+  private readonly picked = new Map<Tool, number>();
 
   constructor(design: DesignDocument, readonly proposal: Proposal) {
     this.sheet = new DesignDocument({
@@ -27,6 +34,9 @@ export class Game {
       start: new Map(design.marks("start")), end: new Map(),
     });
     const { write } = proposal;
+    if (write) this.tools.push("Write");
+    for (const brush of proposal.brushes) this.tools.push(brush.name);
+    this.active = this.tools[0];
     if (write) for (const id of write.grids) {
       // Arrows can stop on a given. Tab continues from its position in reading order.
       for (const cell of this.sheet.fields.get(id)!.cells) this.cells.push(cell);
@@ -34,6 +44,24 @@ export class Game {
   }
 
   get cursor(): Cell | undefined { return this.standing?.place; }
+  get brush() { return this.proposal.brushes.find(({ name }) => name === this.active); }
+  get choice(): number { return this.active && this.brush ? this.picked.get(this.active) ?? 1 : 0; }
+  use(tool: Tool): void {
+    if (!this.tools.includes(tool)) return;
+    this.active = tool;
+    this.growing = false;
+    if (tool === "Write" && !this.cursor) this.nextEmpty();
+  }
+
+  pick(index: number): void {
+    const brush = this.brush;
+    if (brush && index >= 0 && index <= brush.choices.length) this.picked.set(brush.name, index);
+  }
+
+  clue(field: Field, point: Point, shift = false): number {
+    const brush = this.brush;
+    return brush ? clueAt(this.sheet, field, point, brush, shift) : 0;
+  }
   get marks() { return this.sheet.marks("end"); }
   text(cell: Cell): string { return textOf(this.sheet, "end", { place: cell }); }
 
@@ -90,6 +118,28 @@ export class Game {
 
   /** Selection and erasing walk the same path. Backing up takes back one visit in either case. */
   drag(field: Field, point: Point, right: boolean, extend: boolean) {
+    const brush = this.brush;
+    if (brush) {
+      const pick = !right && this.clue(field, point, extend);
+      if (pick) {
+        this.pick(pick);
+        return null;
+      }
+      if (!targetAt(this.sheet, field, point, brush, extend)) return null;
+      const revision = this.sheet.revision;
+      const draft = this.sheet.begin("end");
+      const stroke = draw(this.sheet, draft, field, point, brush, brush.choices[this.choice - 1], right, extend);
+      return {
+        move: (to: Point) => stroke.move(to),
+        finish: (cancel = false) => {
+          if (cancel) draft.drop();
+          else {
+            draft.commit();
+            this.changed(revision);
+          }
+        },
+      };
+    }
     const first = field.lattice.cellAt(point);
     if (!first || !field.cells.has(first) || !this.proposal.write?.grids.includes(field.id)) return null;
     const revision = this.sheet.revision;
@@ -135,6 +185,10 @@ export class Game {
 
   /** One character goes to the whole selection. In a long answer the first replaces, later ones append. */
   type(input: string): void {
+    if (this.brush) {
+      if (input.length === 1) this.pick(KEYS.indexOf(input.toLowerCase()));
+      return;
+    }
     const { write } = this.proposal;
     if (!write || !this.selected.length) return;
     const text = input === " " ? input : answerText(input);
@@ -171,6 +225,7 @@ export class Game {
     if (action === "restart") {
       this.sheet.edit((draft) => {
         for (const key of this.marks.keys()) draft.set("end", key, undefined);
+        for (const key of this.sheet.crosses.keys()) draft.set("crosses", key, undefined);
       }, "end");
       this.select([]);
       this.nextEmpty();

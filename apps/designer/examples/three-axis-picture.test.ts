@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { drawnAs, example, linesWithClues, pictureIn, picturesFor } from "../src/testing/pictures";
 
-it("has clues in three directions, an empty line in each, and one solution, which End shows", () => {
-  const document = example("three-axis-picture");
+it.each(["three-axis-picture", "three-axis-with-zero"])("%s has an empty line in each direction and one solution, which End shows", (name) => {
+  const document = example(name);
   const lines = linesWithClues(document, "g1");
   expect(lines).toHaveLength(18);
   expect(lines.filter(({ runs }) => !runs.length).map(({ name }) => name)).toEqual(["g1.left 5", "g1.lower-right 0", "g1.upper-right 3"]);
