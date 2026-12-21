@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 import type { Drawing } from "../document/document";
+import { omitMarks } from "../document/design";
 import type { Game } from "../play/game";
 import { openGame, playingHere, wasPlaying } from "./keptGame";
 import { propose, type Proposal } from "../play/proposal";
@@ -136,6 +137,21 @@ const toSheet = () => host.value?.focus({ preventScroll: true });
 
 const playing = shallowRef<Game | null>(null);
 const answers = ref<InstanceType<typeof AnswerPanel>>();
+const answerSelection = computed(() => {
+  if (!state.added || !state.selected || state.tool !== "select" || state.typing) return null;
+  void state.revision;
+  const leftOut = new Set(studio.document.play.leftOut);
+  const repeats = new Set(state.added.again);
+  const keys = state.selected.keys.filter((key) => leftOut.has(key) || !repeats.has(key));
+  const count = keys.filter((key) => leftOut.has(key)).length;
+  return keys.length ? { keys, count } : null;
+});
+
+function leaveOut(event: Event) {
+  const selection = answerSelection.value;
+  if (selection) studio.setPlay(omitMarks(studio.document.play, selection.keys, (event.target as HTMLInputElement).checked) ?? {});
+}
+
 const gridLabels = computed(() => {
   void state.revision;
   return gridNames(studio.document.grids);
@@ -560,6 +576,14 @@ onBeforeUnmount(() => {
           <span class="eyebrow">{{ eyebrow }}</span>{{ state.selected ? `${tool.name} · ${state.selected.words}` : tool.name }}
           <button type="button" class="ask" :aria-label="`Help for ${tool.name}`" title="Help (F1)" :aria-pressed="helpOpen" @click="helpOpen = !helpOpen">?</button>
         </h2>
+        <label v-if="answerSelection" class="leave-out">
+          <input type="checkbox" aria-label="Leave out of answer" :checked="answerSelection.count === answerSelection.keys.length"
+            :indeterminate="answerSelection.count > 0 && answerSelection.count < answerSelection.keys.length"
+            @change="leaveOut" @keydown.esc.stop.prevent="studio.escape(); toSheet()" />
+          Leave out of answer
+          <small v-if="answerSelection.count">{{ answerSelection.count }} of {{ answerSelection.keys.length }} left out. Esc shows Answer tools.</small>
+          <small v-else>The marks stay in End.</small>
+        </label>
         <svg v-if="sample" class="sample" :viewBox="sample.box" aria-hidden="true"><Shapes :shapes="sample.shapes" /></svg>
         <button
           v-if="draws(state.tool) || state.tool === 'select'"

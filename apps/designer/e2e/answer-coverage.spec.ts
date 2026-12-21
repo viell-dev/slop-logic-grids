@@ -1,0 +1,120 @@
+import { newDesign } from "../src/document/newDesign";
+import { readDesign } from "../src/document/readFile";
+import { writeDesign } from "../src/document/writeFile";
+import { expect, test } from "./designer";
+import { fill, text } from "./marks";
+
+test("keep a sum beside the answer, save it and solve without it", async ({ designer, page }, info) => {
+  const { button } = designer;
+  const design = newDesign({ kind: "square", columns: 4, rows: 2 }, { dots: false, lines: "solid", frame: "thin" });
+  design.title = "Partners to ten";
+  design.rules = "Write a digit in each empty square. Each column must add up to ten.";
+  const digits = [7, 4, 8, 3];
+  digits.forEach((value, x) => {
+    design.start.set("fill|g1/f:" + x + ",0", fill("#ffe08a"));
+    design.start.set("text|g1/f:" + x + ",0", text(String(10 - value)));
+    design.end.set("text|g1/f:" + x + ",1", text(String(value)));
+  });
+  design.end.set("text|#27", {
+    text: "Sum = 22", at: "@2,2.6", look: { ink: "#2f6fbf", size: 0.4, weight: 400, face: "sans" },
+  });
+  await designer.load(writeDesign(design));
+  await expect(designer.message()).toContainText("Opened");
+  await button("End").click();
+  await button("Fit").click();
+  const panel = page.getByRole("region", { name: "Answer tools" });
+  const problem = panel.getByRole("button", { name: /Write needs text in a printed cell/ });
+  await expect(panel).toContainText("4 of 5 marks in End covered");
+  await button("Play").click();
+  await button("Check").click();
+  await expect(page.getByText("Write needs text in a printed cell.")).toBeVisible();
+  await button("See answer tools in End").click();
+  await problem.click();
+  const omit = page.getByRole("checkbox", { name: "Leave out of answer" });
+  await omit.check();
+  await expect(page.getByText("1 of 1 left out.", { exact: false })).toBeVisible();
+  await expect(designer.sheet.getByText("Sum = 22")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("selected.png") });
+  await page.keyboard.press("Escape");
+  const omitted = button("Select 1 mark left out");
+  await expect(omitted).toBeVisible();
+  await expect(panel).toContainText("4 of 4 marks in End covered");
+  await button("Undo").click();
+  await expect(problem).toBeVisible();
+  await button("Redo").click();
+  await expect(omitted).toBeVisible();
+  const file = (await designer.save()).text;
+  expect(readDesign(file).play?.leftOut).toEqual(["text|#1"]);
+  await designer.load(file);
+  await expect(designer.message()).toContainText("Opened");
+  await button("End").click();
+  await button("Fit").click();
+  await expect(omitted).toBeVisible();
+  await page.screenshot({ path: info.outputPath("covered.png") });
+  await button("Play").click();
+  await expect(designer.sheet.getByText("Sum = 22")).toHaveCount(0);
+  for (const [i, digit] of digits.entries()) {
+    if (i) await page.keyboard.press("Tab");
+    await button(String(digit)).click();
+  }
+  await button("Check").click();
+  await expect(page.getByText("Solved!", { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("solved.png") });
+  await button("End").click();
+  await omitted.click();
+  await expect(omit).toBeChecked();
+  await omit.uncheck();
+  await page.keyboard.press("Escape");
+  await expect(problem).toBeVisible();
+  expect(readDesign((await designer.save()).text).play).toBeUndefined();
+});
+
+test("omit one of two texts in a cell, then all of a mixed selection", async ({ designer, page }) => {
+  const { button } = designer;
+  const design = newDesign({ kind: "square", columns: 2, rows: 1 });
+  design.end.set("text|g1/f:0,0", text("4"));
+  design.end.set("text|g1/f:0,0~1", text("★"));
+  await designer.load(writeDesign(design));
+  await expect(designer.message()).toContainText("Opened");
+  await button("End").click();
+  const panel = page.getByRole("region", { name: "Answer tools" });
+  await panel.getByRole("button", { name: /Two answers in one cell/ }).click();
+  const omit = page.getByRole("checkbox", { name: "Leave out of answer" });
+  await omit.check();
+  await page.keyboard.press("Escape");
+  await expect(panel.getByLabel("Keypad in Play").locator("span")).toHaveText([..."123456789"]);
+  await expect(panel).toContainText("1 of 1 mark in End covered");
+  await button("Select 1 mark left out").click();
+  await page.keyboard.press("Control+a");
+  await expect(omit).toHaveJSProperty("indeterminate", true);
+  await omit.check();
+  await page.keyboard.press("Escape");
+  await expect(button("Select 2 marks left out")).toBeVisible();
+  await expect(panel.getByLabel("Keypad in Play")).toHaveCount(0);
+  await button("Play").click();
+  await button("Check").click();
+  await expect(page.getByText("There is nothing to check.")).toBeVisible();
+});
+
+test("warn when Start already matches and show the same keypad layout as Play", async ({ designer, page }) => {
+  const { button } = designer;
+  const design = newDesign({ kind: "square", columns: 2, rows: 1 });
+  design.start.set("text|g1/f:0,0", text("A"));
+  design.end.set("text|g1/f:0,0", text("a"));
+  design.play = { answers: { Write: { choices: "A", ignoreCase: true } } };
+  await designer.load(writeDesign(design));
+  await expect(designer.message()).toContainText("Opened");
+  await button("End").click();
+  const panel = page.getByRole("region", { name: "Answer tools" });
+  await expect(panel).toContainText("Start alone already matches End.");
+  await expect(panel).toContainText("The solver can see that B C D");
+  const input = panel.getByLabel("Characters", { exact: true });
+  await input.fill("9876543210");
+  await input.blur();
+  await expect(panel).not.toContainText("Start alone already matches End.");
+  const keys = panel.getByLabel("Keypad in Play");
+  await expect(keys.locator("span")).toHaveText([..."1234567890"]);
+  await expect(keys.getByText("0", { exact: true })).toHaveCSS("grid-column-start", "2");
+  await button("Play").click();
+  await expect(button("0")).toHaveCSS("grid-column-start", "2");
+});

@@ -5,7 +5,7 @@
  */
 import { readPlace, type Place } from "../geometry/names";
 import { cutsSeen, writeBorder } from "./cuts";
-import { keyOf, kindOf, placeOf, type AreaMark, type BorderMark, type FillMark, type Key, type LineMark, type Mark, type MarkKind } from "./design";
+import { keyOf, kindOf, placeOf, withLeftOut, type AreaMark, type BorderMark, type FillMark, type Key, type LineMark, type Mark, type MarkKind } from "./design";
 import type { DesignDocument, Draft, Drawing } from "./document";
 import { fillKeyAt, setFill, slicesAt } from "./fills";
 import { lineKeys, runsThrough, writeWithout } from "./lines";
@@ -41,7 +41,7 @@ export function takeAway(document: DesignDocument, draft: Draft, drawing: Drawin
  * Puts marks down, in place of what is the same sort there, and gives the keys they have then, in their order. A text or
  * a symbol on a part of a cell that is not cut there lands on the piece that holds it, or on the cell.
  */
-export function putDown(document: DesignDocument, draft: Draft, drawing: Drawing, marks: readonly Placed[]): Key[] {
+export function putDown(document: DesignDocument, draft: Draft, drawing: Drawing, marks: readonly Placed[], from?: readonly Placed[]): Key[] {
   const keys = new Map<Placed, Key>();
   const coming = marks.toSorted((a, b) => inOrder(b.key, a.key));
   // A cut has to be there before what stands on its pieces.
@@ -58,7 +58,23 @@ export function putDown(document: DesignDocument, draft: Draft, drawing: Drawing
     keys.set(item, own);
   }
   // Fills and halves of sides that look the same become one mark, also with what was there.
-  return marks.flatMap((item) => keyNow(document, drawing, keys.get(item) ?? item.key) ?? []);
+  const destinations = marks.map((item) => keyNow(document, drawing, keys.get(item) ?? item.key));
+  // Follow moved marks, including stacks whose keys change. Copies begin as part of the answer.
+  const play = document.play;
+  if (drawing === "end" && play.leftOut) {
+    const before = new Set(play.leftOut);
+    const after = new Set(before);
+    for (const { key } of from ?? []) after.delete(key);
+    for (const key of destinations) if (key) after.delete(key);
+    from?.forEach(({ key }, i) => {
+      const to = destinations[i];
+      if (to && before.has(key)) after.add(to);
+    });
+    if (after.size !== before.size || play.leftOut.some((key) => !after.has(key))) {
+      draft.set("play", "settings", withLeftOut(play, [...after]));
+    }
+  }
+  return destinations.filter((key) => key !== undefined);
 }
 
 /** Gives marks another look where they are, and tells the keys they have then: fills that now look the same are one. */

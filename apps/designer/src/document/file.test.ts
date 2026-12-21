@@ -79,6 +79,42 @@ describe("writing", () => {
     expect([...readDesign(writeDesign(one)).start.keys()]).toEqual(["line|#1", "symbol|g1/v:1,1", "symbol|g1/v:1,1~1"]);
   });
 
+  it("renames the marks left out of the answer as it closes gaps in End", () => {
+    const run = [["g1/f:0,0", "g1/f:1,0"]];
+    const design = withMarks([["line|#40", line(run)]], {
+      end: new Map([
+        ["line|#82", line(run)], ["line|#4", line(run)],
+        ["symbol|g1/v:1,1~9", dot(0.3)], ["symbol|g1/v:1,1~4", dot(0.2)],
+        ["text|#71", { text: "Sum", look: { ink, size: 0.6, weight: 400, face: "sans" }, at: freeName([1, 2]) }],
+        ["area|#37", { cells: run[0]!, look: { ink, width: 0.1, outline: "sides" } }],
+      ]),
+      play: { leftOut: ["text|#71", "line|#82", "symbol|g1/v:1,1~9", "area|#37"] },
+    });
+    const file = writeDesign(design);
+    expect(JSON.parse(file).version).toBe(12);
+    const opened = readDesign(file);
+    expect(opened.play?.leftOut).toEqual(["area|#2", "line|#4", "symbol|g1/v:1,1~1", "text|#5"]);
+    expect(writeDesign(opened)).toBe(file);
+    design.play!.leftOut!.reverse();
+    expect(writeDesign(design)).toBe(file);
+  });
+
+  it("validates the list, drops missing keys and never matches an old key against the new numbers", () => {
+    const key = "line|#10";
+    const design = withMarks([], {
+      end: new Map([[key, line([["g1/f:0,0", "g1/f:1,0"]])]]), play: { leftOut: ["line|#1"] },
+    });
+    const file = JSON.parse(writeDesign(design));
+    expect(file.version).toBe(6);
+    file.version = 12;
+    file.play = { leftOut: ["line|#1", "line|#1", "area|#2"] };
+    expect(readDesign(JSON.stringify(file)).play).toEqual({ leftOut: ["line|#1"] });
+    for (const invalid of ["line|#1", [5], null]) {
+      file.play.leftOut = invalid;
+      expect(() => readDesign(JSON.stringify(file))).toThrow(/left out of the answer/);
+    }
+  });
+
   it("goes on counting in End", () => {
     const end = new Map([["line|#1", line([["g1/f:0,0", "g1/f:1,0"]])]]);
     const written = readDesign(writeDesign(withMarks([["line|#7", line([["g1/f:2,0", "g1/f:1,0"]])]], { end })));
@@ -144,7 +180,7 @@ describe("a file that cannot be opened is refused with a reason", () => {
     ["something else", "{}", /not a Logic Grids design/],
     ["an earlier version", changed((f) => { f.version = 5; }), /earlier prototype/],
     ["an earlier format", changed((f) => { f.format = "logic-grid-drawing"; }), /earlier prototype/],
-    ["a later version", changed((f) => { f.version = 12; }), /later version/],
+    ["a later version", changed((f) => { f.version = 13; }), /later version/],
     ["a missing grid", changed((f) => { f.version = 10; f.play = { answers: { Write: { grids: ["gone"] } } }; }), /grid in this design/],
     ["no places", changed((f) => { f.version = 10; f.play = { answers: { Place: { on: [] } } }; }), /at least one place/],
     ["a corner for paint", changed((f) => { f.version = 10; f.play = { answers: { Shade: { on: ["corner"] } } }; }), /Shade place/],

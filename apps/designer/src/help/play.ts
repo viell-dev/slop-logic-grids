@@ -1,4 +1,4 @@
-import { kindOf, type AreaMark, type BorderLook, type Ink, type Key, type LineMark, type Mark } from "../document/design";
+import { kindOf, omitMarks, type AreaMark, type BorderLook, type Ink, type Key, type LineMark, type Mark } from "../document/design";
 import { copyOf, fitted, readCopy } from "../document/copying";
 import { DesignDocument, type Drawing } from "../document/document";
 import { fillsOn } from "../document/fills";
@@ -57,6 +57,7 @@ export interface Picture {
   look: Row["look"];
   /** The drawing that is drawn on, for a row that is about Start and End. */
   drawing: Drawing | null;
+  leftOut?: boolean;
 }
 
 export const LOOK = { dots: false, lines: "dotted", frame: "thin", paper: "#f4efe3" } as const;
@@ -168,6 +169,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
       pipette,
       look: settings && { ...settings },
       drawing: row.drawing ? ground.drawing : null,
+      ...(document.play.leftOut?.length && { leftOut: true }),
     });
     typed = [];
   };
@@ -220,6 +222,10 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
         reach(0);
       } else if (move.button === "none") {
         if (move.shares) selecting.share(move.shares);
+        if (move.omit) {
+          const settings = omitMarks(document.play, selecting.keys, true);
+          document.edit((draft) => draft.set("play", "settings", settings), null);
+        }
         if (move.carries) {
           ground = { ...ground, drawing: ground.drawing === "start" ? "end" : "start" };
           const there = new Selecting(document, ground.drawing);

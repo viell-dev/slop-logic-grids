@@ -164,7 +164,8 @@ function check() {
             </template>
             <template v-else>
               <strong>There is nothing to check.</strong>
-              <p>{{ game.proposal.missing.size ? "Some marks in End cannot be entered." : "There is no saved answer to compare." }}</p>
+              <p v-if="game.proposal.missing.size">{{ game.proposal.missing.keys().next().value }}.</p>
+              <p v-else>There is no saved answer to compare.</p>
               <button type="button" class="quiet" @click="$emit('leave', 'end', true)">See answer tools in End</button>
             </template>
           </div>

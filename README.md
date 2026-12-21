@@ -216,6 +216,11 @@ go either way and draw it in several strokes. If something is missing, click its
 it. Until everything is covered, you can play without checking. The [player
 plan](./docs/plans/prototype-23.md) lists what comes next.
 
+To keep a mark just for yourself, select it in End and tick **Leave out of answer**. For example,
+you might write the sum beside a row as a check on your drawing. It stays there when you save. Play
+ignores it when choosing tools and checking the answer. Press Esc to see **Answer tools** again.
+Click the count of marks left out to select them and untick the box to put them back.
+
 Give any tool a **Name** to use in Play, including in the pictures and the result of Check. Changing
 the name keeps your game and leaves the tool free to follow the drawing.
 
@@ -286,13 +291,14 @@ exercises of the plan (layered 5 × 5, split sums, coloured picture, perforated 
 mixed 6 × 6). Each puzzle has a script beside it that finds its one solution and compares End with
 it.
 
-**Files need not stay readable while there are prototypes.** Changing how an answer tool treats
-marks in Start uses version 11. Choosing grids or places for an answer tool uses version 10. Custom
-drawing choices, comparison switches for drawings and a hand-added Divide use version 9. Tool names
-or Write settings alone use version 8. Choices about colours, borders or greying out alone use
-version 7. Other designs use version 6 from Prototype 22. The designer reads all six. A file with
-marks that this version cannot draw yet opens all the same. The designer says how many there are and
-saves them unchanged, except that symbols in a cut cell move with its cuts as texts do.
+**Files need not stay readable while there are prototypes.** Leaving marks out of the answer uses
+version 12. Changing how an answer tool treats marks in Start uses version 11. Choosing grids or
+places for an answer tool uses version 10. Custom drawing choices, comparison switches for drawings
+and a hand-added Divide use version 9. Tool names or Write settings alone use version 8. Choices
+about colours, borders or greying out alone use version 7. Other designs use version 6 from
+Prototype 22. The designer reads all seven. A file with marks that this version cannot draw yet
+opens all the same. The designer says how many there are and saves them unchanged, except that
+symbols in a cut cell move with its cuts as texts do.
 
 ## Contributing and reporting problems
 

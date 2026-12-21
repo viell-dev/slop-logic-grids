@@ -56,16 +56,26 @@ export function readDesign(text: string): Design {
     checkFills(marks, fields);
     return marks;
   };
+  const start = drawing("start");
+  const end = drawing("end");
+  const leftOut = new Set<Key>();
+  if (typeof file.version === "number" && file.version >= 12 && play.leftOut !== undefined) {
+    for (const value of readList(play.leftOut, "Marks left out of the answer")) {
+      const key = readString(value, "A mark left out of the answer");
+      if (end.has(key)) leftOut.add(key);
+    }
+  }
   return {
     id: readId(field(file, "id"), "The design's id"),
     title: readString(field(file, "title"), "The title"),
     rules: readString(field(file, "rules"), "The rules"),
     colours: readList(field(file, "colours"), "The list of colours").map((ink) => readInk(ink, "A colour of the design")),
     grids,
-    start: drawing("start"),
-    end: drawing("end"),
-    ...(fills || borders || greyAfter || answers ? { play: {
+    start,
+    end,
+    ...(fills || borders || greyAfter || answers || leftOut.size ? { play: {
       ...(fills && { fills }), ...(borders && { borders }), ...(greyAfter && { greyAfter }), ...(answers && { answers }),
+      ...(leftOut.size && { leftOut: [...leftOut] }),
     } } : {}),
   };
 }
@@ -169,7 +179,7 @@ function checkVersion(file: Source): void {
 
 /** Why a design of some version cannot be read, if it cannot. */
 export function wrongVersion(version: unknown): string | null {
-  if (version === 6 || version === 7 || version === 8 || version === 9 || version === 10 || version === VERSION) return null;
+  if (typeof version === "number" && Number.isInteger(version) && version >= 6 && version <= VERSION) return null;
   return typeof version === "number" && version < VERSION
     ? "An earlier prototype made this design, and this one cannot read it. Draw the puzzle again."
     : "A later version of Logic Grids made this design.";

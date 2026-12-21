@@ -117,5 +117,6 @@ const HAND = "M-5 1v-6a1.600 1.600 0 0 1 3 0v-2a1.600 1.600 0 0 1 3 0v2a1.600 1.
     </g>
     <circle cx="15" cy="15" r="13" class="number" /><text x="15" y="21" class="label number">{{ number }}</text>
     <g v-if="picture.drawing" class="drawing"><rect x="32" y="3" width="50" height="24" rx="5" /><text x="57" y="21" class="label">{{ picture.drawing === "end" ? "End" : "Start" }}</text></g>
+    <text v-if="picture.leftOut" :x="box.width / 2" :y="box.height - 14" class="label">✓ Leave out of answer</text>
   </svg>
 </template>

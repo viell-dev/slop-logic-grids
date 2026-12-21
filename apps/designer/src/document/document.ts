@@ -1,6 +1,6 @@
 import { Fields } from "../geometry/fields";
 import { withinLimit, type Place } from "../geometry/names";
-import { keyOf, placeOf, type BorderMark, type Design, type GridEntry, type Ink, type Key, type Mark, type MarkKind, type Play } from "./design";
+import { keyOf, placeOf, withLeftOut, type BorderMark, type Design, type GridEntry, type Ink, type Key, type Mark, type MarkKind, type Play } from "./design";
 import { inksOfGrid, inksOfMark, isOwn } from "./inks";
 import { answerInks } from "./choices";
 import { same } from "./same";
@@ -215,6 +215,12 @@ export class DesignDocument {
       commit: () => {
         for (const work of settling.splice(0)) work();
         const out = drawing === "end" || to === "end" ? this.leaveOut(draft, log.filter(({ map }) => map === "end")) : 0;
+        // A later mark at a vacated place must not inherit the decision. Undo restores both together.
+        const play = this.maps.play.get("settings");
+        if (play?.leftOut && log.some(({ map }) => map === "end")) {
+          const kept = play.leftOut.filter((key) => this.maps.end.has(key));
+          if (kept.length !== play.leftOut.length) draft.set("play", "settings", withLeftOut(play, kept));
+        }
         close();
         const first = new Map<string, Change>();
         for (const { map, key, value } of log) {

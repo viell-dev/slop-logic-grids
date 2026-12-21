@@ -13,7 +13,7 @@ test fixture.
 ```ts
 interface Design {
   format: "logic-grids";
-  version: 6 | 7 | 8 | 9 | 10 | 11;
+  version: 6 | 7 | 8 | 9 | 10 | 11 | 12;
   id: string;                           // random, made once, kept through every save
   title: string;
   rules: string;                        // as typed, with a little CommonMark in it; never interpreted
@@ -23,7 +23,10 @@ interface Design {
   tools: Record<string, { name: string }>; // only in the file: the ready-made tools that marks name in `by`
   start: Record<Key, Mark>;
   end: Record<Key, Mark>;
-  play?: { fills?: "shade" | "divide"; borders?: "trace" | "divide"; greyAfter?: number; answers?: Answers };
+  play?: {
+    fills?: "shade" | "divide"; borders?: "trace" | "divide"; greyAfter?: number;
+    answers?: Answers; leftOut?: Key[];
+  };
 }
 interface Answers {
   Write?: Where & { name?: string; choices?: string; long?: boolean; ignoreCase?: boolean };
@@ -84,8 +87,13 @@ cells can also skip or open cells by fill look. For Shade these are independent 
 decision appears at most once per look and tool. The absence of a decision means Auto. A saved
 choice still applies when another mark of that look is drawn in Start.
 
-The writer uses the earliest version that holds the settings, down to version 7 without `answers`
-and version 6 without `play`. The reader accepts all six.
+Version 12 adds `leftOut`, the keys of marks kept in End but omitted from the proposal and the
+comparison. The writer lists them in End order using the new numbers it gives the marks, including
+those sharing a place. A key that no longer names a mark in End drops out. Undoing a deletion
+restores the mark and the decision together.
+
+The writer uses the earliest version that holds the settings, down to version 7 for just `fills`,
+`borders` or `greyAfter` and version 6 without `play`. The reader accepts all seven.
 
 While trying a puzzle, the player uses a separate document. Its grids and Start are copies of the
 designer’s maps and its upper drawing begins empty. It uses the same keys, strokes and undo as the

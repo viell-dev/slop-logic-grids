@@ -199,7 +199,7 @@ export class Selecting {
     if (!moved) return false;
     const draft = this.document.begin(this.drawing);
     takeAway(this.document, draft, this.drawing, before);
-    this.own = putDown(this.document, draft, this.drawing, moved);
+    this.own = putDown(this.document, draft, this.drawing, moved, marks);
     this.follow(marks, moved);
     this.keep(draft, before);
     return true;
@@ -525,7 +525,7 @@ export class SelectPress {
       return selecting.hold(putDown(document, draft, drawing, asCopies(pull.moved, (key) => number(taken.get(key)!))));
     }
     takeAway(document, draft, drawing, keys);
-    selecting.hold(putDown(document, draft, drawing, pull.moved));
+    selecting.hold(putDown(document, draft, drawing, pull.moved, marks));
   }
 
   /** Lets go. Without a drag before, it is a click. */

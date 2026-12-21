@@ -137,6 +137,23 @@ export interface Play {
   borders?: "trace" | "divide";
   greyAfter?: number;
   answers?: Answers;
+  /** Marks that stay in End but do not help set up or check the answer. */
+  leftOut?: Key[];
+}
+
+export function withLeftOut(play: Play, keys: Key[]): Play | undefined {
+  const { leftOut: _, ...rest } = play;
+  if (keys.length) return { ...rest, leftOut: keys };
+  return Object.keys(rest).length ? rest : undefined;
+}
+
+export function omitMarks(play: Play, keys: readonly Key[], omit: boolean): Play | undefined {
+  const leftOut = new Set(play.leftOut);
+  for (const key of keys) {
+    if (omit) leftOut.add(key);
+    else leftOut.delete(key);
+  }
+  return withLeftOut(play, [...leftOut]);
 }
 
 /** A design as a value, for reading and writing files and for making new ones. */

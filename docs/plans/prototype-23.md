@@ -124,6 +124,11 @@ open them again. This includes a backing that fills the whole cell. Sides and co
 than one cell and stay available. Trace and Divide take borders. For Divide, a border made given
 counts in both answers and in the area count, even where End paints across it.
 
+Select marks in End and tick **Leave out of answer** to keep them in the drawing alone. A sum beside
+a row, for example, no longer needs a tool. **Answer tools** counts the marks still to answer and
+lists those left out separately. Click their count to select them again. A solver's extra entry
+still counts, even at a place where the author left something out.
+
 | Setting        | Meaning                                                                                              |
 | -------------- | ---------------------------------------------------------------------------------------------------- |
 | Name           | What the solver reads, for example "Digit"                                                           |
@@ -430,11 +435,11 @@ The rim and holes are left out, because they are borders already.
 
 Slice 4 introduced version 7 with the two optional choices in
 [`play`](./drawing-model.md#1-the-design). Slice 5 added optional `greyAfter` there. Slice 6 adds
-version 8 for names and Write settings, version 9 for drawing choices and comparisons and version 10
-for grids and places, and version 11 for the treatment of looks in Start. One tool collects all
-marks of its kind. Only the author's changes are saved under that tool's name in `answers`, so
-drawing more of End can still change the rest. The [drawing model](./drawing-model.md#1-the-design)
-gives the fields in use now. The following is the target for the rest of the prototype.
+version 8 for names and Write settings, version 9 for drawing choices and comparisons, version 10
+for grids and places, version 11 for the treatment of looks in Start and version 12 for marks left
+out of the answer. One tool collects all marks of its kind. Only the author's changes are saved
+under that tool's name in `answers`, so drawing more of End can still change the rest. The [drawing
+model](./drawing-model.md#1-the-design) gives the exact fields for each tool. Here is the outline.
 
 ```ts
 type Kind = "Write" | "Shade" | "Place" | "Trace" | "Connect" | "Divide";

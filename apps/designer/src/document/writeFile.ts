@@ -1,17 +1,18 @@
 import { runsOf, cellsOf } from "../geometry/cells";
 import { KINDS } from "../geometry/kinds";
 import { number } from "../geometry/names";
-import { ANSWERS, type Design, type GridEntry, type Key, type Look, type Mark, type Play } from "./design";
+import { ANSWERS, withLeftOut, type Design, type GridEntry, type Key, type Look, type Mark, type Play } from "./design";
 import { inksOfGrid, inksOfMark } from "./inks";
 import { answerInks } from "./choices";
 
 export const FORMAT = "logic-grids";
-export const VERSION = 11;
+export const VERSION = 12;
 
 function versionFor(play?: Play) {
   if (!play) return 6;
+  if (play.leftOut?.length) return VERSION;
   if (!play.answers) return 7;
-  if (Object.values(play.answers).some((tool) => tool.locks?.length)) return VERSION;
+  if (Object.values(play.answers).some((tool) => tool.locks?.length)) return 11;
   if (Object.values(play.answers).some((tool) => tool.grids || tool.on)) return 10;
   const drawing = Object.entries(play.answers).some(([kind, tool]) =>
     kind !== "Write" && Object.keys(tool).some((field) => field !== "name"));
@@ -26,14 +27,17 @@ export function writeDesign(design: Design): string {
   const looks = new Names<Look>("l");
   const tools = new Names<string>("t");
   let running = 0;
-  const drawing = (marks: ReadonlyMap<Key, Mark>) => {
+  const leftOut: Key[] = [];
+  const drawing = (marks: ReadonlyMap<Key, Mark>, omitted?: Set<Key>) => {
     const keys = [...marks.keys()].sort(compareKeys);
     const written = tidyKeys(keys, () => ++running);
+    if (omitted) keys.forEach((key, i) => { if (omitted.has(key)) leftOut.push(written[i]!); });
     return keys.map((key, i) => entry(written[i]!, inline(markFields(marks.get(key)!, looks, tools))));
   };
   const start = drawing(design.start);
-  const end = drawing(design.end);
-  const play = design.play && playFields(design.play, looks);
+  const end = drawing(design.end, design.play?.leftOut && new Set(design.play.leftOut));
+  const settings = design.play && withLeftOut(design.play, leftOut);
+  const play = settings && playFields(settings, looks);
 
   const used = new Set([...design.grids.values()].flatMap(inksOfGrid));
   if (design.play) for (const ink of answerInks(design.play)) used.add(ink);
@@ -41,7 +45,7 @@ export function writeDesign(design: Design): string {
 
   return `${block([
     entry("format", inline(FORMAT)),
-    entry("version", inline(versionFor(design.play))),
+    entry("version", inline(versionFor(settings))),
     entry("id", inline(design.id)),
     entry("title", inline(design.title)),
     entry("rules", inline(design.rules)),
@@ -57,7 +61,7 @@ export function writeDesign(design: Design): string {
 
 /** The order in which the author changed settings must not affect a saved file. */
 function playFields(play: Play, looks: Names<Look>) {
-  const fields = pick(play, "fills", "borders", "greyAfter");
+  const fields = pick(play, "fills", "borders", "greyAfter", "leftOut");
   if (play.answers) {
     const answers: Record<string, unknown> = {};
     for (const kind of ANSWERS) {
