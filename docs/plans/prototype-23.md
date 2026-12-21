@@ -124,20 +124,24 @@ design.
 
 ## 4. The player
 
-![Tracing a loop, with the pictures for Trace opened](./images/p23-loop.png)
+![Early sketch of tracing a loop, with the pictures for Trace opened](./images/p23-loop.png)
 
-| Part       | Holds                                                                                                             |
-| ---------- | ----------------------------------------------------------------------------------------------------------------- |
-| Top bar    | Undo, Redo, **Start again**, title, zoom, Fit, Home. In the designer also Start / End / Play                      |
-| Left       | The answer tools with picture and name, notes, the choices of the active tool with their keys, helpers, **Check** |
-| Sheet      | The puzzle as the author left it, and the solver's marks                                                          |
-| Right      | The rules, **How to answer**, the result of the last check                                                        |
-| Status bar | Keys and gestures of the active tool                                                                              |
+The [first trial](https://github.com/viell-dev/slop-logic-grids/issues/192) changed the layout. The
+loop and picture sketches show the earlier positions of the controls.
+
+| Part       | Holds                                                                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------- |
+| Top bar    | Undo, Redo, **Start again**, title, zoom, Fit, Home, Help. In the designer also Start / End / Play            |
+| Left       | The rules, then the **Check** button together with its result                                                 |
+| Sheet      | The puzzle as the author left it, and the solver's marks                                                      |
+| Right      | **How to answer**, the answer tools with picture and name, notes, the active tool's choices and keys, helpers |
+| Status bar | Keys and gestures of the active tool                                                                          |
 
 **How to answer** has one short line for each answer tool of this puzzle, and one for the right
-button. **Show me** opens the picture rows from [the designer's help](./prototype-22.md#help) for
-just that tool, with the puzzle's own characters and colours. They are closed until asked for. It is
-the only instruction the program writes, and it never says anything about the rules.
+button. **Show me** and **Help** (F1) open the same [picture rows](./prototype-22.md#help), with the
+puzzle's own characters and colours. When there are several tools, **How to answer** says that help
+follows the selected tool. The pictures are closed until asked for. This is the only instruction the
+program writes, and it never says anything about the rules.
 
 ### Entering
 
@@ -150,7 +154,9 @@ sit on the grid, one of a sort. Only these differ:
   answer in every selected cell, in one undo step. Only a note key or a note tool makes it a note.
   When answers are one character long, typing the same character again clears it, and so does
   Backspace. Longer answers grow until the cursor moves, Backspace takes the last character, and a
-  repeated character is simply written twice. Delete clears either.
+  repeated character is simply written twice. **Delete** erases the selected answers.
+- On the keypad the full set of digits runs from 1 to 9 in three rows. When 0 is also offered, it
+  sits below 8. Other sets flow in the order offered.
 - Arrow keys move and select only the new cell, Shift and arrows extend, Tab goes to the next empty
   cell. Entering the sheet selects the first empty cell if nothing is selected. Esc leaves the
   sheet, and Tab then goes through the controls.
@@ -206,7 +212,10 @@ Notes are a layer of their own and are **never compared**.
 
 - Corner notes (Shift and a character), centre notes (Ctrl and a character) and colours. Space steps
   through answer, corner and centre for keyboards and browsers that keep Ctrl for themselves. The
-  active one is always shown.
+  active one is always shown. All three modes work on the same selection, including several cells at
+  once. The owner expected notes by default for several cells in the first trial. Try that
+  interaction when notes are available in [slice
+  5](https://github.com/viell-dev/slop-logic-grids/issues/102).
 - A note goes into every selected cell. If all of them have it, it is removed from all.
 - A cell's written notes hide while it holds written text and come back when it is cleared.
 - A ✕ belongs to the answer tool it was made with and is stored with it, so a digit does not remove
@@ -258,12 +267,13 @@ never part of the puzzle.
 **Check is a button** (Ctrl+Enter). Nothing is compared, and nothing hints at the answer, until it
 is pressed or the solver has switched on a helper that does. There are exactly three answers:
 
-| State            | What it says                                                                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Match            | **Solved!** This matches the saved answer.                                                                                                             |
-| No match         | **This does not match the saved answer.** Compared: digits and shading. Notes are ignored. It may be unfinished. The author's answer can be wrong too. |
-| Nothing to match | **There is nothing to check.** The puzzle has no saved answer that can be compared.                                                                    |
+| State            | What it says                                                                                                     |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Match            | **Solved!** This matches the saved answer.                                                                       |
+| No match         | **This does not match the saved answer.** Compared: digits and shading. Notes are ignored. It may be unfinished. |
+| Nothing to match | **There is nothing to check.** The puzzle has no saved answer that can be compared.                              |
 
+- Only in the designer, a mismatch adds “Or the end state may need correcting.”
 - A puzzle has one correct answer, but the program cannot tell whether the author found it. So it
   speaks of the saved answer and never calls the solver's wrong.
 - Other ways to draw the same answer do match, as [section 6](#6-comparing-with-the-authors-answer)
@@ -399,6 +409,10 @@ solution, and that is all it has to do for now. Nothing is uploaded.
 
 Every slice brings its rows for **Show me**, its part of the proposal, and its part of "every mark
 has a place to go". So no slice leaves the author guessing.
+
+Choose a puzzle for each trial that can comfortably be solved with the tools available in that
+build. Printed marks in the examples should be described as printed, especially when they look like
+notes a solver might expect to change.
 
 | #   | Slice                       | What can be tried at the end                                                                                                                      | Trial |
 | --- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |

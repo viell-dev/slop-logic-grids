@@ -80,7 +80,7 @@ button:disabled { color: #7b8492; cursor: default; }
 }
 /* Where not all of it fits in a row, as with large letters, the pictures stand for the names, so that the tools below keep their room. */
 @container top (max-width: 86rem) {
-  .top .zoom ~ button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .studio:not(.player) .zoom ~ button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @container top (max-width: 70rem) {
   .top button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

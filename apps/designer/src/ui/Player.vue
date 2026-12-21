@@ -14,7 +14,13 @@ const props = defineProps<{ game: Game; start: { view: View; size: Size } }>();
 defineEmits<{ leave: [drawing: Drawing, setup?: boolean] }>();
 const { game } = props;
 const { write, ready } = game.proposal;
-const digits = write?.choices.every((key) => /^[0-9]$/.test(key));
+const choices = write?.choices ?? [];
+const digits = choices.every((key) => /^[0-9]$/.test(key));
+// Only the complete sets use a telephone layout. The author sees the choices in their original order.
+const sequence = choices.join("");
+const withZero = sequence === "0123456789";
+const keypad = withZero ? [...choices.slice(1), "0"] : choices;
+const phone = withZero || sequence === "123456789";
 const rules = readRules(game.sheet.rules);
 const help = ref(false);
 const report = ref<HTMLElement>();
@@ -69,29 +75,37 @@ function check() {
       <button type="button" class="only-icon" aria-label="Zoom in" title="Zoom in (+)" @click="scale(1)"><Icon name="plus" /></button>
       <button type="button" title="Show everything (Ctrl+0)" @click="fit"><Icon name="fit" /><span>Fit</span></button>
       <button type="button" title="Show the main grid (Home)" @click="home"><Icon name="home" /><span>Home</span></button>
+      <button type="button" title="Help (F1)" :disabled="!write" :aria-expanded="help" @click="help = !help"><Icon name="help" /><span>Help</span></button>
     </header>
 
-    <aside class="tools" aria-label="Answer tools">
-      <h2 class="eyebrow">Answer with</h2>
-      <template v-if="write">
-        <button type="button" class="tool" aria-pressed="true" @click="focus">
-          <span aria-hidden="true">{{ write.choices.filter((c) => c.trim()).slice(0, 2).join(" ") }}</span> Write
-        </button>
-        <h2 class="eyebrow">{{ digits ? "Digits" : "Characters" }}</h2>
-        <div class="keypad" :class="{ digits }" @mousedown.prevent>
-          <button v-for="key in write.choices" :key="key" type="button" :disabled="!selected" @click="type(key)">{{ key === " " ? "␣" : key }}</button>
-          <button v-if="write.long" type="button" class="remove" aria-label="Backspace" :disabled="!selected" @click="clear(true)">⌫</button>
-          <button type="button" class="remove" :disabled="!selected" @click="clear()">Clear</button>
-        </div>
-      </template>
-      <p v-else>No answer tools yet. Write in a cell in End to try it here.</p>
-      <template v-if="ready">
-        <h2 class="eyebrow">Helpers</h2>
-        <label @mousedown.prevent><input v-model="auto" type="checkbox" role="switch" />Tell me when it is solved</label>
-      </template>
-      <div class="actions">
+    <aside class="panel puzzle" aria-label="Puzzle">
+      <section class="instructions">
+        <h2><span class="eyebrow">Rules</span></h2>
+        <div v-if="rules.length" class="formatted"><RulesText :blocks="rules" /></div>
+        <p v-else class="note">No rules written yet.</p>
+      </section>
+      <section ref="report" class="comparison">
         <button type="button" class="main" title="Check (Ctrl+Enter)" aria-keyshortcuts="Control+Enter" @mousedown.prevent @click="check"><Icon name="check" />Check</button>
-      </div>
+        <div role="status" aria-live="polite">
+          <div v-if="result" class="result" :class="result">
+            <template v-if="result === 'match'">
+              <strong><Icon name="check" /> Solved!</strong>
+              <p>This matches the saved answer.</p>
+            </template>
+            <template v-else-if="result === 'different'">
+              <strong>This does not match the saved answer.</strong>
+              <p>Compared: {{ digits ? "digits" : "text" }}.</p>
+              <p class="note">It may be unfinished. Or the end state may need correcting.</p>
+            </template>
+            <template v-else>
+              <strong>There is nothing to check.</strong>
+              <p>{{ game.proposal.missing.size ? "Some marks in End cannot be entered." : "There is no saved answer to compare." }}</p>
+              <button type="button" class="quiet" @click="$emit('leave', 'end', true)">See answer tools in End</button>
+            </template>
+          </div>
+          <p v-else class="note">Press Check to compare with the saved answer.</p>
+        </div>
+      </section>
     </aside>
 
     <main
@@ -105,37 +119,33 @@ function check() {
       />
     </main>
 
-    <aside class="panel" aria-label="Puzzle">
+    <aside class="panel tools" aria-label="Answer tools">
       <section>
-        <h2><span class="eyebrow">Rules</span></h2>
-        <div v-if="rules.length" class="formatted"><RulesText :blocks="rules" /></div>
-        <p v-else class="note">No rules written yet.</p>
+        <h2><span class="eyebrow">How to answer</span></h2>
+        <template v-if="write">
+          <p><b>Write</b> · Select cells, then type {{ write.long ? "one or more characters" : "one character" }} or use the buttons.</p>
+          <p><b>Right button</b> · Erase what you wrote.</p>
+          <button type="button" class="quiet" :aria-expanded="help" title="Picture help for Write (F1)" @mousedown.prevent @click="help = !help"><Icon name="help" />Show me</button>
+        </template>
+        <p v-else>No answer tools yet. Write in a cell in End to try it here.</p>
       </section>
       <section v-if="write">
-        <h2><span class="eyebrow">How to answer</span></h2>
-        <p><b>Write</b> · Select cells, then type {{ write.long ? "one or more characters" : "one character" }} or use the buttons.</p>
-        <p><b>Right button</b> · Erase what you wrote.</p>
-        <button type="button" class="quiet" :aria-expanded="help" title="Picture help (F1)" @mousedown.prevent @click="help = !help"><Icon name="help" />Show me</button>
-      </section>
-      <section ref="report" class="report" role="status" aria-live="polite">
-        <h2><span class="eyebrow">Check</span></h2>
-        <div v-if="result" class="result" :class="result">
-          <template v-if="result === 'match'">
-            <strong><Icon name="check" /> Solved!</strong>
-            <p>This matches the saved answer.</p>
-          </template>
-          <template v-else-if="result === 'different'">
-            <strong>This does not match the saved answer.</strong>
-            <p>Compared: {{ digits ? "digits" : "text" }}.</p>
-            <p class="note">It may be unfinished. The author’s answer can be wrong too.</p>
-          </template>
-          <template v-else>
-            <strong>There is nothing to check.</strong>
-            <p>{{ game.proposal.missing.size ? "Some marks in End cannot be entered." : "There is no saved answer to compare." }}</p>
-            <button type="button" class="quiet" @click="$emit('leave', 'end', true)">See answer tools in End</button>
-          </template>
+        <h2><span class="eyebrow">Answer with</span></h2>
+        <button type="button" class="tool" aria-pressed="true" @click="focus">
+          <span aria-hidden="true">{{ keypad.filter((c) => c.trim()).slice(0, 2).join(" ") }}</span> Write
+        </button>
+        <h2><span class="eyebrow">{{ digits ? "Digits" : "Characters" }}</span></h2>
+        <div class="keypad" :class="{ phone }" @mousedown.prevent>
+          <button v-for="key in keypad" :key="key" type="button" :class="{ zero: withZero && key === '0' }" :disabled="!selected" @click="type(key)">{{ key === " " ? "␣" : key }}</button>
         </div>
-        <p v-else class="note">Press Check to compare with the saved answer.</p>
+        <div class="erase" @mousedown.prevent>
+          <button v-if="write.long" type="button" class="quiet" aria-label="Backspace" title="Remove the last character" :disabled="!selected" @click="clear(true)">⌫</button>
+          <button type="button" class="quiet" title="Delete answers in selected cells" :disabled="!selected" @click="clear()">Delete</button>
+        </div>
+      </section>
+      <section v-if="ready">
+        <h2><span class="eyebrow">Helpers</span></h2>
+        <label @mousedown.prevent><input v-model="auto" type="checkbox" role="switch" />Tell me when it is solved</label>
       </section>
     </aside>
 
@@ -168,27 +178,32 @@ function check() {
 </template>
 
 <style scoped>
-.studio.player { --rail: 0px; --toolset: min(14.5rem, 19vw); }
+.studio.player { --rail: 0px; --toolset: min(17.5rem, 22vw); --aside: min(16rem, 22vw); }
+.player > .puzzle { grid-area: toolset; display: flex; flex-direction: column; border: 0; border-right: 1px solid var(--line); }
+.instructions { overflow-y: auto; min-height: 6rem; }
+.puzzle .comparison { flex: none; border: 0; }
+.comparison .main { min-height: 2.125rem; }
+@media (max-width: 79rem) {
+  .studio.player.with-help { --aside: min(26.25rem, 48vw); }
+}
 .title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawings .play[aria-pressed], .drawings .play[aria-pressed]:hover { color: var(--ink); background: #9dc8ff; border-color: #9dc8ff; }
 .drawing { color: #9dc8ff; margin-left: auto; }
-.tools { grid-area: toolset; display: flex; flex-direction: column; padding: 0.75rem; overflow-y: auto; gap: 0.5rem; }
-.tools h2:not(:first-child) { margin-top: 0.875rem; }
+.tools h2:not(:first-child) { margin-top: 0.5rem; }
 .tool { border-color: var(--start); background: #3a3325; justify-content: flex-start; font-weight: 600; }
 .tool span { min-width: 2.75rem; padding: 0.125rem; border-radius: 0.1875rem; background: var(--cream); color: #22559a; }
 .keypad { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.6rem, 1fr)); gap: 0.3125rem; }
 .keypad button { min-height: 2.625rem; padding: 0; border-color: var(--edge); background: #2c323b; font-size: 1.125rem; font-weight: 600; }
 .keypad button:hover:not(:disabled) { background: var(--edge); }
-.keypad.digits { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.keypad .remove { font-size: 0.75rem; }
-.keypad .remove:last-child { grid-column: 1 / -1; }
+.keypad.phone { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.keypad .zero { grid-column: 2; }
+.erase { display: flex; gap: 0.3125rem; }
+.erase button { flex: 1; min-height: 2rem; }
 .tools label { display: flex; gap: 0.5rem; align-items: center; cursor: pointer; }
 .tools input { flex: none; appearance: none; margin: 0; padding: 2px; width: 1.75rem; border: 1px solid var(--quiet); border-radius: 1rem; background: var(--deep); cursor: pointer; }
 .tools input::before { content: ""; display: block; width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--quiet); }
 .tools input:checked { background: var(--start); border-color: var(--start); }
 .tools input:checked::before { margin-left: auto; background: var(--ink); }
-.actions { margin-top: auto; padding-top: 1rem; }
-.actions button { min-height: 2.125rem; padding-inline: 1rem; }
 .formatted, .result { padding: 0.625rem; line-height: 1.55; border: 1px solid var(--line); border-radius: 0.375rem; background: var(--deep); }
 .panel > section { gap: 0.5rem; }
 .result { display: grid; gap: 0.375rem; }

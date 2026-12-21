@@ -3,7 +3,7 @@
   "version": 6,
   "id": "example-binary-strip",
   "title": "Binary strip",
-  "rules": "Write 0 or 1 in every empty cell.\n\n- Each row and each column holds as many zeros as ones.\n- No three neighbours in a row or a column hold the same digit.\n\nThe small digits in a corner only say what could still go there.",
+  "rules": "Write 0 or 1 in every empty cell.\n\n- Each row and each column holds as many zeros as ones.\n- No three neighbours in a row or a column hold the same digit.\n\nThe small digits in the corners are printed reminders of the two choices. They stay the same as you play.",
   "colours": [],
   "grids": {
     "g1": {

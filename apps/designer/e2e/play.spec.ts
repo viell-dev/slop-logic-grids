@@ -97,6 +97,55 @@ test("a row pasted over givens, checking, erasing and undo stay separate from th
   expect(readDesign((await designer.save()).text).end.size).toBe(0);
 });
 
+test("Rules and Check stay together across the sheet from the keypad", async ({ designer, page }, info) => {
+  const { button, sheet } = designer;
+  await load(designer, example("binary-strip"));
+  await button("Play").click();
+  const puzzle = page.getByRole("complementary", { name: "Puzzle" });
+  const tools = page.getByRole("complementary", { name: "Answer tools" });
+  await expect(tools.getByRole("heading").first()).toHaveText("How to answer");
+  await expect(puzzle.getByRole("heading", { name: "Rules" })).toBeVisible();
+  await expect(puzzle).toContainText("printed reminders");
+  await puzzle.getByRole("button", { name: "Check" }).click();
+  await expect(puzzle.getByRole("status")).toContainText("It may be unfinished. Or the end state may need correcting.");
+  const left = (await puzzle.boundingBox())!;
+  const middle = (await sheet.boundingBox())!;
+  expect(left.x + left.width).toBeLessThanOrEqual(middle.x);
+  expect(middle.x + middle.width).toBeLessThanOrEqual((await tools.boundingBox())!.x);
+  const digits = tools.getByRole("button", { name: /^[0-9]$/ });
+  await expect(digits).toHaveText([..."1234567890"]);
+  const eight = (await button("8").boundingBox())!;
+  const zero = (await button("0").boundingBox())!;
+  expect(zero.x).toBe(eight.x);
+  expect(zero.y).toBeGreaterThan(eight.y);
+  await page.screenshot({ path: info.outputPath("check.png") });
+
+  await button("0").click();
+  await page.keyboard.press("Tab");
+  await button("1").click();
+  await button("Delete").click();
+  const original = readDesign(example("binary-strip")).start.size;
+  await expect(sheet.locator("[data-key]")).toHaveCount(original + 1);
+  await expect(page.getByText("This does not match the saved answer.")).toBeHidden();
+  await button("Undo").click();
+  await expect(sheet.locator("[data-key]")).toHaveCount(original + 2);
+});
+
+test("Check stays in reach with long rules and picture help open", async ({ designer, page }) => {
+  const design = readDesign(example("binary-strip"));
+  design.rules = design.rules.repeat(30);
+  await page.setViewportSize({ width: 1100, height: 650 });
+  await load(designer, writeDesign(design));
+  const { button } = designer;
+  await button("Play").click();
+  await button("Help").click();
+  await expect(page.getByRole("region", { name: "Help" })).toBeVisible();
+  await expect(button("Check")).toBeInViewport({ ratio: 1 });
+  await button("Check").click();
+  await expect(page.getByText("This does not match the saved answer.")).toBeInViewport({ ratio: 1 });
+  await expect(button("Check")).toBeInViewport({ ratio: 1 });
+});
+
 test("incomplete coverage leads back to the marks that cannot be answered", async ({ designer, page }) => {
   const { button } = designer;
   await button("Play").click();
@@ -129,6 +178,12 @@ test("the puzzle's own characters in the keypad, help and keyboard input", async
   await expect(help.locator("svg.frame").first()).toBeVisible();
   await expect(help).toContainText("🜁");
   await page.screenshot({ path: info.outputPath("how-to-answer.png") });
+  await expect(designer.button("Help")).toHaveAttribute("aria-expanded", "true");
+  await designer.button("Help").click();
+  await expect(help).toBeHidden();
+  await page.keyboard.press("F1");
+  await expect(designer.button("Show me")).toHaveAttribute("aria-expanded", "true");
+  await expect(help).toContainText("🜁");
   await designer.button("Close").click();
   await designer.button("Write").click();
   await page.keyboard.insertText("🜁");
