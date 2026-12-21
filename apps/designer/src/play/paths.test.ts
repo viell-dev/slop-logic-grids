@@ -51,6 +51,7 @@ describe("Trace", () => {
     expect(pathList(changed, { anySide: false })).not.toEqual(pathList(game.marks, { anySide: false }));
     changed.delete(first);
     expect(matches(game.proposal, changed)).toBe(false);
+    expect(game.proposal.extraPaths(changed)).toEqual([]);
     game.history("undo");
     game.check();
     expect(game.result).toBe("different");
@@ -116,6 +117,8 @@ describe("Connect", () => {
     expect(game.result).toBe("match");
     along(game, "g1/f:4,1", "g1/f:5,1");
     expect(matches(game.proposal, game.marks)).toBe(false);
+    const extra = game.proposal.extraPaths(game.marks);
+    expect(extra).toMatchObject([{ run: expect.arrayContaining(["g1/f:4,1", "g1/f:5,1"]) }]);
     game.history("undo");
     expect(matches(game.proposal, game.marks)).toBe(true);
     const wrong = [...run, run[0]!];
@@ -139,10 +142,35 @@ describe("Connect", () => {
     const combined = lines(line([...words[0]!.runs[0]!, last.at(-1)!], words[0]!.look), words[1]!, line(last.slice(0, -1), words[2]!.look));
     expect(pathList(combined, { separate: false })).toEqual(pathList(doc.marks("end"), { separate: false }));
     expect(matches(game.proposal, combined)).toBe(false);
+    expect(game.proposal.extraPaths(combined)).toMatchObject([{ run: combined.get("line|#1")!.runs[0] }]);
+    expect(game.proposal.extraPaths(lines(line(last.slice(1).reverse(), words[2]!.look)))).toEqual([]);
     const apart = { ...ink, apart: true as const };
     const two = puzzle(lines(line([a, b], apart), line([b, c], apart)));
     along(two, a, b, c);
     expect(matches(two.proposal, two.marks)).toBe(false);
+    expect(two.proposal.extraPaths(two.marks)).toMatchObject([{ run: [a, b, c] }]);
+  });
+
+  it("uses the same direction and look for part of a word as for the whole word", () => {
+    const design = newDesign({ kind: "square", columns: 4, rows: 1 });
+    const look: LineLook = { ...ink, apart: true, ends: ["arrow", "none"] };
+    design.end = lines(line([a, b, c, d], look));
+    design.play = { answers: { Connect: { directed: true } } };
+    const proposal = propose(new DesignDocument(design));
+    expect(proposal.extraPaths(lines(line([b, c], look)))).toEqual([]);
+    expect(proposal.extraPaths(lines(line([c, b], look)))).toHaveLength(1);
+    expect(proposal.extraPaths(lines(line([c, b], { ...look, ends: ["none", "arrow"] })))).toEqual([]);
+    expect(proposal.extraPaths(lines(line([b, c], { ...look, ink: "auto" })))).toHaveLength(1);
+  });
+
+  it("recognises a stretch across the starting point of a separate closed line", () => {
+    const look = { ...ink, apart: true as const };
+    const bottom = "g1/f:0,1";
+    const game = puzzle(lines(line([a, b, "g1/f:1,1", bottom, a], look)));
+    expect(game.proposal.ready).toBe(true);
+    expect(game.proposal.extraPaths(lines(line([bottom, a, b], look)))).toEqual([]);
+    expect(game.proposal.extraPaths(lines(line([b, a, bottom], look)))).toEqual([]);
+    expect(game.proposal.extraPaths(lines(line([a, b, c], look)))).toMatchObject([{ run: [a, b, c] }]);
   });
 
   it("compares looks and can count direction from an arrow or bulb, never from a plain end", () => {

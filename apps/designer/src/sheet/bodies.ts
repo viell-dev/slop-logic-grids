@@ -37,7 +37,7 @@ export interface Body {
 export type Cover = Omit<Body, "layer">;
 
 /** What a cell, or a part of one, covers on the sheet. Nothing when it is not there at the moment. */
-function pieceOf(field: Field, place: Place): Pick<Body, "loops" | "inside">[] {
+export function pieceOf(field: Field, place: Place): Pick<Body, "loops" | "inside">[] {
   const { cell, slices } = slicesAt(field.lattice, place);
   const outline = outlineOf(field.lattice, cell);
   if (!outline.length) return [];

@@ -67,6 +67,8 @@ it.each(samples())("can enter changed choices all together on $name, with each s
   join.move(start!);
   join.finish();
   expect(matches(game.proposal, game.marks)).toBe(true);
+  expect(game.proposal.extraDrawings(game.marks).size).toBe(0);
+  expect(game.proposal.extraPaths(game.marks)).toEqual([]);
   const extra = new Map(game.marks);
   extra.set(keyOf("fill", b), { look: { paint: blue } });
   expect(matches(game.proposal, extra)).toBe(false);
@@ -75,6 +77,8 @@ it.each(samples())("can enter changed choices all together on $name, with each s
     const exact = make();
     expect(exact.proposal.ready).toBe(true);
     expect(matches(exact.proposal, game.marks)).toBe(false);
+    expect([...exact.proposal.extraDrawings(game.marks)]).toEqual(kind === "Shade" || kind === "Place" ? [key] : []);
+    expect(exact.proposal.extraPaths(game.marks)).toHaveLength(kind === "Trace" ? 2 : kind === "Connect" ? 1 : 0);
     expect(matches(exact.proposal, design.end)).toBe(true);
     const missing = new Map(design.end);
     missing.delete(key);
@@ -107,9 +111,11 @@ it.each(["arrow", "bulb"] as const)("reads a directed path from its %s even with
     expect(directionHelp(game.proposal.pens[0]!, 1)).toContain("towards the " + marker);
     drag(game, 0, 1, 2);
     expect(matches(game.proposal, game.marks)).toBe(false);
+    expect(game.proposal.extraPaths(game.marks)).toHaveLength(perLine ? 1 : 2);
     game.history("undo");
     drag(game, 2, 1, 0);
     expect(matches(game.proposal, game.marks)).toBe(true);
+    expect(game.proposal.extraPaths(game.marks)).toEqual([]);
     drag(game, 0, 1, 2);
     expect(game.marks.size).toBe(0);
     const loose = connect(look, { perLine });
@@ -125,6 +131,7 @@ it("changes how drags join as well as how they compare, without silently splitti
     drag(game, 1, 2);
     expect(game.marks.size).toBe(perLine ? 2 : 1);
     expect(matches(game.proposal, game.marks)).toBe(!perLine);
+    expect(game.proposal.extraPaths(game.marks)).toEqual([]);
   }
   const split = connect(line, { perLine: true }, [cells, [cells[1]!, "g1/f:1,1"]]);
   expect(split.proposal.ready).toBe(false);

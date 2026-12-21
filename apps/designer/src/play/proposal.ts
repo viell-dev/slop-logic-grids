@@ -190,6 +190,26 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
   return { ...tools, write, written, answer, missing, total, ready: total > 0 && !missing.size };
 }
 
+function rightText(proposal: Proposal, cell: Cell, text: string) {
+  const expected = proposal.answer.get(cell);
+  return expected !== undefined && sameText(expected, text, !!proposal.reading.answers?.Write?.ignoreCase);
+}
+
+/** Leave out text still being typed. A tile with several extra slices is one mark. */
+export function extraMarks(proposal: Proposal, marks: ReadonlyMap<Key, Mark>, editing?: Cell[]) {
+  const extra = proposal.brushes.length ? proposal.extraDrawings(marks) : new Set<Key>();
+  if (!proposal.write) return extra;
+  const pending = new Set(editing);
+  for (const [key, mark] of marks) {
+    if (!("text" in mark)) continue;
+    const cell = placeOf(key);
+    if (pending.has(cell)) continue;
+    const text = answerText(mark.text);
+    if (text && !rightText(proposal, cell, text)) extra.add(key);
+  }
+  return extra;
+}
+
 /** Both lists include the givens. Compare the whole answer, including anything in an otherwise empty cell. */
 export function matches(proposal: Proposal, marks: ReadonlyMap<Key, Mark>, walls: ReadonlyMap<Key, Mark> = new Map()): boolean {
   const { write, answer, ready } = proposal;
@@ -201,10 +221,6 @@ export function matches(proposal: Proposal, marks: ReadonlyMap<Key, Mark>, walls
     if (text) actual.set(placeOf(key), text);
   }
   if (actual.size !== answer.size) return false;
-  const ignoreCase = !!proposal.reading.answers?.Write?.ignoreCase;
-  for (const [cell, text] of actual) {
-    const expected = answer.get(cell);
-    if (expected === undefined || !sameText(expected, text, ignoreCase)) return false;
-  }
+  for (const [cell, text] of actual) if (!rightText(proposal, cell, text)) return false;
   return proposal.sameDrawing(marks) && proposal.samePaths(marks) && proposal.sameDivision(marks, walls);
 }

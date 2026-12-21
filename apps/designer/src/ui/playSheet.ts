@@ -9,6 +9,7 @@ import type { Writing } from "../play/notes";
 import type { Mode } from "../play/divide";
 import { KEYS } from "../play/brushes";
 import { answerSelection } from "../sheet/answerSelection";
+import { mistakeCovers, mistakeShapes } from "../sheet/mistakes";
 import { extentOf } from "../sheet/picture";
 import { Sheet } from "../sheet/sheet";
 import { UNIT } from "../sheet/units";
@@ -49,8 +50,23 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
   let sheet: Sheet;
   let drag: { id: number; field: Field; action: NonNullable<ReturnType<Game["drag"]>> } | undefined;
   let pan: { id: number; at: Point } | undefined;
+  let compared: { revision: number; editing: Game["editing"]; outlines: ReturnType<typeof mistakeCovers> } | undefined;
+
+  function showMistakes() {
+    if (!game.proposal.ready || !helpers.value.mistakes) {
+      if (compared) sheet.setOverlay([]);
+      compared = undefined;
+      return;
+    }
+    const { revision } = document;
+    const { editing } = game;
+    if (compared?.revision === revision && compared.editing === editing) return;
+    compared = { revision, editing, outlines: mistakeCovers(game) };
+    sheet.setOverlay(mistakeShapes(compared.outlines, view.zoom));
+  }
 
   const setView = (next: View) => {
+    if (compared && next.zoom !== view.zoom) sheet.setOverlay(mistakeShapes(compared.outlines, next.zoom));
     view = next;
     zoom.value = next.zoom;
     sheet.setView(view);
@@ -108,6 +124,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
     multiple.value = game.multipleMode;
     hidden.value = game.hideNotes;
     if (!drag && !pan) {
+      showMistakes();
       used.value = game.usedUp();
       started.value = !!(game.marks.size || document.crossed.size || document.crosses.size || document.walls.size || document.notes.size);
       if (game.active) saved.value = keepGame(game);

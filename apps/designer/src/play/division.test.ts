@@ -8,9 +8,11 @@ import { halfName, spokeName, type Point } from "../geometry/names";
 import { centreOf, middle, outlineOf, sidesOf } from "../geometry/shape";
 import { divideRows } from "../help/pathRows";
 import { answerSelection } from "../sheet/answerSelection";
+import { mistakeCovers } from "../sheet/mistakes";
 import { lineOf, samples } from "../testing/kinds";
 import { example } from "../testing/pictures";
 import { Game } from "./game";
+import { extraDivision } from "./division";
 import { matches, propose } from "./proposal";
 
 const area = (...cells: string[]): AreaMark => ({ cells, look: { outline: "sides", ink: "auto", width: 0.05 } });
@@ -30,8 +32,34 @@ function drag(game: Game, way: Point[], right = false, shift = false) {
 }
 const border = (x: number): Point[] => [[x, 0], [x, 1]];
 const paint = (...xs: number[]): Point[] => xs.map((x) => [x + 0.5, 0.5]);
+const extras = (game: Game) => extraDivision(game.sheet.fields, game.proposal.division!, game.marks, game.sheet.walls);
 
 describe("which marks Divide compares", () => {
+  it("outlines only the painted part still joined across a border, without pointing to the hidden side", () => {
+    const game = play(row());
+    drag(game, paint(0, 1, 2));
+    expect(extras(game)).toEqual({ borders: [], areas: [[a, b, c]] });
+    drag(game, border(1));
+    expect(extras(game)).toEqual({ borders: [], areas: [[b, c]] });
+    drag(game, border(2));
+    expect(extras(game)).toEqual({ borders: [], areas: [] });
+    game.check();
+    expect(game.result).toBe("match");
+  });
+
+  it("outlines the same extra border whether painted, drawn or both, and never an open edge", () => {
+    const game = play(row(new Map([["area|#1", area(a, b)], ["area|#2", area(c)]])));
+    drag(game, paint(0));
+    expect(extras(game)).toEqual({ borders: [], areas: [] });
+    drag(game, paint(1));
+    const extra = { borders: [halfName(ab, 0), halfName(ab, 1)], areas: [] };
+    expect(extras(game)).toEqual(extra);
+    drag(game, border(1));
+    expect(extras(game)).toEqual(extra);
+    drag(game, paint(1), true);
+    expect(extras(game)).toEqual(extra);
+  });
+
   it("counts two adjacent areas of one colour separately, even in a mix with untouched cells", () => {
     const game = play(row());
     expect(game.tools).toEqual(["Divide"]);
@@ -135,11 +163,13 @@ describe("which marks Divide compares", () => {
     const game = play(row(marks));
     expect(game.proposal.division!.count).toBe(2);
     drag(game, paint(0, 2));
+    expect(extras(game).areas).toEqual([[a, b, c]]);
     drag(game, [[0, 0], [3, 0]]);
     expect(game.sheet.walls.size).toBe(0);
     game.check();
     expect(game.result).toBe("different");
     drag(game, [[0, 0], [1, 1]], false, true);
+    expect(extras(game)).toEqual({ borders: [], areas: [] });
     game.check();
     expect(game.result).toBe("match");
     drag(game, border(2));
@@ -255,4 +285,16 @@ it.each(samples())("separates inside from side and rewinds both strokes on $name
   expect([...game.marks.values()]).toMatchObject([{ cells: [first] }]);
   stroke.finish(true);
   expect(game.marks.size).toBe(0);
+  game.guides.helpers.mistakes = true;
+  const across = game.drag(field, a, false, false)!;
+  across.move(b);
+  across.finish();
+  const outlines = mistakeCovers(game);
+  expect(outlines).toHaveLength(1);
+  expect(outlines[0]!.body.filled[0]).toMatch(/^M/);
+  expect(outlines[0]!.body.filled[0]).not.toMatch(/NaN|Infinity/);
+  const separate = game.drag(field, p, false, false)!;
+  separate.move(q);
+  separate.finish();
+  expect(extras(game)).toEqual({ borders: [], areas: [] });
 });

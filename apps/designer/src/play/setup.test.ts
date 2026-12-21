@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ANSWERS, keyOf, type TextMark } from "../document/design";
+import { ANSWERS, keyOf, placeOf, type TextMark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
 import { readDesign } from "../document/readFile";
@@ -7,7 +7,7 @@ import { writeDesign } from "../document/writeFile";
 import { centres, lineOf, samples } from "../testing/kinds";
 import { Game } from "./game";
 import { puzzleKey } from "./progress";
-import { matches, propose, toolName } from "./proposal";
+import { extraMarks, matches, propose, toolName } from "./proposal";
 
 const text = (value: string): TextMark => ({ text: value, look: { ink: "auto", weight: 400, size: 0.6, face: "sans" } });
 const fresh = () => newDesign({ kind: "square", columns: 3, rows: 1 });
@@ -87,8 +87,13 @@ it("checks both directions of case, length and character restrictions with a key
     write.ignoreCase = true;
     const valid = proposal();
     expect(valid.ready).toBe(true);
-    expect(matches(valid, new Map([[first, text(lower)], [second, text(upper + "1")]]))).toBe(true);
-    expect(matches(valid, new Map([[first, text(lower)], [second, text(upper)]]))).toBe(false);
+    const written = new Map([[first, text(lower)], [second, text(upper + "1")]]);
+    expect(matches(valid, written)).toBe(true);
+    expect(extraMarks(valid, written).size).toBe(0);
+    written.set(second, text(upper));
+    expect(matches(valid, written)).toBe(false);
+    expect(extraMarks(valid, written, [placeOf(second)]).size).toBe(0);
+    expect([...extraMarks(valid, written)]).toEqual([second]);
   }
 });
 
