@@ -198,6 +198,10 @@ a saved answer.
   saved answer. It knows nothing of the rules. **Tell me when it is solved** announces a match on
   its own and starts off. **Start again** clears answers and notes in one step that you can undo.
 
+After **Solved!**, press **Show the picture alone** to see your drawing without clue blocks, printed
+lines, dots, crosses or guides. **Show the whole puzzle** or Esc brings back the view you had. You
+can keep drawing or typing. An edit takes you back to the puzzle too.
+
 Right-click a printed clue to cross it out or bring it back. The answer tool takes priority where it
 can make a mark. In a clue block, crossing out every clue in a row or column adds a green tick
 beside that stack. Only your crossings set the tick. **Hide notes** hides everything you noted

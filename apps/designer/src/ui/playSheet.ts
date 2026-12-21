@@ -1,5 +1,5 @@
-import { onBeforeUnmount, onMounted, ref, type Ref } from "vue";
-import { boundsOn } from "../document/placing";
+import { onBeforeUnmount, onMounted, ref, shallowRef, type Ref } from "vue";
+import { boundsOn, gridsOf } from "../document/placing";
 import { isArrow } from "../geometry/arrows";
 import { toField, toSheet, type Field } from "../geometry/fields";
 import type { Point } from "../geometry/names";
@@ -30,6 +30,8 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
   const canRedo = ref(false);
   const selected = ref(0);
   const result = ref(game.result);
+  // The fitted picture has its own zoom and position. Only the puzzle's view belongs in the saved game.
+  const puzzleView = shallowRef<{ view: View; size: Size }>();
   const active = ref(game.active);
   const choice = ref(game.choice);
   const aim = ref(game.aim);
@@ -52,7 +54,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
     view = next;
     zoom.value = next.zoom;
     sheet.setView(view);
-    if (game.active) keepView(game, view, size);
+    if (game.active && !puzzleView.value) keepView(game, view, size);
   };
   function resize() {
     const { clientWidth: width, clientHeight: height } = host.value!;
@@ -60,10 +62,32 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
     size = { width, height };
     setView(next);
   }
-  const fit = () => setView(show(extentOf(document, ["start", "end"]), size));
+  function fit() {
+    const grids = puzzleView.value && boundsOn(gridsOf(document));
+    setView(show(grids ?? extentOf(document, ["start", "end"]), size));
+  }
   function home() {
     const main = document.fields.list[0]!;
-    setView(show(boundsOn([main, ...main.blocks])!, size, 1));
+    setView(show(boundsOn(puzzleView.value ? [main] : [main, ...main.blocks])!, size, 1));
+  }
+  function restorePuzzle() {
+    if (!puzzleView.value) return;
+    ({ view, size } = puzzleView.value);
+    puzzleView.value = undefined;
+    sheet.pictureOnly(false);
+    resize();
+  }
+  function togglePicture() {
+    if (drag || pan || game.result !== "match") return;
+    if (puzzleView.value) restorePuzzle();
+    else {
+      leave();
+      puzzleView.value = { view, size };
+      sheet.pictureOnly(true);
+      fit();
+    }
+    sheet.setSelection(answerSelection(game, !!puzzleView.value));
+    focus();
   }
   const scale = (by: 1 | -1) => setView(zoomAt(view, [size.width / 2, size.height / 2], stepZoom(view.zoom, by)));
   const pixel = (event: MouseEvent): Point => {
@@ -96,7 +120,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
     canRedo.value = document.canRedo;
     selected.value = game.selected.length;
     result.value = game.result;
-    sheet.setSelection(answerSelection(game));
+    sheet.setSelection(answerSelection(game, !!puzzleView.value));
     const { cursor, proposal: { write } } = game;
     if (!cursor || !write || game.active !== "Write") {
       where.value = "";
@@ -127,6 +151,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
     else {
       const point = fromPixel(view, at);
       const field = game.active === "Write" ? document.fields.printedAt(point)[0] : document.fields.at(point);
+      if (puzzleView.value && field?.block) return;
       if (!field) {
         if (game.active === "Write" && event.button === 0) act(() => game.deselect());
         return;
@@ -153,7 +178,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
     if (game.guides.hover) hover();
   }
   function move(event: PointerEvent) {
-    if (helpers.value.pointer) hover(event);
+    if (!puzzleView.value && helpers.value.pointer) hover(event);
     if (pan?.id === event.pointerId) {
       const at = pixel(event);
       setView({ ...view, x: view.x + at[0] - pan.at[0], y: view.y + at[1] - pan.at[1] });
@@ -161,12 +186,12 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
     } else if (drag?.id === event.pointerId) {
       drag.action.move(toField(drag.field, fromPixel(view, pixel(event))), event.shiftKey);
       refresh();
-    } else if (game.active === "Divide") {
+    } else if (!puzzleView.value && game.active === "Divide") {
       const point = fromPixel(view, pixel(event));
       const field = document.fields.at(point);
       pointer.value = field && game.proposal.division!.grids.includes(field.id)
         ? game.divider.at(field, toField(field, point), event.shiftKey) : undefined;
-    } else if (game.brush) {
+    } else if (!puzzleView.value && game.brush) {
       const point = fromPixel(view, pixel(event));
       const field = document.fields.at(point);
       pipette.value = !!field && !!game.clue(field, toField(field, point), event.shiftKey);
@@ -174,6 +199,8 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
   }
   function finish(cancel = false) {
     drag?.action.finish(cancel);
+    // Keep the picture under the pointer for the entire stroke, even when it changes the answer.
+    if (drag) restorePuzzle();
     drag = pan = undefined;
     refresh();
   }
@@ -185,6 +212,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
   }
   function act(work: () => void, follow = false) {
     if (drag || pan) return;
+    restorePuzzle();
     work();
     refresh(follow);
   }
@@ -232,6 +260,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
     };
     if (key === "Escape") return run(() => {
       if (drag || pan) finish(true);
+      else if (puzzleView.value) togglePicture();
       else if (event.target === input.value) host.value!.focus();
       else focus();
     });
@@ -295,6 +324,6 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
   return {
     host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
     focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer, aim,
-    writing, multiple, setMultiple, hidden, helpers, used, toggle, leave, saved, started,
+    writing, multiple, setMultiple, hidden, helpers, used, toggle, leave, saved, started, puzzleView, togglePicture,
   };
 }

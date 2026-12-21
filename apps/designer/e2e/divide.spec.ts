@@ -72,8 +72,14 @@ test("all six rectangles by borders, painting, then a mix with two rectangles le
   await designer.drag([[5, 3], [6, 3]]);
   await expect(solved).toBeVisible();
   await page.screenshot({ path: info.outputPath("mixed.png") });
+  const borders = sheet.locator('[data-layer="selection"] path[stroke="#22559a"]');
+  const full = await borders.evaluateAll((paths) => paths.map((path) => path.getAttribute("d")));
+  expect(full.length).toBeGreaterThan(0);
+  await button("Show the picture alone").click();
+  expect(await borders.evaluateAll((paths) => paths.map((path) => path.getAttribute("d")))).toEqual(full);
   await button("Undo").click();
   await expect(solved).toBeHidden();
+  await expect(sheet.locator('[data-layer="printed"] svg').first()).toBeVisible();
   await button("Redo").click();
   await expect(solved).toBeVisible();
   await button("Show me").click();

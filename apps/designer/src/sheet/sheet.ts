@@ -110,6 +110,24 @@ export class Sheet {
     this.flush(before);
   }
 
+  /** Show the solved sheet without its printing or clue blocks. Keep the paper and the marks on the grids. */
+  pictureOnly(on: boolean): void {
+    // The last stroke may have finished before the browser had a turn to draw it.
+    if (this.frame) {
+      cancelAnimationFrame(this.frame);
+      this.flush();
+    }
+    this.elementOf("printed").hidden = on;
+    this.elementOf("guides").hidden = on;
+    const blocks = new Set(this.at.filter((field) => field.block).map((field) => field.id));
+    if (!blocks.size) return;
+    for (const { element, grid } of this.places.values()) if (blocks.has(grid)) element.hidden = on;
+    // Lines and areas have no single home element. Take the whole mark, including an area's wash.
+    for (const drawing of this.shown) for (const [key, mark] of this.document.marks(drawing)) {
+      if (reaches(key, mark, blocks)) this.setVisible(`${drawing} ${key}`, !on);
+    }
+  }
+
   private look(shown: readonly Drawing[]): void {
     this.shown = shown;
     this.scene = sceneOf(this.document, shown, this.sharedRows);

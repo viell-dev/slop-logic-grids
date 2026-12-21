@@ -365,8 +365,12 @@ is pressed or the solver has switched on a helper that does. There are exactly t
   match.
 - The next change clears an old result.
 - **Only Check and Tell me when it is solved can say that a puzzle is solved.** What follows a match
-  happens then and not before: notes hide, and input still works. **Show the picture alone** hides
-  clue blocks and printed lines.
+  happens then and not before: notes hide, and input still works.
+- **Show the picture alone** fits the grids without their clue blocks, printed lines, frames or
+  dots. Crosses, the selection and guides disappear too. The grids keep their paper, the marks drawn
+  on them in Start and the solver's own work. **Show the whole puzzle** or Esc returns to the
+  previous view. Editing does too, once the stroke ends, so the picture stays under the pointer.
+  Looking at the picture changes neither the saved view nor the undo history.
 - A match does not wait for decoration. A division matches once every border is settled, even with
   cells left uncoloured and borders only implied. The player then shows every border in full, in the
   solver's own look and without adding marks to their answer.
