@@ -244,6 +244,15 @@ cells and still draw half sides. If a change puts an answer out of reach, click 
 it on the sheet. **Use grids from End** and **Use places from End** restore those suggestions
 separately.
 
+Open **Marks in Start** under a tool and click a count to outline the marks on the sheet. **Given**
+keeps them fixed and counts them in the answer. **Scenery** lets the solver draw over them. For
+example, if red squares are clues and the solver can also paint red, change the red paint from
+**Given** to **Scenery**. The change applies to every mark with that look on the tool's grids.
+
+Under **Cells by colour**, choose **Left out** to keep a tool out of cells of that colour, or
+**Open** to let it use them. For example, leave dark squares out of Write in a sum puzzle. **Auto**
+follows the drawing again. These choices are separate for each tool.
+
 Where colours cover the grid or borders split it, **Play** asks once what matters. Choose **The
 colours matter** for a picture, **The loop matters** for a loop, or **It divides the grid** for
 areas. Change your choice under **Answer tools** in End. Check the area count there, especially when
@@ -277,13 +286,13 @@ exercises of the plan (layered 5 × 5, split sums, coloured picture, perforated 
 mixed 6 × 6). Each puzzle has a script beside it that finds its one solution and compares End with
 it.
 
-**Files need not stay readable while there are prototypes.** Choosing grids or places for an answer
-tool uses version 10. Custom drawing choices, comparison switches for drawings and a hand-added
-Divide use version 9. Tool names or Write settings alone use version 8. Choices about colours,
-borders or greying out alone use version 7. Other designs use version 6 from Prototype 22. The
-designer reads all five. A file with marks that this version cannot draw yet opens all the same. The
-designer says how many there are and saves them unchanged, except that symbols in a cut cell move
-with its cuts as texts do.
+**Files need not stay readable while there are prototypes.** Changing how an answer tool treats
+marks in Start uses version 11. Choosing grids or places for an answer tool uses version 10. Custom
+drawing choices, comparison switches for drawings and a hand-added Divide use version 9. Tool names
+or Write settings alone use version 8. Choices about colours, borders or greying out alone use
+version 7. Other designs use version 6 from Prototype 22. The designer reads all six. A file with
+marks that this version cannot draw yet opens all the same. The designer says how many there are and
+saves them unchanged, except that symbols in a cut cell move with its cuts as texts do.
 
 ## Contributing and reporting problems
 

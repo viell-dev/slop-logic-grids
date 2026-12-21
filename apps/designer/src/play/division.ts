@@ -9,6 +9,7 @@ import { across, sidesOf } from "../geometry/shape";
 import { asChoice, choiceKey } from "./brushes";
 import { lookKey, onGrid, parts } from "./paths";
 import { gridsFor } from "./where";
+import type { StartRules } from "./locks";
 
 export interface Division {
   grids: string[];
@@ -128,7 +129,7 @@ function countAreas({ cells, lattice }: Field, borders: Set<Place>): number {
 /** Take only the marks claimed by Divide out of Shade and Trace. A border look belongs to one tool throughout a grid. */
 export function divisionsFor(
   document: DesignDocument, areas: Map<Key, Mark>, drawings: Map<Key, Mark>, paths: Map<Key, Mark>,
-  miss: (why: string, key: Key) => void,
+  miss: (why: string, key: Key) => void, start: StartRules,
 ) {
   const questions = new Set<keyof Pick<Play, "fills" | "borders">>();
   const reading = document.play;
@@ -189,6 +190,16 @@ export function divisionsFor(
   }
 
   const trace = new Set<string>();
+  const fixed = new Map<string, Place[]>();
+  const forced = new Set(settings?.locks?.filter(({ role }) => role === "given").map(({ look }) => lookKey(look as BorderLook)));
+  if (forced.size) for (const [key, mark] of document.marks("start")) {
+    if (kindOf(key) !== "border" || !forced.has(lookKey(mark.look as BorderLook))) continue;
+    const place = placeOf(key);
+    const field = document.fields.of(place);
+    if (!field || excluded(field) || !inside(field, place) || (division.sidesOnly && readPlace(place)?.kind === "spoke")) continue;
+    if (!fixed.has(field.id)) fixed.set(field.id, []);
+    fixed.get(field.id)!.push(...parts(place));
+  }
   for (const field of document.fields.list) {
     const looks = byGrid.get(field);
     const hasAreas = used.has(field.id);
@@ -224,6 +235,11 @@ export function divisionsFor(
       paths.delete(key);
     }
     division.grids.push(field.id);
+    const givens = fixed.get(field.id);
+    if (givens) {
+      for (const part of givens) borders.add(part);
+      count = undefined;
+    }
     const open = new Set<Cell>();
     seams(field, labels, borders, open, division.gaps);
     if (open.size) {
@@ -240,7 +256,7 @@ export function divisionsFor(
     for (const [id, grid] of document.grids) if (grid.kind !== "clues") division.grids.push(id);
   }
   if (suggestedDivision || settings?.added) division.grids = gridsFor(document, "Divide", new Set(division.grids));
-  const printed = new Map<string, Place[]>();
+  const printed = new Map<string, Key[]>();
   if (division.grids.length) for (const [key, mark] of document.marks("start")) {
     if (kindOf(key) !== "border") continue;
     const place = placeOf(key);
@@ -248,12 +264,18 @@ export function divisionsFor(
     const field = document.fields.of(place);
     if (!field || !division.grids.includes(field.id) || !inside(field, place)) continue;
     const look = lookKey(mark.look as BorderLook);
-    if (trace.has(look)) continue;
     if (!printed.has(look)) printed.set(look, []);
-    printed.get(look)!.push(...parts(place));
+    printed.get(look)!.push(key);
   }
-  for (const places of printed.values()) {
-    if (places.every((part) => division.expected.has(part))) for (const part of places) division.given.add(part);
+  for (const [look, keys] of printed) {
+    const suggested = !trace.has(look) && keys.every((key) => parts(placeOf(key)).every((part) => division.expected.has(part)));
+    for (const key of keys) {
+      if (!start.given("Divide", key, document.get("start", key)!.look as BorderLook, suggested)) continue;
+      for (const part of parts(placeOf(key))) {
+        division.given.add(part);
+        division.expected.add(part);
+      }
+    }
   }
   const sameDivision = (marks: ReadonlyMap<Key, Mark>, walls: ReadonlyMap<Key, Mark>) => {
     if (!division.grids.length) return true;

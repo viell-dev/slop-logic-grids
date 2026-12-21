@@ -1,4 +1,4 @@
-import { keyOf, kindOf, placeOf, type AnswerKind, type FillMark, type Key, type Mark } from "../document/design";
+import { kindOf, placeOf, type AnswerKind, type Key, type Mark } from "../document/design";
 import { characters, visibleCharacters } from "../document/characters";
 import type { DesignDocument } from "../document/document";
 import { startSays } from "../document/says";
@@ -7,6 +7,7 @@ import { brushesFor } from "./brushes";
 import { divisionsFor } from "./division";
 import { pensFor } from "./paths";
 import { gridsFor } from "./where";
+import { StartRules } from "./locks";
 
 /** What the solver can see. No positions from the answer belong here. */
 export interface Write {
@@ -21,6 +22,7 @@ export interface Write {
 export interface Proposal extends ReturnType<typeof brushesFor>, ReturnType<typeof pensFor>, ReturnType<typeof divisionsFor> {
   write: Write | null;
   /** The author's side only. A cell name includes its grid. */
+  groups: StartRules["groups"];
   answer: Map<Cell, string>;
   written: { long: boolean } | null;
   missing: Map<string, Key[]>;
@@ -58,31 +60,6 @@ export function keypadFor(choices: string[]) {
   const sequence = choices.join("");
   const withZero = sequence === "0123456789";
   return { keypad: withZero ? [...choices.slice(1), "0"] : choices, phone: withZero || sequence === "123456789", withZero };
-}
-
-/** Suggest a stop only when the blanks are exactly all cells of one or more distinct fill looks. */
-function stops(document: DesignDocument, grids: string[], occupied: Pick<Set<Cell>, "size" | "has">): Set<Cell> {
-  const skip = new Set<Cell>();
-  if (grids.reduce((sum, id) => sum + document.fields.get(id)!.cells.size, 0) === occupied.size) return skip;
-  for (const id of grids) {
-    const used = new Set<string>();
-    const blanks = new Map<Cell, string>();
-    for (const cell of document.fields.get(id)!.cells) {
-      const fill = document.get("start", keyOf("fill", cell)) as FillMark | undefined;
-      if (!fill && !occupied.has(cell)) {
-        blanks.clear();
-        break;
-      }
-      if (!fill) continue;
-      const look = JSON.stringify([fill.look.paint, fill.from ?? 0]);
-      if (occupied.has(cell)) used.add(look);
-      else blanks.set(cell, look);
-    }
-    if (![...blanks.values()].some((look) => used.has(look))) {
-      for (const cell of blanks.keys()) skip.add(cell);
-    }
-  }
-  return skip;
 }
 
 /** Read the additions, never the order in which the author drew them or the ready-made tools they used. */
@@ -158,10 +135,12 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
   }
 
   const answer = new Map<Cell, string>();
+  const start = new StartRules(document);
   const tools = {
-    ...divisionsFor(document, areas, drawings, paths, miss),
-    ...brushesFor(document, drawings, miss, (grids, occupied) => stops(document, grids, occupied)),
-    ...pensFor(document, paths, miss),
+    groups: start.groups,
+    ...divisionsFor(document, areas, drawings, paths, miss, start),
+    ...brushesFor(document, drawings, miss, start),
+    ...pensFor(document, paths, miss, start),
   };
   const settings = tools.reading.answers?.Write;
   const written = used.size ? { long } : null;
@@ -185,7 +164,7 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
     const cell = placeOf(key);
     if (!enabled.has(gridOf(cell) ?? "") || !document.fields.of(cell)?.cells.has(cell)) continue;
     const { text, parts } = read(mark.text);
-    if (parts.length && (long || parts.length === 1) && canType(parts)) given.set(cell, text);
+    if (parts.length && start.given("Write", key, mark.look, (long || parts.length === 1) && canType(parts))) given.set(cell, text);
   }
   for (const [cell, text] of given) answer.set(cell, text);
   for (const [cell, text] of texts) {
@@ -198,7 +177,8 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
     answer.set(cell, text);
   }
   const { greyAfter } = document.play;
-  const skip = written ? stops(document, grids, answer) : new Set<Cell>();
+  const skip = start.stops("Write", grids, written ? answer : undefined);
+  for (const cell of skip) if (keys.has(cell)) miss("Write leaves this cell out", keys.get(cell)!);
   const write = { choices, long, grids, given, skip, ...(greyAfter && { greyAfter }) };
   return { ...tools, write, written, answer, missing, total, ready: total > 0 && !missing.size };
 }

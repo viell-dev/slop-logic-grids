@@ -2,10 +2,10 @@
  * One colour of the design in place of another, wherever it is: in the marks of both drawings, in the papers, and in the
  * settings of tools. Text and Fill, cells and clues are all the same to it.
  */
-import type { AreaLook, DrawingChoice, FillLook, Ink, Key, Mark, Paint, TextLook } from "../document/design";
-import { choicesIn, different, inksOfChoice, paintChoice } from "../document/choices";
+import { ANSWERS, type AreaLook, type DrawingChoice, type FillLook, type Ink, type Key, type Lock, type Mark, type Paint, type TextLook } from "../document/design";
+import { choicesIn, different, inksOfChoice, lockKey, paintChoice, withLocks } from "../document/choices";
 import type { DesignDocument, Draft, Drawing } from "../document/document";
-import { inksOfGrid, inksOfMark, isPainted, WHITE } from "../document/inks";
+import { inksOfGrid, inksOfLook, inksOfMark, isPainted, WHITE } from "../document/inks";
 import { restyled, type Placed } from "../document/placed";
 import { withSettings } from "./settingsOf";
 import type { DrawingToolId, Settings } from "./toolbox";
@@ -19,7 +19,10 @@ export function usesOf(document: DesignDocument, ink: Ink): Uses {
   const uses: Uses = { marks: 0, papers: 0 };
   for (const drawing of DRAWINGS) for (const mark of document.marks(drawing).values()) if (inksOfMark(mark).includes(ink)) uses.marks++;
   for (const grid of document.grids.values()) if (inksOfGrid(grid).includes(ink)) uses.papers++;
-  const choices = choicesIn(document.play).filter((choice) => inksOfChoice(choice).includes(ink)).length;
+  let choices = choicesIn(document.play).filter((choice) => inksOfChoice(choice).includes(ink)).length;
+  for (const tool of Object.values(document.play.answers ?? {})) {
+    choices += tool.locks?.filter(({ look }) => inksOfLook(look).includes(ink)).length ?? 0;
+  }
   if (choices) uses.choices = choices;
   return uses;
 }
@@ -51,6 +54,14 @@ function changedChoice(choice: DrawingChoice, from: Ink, to: Ink): DrawingChoice
   return { ...choice, ink: to };
 }
 
+/** Keep split colours in the same order as the newly drawn marks. */
+function changedLook(look: Lock["look"], from: Ink, to: Ink): Lock["look"] {
+  const next = { ...look, ...recoloured(look, from, to) } as Lock["look"];
+  if ("paint" in next) return { paint: paintChoice(next).paint };
+  if ("face" in next && next.backingPaint) next.backingPaint = paintChoice({ paint: next.backingPaint }).paint;
+  return next;
+}
+
 /** Writes one colour for another in the whole design, and tells how often. */
 export function recolour(document: DesignDocument, draft: Draft, from: Ink, to: Ink): Uses {
   const uses: Uses = { marks: 0, papers: 0 };
@@ -65,7 +76,30 @@ export function recolour(document: DesignDocument, draft: Draft, from: Ink, to: 
     });
     answers[kind] = { ...tool, choices: different(choices) };
   }
-  if (uses.choices) draft.set("play", "settings", { ...document.play, answers });
+  for (const kind of ANSWERS) {
+    const tool = answers[kind];
+    if (!tool?.locks) continue;
+    const merged = new Map<string, Lock | null>();
+    for (const rule of tool.locks) {
+      let next = rule;
+      if (inksOfLook(rule.look).includes(from)) {
+        uses.choices = (uses.choices ?? 0) + 1;
+        next = { ...rule, look: changedLook(rule.look, from, to) };
+      }
+      const id = lockKey(next);
+      // Opposite decisions on looks that became identical go back to Auto.
+      merged.set(id, !merged.has(id) || merged.get(id)?.role === next.role ? next : null);
+    }
+    const locks = [...merged.values()].filter((item) => item !== null);
+    const next = withLocks(tool, locks);
+    if (Object.keys(next).length) answers[kind] = next;
+    else delete answers[kind];
+  }
+  if (uses.choices) {
+    const { answers: _, ...rest } = document.play;
+    const play = Object.keys(answers).length ? { ...rest, answers } : rest;
+    draft.set("play", "settings", Object.keys(play).length ? play : undefined);
+  }
   for (const [id, grid] of [...document.grids]) {
     if (grid.look.paper !== from) continue;
     draft.set("grids", id, { ...grid, look: { ...grid.look, paper: to } } as typeof grid);

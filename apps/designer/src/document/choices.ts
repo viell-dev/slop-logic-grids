@@ -1,4 +1,4 @@
-import type { DrawingChoice, FillLook, Ink, Paint, PaintChoice, Play } from "./design";
+import type { DrawingChoice, FillLook, Ink, Lock, Paint, PaintChoice, Play, Role, Where } from "./design";
 import { inksOfLook } from "./inks";
 import { FACING, isSplit } from "./splits";
 import { storedTurn } from "./symbols";
@@ -33,4 +33,29 @@ export function different<T extends DrawingChoice>(choices: readonly T[]): T[] {
 export const inksOfChoice = (choice: DrawingChoice): Ink[] => inksOfLook("look" in choice ? choice.look : choice);
 export function choicesIn(play: Play): DrawingChoice[] {
   return Object.values(play.answers ?? {}).flatMap((one) => "choices" in one && Array.isArray(one.choices) ? one.choices : []);
+}
+
+export function answerInks(play: Play): Ink[] {
+  const inks = choicesIn(play).flatMap(inksOfChoice);
+  for (const tool of Object.values(play.answers ?? {})) {
+    for (const { look } of tool.locks ?? []) inks.push(...inksOfLook(look));
+  }
+  return inks;
+}
+
+export const cellRule = (role: Role) => role === "skip" || role === "open";
+
+export function withLocks(tool: Where | undefined, locks: Lock[]): Where {
+  const next = { ...tool };
+  if (locks.length) next.locks = locks.toSorted((a, b) => lockKey(a) < lockKey(b) ? -1 : 1);
+  else delete next.locks;
+  return next;
+}
+
+/** Like Select same look, a rule ignores text content and the way a mark is turned. */
+export function lockKey({ look, role }: Lock): string {
+  if ("paint" in look) return (cellRule(role) ? "cell|" : "paint|") + paintKey(look.paint);
+  if ("face" in look) return JSON.stringify([look.ink, look.size, look.weight, look.face, look.backing,
+    look.backingPaint && paintKey(look.backingPaint)]);
+  return choiceKey("shape" in look ? { look } : look);
 }

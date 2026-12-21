@@ -113,6 +113,17 @@ Trace and Divide always allow sides, including half sides. The author can turn o
 cells. **Use grids from End** and **Use places from End** restore each suggestion independently. An
 answer outside these choices appears among the marks still to cover.
 
+**Marks in Start** lists each look on the tool's grids. Click a count to outline the corresponding
+marks beneath End. They stay locked to the designer while End is open. **Auto** can give two counts
+for one look, for example when only some texts fit the keypad. **Given** or **Scenery** applies to
+the whole look, as in **Select same look**. A change to Write affects every text of that look,
+whatever it says. A fixed piece of paint also prevents painting over it with a whole tile.
+
+**Cells by colour** lets Write, Shade, Place and Connect leave out cells with a particular fill or
+open them again. This includes a backing that fills the whole cell. Sides and corners belong to more
+than one cell and stay available. Trace and Divide take borders. For Divide, a border made given
+counts in both answers and in the area count, even where End paints across it.
+
 | Setting        | Meaning                                                                                              |
 | -------------- | ---------------------------------------------------------------------------------------------------- |
 | Name           | What the solver reads, for example "Digit"                                                           |
@@ -420,10 +431,10 @@ The rim and holes are left out, because they are borders already.
 Slice 4 introduced version 7 with the two optional choices in
 [`play`](./drawing-model.md#1-the-design). Slice 5 added optional `greyAfter` there. Slice 6 adds
 version 8 for names and Write settings, version 9 for drawing choices and comparisons and version 10
-for grids and places. One tool collects all marks of its kind. Only the author's changes are saved
-under that tool's name in `answers`, so drawing more of End can still change the rest. The [drawing
-model](./drawing-model.md#1-the-design) gives the fields in use now. The following is the target for
-the rest of the prototype.
+for grids and places, and version 11 for the treatment of looks in Start. One tool collects all
+marks of its kind. Only the author's changes are saved under that tool's name in `answers`, so
+drawing more of End can still change the rest. The [drawing model](./drawing-model.md#1-the-design)
+gives the fields in use now. The following is the target for the rest of the prototype.
 
 ```ts
 type Kind = "Write" | "Shade" | "Place" | "Trace" | "Connect" | "Divide";
@@ -438,8 +449,7 @@ interface AnswerTool {
   grids?: string[];
   on?: ("cell" | "side" | "corner" | "piece" | "spot" | "cut")[];
   choices?: string | Choice[];                                    // a string of keys for Write
-  given?: Look[]; scenery?: Look[];                               // where the author decided otherwise
-  skip?: Look[];                                                  // cells with these fills take no answer
+  locks?: { look: string; role: "given" | "scenery" | "skip" | "open" }[];
   long?: boolean;                                                 // Write: answers may have more than one character
   added?: boolean;                                                // Divide without an example in End
   ignoreCase?: boolean; anyLook?: boolean; ignoreDirection?: boolean; directed?: boolean; perLine?: boolean;
@@ -458,7 +468,8 @@ the designer and the player.
 
 `leftOut` names marks of End. Running numbers are written anew on saving, so rewrite these names
 with them, and drop those whose mark is gone. Colours in answer tools count as used, and **Change it
-everywhere** changes them there too. Two choices that become the same are one.
+everywhere** changes them there too. Two choices that become the same are one. When two looks become
+one, matching decisions stay and conflicting decisions return to **Auto**.
 
 The solver's marks use the same names, the same change lists and the same undo as the designer, in
 maps of their own. The player cannot write to grids, Start or End.

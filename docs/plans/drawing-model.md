@@ -13,7 +13,7 @@ test fixture.
 ```ts
 interface Design {
   format: "logic-grids";
-  version: 6 | 7 | 8 | 9 | 10;
+  version: 6 | 7 | 8 | 9 | 10 | 11;
   id: string;                           // random, made once, kept through every save
   title: string;
   rules: string;                        // as typed, with a little CommonMark in it; never interpreted
@@ -36,6 +36,7 @@ interface Answers {
 interface Where {
   grids?: string[];
   on?: ("cell" | "piece" | "side" | "corner" | "spot" | "cut")[];
+  locks?: { look: string; role: "given" | "scenery" | "skip" | "open" }[];
 }
 type Choice = { look: string; turn?: number; facing?: number };
 ```
@@ -77,15 +78,22 @@ If the last id goes, the tool follows the drawing again. `on` lists the kinds of
 the tool. Write and Connect use cells. Shade takes cells and pieces, and Place also takes sides,
 corners and spots. Trace and Divide require sides, including half sides, and can also allow cuts.
 
+Version 11 adds `locks`. Each entry names a look from the same table as the drawings. A tool can
+treat a look of its own kind as a given or as scenery. Divide uses border looks. A tool that uses
+cells can also skip or open cells by fill look. For Shade these are independent choices. Each
+decision appears at most once per look and tool. The absence of a decision means Auto. A saved
+choice still applies when another mark of that look is drawn in Start.
+
 The writer uses the earliest version that holds the settings, down to version 7 without `answers`
-and version 6 without `play`. The reader accepts all five.
+and version 6 without `play`. The reader accepts all six.
 
 While trying a puzzle, the player uses a separate document. Its grids and Start are copies of the
 designer’s maps and its upper drawing begins empty. It uses the same keys, strokes and undo as the
-designer. Only the comparison reads the saved answer after the tools have been proposed. The trial
-adds nothing to the design file. A game's Divide borders have a map of their own so a Trace on the
-same side stays independent. They use the same side, half and spoke keys. An implied border is read
-from the two areas next to it and has no mark of its own.
+designer. A solver's mark over identical scenery stays in the answer. Only the comparison reads the
+saved answer after the tools have been proposed. The trial adds nothing to the design file. A game's
+Divide borders have a map of their own so a Trace on the same side stays independent. They use the
+same side, half and spoke keys. An implied border is read from the two areas next to it and has no
+mark of its own.
 
 The game also keeps notes by cell, crossed clues by Start key and ✕ by tool and place. Only the
 game's upper drawing and its Divide borders go to Check. The game saves its changes in the browser,
