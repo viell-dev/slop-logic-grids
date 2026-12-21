@@ -8,7 +8,8 @@ export function puzzleKey(design: DesignDocument, { write, brushes, pens, divisi
     id: design.id, grids: new Map(design.grids), start: new Map(design.marks("start")), end: new Map(), colours: [], title: "", rules: "",
   });
   const tools = JSON.stringify([
-    write && { ...write, greyAfter: undefined }, brushes, pens, division && { grids: division.grids, given: division.given },
+    write && { ...write, greyAfter: undefined }, brushes, pens,
+    division && { grids: division.grids, given: division.given, sidesOnly: division.sidesOnly },
   ], (_, value: unknown) => {
     if (value instanceof Map) return [...value].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
     if (value instanceof Set) return [...value].sort();

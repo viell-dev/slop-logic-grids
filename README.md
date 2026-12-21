@@ -162,18 +162,20 @@ a saved answer.
   and **Help** (F1) open the same pictures for the selected tool.
 - **Shade** colours cells. **Place** puts symbols on the grid. Click or drag to draw. Start on the
   same colour or symbol to erase it. Drag back to take back part of a stroke. Undo takes back the
-  whole stroke.
+  whole stroke. When several kinds of places are available, use **Aim at** to pick one. **Auto**
+  takes the piece under the pointer in a cut cell. Choose **Cells** for the whole cell.
 - When there are several choices, click one, press its key (1 to 9, then a to z), or click a clue
   where the pointer becomes a pipette. A tile in two colours is picked up as a whole, the same way
   round. Alt with a number switches tools.
-- **Trace** follows the sides from corner to corner. Hold Shift to cut through a cell or draw half a
-  side. **Connect** joins the cells you drag through. A click alone draws nothing. Drag back to take
-  back a turn. In a new stroke, start along a matching line to erase it.
+- **Trace** follows the sides from corner to corner. Hold Shift to draw half a side or, where the
+  puzzle allows it, cut through a cell. **Connect** joins the cells you drag through. A click alone
+  draws nothing. Drag back to take back a turn. In a new stroke, start along a matching line to
+  erase it.
 - If the author chose **Each drag is its own line**, draw each word in one drag. Words can share
   letters. Draw the same word again in either direction to erase it.
 - **Divide** lets you draw borders and paint areas in the same puzzle. Start on a side or corner for
   a border, inside a cell for paint. The pointer changes shape. Press **Border** or **Paint** to use
-  just one, and press it again to use both. Hold Shift to cut through cells.
+  just one, and press it again to use both. Shift works as it does for Trace.
 - **Auto** gives each new area a colour. You can also keep one colour. Drag out of a painted area to
   grow it, taking over the cells you cross. The right button clears paint inside a cell or marks ✕
   on a side. **Empty** (0) clears paint, drawn borders and crosses.
@@ -235,6 +237,13 @@ accept any line look and compare either the cells joined or each whole line. **A
 the Line tool's setting for each look. If a line has an arrow or bulb at just one end, you can make
 its direction count too.
 
+Open **Where** under a tool to choose which grids or clue blocks take answers. Keep at least one.
+**Shade** and **Place** can work on whole cells or on pieces separated by cuts in Start. **Place**
+can also use sides, corners and spots. For **Trace** and **Divide** you can turn off cuts through
+cells and still draw half sides. If a change puts an answer out of reach, click the reason to find
+it on the sheet. **Use grids from End** and **Use places from End** restore those suggestions
+separately.
+
 Where colours cover the grid or borders split it, **Play** asks once what matters. Choose **The
 colours matter** for a picture, **The loop matters** for a loop, or **It divides the grid** for
 areas. Change your choice under **Answer tools** in End. Check the area count there, especially when
@@ -268,12 +277,13 @@ exercises of the plan (layered 5 × 5, split sums, coloured picture, perforated 
 mixed 6 × 6). Each puzzle has a script beside it that finds its one solution and compares End with
 it.
 
-**Files need not stay readable while there are prototypes.** Custom drawing choices, comparison
-switches for drawings and a hand-added Divide use version 9. Tool names or Write settings alone use
-version 8. Choices about colours, borders or greying out alone use version 7. Other designs use
-version 6 from Prototype 22. The designer reads all four. A file with marks that this version cannot
-draw yet opens all the same. The designer says how many there are and saves them unchanged, except
-that symbols in a cut cell move with its cuts as texts do.
+**Files need not stay readable while there are prototypes.** Choosing grids or places for an answer
+tool uses version 10. Custom drawing choices, comparison switches for drawings and a hand-added
+Divide use version 9. Tool names or Write settings alone use version 8. Choices about colours,
+borders or greying out alone use version 7. Other designs use version 6 from Prototype 22. The
+designer reads all five. A file with marks that this version cannot draw yet opens all the same. The
+designer says how many there are and saves them unchanged, except that symbols in a cut cell move
+with its cuts as texts do.
 
 ## Contributing and reporting problems
 

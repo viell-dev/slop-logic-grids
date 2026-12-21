@@ -8,7 +8,7 @@ import type { Cell, Point } from "../geometry/names";
 import { distance } from "../geometry/shape";
 import { paintStroke } from "../strokes/paint";
 import { answerText, fold, matches, sameText, type Proposal } from "./proposal";
-import { KEYS, locked } from "./brushes";
+import { KEYS, locked, type BrushName, type BrushPlace } from "./brushes";
 import { clueAt, cluesAt, draw, targetAt } from "./draw";
 import { pathStroke, sideAt } from "./trace";
 import { Divider, WASHES } from "./divide";
@@ -24,6 +24,7 @@ export interface Progress {
   standing: Standing | null;
   active?: Tool;
   picked: [Tool, number][];
+  aims?: [BrushName, BrushPlace][];
   mode: Mode | null;
   several?: Writing;
   growing: boolean;
@@ -52,6 +53,7 @@ export class Game {
   get hidden(): boolean { return this.hideNotes || this.result === "match"; }
   active: Tool | undefined;
   private readonly picked = new Map<Tool, number>();
+  private readonly aims = new Map<BrushName, BrushPlace>();
 
   constructor(design: DesignDocument, readonly proposal: Proposal, saved?: Progress) {
     this.sheet = new DesignDocument({
@@ -70,6 +72,9 @@ export class Game {
       for (const cell of this.sheet.fields.get(id)!.cells) this.cells.push(cell);
     }
     if (saved) {
+      for (const [name, place] of saved.aims ?? []) {
+        if (proposal.brushes.some((brush) => brush.name === name && brush.lands.has(place))) this.aims.set(name, place);
+      }
       for (const [tool, choice] of saved.picked) {
         this.active = tool;
         this.pick(choice);
@@ -90,6 +95,7 @@ export class Game {
     return {
       history: this.sheet.playHistory(), selected: this.selected, standing: this.standing, active: this.active,
       picked: [...this.picked], mode: this.single, several: this.several, growing: this.growing, hideNotes: this.hideNotes,
+      ...(this.aims.size && { aims: [...this.aims] }),
       divide: { mode: this.divider.mode, next: this.divider.next },
     };
   }
@@ -146,7 +152,21 @@ export class Game {
     for (const mark of this.marks.values()) if ("text" in mark) add(mark.text);
     return new Set(write.choices.filter((key) => (count.get(compare(key)) ?? 0) >= write.greyAfter!));
   }
-  get brush() { return this.proposal.brushes.find(({ name }) => name === this.active); }
+  get aim() {
+    return this.active === "Place" || this.active === "Shade" ? this.aims.get(this.active) : undefined;
+  }
+  aimAt(place: string) {
+    const brush = this.proposal.brushes.find((one) => one.name === this.active);
+    if (!brush) return;
+    const target = [...brush.lands].find((item) => item === place);
+    if (target) this.aims.set(brush.name, target);
+    else this.aims.delete(brush.name);
+  }
+  /** Auto goes to the piece under the pointer. A solver may also need the whole cell under that piece. */
+  get brush() {
+    const brush = this.proposal.brushes.find(({ name }) => name === this.active);
+    return brush && this.aim ? { ...brush, lands: new Set([this.aim]) } : brush;
+  }
   get pen() { return this.proposal.pens.find(({ name }) => name === this.active); }
   get choice(): number { return this.active && this.active !== "Write" ? this.picked.get(this.active) ?? 1 : 0; }
   use(tool: Tool): void {

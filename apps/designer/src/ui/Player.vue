@@ -6,6 +6,7 @@ import AnswerSample from "./AnswerSample.vue";
 import { choiceWords } from "./words";
 import { KEYS } from "../play/brushes";
 import { directionHelp } from "../play/paths";
+import { gridNames, placeNames, whereFor } from "../play/where";
 import { answerRows, brushRows } from "../help/answerRows";
 import { divideRows, pathRows } from "../help/pathRows";
 import { WASHES, type Mode } from "../play/divide";
@@ -42,12 +43,12 @@ const compared = list.format(game.tools.map((kind) => {
     case "Place": return "symbols";
     case "Trace": return "sides";
     case "Connect": return pens.some((pen) => pen.name === "Connect" && pen.choices.some((item) => item.apart)) ? "lines" : "joined cells";
-    case "Divide": return "area borders and cuts";
+    case "Divide": return game.proposal.division?.sidesOnly ? "area borders" : "area borders and cuts";
   }
 }));
 const {
   host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
-  focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer,
+  focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer, aim,
   writing, multiple, setMultiple, hidden, helpers, used, toggle, leave, saved, started,
 } = usePlaySheet(game, props.start, help);
 const regions = game.active && game.guides.hasRegions;
@@ -59,6 +60,18 @@ const guides = [
   ...(write?.greyAfter ? [{ name: "grey", label: "Grey out used-up " + (digits ? "digits" : "characters") } as const] : []),
 ];
 const dividing = computed(() => active.value === "Divide");
+const names = gridNames(game.sheet.grids);
+const gridList = computed(() => {
+  if (!active.value || names.size < 2) return "";
+  const { grids } = whereFor(game.proposal, active.value);
+  return list.format(grids.map((id) => names.get(id)!));
+});
+function aimAt(event: Event) {
+  act(() => {
+    game.aimAt((event.target as HTMLSelectElement).value);
+    focus();
+  });
+}
 function narrow(to: Mode) {
   act(() => {
     game.divider.mode = mode.value === to ? null : to;
@@ -69,9 +82,11 @@ const brush = computed(() => drawing.find(({ name }) => name === active.value));
 const pen = computed(() => pens.find(({ name }) => name === active.value));
 const apart = computed(() => pen.value?.name === "Connect" && pen.value.choices[choice.value - 1]?.apart);
 const rows = computed(() => {
-  if (dividing.value) return divideRows();
+  if (dividing.value) return divideRows(game.proposal.division?.sidesOnly);
   const tool = brush.value;
-  if (tool) return "lands" in tool ? brushRows(tool, game.sheet.fields.list.some((field) => field.block)) : pathRows(tool, choice.value);
+  if (tool) return "lands" in tool
+    ? brushRows(aim.value ? game.brush! : tool, game.sheet.fields.list.some((field) => field.block))
+    : pathRows(tool, choice.value);
   return write ? answerRows(write) : [];
 });
 const preview = (name: string) => {
@@ -198,6 +213,7 @@ function check() {
           <AnswerSample v-else :choice="preview(tool)" />
           {{ nameOf(tool) }} <kbd v-if="several">Alt+{{ i + 1 }}</kbd>
         </button>
+        <p v-if="gridList" class="note">{{ nameOf(active) }} works on {{ gridList }}.</p>
         <template v-if="dividing">
           <div class="picks" @mousedown.prevent>
             <button type="button" :aria-pressed="mode === 'Border'" @click="narrow('Border')"><Icon name="border" />Border</button>
@@ -218,7 +234,7 @@ function check() {
               </button>
             </div>
           </template>
-          <p v-if="mode !== 'Paint'" class="note">Draw over a border to erase it. Hold Shift to cut through cells.</p>
+          <p v-if="mode !== 'Paint'" class="note">Draw over a border to erase it. Hold Shift {{ game.proposal.division?.sidesOnly ? "for half sides" : "to cut through cells" }}.</p>
           <p v-if="mode !== 'Border'" class="note">Drag out of an area to grow it. Drag within it to erase.</p>
         </template>
         <template v-else-if="brush">
@@ -236,11 +252,19 @@ function check() {
           <template v-if="'lands' in brush">
             <p v-if="brush.name === 'Shade' && settings?.Shade?.anyLook">Any colour counts as filled.</p>
             <p v-if="brush.name === 'Place' && settings?.Place?.ignoreDirection">The direction of a symbol does not matter.</p>
-            <p v-if="brush.lands.has('spot') && brush.lands.size > 1">Hold Shift for spots.</p>
+            <label v-if="brush.lands.size > 1" class="multiple">Aim at
+              <select :value="aim ?? 'auto'" @change="aimAt">
+                <option value="auto">Auto</option>
+                <option v-for="land of brush.lands" :key="land" :value="land">{{ placeNames[land] }}</option>
+              </select>
+            </label>
+            <p v-if="!aim && brush.lands.has('spot') && brush.lands.size > 1">Hold Shift for spots.</p>
+            <p v-if="brush.lands.has('piece') && brush.lands.has('cell') && !aim" class="note">Auto takes a piece where there are cuts. Aim at Cells for the whole cell.</p>
             <p class="note">Start on the same {{ active === "Shade" ? "colour" : "symbol" }} to erase it.</p>
           </template>
           <template v-else>
-            <p v-if="brush.name === 'Trace' && brush.cuts">Hold Shift to cut through a cell or draw half a side.</p>
+            <p v-if="brush.name === 'Trace' && brush.sidesOnly">Hold Shift for half sides. Stay on the grid lines.</p>
+            <p v-else-if="brush.name === 'Trace' && brush.cuts">Hold Shift to cut through a cell or draw half a side.</p>
             <p v-if="brush.name === 'Trace' && settings?.Trace?.anyLook === false">The look of each border counts.</p>
             <p v-if="brush.name === 'Connect' && settings?.Connect?.anyLook">Any line look counts.</p>
             <p v-if="directionHelp(brush, choice)">{{ directionHelp(brush, choice) }}</p>
@@ -306,13 +330,13 @@ function check() {
     <footer class="status">
       <div v-if="dividing" class="hints">
         <span class="hint"><kbd>Drag</kbd> {{ mode || "border or paint" }}</span>
-        <span v-if="mode !== 'Paint'" class="hint"><kbd>Shift</kbd> cuts</span>
+        <span v-if="mode !== 'Paint'" class="hint"><kbd>Shift</kbd> {{ game.proposal.division?.sidesOnly ? "half sides" : "cuts" }}</span>
         <span class="hint"><kbd>Right button</kbd> ✕ or clear paint</span>
       </div>
       <div v-else-if="brush" class="hints">
         <span v-if="pen" class="hint"><kbd>Drag</kbd> {{ active === "Trace" ? "along sides" : "through cells" }}</span>
         <span v-else class="hint"><kbd>Click</kbd> or drag to {{ active?.toLowerCase() }}</span>
-        <span v-if="active === 'Trace'" class="hint"><kbd>Shift</kbd> cuts</span>
+        <span v-if="brush.name === 'Trace'" class="hint"><kbd>Shift</kbd> {{ brush.sidesOnly ? "half sides" : "cuts" }}</span>
         <span class="hint"><kbd>Right button</kbd> ✕</span>
         <span v-if="brush.choices.length > 1" class="hint"><kbd>0</kbd> empty</span>
         <span class="hint"><kbd>Esc</kbd> leave sheet</span>

@@ -40,6 +40,7 @@ export class Divider {
       const areas = painted(marks);
       return trace(sheet, draft, field, point, {
         name: "Divide", given: division.given, implied: (side) => implied(field, side, areas),
+        ...(division.sidesOnly && { sidesOnly: true as const }),
       }, choice ? WALL : undefined, right, shift);
     }
     const cell = field.lattice.cellAt(point);

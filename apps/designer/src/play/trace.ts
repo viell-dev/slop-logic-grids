@@ -13,6 +13,7 @@ import { traceStroke } from "../strokes/trace";
 import { landingPlaces } from "../tools/places";
 import { hasDirection, onGrid, parts, route, type Pen } from "./paths";
 import { inside } from "./division";
+import { allowsPlace } from "./where";
 
 /** Use Auto's side reach (0.2) and leave its corners alone. */
 export function sideAt(field: Field, point: Point) {
@@ -34,7 +35,7 @@ function clickOnSide(draft: Draft, field: Field, point: Point, click: (side: Pla
 
 export function trace(
   sheet: DesignDocument, draft: Draft, field: Field, point: Point,
-  pen: Pen | { name: "Divide"; given: Set<Place>; implied: (side: Place) => boolean },
+  pen: Extract<Pen, { name: "Trace" }> | { name: "Divide"; given: Set<Place>; sidesOnly?: true; implied: (side: Place) => boolean },
   look: BorderLook | undefined, right: boolean, shift: boolean,
 ) {
   const { lattice } = field;
@@ -42,7 +43,9 @@ export function trace(
   const visit = (place: Place, decide: Decide) => {
     if (moved) moved();
     if (pen.name === "Divide" ? !inside(field, place) : !onGrid(field, place)) return;
+    if (pen.name === "Trace" && !allowsPlace(pen.grids, field, place)) return;
     const read = readPlace(place)!;
+    if (pen.sidesOnly && read.kind === "spoke") return;
     const side = read.kind === "half" ? read.side : place;
     const cross = pen.name + "|" + side;
     const clear = (where: Place) => writeBorder(sheet, draft, drawing, lattice, where, undefined);

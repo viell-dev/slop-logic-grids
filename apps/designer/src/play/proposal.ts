@@ -6,6 +6,7 @@ import { gridOf, type Cell } from "../geometry/names";
 import { brushesFor } from "./brushes";
 import { divisionsFor } from "./division";
 import { pensFor } from "./paths";
+import { gridsFor } from "./where";
 
 /** What the solver can see. No positions from the answer belong here. */
 export interface Write {
@@ -98,7 +99,10 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
     return value;
   };
   const missing = new Map<string, Key[]>();
+  const reported = new Set<Key>();
   const miss = (reason: string, key: Key) => {
+    if (reported.has(key)) return;
+    reported.add(key);
     const keys = missing.get(reason) ?? [];
     keys.push(key);
     missing.set(reason, keys);
@@ -167,7 +171,8 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
   }
   // With no examples, offer a hand-set keypad on the grids but keep the clue blocks for clues.
   if (!written) for (const [id, grid] of document.grids) if (grid.kind !== "clues") on.add(id);
-  const grids = [...document.grids.keys()].filter((id) => on.has(id));
+  const grids = gridsFor(document, "Write", on);
+  const enabled = new Set(grids);
   long = settings?.long ?? long;
   const choices = settings?.choices ? [...new Set(characters(visibleCharacters(settings.choices)))].sort() : choicesOf(used);
   const ignoreCase = !!settings?.ignoreCase;
@@ -178,7 +183,7 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
   for (const [key, mark] of document.marks("start")) {
     if (!("text" in mark)) continue;
     const cell = placeOf(key);
-    if (!on.has(gridOf(cell) ?? "") || !document.fields.of(cell)?.cells.has(cell)) continue;
+    if (!enabled.has(gridOf(cell) ?? "") || !document.fields.of(cell)?.cells.has(cell)) continue;
     const { text, parts } = read(mark.text);
     if (parts.length && (long || parts.length === 1) && canType(parts)) given.set(cell, text);
   }
@@ -186,7 +191,8 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
   for (const [cell, text] of texts) {
     const locked = given.get(cell);
     const { parts } = read(text);
-    if (locked && !sameText(locked, text, ignoreCase)) miss("A different answer is locked in Start", keys.get(cell)!);
+    if (settings?.grids && !enabled.has(gridOf(cell)!)) miss("Write is off on this grid", keys.get(cell)!);
+    else if (locked && !sameText(locked, text, ignoreCase)) miss("A different answer is locked in Start", keys.get(cell)!);
     else if (!long && parts.length > 1) miss("Write allows only one character per cell", keys.get(cell)!);
     else if (!canType(parts)) miss("A character is missing from the keypad", keys.get(cell)!);
     answer.set(cell, text);

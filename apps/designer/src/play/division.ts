@@ -8,9 +8,11 @@ import { halfName, readPlace, spokeName, type Cell, type Place } from "../geomet
 import { across, sidesOf } from "../geometry/shape";
 import { asChoice, choiceKey } from "./brushes";
 import { lookKey, onGrid, parts } from "./paths";
+import { gridsFor } from "./where";
 
 export interface Division {
   grids: string[];
+  sidesOnly?: true;
   given: Set<Place>;
   expected: Set<Place>;
   count: number;
@@ -131,6 +133,10 @@ export function divisionsFor(
   const questions = new Set<keyof Pick<Play, "fills" | "borders">>();
   const reading = document.play;
   const division: Division = { grids: [], given: new Set(), expected: new Set(), open: new Set(), gaps: new Set(), remaining: new Map(), count: 0 };
+  const settings = reading.answers?.Divide;
+  if (settings?.on && !settings.on.includes("cut")) division.sidesOnly = true;
+  const excluded = (field: Field) => settings?.grids && !settings.grids.includes(field.id);
+  const off = "Divide is off on this grid";
   const labels = new Map<Cell, Key>();
   const used = new Set<string>();
   for (const [key, mark] of areas) {
@@ -145,6 +151,7 @@ export function divisionsFor(
       continue;
     }
     used.add(field.id);
+    if (excluded(field)) miss(off, key);
     for (const cell of mark.cells) labels.set(cell, key);
   }
   const fills = new Map<Field, Map<Cell, Key>>();
@@ -163,6 +170,7 @@ export function divisionsFor(
     used.add(field.id);
     for (const [cell, key] of cells) {
       labels.set(cell, choiceKey(asChoice(field, cell, drawings.get(key)! as FillMark)));
+      if (excluded(field)) miss(off, key);
       drawings.delete(key);
     }
   }
@@ -210,7 +218,11 @@ export function divisionsFor(
       questions.add("borders");
       if (reading.borders !== "divide") continue;
     }
-    for (const key of take) paths.delete(key);
+    for (const key of take) {
+      if (excluded(field)) miss(off, key);
+      else if (division.sidesOnly && readPlace(placeOf(key))?.kind === "spoke") miss("Divide cannot cut through cells", key);
+      paths.delete(key);
+    }
     division.grids.push(field.id);
     const open = new Set<Cell>();
     seams(field, labels, borders, open, division.gaps);
@@ -224,13 +236,15 @@ export function divisionsFor(
   }
 
   const suggestedDivision = !!division.grids.length;
-  if (!suggestedDivision && reading.answers?.Divide?.added) {
+  if (!suggestedDivision && settings?.added) {
     for (const [id, grid] of document.grids) if (grid.kind !== "clues") division.grids.push(id);
   }
+  if (suggestedDivision || settings?.added) division.grids = gridsFor(document, "Divide", new Set(division.grids));
   const printed = new Map<string, Place[]>();
   if (division.grids.length) for (const [key, mark] of document.marks("start")) {
     if (kindOf(key) !== "border") continue;
     const place = placeOf(key);
+    if (division.sidesOnly && readPlace(place)?.kind === "spoke") continue;
     const field = document.fields.of(place);
     if (!field || !division.grids.includes(field.id) || !inside(field, place)) continue;
     const look = lookKey(mark.look as BorderLook);

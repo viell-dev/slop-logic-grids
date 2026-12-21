@@ -13,7 +13,7 @@ test fixture.
 ```ts
 interface Design {
   format: "logic-grids";
-  version: 6 | 7 | 8 | 9;
+  version: 6 | 7 | 8 | 9 | 10;
   id: string;                           // random, made once, kept through every save
   title: string;
   rules: string;                        // as typed, with a little CommonMark in it; never interpreted
@@ -26,12 +26,16 @@ interface Design {
   play?: { fills?: "shade" | "divide"; borders?: "trace" | "divide"; greyAfter?: number; answers?: Answers };
 }
 interface Answers {
-  Write?: { name?: string; choices?: string; long?: boolean; ignoreCase?: boolean };
-  Shade?: { name?: string; choices?: Choice[]; anyLook?: boolean };
-  Place?: { name?: string; choices?: Choice[]; ignoreDirection?: boolean };
-  Trace?: { name?: string; choices?: Choice[]; anyLook?: boolean };
-  Connect?: { name?: string; choices?: Choice[]; anyLook?: boolean; perLine?: boolean; directed?: boolean };
-  Divide?: { name?: string; added?: boolean };
+  Write?: Where & { name?: string; choices?: string; long?: boolean; ignoreCase?: boolean };
+  Shade?: Where & { name?: string; choices?: Choice[]; anyLook?: boolean };
+  Place?: Where & { name?: string; choices?: Choice[]; ignoreDirection?: boolean };
+  Trace?: Where & { name?: string; choices?: Choice[]; anyLook?: boolean };
+  Connect?: Where & { name?: string; choices?: Choice[]; anyLook?: boolean; perLine?: boolean; directed?: boolean };
+  Divide?: Where & { name?: string; added?: boolean };
+}
+interface Where {
+  grids?: string[];
+  on?: ("cell" | "piece" | "side" | "corner" | "spot" | "cut")[];
 }
 type Choice = { look: string; turn?: number; facing?: number };
 ```
@@ -67,8 +71,14 @@ on the cell. Choices form a non-empty list. They can supply a tool without marks
 with false for joined pairs and true for whole lines. See [the comparison
 rules](./prototype-23.md#6-comparing-with-the-authors-answer) for the other switches.
 
+Version 10 adds two independent lists. Each must have at least one entry if present. `grids` names
+grids and clue blocks by id. Removing a grid removes its id from every list in the same undo step.
+If the last id goes, the tool follows the drawing again. `on` lists the kinds of places allowed by
+the tool. Write and Connect use cells. Shade takes cells and pieces, and Place also takes sides,
+corners and spots. Trace and Divide require sides, including half sides, and can also allow cuts.
+
 The writer uses the earliest version that holds the settings, down to version 7 without `answers`
-and version 6 without `play`. The reader accepts all four.
+and version 6 without `play`. The reader accepts all five.
 
 While trying a puzzle, the player uses a separate document. Its grids and Start are copies of the
 designer’s maps and its upper drawing begins empty. It uses the same keys, strokes and undo as the

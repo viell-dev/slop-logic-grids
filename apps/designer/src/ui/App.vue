@@ -4,6 +4,7 @@ import type { Drawing } from "../document/document";
 import type { Game } from "../play/game";
 import { openGame, playingHere, wasPlaying } from "./keptGame";
 import { propose, type Proposal } from "../play/proposal";
+import { gridNames } from "../play/where";
 import { sameSettings, toolsets, type ReadyMade } from "../tools/readyMade";
 import { draws, type Using } from "../tools/toolbox";
 import { nextMark, sampleOf } from "./sample";
@@ -135,6 +136,10 @@ const toSheet = () => host.value?.focus({ preventScroll: true });
 
 const playing = shallowRef<Game | null>(null);
 const answers = ref<InstanceType<typeof AnswerPanel>>();
+const gridLabels = computed(() => {
+  void state.revision;
+  return gridNames(studio.document.grids);
+});
 const proposal = computed(() => {
   // Changing a reading changes no mark, so the list of additions can stay the same.
   void state.revision;
@@ -607,7 +612,7 @@ onBeforeUnmount(() => {
         @move="studio.moveToOther()"
         @remove="studio.deleteSelected()"
       />
-      <AnswerPanel v-if="state.added && !state.selected" ref="answers" :proposal="proposal" :using="using" :repeats="state.added.again.length"
+      <AnswerPanel v-if="state.added && !state.selected" ref="answers" :proposal="proposal" :using="using" :repeats="state.added.again.length" :names="gridLabels"
         @take="studio.takeAdded($event)" @read="(kind, divide) => studio.setReading(kind, divide)" @change="studio.setPlay($event)" />
       <AddedPanel v-if="state.added" :added="state.added" @take="studio.takeAdded($event)" />
       <RulesPanel :rules="state.rules" @write="studio.writeRules($event)" @done="studio.rulesWritten()" />

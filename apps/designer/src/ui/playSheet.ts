@@ -30,6 +30,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   const result = ref(game.result);
   const active = ref(game.active);
   const choice = ref(game.choice);
+  const aim = ref(game.aim);
   const pipette = ref(false);
   const mode = ref(game.divider.mode);
   const pointer = ref<Mode>();
@@ -88,6 +89,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     active.value = game.active;
     mode.value = game.divider.mode;
     choice.value = game.choice;
+    aim.value = game.aim;
     canUndo.value = document.canUndo;
     canRedo.value = document.canRedo;
     selected.value = game.selected.length;
@@ -286,7 +288,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   });
   return {
     host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
-    focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer,
+    focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer, aim,
     writing, multiple, setMultiple, hidden, helpers, used, toggle, leave, saved, started,
   };
 }

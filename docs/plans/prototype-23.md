@@ -62,9 +62,9 @@ splits a grid when it increases the number of connected areas, counting pieces o
 leaving holes out. Where End already paints areas, a separate border look that runs entirely inside
 them goes to Trace. Cuts and looks that run between areas belong to Divide.
 
-**Where the solver may answer.** Anywhere of that kind on the grids End draws on, never only in the
-right places. Showing which cells take an answer would give a picture puzzle away. A clue block
-joins in only when End adds something to it.
+**Where the solver may answer.** By default, anywhere of that kind on the grids End draws on,
+including a clue block if End adds something to it. The author can choose grids and kinds of places.
+Picking individual cells would give a picture puzzle away.
 
 **What is locked.** The author decides this by look, not cell by cell, because the solver sees looks
 too:
@@ -106,6 +106,12 @@ offers the look without drawing an example into End. Take out a choice with **×
 keypad, the first edit sets the whole list until **Use choices from End**. With no example in End,
 an added tool starts on the grids, leaving clue blocks alone. Shade and Place begin on whole cells.
 **Add Divide** offers borders and paint together.
+
+Under **Where**, choose at least one grid or clue block for the tool. Shade and Place can work on
+whole cells and on pieces separated by cuts in Start. Place also offers sides, corners and spots.
+Trace and Divide always allow sides, including half sides. The author can turn off cuts through
+cells. **Use grids from End** and **Use places from End** restore each suggestion independently. An
+answer outside these choices appears among the marks still to cover.
 
 | Setting        | Meaning                                                                                              |
 | -------------- | ---------------------------------------------------------------------------------------------------- |
@@ -210,9 +216,12 @@ sit on the grid, one of a sort. Only these differ:
   symbol and its direction. The pointer turns into a pipette where a click would take something, and
   the click does nothing else. This works wherever the active tool cannot answer, such as in clue
   blocks and beside the grid. Write has nothing to pick up.
-- Where Place offers spots as well as other places, Shift reaches the spots as in the designer. A
-  given and an answer on the same side or corner stand beside one another. Each has room even when
-  it is the first symbol of its drawing there.
+- When Shade or Place offers several kinds of places, **Aim at** lets the solver pick one. With
+  **Auto**, a cut cell takes an answer on the piece under the pointer if pieces are allowed. Choose
+  **Cells** to reach the whole cell instead. The game remembers this choice for each tool.
+- Where Place offers spots as well as other places, Shift with **Auto** reaches the spots. A given
+  and an answer on the same side or corner stand beside one another. Each has room even when it is
+  the first symbol of its drawing there.
 - An erased cut can leave two painted halves behind. If the halves make a whole colour or a
   two-colour tile, Shade offers that choice. A part that cannot be entered needs a cut in Start. The
   author sees it in the list of marks still to cover.
@@ -410,9 +419,9 @@ The rim and holes are left out, because they are borders already.
 
 Slice 4 introduced version 7 with the two optional choices in
 [`play`](./drawing-model.md#1-the-design). Slice 5 added optional `greyAfter` there. Slice 6 adds
-version 8 for names and Write settings and version 9 for drawing choices and comparisons. One tool
-collects all marks of its kind. Only the author's changes are saved under that tool's name in
-`answers`, so drawing more of End can still change the rest. The [drawing
+version 8 for names and Write settings, version 9 for drawing choices and comparisons and version 10
+for grids and places. One tool collects all marks of its kind. Only the author's changes are saved
+under that tool's name in `answers`, so drawing more of End can still change the rest. The [drawing
 model](./drawing-model.md#1-the-design) gives the fields in use now. The following is the target for
 the rest of the prototype.
 
