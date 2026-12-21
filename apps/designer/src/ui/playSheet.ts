@@ -5,6 +5,7 @@ import { toField, toSheet, type Field } from "../geometry/fields";
 import type { Point } from "../geometry/names";
 import { centreOf } from "../geometry/shape";
 import type { Game, Tool } from "../play/game";
+import type { Mode } from "../play/divide";
 import { KEYS } from "../play/brushes";
 import { answerSelection } from "../sheet/answerSelection";
 import { extentOf } from "../sheet/picture";
@@ -26,6 +27,8 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   const active = ref(game.active);
   const choice = ref(game.choice);
   const pipette = ref(false);
+  const mode = ref(game.divider.mode);
+  const pointer = ref<Mode>();
   const { sheet: document } = game;
   let sheet: Sheet;
   let { view, size } = start;
@@ -63,6 +66,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
 
   function refresh(follow = false) {
     active.value = game.active;
+    mode.value = game.divider.mode;
     choice.value = game.choice;
     canUndo.value = document.canUndo;
     canRedo.value = document.canRedo;
@@ -115,6 +119,11 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     } else if (drag?.id === event.pointerId) {
       drag.action.move(toField(drag.field, fromPixel(view, pixel(event))), event.shiftKey);
       refresh();
+    } else if (game.active === "Divide") {
+      const point = fromPixel(view, pixel(event));
+      const field = document.fields.at(point);
+      pointer.value = field && game.proposal.division!.grids.includes(field.id)
+        ? game.divider.at(field, toField(field, point), event.shiftKey) : undefined;
     } else if (game.brush) {
       const point = fromPixel(view, pixel(event));
       const field = document.fields.at(point);
@@ -143,6 +152,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   const use = (tool: Tool) => act(() => {
     game.use(tool);
     pipette.value = false;
+    pointer.value = undefined;
     focus();
   });
   const pick = (index: number) => act(() => {
@@ -184,7 +194,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     }
     if (key === "Home") return run(home);
     if (event.target !== input.value) return;
-    if (game.brush || game.pen) {
+    if (game.active !== "Write") {
       if (KEYS.includes(key.toLowerCase())) return run(() => type(key));
       if (key === "+" || key === "=" || key === "-") return run(() => scale(key === "-" ? -1 : 1));
       return;
@@ -211,6 +221,6 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   });
   return {
     host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
-    focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette,
+    focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer,
   };
 }

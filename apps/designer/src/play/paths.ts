@@ -19,7 +19,7 @@ export type Pen = Places & (
   | { name: "Connect"; choices: LineLook[] }
 );
 
-const lookKey = (look: PathLook) =>
+export const lookKey = (look: PathLook) =>
   JSON.stringify([look.ink, look.width, look.dash, ...("ends" in look ? [...look.ends, !!look.apart] : [])]);
 
 /** Compare a whole side just as if it were drawn in two steps with Shift. */

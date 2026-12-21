@@ -45,7 +45,7 @@ export interface AreaTool extends DrawingTool {
   readonly begun: Key | null;
 }
 
-export function areaTool(settings: AreaSettings): AreaTool {
+export function areaTool(settings: AreaSettings, play?: { painted(cell: Cell): void }): AreaTool {
   const next = (cells: Place[] = []): AreaMark => ({ look: areaLook(settings), cells });
   let begun: Key | null = null;
 
@@ -104,6 +104,11 @@ export function areaTool(settings: AreaSettings): AreaTool {
       // Areas are whole cells, so Shift does not make the stroke finer.
       const stroke = paintStroke(draft, lattice, press, false, WHOLE, paint, false);
       function paint(cell: Place, decide: Decide): void {
+        if (play && !ground.field.cells.has(cell)) return;
+        visitCell(cell, decide);
+        play?.painted(cell);
+      }
+      function visitCell(cell: Place, decide: Decide): void {
         const { pressed } = at;
         if (at.first) {
           at.first = false;

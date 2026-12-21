@@ -4,6 +4,7 @@ import { startSays } from "../document/says";
 import { gridOf, type Cell } from "../geometry/names";
 import { characters } from "../tools/typing";
 import { brushesFor } from "./brushes";
+import { divisionsFor } from "./division";
 import { pensFor } from "./paths";
 
 /** What the solver can see. No positions from the answer belong here. */
@@ -15,7 +16,7 @@ export interface Write {
   skip: Set<Cell>;
 }
 
-export interface Proposal extends ReturnType<typeof brushesFor>, ReturnType<typeof pensFor> {
+export interface Proposal extends ReturnType<typeof brushesFor>, ReturnType<typeof pensFor>, ReturnType<typeof divisionsFor> {
   write: Write | null;
   /** The author's side only. A cell name includes its grid. */
   answer: Map<Cell, string>;
@@ -88,6 +89,7 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
   const texts = new Map<Cell, string>();
   const drawings = new Map<Key, Mark>();
   const paths = new Map<Key, Mark>();
+  const areas = new Map<Key, Mark>();
   const keys = new Map<Cell, Key>();
   const used = new Set<string>();
   const on = new Set<string>();
@@ -96,6 +98,10 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
   for (const [key, mark] of document.marks("end")) {
     if (repeated ? repeated.has(key) : startSays(document, key, mark)) continue;
     total++;
+    if ("cells" in mark) {
+      areas.set(key, mark);
+      continue;
+    }
     if (kindOf(key) === "border" || "runs" in mark) {
       paths.set(key, mark);
       continue;
@@ -132,10 +138,11 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
 
   const answer = new Map<Cell, string>();
   const tools = {
+    ...divisionsFor(document, areas, drawings, paths, miss),
     ...brushesFor(document, drawings, miss, (grids, occupied) => stops(document, grids, occupied)),
     ...pensFor(document, paths, miss),
   };
-  if (!used.size) return { ...tools, write: null, answer, missing, total, ready: !!(tools.brushes.length || tools.pens.length) && !missing.size };
+  if (!used.size) return { ...tools, write: null, answer, missing, total, ready: !!(tools.division || tools.brushes.length || tools.pens.length) && !missing.size };
   const grids = [...document.grids.keys()].filter((id) => on.has(id));
   const choices = choicesOf(used);
   const offered = new Set(choices);
@@ -157,7 +164,7 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
 }
 
 /** Both lists include the givens. Compare the whole answer, including anything in an otherwise empty cell. */
-export function matches(proposal: Proposal, marks: ReadonlyMap<Key, Mark>): boolean {
+export function matches(proposal: Proposal, marks: ReadonlyMap<Key, Mark>, walls: ReadonlyMap<Key, Mark> = new Map()): boolean {
   const { write, answer, ready } = proposal;
   if (!ready) return false;
   const actual = new Map(write?.given);
@@ -168,5 +175,5 @@ export function matches(proposal: Proposal, marks: ReadonlyMap<Key, Mark>): bool
   }
   if (actual.size !== answer.size) return false;
   for (const [cell, text] of actual) if (answer.get(cell) !== text) return false;
-  return proposal.sameDrawing(marks) && proposal.samePaths(marks);
+  return proposal.sameDrawing(marks) && proposal.samePaths(marks) && proposal.sameDivision(marks, walls);
 }

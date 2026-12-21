@@ -5,16 +5,33 @@ import type { Proposal } from "../play/proposal";
 import AnswerSample from "./AnswerSample.vue";
 
 const props = defineProps<{ proposal: Proposal; repeats: number }>();
-defineEmits<{ take: [keys: readonly Key[]] }>();
+defineEmits<{ take: [keys: readonly Key[]]; read: [kind: "fills" | "borders", divide: boolean] }>();
 const section = ref<HTMLElement>();
 defineExpose({ focus: () => section.value?.focus() });
 const covered = computed(() => props.proposal.total - [...props.proposal.missing.values()].reduce((sum, keys) => sum + keys.length, 0));
 const write = computed(() => props.proposal.write);
+const alreadyMatches = computed(() => {
+  const { total, ready, brushes, pens, division, answer, write } = props.proposal;
+  if (!total) return !!props.repeats;
+  return ready && !brushes.length && !pens.length && answer.size === (write?.given.size ?? 0)
+    && (!division || division.expected.size === division.given.size);
+});
 </script>
 
 <template>
   <section ref="section" aria-label="Answer tools" tabindex="-1" class="answers">
     <h3 class="eyebrow">Answer tools</h3>
+    <template v-for="kind in proposal.questions" :key="kind">
+      <p class="note">{{ kind === "fills" ? "Colours across the grid" : "Borders that split the grid" }}</p>
+      <button type="button" :aria-pressed="proposal.reading[kind] === (kind === 'fills' ? 'shade' : 'trace')" @click="$emit('read', kind, false)">
+        {{ kind === "fills" ? "The colours matter" : "The loop matters" }}
+      </button>
+      <button type="button" :aria-pressed="proposal.reading[kind] === 'divide'" @click="$emit('read', kind, true)">It divides the grid</button>
+    </template>
+    <template v-if="proposal.division">
+      <p><strong>Divide</strong> · {{ proposal.division.count }} {{ proposal.division.count === 1 ? "area" : "areas" }}</p>
+      <p class="note">Compare borders and cuts. Any colours count.</p>
+    </template>
     <template v-if="write">
       <p><strong>Write</strong> · {{ write.long ? "Longer answers" : "One character" }}</p>
       <p class="choices">{{ write.choices.join(" ") }}</p>
@@ -28,12 +45,13 @@ const write = computed(() => props.proposal.write);
       <p v-else class="note">{{ brush.choices.some(item => item.apart) ? "Keep separate lines apart. Compare other lines by joined cells." : "Compare joined cells." }}</p>
     </template>
     <p v-if="proposal.total">{{ covered }} of {{ proposal.total }} marks in End covered.</p>
-    <p v-if="(!proposal.total && repeats) || (proposal.ready && !proposal.brushes.length && !proposal.pens.length && proposal.answer.size === write?.given.size)">Start alone already matches End.</p>
+    <p v-if="alreadyMatches">Start alone already matches End.</p>
     <p v-else-if="!proposal.total">Draw the answer in End to offer its tools in Play.</p>
     <button v-for="[why, keys] of proposal.missing" :key="why" type="button" class="quiet" @click="$emit('take', keys)">
       <b>{{ keys.length }}</b> {{ why }}
     </button>
-    <p v-if="proposal.missing.size" class="note">You can play without checking. Click a reason to select those marks.</p>
+    <p v-if="proposal.division?.open.size" class="note">Press Play to see the open edges and finish the areas.</p>
+    <p v-else-if="proposal.missing.size" class="note">You can play without checking. Click a reason to select those marks.</p>
   </section>
 </template>
 

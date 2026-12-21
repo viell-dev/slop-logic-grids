@@ -154,7 +154,7 @@ test("incomplete coverage leads back to the marks that cannot be answered", asyn
   await button("Start").click();
   const design = newDesign({ kind: "square", columns: 3, rows: 1 });
   design.end.set("text|g1/f:0,0", text("11"));
-  design.end.set("area|#1", cage("0,0", "1,0"));
+  design.end.set("area|#1", cage("0,0", "3,0"));
   await load(designer, writeDesign(design));
   await button("Play").click();
   await expect(page.getByRole("switch")).toHaveCount(0);
@@ -166,7 +166,7 @@ test("incomplete coverage leads back to the marks that cannot be answered", asyn
   await button("See answer tools in End").click();
   const panel = page.getByRole("region", { name: "Answer tools" });
   await expect(panel).toContainText("1 of 2 marks");
-  await panel.getByRole("button", { name: /area marks/ }).click();
+  await panel.getByRole("button", { name: /whole cells on one grid/ }).click();
   await expect(button("Move to Start")).toBeVisible();
 });
 

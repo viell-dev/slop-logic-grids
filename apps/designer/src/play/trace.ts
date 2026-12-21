@@ -12,6 +12,7 @@ import type { Decide } from "../strokes/steps";
 import { traceStroke } from "../strokes/trace";
 import { landingPlaces } from "../tools/places";
 import { onGrid, parts, route, type Pen } from "./paths";
+import { inside } from "./division";
 
 /** Use Auto's side reach (0.2) and leave its corners alone. A drag taken all the way back is not a click. */
 function clickOnSide(draft: Draft, field: Field, point: Point, click: (side: Place) => void) {
@@ -25,19 +26,23 @@ function clickOnSide(draft: Draft, field: Field, point: Point, click: (side: Pla
   return (to?: Point) => { dragged ||= !to || distance(point, to) > 0.1; };
 }
 
-function trace(
-  sheet: DesignDocument, draft: Draft, field: Field, point: Point, pen: Pen, look: BorderLook | undefined, right: boolean, shift: boolean,
+export function trace(
+  sheet: DesignDocument, draft: Draft, field: Field, point: Point,
+  pen: Pen | { name: "Divide"; given: Set<Place>; implied: (side: Place) => boolean },
+  look: BorderLook | undefined, right: boolean, shift: boolean,
 ) {
   const { lattice } = field;
+  const drawing = pen.name === "Divide" ? "walls" : "end";
   const visit = (place: Place, decide: Decide) => {
     if (moved) moved();
-    if (!onGrid(field, place)) return;
+    if (pen.name === "Divide" ? !inside(field, place) : !onGrid(field, place)) return;
     const read = readPlace(place)!;
     const side = read.kind === "half" ? read.side : place;
-    const cross = "Trace|" + side;
-    const clear = (where: Place) => writeBorder(sheet, draft, "end", lattice, where, undefined);
+    const cross = pen.name + "|" + side;
+    const clear = (where: Place) => writeBorder(sheet, draft, drawing, lattice, where, undefined);
     if (right) {
       if (parts(side).some((part) => pen.given.has(part))) return;
+      if (pen.name === "Divide" && pen.implied(side)) return;
       const erase = decide(() => sheet.crosses.has(cross));
       if (!erase) clear(side);
       draft.set("crosses", cross, erase ? undefined : true);
@@ -52,9 +57,9 @@ function trace(
       return;
     }
     const mark = { look };
-    const erase = decide(() => startsErasing(borderAt(draft, "end", where), mark));
+    const erase = decide(() => startsErasing(borderAt(draft, drawing, where), mark));
     if (!erase) draft.set("crosses", cross, undefined);
-    writeBorder(sheet, draft, "end", lattice, where, erase ? undefined : mark);
+    writeBorder(sheet, draft, drawing, lattice, where, erase ? undefined : mark);
   };
   const moved = right && clickOnSide(draft, field, point, (side) => visit(side, (work) => work()));
   const stroke = traceStroke(draft, lattice, point, shift, visit);

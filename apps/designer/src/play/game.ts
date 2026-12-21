@@ -11,8 +11,9 @@ import { KEYS, type BrushName } from "./brushes";
 import { clueAt, draw, targetAt } from "./draw";
 import type { Pen } from "./paths";
 import { pathStroke } from "./trace";
+import { Divider, WASHES } from "./divide";
 
-export type Tool = "Write" | BrushName | Pen["name"];
+export type Tool = "Write" | BrushName | Pen["name"] | "Divide";
 
 export type Result = "match" | "different" | "nothing" | null;
 const INK: TextLook = { ink: "#2f6fbf", face: "sans", weight: 400, size: 0.6, backing: "halo" };
@@ -27,6 +28,7 @@ export class Game {
   result: Result = null;
   auto = false;
   readonly tools: Tool[] = [];
+  readonly divider = new Divider();
   active: Tool | undefined;
   private readonly picked = new Map<Tool, number>();
 
@@ -39,6 +41,7 @@ export class Game {
     if (write) this.tools.push("Write");
     for (const brush of proposal.brushes) this.tools.push(brush.name);
     for (const pen of proposal.pens) this.tools.push(pen.name);
+    if (proposal.division) this.tools.push("Divide");
     this.active = this.tools[0];
     if (write) for (const id of write.grids) {
       // Arrows can stop on a given. Tab continues from its position in reading order.
@@ -58,6 +61,7 @@ export class Game {
   }
 
   pick(index: number): void {
+    if (this.active === "Divide" && index >= 0 && index <= WASHES.length + 1) this.picked.set("Divide", index);
     const tool = this.brush ?? this.pen;
     if (tool && index >= 0 && index <= tool.choices.length) this.picked.set(tool.name, index);
   }
@@ -75,17 +79,17 @@ export class Game {
   }
 
   check(): void {
-    this.result = !this.proposal.ready ? "nothing" : matches(this.proposal, this.marks) ? "match" : "different";
+    this.result = !this.proposal.ready ? "nothing" : matches(this.proposal, this.marks, this.sheet.walls) ? "match" : "different";
   }
 
   tellWhenSolved(on: boolean): void {
     this.auto = on;
-    if (on && matches(this.proposal, this.marks)) this.result = "match";
+    if (on && matches(this.proposal, this.marks, this.sheet.walls)) this.result = "match";
   }
 
   private changed(revision: number): void {
     if (revision === this.sheet.revision) return;
-    this.result = this.auto && matches(this.proposal, this.marks) ? "match" : null;
+    this.result = this.auto && matches(this.proposal, this.marks, this.sheet.walls) ? "match" : null;
   }
 
   private select(cells: Cell[], standing?: Standing): void {
@@ -123,20 +127,23 @@ export class Game {
   /** Selection and erasing walk the same path. Backing up takes back one visit in either case. */
   drag(field: Field, point: Point, right: boolean, extend: boolean) {
     const { brush, pen } = this;
-    if (brush || pen) {
+    const division = this.active === "Divide" && this.proposal.division;
+    if (brush || pen || division) {
       const pick = brush && !right && this.clue(field, point, extend);
       if (pick) {
         this.pick(pick);
         return null;
       }
-      if (brush ? !targetAt(this.sheet, field, point, brush, extend) : !pen!.grids.includes(field.id)) return null;
+      if (brush ? !targetAt(this.sheet, field, point, brush, extend) : !(division || pen!).grids.includes(field.id)) return null;
       const revision = this.sheet.revision;
       const draft = this.sheet.begin("end");
-      const stroke = brush
+      const stroke = division
+        ? this.divider.start(this.sheet, draft, field, point, division, this.choice, right, extend)
+        : brush
         ? draw(this.sheet, draft, field, point, brush, brush.choices[this.choice - 1], right, extend)
         : pathStroke(this.sheet, draft, field, point, pen!, this.choice, right, extend);
       return {
-        move: (to: Point, shift = false) => stroke.move(to, !!pen && shift),
+        move: (to: Point, shift = false) => stroke.move(to, !brush && shift),
         finish: (cancel = false) => {
           if (cancel) draft.drop();
           else {
@@ -191,7 +198,7 @@ export class Game {
 
   /** One character goes to the whole selection. In a long answer the first replaces, later ones append. */
   type(input: string): void {
-    if (this.brush || this.pen) {
+    if (this.active !== "Write") {
       if (input.length === 1) this.pick(KEYS.indexOf(input.toLowerCase()));
       return;
     }
@@ -232,6 +239,7 @@ export class Game {
       this.sheet.edit((draft) => {
         for (const key of this.marks.keys()) draft.set("end", key, undefined);
         for (const key of this.sheet.crosses.keys()) draft.set("crosses", key, undefined);
+        for (const key of this.sheet.walls.keys()) draft.set("walls", key, undefined);
       }, "end");
       this.select([]);
       this.nextEmpty();
