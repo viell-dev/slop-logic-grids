@@ -26,6 +26,9 @@ test("an edge loop: numbers in cells, crosses on sides, and a border that closes
   await hand.key("1");
   await hand.press(hand.ink("Blue"));
   await hand.drag([0, 0], [4, 0], [4, 1], [3, 1], [3, 2], [4, 2], [4, 3], [3, 3], [3, 4], [1, 4], [1, 3], [0, 3], [0, 0]);
+  await hand.press(designer.button("Play"));
+  await hand.press(designer.page.getByRole("dialog").getByRole("button", { name: "The loop matters" }));
+  await hand.press(designer.button("End"));
   await hand.finishes("edge-loop");
 });
 

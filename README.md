@@ -137,16 +137,18 @@ Under **Design**, draw the clues in **Start** and the answer in **End**. Press *
 either drawing. Start stays on the sheet. The tools on the right come from what End adds. **Start**
 and **End** take you back to drawing, with the design and its undo history intact.
 
-To try a short puzzle, open [Four elements](./apps/designer/examples/four-elements.json) or [One
-star per region](./apps/designer/examples/one-star-per-region.json). For shading, try [Split-colour
-picture](./apps/designer/examples/split-colour-picture.json) or [Three-axis
-picture](./apps/designer/examples/three-axis-with-zero.json) on triangles. For lines, try [Seven by
-seven loop](./apps/designer/examples/seven-by-seven-loop.json), [Pearl
-loop](./apps/designer/examples/pearl-loop.json) or [Cut-out word
-search](./apps/designer/examples/cut-out-word-search.json). For areas, try [Rectangle
-division](./apps/designer/examples/rectangle-division.json). For notes, [Nine boxes for
-Play](./apps/designer/examples/nine-boxes-play.json) has the same clues as the drawing exercise and
-a saved answer.
+Try a file from [`apps/designer/examples/`](./apps/designer/examples/) under **Play**. Looking
+inside the file will give away the answer. **Show me** shows how to use the selected tool.
+
+| To try                       | Choose a file                                                                                 |
+| ---------------------------- | --------------------------------------------------------------------------------------------- |
+| A short puzzle               | `binary-strip.json`, `four-elements.json` or `one-star-per-region.json`                       |
+| Writing and shading together | `fireflies.json` or `shaded-latin-board.json`                                                 |
+| Notes in a Sudoku            | `nine-boxes-play.json`                                                                        |
+| A picture in several colours | `split-colour-picture.json` or the larger `up-and-away.json`                                  |
+| A picture on triangles       | `three-axis-with-zero.json`                                                                   |
+| A loop or a word search      | `edge-loop.json`, `seven-by-seven-loop.json`, `pearl-loop.json` or `cut-out-word-search.json` |
+| Dividing a grid into areas   | `rectangle-division.json`                                                                     |
 
 - By default **Write** takes its characters from End. Digits and letters come with the rest of their
   set to keep missing ones a secret. A character in Start that Write could enter is a given and
@@ -283,6 +285,10 @@ especially when two areas touch in one colour. **Area** keeps them separate. **F
 one. If an area's edge is undecided in End, Play shows the gap and offers to make one area of the
 empty cells. Save after answering so that other people can check their answers too.
 
+Before sharing, play the puzzle yourself and press **Check**. Save the design and give the solver
+the JSON file to open under **Play**. Sending the address alone opens their puzzle list. Your
+progress stays in your browser. Anyone who wants to see End can open the same file under **Design**.
+
 ## Keep your work
 
 **Your browser keeps every design** from the first change on, as you draw. Close the page whenever
@@ -303,12 +309,10 @@ overwritten. Undo for drawing lasts until you open or make another design, or cl
 tools** are no part of a design. This browser keeps them in the same way.
 
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
-grids with gaps and with clue blocks, and the same grids with texts on every sort of place. Sixteen
-of them are small puzzles with their rules and with the solution in End: Latin squares, sums, loops,
-pictures, a word search and more. The browser tests draw these from New, as well as the six
-exercises of the plan (layered 5 × 5, split sums, coloured picture, perforated grid, nine boxes,
-mixed 6 × 6). Each puzzle has a script beside it that finds its one solution and compares End with
-it.
+grids with gaps and with clue blocks, and the same grids with texts on every sort of place. The
+browser tests draw the sixteen proof puzzles of Prototype 22 from New, as well as the six exercises
+of the plan (layered 5 × 5, split sums, coloured picture, perforated grid, nine boxes, mixed 6 × 6).
+Each puzzle has a script beside it that finds its one solution and compares End with it.
 
 **Files need not stay readable while there are prototypes.** Leaving marks out of the answer uses
 version 12. Changing how an answer tool treats marks in Start uses version 11. Choosing grids or

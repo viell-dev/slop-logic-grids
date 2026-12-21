@@ -1,0 +1,41 @@
+{
+  "format": "logic-grids",
+  "version": 8,
+  "id": "play-fireflies",
+  "title": "Fireflies",
+  "rules": "Put one firefly (★) in each row and each column. One is already in place.\n\nA firefly lights the cells that share a side with it. **Shade** every lit cell yellow and leave all other cells unshaded.\n\nTwo cells are already yellow. Each needs a firefly above, below, to the left or to the right, one cell away.",
+  "colours": ["#ffcf52"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1.25,
+      "cells": [[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    }
+  },
+  "looks": {
+    "l1": { "paint": "#ffcf52" },
+    "l2": { "ink": "#22335c", "size": 0.6, "weight": 400, "face": "sans" },
+    "l3": { "ink": "#2f6fbf", "size": 0.6, "weight": 400, "face": "sans" }
+  },
+  "tools": {},
+  "start": {
+    "fill|g1/f:0,1": { "look": "l1" },
+    "fill|g1/f:3,1": { "look": "l1" },
+    "text|g1/f:1,0": { "look": "l2", "text": "★" }
+  },
+  "end": {
+    "fill|g1/f:0,0": { "look": "l1" },
+    "fill|g1/f:0,3": { "look": "l1" },
+    "fill|g1/f:1,1": { "look": "l1" },
+    "fill|g1/f:1,2": { "look": "l1" },
+    "fill|g1/f:2,0": { "look": "l1" },
+    "fill|g1/f:2,2": { "look": "l1" },
+    "fill|g1/f:2,3": { "look": "l1" },
+    "fill|g1/f:3,2": { "look": "l1" },
+    "text|g1/f:0,2": { "look": "l3", "text": "★" },
+    "text|g1/f:2,1": { "look": "l3", "text": "★" },
+    "text|g1/f:3,3": { "look": "l3", "text": "★" }
+  },
+  "play": { "answers": { "Write": { "name": "Firefly" } } }
+}

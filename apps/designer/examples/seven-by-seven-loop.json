@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 7,
   "id": "example-seven-by-seven-loop",
   "title": "Seven by seven loop",
   "rules": "Draw one closed loop from dot to dot along the sides of the cells. It never crosses or touches itself.\n\nA number tells how many of the four sides around it the loop uses. A blank gives no clue.\n\nTo get started, look for a zero. All four of its sides must stay empty.",
@@ -84,5 +84,6 @@
     "border|g1/e:6,2,W": { "look": "l2" },
     "border|g1/e:6,4,W": { "look": "l2" },
     "border|g1/e:6,5,W": { "look": "l2" }
-  }
+  },
+  "play": { "borders": "trace" }
 }
