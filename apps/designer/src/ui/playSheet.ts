@@ -70,7 +70,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     result.value = game.result;
     sheet.setSelection(answerSelection(game));
     const { cursor, proposal: { write } } = game;
-    if (!cursor || !write || game.brush) {
+    if (!cursor || !write || game.active !== "Write") {
       where.value = "";
       return;
     }
@@ -98,7 +98,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     if (event.button === 1) pan = { id: event.pointerId, at };
     else {
       const point = fromPixel(view, at);
-      const field = game.brush ? document.fields.at(point) : document.fields.printedAt(point)[0];
+      const field = game.active === "Write" ? document.fields.printedAt(point)[0] : document.fields.at(point);
       if (!field) return;
       const action = game.drag(field, toField(field, point), event.button === 2, event.shiftKey);
       if (!action) return refresh();
@@ -113,7 +113,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
       setView({ ...view, x: view.x + at[0] - pan.at[0], y: view.y + at[1] - pan.at[1] });
       pan.at = at;
     } else if (drag?.id === event.pointerId) {
-      drag.action.move(toField(drag.field, fromPixel(view, pixel(event))));
+      drag.action.move(toField(drag.field, fromPixel(view, pixel(event))), event.shiftKey);
       refresh();
     } else if (game.brush) {
       const point = fromPixel(view, pixel(event));
@@ -184,7 +184,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     }
     if (key === "Home") return run(home);
     if (event.target !== input.value) return;
-    if (game.brush) {
+    if (game.brush || game.pen) {
       if (KEYS.includes(key.toLowerCase())) return run(() => type(key));
       if (key === "+" || key === "=" || key === "-") return run(() => scale(key === "-" ? -1 : 1));
       return;

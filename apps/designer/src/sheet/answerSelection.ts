@@ -1,6 +1,6 @@
 import { toSheet } from "../geometry/fields";
 import { outlinesOf } from "../geometry/outline";
-import { pointOf } from "../geometry/shape";
+import { middle, pointOf } from "../geometry/shape";
 import type { Game } from "../play/game";
 import { cursorShapes, HIGHLIGHT } from "./overlay";
 import { path, type Shape } from "./shapes";
@@ -11,9 +11,10 @@ export function answerSelection({ selected, sheet, cursor, active }: Game): Shap
   const shapes: Shape[] = [];
   let crosses = "";
   for (const key of sheet.crosses.keys()) {
-    const place = key.slice(key.indexOf("|") + 1);
+    const [place, other] = key.slice(key.indexOf("|") + 1).split(" ") as [string, string?];
     const field = sheet.fields.of(place)!;
-    const [x, y] = toSheet(field, pointOf(field.lattice, place));
+    const at = pointOf(field.lattice, place);
+    const [x, y] = toSheet(field, other ? middle(at, pointOf(field.lattice, other)) : at);
     const r = field.unit * 0.13;
     crosses += openPath([[x - r, y - r], [x + r, y + r]]) + openPath([[x - r, y + r], [x + r, y - r]]);
   }

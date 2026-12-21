@@ -20,14 +20,16 @@ const write = computed(() => props.proposal.write);
       <p class="choices">{{ write.choices.join(" ") }}</p>
       <p class="note">{{ write.given.size }} given · {{ write.skip.size }} cells left out</p>
     </template>
-    <template v-for="brush in proposal.brushes" :key="brush.name">
+    <template v-for="brush in [...proposal.brushes, ...proposal.pens]" :key="brush.name">
       <p><strong>{{ brush.name }}</strong> · {{ brush.choices.length }} {{ brush.choices.length === 1 ? "choice" : "choices" }}</p>
       <div class="samples"><AnswerSample v-for="(choice, i) of brush.choices" :key="i" :choice="choice" /></div>
-      <p class="note">{{ brush.given.size }} given · {{ brush.skip.size }} cells left out</p>
+      <p v-if="'skip' in brush" class="note">{{ brush.given.size }} given · {{ brush.skip.size }} cells left out</p>
+      <p v-else-if="brush.name === 'Trace'" class="note">Compare sides and cuts. Any look counts.</p>
+      <p v-else class="note">{{ brush.choices.some(item => item.apart) ? "Keep separate lines apart. Compare other lines by joined cells." : "Compare joined cells." }}</p>
     </template>
     <p v-if="proposal.total">{{ covered }} of {{ proposal.total }} marks in End covered.</p>
-    <p v-if="(!proposal.total && repeats) || (proposal.ready && !proposal.brushes.length && proposal.answer.size === write?.given.size)">Start alone already matches End.</p>
-    <p v-else-if="!proposal.total">Write, fill or place symbols in End to offer them in Play.</p>
+    <p v-if="(!proposal.total && repeats) || (proposal.ready && !proposal.brushes.length && !proposal.pens.length && proposal.answer.size === write?.given.size)">Start alone already matches End.</p>
+    <p v-else-if="!proposal.total">Draw the answer in End to offer its tools in Play.</p>
     <button v-for="[why, keys] of proposal.missing" :key="why" type="button" class="quiet" @click="$emit('take', keys)">
       <b>{{ keys.length }}</b> {{ why }}
     </button>

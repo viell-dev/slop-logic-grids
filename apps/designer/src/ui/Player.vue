@@ -6,6 +6,7 @@ import AnswerSample from "./AnswerSample.vue";
 import { choiceWords } from "./words";
 import { KEYS } from "../play/brushes";
 import { answerRows, brushRows } from "../help/answerRows";
+import { pathRows } from "../help/pathRows";
 import type { Game } from "../play/game";
 import type { Size, View } from "../sheet/view";
 import HelpFrame from "./HelpFrame.vue";
@@ -16,7 +17,8 @@ import RulesText from "./RulesText.vue";
 const props = defineProps<{ game: Game; start: { view: View; size: Size } }>();
 defineEmits<{ leave: [drawing: Drawing, setup?: boolean] }>();
 const { game } = props;
-const { write, brushes, ready } = game.proposal;
+const { write, brushes, pens, ready } = game.proposal;
+const drawing = [...brushes, ...pens];
 const several = game.tools.length > 1;
 const choices = write?.choices ?? [];
 const digits = choices.every((key) => /^[0-9]$/.test(key));
@@ -32,15 +34,22 @@ const list = new Intl.ListFormat("en");
 const compared = list.format([
   ...(write ? [digits ? "digits" : "text"] : []),
   ...brushes.map(({ name }) => name === "Shade" ? "shading" : "symbols"),
+  ...pens.map((tool) => tool.name === "Trace" ? "sides" : tool.choices.some((item) => item.apart) ? "lines" : "joined cells"),
 ]);
 const {
   host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
   focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette,
 } = usePlaySheet(game, props.start, help);
-const brush = computed(() => brushes.find(({ name }) => name === active.value));
-const rows = computed(() => brush.value ? brushRows(brush.value) : write ? answerRows(write) : []);
+const brush = computed(() => drawing.find(({ name }) => name === active.value));
+const pen = computed(() => pens.find(({ name }) => name === active.value));
+const apart = computed(() => pen.value?.name === "Connect" && pen.value.choices[choice.value - 1]?.apart);
+const rows = computed(() => {
+  const tool = brush.value;
+  if (tool) return "lands" in tool ? brushRows(tool) : pathRows(tool, choice.value);
+  return write ? answerRows(write) : [];
+});
 const preview = (name: string) => {
-  const tool = brushes.find((one) => one.name === name)!;
+  const tool = drawing.find((one) => one.name === name)!;
   return tool.choices[name === active.value && choice.value ? choice.value - 1 : 0]!;
 };
 const places = (lands: Set<string>) => list.format([...lands].map((land) => land + "s"));
@@ -140,11 +149,13 @@ function check() {
         <template v-if="active">
           <p v-if="write"><b>Write</b> · Select cells, then type {{ write.long ? "one or more characters" : "one character" }} or use the buttons.</p>
           <p v-for="tool in brushes" :key="tool.name"><b>{{ tool.name }}</b> · Click or drag {{ tool.name === 'Shade' ? 'to colour' : 'to put symbols on' }} {{ places(tool.lands) }}.</p>
-          <p><b>Right button</b> · {{ brush ? 'Mark ✕ for “not here”. Start on a ✕ to clear it.' : 'Erase what you wrote.' }}</p>
+          <p v-for="tool in pens" :key="tool.name"><b>{{ tool.name }}</b> · {{ tool.name === 'Trace' ? 'Drag along sides from corner to corner.' : 'Drag from cell to cell.' }}</p>
+          <p v-if="pen"><b>Right button</b> · Click a side or drag to mark ✕ {{ active === 'Trace' ? 'on sides' : 'between cells' }}. Start on a ✕ to clear it.</p>
+          <p v-else><b>Right button</b> · {{ brush ? 'Mark ✕ for “not here”. Start on a ✕ to clear it.' : 'Erase what you wrote.' }}</p>
           <p v-if="several" class="note">Help follows the selected tool.</p>
           <button type="button" class="quiet" :aria-expanded="help" :title="'Picture help for ' + active + ' (F1)'" @mousedown.prevent @click="help = !help"><Icon name="help" />Show me</button>
         </template>
-        <p v-else>No answer tools yet. Write, fill or place symbols in End to try them here.</p>
+        <p v-else>No answer tools yet. Draw the answer in End to try its tools here.</p>
       </section>
       <section v-if="active">
         <h2><span class="eyebrow">Answer with</span></h2>
@@ -156,18 +167,26 @@ function check() {
         </button>
         <template v-if="brush">
           <template v-if="brush.choices.length > 1">
-            <h2><span class="eyebrow">{{ active === "Shade" ? "Colours" : "Symbols" }}</span></h2>
+            <h2><span class="eyebrow">{{ pen ? "Looks" : active === "Shade" ? "Colours" : "Symbols" }}</span></h2>
             <div class="picks" @mousedown.prevent>
               <button type="button" aria-label="Empty" title="Empty (0)" :aria-pressed="choice === 0" @click="pick(0)">Empty <kbd>0</kbd></button>
               <button v-for="(item, i) of brush.choices" :key="i" type="button" :title="choiceWords(item)" :aria-label="choiceWords(item)" :aria-pressed="choice === i + 1" @click="pick(i + 1)">
                 <AnswerSample :choice="item" /><kbd v-if="KEYS[i + 1]">{{ KEYS[i + 1] }}</kbd>
               </button>
             </div>
-            <p class="note">Press a key or click a clue to pick its {{ active === "Shade" ? "colour" : "symbol" }}.</p>
+            <p v-if="!pen" class="note">Press a key or click a clue to pick its {{ active === "Shade" ? "colour" : "symbol" }}.</p>
           </template>
           <p v-else-if="!choice">Empty · Press 1 to draw again.</p>
-          <p v-if="brush.lands.has('spot') && brush.lands.size > 1">Hold Shift for spots.</p>
-          <p class="note">Start on the same {{ active === "Shade" ? "colour" : "symbol" }} to erase it.</p>
+          <template v-if="'lands' in brush">
+            <p v-if="brush.lands.has('spot') && brush.lands.size > 1">Hold Shift for spots.</p>
+            <p class="note">Start on the same {{ active === "Shade" ? "colour" : "symbol" }} to erase it.</p>
+          </template>
+          <template v-else>
+            <p v-if="brush.name === 'Trace' && brush.cuts">Hold Shift to cut through a cell or draw half a side.</p>
+            <p v-if="apart">Each drag is a separate line. Draw the whole line again to erase it.</p>
+            <p v-else-if="choice" class="note">{{ brush.choices.length === 1 ? "Drag along a line you drew to erase it." : "Start along a matching line to erase it." }}</p>
+            <p class="note">Drag back without letting go to take back a turn.</p>
+          </template>
         </template>
         <template v-else-if="write">
           <h2><span class="eyebrow">{{ digits ? "Digits" : "Characters" }}</span></h2>
@@ -187,7 +206,7 @@ function check() {
     </aside>
 
     <section v-if="help" :key="active" class="panel help" aria-label="Help">
-      <header><Icon :name="active === 'Write' ? 'text' : active === 'Shade' ? 'fill' : 'symbol'" /><h2>{{ active }}</h2><button type="button" class="quiet" @click="help = false; focus()"><Icon name="close" />Close</button></header>
+      <header><Icon :name="active === 'Trace' ? 'border' : active === 'Connect' ? 'line' : active === 'Write' ? 'text' : active === 'Shade' ? 'fill' : 'symbol'" /><h2>{{ active }}</h2><button type="button" class="quiet" @click="help = false; focus()"><Icon name="close" />Close</button></header>
       <nav v-if="several" class="compact" aria-label="Answer with">
         <button v-for="tool of game.tools" :key="tool" type="button" :aria-pressed="active === tool" @click="use(tool)">{{ tool }}</button>
       </nav>
@@ -196,7 +215,7 @@ function check() {
           <h3><span aria-hidden="true">{{ i + 1 }}</span>{{ row.caption }}</h3>
           <p class="hidden">{{ row.says }}</p>
           <div class="frames" :class="{ three: row.pictures.length === 3 }">
-            <HelpFrame v-for="(picture, n) in row.pictures" :key="n" :picture="picture" :number="n + 1" :bounds="{ left: 0, top: 0, width: 2, height: 1 }" />
+            <HelpFrame v-for="(picture, n) in row.pictures" :key="n" :picture="picture" :number="n + 1" :bounds="{ left: 0, top: 0, width: pen ? 3 : 2, height: pen ? 2 : 1 }" />
           </div>
         </li>
       </ol>
@@ -204,7 +223,9 @@ function check() {
 
     <footer class="status">
       <div v-if="brush" class="hints">
-        <span class="hint"><kbd>Click</kbd> or drag to {{ active?.toLowerCase() }}</span>
+        <span v-if="pen" class="hint"><kbd>Drag</kbd> {{ active === "Trace" ? "along sides" : "through cells" }}</span>
+        <span v-else class="hint"><kbd>Click</kbd> or drag to {{ active?.toLowerCase() }}</span>
+        <span v-if="active === 'Trace'" class="hint"><kbd>Shift</kbd> cuts</span>
         <span class="hint"><kbd>Right button</kbd> ✕</span>
         <span v-if="brush.choices.length > 1" class="hint"><kbd>0</kbd> empty</span>
         <span class="hint"><kbd>Esc</kbd> leave sheet</span>

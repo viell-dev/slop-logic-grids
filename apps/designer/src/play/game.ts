@@ -9,8 +9,10 @@ import { characters } from "../tools/typing";
 import { answerText, matches, type Proposal } from "./proposal";
 import { KEYS, type BrushName } from "./brushes";
 import { clueAt, draw, targetAt } from "./draw";
+import type { Pen } from "./paths";
+import { pathStroke } from "./trace";
 
-export type Tool = "Write" | BrushName;
+export type Tool = "Write" | BrushName | Pen["name"];
 
 export type Result = "match" | "different" | "nothing" | null;
 const INK: TextLook = { ink: "#2f6fbf", face: "sans", weight: 400, size: 0.6, backing: "halo" };
@@ -36,6 +38,7 @@ export class Game {
     const { write } = proposal;
     if (write) this.tools.push("Write");
     for (const brush of proposal.brushes) this.tools.push(brush.name);
+    for (const pen of proposal.pens) this.tools.push(pen.name);
     this.active = this.tools[0];
     if (write) for (const id of write.grids) {
       // Arrows can stop on a given. Tab continues from its position in reading order.
@@ -45,7 +48,8 @@ export class Game {
 
   get cursor(): Cell | undefined { return this.standing?.place; }
   get brush() { return this.proposal.brushes.find(({ name }) => name === this.active); }
-  get choice(): number { return this.active && this.brush ? this.picked.get(this.active) ?? 1 : 0; }
+  get pen() { return this.proposal.pens.find(({ name }) => name === this.active); }
+  get choice(): number { return this.active && this.active !== "Write" ? this.picked.get(this.active) ?? 1 : 0; }
   use(tool: Tool): void {
     if (!this.tools.includes(tool)) return;
     this.active = tool;
@@ -54,8 +58,8 @@ export class Game {
   }
 
   pick(index: number): void {
-    const brush = this.brush;
-    if (brush && index >= 0 && index <= brush.choices.length) this.picked.set(brush.name, index);
+    const tool = this.brush ?? this.pen;
+    if (tool && index >= 0 && index <= tool.choices.length) this.picked.set(tool.name, index);
   }
 
   clue(field: Field, point: Point, shift = false): number {
@@ -118,19 +122,21 @@ export class Game {
 
   /** Selection and erasing walk the same path. Backing up takes back one visit in either case. */
   drag(field: Field, point: Point, right: boolean, extend: boolean) {
-    const brush = this.brush;
-    if (brush) {
-      const pick = !right && this.clue(field, point, extend);
+    const { brush, pen } = this;
+    if (brush || pen) {
+      const pick = brush && !right && this.clue(field, point, extend);
       if (pick) {
         this.pick(pick);
         return null;
       }
-      if (!targetAt(this.sheet, field, point, brush, extend)) return null;
+      if (brush ? !targetAt(this.sheet, field, point, brush, extend) : !pen!.grids.includes(field.id)) return null;
       const revision = this.sheet.revision;
       const draft = this.sheet.begin("end");
-      const stroke = draw(this.sheet, draft, field, point, brush, brush.choices[this.choice - 1], right, extend);
+      const stroke = brush
+        ? draw(this.sheet, draft, field, point, brush, brush.choices[this.choice - 1], right, extend)
+        : pathStroke(this.sheet, draft, field, point, pen!, this.choice, right, extend);
       return {
-        move: (to: Point) => stroke.move(to),
+        move: (to: Point, shift = false) => stroke.move(to, !!pen && shift),
         finish: (cancel = false) => {
           if (cancel) draft.drop();
           else {
@@ -185,7 +191,7 @@ export class Game {
 
   /** One character goes to the whole selection. In a long answer the first replaces, later ones append. */
   type(input: string): void {
-    if (this.brush) {
+    if (this.brush || this.pen) {
       if (input.length === 1) this.pick(KEYS.indexOf(input.toLowerCase()));
       return;
     }

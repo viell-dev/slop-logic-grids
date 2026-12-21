@@ -132,7 +132,10 @@ To try a short puzzle, use **Open** and **Choose a file** to open [Four
 elements](./apps/designer/examples/four-elements.json) or [One star per
 region](./apps/designer/examples/one-star-per-region.json). For shading, try [Split-colour
 picture](./apps/designer/examples/split-colour-picture.json) or [Three-axis
-picture](./apps/designer/examples/three-axis-with-zero.json) on triangles.
+picture](./apps/designer/examples/three-axis-with-zero.json) on triangles. For lines, try [Seven by
+seven loop](./apps/designer/examples/seven-by-seven-loop.json), [Pearl
+loop](./apps/designer/examples/pearl-loop.json) or [Cut-out word
+search](./apps/designer/examples/cut-out-word-search.json).
 
 - **Write** takes its characters from End. Digits and letters come with the rest of their set to
   keep missing ones a secret. A character in Start that Write could enter is a given and stays put.
@@ -149,17 +152,25 @@ picture](./apps/designer/examples/three-axis-with-zero.json) on triangles.
 - When there are several choices, click one, press its key (1 to 9, then a to z), or click a clue
   where the pointer becomes a pipette. A tile in two colours is picked up as a whole, the same way
   round. Alt with a number switches tools.
-- With Shade and Place, the right button marks ✕ for “not here”. Start on a ✕ to clear crosses. An
+- **Trace** follows the sides from corner to corner. Hold Shift to cut through a cell or draw half a
+  side. **Connect** joins the cells you drag through. A click alone draws nothing. Drag back to take
+  back a turn. In a new stroke, start along a matching line to erase it.
+- If the author chose **Each drag is its own line**, draw each word in one drag. Words can share
+  letters. Draw the same word again in either direction to erase it.
+- With Shade, Place, Trace and Connect, the right button marks ✕ for “not here”. Click a side or
+  drag to mark sides with Trace or pairs of cells with Connect. Start on a ✕ to clear crosses. An
   answer and a ✕ replace each other. **Empty** (0) clears both for the selected tool. Crosses never
   count when checking. A printed mark that the tool could draw is a given and stays put.
 - On the left, **Check** (Ctrl+Enter) and its result sit below the rules. Check compares with the
   saved answer. It knows nothing of the rules. **Tell me when it is solved** announces a match on
   its own and starts off. **Start again** clears the answers in one step that you can undo.
 
-In End, **Answer tools** shows what can be entered. For now it covers text in whole cells, fills and
-symbols on the grid. If something is missing, click its reason to select it. Until everything is
-covered, you can play without checking. Your answers last until you change the design, open another
-one or close the page. The [player plan](./docs/plans/prototype-23.md) lists what comes next.
+In End, **Answer tools** shows what can be entered. For now it covers text in whole cells, fills,
+symbols, borders and lines through touching cells. For a loop you can start anywhere, go either way
+and draw it in several strokes. If something is missing, click its reason to select it. Until
+everything is covered, you can play without checking. Your answers last until you change the design,
+open another one or close the page. The [player plan](./docs/plans/prototype-23.md) lists what comes
+next.
 
 ## Keep your work
 
