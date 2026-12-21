@@ -9,6 +9,7 @@ import { answerRows, brushRows } from "../help/answerRows";
 import { divideRows, pathRows } from "../help/pathRows";
 import { WASHES, type Mode } from "../play/divide";
 import type { Game } from "../play/game";
+import { COLOURS, MODES } from "../play/notes";
 import type { Size, View } from "../sheet/view";
 import HelpFrame from "./HelpFrame.vue";
 import Icon from "./Icon.vue";
@@ -41,7 +42,15 @@ const compared = list.format([
 const {
   host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
   focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer,
+  writing, hidden, helpers, used, toggle, leave, saved, started,
 } = usePlaySheet(game, props.start, help);
+const regions = game.active && game.guides.hasRegions;
+const guides = [
+  ...(write ? [{ name: "selection", label: "Lines through my selection" } as const] : []),
+  { name: "pointer", label: "Lines through the pointer" } as const,
+  ...(regions ? [{ name: "regions", label: "With the region around it" } as const] : []),
+  ...(write?.greyAfter ? [{ name: "grey", label: "Grey out used-up " + (digits ? "digits" : "characters") } as const] : []),
+];
 const dividing = computed(() => active.value === "Divide");
 function narrow(to: Mode) {
   act(() => {
@@ -55,7 +64,7 @@ const apart = computed(() => pen.value?.name === "Connect" && pen.value.choices[
 const rows = computed(() => {
   if (dividing.value) return divideRows();
   const tool = brush.value;
-  if (tool) return "lands" in tool ? brushRows(tool) : pathRows(tool, choice.value);
+  if (tool) return "lands" in tool ? brushRows(tool, game.sheet.fields.list.some((field) => field.block)) : pathRows(tool, choice.value);
   return write ? answerRows(write) : [];
 });
 const preview = (name: string) => {
@@ -96,7 +105,7 @@ function check() {
       <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20" />Logic Grids</span>
       <button type="button" class="only-icon" aria-label="Undo" title="Undo (Ctrl+Z)" :disabled="!canUndo" @click="history('undo')"><Icon name="undo" /></button>
       <button type="button" class="only-icon" aria-label="Redo" title="Redo (Ctrl+Y)" :disabled="!canRedo" @click="history('redo')"><Icon name="redo" /></button>
-      <button type="button" :disabled="!canUndo" @click="history('restart')"><Icon name="restart" />Start again</button>
+      <button type="button" :disabled="!started" @click="history('restart')"><Icon name="restart" />Start again</button>
       <span class="title"><strong>{{ game.sheet.title || "Untitled puzzle" }}</strong></span>
       <span class="drawings" role="group" aria-label="Drawing">
         <button type="button" class="start" aria-pressed="false" @click="$emit('leave', 'start')"><Icon name="start" />Start</button>
@@ -128,7 +137,7 @@ function check() {
             </template>
             <template v-else-if="result === 'different'">
               <strong>This does not match the saved answer.</strong>
-              <p>Compared: {{ compared }}.</p>
+              <p>Compared: {{ compared }}. Notes are ignored.</p>
               <p class="note">It may be unfinished. Or the end state may need correcting.</p>
             </template>
             <template v-else>
@@ -140,12 +149,13 @@ function check() {
           <p v-else class="note">Press Check to compare with the saved answer.</p>
         </div>
       </section>
+      <p v-if="!saved" role="alert">This browser could not save your progress. Keep this tab open.</p>
     </aside>
 
     <main
       ref="host" class="sheet" :class="{ picking: pipette, painting: pointer === 'Paint', tracing: pointer === 'Border' }" tabindex="-1" role="application" aria-label="Sheet" aria-describedby="playing-where"
       @pointerdown="press" @pointermove="move" @pointerup="release" @pointercancel="release" @lostpointercapture="release"
-      @mousedown.prevent @contextmenu.prevent @wheel="wheel"
+      @mousedown.prevent @contextmenu.prevent @wheel="wheel" @pointerleave="leave"
     >
       <textarea
         ref="input" class="caret-field" tabindex="-1" :aria-label="brush || dividing ? 'Choose ' + active : 'Write in the selection'" aria-describedby="playing-where" rows="1"
@@ -163,14 +173,17 @@ function check() {
           <p v-if="game.proposal.division"><b>Divide</b> · Drag along sides to draw borders. Start inside to paint. Two areas make a border where they meet.</p>
           <p v-if="dividing"><b>Right button</b> · Mark ✕ on a side or clear paint inside a cell.</p>
           <p v-else-if="pen"><b>Right button</b> · Click a side or drag to mark ✕ {{ active === 'Trace' ? 'on sides' : 'between cells' }}. Start on a ✕ to clear it.</p>
-          <p v-else><b>Right button</b> · {{ brush ? 'Mark ✕ for “not here”. Start on a ✕ to clear it.' : 'Erase what you wrote.' }}</p>
+          <p v-else-if="brush"><b>Right button</b> · Mark ✕ for “not here”. Start on a ✕ to clear it.</p>
+          <p v-else><b>Right button</b> · Erase or cross out a clue.</p>
+          <p v-if="pen" class="note">Right-click a clue to cross it out. Close to a side, the side takes priority.</p>
+          <p v-else-if="brush && game.sheet.marks('start').size" class="note">Right-click a clue outside the answer places to cross it out.</p>
           <p v-if="several" class="note">Help follows the selected tool.</p>
           <button type="button" class="quiet" :aria-expanded="help" :title="'Picture help for ' + active + ' (F1)'" @mousedown.prevent @click="help = !help"><Icon name="help" />Show me</button>
         </template>
         <p v-else>No answer tools yet. Draw the answer in End to try its tools here.</p>
       </section>
       <section v-if="active">
-        <h2><span class="eyebrow">Answer with</span></h2>
+        <h2 v-if="several"><span class="eyebrow">Answer with</span></h2>
         <button v-for="(tool, i) of game.tools" :key="tool" type="button" class="tool" :aria-label="tool" :aria-pressed="active === tool" @click="use(tool)">
           <span v-if="tool === 'Write'" aria-hidden="true">{{ keypad.filter((c) => c.trim()).slice(0, 2).join(" ") }}</span>
           <span v-else-if="tool === 'Divide'" aria-hidden="true"><Icon name="area" /></span>
@@ -225,19 +238,33 @@ function check() {
           </template>
         </template>
         <template v-else-if="write">
-          <h2><span class="eyebrow">{{ digits ? "Digits" : "Characters" }}</span></h2>
-          <div class="keypad" :class="{ phone }" @mousedown.prevent>
-            <button v-for="key in keypad" :key="key" type="button" :class="{ zero: withZero && key === '0' }" :disabled="!selected" @click="type(key)">{{ key === " " ? "␣" : key }}</button>
+          <div role="group" aria-label="Write as" class="modes" @mousedown.prevent>
+            <button v-for="item of MODES" :key="item" type="button" :aria-pressed="writing === item" @click="act(() => { game.setMode(item); focus(); })">{{ item }}</button>
           </div>
-          <div class="erase" @mousedown.prevent>
-            <button v-if="write.long" type="button" class="quiet" aria-label="Backspace" title="Remove the last character" :disabled="!selected" @click="clear(true)">⌫</button>
-            <button type="button" class="quiet" title="Delete answers in selected cells" :disabled="!selected" @click="clear()">Delete</button>
+          <p class="note"><kbd>Space</kbd> cycles answer and notes.</p>
+          <div v-if="writing === 'Colour'" class="picks colours" @mousedown.prevent>
+            <button v-for="([name, ink], i) in COLOURS" :key="name" type="button" :aria-label="name" :title="name" :disabled="!selected" @click="type(String(i + 1))">
+              <span class="wash" :style="{ background: ink }"></span><kbd>{{ i + 1 }}</kbd>
+            </button>
+          </div>
+          <div v-else class="keypad" :class="{ phone }" @mousedown.prevent>
+            <button v-for="key in keypad" :key="key" type="button" :class="{ zero: withZero && key === '0', used: used.has(key) }" :disabled="!selected" @click="type(key)">{{ key === " " ? "␣" : key }}</button>
           </div>
         </template>
+        <div class="erase" @mousedown.prevent>
+          <template v-if="active === 'Write'">
+            <button v-if="write?.long && writing === 'Answer'" type="button" class="quiet" aria-label="Backspace" title="Remove the last character" :disabled="!selected" @click="clear(true)">⌫</button>
+            <button type="button" class="quiet" title="Delete in the current mode" :disabled="!selected" @click="clear()">Delete</button>
+          </template>
+          <button type="button" class="quiet" :aria-pressed="hidden" @click="act(() => { game.hideNotes = !hidden; focus(); })">Hide notes</button>
+        </div>
       </section>
-      <section v-if="ready">
+      <section v-if="active">
         <h2><span class="eyebrow">Helpers</span></h2>
-        <label @mousedown.prevent><input v-model="auto" type="checkbox" role="switch" />Tell me when it is solved</label>
+        <label v-for="guide of guides" :key="guide.name" @mousedown.prevent>
+          <input type="checkbox" role="switch" :checked="helpers[guide.name]" @change="toggle(guide.name)" />{{ guide.label }}
+        </label>
+        <label v-if="ready" @mousedown.prevent><input v-model="auto" type="checkbox" role="switch" />Tell me when it is solved</label>
       </section>
     </aside>
 
@@ -276,7 +303,8 @@ function check() {
         <span class="hint"><kbd>Shift</kbd> add cells</span>
         <span class="hint"><kbd>Arrows</kbd> move</span>
         <span class="hint"><kbd>Tab</kbd> next empty</span>
-        <span class="hint"><kbd>Right button</kbd> erase</span>
+        <span class="hint"><kbd>Shift</kbd> corner</span>
+        <span class="hint"><kbd>Ctrl</kbd> centre</span>
         <span class="hint"><kbd>Esc</kbd> leave sheet</span>
       </div>
       <strong class="drawing">Play</strong>
@@ -325,8 +353,19 @@ function check() {
 .keypad button:hover:not(:disabled) { background: var(--edge); }
 .keypad.phone { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .keypad .zero { grid-column: 2; }
+.keypad button.used { color: #9199a3; background: var(--deep); border-color: var(--line); }
+.modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem; }
+.modes button { border-color: var(--edge); min-height: 1.875rem; }
+.modes button[aria-pressed="true"] { border-color: var(--start); color: var(--start); background: #3a3325; }
+.picks.colours { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tools > section { gap: 0.375rem; }
+@media (max-height: 52rem) {
+  .tools > section { padding-block: 0.625rem; gap: 0.3125rem; }
+  .keypad button, .tool { min-height: 2rem; }
+}
 .erase { display: flex; gap: 0.3125rem; }
-.erase button { flex: 1; min-height: 2rem; }
+.erase button { flex: 1 1 auto; min-height: 2rem; padding-inline: 0.25rem; }
+.erase button[aria-pressed="true"] { border-color: var(--start); color: var(--start); }
 .tools label { display: flex; gap: 0.5rem; align-items: center; cursor: pointer; }
 .tools input { flex: none; appearance: none; margin: 0; padding: 2px; width: 1.75rem; border: 1px solid var(--quiet); border-radius: 1rem; background: var(--deep); cursor: pointer; }
 .tools input::before { content: ""; display: block; width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--quiet); }

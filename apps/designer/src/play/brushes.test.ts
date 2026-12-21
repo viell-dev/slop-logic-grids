@@ -123,6 +123,10 @@ describe("what the tools offer", () => {
     const game = play(puzzle([[f(a), fill(red)]], [[f(b), fill(red)], [f(c), fill("#888888")]]));
     hit(game, b, true);
     hit(game, b);
+    expect(game.sheet.crossed.has(f(b))).toBe(true);
+    expect(game.marks.has(f(b))).toBe(false);
+    game.history("undo");
+    expect(game.sheet.crossed.size).toBe(0);
     expect(game.sheet.canUndo).toBe(false);
     hit(game, c);
     expect(game.marks.has(f(c))).toBe(true);
@@ -270,8 +274,13 @@ describe("drawing answers", () => {
   });
 
   it.each(["split-colour-picture", "one-star-per-region"])("carries out the picture rows for %s", (file) => {
-    const rows = brushRows(play(example(file)).brush!);
-    expect(rows.map((row) => row.marks.size)).toEqual(file === "split-colour-picture" ? [2, 0, 0, 1, 1, 0] : [2, 0, 0, 1]);
+    const withClues = file === "split-colour-picture";
+    const rows = brushRows(play(example(file)).brush!, withClues);
+    expect(rows.map((row) => row.marks.size)).toEqual(withClues ? [2, 0, 0, 1, 1, 0, 0] : [2, 0, 0, 1]);
+    if (withClues) {
+      const pictures = rows.at(-1)!.pictures;
+      expect(pictures.map(({ shapes }) => shapes.some((shape) => "data-finished" in shape.attributes))).toEqual([false, true, false]);
+    }
     expect(rows[2]!.crosses.size).toBe(0);
     expect(rows[3]!.crosses.size).toBe(1);
   });

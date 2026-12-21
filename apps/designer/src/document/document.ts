@@ -5,8 +5,12 @@ import { inksOfGrid, inksOfMark, isOwn } from "./inks";
 import { same } from "./same";
 import { startSays } from "./says";
 
-/** A game's Divide borders and crosses travel through history but never into a design. Trace has its own borders in end. */
-export interface Maps { grids: GridEntry; start: Mark; end: Mark; about: string; crosses: true; walls: BorderMark }
+/** A game's notes, crosses and Divide borders travel through history but never into a design. */
+export interface Notes { corner?: string[]; centre?: string[]; colour?: Ink }
+export interface Maps {
+  grids: GridEntry; start: Mark; end: Mark; about: string;
+  crosses: true; walls: BorderMark; notes: Notes; crossed: true;
+}
 export type MapName = keyof Maps;
 export type Drawing = "start" | "end";
 
@@ -45,6 +49,7 @@ export interface Draft {
  * neither. Marks that were moved to the other drawing are in `to` afterwards.
  */
 interface Step { changes: Change[]; drawing: Drawing | null; to: Drawing | null }
+export interface PlayHistory { steps: Change[][]; position: number; running: number }
 
 export class DesignDocument {
   private name: string;
@@ -71,7 +76,7 @@ export class DesignDocument {
   /** Hears how many marks of End a step has left out, as Start says the same. */
   onLeftOut: ((marks: number) => void) | null = null;
 
-  constructor(design: Design) {
+  constructor(design: Design, play?: PlayHistory) {
     this.name = design.id;
     this.maps = {
       grids: new Map(design.grids),
@@ -80,8 +85,10 @@ export class DesignDocument {
       about: new Map([["title", design.title], ["rules", design.rules]]),
       crosses: new Map(),
       walls: new Map(),
+      notes: new Map(),
+      crossed: new Map(),
     };
-    for (const [key, value] of Object.entries(design.play ?? {})) this.maps.about.set(key, value);
+    for (const [key, value] of Object.entries(design.play ?? {})) this.maps.about.set(key, String(value));
     for (const id of this.maps.grids.keys()) this.listed.set(id, this.listed.size);
     for (const drawing of ["start", "end"] as const) for (const key of this.maps[drawing].keys()) this.number(drawing, key, true);
     this.ownColours = [...design.colours];
@@ -89,6 +96,24 @@ export class DesignDocument {
     this.noteColours([...this.maps.start.values(), ...this.maps.end.values()].flatMap(inksOfMark));
     const numbers = [...this.maps.start.keys(), ...this.maps.end.keys()].map((key) => Number(/\|#(\d+)$/.exec(key)?.[1] ?? 0));
     this.running = numbers.reduce((a, b) => Math.max(a, b), 0);
+    if (play) {
+      if (!Number.isSafeInteger(play.position) || play.position < 0 || play.position > play.steps.length ||
+          !Number.isSafeInteger(play.running) || play.running < this.running) throw new Error("Unreadable play history");
+      this.running = play.running;
+      for (const changes of play.steps.slice().reverse()) {
+        for (const change of changes) {
+          if (!["end", "crosses", "walls", "notes", "crossed"].includes(change.map)) throw new Error("Unknown play change");
+        }
+        this.future.push({ changes, drawing: "end", to: "end" });
+      }
+      while (this.past.length < play.position) this.redo();
+    }
+  }
+
+  /** A game starts empty. Its undo steps also describe the current drawing, without a second copy of the marks. */
+  playHistory(): PlayHistory {
+    const steps = [...this.past, ...this.future.slice().reverse()].map((step) => step.changes);
+    return { steps, position: this.past.length, running: this.running };
   }
 
   get id(): string { return this.name; }
@@ -97,8 +122,11 @@ export class DesignDocument {
   get play(): Play {
     const fills = this.maps.about.get("fills") as Play["fills"];
     const borders = this.maps.about.get("borders") as Play["borders"];
-    return { ...(fills && { fills }), ...(borders && { borders }) };
+    const greyAfter = Number(this.maps.about.get("greyAfter"));
+    return { ...(fills && { fills }), ...(borders && { borders }), ...(greyAfter && { greyAfter }) };
   }
+  get notes(): ReadonlyMap<Place, Notes> { return this.maps.notes; }
+  get crossed(): ReadonlyMap<Key, true> { return this.maps.crossed; }
   get walls(): ReadonlyMap<Key, BorderMark> { return this.maps.walls; }
   get crosses(): ReadonlyMap<string, true> { return this.maps.crosses; }
   get grids(): ReadonlyMap<string, GridEntry> { return this.maps.grids; }
@@ -237,26 +265,27 @@ export class DesignDocument {
   asOfLastStep(): Design {
     const design = this.toDesign();
     for (const { map, key, value } of this.making.toReversed()) {
-      if (map === "crosses" || map === "walls") continue;
-      if (map === "about" && (key === "fills" || key === "borders")) {
-        if (value) design.play = { ...design.play, [key]: value };
+      if (map === "crosses" || map === "walls" || map === "notes" || map === "crossed") continue;
+      if (map === "about" && (key === "fills" || key === "borders" || key === "greyAfter")) {
+        if (value) design.play = { ...design.play, [key]: key === "greyAfter" ? Number(value) : value };
         else if (design.play) delete design.play[key];
       } else if (map === "about") design[key as "title" | "rules"] = (value as string | undefined) ?? "";
       else if (value === undefined) design[map].delete(key);
       else (design[map] as Map<string, unknown>).set(key, value);
     }
-    if (design.play && !design.play.fills && !design.play.borders) delete design.play;
+    if (design.play && !Object.keys(design.play).length) delete design.play;
     // A grid that comes back is in its old place, as names depend on it.
     if (this.making.some(({ map }) => map === "grids")) design.grids = new Map([...design.grids].sort(([a], [b]) => this.listed.get(a)! - this.listed.get(b)!));
     return design;
   }
 
   toDesign(): Design {
+    const play = this.play;
     return {
       id: this.id,
       title: this.title,
       rules: this.rules,
-      ...(this.play.fills || this.play.borders ? { play: this.play } : {}),
+      ...(Object.keys(play).length ? { play } : {}),
       colours: [...this.ownColours],
       grids: new Map(this.maps.grids),
       start: new Map(this.maps.start),
@@ -284,7 +313,7 @@ export class DesignDocument {
     this.past.push(step);
     this.future.length = 0;
     for (const { map, after } of step.changes) {
-      if (!after || map === "about" || map === "crosses" || map === "walls") continue;
+      if (!after || (map !== "grids" && map !== "start" && map !== "end")) continue;
       this.noteColours(map === "grids" ? inksOfGrid(after as GridEntry) : inksOfMark(after as Mark));
     }
     this.revision++;

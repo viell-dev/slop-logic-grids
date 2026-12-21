@@ -68,7 +68,7 @@ test("all six rectangles by borders, painting, then a mix with two rectangles le
   await designer.drag([[5, 0], [5, 6]]);
   await button("Check").click();
   await expect(different).toBeVisible();
-  await page.getByRole("switch").check();
+  await page.getByRole("switch", { name: "Tell me when it is solved" }).check();
   await designer.drag([[5, 3], [6, 3]]);
   await expect(solved).toBeVisible();
   await page.screenshot({ path: info.outputPath("mixed.png") });

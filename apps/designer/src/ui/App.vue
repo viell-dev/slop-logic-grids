@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
 import type { Drawing } from "../document/document";
-import { Game } from "../play/game";
+import type { Game } from "../play/game";
+import { openGame, playingHere, wasPlaying } from "./keptGame";
 import { propose, type Proposal } from "../play/proposal";
 import { sameSettings, toolsets, type ReadyMade } from "../tools/readyMade";
 import { draws, type Using } from "../tools/toolbox";
@@ -154,10 +155,11 @@ function play() {
       asks.value = "reading";
       return;
     }
-    trial = { design, revision: design.revision, game: new Game(design, tools) };
+    trial = { design, revision: design.revision, game: openGame(design, tools) };
   }
   observer.disconnect();
   playing.value = trial.game;
+  playingHere(design.id);
 }
 
 function decide(kind: "fills" | "borders", divide: boolean) {
@@ -173,6 +175,7 @@ function reviewAreas(finish: boolean) {
 }
 
 async function returnTo(drawing: Drawing, setup = false) {
+  playingHere(null);
   playing.value = null;
   studio.setDrawing(drawing);
   if (setup) {
@@ -394,6 +397,7 @@ onMounted(() => {
   document.addEventListener("visibilitychange", () => { if (document.hidden) void studio.keepNow(); }, { signal });
   // Another window has kept a tool.
   window.addEventListener("storage", () => studio.readMyTools(), { signal });
+  if (props.first && wasPlaying(studio.document.id)) play();
 });
 onBeforeUnmount(() => {
   observer.disconnect();
@@ -603,7 +607,7 @@ onBeforeUnmount(() => {
         @move="studio.moveToOther()"
         @remove="studio.deleteSelected()"
       />
-      <AnswerPanel v-if="state.added && !state.selected" ref="answers" :proposal="proposal" :repeats="state.added.again.length" @take="studio.takeAdded($event)" @read="(kind, divide) => studio.setReading(kind, divide)" />
+      <AnswerPanel v-if="state.added && !state.selected" ref="answers" :proposal="proposal" :repeats="state.added.again.length" @take="studio.takeAdded($event)" @read="(kind, divide) => studio.setReading(kind, divide)" @grey="studio.greyAfter($event)" />
       <AddedPanel v-if="state.added" :added="state.added" @take="studio.takeAdded($event)" />
       <RulesPanel :rules="state.rules" @write="studio.writeRules($event)" @done="studio.rulesWritten()" />
     </aside>

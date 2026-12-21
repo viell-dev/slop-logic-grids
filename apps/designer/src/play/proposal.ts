@@ -14,6 +14,7 @@ export interface Write {
   grids: string[];
   given: Map<Cell, string>;
   skip: Set<Cell>;
+  greyAfter?: number;
 }
 
 export interface Proposal extends ReturnType<typeof brushesFor>, ReturnType<typeof pensFor>, ReturnType<typeof divisionsFor> {
@@ -159,7 +160,8 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
     if (given.has(cell) && given.get(cell) !== text) miss("A different answer is locked in Start", keys.get(cell)!);
     else answer.set(cell, text);
   }
-  const write = { choices, long, grids, given, skip: stops(document, grids, answer) };
+  const { greyAfter } = document.play;
+  const write = { choices, long, grids, given, skip: stops(document, grids, answer), ...(greyAfter && { greyAfter }) };
   return { ...tools, write, answer, missing, total, ready: !missing.size };
 }
 

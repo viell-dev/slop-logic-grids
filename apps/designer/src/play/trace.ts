@@ -14,13 +14,19 @@ import { landingPlaces } from "../tools/places";
 import { onGrid, parts, route, type Pen } from "./paths";
 import { inside } from "./division";
 
-/** Use Auto's side reach (0.2) and leave its corners alone. A drag taken all the way back is not a click. */
-function clickOnSide(draft: Draft, field: Field, point: Point, click: (side: Place) => void) {
+/** Use Auto's side reach (0.2) and leave its corners alone. */
+export function sideAt(field: Field, point: Point) {
   const { lattice } = field;
   const cell = lattice.nearest(point);
   const side = cell && landingPlaces(lattice, () => false, "auto", false).at(cell, point);
+  return side && readPlace(side)?.kind === "side" && onGrid(field, side) ? side : null;
+}
+
+/** A drag taken all the way back is not a click. */
+function clickOnSide(draft: Draft, field: Field, point: Point, click: (side: Place) => void) {
+  const side = sideAt(field, point);
   let dragged = false;
-  if (side && readPlace(side)?.kind === "side" && onGrid(field, side)) {
+  if (side) {
     draft.settle(() => { if (!dragged) click(side); });
   }
   return (to?: Point) => { dragged ||= !to || distance(point, to) > 0.1; };

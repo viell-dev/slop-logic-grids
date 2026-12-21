@@ -555,6 +555,11 @@ export class Studio {
     this.document.edit((draft) => draft.set("about", kind, reading), null);
   }
 
+  greyAfter(count: number | undefined): void {
+    this.settle();
+    this.document.edit((draft) => draft.set("about", "greyAfter", count ? String(count) : undefined), null);
+  }
+
   finishAreas(remaining: Map<string, string[]>): void {
     this.settle();
     this.document.edit((draft) => {

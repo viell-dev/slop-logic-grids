@@ -15,7 +15,7 @@ can be saved as pictures.
 It is finished as a prototype: the repository owner has drawn puzzles of their own with it. [The
 plan](./docs/plans/prototype-22.md) says how each part of it behaves. [Prototype
 23](https://github.com/viell-dev/slop-logic-grids/milestone/23) is under way. You can [play
-puzzles](#play) in the designer by writing, shading and placing symbols. The previous designer,
+puzzles](#play) in the designer, take notes and come back to a game later. The previous designer,
 [Prototype 21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21), can still be
 run from its tag.
 
@@ -136,14 +136,21 @@ picture](./apps/designer/examples/three-axis-with-zero.json) on triangles. For l
 seven loop](./apps/designer/examples/seven-by-seven-loop.json), [Pearl
 loop](./apps/designer/examples/pearl-loop.json) or [Cut-out word
 search](./apps/designer/examples/cut-out-word-search.json). For areas, try [Rectangle
-division](./apps/designer/examples/rectangle-division.json).
+division](./apps/designer/examples/rectangle-division.json). For notes, [Nine boxes for
+Play](./apps/designer/examples/nine-boxes-play.json) has the same clues as the drawing exercise and
+a saved answer.
 
 - **Write** takes its characters from End. Digits and letters come with the rest of their set to
   keep missing ones a secret. A character in Start that Write could enter is a given and stays put.
-- Click a cell, drag across several or Shift-click to add more. Type or use the buttons. The same
-  character again clears it. Where End has longer answers, keep typing to add characters instead.
-  Backspace takes the last one. **Delete** erases the selected answers. The right button erases
-  where you click or drag.
+- Click a cell, drag across several or Shift-click to add more. One cell starts in **Answer**,
+  several in **Corner**. Choose a mode to keep it. Space cycles **Answer**, **Corner** and
+  **Centre** on the same cells. Type or use the buttons. Hold Shift for one corner note or Ctrl for
+  one centre note where the browser allows it.
+- **Colour** tints the selected cells. A note goes in every selected cell. Repeat to clear it.
+  Written notes hide under an answer and return when you clear it. **Delete** and the right button
+  erase in the current mode.
+- In **Answer**, the same character again clears it. Where End has longer answers, keep typing to
+  add characters instead. Backspace takes the last one.
 - Arrows move, Shift and arrows extend the selection, Tab goes to the next empty cell. Esc leaves
   the sheet for the controls. On the right, **How to answer** sits above the controls. **Show me**
   and **Help** (F1) open the same pictures for the selected tool.
@@ -173,14 +180,29 @@ division](./apps/designer/examples/rectangle-division.json).
   count when checking. A printed mark that the tool could draw is a given and stays put.
 - On the left, **Check** (Ctrl+Enter) and its result sit below the rules. Check compares with the
   saved answer. It knows nothing of the rules. **Tell me when it is solved** announces a match on
-  its own and starts off. **Start again** clears the answers in one step that you can undo.
+  its own and starts off. **Start again** clears answers and notes in one step that you can undo.
+
+Right-click a printed clue to cross it out or bring it back. The answer tool takes priority where it
+can make a mark. In a clue block, crossing out every clue in a row or column adds a green tick
+beside that stack. Only your crossings set the tick. **Hide notes** hides everything you noted
+except ✕. Check ignores all notes.
+
+The helpers start off. This browser remembers your switches across puzzles. An amber wash shows the
+lines shared by all selected cells. Blue edges follow the pointer. Both can include the region
+around the cells. To offer **Grey out used-up digits**, set **Grey out after** in End under **Answer
+tools**. Choose how many times each character can appear, including givens. You can still enter a
+dimmed character.
+
+Play keeps your answers, notes, selection, view and undo history in this browser, separate from the
+design file. Reload to continue, or open the same design and press **Play**. A change to the grids,
+Start or available moves starts a fresh game. Correcting a rule or fixing End keeps your game if the
+tools, choices and locked places stay the same. If the browser runs out of space, Play warns you.
 
 In End, **Answer tools** shows what can be entered. For now it covers text in whole cells, fills,
 symbols, areas, borders and lines through touching cells. For a loop you can start anywhere, go
 either way and draw it in several strokes. If something is missing, click its reason to select it.
-Until everything is covered, you can play without checking. Your answers last until you change the
-design, open another one or close the page. The [player plan](./docs/plans/prototype-23.md) lists
-what comes next.
+Until everything is covered, you can play without checking. The [player
+plan](./docs/plans/prototype-23.md) lists what comes next.
 
 Where colours cover the grid or borders split it, **Play** asks once what matters. Choose **The
 colours matter** for a picture, **The loop matters** for a loop, or **It divides the grid** for
@@ -204,8 +226,8 @@ stays in the list as a copy.
 
 A new tab begins with a new design while another tab has the last one open. You can open the same
 design in both. If you change it in both, the second one goes on as a copy, so nothing is
-overwritten. Undo lasts until you open or make another design, or close the page. **My tools** are
-no part of a design. This browser keeps them in the same way.
+overwritten. Undo for drawing lasts until you open or make another design, or close the page. **My
+tools** are no part of a design. This browser keeps them in the same way.
 
 [`apps/designer/examples/`](./apps/designer/examples/) holds designs to open and draw in, such as
 grids with gaps and with clue blocks, and the same grids with texts on every sort of place. Sixteen
@@ -216,10 +238,10 @@ mixed 6 × 6). Each puzzle has a script beside it that finds its one solution an
 it.
 
 **Files need not stay readable while there are prototypes.** A design with a saved choice about
-colours or borders uses version 7. Other designs still use version 6 from Prototype 22. The designer
-reads both. A file with marks that this version cannot draw yet opens all the same. The designer
-says how many there are and saves them unchanged, except that symbols in a cut cell move with its
-cuts as texts do.
+colours, borders or greying out characters uses version 7. Other designs still use version 6 from
+Prototype 22. The designer reads both. A file with marks that this version cannot draw yet opens all
+the same. The designer says how many there are and saves them unchanged, except that symbols in a
+cut cell move with its cuts as texts do.
 
 ## Contributing and reporting problems
 

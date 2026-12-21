@@ -77,6 +77,7 @@ test("a row pasted over givens, checking, erasing and undo stay separate from th
   await button("Check").click();
   await expect(page.getByText("This does not match the saved answer.")).toBeVisible();
   await designer.drag([[0.5, 0.5], [2.5, 0.5]]);
+  await button("Answer").click();
   await page.keyboard.press("0");
   await expect(page.getByText("This does not match the saved answer.")).toBeHidden();
   await expect(designer.sheet.locator('[data-key="text|g1/f:1,0"]')).toHaveText("7");
@@ -85,7 +86,7 @@ test("a row pasted over givens, checking, erasing and undo stay separate from th
   await expect(solved).toBeVisible();
   await page.keyboard.press("0");
   await designer.expectMarks(["text|g1/f:1,0"]);
-  await page.getByRole("switch").click();
+  await page.getByRole("switch", { name: "Tell me when it is solved" }).click();
   await button("Undo").click();
   await expect(solved).toBeVisible();
   await designer.drag([[0.5, 0.5], [2.5, 0.5]], "right");
@@ -157,7 +158,7 @@ test("incomplete coverage leads back to the marks that cannot be answered", asyn
   design.end.set("area|#1", cage("0,0", "3,0"));
   await load(designer, writeDesign(design));
   await button("Play").click();
-  await expect(page.getByRole("switch")).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: "Tell me when it is solved" })).toHaveCount(0);
   await page.keyboard.type("11");
   await expect(designer.sheet.locator('[data-key="text|g1/f:0,0"]')).toHaveText("11");
   await page.keyboard.press("Backspace");
@@ -200,7 +201,7 @@ for (const name of ["binary-strip", "four-elements"]) {
     await load(designer, file);
     const { button } = designer;
     await button("Play").click();
-    await page.getByRole("switch").click();
+    await page.getByRole("switch", { name: "Tell me when it is solved" }).click();
     const cells = new Fields(design.grids).list[0]!.cells;
     const answers = [...cells].flatMap((cell) => {
       const mark = design.end.get(keyOf("text", cell));
@@ -223,7 +224,7 @@ for (const name of ["binary-strip", "four-elements"]) {
     await button("Start").click();
     await load(designer, example(name === "binary-strip" ? "four-elements" : "binary-strip"));
     await button("Play").click();
-    await expect(page.getByRole("switch")).toBeChecked();
+    await expect(page.getByRole("switch", { name: "Tell me when it is solved" })).toBeChecked();
     await expect(solved).toBeHidden();
   });
 }

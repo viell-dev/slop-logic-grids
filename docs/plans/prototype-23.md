@@ -155,11 +155,11 @@ the same sort is replaced and different things live together, backing up restore
 undo, borders and lines do nothing on a click. Alt and Ctrl have no use for drawing here: answers
 sit on the grid, one of a sort. Only these differ:
 
-- **Write** selects first. Click or drag to select, Shift-click to add cells. Plain typing writes an
-  answer in every selected cell, in one undo step. Only a note key or a note tool makes it a note.
-  When answers are one character long, typing the same character again clears it, and so does
+- **Write** selects first. Click or drag to select, Shift-click to add cells. In **Answer**, typing
+  writes an answer in every selected cell, in one undo step. See [Notes](#notes) for the other
+  modes. When answers are one character long, typing the same character again clears it, and so does
   Backspace. Longer answers grow until the cursor moves, Backspace takes the last character, and a
-  repeated character is simply written twice. **Delete** erases the selected answers.
+  repeated character is simply written twice. **Delete** erases in the current mode.
 - On the keypad the full set of digits runs from 1 to 9 in three rows. When 0 is also offered, it
   sits below 8. Other sets flow in the order offered.
 - Arrow keys move and select only the new cell, Shift and arrows extend, Tab goes to the next empty
@@ -238,9 +238,10 @@ Notes are a layer of their own and are **never compared**.
 - Corner notes (Shift and a character), centre notes (Ctrl and a character) and colours. Space steps
   through answer, corner and centre for keyboards and browsers that keep Ctrl for themselves. The
   active one is always shown. All three modes work on the same selection, including several cells at
-  once. The owner expected notes by default for several cells in the first trial. Try that
-  interaction when notes are available in [slice
-  5](https://github.com/viell-dev/slop-logic-grids/issues/102).
+  once. Following the [first trial](https://github.com/viell-dev/slop-logic-grids/issues/192), try
+  **Answer** by default for one cell and **Corner** for several. An explicit choice stays in force
+  until changed or the game is started again. **Colour** has its own keys. Space from there goes
+  back to **Answer**.
 - A note goes into every selected cell. If all of them have it, it is removed from all.
 - A cell's written notes hide while it holds written text and come back when it is cleared.
 - A ✕ belongs to the answer tool it was made with and is stored with it, so a digit does not remove
@@ -249,6 +250,8 @@ Notes are a layer of their own and are **never compared**.
   outside the grid and in cells that take no answer, and on any clue while tracing or connecting.
   Where the active tool can mark a side, a click within its reach of that side marks ✕ there
   instead: 0.2 for Trace and Connect, and for Divide the reach that the pointer shows.
+- Try a green tick beside a stack when the solver has crossed out all its clues. Use the gap to the
+  grid if there is room. Uncrossing one removes the tick. It says only what the solver has marked.
 - **Hide notes** hides all of it except ✕, which would otherwise seem to block or vanish.
 
 ### Helpers
@@ -273,9 +276,9 @@ never part of the puzzle.
   differ in shape as well as colour, so both can show at once.
 - The last two need a saved answer that can be compared. Without one they cannot be switched on.
 - **A region** is found by walking from cell to cell without crossing a border in Start or one of
-  the heavier printed lines. The puzzle has regions when that gives at least two. This needs no
-  rules. Where a heavier line every five is only there for counting, the solver leaves the switch
-  off.
+  the heavier printed lines. An area outlined on its sides counts like a border. The puzzle has
+  regions when that gives at least two. This needs no rules. Where a heavier line every five is only
+  there for counting, the solver leaves the switch off.
 
 ### Undo, saving, starting again
 
@@ -284,6 +287,9 @@ never part of the puzzle.
   is locked. A changed clue therefore starts fresh. A corrected rule does not, nor does a corrected
   End that leaves the choices and locks as they were.
 - **Start again** is one undoable step.
+- The browser keeps the steps, the undo position, selection, cursor, tool choices and view. Opening
+  Play again does not repeat an old Check against a possibly corrected End. If a browser cannot save
+  a step, Play warns the solver and keeps working.
 - There is no timer. It puts people under pressure who came to think. There is no progress bar
   either. A count of what is left would tell the solver which cells matter.
 
@@ -378,8 +384,9 @@ The rim and holes are left out, because they are borders already.
 ## 7. What the file gains
 
 Slice 4 introduces version 7 with the two optional choices in
-[`play`](./drawing-model.md#1-the-design). Without a choice the file stays at version 6. The
-following is the target for the rest of the prototype. The author's full list comes in slice 6.
+[`play`](./drawing-model.md#1-the-design). Slice 5 adds optional `greyAfter` there while there is
+one Write tool. Without a choice the file stays at version 6. The following is the target for the
+rest of the prototype. The author's full list comes in slice 6.
 
 ```ts
 interface Play { answers: AnswerTool[]; leftOut: Key[] }         // in the file beside "start" and "end"
@@ -397,15 +404,12 @@ interface AnswerTool {
   ignoreCase?: true; anyLook?: true; ignoreDirection?: true; directed?: true; perLine?: true;
 }
 type Choice = { text: string } | { look: Look; turn?: number; from?: number };
-
-/** A game in progress. Kept in the browser, never written into the design. */
-interface Progress {
-  puzzle: string;                                                 // the design's id with a hash of its grids, Start, and the answer tools with locks and choices worked out
-  marks: Record<Key, Mark>;                                       // same names and marks as Start and End
-  selected: Place[];                                              // the last one has the cursor
-  notes: Record<"corner" | "centre" | "colour" | "crossed" | `not-${number}`, Record<Key, Mark>>; // `not-0`: the ✕ of the first answer tool; for Connect a line of one step, drawn as ✕
-}
 ```
+
+[Progress](../../apps/designer/src/play/game.ts) lives only in the browser. The
+[key](../../apps/designer/src/play/progress.ts) includes the design id and a hash of the grids,
+Start and effective answer tools, including choices and locks. The undo steps reconstruct the answer
+and notes without a second copy of either.
 
 The version goes up by one. [Files from Prototype 22 need not
 open](./prototype-22.md#9-files-rules-and-export). If `play` is all that is new they can, since a
@@ -473,12 +477,19 @@ the designer.
 
 Original constructions, built on the proof puzzles of Prototype 22 where possible.
 
+[Nine boxes for Play](../../apps/designer/examples/nine-boxes-play.json) keeps the 25 clues of the
+[exercise](../../apps/designer/examples/nine-boxes.json) and adds its [unique
+answer](../../apps/designer/examples/nine-boxes.test.ts). The [notes
+trial](../../apps/designer/e2e/notes.spec.ts) covers scenario 1 and crossing out a stack in
+scenario 2. Set `DESIGNER_EXTRA_BROWSERS=1` to run the keyboard trial in Firefox and WebKit too.
+WebKit is useful evidence for Safari, which still needs a check on an Apple device.
+
 [Split-colour picture](../../apps/designer/examples/split-colour-picture.json), [One star per
 region](../../apps/designer/examples/one-star-per-region.json) and [Three-axis picture with a
 zero](../../apps/designer/examples/three-axis-with-zero.json) have [comparison and stroke
 tests](../../apps/designer/src/play/brushes.test.ts) and [browser
 solves](../../apps/designer/e2e/shade-place.spec.ts). The latter also try the overshoot of scenario
-2 on a 15 × 15 sheet. Crossing out finished clues belongs to slice 5.
+2 on a 15 × 15 sheet.
 
 For Show mistakes at once, outline the extra shaded cell or the tile turned the other way, the star
 in its new place, or the triangle painted the wrong colour. Nothing should show at the empty place a

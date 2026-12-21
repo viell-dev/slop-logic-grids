@@ -1,4 +1,4 @@
-import { kindOf, type FillMark, type Mark, type SymbolMark } from "../document/design";
+import { kindOf, type FillMark, type Key, type Mark, type SymbolMark } from "../document/design";
 import type { DesignDocument, Draft } from "../document/document";
 import { fillAt, setFill } from "../document/fills";
 import { isPainted } from "../document/inks";
@@ -36,27 +36,26 @@ export function targetAt(sheet: DesignDocument, field: Field, point: Point, brus
   return place && accepts(brush, field, place) ? place : null;
 }
 
-/** Look for a whole tile first, even over the number on it. A coloured character is the fallback. */
-export function clueAt(sheet: DesignDocument, field: Field, point: Point, brush: Brush, shift: boolean): number {
-  const target = targetAt(sheet, field, point, brush, shift);
-  if (target && brush.choices.some((choice) => !locked(brush, target, choice))) return 0;
+/** Both the pipette and crossing out a clue use the places printed at the press. */
+export function cluesAt(sheet: DesignDocument, field: Field, point: Point, exact = false) {
   const { lattice } = field;
   const cell = lattice.nearest(point);
-  const items: { place: Place; mark: Mark; away: number }[] = [];
+  const items: { key: Key; place: Place; mark: Mark; away: number }[] = [];
   const at = toSheet(field, point);
   if (cell) {
     const cuts = cutsIn([sheet.marks("start")]);
+    const nearest = landingPlaces(lattice, cuts, "auto", false).at(cell, point);
     const places = new Set([
-      landingPlaces(lattice, cuts, "auto", false).at(cell, point),
+      nearest,
       landingPlaces(lattice, cuts, "spot", false).at(cell, point),
-      pieceAt(lattice, cuts, cell, point), cell,
+      ...(!exact || nearest === cell ? [pieceAt(lattice, cuts, cell, point), cell] : []),
     ]);
     for (const place of places) if (place) {
       for (const kind of ["text", "fill", "symbol"] as const) {
         for (const key of sheet.at("start", kind, place)) {
           const mark = sheet.get("start", key)!;
           const drawn = kind === "symbol" && symbolOnSheet(sceneOf(sheet), key, mark as SymbolMark, "start");
-          items.push({ place, mark, away: drawn ? distance(at, drawn.at) : 0 });
+          items.push({ key, place, mark, away: drawn ? distance(at, drawn.at) : 0 });
         }
       }
     }
@@ -66,8 +65,16 @@ export function clueAt(sheet: DesignDocument, field: Field, point: Point, brush:
     const mark = sheet.get("start", key)!;
     if (!("at" in mark) || !mark.at) continue;
     const read = readPlace(mark.at);
-    if (read?.kind === "free" && distance(read.at, at) <= mark.look.size / 2) items.unshift({ place: mark.at, mark, away: distance(at, read.at) });
+    if (read?.kind === "free" && distance(read.at, at) <= mark.look.size / 2) items.unshift({ key, place: mark.at, mark, away: distance(at, read.at) });
   }
+  return items;
+}
+
+/** Look for a whole tile first, even over the number on it. A coloured character is the fallback. */
+export function clueAt(sheet: DesignDocument, field: Field, point: Point, brush: Brush, shift: boolean): number {
+  const target = targetAt(sheet, field, point, brush, shift);
+  if (target && brush.choices.some((choice) => !locked(brush, target, choice))) return 0;
+  const items = cluesAt(sheet, field, point);
   const offered = brush.choices.map(choiceKey);
   const inks: Choice[] = [];
   if (brush.name === "Place") items.sort((a, b) => a.away - b.away);

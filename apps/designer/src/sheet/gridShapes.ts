@@ -290,6 +290,11 @@ function crossing({ lattice }: Field, [a, b]: [Cell, Cell]): Crossing | null {
   return null;
 }
 
+/** Regions in Play follow exactly the heavy lines visible on the paper. */
+export function heavyBetween(field: Field, a: Cell, b: Cell): boolean {
+  return !!field.grid.look.heavyEvery && (field.block ?? field.grid).look.lines !== "none" && isHeavy(field, crossing(field, [a, b]));
+}
+
 /**
  * Every n-th line is heavier, counted from the first printed line of cells. The stacks of a clue block stand on the lines
  * of their grid, so that the line between two of them is heavier where that between their lines is.

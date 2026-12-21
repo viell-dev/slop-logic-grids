@@ -17,7 +17,7 @@ test("seven by seven, mouse only with no helpers, including a wrong turn taken b
   const { button, sheet } = designer;
   await open(designer, "seven-by-seven-loop");
   await expect(button("Trace")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("switch")).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Tell me when it is solved" })).not.toBeChecked();
   await page.screenshot({ path: info.outputPath("loop.png") });
   const world = sheet.locator(".world");
   const before = await world.innerHTML();
