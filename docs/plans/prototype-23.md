@@ -160,6 +160,14 @@ sit on the grid, one of a sort. Only these differ:
 - Arrow keys move and select only the new cell, Shift and arrows extend, Tab goes to the next empty
   cell. Entering the sheet selects the first empty cell if nothing is selected. Esc leaves the
   sheet, and Tab then goes through the controls.
+- **Trace** goes from corner to corner. Shift adds the centres of cells and the middles of sides,
+  for cuts and half sides. Two halves cover the same ground as a whole side. **Connect** goes
+  through the centres of touching cells, including cells that meet at a corner. A line with a free
+  end, a jump or stops of another kind is left for the author to fix.
+- With **Each drag is its own line**, Connect keeps each drag separate and compares the whole path,
+  in either direction. A word can share letters or a stretch with another word. Retracing the whole
+  word erases that word alone. Other lines compare the pairs they join, however many strokes it
+  took.
 
 ### Picking a colour or symbol
 
@@ -191,7 +199,8 @@ sit on the grid, one of a sort. Only these differ:
   every symbol the solver put there, and cannot be placed beside a given one. With Connect a ✕ says
   that two cells are not joined. A right drag from one cell to the other sets it, and so does a
   click within 0.2 of the side between them. At a corner, where several pairs meet, a click does
-  nothing.
+  nothing. With Trace, right-click a side within the same reach or drag along it. A right drag with
+  Shift can also cross out cuts. Backing up all the way leaves no click behind.
 - **An answer and a ✕ replace each other,** as two fills do. Backing up brings back what was there.
 - **Answers are erased with the left button,** by starting on the same one, as in the designer, or
   with **Empty**.
@@ -460,6 +469,20 @@ solves](../../apps/designer/e2e/shade-place.spec.ts). The latter also try the ov
 For Show mistakes at once, outline the extra shaded cell or the tile turned the other way, the star
 in its new place, or the triangle painted the wrong colour. Nothing should show at the empty place a
 star came from.
+
+[Seven by seven loop](../../apps/designer/examples/seven-by-seven-loop.json) is the mouse trial in
+scenario 3. It has no printed crosses. [Its
+proof](../../apps/designer/examples/seven-by-seven-loop.test.ts) settles every side using only the
+numbers and the rule that a dot has two lines or none. [Edge
+loop](../../apps/designer/examples/edge-loop.json), [Pearl
+loop](../../apps/designer/examples/pearl-loop.json) and [Cut-out word
+search](../../apps/designer/examples/cut-out-word-search.json) have [comparison and stroke
+tests](../../apps/designer/src/play/paths.test.ts). The [browser
+solves](../../apps/designer/e2e/trace-connect.spec.ts) include all four.
+
+Show mistakes at once should leave a missing side alone, outline a spare side or a wrong join, and
+outline a whole highlight that joins parts of two words. Even if every pair belongs to some word,
+that highlight belongs to none.
 
 | #   | Puzzle               | What it proves                                                                                                    |
 | --- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |

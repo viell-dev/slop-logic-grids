@@ -15,7 +15,9 @@ import type { Uses } from "../tools/recolour";
 import type { DrawingToolId, Using } from "../tools/toolbox";
 import type { Choice } from "../play/brushes";
 
-export function choiceWords(choice: Choice): string {
+export function choiceWords(choice: Choice | BorderLook | LineLook): string {
+  if ("ends" in choice) return lineWords(choice) + (choice.apart ? ", separate lines" : "");
+  if ("dash" in choice) return borderWords(choice) + " border";
   if ("paint" in choice) {
     const paint = paintWords(choice.paint);
     return choice.facing === undefined ? paint : paint + ", first colour " + facingWords(choice.facing);

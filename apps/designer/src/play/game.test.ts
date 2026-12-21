@@ -78,7 +78,7 @@ describe("proposing Write", () => {
   });
 
   it("never solves a puzzle with no answer tools", () => {
-    for (const doc of [puzzle(), example("edge-loop")]) {
+    for (const doc of [puzzle(), example("rectangle-division")]) {
       const game = play(doc);
       game.tellWhenSolved(true);
       expect(game.result).toBeNull();
