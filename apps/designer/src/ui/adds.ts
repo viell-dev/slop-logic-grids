@@ -56,7 +56,7 @@ export class EndAdds {
     document.onTouched((touched) => {
       for (const { map, key } of touched) {
         if (map === "end") this.notes.delete(key);
-        else if (map !== "about") this.forget();
+        else if (map !== "about" && map !== "play") this.forget();
       }
     });
   }

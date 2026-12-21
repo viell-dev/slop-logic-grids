@@ -607,7 +607,8 @@ onBeforeUnmount(() => {
         @move="studio.moveToOther()"
         @remove="studio.deleteSelected()"
       />
-      <AnswerPanel v-if="state.added && !state.selected" ref="answers" :proposal="proposal" :repeats="state.added.again.length" @take="studio.takeAdded($event)" @read="(kind, divide) => studio.setReading(kind, divide)" @grey="studio.greyAfter($event)" />
+      <AnswerPanel v-if="state.added && !state.selected" ref="answers" :proposal="proposal" :repeats="state.added.again.length"
+        @take="studio.takeAdded($event)" @read="(kind, divide) => studio.setReading(kind, divide)" @change="studio.setPlay($event)" />
       <AddedPanel v-if="state.added" :added="state.added" @take="studio.takeAdded($event)" />
       <RulesPanel :rules="state.rules" @write="studio.writeRules($event)" @done="studio.rulesWritten()" />
     </aside>

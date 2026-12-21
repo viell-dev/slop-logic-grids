@@ -8,7 +8,7 @@ import { startSays } from "./says";
 /** A game's notes, crosses and Divide borders travel through history but never into a design. */
 export interface Notes { corner?: string[]; centre?: string[]; colour?: Ink }
 export interface Maps {
-  grids: GridEntry; start: Mark; end: Mark; about: string;
+  grids: GridEntry; start: Mark; end: Mark; about: string; play: Play;
   crosses: true; walls: BorderMark; notes: Notes; crossed: true;
 }
 export type MapName = keyof Maps;
@@ -83,12 +83,12 @@ export class DesignDocument {
       start: new Map(design.start),
       end: new Map(design.end),
       about: new Map([["title", design.title], ["rules", design.rules]]),
+      play: new Map(design.play ? [["settings", design.play]] : []),
       crosses: new Map(),
       walls: new Map(),
       notes: new Map(),
       crossed: new Map(),
     };
-    for (const [key, value] of Object.entries(design.play ?? {})) this.maps.about.set(key, String(value));
     for (const id of this.maps.grids.keys()) this.listed.set(id, this.listed.size);
     for (const drawing of ["start", "end"] as const) for (const key of this.maps[drawing].keys()) this.number(drawing, key, true);
     this.ownColours = [...design.colours];
@@ -119,12 +119,7 @@ export class DesignDocument {
   get id(): string { return this.name; }
   get title(): string { return this.maps.about.get("title") ?? ""; }
   get rules(): string { return this.maps.about.get("rules") ?? ""; }
-  get play(): Play {
-    const fills = this.maps.about.get("fills") as Play["fills"];
-    const borders = this.maps.about.get("borders") as Play["borders"];
-    const greyAfter = Number(this.maps.about.get("greyAfter"));
-    return { ...(fills && { fills }), ...(borders && { borders }), ...(greyAfter && { greyAfter }) };
-  }
+  get play(): Play { return this.maps.play.get("settings") ?? {}; }
   get notes(): ReadonlyMap<Place, Notes> { return this.maps.notes; }
   get crossed(): ReadonlyMap<Key, true> { return this.maps.crossed; }
   get walls(): ReadonlyMap<Key, BorderMark> { return this.maps.walls; }
@@ -266,14 +261,13 @@ export class DesignDocument {
     const design = this.toDesign();
     for (const { map, key, value } of this.making.toReversed()) {
       if (map === "crosses" || map === "walls" || map === "notes" || map === "crossed") continue;
-      if (map === "about" && (key === "fills" || key === "borders" || key === "greyAfter")) {
-        if (value) design.play = { ...design.play, [key]: key === "greyAfter" ? Number(value) : value };
-        else if (design.play) delete design.play[key];
+      if (map === "play") {
+        if (value) design.play = value as Play;
+        else delete design.play;
       } else if (map === "about") design[key as "title" | "rules"] = (value as string | undefined) ?? "";
       else if (value === undefined) design[map].delete(key);
       else (design[map] as Map<string, unknown>).set(key, value);
     }
-    if (design.play && !Object.keys(design.play).length) delete design.play;
     // A grid that comes back is in its old place, as names depend on it.
     if (this.making.some(({ map }) => map === "grids")) design.grids = new Map([...design.grids].sort(([a], [b]) => this.listed.get(a)! - this.listed.get(b)!));
     return design;

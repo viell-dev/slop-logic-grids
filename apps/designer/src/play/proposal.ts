@@ -1,8 +1,8 @@
-import { keyOf, kindOf, placeOf, type FillMark, type Key, type Mark } from "../document/design";
+import { keyOf, kindOf, placeOf, type AnswerKind, type FillMark, type Key, type Mark } from "../document/design";
+import { characters, visibleCharacters } from "../document/characters";
 import type { DesignDocument } from "../document/document";
 import { startSays } from "../document/says";
 import { gridOf, type Cell } from "../geometry/names";
-import { characters } from "../tools/typing";
 import { brushesFor } from "./brushes";
 import { divisionsFor } from "./division";
 import { pensFor } from "./paths";
@@ -21,19 +21,28 @@ export interface Proposal extends ReturnType<typeof brushesFor>, ReturnType<type
   write: Write | null;
   /** The author's side only. A cell name includes its grid. */
   answer: Map<Cell, string>;
+  written: { long: boolean } | null;
   missing: Map<string, Key[]>;
   total: number;
   ready: boolean;
 }
 
-/** Fold full-width letters and digits only. Other compatibility forms may be different puzzle symbols. */
-export function answerText(text: string): string {
-  return text.replace(/\p{Default_Ignorable_Code_Point}/gu, "")
-    .replace(/[０-９Ａ-Ｚａ-ｚ]/gu, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
-    .trim().normalize("NFC");
+export function toolName(proposal: Proposal, kind: AnswerKind): string {
+  return proposal.reading.answers?.[kind]?.name ?? kind;
 }
 
-function choicesOf(used: Set<string>): string[] {
+export const answerText = (text: string): string => visibleCharacters(text).trim();
+
+// Compare one key at a time. Even when ignoring case, one character cannot stand for two.
+export const fold = (key: string) => key.toLowerCase().toUpperCase().normalize("NFC");
+export function sameText(a: string, b: string, ignoreCase: boolean): boolean {
+  if (a === b) return true;
+  if (!ignoreCase) return false;
+  const left = characters(a), right = characters(b);
+  return left.length === right.length && left.every((key, i) => fold(key) === fold(right[i]!));
+}
+
+export function choicesOf(used: Set<string>): string[] {
   const choices = new Set(used);
   for (const range of ["123456789", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"]) {
     if ([...range].some((c) => used.has(c)) || (range[0] === "1" && used.has("0"))) {
@@ -41,6 +50,13 @@ function choicesOf(used: Set<string>): string[] {
     }
   }
   return [...choices].sort();
+}
+
+/** Both panels show the same buttons. Only a full set of digits puts zero below eight. */
+export function keypadFor(choices: string[]) {
+  const sequence = choices.join("");
+  const withZero = sequence === "0123456789";
+  return { keypad: withZero ? [...choices.slice(1), "0"] : choices, phone: withZero || sequence === "123456789", withZero };
 }
 
 /** Suggest a stop only when the blanks are exactly all cells of one or more distinct fill looks. */
@@ -143,26 +159,42 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
     ...brushesFor(document, drawings, miss, (grids, occupied) => stops(document, grids, occupied)),
     ...pensFor(document, paths, miss),
   };
-  if (!used.size) return { ...tools, write: null, answer, missing, total, ready: !!(tools.division || tools.brushes.length || tools.pens.length) && !missing.size };
+  const settings = tools.reading.answers?.Write;
+  const written = used.size ? { long } : null;
+  if (!written && !settings?.choices) {
+    const ready = !!(tools.division || tools.brushes.length || tools.pens.length) && !missing.size;
+    return { ...tools, write: null, written, answer, missing, total, ready };
+  }
+  // With no examples, offer a hand-set keypad on the grids but keep the clue blocks for clues.
+  if (!written) for (const [id, grid] of document.grids) if (grid.kind !== "clues") on.add(id);
   const grids = [...document.grids.keys()].filter((id) => on.has(id));
-  const choices = choicesOf(used);
-  const offered = new Set(choices);
+  long = settings?.long ?? long;
+  const choices = settings?.choices ? [...new Set(characters(visibleCharacters(settings.choices)))].sort() : choicesOf(used);
+  const ignoreCase = !!settings?.ignoreCase;
+  const compare = ignoreCase ? fold : (key: string) => key;
+  const offered = new Set(choices.map(compare));
+  const canType = (parts: string[]) => parts.every((c) => offered.has(compare(c)));
   const given = new Map<Cell, string>();
   for (const [key, mark] of document.marks("start")) {
     if (!("text" in mark)) continue;
     const cell = placeOf(key);
     if (!on.has(gridOf(cell) ?? "") || !document.fields.of(cell)?.cells.has(cell)) continue;
     const { text, parts } = read(mark.text);
-    if (parts.length && (long || parts.length === 1) && parts.every((c) => offered.has(c))) given.set(cell, text);
+    if (parts.length && (long || parts.length === 1) && canType(parts)) given.set(cell, text);
   }
   for (const [cell, text] of given) answer.set(cell, text);
   for (const [cell, text] of texts) {
-    if (given.has(cell) && given.get(cell) !== text) miss("A different answer is locked in Start", keys.get(cell)!);
-    else answer.set(cell, text);
+    const locked = given.get(cell);
+    const { parts } = read(text);
+    if (locked && !sameText(locked, text, ignoreCase)) miss("A different answer is locked in Start", keys.get(cell)!);
+    else if (!long && parts.length > 1) miss("Write allows only one character per cell", keys.get(cell)!);
+    else if (!canType(parts)) miss("A character is missing from the keypad", keys.get(cell)!);
+    answer.set(cell, text);
   }
   const { greyAfter } = document.play;
-  const write = { choices, long, grids, given, skip: stops(document, grids, answer), ...(greyAfter && { greyAfter }) };
-  return { ...tools, write, answer, missing, total, ready: !missing.size };
+  const skip = written ? stops(document, grids, answer) : new Set<Cell>();
+  const write = { choices, long, grids, given, skip, ...(greyAfter && { greyAfter }) };
+  return { ...tools, write, written, answer, missing, total, ready: total > 0 && !missing.size };
 }
 
 /** Both lists include the givens. Compare the whole answer, including anything in an otherwise empty cell. */
@@ -176,6 +208,10 @@ export function matches(proposal: Proposal, marks: ReadonlyMap<Key, Mark>, walls
     if (text) actual.set(placeOf(key), text);
   }
   if (actual.size !== answer.size) return false;
-  for (const [cell, text] of actual) if (answer.get(cell) !== text) return false;
+  const ignoreCase = !!proposal.reading.answers?.Write?.ignoreCase;
+  for (const [cell, text] of actual) {
+    const expected = answer.get(cell);
+    if (expected === undefined || !sameText(expected, text, ignoreCase)) return false;
+  }
   return proposal.sameDrawing(marks) && proposal.samePaths(marks) && proposal.sameDivision(marks, walls);
 }

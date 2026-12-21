@@ -93,6 +93,14 @@ the author is told, because no solver could enter it.
 **Answer tools** shows in the designer's panel while End is open and nothing is selected. It is
 filled in from End, so a simple puzzle needs nothing more than pressing **Play**.
 
+Changing one setting leaves the others following the drawing. For example, renaming Write to
+**Element** still lets a fifth symbol drawn in End join the four already on the keypad. Typing the
+characters into **Characters** sets that list until **Use characters from End** is pressed. **Add
+Write** starts with 1 to 9 on the grids, leaving clue blocks alone when there is no written answer.
+Checking, givens, matching highlights and greying out all use the same choice about upper and lower
+case. Each character is compared with one character, even where changing case would spell it with
+two letters.
+
 | Setting        | Meaning                                                                                              |
 | -------------- | ---------------------------------------------------------------------------------------------------- |
 | Name           | What the solver reads, for example "Digit"                                                           |
@@ -391,27 +399,32 @@ The rim and holes are left out, because they are borders already.
 
 ## 7. What the file gains
 
-Slice 4 introduces version 7 with the two optional choices in
-[`play`](./drawing-model.md#1-the-design). Slice 5 adds optional `greyAfter` there while there is
-one Write tool. Without a choice the file stays at version 6. The following is the target for the
-rest of the prototype. The author's full list comes in slice 6.
+Slice 4 introduced version 7 with the two optional choices in
+[`play`](./drawing-model.md#1-the-design). Slice 5 added optional `greyAfter` there. Slice 6 adds
+version 8 for changes to individual tools. One tool collects all marks of its kind. Only the
+author's changes are saved under that tool's name in `answers`, so drawing more of End can still
+change the rest. The [drawing model](./drawing-model.md#1-the-design) gives the fields in use now.
+The following is the target for the rest of the prototype.
 
 ```ts
-interface Play { answers: AnswerTool[]; leftOut: Key[] }         // in the file beside "start" and "end"
+type Kind = "Write" | "Shade" | "Place" | "Trace" | "Connect" | "Divide";
+interface Play {
+  fills?: "shade" | "divide"; borders?: "trace" | "divide"; greyAfter?: number;
+  answers?: Partial<Record<Kind, AnswerTool>>;
+  leftOut?: Key[];
+}
 
 interface AnswerTool {
-  name: string;
-  kind: "write" | "shade" | "place" | "trace" | "connect" | "divide";
-  grids: string[];
-  on: ("cell" | "side" | "corner" | "piece" | "spot" | "cut")[];
-  choices: Choice[];                                              // in their natural order
+  name?: string;
+  grids?: string[];
+  on?: ("cell" | "side" | "corner" | "piece" | "spot" | "cut")[];
+  choices?: string | Choice[];                                    // a string of keys for Write
   given?: Look[]; scenery?: Look[];                               // where the author decided otherwise
-  skip: Look[];                                                   // cells with these fills take no answer
-  greyAfter?: number;
-  long?: true;                                                    // Write: answers may have more than one character
-  ignoreCase?: true; anyLook?: true; ignoreDirection?: true; directed?: true; perLine?: true;
+  skip?: Look[];                                                  // cells with these fills take no answer
+  long?: boolean;                                                 // Write: answers may have more than one character
+  ignoreCase?: boolean; anyLook?: boolean; ignoreDirection?: boolean; directed?: boolean; perLine?: boolean;
 }
-type Choice = { text: string } | { look: Look; turn?: number; from?: number };
+type Choice = { look: Look; turn?: number; from?: number };
 ```
 
 [Progress](../../apps/designer/src/play/game.ts) lives only in the browser. The
@@ -419,10 +432,9 @@ type Choice = { text: string } | { look: Look; turn?: number; from?: number };
 Start and effective answer tools, including choices and locks. The undo steps reconstruct the answer
 and notes without a second copy of either.
 
-The version goes up by one. [Files from Prototype 22 need not
-open](./prototype-22.md#9-files-rules-and-export). If `play` is all that is new they can, since a
-missing list is proposed from End as for any new design. There is one kind of file, for the designer
-and for the player.
+Without any settings, the file stays at version 6. [Files from Prototype 22 need not
+open](./prototype-22.md#9-files-rules-and-export), but they still do. There is one kind of file for
+the designer and the player.
 
 `leftOut` names marks of End. Running numbers are written anew on saving, so rewrite these names
 with them, and drop those whose mark is gone. Colours in answer tools count as used, and **Change it

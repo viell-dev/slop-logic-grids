@@ -182,7 +182,7 @@ describe("which marks Divide compares", () => {
     expect(plain.questions).toEqual(new Set(["borders"]));
     expect(plain.pens[0]!.name).toBe("Trace");
     const draft = doc.begin(null);
-    draft.set("about", "borders", "divide");
+    draft.set("play", "settings", { borders: "divide" });
     expect(writeDesign(doc.asOfLastStep())).toBe(before);
     draft.commit();
     const file = writeDesign(doc.toDesign());

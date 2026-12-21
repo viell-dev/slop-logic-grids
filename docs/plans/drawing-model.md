@@ -13,7 +13,7 @@ test fixture.
 ```ts
 interface Design {
   format: "logic-grids";
-  version: 6 | 7;
+  version: 6 | 7 | 8;
   id: string;                           // random, made once, kept through every save
   title: string;
   rules: string;                        // as typed, with a little CommonMark in it; never interpreted
@@ -23,7 +23,15 @@ interface Design {
   tools: Record<string, { name: string }>; // only in the file: the ready-made tools that marks name in `by`
   start: Record<Key, Mark>;
   end: Record<Key, Mark>;
-  play?: { fills?: "shade" | "divide"; borders?: "trace" | "divide"; greyAfter?: number };
+  play?: { fills?: "shade" | "divide"; borders?: "trace" | "divide"; greyAfter?: number; answers?: Answers };
+}
+interface Answers {
+  Write?: { name?: string; choices?: string; long?: boolean; ignoreCase?: boolean };
+  Shade?: { name?: string };
+  Place?: { name?: string };
+  Trace?: { name?: string };
+  Connect?: { name?: string };
+  Divide?: { name?: string };
 }
 ```
 
@@ -42,8 +50,14 @@ Version 7 adds the author's answers to the [two possible readings of
 End](./prototype-23.md#2-how-the-program-knows-what-a-solver-may-do). Each choice applies to the
 whole design where that question arises. The author can also set `greyAfter`, a whole number from 1
 to 250,000. It offers the solver a switch to dim characters once they appear that often, counting
-givens and answers. All three are optional. With none, the writer leaves out `play` and writes
-version 6. The reader accepts both versions.
+givens and answers.
+
+Version 8 adds `answers`. The author can change the name of any tool and set the characters, length
+and case comparison for Write. A string of characters supplies the keys, one per distinct visible
+character, with a space as a key too. Setting `long` to false limits the answer to one character
+even if End holds longer text. A missing setting follows [the proposal from
+End](./prototype-23.md#3-setting-it-up). The writer uses version 7 without `answers` and version 6
+without `play`. The reader accepts all three.
 
 While trying a puzzle, the player uses a separate document. Its grids and Start are copies of the
 designer’s maps and its upper drawing begins empty. It uses the same keys, strokes and undo as the
