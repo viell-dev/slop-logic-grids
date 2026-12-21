@@ -49,7 +49,7 @@ const compared = list.format(game.tools.map((kind) => {
 const {
   host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
   focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer, aim,
-  writing, multiple, setMultiple, hidden, helpers, used, toggle, leave, saved, started,
+  writing, multiple, setMultiple, hidden, helpers, used, toggle, leave, saved, started, puzzleView, togglePicture,
 } = usePlaySheet(game, props.designerView, help);
 const regions = game.active && game.guides.hasRegions;
 const guides = [
@@ -157,6 +157,9 @@ function check() {
             <template v-if="result === 'match'">
               <strong><Icon name="check" /> Solved!</strong>
               <p>This matches the saved answer.</p>
+              <button type="button" class="quiet" @mousedown.prevent @click="togglePicture">
+                {{ puzzleView ? "Show the whole puzzle" : "Show the picture alone" }}
+              </button>
             </template>
             <template v-else-if="result === 'different'">
               <strong>This does not match the saved answer.</strong>
@@ -333,7 +336,11 @@ function check() {
     </section>
 
     <footer class="status">
-      <div v-if="dividing" class="hints">
+      <div v-if="puzzleView" class="hints">
+        <span class="hint"><kbd>Esc</kbd> show the whole puzzle</span>
+        <span class="hint">You can still change your answer.</span>
+      </div>
+      <div v-else-if="dividing" class="hints">
         <span class="hint"><kbd>Drag</kbd> {{ mode || "border or paint" }}</span>
         <span v-if="mode !== 'Paint'" class="hint"><kbd>Shift</kbd> {{ game.proposal.division?.sidesOnly ? "half sides" : "cuts" }}</span>
         <span class="hint"><kbd>Right button</kbd> ✕ or clear paint</span>
@@ -356,7 +363,7 @@ function check() {
         <span class="hint"><kbd>Esc</kbd> leave sheet</span>
       </div>
       <strong class="drawing">Play</strong>
-      <span id="playing-where" aria-live="polite">{{ where }}</span>
+      <span id="playing-where" aria-live="polite">{{ puzzleView ? "Picture alone" : where }}</span>
     </footer>
   </div>
 </template>
@@ -367,6 +374,7 @@ function check() {
 .instructions { overflow-y: auto; min-height: 6rem; }
 .puzzle .comparison { flex: none; border: 0; }
 .comparison .main { min-height: 2.125rem; }
+.comparison .quiet { min-height: 2rem; }
 .help nav.compact { display: none; }
 @media (max-width: 79rem) {
   .help nav.compact { display: flex; }

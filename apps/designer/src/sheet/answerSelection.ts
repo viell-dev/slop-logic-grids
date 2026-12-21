@@ -30,18 +30,20 @@ export function openAreas(document: DesignDocument, { open, gaps }: Division) {
 }
 
 /** One rim around the selection. A dotted cursor can travel over givens without selecting them. */
-export function answerSelection(game: Game): Shape[] {
+export function answerSelection(game: Game, pictureOnly = false): Shape[] {
   const { selected, sheet, cursor, active, result, proposal: { division } } = game;
-  const shapes = [...noteShapes(game), ...guideShapes(game)];
+  const shapes = pictureOnly ? [] : [...noteShapes(game), ...guideShapes(game)];
   if (division) {
     const list = divisionList(sheet.fields, division, sheet.marks("end"), sheet.walls);
     for (const part of list) {
       if (division.given.has(part)) continue;
+      if (pictureOnly && sheet.fields.of(part)?.block) continue;
       const full = result === "match" || borderAt(sheet, "walls", part);
       const look = full ? WALL : { ...WALL, width: 0.035 };
       shapes.push(...borderShapes(sheet.fields.of(part)!, part, look, look.ink));
     }
   }
+  if (pictureOnly) return shapes;
   let crosses = "";
   for (const key of sheet.crosses.keys()) {
     const [place, other] = key.slice(key.indexOf("|") + 1).split(" ") as [string, string?];

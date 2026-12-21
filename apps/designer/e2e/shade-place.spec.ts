@@ -50,9 +50,30 @@ for (const by of ["keys", "panel", "clues"]) {
       }
     }
     await designer.drag([[0.5, 0.5], [1.5, 0.5]], "right");
+    const alone = button("Show the picture alone");
+    await expect(alone).toHaveCount(0);
     await button("Check").click();
     await expect(page.getByText("Solved!", { exact: true })).toBeVisible();
-    if (by === "clues") await page.screenshot({ path: info.outputPath("tiles.png") });
+    if (by === "clues") {
+      await page.screenshot({ path: info.outputPath("tiles.png") });
+      const before = await designer.view();
+      const marks = await designer.marks();
+      const crosses = sheet.locator('[data-layer="selection"] path');
+      await expect(crosses).toHaveCount(2);
+      await page.getByRole("switch", { name: "Lines through the pointer" }).check();
+      await alone.click();
+      await designer.move([2.5, 0.5]);
+      await expect(sheet.locator('[data-layer="printed"] svg:visible, [data-layer="guides"] svg:visible, [data-layer="start text"] svg:visible')).toHaveCount(0);
+      await expect(sheet.locator('[data-layer="end fill"] svg').first()).toBeVisible();
+      await expect(crosses).toHaveCount(0);
+      await page.screenshot({ path: info.outputPath("picture.png") });
+      await button("Zoom out").click();
+      await button("Show the whole puzzle").click();
+      await expect.poll(() => designer.view()).toEqual(before);
+      await expect(sheet.locator('[data-layer="start text"] svg').first()).toBeVisible();
+      await expect(crosses).toHaveCount(2);
+      await designer.expectMarks(marks);
+    }
     // The other diagonal has the same two colours. A stray whole tile fails independently.
     for (const x of [2.5, 0.5]) {
       await choose(4);
@@ -103,7 +124,13 @@ test("shade all three directions of the triangular picture with a zero and blank
   await designer.button("Check").click();
   await expect(page.getByText("Solved!", { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath("triangles.png") });
+  await designer.button("Show the picture alone").click();
+  await expect(designer.sheet.locator('[data-layer="start text"] svg:visible')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("triangle-picture.png") });
   await designer.drag([toSheet(field, centreOf(field.lattice, cells[4]!))]);
+  await expect(designer.sheet.locator('[data-layer="printed"] svg').first()).toBeVisible();
+  await expect(designer.button("Show the picture alone")).toHaveCount(0);
+  await expect(designer.button("Show the whole puzzle")).toHaveCount(0);
   await designer.button("Check").click();
   await expect(page.getByText("This does not match the saved answer.")).toBeVisible();
 });

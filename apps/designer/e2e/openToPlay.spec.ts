@@ -115,6 +115,50 @@ test("an open question, an uncovered answer or an empty puzzle reveals nothing a
   }
 });
 
+test("the picture keeps givens, hides clue trays and their marks, and never replaces the saved view", async ({ designer, page }) => {
+  const { button, sheet } = designer;
+  const design = newDesign({ kind: "square", columns: 3, rows: 1 }, { dots: true, lines: "none", frame: "none", paper: "#ffffff" },
+    { sides: [{ axis: "y", end: "start" }], slots: 2 });
+  const slots = ["g1.top/f:0;0", "g1.top/f:1;0", "g1.top/f:1;1"];
+  design.start.set("line|#1", { runs: [slots], look: { ink: "auto", width: 0.1, dash: "solid", ends: ["none", "none"] } });
+  design.start.set("area|#2", { cells: slots, look: { outline: "sides", wash: "#e07a1f", ink: "auto", width: 0.1 } });
+  design.start.set("text|g1/f:0,0", text("1"));
+  design.end.set("text|g1/f:1,0", text("2"));
+  await page.goto("./?play");
+  await designer.chooseFile(writeDesign(design));
+  const clues = sheet.locator('[data-layer="start line"] [data-key]:visible, [data-layer="start area"] [data-key]:visible, [data-layer="start wash"] [data-key]:visible');
+  const paper = sheet.locator('[data-layer="paper"] svg:visible');
+  const alone = button("Show the picture alone");
+  await expect(clues).toHaveCount(3);
+  await expect(paper).toHaveCount(2);
+  await page.keyboard.press("2");
+  await expect(alone).toHaveCount(0);
+  await page.keyboard.press("Control+Enter");
+  await button("Zoom out").click();
+  const before = await designer.view();
+  await alone.click();
+  await expect(clues).toHaveCount(0);
+  await expect(paper).toHaveCount(1);
+  await expect(sheet.getByText("1", { exact: true })).toBeVisible();
+  await expect(sheet.getByText("2", { exact: true })).toBeVisible();
+  await expect(sheet.locator('[data-layer="selection"] path')).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(clues).toHaveCount(3);
+  await alone.click();
+  await page.keyboard.press("3");
+  await expect(clues).toHaveCount(3);
+  await expect(sheet.getByText("3", { exact: true })).toBeVisible();
+  await expect(page.getByText("Solved!")).toHaveCount(0);
+  await button("Undo").click();
+  await button("Check").click();
+  await alone.click();
+  await page.reload();
+  await expect(sheet).toBeVisible();
+  await expect.poll(() => designer.view()).toEqual(before);
+  await expect(paper).toHaveCount(2);
+  await expect(alone).toHaveCount(0);
+});
+
 test("a broken file stays private and blocked storage does not prevent playing", async ({ designer, page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, "indexedDB", { get() { throw new Error("blocked"); } });
