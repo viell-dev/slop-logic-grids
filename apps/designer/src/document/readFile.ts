@@ -5,7 +5,7 @@ import { isKind, KINDS } from "../geometry/kinds";
 import { LIMIT, readPlace, type Place, type Point, type Spelled } from "../geometry/names";
 import { isPlace, slicesOf } from "../geometry/shape";
 import {
-  ANSWERS, keyOf, type Answers, type AreaLook, type BorderLook, type ClueBlock, type Design, type FillLook, type Grid, type GridEntry, type Ink,
+  ANSWERS, PLACES, keyOf, type Answers, type AreaLook, type BorderLook, type ClueBlock, type Design, type FillLook, type Grid, type GridEntry, type Ink,
   type DrawingChoice, type DrawingKind, type Key, type LineLook, type Look, type Mark, type MarkKind, type Paint, type SymbolLook, type TextLook,
 } from "./design";
 import { slicesAt } from "./fills";
@@ -44,8 +44,8 @@ export function readDesign(text: string): Design {
   const grids = readGrids(asObject(field(file, "grids"), "The list of grids"));
   const fields = new Fields(grids);
   const looks = asObject(field(file, "looks"), "The list of looks");
-  const answers = (file.version === 8 || file.version === VERSION) && play.answers !== undefined
-    ? readAnswers(play.answers, looks, file.version === VERSION) : undefined;
+  const answers = typeof file.version === "number" && file.version >= 8 && play.answers !== undefined
+    ? readAnswers(play.answers, looks, file.version, grids) : undefined;
   const tools = asObject(field(file, "tools"), "The list of tools");
   const numbers = new Set<string>();
   const drawing = (name: "start" | "end") => {
@@ -88,15 +88,27 @@ function readDrawingChoice(kind: DrawingKind, value: unknown, looks: Source): Dr
   }
 }
 
-function readAnswers(value: unknown, looks: Source, drawings: boolean): Answers {
+function readAnswers(value: unknown, looks: Source, version: number, grids: Map<string, GridEntry>): Answers {
   const answers: Answers = {};
   for (const [key, settings] of Object.entries(asObject(value, "Answer tools"))) {
     const kind = readChoice(key, "Answer tool", ANSWERS);
     const tool = asObject(settings, kind);
     const name = tool.name === undefined ? "" : readString(tool.name, "Tool name").trim();
     if (name) answers[kind] = { name };
+    if (version >= 10 && tool.grids !== undefined) {
+      const ids = new Set(readList(tool.grids, kind + " grids").map((id) => readId(id, "Grid id")));
+      if (!ids.size || [...ids].some((id) => !grids.has(id))) throw new Error(kind + " needs a grid in this design.");
+      (answers[kind] ??= {}).grids = [...ids];
+    }
+    if (version >= 10 && tool.on !== undefined) {
+      const on = new Set(readList(tool.on, kind + " places").map((place) => readChoice(place, kind + " place", PLACES[kind])));
+      if (!on.size || ((kind === "Divide" || kind === "Trace") && !on.has("side"))) {
+        throw new Error(kind + " needs at least one place, including sides for borders.");
+      }
+      (answers[kind] ??= {}).on = [...on];
+    }
     if (kind !== "Write") {
-      if (!drawings) continue;
+      if (version < 9) continue;
       if (kind === "Divide") {
         if (tool.added !== undefined) answers.Divide = { ...answers.Divide, added: readFlag(tool.added, "Add Divide") };
         continue;
@@ -140,7 +152,7 @@ function checkVersion(file: Source): void {
 
 /** Why a design of some version cannot be read, if it cannot. */
 export function wrongVersion(version: unknown): string | null {
-  if (version === 6 || version === 7 || version === 8 || version === VERSION) return null;
+  if (version === 6 || version === 7 || version === 8 || version === 9 || version === VERSION) return null;
   return typeof version === "number" && version < VERSION
     ? "An earlier prototype made this design, and this one cannot read it. Draw the puzzle again."
     : "A later version of Logic Grids made this design.";

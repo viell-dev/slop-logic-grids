@@ -2,7 +2,7 @@ import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
 import { keyOf } from "../document/design";
 import { SQUARE } from "../document/splits";
-import type { Point } from "../geometry/names";
+import { spokeName, type Point } from "../geometry/names";
 import { toSheet } from "../geometry/fields";
 import { centreOf } from "../geometry/shape";
 import { KEYS, type Brush } from "../play/brushes";
@@ -106,12 +106,17 @@ export function brushRows(brush: Brush, withClues = false) {
   const examples = rows.map(({ caption, says, moves }) => {
     const design = newDesign({ kind: "square", columns: 2, rows: 1 }, LOOK);
     const land = brush.lands.has("cell") ? "cell" : brush.lands.has("side") ? "side" : brush.lands.has("corner") ? "corner"
-      : brush.lands.has("spot") ? "spot" : "cell";
-    const first: Point = land === "corner" ? [0, 0] : land === "side" ? [0.5, 0] : land === "spot" ? [0.5, 0.2] : [0.5, 0.5];
+      : brush.lands.has("spot") ? "spot" : "piece";
+    const first: Point = land === "corner" ? [0, 0] : land === "side" ? [0.5, 0] : land === "spot" || land === "piece" ? [0.5, 0.2] : [0.5, 0.5];
     const second: Point = [first[0] + 1, first[1]];
     const document = new DesignDocument(design);
     const field = document.fields.list[0]!;
     const skip = new Set<string>();
+    if (land === "piece") document.edit((draft) => {
+      for (const cell of field.cells) for (const spoke of [3, 7]) {
+        draft.set("start", keyOf("border", spokeName(cell, spoke)), { look: { ink: "auto", width: 0.05, dash: "solid" } });
+      }
+    });
     if (moves.includes("clue")) {
       const choice = brush.choices[1]!;
       const cell = field.lattice.cell(0, 0);

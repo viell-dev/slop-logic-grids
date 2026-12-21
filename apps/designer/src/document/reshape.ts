@@ -7,7 +7,7 @@
 import type { Fields } from "../geometry/fields";
 import { gridOf, halfName, readPlace, type Place } from "../geometry/names";
 import { borderAt, writeBorder } from "./cuts";
-import { kindOf, placeOf, type AreaMark, type BorderMark, type GridEntry, type Key, type LineMark, type Mark, type MarkKind } from "./design";
+import { ANSWERS, kindOf, placeOf, type AreaMark, type BorderMark, type GridEntry, type Key, type LineMark, type Mark, type MarkKind } from "./design";
 import type { DesignDocument, Draft, Drawing } from "./document";
 import { keyBeside } from "./together";
 
@@ -16,6 +16,7 @@ export function reshape(document: DesignDocument, draft: Draft, entries: readonl
   const changed = entries.filter(([id, entry]) => movesPlaces(document.grids.get(id), entry));
   const before = document.fields;
   for (const [id, entry] of entries) draft.set("grids", id, entry);
+  if (document.play.answers && entries.some(([, entry]) => !entry)) forgetGrids(document, draft);
   if (!changed.length) return;
   // A clue block shares its names with its grid and with the other blocks of that grid.
   const owner = (id: string) => before.get(id)?.block?.of ?? document.fields.get(id)?.block?.of ?? id;
@@ -25,6 +26,26 @@ export function reshape(document: DesignDocument, draft: Draft, entries: readonl
   // Only where clues meet the grid or each other does a place have more than one name.
   if (!fields.some(({ block }) => block) && [...touched].every((id) => document.fields.get(id))) return;
   for (const drawing of ["start", "end"] as const) follow(document, draft, drawing, before, touched);
+}
+
+/** Grid names can be used again. Forget removed ids in the same step, returning an empty list to automatic. */
+function forgetGrids(document: DesignDocument, draft: Draft) {
+  const play = { ...document.play };
+  let answers = { ...play.answers };
+  for (const kind of ANSWERS) {
+    const tool = answers[kind];
+    if (!tool?.grids) continue;
+    const grids = tool.grids.filter((id) => document.grids.has(id));
+    if (grids.length === tool.grids.length) continue;
+    const next = { ...tool };
+    if (grids.length) next.grids = grids;
+    else delete next.grids;
+    if (Object.keys(next).length) answers = { ...answers, [kind]: next };
+    else delete answers[kind];
+  }
+  if (Object.keys(answers).length) play.answers = answers;
+  else delete play.answers;
+  draft.set("play", "settings", Object.keys(play).length ? play : undefined);
 }
 
 /** Whether a change to a grid or clue block can give places another name or take them away. A new look or name does not. */

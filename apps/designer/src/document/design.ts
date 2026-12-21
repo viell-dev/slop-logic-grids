@@ -107,11 +107,17 @@ export type GridEntry = Grid | ClueBlock;
 /** Only explicit changes are saved. Everything else continues to follow the drawing. */
 export const ANSWERS = ["Write", "Shade", "Place", "Trace", "Connect", "Divide"] as const;
 export type AnswerKind = typeof ANSWERS[number];
-export interface WriteSettings { name?: string; choices?: string; long?: boolean; ignoreCase?: boolean }
+export const PLACES = {
+  Write: ["cell"], Shade: ["cell", "piece"], Place: ["cell", "piece", "side", "corner", "spot"],
+  Trace: ["side", "cut"], Connect: ["cell"], Divide: ["side", "cut"],
+} as const;
+export type AnswerPlace = typeof PLACES[AnswerKind][number];
+export interface Where { grids?: string[]; on?: AnswerPlace[] }
+export interface WriteSettings extends Where { name?: string; choices?: string; long?: boolean; ignoreCase?: boolean }
 export type DrawingKind = Exclude<AnswerKind, "Write" | "Divide">;
 export type PaintChoice = FillLook & { facing?: number };
 export type DrawingChoice = PaintChoice | Pick<SymbolMark, "look" | "turn"> | BorderLook | LineLook;
-export interface DrawingSettings {
+export interface DrawingSettings extends Where {
   name?: string;
   choices?: DrawingChoice[];
   anyLook?: boolean;
@@ -121,7 +127,7 @@ export interface DrawingSettings {
 }
 export type Answers = Partial<Record<DrawingKind, DrawingSettings>> & {
   Write?: WriteSettings;
-  Divide?: { name?: string; added?: boolean };
+  Divide?: Where & { name?: string; added?: boolean };
 };
 export interface Play {
   fills?: "shade" | "divide";

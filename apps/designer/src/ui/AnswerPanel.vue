@@ -7,8 +7,9 @@ import { offer, suggested, withoutChoice } from "../play/offers";
 import type { Using } from "../tools/toolbox";
 import { choiceWords } from "./words";
 import AnswerSample from "./AnswerSample.vue";
+import AnswerWhere from "./AnswerWhere.vue";
 
-const props = defineProps<{ proposal: Proposal; using: Using | null; repeats: number }>();
+const props = defineProps<{ proposal: Proposal; using: Using | null; repeats: number; names: ReadonlyMap<string, string> }>();
 const emit = defineEmits<{ take: [keys: readonly Key[]]; read: [kind: "fills" | "borders", divide: boolean]; change: [play: Play] }>();
 const section = ref<HTMLElement>();
 defineExpose({ focus: () => section.value?.focus() });
@@ -208,6 +209,7 @@ function grey(event: Event) {
             </label>
           </template>
         </template>
+        <AnswerWhere :kind="tool.name" :names="names" :proposal="proposal" @change="change(tool.name, $event)" />
       </div>
     </details>
     <button v-if="!write" type="button" class="quiet add" @click="setWrite('choices', '123456789')">+ Add Write</button>
@@ -219,8 +221,8 @@ function grey(event: Event) {
 .panel > .answers { gap: 0.5rem; grid-template-columns: minmax(0, 1fr); }
 .covered { color: var(--end); }
 .warning, .problem { color: var(--start); }
-details { border: 1px solid var(--edge); border-radius: 0.375rem; background: var(--shell); }
-details[open] { border-color: var(--end); }
+.answers > details { border: 1px solid var(--edge); border-radius: 0.375rem; background: var(--shell); }
+.answers > details[open] { border-color: var(--end); }
 summary { padding: 0.5rem; cursor: pointer; overflow-wrap: anywhere; }
 summary::marker { color: var(--end); }
 summary span { color: var(--quiet); font-size: 0.75rem; }

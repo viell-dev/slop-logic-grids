@@ -9,6 +9,7 @@ import type { Field } from "../geometry/fields";
 import { halfName, readPlace, type Place } from "../geometry/names";
 import { linked } from "../strokes/lineStops";
 import { printed } from "./brushes";
+import { gridsFor } from "./where";
 
 export type PathLook = BorderLook | LineLook;
 interface Places {
@@ -16,7 +17,7 @@ interface Places {
   given: Map<string, Mark[]>;
 }
 export type Pen = Places & (
-  | { name: "Trace"; choices: BorderLook[]; cuts: boolean }
+  | { name: "Trace"; choices: BorderLook[]; cuts: boolean; sidesOnly?: true }
   | { name: "Connect"; choices: LineLook[]; directed?: true }
 );
 
@@ -139,6 +140,7 @@ export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, mis
   for (const kind of ["border", "line"] as const) {
     const name = kind === "border" ? "Trace" : "Connect";
     const custom = settings?.[name]?.choices;
+    const allowed = settings?.[name]?.grids && new Set(settings[name].grids);
     const valid = new Map<Key, Mark>();
     const on = new Set<string>();
     const choices = new Map<string, PathLook>();
@@ -162,6 +164,10 @@ export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, mis
         miss("Each separate line needs one continuous drag without branches or backtracking", key);
         continue;
       }
+      if (allowed && !allowed.has(field.id)) {
+        miss(name + " is off on this grid", key);
+        continue;
+      }
       valid.set(key, mark);
     }
     if (choices.size) suggestedPens.add(name);
@@ -176,7 +182,9 @@ export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, mis
       }
     }
     const offered = new Set([...choices.values()].map(identity));
-    const grids = [...document.grids.keys()].filter((id) => on.has(id));
+    const grids = gridsFor(document, name, on);
+    const enabled = allowed ?? on;
+    const sidesOnly = kind === "border" && settings?.Trace?.on && !settings.Trace.on.includes("cut");
     const given = new Map<string, Mark[]>();
     const used = new Map<string, Mark[]>();
     for (const [key, original] of document.marks("start")) {
@@ -184,11 +192,15 @@ export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, mis
       const mark = prepare(original);
       if (!choices.has(lookKey(mark.look as PathLook))) continue;
       const field = fieldFor(document, key, mark);
-      if (!field || !on.has(field.id)) continue;
+      if (!field || !enabled.has(field.id) || (sidesOnly && readPlace(placeOf(key))?.kind === "spoke")) continue;
       givens.set(key, mark);
       for (const unit of units(key, mark)) given.set(unit, [...(given.get(unit) ?? []), mark]);
     }
     for (const [key, mark] of valid) {
+      if (sidesOnly && readPlace(placeOf(key))?.kind === "spoke") {
+        miss("Trace cannot cut through cells", key);
+        continue;
+      }
       if (custom && !offered.has(identity(mark.look as PathLook))) {
         miss(kind === "border" ? "Trace does not offer this border" : "Connect does not offer a matching line", key);
         continue;
@@ -211,7 +223,7 @@ export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, mis
     const palette = [...STANDARD.map(({ ink }) => ink), ...document.colours, "auto"];
     const ordered = [...choices.keys()].sort().map((key) => choices.get(key)!)
       .sort((a, b) => palette.indexOf(a.ink) - palette.indexOf(b.ink));
-    pens.push(kind === "border" ? { name: "Trace", choices: ordered, grids, given, cuts }
+    pens.push(kind === "border" ? { name: "Trace", choices: ordered, grids, given, cuts, ...(sidesOnly && { sidesOnly: true as const }) }
       : { name: "Connect", choices: ordered as LineLook[], grids, given, ...(options.directed && canDirect && { directed: true as const }) });
   }
   // Start is common to both lists. A line may pass over a printed stretch in End.

@@ -6,15 +6,15 @@ import { inksOfGrid, inksOfMark } from "./inks";
 import { choicesIn, inksOfChoice } from "./choices";
 
 export const FORMAT = "logic-grids";
-export const VERSION = 9;
+export const VERSION = 10;
 
 function versionFor(play?: Play) {
   if (!play) return 6;
   if (!play.answers) return 7;
-  for (const [kind, tool] of Object.entries(play.answers)) {
-    if (kind !== "Write" && Object.keys(tool).some((field) => field !== "name")) return VERSION;
-  }
-  return 8;
+  if (Object.values(play.answers).some((tool) => tool.grids || tool.on)) return VERSION;
+  const drawing = Object.entries(play.answers).some(([kind, tool]) =>
+    kind !== "Write" && Object.keys(tool).some((field) => field !== "name"));
+  return drawing ? 9 : 8;
 }
 
 /**
@@ -62,7 +62,7 @@ function playFields(play: Play, looks: Names<Look>) {
     for (const kind of ANSWERS) {
       const tool = play.answers[kind];
       if (!tool) continue;
-      const settings = pick(tool, "name", "choices", "long", "ignoreCase", "anyLook", "ignoreDirection", "directed", "perLine", "added");
+      const settings = pick(tool, "name", "grids", "on", "choices", "long", "ignoreCase", "anyLook", "ignoreDirection", "directed", "perLine", "added");
       if ("choices" in tool && Array.isArray(tool.choices)) {
         settings.choices = tool.choices.map((item) => ({
           look: looks.of(pick("look" in item ? item.look : item, ...LOOK_FIELDS) as unknown as Look),

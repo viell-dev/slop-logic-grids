@@ -11,7 +11,13 @@ import { LOOK, type Picture } from "./play";
 interface Move { way: Point[]; right?: boolean; shift?: boolean; hold?: boolean }
 interface Row { caption: string; says: string; moves: Move[] }
 
-export function divideRows() {
+const halfSides = (): Row => ({
+  caption: "Hold Shift for half sides",
+  says: "Drag from a corner to the middle of a side. Stay on the sides of the cells.",
+  moves: [{ way: [[1, 1], [1.5, 1]], shift: true }, { way: [[1.5, 1], [2, 1]], shift: true }],
+});
+
+export function divideRows(sidesOnly = false) {
   const top: Move = { way: [[0.5, 0.5], [2.5, 0.5]] };
   const below: Move = { way: [[0.5, 1.5], [1.5, 1.5]] };
   const edge: Move = { way: [[0, 1], [3, 1]] };
@@ -42,7 +48,7 @@ export function divideRows() {
       says: "The cross goes when a border appears, even one made by painting.",
       moves: [cross, top, below],
     },
-    {
+    sidesOnly ? halfSides() : {
       caption: "Hold Shift for cuts",
       says: "A cut through a cell is always drawn. Hold Shift to draw through the centre or along half a side.",
       moves: [{ way: [[0, 0], [1, 1]], shift: true }, { way: [[1, 1], [1.5, 1]], shift: true }],
@@ -89,7 +95,7 @@ export function pathRows(pen: Pen, choice: number) {
       moves: [cross, draw, cross],
     },
   ];
-  if (trace) rows.push({
+  if (trace) rows.push(pen.sidesOnly ? halfSides() : {
     caption: "Hold Shift for cuts",
     says: "Drag from a corner through the centre. Shift also draws half a side at a time.",
     moves: [{ way: [[0, 0], [1, 1]], shift: true }, { way: [[1, 1], [1.5, 1]], shift: true }],

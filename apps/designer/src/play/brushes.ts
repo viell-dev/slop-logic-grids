@@ -14,21 +14,23 @@ import { readPlace, type Cell, type Place } from "../geometry/names";
 import { outlineOf, slicesOf } from "../geometry/shape";
 import { fillMark, type FillSettings } from "../tools/fill";
 import type { Lands } from "../tools/places";
+import { allowsPlace, gridsFor } from "./where";
 
 export type Choice = FillSettings | SymbolMark;
 export { choiceKey };
 export type BrushName = "Shade" | "Place";
+export type BrushPlace = Exclude<Lands, "auto">;
 export interface Brush {
   name: BrushName;
   choices: Choice[];
   grids: string[];
-  lands: Set<Lands>;
+  lands: Set<BrushPlace>;
   given: Map<Place, Mark[]>;
   skip: Set<Cell>;
 }
 
 export const KEYS = "0123456789abcdefghijklmnopqrstuvwxyz";
-export const where = (place: Place): Lands | undefined => {
+export const where = (place: Place): BrushPlace | undefined => {
   const kind = readPlace(place)?.kind;
   if (kind === "part") return "piece";
   if (kind === "cell" || kind === "side" || kind === "corner" || kind === "spot") return kind;
@@ -142,7 +144,7 @@ export function brushesFor(
     const custom = settings?.[name]?.choices;
     const choices = new Map<string, Choice>();
     const on = new Set<string>();
-    const lands = new Set<Lands>();
+    const lands = new Set<BrushPlace>();
     const occupied = new Set<Cell>();
     const answers = new Map<Place, Mark[]>();
     const given = new Map<Place, Mark[]>();
@@ -187,14 +189,20 @@ export function brushesFor(
       choices.clear();
       for (const item of custom) if (!("dash" in item)) choices.set(choiceKey(item), item);
     }
-    const grids = [...document.grids.keys()].filter((id) => on.has(id));
+    const grids = gridsFor(document, name, on);
+    const enabled = new Set(grids);
+    const places = settings?.[name]?.on;
+    if (places) {
+      lands.clear();
+      for (const place of places) if (place !== "cut") lands.add(place);
+    }
     for (const [key, original] of document.marks("start")) {
       const backing = kind === "fill" && "text" in original && fillsPlace(key, original);
       if (!backing && kindOf(key) !== kind) continue;
       const mark = backing ? paintOf(original) : original;
       const place = placeOf(key);
       const field = document.fields.of(place);
-      if (!field || !on.has(field.id)) continue;
+      if (!field || !enabled.has(field.id)) continue;
       const whole = field.cells.has(place);
       if (whole ? !lands.has("cell") : !lands.has(where(place)!) || !printed(field, place)) continue;
       const choice = asChoice(field, place, mark as FillMark | SymbolMark);
@@ -224,7 +232,11 @@ export function brushesFor(
     };
     for (const { key, place, mark } of valid) {
       const locked = given.get(place)?.find((other) => sameSort(kind, other, mark, place));
-      if (locked && !sameAnswer(locked, mark)) {
+      if (settings?.[name]?.grids && !enabled.has(document.fields.of(place)!.id)) {
+        miss(name + " is off on this grid", key);
+      } else if (places && !lands.has(where(place)!)) {
+        miss(name + " is off for this kind of place", key);
+      } else if (locked && !sameAnswer(locked, mark)) {
         miss("A different answer is locked in Start", key);
       } else if (custom && !offered(place, mark)) {
         miss(name === "Shade" ? "Shade does not offer this paint or tile" : "Place does not offer this symbol in this direction", key);
@@ -257,7 +269,7 @@ export function locked(brush: Brush, place: Place, choice?: Choice): boolean {
 }
 
 export function accepts(brush: Brush, field: Field, place: Place): boolean {
-  if (!brush.grids.includes(field.id) || !printed(field, place)) return false;
+  if (!allowsPlace(brush.grids, field, place) || !printed(field, place)) return false;
   const read = readPlace(place)!;
   if ("cell" in read && brush.skip.has(read.cell)) return false;
   return brush.lands.has(where(place)!);
