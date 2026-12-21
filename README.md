@@ -124,22 +124,24 @@ next to it and around it. It can begin with slots for clues on its sides.
 
 ## Play
 
-Draw the clues in **Start** and write the answers in cells in **End**. Or open [Binary
-strip](./apps/designer/examples/binary-strip.json) or [Four
-elements](./apps/designer/examples/four-elements.json) with **Open** and **Choose a file**. Press
-**Play** (Alt+P) from either drawing. Start stays on the sheet. Your answers go over it in blue.
-**Start** and **End** take you back to drawing, with the design and its undo history intact.
+Draw the clues in **Start** and write the answers in cells in **End**. For a short puzzle, try [Four
+elements](./apps/designer/examples/four-elements.json) with **Open** and **Choose a file**. [Binary
+strip](./apps/designer/examples/binary-strip.json) takes more looking ahead. Press **Play** (Alt+P)
+from either drawing. Start stays on the sheet. Your answers go over it in blue. **Start** and
+**End** take you back to drawing, with the design and its undo history intact.
 
 - **Write** takes its characters from End. Digits and letters come with the rest of their set to
   keep missing ones a secret. A character in Start that Write could enter is a given and stays put.
 - Click a cell, drag across several or Shift-click to add more. Type or use the buttons. The same
   character again clears it. Where End has longer answers, keep typing to add characters instead.
-  Backspace takes the last one. Delete, **Clear** and the right button erase whole answers.
+  Backspace takes the last one. **Delete** erases the selected answers. The right button erases
+  where you click or drag.
 - Arrows move, Shift and arrows extend the selection, Tab goes to the next empty cell. Esc leaves
-  the sheet for the controls. **Show me** (F1) shows pictures with this puzzle’s characters.
-- **Check** (Ctrl+Enter) compares with the saved answer. It knows nothing of the rules. **Tell me
-  when it is solved** announces a match on its own and starts off. **Start again** clears the
-  answers in one step that you can undo.
+  the sheet for the controls. On the right, **How to answer** sits above the controls. **Show me**
+  and **Help** (F1) open the same pictures for the selected tool.
+- On the left, **Check** (Ctrl+Enter) and its result sit below the rules. Check compares with the
+  saved answer. It knows nothing of the rules. **Tell me when it is solved** announces a match on
+  its own and starts off. **Start again** clears the answers in one step that you can undo.
 
 In End, **Answer tools** shows what can be entered. For now only text in whole cells can be
 answered. If something is missing, click its reason to select it. Until everything is covered, you
