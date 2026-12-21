@@ -2,7 +2,9 @@ import type { Ink } from "../document/design";
 import type { Draft, Notes } from "../document/document";
 import type { Cell } from "../geometry/names";
 
-export const MODES = ["Answer", "Corner", "Centre", "Colour"] as const;
+export const WRITING = ["Answer", "Corner", "Centre"] as const;
+export type Writing = typeof WRITING[number];
+export const MODES = [...WRITING, "Colour"] as const;
 export type Mode = typeof MODES[number];
 export const COLOURS = [
   ["Yellow", "#f6c445"], ["Green", "#53bd92"], ["Blue", "#5a9cf5"],

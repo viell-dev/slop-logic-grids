@@ -9,7 +9,7 @@ import { answerRows, brushRows } from "../help/answerRows";
 import { divideRows, pathRows } from "../help/pathRows";
 import { WASHES, type Mode } from "../play/divide";
 import type { Game } from "../play/game";
-import { COLOURS, MODES } from "../play/notes";
+import { COLOURS, MODES, WRITING } from "../play/notes";
 import type { Size, View } from "../sheet/view";
 import HelpFrame from "./HelpFrame.vue";
 import Icon from "./Icon.vue";
@@ -42,13 +42,14 @@ const compared = list.format([
 const {
   host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
   focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer,
-  writing, hidden, helpers, used, toggle, leave, saved, started,
+  writing, multiple, setMultiple, hidden, helpers, used, toggle, leave, saved, started,
 } = usePlaySheet(game, props.start, help);
 const regions = game.active && game.guides.hasRegions;
 const guides = [
   ...(write ? [{ name: "selection", label: "Lines through my selection" } as const] : []),
   { name: "pointer", label: "Lines through the pointer" } as const,
   ...(regions ? [{ name: "regions", label: "With the region around it" } as const] : []),
+  ...(write ? [{ name: "matching", label: digits ? "Highlight matching digits" : "Highlight matching text" } as const] : []),
   ...(write?.greyAfter ? [{ name: "grey", label: "Grey out used-up " + (digits ? "digits" : "characters") } as const] : []),
 ];
 const dividing = computed(() => active.value === "Divide");
@@ -241,14 +242,21 @@ function check() {
           <div role="group" aria-label="Write as" class="modes" @mousedown.prevent>
             <button v-for="item of MODES" :key="item" type="button" :aria-pressed="writing === item" @click="act(() => { game.setMode(item); focus(); })">{{ item }}</button>
           </div>
-          <p class="note"><kbd>Space</kbd> cycles answer and notes.</p>
+          <label v-if="selected <= 1 && writing === 'Answer'" class="multiple">
+            Several cells
+            <select :value="multiple" @change="setMultiple">
+              <option v-for="item of WRITING" :key="item">{{ item }}</option>
+            </select>
+          </label>
+          <p v-else class="note multiple">{{ selected > 1 ? writing + " in " + selected + " cells" : writing + " for one or several cells" }}</p>
+          <p class="note"><kbd>Space</kbd> cycles modes. <kbd>Shift+Space</kbd> goes back.</p>
           <div v-if="writing === 'Colour'" class="picks colours" @mousedown.prevent>
             <button v-for="([name, ink], i) in COLOURS" :key="name" type="button" :aria-label="name" :title="name" :disabled="!selected" @click="type(String(i + 1))">
               <span class="wash" :style="{ background: ink }"></span><kbd>{{ i + 1 }}</kbd>
             </button>
           </div>
           <div v-else class="keypad" :class="{ phone }" @mousedown.prevent>
-            <button v-for="key in keypad" :key="key" type="button" :class="{ zero: withZero && key === '0', used: used.has(key) }" :disabled="!selected" @click="type(key)">{{ key === " " ? "␣" : key }}</button>
+            <button v-for="key in keypad" :key="key" type="button" :class="{ zero: withZero && key === '0', used: used.has(key) }" :disabled="!selected" @click="type(key, $event)">{{ key === " " ? "␣" : key }}</button>
           </div>
         </template>
         <div class="erase" @mousedown.prevent>
@@ -300,11 +308,11 @@ function check() {
       </div>
       <div v-else-if="write" class="hints">
         <span class="hint"><kbd>Click</kbd> or drag to select</span>
-        <span class="hint"><kbd>Shift</kbd> add cells</span>
+        <span class="hint"><kbd>Shift+drag</kbd> add or remove</span>
+        <span class="hint"><kbd>Shift+{{ digits ? "digit" : "key" }}</kbd> corner</span>
+        <span class="hint"><kbd>Ctrl+{{ digits ? "digit" : "key" }}</kbd> centre</span>
         <span class="hint"><kbd>Arrows</kbd> move</span>
         <span class="hint"><kbd>Tab</kbd> next empty</span>
-        <span class="hint"><kbd>Shift</kbd> corner</span>
-        <span class="hint"><kbd>Ctrl</kbd> centre</span>
         <span class="hint"><kbd>Esc</kbd> leave sheet</span>
       </div>
       <strong class="drawing">Play</strong>
@@ -357,6 +365,8 @@ function check() {
 .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem; }
 .modes button { border-color: var(--edge); min-height: 1.875rem; }
 .modes button[aria-pressed="true"] { border-color: var(--start); color: var(--start); background: #3a3325; }
+.multiple { display: flex; align-items: center; min-height: 1.75rem; }
+.multiple select { flex: 1; min-width: 0; padding: 0.1875rem; border: 1px solid var(--edge); border-radius: 0.25rem; background: var(--deep); color: var(--text); font: inherit; }
 .picks.colours { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tools > section { gap: 0.375rem; }
 @media (max-height: 52rem) {

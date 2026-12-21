@@ -142,10 +142,15 @@ a saved answer.
 
 - **Write** takes its characters from End. Digits and letters come with the rest of their set to
   keep missing ones a secret. A character in Start that Write could enter is a given and stays put.
-- Click a cell, drag across several or Shift-click to add more. One cell starts in **Answer**,
-  several in **Corner**. Choose a mode to keep it. Space cycles **Answer**, **Corner** and
-  **Centre** on the same cells. Type or use the buttons. Hold Shift for one corner note or Ctrl for
-  one centre note where the browser allows it.
+- Click or drag to select. Click a selected cell or blank paper to clear the selection. Shift-click
+  or Shift-drag to add cells. Start on a selected cell to remove cells instead. With Shift, going
+  back over a cell leaves the change in place.
+- One cell starts in **Answer**. Set **Several cells** to **Corner** (the default), **Centre** or
+  **Answer**. You can also change that choice while several cells are selected. Choose a note mode
+  on one cell to use it for any selection until you switch back to **Answer**.
+- Space cycles **Answer**, **Corner** and **Centre**. Shift+Space goes back. Hold Shift while typing
+  a character or clicking its button for one corner note. Ctrl does the same for a centre note where
+  the browser allows it.
 - **Colour** tints the selected cells. A note goes in every selected cell. Repeat to clear it.
   Written notes hide under an answer and return when you clear it. **Delete** and the right button
   erase in the current mode.
@@ -189,9 +194,11 @@ except ✕. Check ignores all notes.
 
 The helpers start off. This browser remembers your switches across puzzles. An amber wash shows the
 lines shared by all selected cells. Blue edges follow the pointer. Both can include the region
-around the cells. To offer **Grey out used-up digits**, set **Grey out after** in End under **Answer
-tools**. Choose how many times each character can appear, including givens. You can still enter a
-dimmed character.
+around the cells. With **Highlight matching digits**, click a given or an answer to see a pink rim
+inside every cell with that digit, including visible notes. This works for text too.
+
+To offer **Grey out used-up digits**, set **Grey out after** in End under **Answer tools**. Choose
+how many times each character can appear, including givens. You can still enter a dimmed character.
 
 Play keeps your answers, notes, selection, view and undo history in this browser, separate from the
 design file. Reload to continue, or open the same design and press **Play**. A change to the grids,

@@ -188,11 +188,15 @@ describe("comparing the whole answer", () => {
 
   it.each(["🜁", "11"])("runs every Show me row with %s", (value) => {
     const rows = answerRows(propose(puzzle(value)).write!);
-    expect(rows.map((row) => row.pictures.length)).toEqual([2, 2, 2, value === "11" ? 4 : 3, 3, 3, 4, 4, 3, 2]);
+    expect(rows.map((row) => row.pictures.length)).toEqual([2, 2, 2, value === "11" ? 4 : 3, 3, 3, 4, 4, 3, 2, 2, 2, 3]);
     const key = value === "11" ? "1" : value;
     const words = (marks: ReadonlyMap<Key, Mark>) => [...marks.values()].map((mark) => (mark as TextMark).text);
-    expect(rows.map((row) => words(row.marks))).toEqual([[key], [key, key], [], value === "11" ? [key] : [], [], [], [], [key], [], []]);
+    expect(rows.map((row) => words(row.marks))).toEqual([[key], [key, key], [], value === "11" ? [key] : [], [], [], [], [key], [], [], [], [], []]);
     expect(rows[2]!.selected).toHaveLength(2);
+    expect(rows[5]!.pictures[1]!.keys).toEqual(["Shift"]);
+    expect(rows[10]!.selected).toHaveLength(0);
+    expect(rows[11]!.selected).toHaveLength(0);
+    expect(rows[12]!.pictures[2]!.shapes.some((shape) => shape.attributes["data-guide"] === "matching")).toBe(true);
   });
 });
 

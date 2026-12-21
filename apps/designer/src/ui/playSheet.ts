@@ -5,6 +5,7 @@ import { toField, toSheet, type Field } from "../geometry/fields";
 import type { Point } from "../geometry/names";
 import { centreOf } from "../geometry/shape";
 import type { Game, Tool } from "../play/game";
+import type { Writing } from "../play/notes";
 import type { Mode } from "../play/divide";
 import { KEYS } from "../play/brushes";
 import { answerSelection } from "../sheet/answerSelection";
@@ -33,6 +34,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   const mode = ref(game.divider.mode);
   const pointer = ref<Mode>();
   const writing = ref(game.mode);
+  const multiple = ref(game.multipleMode);
   const hidden = ref(game.hideNotes);
   const helpers = ref({ ...game.guides.helpers });
   const used = ref(game.usedUp());
@@ -76,6 +78,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
 
   function refresh(follow = false) {
     writing.value = game.mode;
+    multiple.value = game.multipleMode;
     hidden.value = game.hideNotes;
     if (!drag && !pan) {
       used.value = game.usedUp();
@@ -120,7 +123,10 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     else {
       const point = fromPixel(view, at);
       const field = game.active === "Write" ? document.fields.printedAt(point)[0] : document.fields.at(point);
-      if (!field) return;
+      if (!field) {
+        if (game.active === "Write" && event.button === 0) act(() => game.deselect());
+        return;
+      }
       const action = game.drag(field, toField(field, point), event.button === 2, event.shiftKey);
       if (!action) return refresh();
       drag = { id: event.pointerId, field, action };
@@ -187,7 +193,13 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     });
   }
   const history = (action: Parameters<Game["history"]>[0]) => act(() => game.history(action), action === "restart");
-  const type = (value: string) => act(() => game.type(value));
+  const type = (value: string, event?: MouseEvent | KeyboardEvent) => act(() => {
+    game.type(value, event?.ctrlKey ? "Centre" : event?.shiftKey ? "Corner" : game.mode);
+  });
+  const setMultiple = (event: Event) => act(() => {
+    game.setMultipleMode((event.target as HTMLSelectElement).value as Writing);
+    focus();
+  });
   const clear = (back = false) => act(() => game.clear(back));
   const use = (tool: Tool) => act(() => {
     game.use(tool);
@@ -222,15 +234,15 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     if (key === "F1" && game.active) return run(() => { help.value = !help.value; });
     const writingHere = event.target === input.value && game.active === "Write";
     if (writingHere && !event.altKey && !event.metaKey) {
-      if (key === " ") return run(() => act(() => game.cycle()));
+      if (key === " " && !event.ctrlKey) return run(() => act(() => game.cycle(event.shiftKey)));
       const choices = game.proposal.write!.choices;
       const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
       const value = [digit, key, key.toUpperCase(), key.toLowerCase()].find((part) => part && choices.includes(part));
       if (event.ctrlKey && value && !["z", "y", "v", "c", "x", "a"].includes(key.toLowerCase())) {
-        return run(() => act(() => game.type(value, "Centre")));
+        return run(() => type(value, event));
       }
       if (event.shiftKey && !event.ctrlKey && value) {
-        return run(() => act(() => game.type(value, "Corner")));
+        return run(() => type(value, event));
       }
     }
     if (event.ctrlKey || event.metaKey) {
@@ -263,7 +275,6 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
     sheet = new Sheet(host.value!, document, ["start", "end"], true);
     resize();
     observer.observe(host.value!);
-    if (!game.cursor) game.nextEmpty();
     refresh();
     focus();
   });
@@ -276,6 +287,6 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size }, help
   return {
     host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
     focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer,
-    writing, hidden, helpers, used, toggle, leave, saved, started,
+    writing, multiple, setMultiple, hidden, helpers, used, toggle, leave, saved, started,
   };
 }

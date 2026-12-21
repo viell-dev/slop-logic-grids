@@ -40,7 +40,8 @@ for (const by of ["keyboard", "mouse"]) {
         if (i) await page.keyboard.press("Tab");
         await page.keyboard.press(digit);
       } else {
-        await designer.drag([[x + 0.5, y + 0.5]]);
+        // The first empty cell is already selected. Clicking it would now deselect it.
+        if (i) await designer.drag([[x + 0.5, y + 0.5]]);
         await button(digit).click();
       }
       if (i === 26) await page.screenshot({ path: info.outputPath("playing.png") });

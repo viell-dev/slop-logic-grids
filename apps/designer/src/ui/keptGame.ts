@@ -28,7 +28,10 @@ export function openGame(design: DesignDocument, proposal: Proposal): Game {
     const saved = localStorage.getItem(key);
     if (saved) game = new Game(design, proposal, JSON.parse(saved) as Progress);
   } catch { /* An unreadable save does not prevent playing. */ }
-  game ??= new Game(design, proposal);
+  if (!game) {
+    game = new Game(design, proposal);
+    game.nextEmpty();
+  }
   keys.set(game, key);
   try {
     const choices = JSON.parse(localStorage.getItem(SETTINGS) ?? "{}") as Helpers;

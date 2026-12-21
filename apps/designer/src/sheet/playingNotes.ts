@@ -2,7 +2,7 @@ import type { DesignDocument } from "../document/document";
 import { placeOf } from "../document/design";
 import { toSheet, type Field } from "../geometry/fields";
 import { boundsOf, outlinesOf } from "../geometry/outline";
-import { add, centreOf, outlineOf, scale, widthOf } from "../geometry/shape";
+import { add, centreOf, outlineOf, scale, subtract, widthOf } from "../geometry/shape";
 import type { Game } from "../play/game";
 import type { Band } from "../play/guides";
 import { markOutline } from "./markShapes";
@@ -19,10 +19,11 @@ function edged(d: string, ink: string, width: number): Shape[] {
   }));
 }
 
-export function guideShapes({ active, guides, selected }: Game): Shape[] {
+export function guideShapes(game: Game): Shape[] {
+  const { active, guides, selected, cursor, sheet } = game;
   const shapes: Shape[] = [];
   if (active === "Write" && guides.helpers.selection) {
-    const bands = guides.through(selected);
+    const bands = guides.through(!selected.length && cursor ? [cursor] : selected);
     if (bands.length) shapes.push(group(bands.map((band) => path(rim(band), { fill: "#f6ac21", "fill-rule": "evenodd" })),
       { opacity: 0.23, "data-guide": "selection" }));
   }
@@ -30,6 +31,15 @@ export function guideShapes({ active, guides, selected }: Game): Shape[] {
     const d = guides.through([guides.hover]).map(rim).join("");
     if (d) shapes.push(group(edged(d, "#1662ce", 1.65), { "data-guide": "pointer" }));
   }
+  // Inset the matching rims so adjacent matches stay distinct, even under the two line guides.
+  let matches = "";
+  for (const cell of game.matchingCells()) {
+    const field = sheet.fields.of(cell)!;
+    const centre = centreOf(field.lattice, cell);
+    matches += closedPath(outlineOf(field.lattice, cell).map((p) =>
+      toSheet(field, add(centre, scale(subtract(p, centre), 0.84)))));
+  }
+  if (matches) shapes.push(group(edged(matches, "#a32183", 2.5), { "data-guide": "matching" }));
   return shapes;
 }
 

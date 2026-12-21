@@ -13,7 +13,7 @@ import { answerSelection } from "../sheet/answerSelection";
 import { pictureOf } from "../sheet/picture";
 import { LOOK, type Picture } from "./play";
 
-type Move = "click" | "drag" | "type" | "erase" | "extend" | "backspace" | "corner" | "centre" | "space" | "colour" | "cross";
+type Move = "click" | "drag" | "type" | "erase" | "extend" | "backspace" | "corner" | "centre" | "space" | "colour" | "cross" | "remove" | "match";
 interface Row { caption: string; says: string; moves: Move[]; answer?: true }
 
 /** The sample uses the solver's keys on a fresh pair of cells. No example is taken from the solution. */
@@ -21,22 +21,25 @@ export function answerRows(write: Write) {
   const key = write.choices.find((c) => c.trim())!;
   const rows: Row[] = [
     { caption: "Select a cell and type", says: `Click the first cell. Type ${key} to write it there.`, moves: ["click", "type"] },
-    { caption: "Choose Answer to write in several cells", says: `Choose Answer. Drag across both cells. Type ${key} to write in both.`, moves: ["drag", "type"], answer: true },
+    { caption: "Set Several cells to Answer", says: `Set Several cells to Answer. Drag across both cells. Type ${key} to write in both.`, moves: ["drag", "type"], answer: true },
     { caption: "Shift and arrows add cells", says: "Click the first cell. Shift and the right arrow select the second too.", moves: ["click", "extend"] },
     write.long
       ? { caption: "Keep typing for a longer answer", says: `Type ${key} twice in one cell. Backspace removes the last character.`, moves: ["click", "type", "type", "backspace"] }
       : { caption: "The same character again clears it", says: `Type ${key} in the selected cell. Type it again to clear the cell.`, moves: ["click", "type", "type"] },
     { caption: "The right button erases", says: "Write in both cells. Drag the right button across them to clear them.", moves: ["drag", "type", "erase"], answer: true },
-    { caption: "Drag to note in every corner", says: `Drag across both cells. Type ${key}. Repeat to remove the notes.`, moves: ["drag", "type", "type"] },
-    { caption: "Space cycles Answer, Corner, Centre", says: `Click, press Space twice and type ${key} for a centre note.`, moves: ["click", "space", "space", "type"] },
-    { caption: "Shift for a corner, Ctrl for the centre", says: "Hold a key to note once. An answer hides both notes.", moves: ["click", "corner", "centre", "type"] },
+    { caption: "Drag, then hold Shift and type for corner notes", says: `Drag across both cells. Hold Shift and type ${key}. Repeat to remove the notes.`, moves: ["drag", "corner", "corner"], answer: true },
+    { caption: "Space cycles modes, Shift+Space goes back", says: `From Answer, press Space twice and type ${key} for a centre note.`, moves: ["click", "space", "space", "type"] },
+    { caption: "Hold Shift or Ctrl while typing or clicking a key", says: "Shift writes a corner note, Ctrl a centre note. An answer hides both notes.", moves: ["click", "corner", "centre", "type"] },
     { caption: "Choose Colour to tint cells", says: "Select two cells and pick the first colour. Pick it again to clear.", moves: ["drag", "colour", "colour"] },
     { caption: "Right-click a clue to cross it out", says: "Click again with the right button to bring it back.", moves: ["cross", "cross"] },
+    { caption: "Click a selected cell or blank paper to clear the selection", says: "Select both cells. Click the first to clear the selection.", moves: ["drag", "click"] },
+    { caption: "Shift-drag from a selected cell to remove cells", says: "Select both cells. Hold Shift and drag over them again. Start outside the selection to add cells instead.", moves: ["drag", "remove"] },
+    { caption: "Highlight matches in answers and notes", says: `Turn on matching. Write a corner note, then click the given ${key} to find it.`, moves: ["match", "corner", "click"] },
   ];
   return rows.map(({ caption, says, moves, answer }) => {
     const design = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 1 }, LOOK));
     const given = new Map<string, string>();
-    if (moves.includes("cross")) {
+    if (moves.includes("cross") || moves.includes("match")) {
       const cell = design.fields.list[0]!.lattice.cell(0, 0);
       given.set(cell, key);
       design.edit((draft) => draft.set("start", keyOf("text", cell), {
@@ -47,11 +50,14 @@ export function answerRows(write: Write) {
       ...propose(design), write: { ...write, grids: ["g1"], given, skip: new Set() },
     });
     const field = game.sheet.fields.list[0]!;
-    if (answer) game.setMode("Answer");
+    if (answer) game.setMultipleMode("Answer");
+    game.guides.helpers.matching = moves.includes("match");
     const start: Point = [0.5, 0.5];
     const end: Point = [1.5, 0.5];
     const pictures = moves.map((move): Picture => {
-      const drag = move === "drag" || move === "erase";
+      const drag = move === "drag" || move === "erase" || move === "remove";
+      const click = move === "click" || move === "match";
+      const from = move === "match" ? end : start;
       const right = move === "erase" || move === "cross";
       if (move === "type") game.type(key);
       else if (move === "space") game.cycle();
@@ -63,15 +69,15 @@ export function answerRows(write: Write) {
       else if (move === "backspace") game.clear(true);
       else if (move === "extend") game.arrow("ArrowRight", true);
       else {
-        const action = game.drag(field, start, right, false)!;
+        const action = game.drag(field, from, right, move === "remove")!;
         if (drag) action.move(end);
         action.finish();
       }
       return {
         shapes: [...pictureOf(game.sheet, ["start", "end"]), ...answerSelection(game)],
-        moved: [0, 0], zoom: 1, way: drag ? [start, end] : [], gone: [], pointer: drag ? end : move === "click" || right ? start : [1.95, 1.15],
-        button: right ? "right" : drag || move === "click" ? "left" : null,
-        keys: move === "extend" ? ["Shift", "→"] : move === "corner" ? ["Shift"] : move === "centre" ? ["Ctrl"] : [],
+        moved: [0, 0], zoom: 1, way: drag ? [start, end] : [], gone: [], pointer: drag ? end : click || right ? from : [1.95, 1.15],
+        button: right ? "right" : drag || click ? "left" : null,
+        keys: move === "extend" ? ["Shift", "→"] : move === "corner" || move === "remove" ? ["Shift"] : move === "centre" ? ["Ctrl"] : [],
         typed: move === "space" ? ["Space"] : move === "colour" ? ["1"] : move === "backspace" ? ["Bksp"]
           : ["type", "corner", "centre"].includes(move) ? [key] : [],
         pipette: false, look: undefined, drawing: null,

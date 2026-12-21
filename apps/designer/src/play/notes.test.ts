@@ -62,6 +62,7 @@ it.each(samples())("uses the same selection for every note and answer on $name",
   game.history("undo");
   expect(noteShapes(game)).toHaveLength(5);
   game.setMode("Answer");
+  game.deselect();
   game.drag(field, a!, false, false)!.finish();
   game.type("0");
   game.check();
@@ -69,6 +70,106 @@ it.each(samples())("uses the same selection for every note and answer on $name",
   expect(noteShapes(game)).toHaveLength(0);
   game.clear();
   expect(noteShapes(game)).toHaveLength(5);
+});
+
+it.each(samples())("Shift adds or subtracts the whole path, even when doubled back on $name", (sample) => {
+  const { field, document, start } = sample;
+  Object.assign(document.fields.get(field.id)!, field);
+  document.edit((draft) => draft.set("end", keyOf("text", start), text("0")));
+  const game = play(document);
+  Object.assign(game.sheet.fields.get(field.id)!, field);
+  const pair = lineOf(sample, 2);
+  const [a, b] = centres(sample, pair);
+  const retrace = (cancel = false) => {
+    const stroke = game.drag(field, a!, false, true)!;
+    stroke.move(b!);
+    stroke.move(a!);
+    stroke.finish(cancel);
+  };
+  retrace();
+  expect(new Set(game.selected)).toEqual(new Set(pair));
+  const cursor = game.cursor;
+  retrace(true);
+  expect(game.cursor).toBe(cursor);
+  expect(new Set(game.selected)).toEqual(new Set(pair));
+  retrace();
+  expect(game.selected).toEqual([]);
+  expect(game.cursor).toBeUndefined();
+  game.drag(field, a!, false, true)!.finish();
+  game.drag(field, b!, false, true)!.finish();
+  game.drag(field, a!, false, false)!.finish();
+  expect(game.selected).toEqual([]);
+  expect(game.sheet.canUndo).toBe(false);
+});
+
+it("keeps a separate mode for several cells and lets a single note mode override it", () => {
+  const doc = example("nine-boxes-play");
+  const game = play(doc);
+  game.nextEmpty();
+  game.setMultipleMode("Centre");
+  expect(game.mode).toBe("Answer");
+  game.arrow("ArrowRight", true);
+  expect(game.mode).toBe("Centre");
+  game.cycle(true);
+  expect(game.mode).toBe("Corner");
+  game.cycle(true);
+  expect(game.mode).toBe("Answer");
+  game.cycle(true);
+  expect(game.mode).toBe("Centre");
+  const again = new Game(doc, propose(doc), game.progress());
+  expect(again.mode).toBe("Centre");
+  again.arrow("ArrowLeft", false);
+  expect(again.mode).toBe("Answer");
+  again.setMode("Corner");
+  again.arrow("ArrowRight", true);
+  expect(again.mode).toBe("Corner");
+  again.nextEmpty();
+  again.setMode("Answer");
+  expect(again.multipleMode).toBe("Centre");
+  again.history("restart");
+  expect(again.mode).toBe("Answer");
+  expect(again.multipleMode).toBe("Corner");
+});
+
+it("finds matching givens, answers and visible notes without revealing the solution", () => {
+  const game = play(example("nine-boxes-play"));
+  const field = game.sheet.fields.list[0]!;
+  const at = (col: number) => field.lattice.cellAt([col + 0.5, 0.5])!;
+  const click = (col: number) => game.drag(field, [col + 0.5, 0.5], false, false)!.finish();
+  click(1);
+  game.type("8");
+  click(2);
+  game.type("8", "Corner");
+  game.type("8", "Centre");
+  click(3);
+  game.type("8", "Centre");
+  game.type("1");
+  click(0);
+  expect(game.cursor).toBe(at(0));
+  expect(game.selected).toEqual([]);
+  game.type("3");
+  expect(game.text(at(0))).toBe("");
+  expect(game.matchingCells()).toEqual([]);
+  game.guides.helpers.matching = true;
+  const given = [...game.proposal.write!.given].filter(([, value]) => value === "8").map(([cell]) => cell);
+  expect(game.matchingCells()).toEqual([...given, at(1), at(2)]);
+  click(1);
+  expect(game.matchingCells()).toEqual([...given, at(1), at(2)]);
+  game.hideNotes = true;
+  expect(game.matchingCells()).toEqual([...given, at(1)]);
+  game.hideNotes = false;
+  game.clear();
+  expect(game.matchingCells()).toEqual([]);
+  game.history("undo");
+  expect(game.matchingCells()).toEqual([...given, at(1), at(2)]);
+  game.deselect();
+  expect(game.matchingCells()).toEqual([]);
+  click(0);
+  const add = game.drag(field, [0.5, 0.5], false, true)!;
+  add.move([2.5, 0.5]);
+  add.finish();
+  expect(game.selected).toEqual([at(1), at(2)]);
+  expect(game.matchingCells()).toEqual([]);
 });
 
 it.each(samples())("follows every printed line and its clues on $name", (sample) => {

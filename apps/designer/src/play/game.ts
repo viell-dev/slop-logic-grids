@@ -1,4 +1,4 @@
-import { kindOf, type Key, type TextLook } from "../document/design";
+import { kindOf, placeOf, type Key, type TextLook } from "../document/design";
 import { DesignDocument, type PlayHistory } from "../document/document";
 import { eraseText, textOf, writeText } from "../document/texts";
 import { cellTowards, stepped, wayOf, type Arrow, type Standing } from "../geometry/arrows";
@@ -14,7 +14,7 @@ import type { Pen } from "./paths";
 import { pathStroke, sideAt } from "./trace";
 import { Divider, WASHES } from "./divide";
 import { Guides } from "./guides";
-import { clearNote, COLOURS, MODES, note, type Mode } from "./notes";
+import { clearNote, COLOURS, WRITING, note, type Mode, type Writing } from "./notes";
 
 export type Tool = "Write" | BrushName | Pen["name"] | "Divide";
 
@@ -26,6 +26,7 @@ export interface Progress {
   active?: Tool;
   picked: [Tool, number][];
   mode: Mode | null;
+  several?: Writing;
   growing: boolean;
   hideNotes: boolean;
   divide: { mode: Divider["mode"]; next: number };
@@ -44,9 +45,11 @@ export class Game {
   readonly tools: Tool[] = [];
   readonly divider = new Divider();
   readonly guides: Guides;
-  modeChoice: Mode | null = null;
+  private single: Mode = "Answer";
+  private several: Writing = "Corner";
   hideNotes = false;
-  get mode(): Mode { return this.modeChoice ?? (this.selected.length > 1 ? "Corner" : "Answer"); }
+  get multipleMode(): Mode { return this.single === "Answer" ? this.several : this.single; }
+  get mode(): Mode { return this.selected.length > 1 ? this.multipleMode : this.single; }
   get hidden(): boolean { return this.hideNotes || this.result === "match"; }
   active: Tool | undefined;
   private readonly picked = new Map<Tool, number>();
@@ -74,7 +77,9 @@ export class Game {
       }
       this.active = saved.active && this.tools.includes(saved.active) ? saved.active : this.tools[0];
       this.select(saved.selected, saved.standing ?? undefined);
-      this.modeChoice = saved.mode;
+      // Older games stored null for the automatic choice and one mode for every explicit choice.
+      this.single = saved.mode ?? "Answer";
+      this.several = saved.several ?? (saved.mode === "Answer" ? "Answer" : "Corner");
       this.growing = saved.growing;
       this.hideNotes = saved.hideNotes;
       this.divider.mode = saved.divide.mode;
@@ -85,18 +90,47 @@ export class Game {
   progress(): Progress {
     return {
       history: this.sheet.playHistory(), selected: this.selected, standing: this.standing, active: this.active,
-      picked: [...this.picked], mode: this.modeChoice, growing: this.growing, hideNotes: this.hideNotes,
+      picked: [...this.picked], mode: this.single, several: this.several, growing: this.growing, hideNotes: this.hideNotes,
       divide: { mode: this.divider.mode, next: this.divider.next },
     };
   }
 
   get cursor(): Cell | undefined { return this.standing?.place; }
-  setMode(mode: Mode): void {
-    this.modeChoice = mode;
+  setMultipleMode(mode: Writing): void {
+    this.several = mode;
     this.growing = false;
   }
-  cycle(): void {
-    this.setMode(this.mode === "Colour" ? "Answer" : MODES[(MODES.indexOf(this.mode) + 1) % 3]!);
+
+  /** With Answer for one cell, switching modes on several cells changes only their own choice. */
+  setMode(mode: Mode): void {
+    if (this.selected.length > 1 && mode !== "Colour" && (this.single === "Answer" || mode === "Answer")) {
+      this.single = "Answer";
+      this.setMultipleMode(mode);
+      return;
+    }
+    this.single = mode;
+    this.growing = false;
+  }
+  cycle(back = false): void {
+    const mode = this.mode;
+    if (mode === "Colour") return this.setMode(back ? "Centre" : "Answer");
+    const i = WRITING.indexOf(mode);
+    this.setMode(WRITING[(i + (back ? -1 : 1) + WRITING.length) % WRITING.length]!);
+  }
+
+  /** Look only at visible writing. A given can take the cursor without becoming writable. */
+  matchingCells(): Cell[] {
+    const { cursor, proposal: { write } } = this;
+    if (!this.guides.helpers.matching || this.active !== "Write" || !cursor || !write || this.selected.length > 1) return [];
+    const value = write.given.get(cursor) ?? this.text(cursor);
+    if (!value) return [];
+    const cells: Cell[] = [];
+    for (const [cell, given] of write.given) if (given === value) cells.push(cell);
+    for (const [key, mark] of this.marks) if ("text" in mark && mark.text === value) cells.push(placeOf(key));
+    if (!this.hidden) for (const [cell, notes] of this.sheet.notes) {
+      if (!this.text(cell) && (notes.corner?.includes(value) || notes.centre?.includes(value))) cells.push(cell);
+    }
+    return cells;
   }
 
   /** Count what stands on the sheet, right or wrong. Never consult the author's answer. */
@@ -160,6 +194,8 @@ export class Game {
     this.standing = standing ?? (last ? { place: last } : null);
   }
 
+  deselect(): void { this.select([]); }
+
   /** Travel over givens and stops with the arrows. They take no input, even in a larger selection. */
   arrow(arrow: Arrow, extend: boolean): void {
     if (!this.standing) return this.nextEmpty();
@@ -219,7 +255,7 @@ export class Game {
     };
   }
 
-  /** Selection and erasing walk the same path. Backing up takes back one visit in either case. */
+  /** Selection and erasing walk the same path. Shift keeps every cell visited, even on the way back. */
   private stroke(field: Field, point: Point, right: boolean, extend: boolean) {
     const { brush, pen } = this;
     const division = this.active === "Divide" && this.proposal.division;
@@ -250,44 +286,56 @@ export class Game {
     }
     const first = field.lattice.cellAt(point);
     if (!first || !field.cells.has(first) || !this.proposal.write?.grids.includes(field.id)) return null;
+    if (!right) return this.selectStroke(field, point, first, extend);
     const revision = this.sheet.revision;
-    const draft = right ? this.sheet.begin("end") : null;
+    const draft = this.sheet.begin("end");
+    const stroke = paintStroke(draft, field.lattice, point, false, () => false, (cell) => {
+      if (!field.cells.has(cell) || !this.canWrite(cell)) return;
+      if (this.mode !== "Answer") clearNote(draft, cell, this.mode);
+      else eraseText(this.sheet, draft, "end", cell);
+    }, false);
+    return {
+      move: (to: Point) => stroke.move(to),
+      finish: (cancel = false) => {
+        if (cancel) return draft.drop();
+        draft.commit();
+        this.growing = false;
+        this.changed(revision);
+      },
+    };
+  }
+
+  private selectStroke(field: Field, point: Point, first: Cell, extend: boolean) {
     const before = this.selected;
     const cursor = this.standing;
+    const remove = extend && before.includes(first);
+    const toggle = !extend && (before.includes(first) || (!before.length && cursor?.place === first));
     const path: Cell[] = [];
+    let moved = false;
     const selectPath = () => {
-      if (right) return;
       const cells = new Set(extend ? before : []);
       for (const cell of path) {
         cells.delete(cell);
-        cells.add(cell);
+        if (!remove) cells.add(cell);
       }
-      this.select([...cells]);
+      this.select([...cells], !extend && !path.length ? { place: first } : undefined);
     };
-    const stroke = paintStroke(draft ?? {
+    const stroke = paintStroke({
       get length() { return path.length; },
-      rewind(length) { path.length = length; },
+      rewind(length) { if (!extend) path.length = length; },
     }, field.lattice, point, false, () => false, (cell) => {
-      if (!field.cells.has(cell) || !this.canWrite(cell)) return;
-      if (draft && this.mode !== "Answer") clearNote(draft, cell, this.mode);
-      else if (draft) eraseText(this.sheet, draft, "end", cell);
-      else path.push(cell);
+      if (field.cells.has(cell) && this.canWrite(cell)) path.push(cell);
     }, false);
     selectPath();
     return {
       move: (to: Point) => {
         stroke.move(to);
+        moved ||= stroke.moved;
         selectPath();
       },
       finish: (cancel = false) => {
-        if (cancel) {
-          draft?.drop();
-          this.select(before, cursor ?? undefined);
-        } else if (draft) {
-          draft.commit();
-          this.growing = false;
-          this.changed(revision);
-        }
+        if (cancel) this.select(before, cursor ?? undefined);
+        else if (toggle && !moved) this.deselect();
       },
     };
   }
@@ -362,7 +410,8 @@ export class Game {
         for (const key of this.sheet.crossed.keys()) draft.set("crossed", key, undefined);
       }, "end");
       this.select([]);
-      this.modeChoice = null;
+      this.single = "Answer";
+      this.several = "Corner";
       this.nextEmpty();
     } else this.sheet[action]();
     this.changed(revision);
