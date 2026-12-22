@@ -25,23 +25,22 @@ export function wasPlaying(id: string): boolean {
   catch { return false; }
 }
 
-export function openGame(design: DesignDocument, proposal: Proposal) {
-  const key = puzzleKey(design, proposal);
+export function openGame(design: DesignDocument, proposal: Proposal, side: "designer" | "player") {
+  // Keep the existing player saves. Trying even the very same file in Designer gets its own undo, notes and view.
+  const id = puzzleKey(design, proposal);
+  const key = side === "designer" ? id + "/trial" : id;
   let game: Game | undefined;
   try {
     const saved = localStorage.getItem(key);
     if (saved) game = new Game(design, proposal, JSON.parse(saved) as Progress);
   } catch { /* An unreadable save does not prevent playing. */ }
-  if (!game) {
-    game = new Game(design, proposal);
-    game.nextEmpty();
-  }
+  game ??= new Game(design, proposal);
   keys.set(game, key);
   try {
     const choices = JSON.parse(localStorage.getItem(SETTINGS) ?? "{}") as Helpers;
     for (const name of Object.keys(OFF) as (keyof Helpers)[]) game.guides.helpers[name] = choices[name] === true;
   } catch { /* The helpers start off. */ }
-  const kept = puzzles.keepPuzzle(key, design.toDesign()).then(() => true, () => false);
+  const kept = side === "player" && puzzles.keepPuzzle(key, design.toDesign()).then(() => true, () => false);
   return { game, key, kept };
 }
 

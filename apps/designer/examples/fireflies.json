@@ -3,7 +3,7 @@
   "version": 8,
   "id": "play-fireflies",
   "title": "Fireflies",
-  "rules": "Put one firefly (★) in each row and each column. One is already in place.\n\nA firefly lights the cells that share a side with it. **Shade** every lit cell yellow and leave all other cells unshaded.\n\nTwo cells are already yellow. Each needs a firefly above, below, to the left or to the right, one cell away.",
+  "rules": "Put **exactly one** firefly (★) in each row and each column. One is already in place.\n\nA firefly lights the cells that share a side with it. Several fireflies may light the same cell. Some cells can stay dark.\n\n**Shade** every lit cell yellow. Leave all other cells unshaded. Each of the two yellow clues must have a firefly one cell above, below, to the left or to the right.",
   "colours": ["#ffcf52"],
   "grids": {
     "g1": {

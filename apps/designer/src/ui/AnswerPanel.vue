@@ -166,7 +166,9 @@ function grey(event: Event) {
         <template v-if="tool.name === 'Write' && write">
           <label>Characters <input type="text" spellcheck="false" :value="settings?.choices ?? write.choices.join('')" @change="characters" /></label>
           <div class="keys" :class="{ phone: layout.phone }" aria-label="Keypad in Play">
-            <span v-for="key in keypad" :key="key" :class="{ zero: layout.withZero && key === '0' }">{{ key === " " ? "␣" : key }}</span>
+            <span v-for="key in keypad" :key="key" :class="{ zero: layout.withZero && key === '0' }">
+              {{ key === " " ? "␣" : key }}<kbd v-if="layout.shortcuts.has(key)">{{ layout.shortcuts.get(key) }}</kbd>
+            </span>
           </div>
           <p v-if="gaps.length" class="warning">The solver can see that {{ gaps.join(" ") }} {{ gaps.length === 1 ? "is" : "are" }} missing.</p>
           <p class="note">Type the keys together. A space adds a ␣ key for longer answers.</p>

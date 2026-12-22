@@ -34,8 +34,8 @@ test("a mismatch offers the switch, which remembers the choice, leaves notes alo
   await expect(errors).toHaveCount(0);
   await page.keyboard.press("1");
   await expect(errors).toHaveCount(0);
-  await button("Puzzles").click();
   await page.reload();
+  await button("Open").click();
   await play(designer, example("one-star-per-region"));
   await expect(helper).toBeChecked();
   await designer.drag([[0.5, 0.5]]);
@@ -60,6 +60,7 @@ test("in Design, wait for the end of a word or a stroke", async ({ page, designe
   await expect(designer.message()).toContainText("Opened");
   await button("Play").click();
   await page.getByRole("switch", { name }).check();
+  await page.keyboard.press("Tab");
   await page.keyboard.type("AA");
   await expect(sheet.locator("[data-mistake]")).toHaveCount(0);
   await page.keyboard.press("ArrowRight");

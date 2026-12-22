@@ -149,7 +149,8 @@ export function draw(
   };
   if (brush.name === "Shade") {
     const cuts = brush.lands.has("piece") ? cutsIn([sheet.marks("start")]) : () => false;
-    return paintStroke(draft, lattice, point, false, cuts, visit, false);
+    // When filling a region the hand may come back over a cell to reach the next row.
+    return paintStroke(draft, lattice, point, false, cuts, visit, false, right ? "rewind" : "keep");
   }
   const walk = new Walk(lattice, positions(sheet, field, brush, shift), lattice.cellAt(point) ?? undefined);
   return symbolStroke(draft, { plain: walk, fine: walk }, point, false, visit).press();

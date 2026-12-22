@@ -23,6 +23,9 @@ test("Fireflies opens with its own tools and pictures and needs the last light",
   const { button } = designer;
   const cell = await open(designer, "fireflies");
   await expect(button("Firefly")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#playing-where")).toBeEmpty();
+  await expect(button("★")).toBeDisabled();
+  await expect(button("★")).toHaveAttribute("aria-keyshortcuts", "1");
   await page.screenshot({ path: info.outputPath("fireflies.png") });
   await button("Show me").click();
   const help = page.getByRole("region", { name: "Help" });
@@ -30,9 +33,15 @@ test("Fireflies opens with its own tools and pictures and needs the last light",
   await expect(help.locator("svg.frame").first()).toBeVisible();
   await page.screenshot({ path: info.outputPath("firefly-help.png") });
   await button("Close").click();
+  await designer.drag([cell(0, 0)]);
+  await page.keyboard.press("Shift+Digit1");
+  await expect(designer.sheet.locator('[data-note="corner"]')).toHaveText("★");
+  await button("Start again").click();
+  await expect(page.locator("#playing-where")).toBeEmpty();
   for (const [x, y] of [[2, 1], [0, 2], [3, 3]] as const) {
     await designer.drag([cell(x, y)]);
-    await button("★").click();
+    if (y === 2) await button("★").click();
+    else await page.keyboard.press("1");
   }
   await button("Shade").click();
   await designer.drag([cell(0, 0)]);
@@ -53,8 +62,8 @@ test("Shaded Latin board checks writing and shading separately, even in one cell
   const errors = sheet.locator("[data-mistake]");
   await page.getByRole("switch", { name: "Show mistakes at once" }).check();
   // Only the blanks, in reading order. Leave the first digit in the second row wrong.
-  for (const [i, digit] of [..."13232413241"].entries()) {
-    if (i) await page.keyboard.press("Tab");
+  for (const digit of "13232413241") {
+    await page.keyboard.press("Tab");
     await page.keyboard.press(digit);
   }
   await button("Shade").click();
@@ -82,7 +91,7 @@ test("Shaded Latin board checks writing and shading separately, even in one cell
   await page.screenshot({ path: info.outputPath("latin.png") });
 });
 
-test("Up and away, with keys, clue picking and a run backed up across a tile and a cross", async ({ designer, page }, info) => {
+test("Up and away, with keys, clue picking and one undo over a tile and a cross", async ({ designer, page }, info) => {
   test.slow(); // Play every run of the 15 × 15 picture with the pointer.
   const { button, sheet } = designer;
   const cell = await open(designer, "up-and-away");
@@ -94,10 +103,11 @@ test("Up and away, with keys, clue picking and a run backed up across a tile and
   const before = await designer.marks();
   await page.keyboard.press("2");
   await designer.drag([cell(2, 7), cell(14, 7), cell(12, 7)]);
-  await expect(crosses).toHaveCount(2);
+  await expect(crosses).toHaveCount(0);
   await button("Undo").click();
   await designer.expectMarks(before);
-  await button("Redo").click();
+  await expect(crosses).toHaveCount(2);
+  await designer.drag([cell(2, 7), cell(12, 7)]);
   await designer.drag([clue(2)]);
   await designer.drag([cell(1, 7)]);
   for (const slot of [0, 1, 2]) await designer.drag([clue(slot)], "right");

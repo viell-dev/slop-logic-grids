@@ -74,6 +74,7 @@ export function paintStroke(
   divides: Divides,
   paint: (place: Place, decide: Decide) => void,
   wedges = true,
+  retrace: "rewind" | "keep" = "rewind",
 ): Stroke {
   const cell = lattice.cellAt(press);
   const walk = (fine: boolean) => new Walk(lattice, paintPlaces(lattice, divides, fine), cell ?? undefined);
@@ -85,11 +86,16 @@ export function paintStroke(
     const whole = read?.kind === "part" && (read.cell === steps.last || read.cell === steps.before) ? read.cell : place;
     const { last } = steps;
     // A path exactly through a corner, as a keyboard slant goes, passes the cells round it, so that one drag paints cells
-    // that share sides. Back to the cell before is a step back, which takes the last one back.
-    if (last !== undefined && whole !== steps.before && isCell(whole) && isCell(last)) {
-      for (const cell of cellsBetween(lattice, last, whole)) steps.arrive(cell, () => paint(cell, steps.decide));
+    // that share sides. When rewinding, a step back takes back the last cell without filling any gaps.
+    const visit = (position: Place, target: Place) => {
+      if (retrace === "keep") {
+        if (position !== steps.last) steps.add(position, () => paint(target, steps.decide));
+      } else steps.arrive(position, () => paint(target, steps.decide));
+    };
+    if (last !== undefined && (retrace === "keep" || whole !== steps.before) && isCell(whole) && isCell(last)) {
+      for (const cell of cellsBetween(lattice, last, whole)) visit(cell, cell);
     }
-    steps.arrive(whole, () => paint(place, steps.decide));
+    visit(whole, place);
   }).press();
 }
 

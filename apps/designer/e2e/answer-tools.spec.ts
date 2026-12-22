@@ -19,7 +19,7 @@ test("the solver sees the author's names and keypad in Play, Check and picture h
   const input = panel.getByLabel("Characters", { exact: true });
   await input.fill("🜄🜁🜂🜃★🜄");
   await input.press("Enter");
-  await expect(panel.getByLabel("Keypad in Play").locator("span")).toHaveText([..."★🜁🜂🜃🜄"]);
+  await expect(panel.getByLabel("Keypad in Play").locator("span")).toHaveText(["★1", "🜁2", "🜂3", "🜃4", "🜄5"]);
   await page.screenshot({ path: info.outputPath("author.png") });
   const saved = (await designer.save()).text;
   expect(JSON.parse(saved).version).toBe(8);
@@ -27,6 +27,7 @@ test("the solver sees the author's names and keypad in Play, Check and picture h
 
   await button("Play").click();
   await expect(button("Element")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Tab");
   await button("★").click();
   await button("Check").click();
   await expect(page.getByText("Compared: Element and Gold. Notes are ignored.")).toBeVisible();
@@ -77,6 +78,7 @@ test("restricted choices and length lead to the affected answers, and changes ca
   await panel.getByLabel("Ignore upper and lower case").check();
   await expect(panel).toContainText("2 of 2 marks");
   await button("Play").click();
+  await page.keyboard.press("Tab");
   await button("a").click();
   await button("b").click();
   await page.keyboard.press("Tab");
@@ -94,6 +96,7 @@ test("a keypad can be added without an End, then removed without changing the dr
   await page.getByRole("spinbutton", { name: "Grey out after" }).fill("2");
   await page.getByLabel("Characters", { exact: true }).fill("123");
   await button("Play").click();
+  await page.keyboard.press("Tab");
   await button("3").click();
   await expect(designer.sheet.getByText("3")).toBeVisible();
   await button("Check").click();

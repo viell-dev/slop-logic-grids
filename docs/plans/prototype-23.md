@@ -148,8 +148,8 @@ still counts, even at a place where the author left something out.
 - **The answer can be reached.** Every covered mark is tried against its tool. Say what cannot be
   entered and why: a locked place, a character not on offer, two texts in one cell.
 - **Play without checking** until both are settled. The author can still play, and Check says what
-  is missing and leads there. All of this belongs to the designer. Opened [under
-  Play](#8-opening-a-puzzle-to-play), the same puzzle asks nothing and explains nothing about End:
+  is missing and leads there. All of this belongs to the designer. Opened [in
+  Player](#8-opening-a-puzzle-to-play), the same puzzle asks nothing and explains nothing about End:
   Check says that there is nothing to check, and where the question from section 2 is still open the
   solver gets the plain reading, the colours or the loop.
 - Say so when Start alone already matches End.
@@ -170,13 +170,13 @@ design.
 The [first trial](https://github.com/viell-dev/slop-logic-grids/issues/192) changed the layout. The
 loop and picture sketches show the earlier positions of the controls.
 
-| Part       | Holds                                                                                                         |
-| ---------- | ------------------------------------------------------------------------------------------------------------- |
-| Top bar    | Undo, Redo, **Start again**, title, zoom, Fit, Home, Help. In the designer also Start / End / Play            |
-| Left       | The rules, then the **Check** button together with its result                                                 |
-| Sheet      | The puzzle as the author left it, and the solver's marks                                                      |
-| Right      | **How to answer**, the answer tools with picture and name, notes, the active tool's choices and keys, helpers |
-| Status bar | Keys and gestures of the active tool                                                                          |
+| Part       | Holds                                                                                                                             |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Top bar    | Player / Designer, Open in Player, Undo, Redo, **Start again**, title, zoom, Fit, Home, Help. In Designer also Start / End / Play |
+| Left       | The rules, then the **Check** button together with its result                                                                     |
+| Sheet      | The puzzle as the author left it, and the solver's marks                                                                          |
+| Right      | **How to answer**, the answer tools with picture and name, notes, the active tool's choices and keys, helpers                     |
+| Status bar | Keys and gestures of the active tool                                                                                              |
 
 **How to answer** has one short line for each answer tool of this puzzle, and one for the right
 button. **Show me** and **Help** (F1) open the same [picture rows](./prototype-22.md#help), with the
@@ -201,10 +201,16 @@ sit on the grid, one of a sort. Only these differ:
   Backspace takes the last character, and a repeated character is simply written twice. **Delete**
   erases in the current mode.
 - On the keypad the full set of digits runs from 1 to 9 in three rows. When 0 is also offered, it
-  sits below 8. Other sets flow in the order offered.
-- Arrow keys move and select only the new cell, Shift and arrows extend, Tab goes to the next empty
-  cell. Entering the sheet selects the first empty cell if nothing is selected. Esc leaves the
-  sheet, and Tab then goes through the controls.
+  sits below 8. Other sets flow in the order offered. Give symbols such as ★ the spare digit keys in
+  order from 1 to 9, then 0, skipping digits the puzzle uses. Show each key with its symbol.
+- A new game starts with nothing selected. A selection can look like part of the puzzle. Tab or an
+  arrow selects the first empty cell. After that, arrow keys move and select only the new cell,
+  Shift and arrows extend, Tab goes to the next empty cell. Esc leaves the sheet, and Tab then goes
+  through the controls.
+- **Shade** keeps every cell painted or erased on a left drag, including when the solver doubles
+  back to reach another row. One undo restores everything under the stroke. The right button still
+  backs up. This follows the [picture
+  trial](https://github.com/viell-dev/slop-logic-grids/issues/212#issuecomment-7947676809).
 - **Trace** goes from corner to corner. Shift adds the centres of cells and the middles of sides,
   for cuts and half sides. Two halves cover the same ground as a whole side. **Connect** goes
   through the centres of touching cells, including cells that meet at a corner. A line with a free
@@ -252,7 +258,8 @@ sit on the grid, one of a sort. Only these differ:
   click within 0.2 of the side between them. At a corner, where several pairs meet, a click does
   nothing. With Trace, right-click a side within the same reach or drag along it. A right drag with
   Shift can also cross out cuts. Backing up all the way leaves no click behind.
-- **An answer and a ✕ replace each other,** as two fills do. Backing up brings back what was there.
+- **An answer and a ✕ replace each other,** as two fills do. Backing up brings back what was there
+  except on a left drag with Shade.
 - **Answers are erased with the left button,** by starting on the same one, as in the designer, or
   with **Empty**.
 - **Where "not here" means nothing, the right button erases,** as in the designer. That is so for
@@ -486,22 +493,24 @@ maps of their own. The player cannot write to grids, Start or End.
 
 ## 8. Opening a puzzle to play
 
-The first screen offers **Design** and **Play**. Each has an address of its own, so that a tester
-can be sent straight to Play. The same file opens on both sides, and **the side decides what can be
-done with it**:
+The first visit opens **Player**. A switch at the top left changes between **Player** and
+**Designer**. The browser remembers which was used last. The addresses ending in `?play` and
+`?design` still go straight to that side. This replaces the opening choice after the [Fireflies
+trial](https://github.com/viell-dev/slop-logic-grids/issues/213#issuecomment-7948395207).
 
-| Side       | What opens                                                                                                                                                             |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Play**   | Only the player. There is no Start / End switch, no way from here into the designer, and nothing of End on the page. The puzzles begun in this browser are listed here |
-| **Design** | The designer, with Start / End / Play. Play tries the puzzle in the same player and the switch leads back                                                              |
+**Switching sides leaves each puzzle where it was.** Each side keeps its own sheet, undo history,
+notes and view, even when the same file is opened on both sides.
 
-The addresses end in `?play` and `?design`. The list under Play includes puzzles tried in the
-designer. It keeps a copy of the puzzle as it was opened to play, under the same key as the solver's
-progress. A correction that keeps the game replaces that copy. Opening a puzzle under Play never
-adds it to the designer's list or changes a design there. Reloading resumes the current game.
-Sharing the address alone opens the list without passing on a puzzle or anyone's progress.
+- **Player** opens a file or continues a puzzle played here. **Open** (Ctrl+O) at the left returns
+  to the list. Esc goes back to the current game. Reloading resumes it. The list keeps a copy of the
+  puzzle under the same key as the solver's progress. A correction that keeps the game replaces that
+  copy. The page shows nothing of End and offers no Start / End switch.
+- **Designer** has its own list of designs and its own Start / End / Play switch. **Play** tries the
+  current design on its sheet. This never adds a puzzle to Player or changes a game there. Older
+  builds kept one shared list. Those entries and saves stay in Player.
 
-Whoever wants to see the solution opens the file under Design. The file holds it in readable form,
+Sharing the `?play` address alone opens the list without passing on a puzzle or anyone's progress.
+Whoever wants to see the solution opens the file in Designer. The file holds it in readable form,
 and the player does not pretend otherwise. This keeps an honest solver from stumbling over the
 solution, and that is all it has to do for now. Nothing is uploaded.
 
@@ -533,20 +542,27 @@ trial](https://github.com/viell-dev/slop-logic-grids/issues/207#issuecomment-792
 
 ### Five scenarios
 
-| #   | Scenario                                                                                                                                                                                                      | Passes when                                                                                                                                                            |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | **Sudoku, 9 × 9.** The same note in six cells, a digit over notes, clear it. Reload halfway. Both line helpers and regions on. Once by keyboard only, once by mouse only                                      | No click is needed to switch between digits and notes. The notes and the selection's place come back. The wash for three cells in one row covers the row and no column |
-| 2   | **Picture, 15 × 15, with own colours and two-colour tiles.** Pick colours by key and by clicking clues. Overshoot by two cells and drag back. Mark empties with the right button and cross out finished clues | The overshoot is gone, what was under it is back, one undo removes one run, ✕ never affects Check                                                                      |
-| 3   | **Edge loop, 7 × 7.** Long strokes, back out of a wrong turn without letting go, cross out sides, mouse only, all helpers off                                                                                 | Nothing lights up on hover and no stray marks appear                                                                                                                   |
-| 4   | **Areas.** Solve by drawing borders only, by painting only, and half and half. Use other colours than the author, and one colour for two neighbours                                                           | All are Solved, the last one before everything is coloured. The remaining borders then appear                                                                          |
-| 5   | **An invented puzzle** with an unusual character and shading, played by someone who has never seen it                                                                                                         | They manage without being told how, using the rules and Show me, and understand what Check tells them                                                                  |
+| #   | Scenario                                                                                                                                                                                                        | Passes when                                                                                                                                                            |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Sudoku, 9 × 9.** The same note in six cells, a digit over notes, clear it. Reload halfway. Both line helpers and regions on. Once by keyboard only, once by mouse only                                        | No click is needed to switch between digits and notes. The notes and the selection's place come back. The wash for three cells in one row covers the row and no column |
+| 2   | **Picture, 15 × 15, with own colours and two-colour tiles.** Pick colours by key and by clicking clues. Double back and turn into the next row. Mark empties with the right button and cross out finished clues | Every painted cell stays painted. One undo restores the old tile and crosses. ✕ never affects Check                                                                    |
+| 3   | **Edge loop, 7 × 7.** Long strokes, back out of a wrong turn without letting go, cross out sides, mouse only, all helpers off                                                                                   | Nothing lights up on hover and no stray marks appear                                                                                                                   |
+| 4   | **Areas.** Solve by drawing borders only, by painting only, and half and half. Use other colours than the author, and one colour for two neighbours                                                             | All are Solved, the last one before everything is coloured. The remaining borders then appear                                                                          |
+| 5   | **An invented puzzle** with an unusual character and shading, played by someone who has never seen it                                                                                                           | They manage without being told how, using the rules and Show me, and understand what Check tells them                                                                  |
 
 The [browser trials](../../apps/designer/e2e/player-proof.spec.ts) open [Up and
 away](../../apps/designer/examples/up-and-away.json) for scenario 2 and
-[Fireflies](../../apps/designer/examples/fireflies.json) for scenario 5. The first backs up over a
-two-colour tile and a cross, undoes and redoes the run, crosses out a row of clues and finishes the
-picture. The second uses the ★ button and Shade and tries Check with one light missing. Only a
-person new to the puzzle can tell us whether the rules and **Show me** are enough.
+[Fireflies](../../apps/designer/examples/fireflies.json) for scenario 5. The first doubles back over
+a two-colour tile and a cross, undoes and redoes the run, crosses out a row of clues and finishes
+the picture. The second uses the ★ button, the 1 key and Shade and tries Check with one light
+missing.
+
+The [owner's first
+solve](https://github.com/viell-dev/slop-logic-grids/issues/213#issuecomment-7948160691) was by
+someone new to this puzzle. They understood Check and used **Show mistakes at once** to settle
+questions about the rules. That leaves open whether the rules and **Show me** alone suffice. The
+rules now say exactly one firefly in each row and column, that light can overlap and that some cells
+may stay dark.
 
 The [picture proof](../../apps/designer/examples/up-and-away.test.ts) and the [Fireflies
 proof](../../apps/designer/examples/fireflies.test.ts) work from the clues alone, then compare the
@@ -579,8 +595,8 @@ WebKit is useful evidence for Safari, which still needs a check on an Apple devi
 region](../../apps/designer/examples/one-star-per-region.json) and [Three-axis picture with a
 zero](../../apps/designer/examples/three-axis-with-zero.json) have [comparison and stroke
 tests](../../apps/designer/src/play/brushes.test.ts) and [browser
-solves](../../apps/designer/e2e/shade-place.spec.ts). The latter also try the overshoot of scenario
-2 on a 15 × 15 sheet.
+solves](../../apps/designer/e2e/shade-place.spec.ts). The latter also try the turn of scenario 2 on
+a 15 × 15 sheet.
 
 The [mistake trials](../../apps/designer/e2e/mistakes.spec.ts) cover every answer tool. For Shade
 and Place, the [comparison tests](../../apps/designer/src/play/brushes.test.ts) check the extra

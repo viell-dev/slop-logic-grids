@@ -19,7 +19,7 @@ test("keyboard alone changes modes, writes over notes and returns to six selecte
   const press = (key: string) => page.keyboard.press(key);
   await press("Alt+p");
   await expect(button("Answer")).toHaveAttribute("aria-pressed", "true");
-  for (let i = 0; i < 5; i++) await press("Tab");
+  for (let i = 0; i < 6; i++) await press("Tab");
   for (let i = 0; i < 5; i++) await press("Shift+ArrowRight");
   await expect(button("Corner")).toHaveAttribute("aria-pressed", "true");
   await press("3");
@@ -245,6 +245,7 @@ test("the author can offer or remove a count without losing progress", async ({ 
   const { button } = designer;
   await open(designer);
   await button("Play").click();
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Digit7");
   await button("End").click();
   const count = page.getByRole("spinbutton", { name: "Grey out after" });
@@ -266,6 +267,7 @@ test("reopening a file after a rule or answer correction keeps the solve, a chan
   const { button } = designer;
   await open(designer);
   await button("Play").click();
+  await page.keyboard.press("Tab");
   await button("Centre").click();
   await button("3").click();
   await button("Start").click();
@@ -296,6 +298,7 @@ test("a full browser store reports an unsaved change and leaves the game playabl
   });
   await designer.button("Play").click();
   await expect(page.getByRole("alert")).toContainText("could not save");
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Digit7");
   await expect(notes(designer, "corner")).toHaveText("7");
   await designer.button("Undo").click();
