@@ -6,6 +6,7 @@ import { imageOf } from "../sheet/picture";
 import Icon from "./Icon.vue";
 import type { DesignStore, Entry } from "./keptDesigns";
 import { openedElsewhere } from "./openTabs";
+import { discardTrials } from "./trials";
 import { whenWords } from "./words";
 
 /** The designs that this browser keeps, to open or to delete, and the way to a file. `here` is the one that is open. */
@@ -61,7 +62,13 @@ async function remove(row: Row): Promise<void> {
   if (row.gone) return;
   row.gone = true;
   try {
-    row.back = await props.store.remove(row.id);
+    const restore = await props.store.remove(row.id);
+    const restoreTrial = discardTrials(row.id);
+    row.back = async () => {
+      await restore();
+      try { restoreTrial(); }
+      catch { trouble.value = "The design is back, but this browser could not restore its game."; }
+    };
   } catch (error) {
     row.gone = false;
     trouble.value = `That design was not deleted. ${reasonOf(error)}`;
