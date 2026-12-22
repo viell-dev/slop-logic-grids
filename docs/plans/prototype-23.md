@@ -7,8 +7,7 @@ what End adds. It knows no rules.
 ![Solving a digit puzzle](./images/p23-player.png)
 
 **Read Prototype 22's plan first.** This one uses its words, its rules for drawing, its help and
-[its drawing model](./drawing-model.md), and only describes what is new. Start when the owner is
-satisfied with drawing.
+[its drawing model](./drawing-model.md), and only describes what is new.
 
 ## 1. What this prototype is for
 
@@ -17,7 +16,7 @@ is told when their answer is the author's.
 
 | Goal                             | Evidence                                                                                                                      |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Puzzles are played as drawn      | The ten play puzzles in [section 10](#10-proof) are solved with the released player                                           |
+| Puzzles are played as drawn      | The ten play puzzles in [section 10](#10-proof) are solved with the prototype                                                 |
 | The solver knows what to do      | Someone new to an invented puzzle solves it without being told how                                                            |
 | Solving feels as good as drawing | The owner plays the five scenarios in [section 10](#10-proof) and their findings are handled                                  |
 | Checking is never wrong          | The comparison cases in [section 6](#6-comparing-with-the-authors-answer) all pass, in both directions                        |
@@ -180,11 +179,13 @@ loop and picture sketches show the earlier positions of the controls.
 | Right      | **How to answer**, the answer tools with picture and name, notes, the active tool's choices and keys, helpers                     |
 | Status bar | Keys and gestures of the active tool                                                                                              |
 
-**How to answer** has one short line for each answer tool of this puzzle, and one for the right
-button. **Show me** and **Help** (F1) open the same [picture rows](./prototype-22.md#help), with the
-puzzle's own characters and colours. When there are several tools, **How to answer** says that help
-follows the selected tool. The pictures are closed until asked for. This is the only instruction the
-program writes, and it never says anything about the rules.
+**How to answer** has a short line for each answer tool of this puzzle and one for the right button.
+In a short window it shows only the selected tool's instructions and the right button. The tool
+buttons can share a row to leave room for the keypad and **Delete**. **Show me** and **Help** (F1)
+open the same [picture rows](./prototype-22.md#help), with the puzzle's own characters and colours.
+When there are several tools, **How to answer** says that help follows the selected tool. The
+pictures are closed until asked for. This is the only instruction the program writes, and it never
+says anything about the rules.
 
 ### Entering
 
@@ -528,10 +529,13 @@ notes and view, even when the same file is opened on both sides.
   current design on its sheet. This never adds a puzzle to Player or changes a game there. Older
   builds kept one shared list. Those entries and saves stay in Player.
 
-Sharing the `?play` address alone opens the list without passing on a puzzle or anyone's progress.
-Whoever wants to see the solution opens the file in Designer. The file holds it in readable form,
-and the player does not pretend otherwise. This keeps an honest solver from stumbling over the
-solution, and that is all it has to do for now. Nothing is uploaded.
+The [prototype runs
+locally](https://github.com/viell-dev/slop-logic-grids/issues/219#issuecomment-7957611078). Send the
+puzzle file to a solver who can [run their own copy](../../README.md#run-it). The `?play` address
+opens the list without passing on a puzzle or anyone's progress. Whoever wants to see the solution
+opens the file in Designer. The file holds it in readable form, and the player does not pretend
+otherwise. This keeps an honest solver from stumbling over the solution, and that is all it has to
+do for now. Nothing is uploaded.
 
 ## 9. Building order
 
@@ -558,6 +562,14 @@ trial](https://github.com/viell-dev/slop-logic-grids/issues/207#issuecomment-792
 `7790b65` and asked to continue.
 
 ## 10. Proof
+
+The [evidence for the five
+goals](https://github.com/viell-dev/slop-logic-grids/issues/105#issuecomment-7949388713) includes
+browser solves of all ten puzzles. The first Fireflies solver finished and understood **Check**,
+using **Show mistakes at once** to resolve questions about the rules. A first solve with only the
+rules and **Show me** remains unverified. The owner [ended human
+testing](https://github.com/viell-dev/slop-logic-grids/issues/105#issuecomment-7957695514) with this
+limit recorded.
 
 ### Five scenarios
 

@@ -74,8 +74,9 @@ test("a tab pulls clues out of a side, and the panel sets them and takes them aw
   await designer.expectMarks(["text|g1.top/f:3;1"]);
 });
 
-test("a clue hides with its line and comes back with it, and the status bar says so", async ({ designer, page }) => {
+test("a clue hides with its line and comes back with it, and the status bar says so", async ({ designer, page }, info) => {
   await page.setViewportSize({ width: 1024, height: 800 });
+  await page.addStyleTag({ content: ".status { font-size: 0.8625rem } .toolset li span { font-size: 115% }" });
   await start(designer);
   await designer.drag([await tab(designer)]);
   await page.keyboard.press("t");
@@ -87,9 +88,16 @@ test("a clue hides with its line and comes back with it, and the status bar says
   await expect(designer.message()).toHaveText("1 clue hidden. It comes back when its line has room again");
   // The hints of the tool give way to it, and to where the pointer is.
   const bar = (await page.getByRole("contentinfo").boundingBox())!;
-  expect(await designer.message().evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath("hidden-clue.png") });
+  expect(await designer.message().evaluate((element) => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight)).toBe(true);
   const where = (await page.locator("#where").boundingBox())!;
   expect(where.x + where.width).toBeLessThanOrEqual(bar.x + bar.width);
+  expect(await designer.where().evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  for (const name of ["Given digit", "Answer digit"]) {
+    const label = page.getByRole("navigation", { name: "Toolset" }).getByText(name, { exact: true });
+    await expect(label).toBeVisible();
+    expect(await label.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  }
   await designer.expectMarks([]);
   const pushed = await off(designer, [3, 2], [1, 0], 11);
   await designer.drag([pushed, [pushed[0] + 1, 2]]);

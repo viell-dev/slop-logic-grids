@@ -6,13 +6,13 @@ deployments, and releases; no person reviews the code. Read [README.md](./README
 
 ## Scope
 
-[Prototype 22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a desktop designer for
-grid puzzles in `apps/designer/`. [Its plan](./docs/plans/prototype-22.md) says what it has to do
-and in which order it is built. [The drawing model](./docs/plans/drawing-model.md) says how places,
-marks, grids, strokes and files work. Read both and the issue before you change anything. They count
-over every older document and discussion. Where they contradict themselves or do not work in
-practice, choose what fits their principles, change them in the same pull request and say so there.
-Changes to scope need an owner decision recorded in an issue.
+Logic Grids is a desktop puzzle player and designer in `apps/designer/`. The first visit opens
+Player. Designer's Play tries the current design separately. Read the [designer
+plan](./docs/plans/prototype-22.md), [drawing model](./docs/plans/drawing-model.md), [player
+plan](./docs/plans/prototype-23.md) and the issue before changing them. They take precedence over
+older documents and discussions. Where they contradict themselves or do not work in practice, choose
+what fits their principles, change them in the same pull request and say so there. Changes to scope
+need an owner decision recorded in an issue.
 
 - A puzzle can use mechanics the application has never seen. The designer draws and never judges: no
   puzzle types, no rules it understands, no solver. Opening a document must never execute its
@@ -29,11 +29,9 @@ Changes to scope need an owner decision recorded in an issue.
   every change that an older reader would get wrong.
 - Puzzles in this repository are original. Do not add puzzles, screenshots or layouts from other
   people's games and sites, here or in issues and pull requests.
-- [Prototype 23](./docs/plans/prototype-23.md) adds the player to the designer. Read its plan and
-  the current [milestone](https://github.com/viell-dev/slop-logic-grids/milestone/23) issue before
-  changing it. The player compares marks with the saved answer. It never interprets the rules or
-  writes to the design. Keep answer tools and comparison in `play/`, with shared drawing behaviour
-  in the same modules as the designer.
+- The player compares marks with the saved answer. It never interprets the rules or writes to the
+  design. Keep answer tools and comparison in `play/`, with shared drawing behaviour in the same
+  modules as the designer.
 - Earlier prototypes are reachable by tag only. There is no parity or migration requirement.
 
 ## Repository workflow
@@ -50,6 +48,10 @@ Changes to scope need an owner decision recorded in an issue.
 
 ## Releases
 
+- [Prototype 23](https://github.com/viell-dev/slop-logic-grids/milestone/23) is a local prototype.
+  The [owner's
+  decision](https://github.com/viell-dev/slop-logic-grids/issues/219#issuecomment-7957611078) is to
+  tag it without a public site or prerelease.
 - Builds before the first stable release are SemVer prereleases: `alpha` while features, formats, or
   workflows still change, `beta` once the agreed stable release goal's features are complete, and
   `rc` only for a build intended to become that exact release. Tags have no `v` prefix.
@@ -58,4 +60,4 @@ Changes to scope need an owner decision recorded in an issue.
 - A person must use a representative candidate before the first stable release, and again before a
   substantial change to the interface or main workflow is published as stable. Track that request in
   an assigned issue; automated checks and agent review do not replace it.
-- Publish only the exact commit whose verification succeeded, then check the published site.
+- Publish only the exact commit whose verification succeeded, then verify the published result.

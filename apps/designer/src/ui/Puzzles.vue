@@ -115,7 +115,7 @@ onMounted(async () => {
         </header>
         <button v-if="game" type="button" class="back" :disabled="opening" @click="choosing = false">Back to {{ game.sheet.title || "the puzzle" }}</button>
         <p v-if="trouble" role="alert">{{ trouble }}</p>
-        <h3 class="eyebrow">Continue in this browser</h3>
+        <h2 class="eyebrow">Continue in this browser</h2>
         <p v-if="entries && !entries.length">Puzzles you open to play will appear here.</p>
         <ul v-else>
           <li v-for="entry of entries" :key="entry.id">
@@ -139,7 +139,7 @@ section header { display: flex; align-items: center; justify-content: space-betw
 h1 { margin: 0; font-size: 1.375rem; }
 section button { min-height: 2.5rem; padding: 0.5rem 0.875rem; font-size: 0.9375rem; }
 .back { margin-top: 0.75rem; border-color: var(--edge); overflow-wrap: anywhere; }
-h3 { margin: 1.75rem 0 0.5rem; }
+h2 { margin: 1.75rem 0 0.5rem; }
 p { color: var(--quiet); font-size: 0.875rem; }
 p[role="alert"] { margin-top: 1rem; color: var(--start); }
 ul { list-style: none; }

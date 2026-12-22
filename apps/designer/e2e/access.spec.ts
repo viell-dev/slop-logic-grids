@@ -5,10 +5,51 @@
 import type { Page } from "@playwright/test";
 import type { TextMark } from "../src/document/design";
 import { readDesign } from "../src/document/readFile";
+import { newDesign } from "../src/document/newDesign";
+import { writeDesign } from "../src/document/writeFile";
 import { expect, test, type Designer } from "./designer";
 import { panel, start, STACK } from "./marks";
 
 const pressing = (...keys: string[]) => async (page: Page) => { for (const key of keys) await page.keyboard.press(key); };
+
+async function landmarks(page: Page, title: string) {
+  await expect(page.getByRole("main")).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+  const levels = await page.getByRole("heading").evaluateAll((headings) => headings.map((h) => Number(h.tagName.slice(1))));
+  for (const [i, level] of levels.entries()) expect(level).toBeLessThanOrEqual((levels[i - 1] ?? 0) + 1);
+}
+
+test("the puzzle list, Player, Designer and its trial each have one main landmark and ordered headings", async ({ designer, page }) => {
+  const puzzle = newDesign({ kind: "square", columns: 4, rows: 4 });
+  puzzle.title = "Count the squares";
+  const file = writeDesign(puzzle);
+  const main = page.getByRole("main");
+  const sheet = main.getByRole("application", { name: "Sheet" });
+  await landmarks(page, "Untitled puzzle");
+  await designer.load(file);
+  await landmarks(page, puzzle.title);
+  await designer.button("End").click();
+  await expect(main.getByText("Show only what End adds")).toBeVisible();
+  await expect(sheet).toBeVisible();
+  await landmarks(page, puzzle.title);
+  await designer.button("Help").click();
+  await expect(main.getByRole("region", { name: "Help" })).toBeVisible();
+  await landmarks(page, puzzle.title);
+  await designer.button("Help").click();
+  await designer.button("Play").click();
+  await expect(designer.button("Check")).toBeVisible();
+  await landmarks(page, puzzle.title);
+  await designer.button("Start").click();
+  await designer.button("Export").click();
+  await expect(main.getByRole("region", { name: "Page" })).toBeVisible();
+  await landmarks(page, puzzle.title);
+  await designer.button("Export").click();
+  await designer.button("Player").click();
+  await landmarks(page, "Open a puzzle");
+  await designer.chooseFile(file);
+  await expect(sheet).toBeVisible();
+  await landmarks(page, puzzle.title);
+});
 
 /** The parts of the window that can be opened, each from a grid with a few marks and Fill in hand. */
 const PARTS: Record<string, (page: Page, designer: Designer) => Promise<unknown>> = {
