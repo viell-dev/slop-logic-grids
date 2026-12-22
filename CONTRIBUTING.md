@@ -27,6 +27,15 @@ npm test
 npm run test:e2e
 ```
 
+CI also runs a selection in Firefox. After building, set the environment variable
+`DESIGNER_EXTRA_BROWSERS` to `1` and run the following commands. The full suite includes tests that
+need Chromium's debugging or clipboard controls.
+
+```sh
+npm exec -- playwright install firefox
+npm run test:e2e -- --project=firefox layouts.spec.ts keptGames.spec.ts openToPlay.spec.ts notes.spec.ts player-proof.spec.ts painting.spec.ts
+```
+
 Run `npm run format:md` to format the Markdown files in the root and in `docs/`. Review the
 resulting diff.
 

@@ -31,7 +31,10 @@ onMounted(async () => {
   dialog.value?.showModal();
   try {
     const [entries, elsewhere] = await Promise.all([props.store.list(), openedElsewhere(props.here)]);
-    rows.value = entries.map((entry) => reactive({ ...entry, elsewhere: elsewhere.has(entry.id), ...(wrongVersion(entry.version) ? { wrong: wrongVersion(entry.version)! } : {}) }));
+    rows.value = entries.map((entry) => {
+      const wrong = wrongVersion(entry.version);
+      return reactive({ ...entry, elsewhere: elsewhere.has(entry.id), ...(wrong && { wrong: wrong.message }) });
+    });
     await picture(rows.value);
   } catch (error) {
     trouble.value = `This browser does not give its designs. ${reasonOf(error)}`;

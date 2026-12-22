@@ -250,7 +250,8 @@ test("Space leaves a clue without a number, and Alt and R turn the two colours o
   await page.keyboard.type(" 3");
   await page.keyboard.press("Enter");
   await page.getByRole("radio", { name: "Split" }).check();
-  await page.keyboard.press("Alt+r");
+  // Option+R on a Mac gives ®. Turn by position, then turn back with the ordinary shortcut below.
+  await page.evaluate(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "®", code: "KeyR", altKey: true, bubbles: true })));
   await page.keyboard.press("Space");
   await page.keyboard.press("Alt+Shift+r");
   await page.keyboard.type("2");

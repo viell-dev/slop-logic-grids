@@ -13,7 +13,7 @@ import { answerSelection } from "../sheet/answerSelection";
 import { pictureOf } from "../sheet/picture";
 import { LOOK, type Picture } from "./play";
 
-type Move = "click" | "drag" | "type" | "erase" | "extend" | "backspace" | "corner" | "centre" | "space" | "colour" | "cross" | "remove" | "match";
+type Move = "click" | "drag" | "type" | "erase" | "extend" | "backspace" | "corner" | "space" | "colour" | "cross" | "remove" | "match";
 interface Row { caption: string; says: string; moves: Move[]; answer?: true }
 
 /** The sample uses the solver's keys on a fresh pair of cells. No example is taken from the solution. */
@@ -31,7 +31,7 @@ export function answerRows(write: Write) {
     { caption: "The right button erases", says: "Write in both cells. Drag the right button across them to clear them.", moves: ["drag", "type", "erase"], answer: true },
     { caption: "Drag, then hold Shift and type for corner notes", says: `Drag across both cells. Hold Shift and press ${stroke}. Repeat to remove the notes.`, moves: ["drag", "corner", "corner"], answer: true },
     { caption: "Space cycles modes, Shift+Space goes back", says: `From Answer, press Space twice and press ${stroke} for a centre note.`, moves: ["click", "space", "space", "type"] },
-    { caption: "Hold Shift or Ctrl while typing or clicking a key", says: "Shift writes a corner note, Ctrl a centre note. An answer hides both notes.", moves: ["click", "corner", "centre", "type"] },
+    { caption: "An answer hides your notes", says: `Hold Shift and press ${stroke} for a corner note. Type the answer, then press Backspace to see the note again.`, moves: ["click", "corner", "type", "backspace"] },
     { caption: "Choose Colour to tint cells", says: "Select two cells and pick the first colour. Pick it again to clear.", moves: ["drag", "colour", "colour"] },
     { caption: "Right-click a clue to cross it out", says: "Click again with the right button to bring it back.", moves: ["cross", "cross"] },
     { caption: "Click a selected cell or blank paper to clear the selection", says: "Select both cells. Click the first to clear the selection.", moves: ["drag", "click"] },
@@ -63,7 +63,7 @@ export function answerRows(write: Write) {
       const right = move === "erase" || move === "cross";
       if (move === "type") game.type(key);
       else if (move === "space") game.cycle();
-      else if (move === "corner" || move === "centre") game.type(key, move === "corner" ? "Corner" : "Centre");
+      else if (move === "corner") game.type(key, "Corner");
       else if (move === "colour") {
         game.setMode("Colour");
         game.type("1");
@@ -79,9 +79,9 @@ export function answerRows(write: Write) {
         shapes: [...pictureOf(game.sheet, ["start", "end"]), ...answerSelection(game)],
         moved: [0, 0], zoom: 1, way: drag ? [start, end] : [], gone: [], pointer: drag ? end : click || right ? from : [1.95, 1.15],
         button: right ? "right" : drag || click ? "left" : null,
-        keys: move === "extend" ? ["Shift", "→"] : move === "corner" || move === "remove" ? ["Shift"] : move === "centre" ? ["Ctrl"] : [],
+        keys: move === "extend" ? ["Shift", "→"] : move === "corner" || move === "remove" ? ["Shift"] : [],
         typed: move === "space" ? ["Space"] : move === "colour" ? ["1"] : move === "backspace" ? ["Bksp"]
-          : ["type", "corner", "centre"].includes(move) ? [stroke] : [],
+          : ["type", "corner"].includes(move) ? [stroke] : [],
         pipette: false, look: undefined, drawing: null,
       };
     });

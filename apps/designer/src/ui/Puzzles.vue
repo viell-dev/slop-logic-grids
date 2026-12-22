@@ -2,7 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import type { Design } from "../document/design";
 import { DesignDocument } from "../document/document";
-import { readDesign } from "../document/readFile";
+import { readDesign, VersionError } from "../document/readFile";
 import type { Game } from "../play/game";
 import { puzzleKey } from "../play/progress";
 import { needsReading, propose } from "../play/proposal";
@@ -66,9 +66,13 @@ async function play(read: () => Promise<Design | null>) {
     choosing.value = false;
     try { await puzzles.keepPuzzle(key, file); }
     catch { unlisted.value = true; }
-  } catch {
-    // Detailed file errors can quote the answer.
-    trouble.value = "Could not open this puzzle. Choose a Logic Grids file (.json).";
+  } catch (error) {
+    // Other file errors can quote the answer.
+    if (error instanceof VersionError) {
+      trouble.value = error.newer
+        ? "This puzzle needs a newer version of Logic Grids. Reload the page or update Logic Grids, then try again."
+        : "An earlier prototype made this puzzle. This version of Logic Grids cannot open it.";
+    } else trouble.value = "Could not open this puzzle. Choose a Logic Grids file (.json).";
   } finally {
     pending?.();
     opening.value = false;

@@ -37,15 +37,21 @@ browser remembers which you used last. Addresses ending in `?play` or `?design` 
 To give someone a puzzle, send the file and the address ending in `?play`. Nothing is uploaded. The
 file contains the answer, so opening it in **Designer** can give it away.
 
-For static hosting, run `npm run build` and serve `apps/designer/dist/` over HTTP. The designer
-works on your own computer without an account or a server. Use a desktop browser with a mouse and a
-keyboard.
+For static hosting, run `npm run build` and serve `apps/designer/dist/` over HTTP. You can draw and
+play on your own computer without an account.
+
+Use a mouse and keyboard with current Chrome, Edge or Firefox on Windows or Linux. The automated
+checks run the full suite in Chromium, the engine behind Chrome and Edge, and a selection in
+Firefox. Edge itself, Safari and macOS have not been tested.
 
 ## Draw
 
 **New** (Alt+N) asks for squares or triangles, for a size, typed or dragged over its picture, and
 for dots, ruled lines or paper. The grid is a patch on an endless sheet, and you can paint on it,
 next to it and around it. It can begin with slots for clues on its sides.
+
+On a Mac, use Option (⌥) for Alt. While typing text, Option with a number key can enter a character
+such as a bracket. Click a ready-made tool to change tools while typing.
 
 | To do this               | Do this                                                                                                        |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------- |
@@ -156,6 +162,10 @@ the file will give away the answer. **Show me** shows how to use the selected to
 - By default **Write** takes its characters from End. Digits and letters come with the rest of their
   set to keep missing ones a secret. A character in Start that Write could enter is a given and
   stays put. Symbols such as ★ have a number key beside them when a digit is free.
+- Use the number row even on keyboards where digits normally need Shift. For example, on a French
+  keyboard the 5 key enters 5 and Shift with it writes a corner note. If the keypad offers the
+  character on the bare key, that character comes first. If only one case of a letter is offered,
+  either case types it.
 - A new puzzle starts with nothing selected. Click a cell or press Tab for the first empty one.
 - Click or drag to select. Click a selected cell or blank paper to clear the selection. Shift-click
   or Shift-drag to add cells. Start on a selected cell to remove cells instead. With Shift, going
@@ -164,8 +174,8 @@ the file will give away the answer. **Show me** shows how to use the selected to
   **Answer**. You can also change that choice while several cells are selected. Choose a note mode
   on one cell to use it for any selection until you switch back to **Answer**.
 - Space cycles **Answer**, **Corner** and **Centre**. Shift+Space goes back. Hold Shift while typing
-  a character or clicking its button for one corner note. Ctrl does the same for a centre note where
-  the browser allows it.
+  a character or clicking its button for one corner note. From **Answer**, press Shift+Space to
+  switch to **Centre**. You can also hold Ctrl while clicking a keypad button for one centre note.
 - **Colour** tints the selected cells. A note goes in every selected cell. Repeat to clear it.
   Written notes hide under an answer and return when you clear it. **Delete** and the right button
   erase in the current mode.
@@ -303,6 +313,8 @@ empty cells. Save after answering so that other people can check their answers t
 Before sharing, play the puzzle yourself and press **Check**. Save the design and give the solver
 the JSON file to open in **Player**. Sending the `?play` address alone opens their puzzle list. Your
 progress stays in your browser. Anyone who wants to see End can open the same file in **Designer**.
+If Player says a puzzle needs a newer version, reload the page or update Logic Grids. Files from
+earlier prototypes may be incompatible.
 
 ## Keep your work
 

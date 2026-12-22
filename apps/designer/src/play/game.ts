@@ -382,12 +382,13 @@ export class Game {
     const taken: string[] = [];
     for (const part of parts) {
       if (write.choices.includes(part)) taken.push(part);
-      else if (this.proposal.reading.answers?.Write?.ignoreCase) {
-        const key = write.choices.find((key) => fold(part) === fold(key));
-        if (!key) return;
-        taken.push(key);
-      } else if (write.choices.includes(part.toUpperCase())) taken.push(part.toUpperCase());
-      else return;
+      else {
+        // Caps Lock may give the other case. Never guess between distinct keys on a case-sensitive keypad.
+        const folded = fold(part);
+        const keys = write.choices.filter((key) => fold(key) === folded);
+        if (!keys.length || (keys.length > 1 && !this.proposal.reading.answers?.Write?.ignoreCase)) return;
+        taken.push(keys[0]!);
+      }
     }
     const value = taken.join("");
     if (mode !== "Answer") return this.writeNote(mode, value);

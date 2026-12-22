@@ -299,7 +299,12 @@ Notes are a layer of their own and are **never compared**.
 - Space steps through **Answer**, **Corner** and **Centre** on the same selection. Shift+Space goes
   the other way. **Colour** has its own keys. Space from there goes back to **Answer**. The active
   mode is always shown. Hold Shift or Ctrl while typing a character or clicking its button for one
-  corner or centre note respectively, where the browser allows it.
+  corner or centre note respectively, where the browser allows it. Show Shift+Space from Answer for
+  Centre in the hints. Browsers reserve some Ctrl combinations, including Ctrl+W to close a tab.
+- Use the number row by position for digits, symbol shortcuts, colours and Alt with a tool number.
+  For an unmodified answer the character on the key takes priority if offered. This keeps é on a
+  French keypad. If only one case of a letter is offered, typing either case chooses that key. This
+  does not change how Check compares answers.
 - A note goes into every selected cell. If all of them have it, it is removed from all.
 - A cell's written notes hide while it holds written text and come back when it is cleared.
 - A ✕ belongs to the answer tool it was made with and is stored with it, so a digit does not remove
@@ -516,7 +521,9 @@ notes and view, even when the same file is opened on both sides.
 - **Player** opens a file or continues a puzzle played here. **Open** (Ctrl+O) at the left returns
   to the list. Esc goes back to the current game. Reloading resumes it. The list keeps a copy of the
   puzzle under the same key as the solver's progress. A correction that keeps the game replaces that
-  copy. The page shows nothing of End and offers no Start / End switch.
+  copy. The page shows nothing of End and offers no Start / End switch. Player can say that the file
+  is too old or needs a newer version. Other file errors stay general because the reader's
+  explanation can include text from End.
 - **Designer** has its own list of designs and its own Start / End / Play switch. **Play** tries the
   current design on its sheet. This never adds a puzzle to Player or changes a game there. Older
   builds kept one shared list. Those entries and saves stay in Player.
