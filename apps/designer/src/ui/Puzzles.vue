@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, shallowRef } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import type { Design } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { readDesign } from "../document/readFile";
 import type { Game } from "../play/game";
+import { puzzleKey } from "../play/progress";
 import { needsReading, propose } from "../play/proposal";
 import { openFile } from "./files";
 import Icon from "./Icon.vue";
 import type { Entry } from "./keptDesigns";
-import { openGame, puzzles } from "./keptGame";
+import { claimGame, openGame, puzzles } from "./keptGame";
 import Player from "./Player.vue";
 import ModeSwitch from "./ModeSwitch.vue";
 import { whenWords } from "./words";
@@ -21,6 +22,8 @@ const opening = ref(false);
 const trouble = ref("");
 const unlisted = ref(false);
 let now = Date.now();
+let held: { key: string; release: () => void } | undefined;
+onBeforeUnmount(() => held?.release());
 
 async function list() {
   entries.value = undefined;
@@ -36,23 +39,38 @@ async function play(read: () => Promise<Design | null>) {
   if (opening.value) return;
   opening.value = true;
   trouble.value = "";
+  let pending: (() => void) | null | undefined;
   try {
     const file = await read();
     if (!file) return;
     const design = new DesignDocument(file);
     const tools = propose(design);
     if (needsReading(tools)) tools.ready = false;
-    const opened = openGame(design, tools, "player");
+    const key = puzzleKey(design, tools);
+    // Keep the current game if Open is cancelled, the file is bad or the other game is busy.
+    if (held?.key !== key) pending = await claimGame(key).catch(() => undefined);
+    if (pending === null) {
+      trouble.value = "This puzzle is open in another tab. Close that tab or open a different puzzle there, then try again here.";
+      return;
+    }
+    const opened = openGame(design, tools, key, held?.key === key || !!pending);
     // Reload this game, but keep the address free of anything specific to this puzzle or browser.
-    history.replaceState({ puzzle: opened.key }, "");
+    history.replaceState({ puzzle: key }, "");
+    if (held?.key !== key) {
+      held?.release();
+      held = pending && { key, release: pending };
+      pending = undefined;
+    }
     unlisted.value = false;
-    game.value = opened.game;
+    game.value = opened;
     choosing.value = false;
-    if (!await opened.kept && game.value === opened.game) unlisted.value = true;
+    try { await puzzles.keepPuzzle(key, file); }
+    catch { unlisted.value = true; }
   } catch {
     // Detailed file errors can quote the answer.
     trouble.value = "Could not open this puzzle. Choose a Logic Grids file (.json).";
   } finally {
+    pending?.();
     opening.value = false;
   }
 }
@@ -81,7 +99,7 @@ onMounted(async () => {
 
 <template>
   <Player v-if="game && !choosing" :game="game" :unlisted="unlisted" @open="choosePuzzle" />
-  <div v-else class="puzzles" @keydown.esc="choosing = false">
+  <div v-else class="puzzles" @keydown.esc="!opening && (choosing = false)">
     <header class="top">
       <ModeSwitch />
     </header>
@@ -91,7 +109,7 @@ onMounted(async () => {
           <h1>Open a puzzle</h1>
           <button ref="choose" type="button" class="main" :disabled="opening" @click="fromFile"><Icon name="open" />Choose a file…</button>
         </header>
-        <button v-if="game" type="button" class="back" @click="choosing = false">Back to {{ game.sheet.title || "the puzzle" }}</button>
+        <button v-if="game" type="button" class="back" :disabled="opening" @click="choosing = false">Back to {{ game.sheet.title || "the puzzle" }}</button>
         <p v-if="trouble" role="alert">{{ trouble }}</p>
         <h3 class="eyebrow">Continue in this browser</h3>
         <p v-if="entries && !entries.length">Puzzles you open to play will appear here.</p>

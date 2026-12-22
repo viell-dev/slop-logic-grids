@@ -3,7 +3,7 @@ import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMoun
 import type { Drawing } from "../document/document";
 import { omitMarks } from "../document/design";
 import type { Game } from "../play/game";
-import { openGame, playingHere, wasPlaying } from "./keptGame";
+import { playingHere, tryDesign, wasPlaying } from "./keptGame";
 import { needsReading, propose, type Proposal } from "../play/proposal";
 import { gridNames } from "../play/where";
 import { sameSettings, toolsets, type ReadyMade } from "../tools/readyMade";
@@ -177,7 +177,7 @@ function play() {
       asks.value = "reading";
       return;
     }
-    trial = { design, revision: design.revision, game: openGame(design, tools, "designer").game };
+    trial = { design, revision: design.revision, game: tryDesign(design, tools) };
   }
   observer.disconnect();
   playing.value = trial.game;

@@ -235,6 +235,13 @@ leaves the list in Player alone. Reload to continue. A change to the grids, Star
 starts a fresh game. Correcting a rule or fixing End keeps your game if the tools, choices and
 locked places stay the same. If the browser runs out of space, Play warns you.
 
+Play a puzzle in one **Player** tab at a time. If another tab already has it open, close that tab or
+open a different puzzle there, then choose the puzzle here. Each tab can play a different puzzle.
+Switching to Designer leaves your game open.
+
+In **Designer**, trying a changed puzzle replaces the previous trial for that design. Deleting the
+design removes its trial too. **Undo** in the list brings both back.
+
 ### Set up the answer
 
 In End, leave nothing selected to see **Answer tools**. For now it covers text in whole cells,

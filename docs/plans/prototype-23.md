@@ -481,6 +481,16 @@ type Choice = { look: string; turn?: number; facing?: number };   // look id, sy
 Start and effective answer tools, including choices and locks. The undo steps reconstruct the answer
 and notes without a second copy of either.
 
+Only one **Player** tab at a time can save under a given key. It takes a browser lock before reading
+progress and keeps it until the tab closes or opens a different puzzle. Another tab stays on the
+list and says how to continue. Switching to Designer or looking at the list leaves the game open. If
+the browser refuses locks, the solver can play with the warning that progress is unsaved.
+
+**Play** in Designer keeps one trial and view per design. Trying a changed puzzle replaces an
+incompatible trial. Deleting the design removes both and Undo in the list restores them. A one-time
+cleanup removes old trials for deleted designs and for earlier versions of the same puzzle. It
+leaves Player's games alone.
+
 Without any settings, the file stays at version 6. [Files from Prototype 22 need not
 open](./prototype-22.md#9-files-rules-and-export), but they still do. There is one kind of file for
 the designer and the player.
