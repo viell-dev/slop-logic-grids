@@ -20,7 +20,7 @@
 body { margin: 0; background: var(--shell); color: var(--text); font: 400 0.8125rem/1.35 "Segoe UI", system-ui, sans-serif; }
 button, input, textarea { font: inherit; color: inherit; }
 ::placeholder { color: var(--quiet); opacity: 1; }
-h2, h3, p, ol, ul, fieldset { margin: 0; padding: 0; border: 0; }
+h1, h2, h3, p, ol, ul, fieldset { margin: 0; padding: 0; border: 0; }
 :focus-visible { outline: 2px solid var(--start); outline-offset: 1px; }
 .icon { width: 1.125rem; height: 1.125rem; flex: none; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -60,16 +60,17 @@ button:disabled { color: #7b8492; cursor: default; }
   --aside: 17.5rem;
   --help: 0px;
   display: grid;
-  grid:
-    "top top top top top" minmax(2.75rem, auto)
-    "rail toolset sheet panel help" minmax(0, 1fr)
-    "status status status status status" minmax(1.625rem, auto) / var(--rail) var(--toolset) minmax(0, 1fr) var(--aside) var(--help);
+  grid: minmax(2.75rem, auto) minmax(0, 1fr) minmax(1.625rem, auto) / minmax(0, 1fr);
   height: 100dvh;
   overflow: hidden;
 }
 
+.studio > main {
+  display: grid;
+  grid: "rail toolset sheet panel help" minmax(0, 1fr) / var(--rail) var(--toolset) minmax(0, 1fr) var(--aside) var(--help);
+}
+
 .top {
-  grid-area: top;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -113,8 +114,9 @@ button:disabled { color: #7b8492; cursor: default; }
   .top button, .top :is(.switch, .drawings) button { padding-inline: 0.375rem; }
   .top .only-icon { padding-inline: 0.25rem; }
 }
-@container top (max-width: 50rem) {
+@container top (max-width: 65rem) {
   .top button, .top :is(.switch, .drawings) button { padding-inline: 0.25rem; }
+  .top .rule { margin-inline: 0.25rem; }
   .top :is(.switch, .drawings) { padding: 0.0625rem; }
   .top :is(.switch, .drawings) button { padding-block: 0.125rem; }
   .top .title { min-width: 10rem; }
@@ -147,8 +149,8 @@ button:disabled { color: #7b8492; cursor: default; }
 .toolset header { display: flex; align-items: center; gap: 0.25rem; padding: 0.375rem 0.25rem 0.375rem 0.5rem; border-bottom: 1px solid var(--line); }
 .toolset select { flex: 1; min-width: 0; padding: 0.1875rem 0.25rem; border: 1px solid var(--edge); border-radius: 0.1875rem; background: var(--deep); color: var(--text); font: inherit; font-weight: 600; }
 .toolset ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.125rem; margin: 0; padding: 0.375rem 0.25rem; list-style: none; }
-.toolset li button { width: 100%; justify-content: flex-start; gap: 0.5rem; padding: 0.25rem 0.375rem 0.25rem 0.25rem; text-align: left; }
-.toolset li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toolset li button { width: 100%; justify-content: flex-start; gap: 0.375rem; padding: 0.25rem; text-align: left; }
+.toolset li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .toolset li kbd { color: var(--quiet); }
 .toolset .none { margin: 0; padding: 0.375rem 0.75rem; color: var(--quiet); }
 .keeps { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: auto; padding: 0.375rem 0.25rem; border-top: 1px solid var(--line); }
@@ -168,7 +170,6 @@ button:disabled { color: #7b8492; cursor: default; }
 .toolset [aria-pressed="true"] kbd { border-color: #b8862f; background: #ffd27f; color: #4b3a17; }
 
 .status {
-  grid-area: status;
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -180,9 +181,11 @@ button:disabled { color: #7b8492; cursor: default; }
   overflow: hidden;
 }
 /* Hints without room wrap to a line that does not show, so that what the bar says is there in a narrow window too. */
-.hints { display: flex; flex: 0 1000 auto; flex-wrap: wrap; column-gap: inherit; min-width: 0; height: 1.375rem; overflow: hidden; }
+.hints { display: flex; flex: 1 1 0; flex-wrap: wrap; column-gap: inherit; min-width: 0; height: 1.375rem; overflow: hidden; }
 .hint { display: flex; align-items: center; gap: 0.375rem; height: 100%; color: #c3c9d3; }
-.message { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--quiet); text-align: center; }
+/* Spend space on the message before hints. A long file name or error can wrap without taking over the sheet. */
+.message { min-width: 0; max-height: 4.5em; overflow: auto; white-space: normal; overflow-wrap: anywhere; color: var(--quiet); text-align: center; }
+.status .where { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
 .hint.held { color: var(--text); }
 .hint.held kbd { border-color: var(--start); background: var(--start); color: var(--ink); }
 .drawing { color: var(--start); }
@@ -216,8 +219,8 @@ button:disabled { color: #7b8492; cursor: default; }
 .cover { position: absolute; inset: 0; }
 
 /* End has a frame with a hatched edge and a tab, so that it is told from Start without any colour as well. */
-.studio > .end { grid-area: sheet; position: relative; display: flex; align-items: flex-start; justify-content: center; border: 4px solid #2f9c95; pointer-events: none; }
-.studio > .end::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: repeating-linear-gradient(135deg, #2f9c95 0 6px, transparent 6px 12px); }
+main > .end { grid-area: sheet; position: relative; display: flex; align-items: flex-start; justify-content: center; border: 4px solid #2f9c95; pointer-events: none; }
+main > .end::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: repeating-linear-gradient(135deg, #2f9c95 0 6px, transparent 6px 12px); }
 .end-tab { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.25rem 0.625rem; padding: 0.25rem 0.5rem 0.25rem 0.75rem; border-radius: 0 0 0.375rem 0.375rem; background: #17403e; color: var(--text); pointer-events: auto; }
 .end-tab strong { padding: 0 0.375rem; border-radius: 0.1875rem; background: var(--end); color: var(--ink); text-transform: uppercase; }
 .end-tab button { padding: 0.125rem 0.5rem; border-color: #3f8a84; }
@@ -366,7 +369,7 @@ dialog footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
 .picture svg { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
 
 @media (max-width: 85rem) {
-  .studio { --rail: 3.375rem; --toolset: min(10.5rem, 14vw); --aside: 16rem; }
+  .studio { --rail: 3.375rem; --toolset: min(10.5rem, 16.5vw); --aside: 16rem; }
   .status { gap: 0.75rem; }
 }
 /* Help stands beside the panel, so that a setting can be changed while it is read. A wide window gives its pictures more room. */
@@ -374,8 +377,8 @@ dialog footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
 /* Where that would leave the drawing too little, help takes the place of the panel. */
 @media (max-width: 79rem) {
   .studio.with-help { --aside: 26.25rem; --help: 0px; }
-  .with-help > .panel { display: none; }
-  .with-help > .help { display: block; grid-area: panel; }
+  .with-help main > .panel { display: none; }
+  .with-help main > .help { display: block; grid-area: panel; }
 }
 /* Folded, the toolset gives its room to the sheet. */
 .studio.folded { --toolset: 0px; }
@@ -417,7 +420,7 @@ dialog footer { display: flex; justify-content: flex-end; gap: 0.5rem; }
 
 /* Export: the page in the place of the tools and the sheet */
 
-.page-view { grid-row: 2; grid-column: 1 / 4; z-index: 1; position: relative; overflow: hidden; background: #3b424d; cursor: grab; touch-action: none; user-select: none; }
+.page-view { grid-row: 1; grid-column: 1 / 4; z-index: 1; position: relative; overflow: hidden; background: #3b424d; cursor: grab; touch-action: none; user-select: none; }
 .page-view.dragged { cursor: grabbing; }
 .page-view svg { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 /* What lies behind the page, beside it so that neither is drawn anew for the other. */

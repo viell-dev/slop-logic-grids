@@ -1,24 +1,14 @@
 # Logic Grids
 
-Logic Grids is a desktop browser app for drawing grid puzzles of any kind, also ones that no program
-knows. You draw the puzzle, write its rules in your own words, and keep it as a file.
+Logic Grids lets you [play](#play) and [draw](#draw) grid puzzles in a desktop browser. You can
+invent a puzzle, write its rules in your own words and draw the answer. Press **Play** to try it on
+the same sheet. **Check** compares what you drew with the saved answer. It cannot judge another
+solution by the rules.
 
-**An unreleased prototype.** [Prototype
-22](https://github.com/viell-dev/slop-logic-grids/milestone/22) is a new designer, written from the
-ground up. It makes grids of squares or triangles, several on one sheet if you like, and reshapes
-them. It paints cells in colours, patterns or two-colour tiles, cuts them into pieces, traces
-borders, types text where a click puts the caret, places symbols, and draws lines, cages and
-regions, with ready-made tools and ones of your own. Whatever is drawn can be selected, restyled,
-moved, copied and erased. The rules stand beside the puzzle, the solution is drawn over it, and both
-can be saved as pictures.
-
-It is finished as a prototype: the repository owner has drawn puzzles of their own with it. [The
-plan](./docs/plans/prototype-22.md) says how each part of it behaves. [Prototype
-23](https://github.com/viell-dev/slop-logic-grids/milestone/23) is under way. You can [play
-puzzles](#play) on their own or in the designer, take notes and come back to a game later. The
-previous designer, [Prototype
-21](https://github.com/viell-dev/slop-logic-grids/tree/0.0.0-prototype.21), can still be run from
-its tag.
+**[Prototype 23](https://github.com/viell-dev/slop-logic-grids/milestone/23) is finished and
+unreleased.** It adds [Player](./docs/plans/prototype-23.md) to the [Prototype 22
+designer](./docs/plans/prototype-22.md). Open a puzzle file, take notes and return to it later. Your
+progress and designs stay in your browser. There is no public site.
 
 ![A small number puzzle with a thermometer, a cage, ringed numbers and clues on all four sides, the settings for lines and the rules beside it](./docs/images/designer.png)
 
@@ -34,8 +24,9 @@ npm run dev
 
 The first visit opens **Player**. Switch between **Player** and **Designer** at the top left. The
 browser remembers which you used last. Addresses ending in `?play` or `?design` go straight there.
-To give someone a puzzle, send the file and the address ending in `?play`. Nothing is uploaded. The
-file contains the answer, so opening it in **Designer** can give it away.
+To give someone a puzzle, send them the JSON file. They need their own running copy of Logic Grids.
+Your local address works on your computer. Nothing is uploaded. The file contains the answer, so
+opening it in **Designer** can give it away.
 
 For static hosting, run `npm run build` and serve `apps/designer/dist/` over HTTP. You can draw and
 play on your own computer without an account.
@@ -182,8 +173,9 @@ the file will give away the answer. **Show me** shows how to use the selected to
 - In **Answer**, the same character again clears it. Where longer answers are allowed, keep typing
   to add characters instead. Backspace takes the last one.
 - Arrows move, Shift and arrows extend the selection, Tab goes to the next empty cell. Esc leaves
-  the sheet for the controls. On the right, **How to answer** sits above the controls. **Show me**
-  and **Help** (F1) open the same pictures for the selected tool.
+  the sheet for the controls. In shorter windows **How to answer** shows the instructions for the
+  selected tool to leave room for the keypad. **Show me** and **Help** (F1) open the same pictures
+  for that tool.
 - **Shade** colours cells. **Place** puts symbols on the grid. Click or drag to draw. Start on the
   same colour or symbol to erase it. With **Shade**, you can double back to reach another row and
   keep every cell you painted or erased. With **Place**, drag back to take back part of a stroke.
@@ -258,7 +250,8 @@ In End, leave nothing selected to see **Answer tools**. For now it covers text i
 fills, symbols, areas, borders and lines through touching cells. For a loop you can start anywhere,
 go either way and draw it in several strokes. If something is missing, click its reason to select
 it. Until everything is covered, you can play without checking. The [player
-plan](./docs/plans/prototype-23.md) lists what comes next.
+plan](./docs/plans/prototype-23.md#2-how-the-program-knows-what-a-solver-may-do) explains how the
+tools are chosen.
 
 To keep a mark just for yourself, select it in End and tick **Leave out of answer**. For example,
 you might write the sum beside a row as a check on your drawing. It stays there when you save. Play
@@ -311,10 +304,10 @@ one. If an area's edge is undecided in End, Play shows the gap and offers to mak
 empty cells. Save after answering so that other people can check their answers too.
 
 Before sharing, play the puzzle yourself and press **Check**. Save the design and give the solver
-the JSON file to open in **Player**. Sending the `?play` address alone opens their puzzle list. Your
-progress stays in your browser. Anyone who wants to see End can open the same file in **Designer**.
-If Player says a puzzle needs a newer version, reload the page or update Logic Grids. Files from
-earlier prototypes may be incompatible.
+the JSON file to open in **Player** on [their own copy](#run-it). Your progress stays in your
+browser. Anyone who wants to see End can open the same file in **Designer**. If Player says a puzzle
+needs a newer version, reload the page or update Logic Grids. Files from earlier prototypes may be
+incompatible.
 
 ## Keep your work
 

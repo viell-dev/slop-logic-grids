@@ -455,6 +455,7 @@ onBeforeUnmount(() => {
   <Player v-if="playing" :game="playing" :designer-view="studio.viewport" @leave="returnTo" />
   <div v-show="!playing" class="studio" :class="{ 'with-help': helpOpen, folded, 'on-end': drawing === 'end' }">
     <header class="top">
+      <h1 class="hidden">{{ title || "Untitled puzzle" }}</h1>
       <ModeSwitch />
       <button v-if="!exporting" type="button" class="only-icon" aria-label="Toolset" :title="folded ? 'Show the toolset' : 'Fold the toolset away'" :aria-pressed="!folded" @click="folded = !folded">
         <Icon name="toolset" />
@@ -498,176 +499,178 @@ onBeforeUnmount(() => {
       <button type="button" title="Help (F1)" :aria-pressed="helpOpen" @click="helpOpen = !helpOpen"><Icon name="help" /><span>Help</span></button>
     </header>
 
-    <nav class="rail" aria-label="Tools" :inert="exporting !== null">
-      <button
-        v-for="entry in TOOLS"
-        :key="entry.id"
-        type="button"
-        :title="`${entry.name} (${entry.key})`"
-        :aria-pressed="entry.id === state.tool"
-        :aria-keyshortcuts="entry.key"
-        @click="studio.choose(entry.id)"
-      ><Icon :name="entry.icon" /><span>{{ entry.name }}</span><kbd aria-hidden="true">{{ entry.key }}</kbd></button>
-    </nav>
-
-    <ToolsetColumn
-      v-if="!folded"
-      :inert="exporting !== null"
-      :toolsets="sets"
-      :current="state.toolset"
-      :using="inUse"
-      :typing="state.typing"
-      :own="state.myTool"
-      :name-for="nameFor"
-      :tool="state.tool"
-      @use="studio.use($event)"
-      @toolset="studio.showToolset($event)"
-      @keep="studio.keepTool($event)"
-      @rename="studio.renameTool($event)"
-      @remove="studio.removeTool()"
-    />
-
-    <main
-      ref="host"
-      class="sheet"
-      :inert="exporting !== null"
-      :class="[state.tool, { panning: state.panning, pointed, pipette: state.pipette !== null || state.looking !== null, gripped: state.gripped, copying: state.copying }]"
-      tabindex="0"
-      role="application"
-      aria-label="Sheet"
-      aria-describedby="where"
-      @pointerdown="onPress"
-      @pointermove="studio.move($event)"
-      @pointerup="studio.release($event)"
-      @pointercancel="studio.release($event)"
-      @lostpointercapture="studio.release($event)"
-      @pointerleave="studio.leave()"
-      @mousedown="onMouseDown"
-      @dblclick="studio.doubleClick($event)"
-      @contextmenu.prevent
-      @blur="pointed = false"
-    />
-
-    <div v-if="state.drawing === 'end'" class="end" :inert="exporting !== null">
-      <p class="end-tab">
-        <strong>End</strong>
-        {{ state.onlyEnd ? "only what it adds · Start is hidden" : "the solved puzzle · Start is underneath and locked" }}
-        <button type="button" :aria-pressed="state.onlyEnd" @click="studio.showOnlyEnd(!state.onlyEnd)">{{ state.onlyEnd ? "Show Start again" : "Show only what End adds" }}</button>
-      </p>
-    </div>
-
-    <textarea
-      ref="caretField"
-      class="caret-field"
-      :style="state.caret ? { left: `${state.caret.left}px`, top: `${state.caret.top}px`, height: `${state.caret.height}px`, fontSize: `${0.8 * state.caret.height}px` } : undefined"
-      aria-label="Text at the caret"
-      aria-describedby="where"
-      tabindex="-1"
-      autocomplete="off"
-      autocapitalize="off"
-      spellcheck="false"
-      rows="1"
-      @input="studio.caretInput()"
-      @compositionstart="studio.compose(true)"
-      @compositionend="studio.compose(false)"
-      @paste="studio.caretPaste($event)"
-      @blur="studio.caretBlur()"
-    />
-
-    <div v-if="state.pipette?.at && state.pipette.ink" class="doing" :style="beside(state.pipette.at)" aria-hidden="true">
-      <span class="taking">
-        <i :style="{ background: state.pipette.ink }" />{{ state.pipette.ink }}
-      </span>
-    </div>
-    <div v-if="state.looking?.at && state.looking.words" class="doing" :style="beside(state.looking.at)" aria-hidden="true"><span>{{ state.looking.words }}</span></div>
-    <div v-if="state.doing" class="doing" :style="beside(state.doing.at)" aria-hidden="true"><span>{{ state.doing.words }}</span></div>
-
-    <ExportView
-      v-if="exporting"
-      ref="page"
-      v-model:zoom="pageZoom"
-      :document="studio.document"
-      :revision="state.revision"
-      :title="state.title"
-      :rules="state.rules"
-      :settings="exporting"
-      @change="setExport($event)"
-      @say="studio.say($event)"
-      @close="closeExport"
-    />
-    <aside v-else class="panel" aria-label="Settings">
-      <section @change="studio.settleLook()" @click="studio.settleLook()" @lostpointercapture="studio.settleLook()" @keyup="studio.settleLook()">
-        <h2>
-          <span class="eyebrow">{{ eyebrow }}</span>{{ state.selected ? `${tool.name} · ${state.selected.words}` : tool.name }}
-          <button type="button" class="ask" :aria-label="`Help for ${tool.name}`" title="Help (F1)" :aria-pressed="helpOpen" @click="helpOpen = !helpOpen">?</button>
-        </h2>
-        <label v-if="answerSelection" class="leave-out">
-          <input type="checkbox" aria-label="Leave out of answer" :checked="answerSelection.count === answerSelection.keys.length"
-            :indeterminate="answerSelection.count > 0 && answerSelection.count < answerSelection.keys.length"
-            @change="leaveOut" @keydown.esc.stop.prevent="studio.escape(); toSheet()" />
-          Leave out of answer
-          <small v-if="answerSelection.count">{{ answerSelection.count }} of {{ answerSelection.keys.length }} left out. Esc shows Answer tools.</small>
-          <small v-else>The marks stay in End.</small>
-        </label>
-        <svg v-if="sample" class="sample" :viewBox="sample.box" aria-hidden="true"><Shapes :shapes="sample.shapes" /></svg>
+    <main>
+      <nav class="rail" aria-label="Tools" :inert="exporting !== null">
         <button
-          v-if="draws(state.tool) || state.tool === 'select'"
+          v-for="entry in TOOLS"
+          :key="entry.id"
           type="button"
-          class="copy-look"
-          aria-keyshortcuts="I"
-          title="Then click a mark to draw more like it, or to give its look to what is selected. Or hold I and click"
-          :aria-pressed="state.looking !== null"
-          @click="studio.copyLook()"
-        ><Icon name="look" />Copy a look<kbd v-if="!state.typing" aria-hidden="true">I</kbd></button>
-        <div v-if="state.selected?.kinds.length" class="sorts" role="group" aria-label="Select only">
-          <button v-for="{ kind, words } in state.selected.kinds" :key="kind" type="button" :title="`Select only the ${words}`" @click="studio.takeOnly(kind)">{{ words }}</button>
-        </div>
-        <LookSettings
-          v-if="using"
-          :key="state.selected ? 'selected' : 'next'"
-          :using="using"
-          :own="state.colours"
-          :placed="state.selected !== null"
-          @change="state.selected ? studio.restyle($event) : studio.setLook($event)"
-          @turn="studio.turnSplit($event)"
-        />
-        <EraserSettings v-else-if="state.tool === 'eraser'" :erases="state.eraser" @change="studio.setErases($event)" />
-        <GridSettings
-          v-else-if="setsGrid && state.grid"
-          :grid="state.grid"
-          :grids="state.grids"
-          :beside="state.beside"
-          :chosen="state.clues"
-          :own="state.colours"
-          @edit="studio.editGrid($event)"
-          @mix="studio.mixGrid($event)"
-          @settle="studio.settleMix()"
-          @choose="studio.chooseClues($event)"
-          @shape="studio.chooseGrid($event)"
-          @add="asks = 'grid'"
-        />
-      </section>
-      <SelectedPanel
-        v-if="state.tool === 'select'"
-        :here="state.here"
-        :selected="state.selected !== null"
-        :sharing="state.selected?.sharing ?? null"
-        :other="state.drawing === 'start' ? 'end' : 'start'"
-        @take="(key, more) => studio.take(key, more)"
-        @same="studio.takeSameLook()"
-        @duplicate="studio.duplicate()"
-        @arrange="studio.arrange($event)"
-        @share="studio.share($event)"
-        @move="studio.moveToOther()"
-        @remove="studio.deleteSelected()"
+          :title="`${entry.name} (${entry.key})`"
+          :aria-pressed="entry.id === state.tool"
+          :aria-keyshortcuts="entry.key"
+          @click="studio.choose(entry.id)"
+        ><Icon :name="entry.icon" /><span>{{ entry.name }}</span><kbd aria-hidden="true">{{ entry.key }}</kbd></button>
+      </nav>
+
+      <ToolsetColumn
+        v-if="!folded"
+        :inert="exporting !== null"
+        :toolsets="sets"
+        :current="state.toolset"
+        :using="inUse"
+        :typing="state.typing"
+        :own="state.myTool"
+        :name-for="nameFor"
+        :tool="state.tool"
+        @use="studio.use($event)"
+        @toolset="studio.showToolset($event)"
+        @keep="studio.keepTool($event)"
+        @rename="studio.renameTool($event)"
+        @remove="studio.removeTool()"
       />
-      <AnswerPanel v-if="state.added && !state.selected" ref="answers" :proposal="proposal" :using="using" :repeats="state.added.again.length" :names="gridLabels"
-        @take="studio.takeAdded($event)" @read="(kind, divide) => studio.setReading(kind, divide)" @change="studio.setPlay($event)"
-        @show="studio.showStartKeys($event)" />
-      <AddedPanel v-if="state.added" :added="state.added" @take="studio.takeAdded($event)" />
-      <RulesPanel :rules="state.rules" @write="studio.writeRules($event)" @done="studio.rulesWritten()" />
-    </aside>
-    <HelpPanel v-if="helpOpen" class="panel" :tool="state.tool" :exporting="exporting !== null" @choose="studio.choose($event)" @close="helpOpen = false" />
+
+      <div
+        ref="host"
+        class="sheet"
+        :inert="exporting !== null"
+        :class="[state.tool, { panning: state.panning, pointed, pipette: state.pipette !== null || state.looking !== null, gripped: state.gripped, copying: state.copying }]"
+        tabindex="0"
+        role="application"
+        aria-label="Sheet"
+        aria-describedby="where"
+        @pointerdown="onPress"
+        @pointermove="studio.move($event)"
+        @pointerup="studio.release($event)"
+        @pointercancel="studio.release($event)"
+        @lostpointercapture="studio.release($event)"
+        @pointerleave="studio.leave()"
+        @mousedown="onMouseDown"
+        @dblclick="studio.doubleClick($event)"
+        @contextmenu.prevent
+        @blur="pointed = false"
+      />
+
+      <div v-if="state.drawing === 'end'" class="end" :inert="exporting !== null">
+        <p class="end-tab">
+          <strong>End</strong>
+          {{ state.onlyEnd ? "only what it adds · Start is hidden" : "the solved puzzle · Start is underneath and locked" }}
+          <button type="button" :aria-pressed="state.onlyEnd" @click="studio.showOnlyEnd(!state.onlyEnd)">{{ state.onlyEnd ? "Show Start again" : "Show only what End adds" }}</button>
+        </p>
+      </div>
+
+      <textarea
+        ref="caretField"
+        class="caret-field"
+        :style="state.caret ? { left: `${state.caret.left}px`, top: `${state.caret.top}px`, height: `${state.caret.height}px`, fontSize: `${0.8 * state.caret.height}px` } : undefined"
+        aria-label="Text at the caret"
+        aria-describedby="where"
+        tabindex="-1"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        rows="1"
+        @input="studio.caretInput()"
+        @compositionstart="studio.compose(true)"
+        @compositionend="studio.compose(false)"
+        @paste="studio.caretPaste($event)"
+        @blur="studio.caretBlur()"
+      />
+
+      <div v-if="state.pipette?.at && state.pipette.ink" class="doing" :style="beside(state.pipette.at)" aria-hidden="true">
+        <span class="taking">
+          <i :style="{ background: state.pipette.ink }" />{{ state.pipette.ink }}
+        </span>
+      </div>
+      <div v-if="state.looking?.at && state.looking.words" class="doing" :style="beside(state.looking.at)" aria-hidden="true"><span>{{ state.looking.words }}</span></div>
+      <div v-if="state.doing" class="doing" :style="beside(state.doing.at)" aria-hidden="true"><span>{{ state.doing.words }}</span></div>
+
+      <ExportView
+        v-if="exporting"
+        ref="page"
+        v-model:zoom="pageZoom"
+        :document="studio.document"
+        :revision="state.revision"
+        :title="state.title"
+        :rules="state.rules"
+        :settings="exporting"
+        @change="setExport($event)"
+        @say="studio.say($event)"
+        @close="closeExport"
+      />
+      <aside v-else class="panel" aria-label="Settings">
+        <section @change="studio.settleLook()" @click="studio.settleLook()" @lostpointercapture="studio.settleLook()" @keyup="studio.settleLook()">
+          <h2>
+            <span class="eyebrow">{{ eyebrow }}</span>{{ state.selected ? `${tool.name} · ${state.selected.words}` : tool.name }}
+            <button type="button" class="ask" :aria-label="`Help for ${tool.name}`" title="Help (F1)" :aria-pressed="helpOpen" @click="helpOpen = !helpOpen">?</button>
+          </h2>
+          <label v-if="answerSelection" class="leave-out">
+            <input type="checkbox" aria-label="Leave out of answer" :checked="answerSelection.count === answerSelection.keys.length"
+              :indeterminate="answerSelection.count > 0 && answerSelection.count < answerSelection.keys.length"
+              @change="leaveOut" @keydown.esc.stop.prevent="studio.escape(); toSheet()" />
+            Leave out of answer
+            <small v-if="answerSelection.count">{{ answerSelection.count }} of {{ answerSelection.keys.length }} left out. Esc shows Answer tools.</small>
+            <small v-else>The marks stay in End.</small>
+          </label>
+          <svg v-if="sample" class="sample" :viewBox="sample.box" aria-hidden="true"><Shapes :shapes="sample.shapes" /></svg>
+          <button
+            v-if="draws(state.tool) || state.tool === 'select'"
+            type="button"
+            class="copy-look"
+            aria-keyshortcuts="I"
+            title="Then click a mark to draw more like it, or to give its look to what is selected. Or hold I and click"
+            :aria-pressed="state.looking !== null"
+            @click="studio.copyLook()"
+          ><Icon name="look" />Copy a look<kbd v-if="!state.typing" aria-hidden="true">I</kbd></button>
+          <div v-if="state.selected?.kinds.length" class="sorts" role="group" aria-label="Select only">
+            <button v-for="{ kind, words } in state.selected.kinds" :key="kind" type="button" :title="`Select only the ${words}`" @click="studio.takeOnly(kind)">{{ words }}</button>
+          </div>
+          <LookSettings
+            v-if="using"
+            :key="state.selected ? 'selected' : 'next'"
+            :using="using"
+            :own="state.colours"
+            :placed="state.selected !== null"
+            @change="state.selected ? studio.restyle($event) : studio.setLook($event)"
+            @turn="studio.turnSplit($event)"
+          />
+          <EraserSettings v-else-if="state.tool === 'eraser'" :erases="state.eraser" @change="studio.setErases($event)" />
+          <GridSettings
+            v-else-if="setsGrid && state.grid"
+            :grid="state.grid"
+            :grids="state.grids"
+            :beside="state.beside"
+            :chosen="state.clues"
+            :own="state.colours"
+            @edit="studio.editGrid($event)"
+            @mix="studio.mixGrid($event)"
+            @settle="studio.settleMix()"
+            @choose="studio.chooseClues($event)"
+            @shape="studio.chooseGrid($event)"
+            @add="asks = 'grid'"
+          />
+        </section>
+        <SelectedPanel
+          v-if="state.tool === 'select'"
+          :here="state.here"
+          :selected="state.selected !== null"
+          :sharing="state.selected?.sharing ?? null"
+          :other="state.drawing === 'start' ? 'end' : 'start'"
+          @take="(key, more) => studio.take(key, more)"
+          @same="studio.takeSameLook()"
+          @duplicate="studio.duplicate()"
+          @arrange="studio.arrange($event)"
+          @share="studio.share($event)"
+          @move="studio.moveToOther()"
+          @remove="studio.deleteSelected()"
+        />
+        <AnswerPanel v-if="state.added && !state.selected" ref="answers" :proposal="proposal" :using="using" :repeats="state.added.again.length" :names="gridLabels"
+          @take="studio.takeAdded($event)" @read="(kind, divide) => studio.setReading(kind, divide)" @change="studio.setPlay($event)"
+          @show="studio.showStartKeys($event)" />
+        <AddedPanel v-if="state.added" :added="state.added" @take="studio.takeAdded($event)" />
+        <RulesPanel :rules="state.rules" @write="studio.writeRules($event)" @done="studio.rulesWritten()" />
+      </aside>
+      <HelpPanel v-if="helpOpen" class="panel" :tool="state.tool" :exporting="exporting !== null" @choose="studio.choose($event)" @close="helpOpen = false" />
+    </main>
 
     <footer class="status">
       <div class="hints">
@@ -677,7 +680,7 @@ onBeforeUnmount(() => {
       </div>
       <span role="status" class="message">{{ state.message }}</span>
       <strong class="drawing">{{ exporting ? "Export · " : "" }}{{ drawing === "end" ? "End" : "Start" }}</strong>
-      <span id="where" class="where" :aria-live="state.byKeyboard ? 'polite' : 'off'">{{ exporting ? "" : where }}</span>
+      <span id="where" class="where" :title="exporting ? '' : where" :aria-live="state.byKeyboard ? 'polite' : 'off'">{{ exporting ? "" : where }}</span>
     </footer>
 
     <NewDialog v-if="asks === 'design'" @create="(size, clues, _unit, look) => begin(() => studio.create(size, clues, look))" @close="asks = null" />

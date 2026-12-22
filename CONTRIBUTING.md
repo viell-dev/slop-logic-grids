@@ -7,7 +7,8 @@ them.
 ## Repository setup
 
 Use the Node.js version in [.nvmrc](./.nvmrc). Run commands from the repository root. The
-application is the [designer](./apps/designer/).
+application in [`apps/designer/`](./apps/designer/) opens in **Player** on the first visit. Use the
+switch at the top left to draw in **Designer**.
 
 ```sh
 npm ci --ignore-scripts
@@ -75,9 +76,9 @@ the README found there.
 ## Packages
 
 Package names are provisional. Keep `"private": true` in the root and every npm workspace package.
-The MIT source is public and the site is distributed as static files. No registry publication is
-part of the prototype. Check name availability on npm before choosing public package names. The
-site's branding can be decided separately.
+The MIT source is public. The build produces static files for local use. Prototype 23 has no public
+site, GitHub release or registry package. Check name availability on npm before choosing public
+package names.
 
 ## Pull requests
 

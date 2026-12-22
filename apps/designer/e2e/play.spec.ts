@@ -5,7 +5,7 @@ import { readDesign } from "../src/document/readFile";
 import { writeDesign } from "../src/document/writeFile";
 import { Fields } from "../src/geometry/fields";
 import { expect, test, type Designer } from "./designer";
-import { cage, start, text } from "./marks";
+import { cage, fill, start, text, thermometer } from "./marks";
 
 const load = async (designer: Designer, file: string) => {
   await designer.load(file);
@@ -97,6 +97,32 @@ test("a row pasted over givens, checking, erasing and undo stay separate from th
   await button("Undo").click();
   expect(readDesign((await designer.save()).text).end.size).toBe(0);
 });
+
+for (const [width, height, count] of [[1366, 650, 2], [1280, 720, 4]] as const) {
+  test(`all digits and Delete fit on a laptop with ${count} answer tools`, async ({ designer, page }, info) => {
+    await page.setViewportSize({ width, height });
+    const design = readDesign(example("nine-boxes-play"));
+    design.end.set("fill|g1/f:0,0", fill("#ffe08a"));
+    if (count === 4) {
+      design.end.set("border|g1/e:1,0,N", { look: { ink: "#2f6fbf", dash: "solid", width: 0.1 } });
+      design.end.set("line|#1", thermometer("0,1", "1,1", "2,1"));
+    }
+    await designer.button("Player").click();
+    await designer.chooseFile(writeDesign(design));
+    const tools = page.getByRole("complementary", { name: "Answer tools" });
+    await expect(tools.getByRole("button", { name: /^(Write|Shade|Trace|Connect)$/ })).toHaveCount(count);
+    await page.keyboard.press("Tab");
+    await page.screenshot({ path: info.outputPath(`keypad-${count}.png`) });
+    for (const name of [..."123456789", "Delete"]) {
+      await expect(designer.button(name)).toBeInViewport({ ratio: 1 });
+    }
+    expect(await tools.evaluate((panel) => panel.scrollTop)).toBe(0);
+    await expect(tools.getByText("Select cells, then type", { exact: false })).toBeVisible();
+    await designer.button("Shade").click();
+    await expect(tools.getByText("Click or drag to colour", { exact: false })).toBeVisible();
+    await expect(tools.getByText("Select cells, then type", { exact: false })).toBeHidden();
+  });
+}
 
 test("Rules and Check stay together across the sheet from the keypad", async ({ designer, page }, info) => {
   const { button, sheet } = designer;

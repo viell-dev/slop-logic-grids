@@ -80,7 +80,8 @@ the panel.
 
 The top of the panel always shows a live sample of exactly what the next mark will look like. With
 Select and nothing selected, the panel shows the grid, and in End what End adds in its place. When
-the window is narrow the status bar drops its last hints. Help has them all.
+the window is narrow the status bar drops its last hints. Help has them all. A message takes
+priority over hints and can wrap to another line. Long tool names can wrap beside their pictures.
 
 Keep Prototype 21's dark shell, light sheet and restrained accent colour. Amber belongs to Start,
 teal to End.
