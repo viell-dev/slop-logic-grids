@@ -2,7 +2,31 @@ import { newDesign } from "../src/document/newDesign";
 import { readDesign } from "../src/document/readFile";
 import { writeDesign } from "../src/document/writeFile";
 import { expect, test } from "./designer";
-import { fill, text } from "./marks";
+import { fill, text, thermometer } from "./marks";
+
+test("erasing through a left-out line keeps both pieces out of Play", async ({ designer, page }, info) => {
+  const design = newDesign({ kind: "square", columns: 5, rows: 3 }, { dots: false, lines: "solid", frame: "thin" });
+  design.title = "Fill the gap";
+  design.rules = "Write the missing digit in the top row.";
+  for (const x of [0, 1, 3, 4]) design.start.set(`text|g1/f:${x},0`, text(String(x + 1)));
+  design.end.set("text|g1/f:2,0", text("3"));
+  design.end.set("line|#1", thermometer("0,2", "1,2", "2,2", "3,2", "4,2"));
+  design.play = { leftOut: ["line|#1"] };
+  await designer.load(writeDesign(design));
+  await designer.button("End").click();
+  await designer.tool("Eraser").click();
+  await designer.drag([[2.5, 2.1], [2.5, 2.9]]);
+  await page.keyboard.press("v");
+  await expect(designer.button("Select 2 marks left out")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Answer tools" })).toContainText("1 of 1 mark in End covered");
+  await designer.button("Fit").click();
+  await page.screenshot({ path: info.outputPath("split.png") });
+  await designer.button("Play").click();
+  await page.keyboard.press("Tab");
+  await designer.button("3").click();
+  await designer.button("Check").click();
+  await expect(page.getByText("Solved!", { exact: true })).toBeVisible();
+});
 
 test("keep a sum beside the answer, save it and solve without it", async ({ designer, page }, info) => {
   const { button } = designer;

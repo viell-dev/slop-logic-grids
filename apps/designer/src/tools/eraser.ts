@@ -5,7 +5,7 @@
  */
 import { kindOf, type AreaMark, type Key, type MarkKind } from "../document/design";
 import type { DesignDocument, Draft, Drawing } from "../document/document";
-import { setFill } from "../document/fills";
+import { setFill, writePaint } from "../document/fills";
 import { stretchName, writeWithout } from "../document/lines";
 import { takeAway } from "../document/placed";
 import { toField, type Field } from "../geometry/fields";
@@ -140,7 +140,8 @@ export class ErasePress {
     if (stretch || place !== undefined || !["fill", "area"].includes(kindOf(key))) this.along.changed();
     if (stretch) return writeWithout(draft, drawing, key, ...stretch, () => document.nextNumber());
     if (place !== undefined) {
-      for (const edit of setFill((one) => draft.get(drawing, one), document.fields.of(place)!.lattice, place, undefined)) draft.set(drawing, edit.key, edit.value);
+      const { lattice } = document.fields.of(place)!;
+      writePaint(draft, drawing, lattice, setFill((one) => draft.get(drawing, one), lattice, place, undefined));
       return;
     }
     if (cell === undefined) return takeAway(document, draft, drawing, [key]);

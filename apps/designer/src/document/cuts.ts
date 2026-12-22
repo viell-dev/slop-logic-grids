@@ -6,9 +6,10 @@
 import type { Lattice } from "../geometry/lattice";
 import { halfName, partName, readPlace, type Cell, type Place, type Side } from "../geometry/names";
 import { slicesOf } from "../geometry/shape";
-import { keyOf, type BorderMark, type Mark, type MarkKind } from "./design";
+import { keyOf, type BorderMark, type Key, type Mark, type MarkKind } from "./design";
 import type { DesignDocument, Draft, Drawing } from "./document";
 import { slicesAt } from "./fills";
+import { followMarks, type Rename } from "./omissions";
 import { cutsIn, cutsOf, piecesOf, type Divides } from "./pieces";
 import { same } from "./same";
 import { keyBeside } from "./together";
@@ -59,9 +60,16 @@ export function writeBorder(document: DesignDocument, draft: Draft, drawing: Dra
 function writeSide(draft: Draft, drawing: Drawing | "walls", side: Side, end: 0 | 1 | null, mark: BorderMark | undefined): void {
   const [first, second] = halvesOf(draft, drawing, side).map((half, i) => (end === null || end === i ? mark : half));
   const whole = first && second && same(first, second) ? first : undefined;
-  draft.set(drawing, keyOf("border", side), whole);
-  draft.set(drawing, keyOf("border", halfName(side, 0)), whole ? undefined : first);
-  draft.set(drawing, keyOf("border", halfName(side, 1)), whole ? undefined : second);
+  const key = keyOf("border", side);
+  const halves = [keyOf("border", halfName(side, 0)), keyOf("border", halfName(side, 1))] as const;
+  if (drawing === "end" && end !== null && draft.get("play", "settings")?.leftOut) {
+    const other = halves[end === 0 ? 1 : 0];
+    if (!whole && draft.get(drawing, key)) followMarks(draft, drawing, [[key, other]]);
+    if (whole && !draft.get(drawing, key)) followMarks(draft, drawing, halves.map((half) => [half, key]));
+  }
+  draft.set(drawing, key, whole);
+  draft.set(drawing, halves[0], whole ? undefined : first);
+  draft.set(drawing, halves[1], whole ? undefined : second);
 }
 
 /**
@@ -73,20 +81,24 @@ function follow(document: DesignDocument, draft: Draft, drawing: Drawing, lattic
   const pieces = piecesOf(lattice, divides, cell);
   const holds = pieces.map((piece) => slicesAt(lattice, piece).slices);
   for (const kind of FOLLOWING) {
-    const moving: { mark: Mark; first: number }[] = [];
+    const moving: { key: Key; mark: Mark; first: number }[] = [];
     for (let first = 0; first < count; first++) {
       for (let length = 1; length < count; length++) {
         const part = partName(cell, first, (first + length - 1) % count);
         if (pieces.includes(part)) continue;
         for (const key of document.at(drawing, kind, part)) {
-          moving.push({ mark: document.get(drawing, key)!, first });
+          moving.push({ key, mark: document.get(drawing, key)!, first });
           draft.set(drawing, key, undefined);
         }
       }
     }
-    for (const { mark, first } of moving) {
+    const moves: Rename[] = [];
+    for (const { key, mark, first } of moving) {
       const to = pieces.find((_, i) => holds[i]!.includes(first)) ?? cell;
-      draft.set(drawing, keyBeside(document, drawing, to, kind), mark);
+      const next = keyBeside(document, drawing, to, kind);
+      draft.set(drawing, next, mark);
+      moves.push([key, next]);
     }
+    followMarks(draft, drawing, moves);
   }
 }

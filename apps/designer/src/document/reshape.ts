@@ -7,8 +7,10 @@
 import type { Fields } from "../geometry/fields";
 import { gridOf, halfName, readPlace, type Place } from "../geometry/names";
 import { borderAt, writeBorder } from "./cuts";
-import { ANSWERS, kindOf, placeOf, type AreaMark, type BorderMark, type GridEntry, type Key, type LineMark, type Mark, type MarkKind } from "./design";
+import { ANSWERS, keyOf, kindOf, placeOf, type AreaMark, type BorderMark, type GridEntry, type Key, type LineMark, type Mark, type MarkKind } from "./design";
 import type { DesignDocument, Draft, Drawing } from "./document";
+import { followMarks, type Rename } from "./omissions";
+import { keyNow } from "./placed";
 import { keyBeside } from "./together";
 
 /** Sets some grids and clue blocks, or takes them away, and lets the marks follow. */
@@ -62,7 +64,7 @@ function movesPlaces(before: GridEntry | undefined, after: GridEntry | undefined
 function follow(document: DesignDocument, draft: Draft, drawing: Drawing, before: Fields, touched: ReadonlySet<string>): void {
   const { fields } = document;
   const now = (place: Place): Place | null => (touched.has(gridOf(place) ?? "") ? fields.nameNow(place, before) : place);
-  const moving: { kind: MarkKind; place: Place; mark: Mark }[] = [];
+  const moving: { key: Key; kind: MarkKind; place: Place; mark: Mark }[] = [];
   for (const [key, mark] of [...document.marks(drawing)]) {
     const kind = kindOf(key);
     if (kind === "line" || kind === "area") {
@@ -74,13 +76,23 @@ function follow(document: DesignDocument, draft: Draft, drawing: Drawing, before
     const to = now(place);
     if (to === place) continue;
     draft.set(drawing, key, undefined);
-    if (to !== null) moving.push({ kind, place: to, mark });
+    if (to !== null) moving.push({ key, kind, place: to, mark });
   }
-  for (const { kind, place, mark } of moving) {
-    if (kind !== "border") draft.set(drawing, keyBeside(document, drawing, place, kind), mark);
+  const moves: Rename[] = [];
+  for (const { key, kind, place, mark } of moving) {
+    if (kind !== "border") {
+      const to = keyBeside(document, drawing, place, kind);
+      draft.set(drawing, to, mark);
+      moves.push([key, to]);
+    }
     // Where two lines have become one, the border that has its name already stays, unless it was hidden until now.
-    else if (!bordered(draft, drawing, place, before)) writeBorder(document, draft, drawing, fields.of(place)!.lattice, place, mark as BorderMark);
+    else if (!bordered(draft, drawing, place, before)) {
+      writeBorder(document, draft, drawing, fields.of(place)!.lattice, place, mark as BorderMark);
+      moves.push([key, keyOf("border", place)]);
+    }
   }
+  // Two halves may be one side by the time the last border lands.
+  followMarks(draft, drawing, moves.map(([from, to]) => [from, to && keyNow(document, drawing, to)]));
 }
 
 /** Whether a side, or any part of it that another border would cover, has a border that could be seen before. */

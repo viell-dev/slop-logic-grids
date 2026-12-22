@@ -158,6 +158,7 @@ const points = (field: Field, turns: readonly Turn[]): Point[] => turns.map((tur
 
 /** Where a side lies on the sheet: once, or on both edges of a gap. The same ends in the same order from either cell. */
 export function edgesOf(field: Field, side: Side, cells: readonly Cell[] = field.lattice.beside(side)): [Point, Point][] {
+  if (!cells.length) return [];
   const { lattice } = field;
   const [a, b] = lattice.ends(side);
   const edges = cells.map((cell): [Point, Point] =>

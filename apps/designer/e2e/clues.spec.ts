@@ -1,5 +1,8 @@
-import type { Point } from "../src/geometry/names";
+import { newDesign } from "../src/document/newDesign";
+import { writeDesign } from "../src/document/writeFile";
+import { halfName, type Point } from "../src/geometry/names";
 import { expect, test, type Designer } from "./designer";
+import { fill, text } from "./marks";
 
 /** A grid of 4 × 4 squares with Grid chosen. Sheet points are in cells. */
 async function start(designer: Designer) {
@@ -92,6 +95,34 @@ test("a clue hides with its line and comes back with it, and the status bar says
   await designer.drag([pushed, [pushed[0] + 1, 2]]);
   await designer.expectMarks(["text|g1.top/f:3;0"]);
 });
+
+for (const hidden of ["border|g1.top/e:3;0,H", `border|${halfName("g1.top/e:3;0,H", 1)}`, "fill|g1.top/f:3;0"]) {
+  test(`Select all moves and copies just the visible digit while ${hidden} is hidden`, async ({ designer, page }) => {
+    const errors: Error[] = [];
+    page.on("pageerror", (error) => errors.push(error));
+    const design = newDesign({ kind: "square", columns: 4, rows: 4 }, undefined, { sides: [{ axis: "y", end: "start" }], slots: 1 });
+    design.start.set("text|g1/f:0,0", text("5"));
+    design.start.set(hidden, hidden.startsWith("fill|") ? fill("#ffcc44") : { look: { ink: "auto", width: 0.1, dash: "solid" } });
+    await designer.load(writeDesign(design));
+    await designer.expectMarks(["text|g1/f:0,0", hidden]);
+    await page.keyboard.press("g");
+    const right = await off(designer, [4, 2], [1, 0], 11);
+    await designer.drag([right, [right[0] - 1, 2]]);
+    await designer.expectMarks(["text|g1/f:0,0"]);
+    await page.keyboard.press("v");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("ArrowRight");
+    await designer.expectMarks(["text|g1/f:1,0"]);
+    await page.keyboard.press("Control+d");
+    await designer.expectMarks(["text|g1/f:1,0", "text|g1/f:2,0"]);
+    expect(Object.keys((await saved(designer)).start)).toContain(hidden);
+    await page.keyboard.press("g");
+    const pushed = await off(designer, [3, 2], [1, 0], 11);
+    await designer.drag([pushed, [pushed[0] + 1, 2]]);
+    await designer.expectMarks(["text|g1/f:1,0", "text|g1/f:2,0", hidden]);
+    expect(errors).toEqual([]);
+  });
+}
 
 /** The texts in the clue block above the grid, by line and slot. */
 const clues = async (designer: Designer) =>

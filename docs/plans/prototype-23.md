@@ -126,8 +126,10 @@ counts in both answers and in the area count, even where End paints across it.
 
 Select marks in End and tick **Leave out of answer** to keep them in the drawing alone. A sum beside
 a row, for example, no longer needs a tool. **Answer tools** counts the marks still to answer and
-lists those left out separately. Click their count to select them again. A solver's extra entry
-still counts, even at a place where the author left something out.
+lists those left out separately. Click their count to select the visible ones again. Moving a mark,
+making room for a clue or changing a grid keeps that choice with the mark. When a mark splits, all
+its pieces keep the choice. Copies start in the answer. A solver's extra entry still counts, even at
+a place where the author left something out.
 
 | Setting        | Meaning                                                                                              |
 | -------------- | ---------------------------------------------------------------------------------------------------- |

@@ -40,6 +40,28 @@ function cut(document: DesignDocument, ...cells: string[]): void {
 const keys = (document: DesignDocument) => [...document.marks("start").keys()].sort();
 
 describe("A change of the grid", () => {
+  it.each([
+    [squares(3, 3), "y"],
+    [{ kind: "triangle", side: 3 }, "r"],
+  ] as const)("keeps renamed borders out of the answer on $0.kind grids", (size, axis) => {
+    const document = design(size, [{ axis, end: "start" }], 2);
+    const field = document.fields.list[1]!;
+    const borders = [...new Set([...field.cells].flatMap((cell) => sidesOf(field.lattice, cell)))].map((side) => `border|${side}`);
+    document.edit((draft) => {
+      for (const key of borders) draft.set("end", key, ink);
+      draft.set("play", "settings", { leftOut: borders });
+    });
+    const before = document.toDesign();
+    pull(document, axis, 1, 1);
+    const after = document.toDesign();
+    expect([...after.end.keys()].some((key) => !before.end.has(key))).toBe(true);
+    expect(new Set(after.play!.leftOut)).toEqual(new Set(after.end.keys()));
+    document.undo();
+    expect(document.toDesign()).toEqual(before);
+    document.redo();
+    expect(document.toDesign()).toEqual(after);
+  });
+
   it("gives a border beside the last stack the name of the next one, and the old name back", () => {
     const document = design(squares(3, 3), [TOP], 2, { "border|g1.top/e:2;0,H": ink, [`border|${halfName("g1.top/e:2;1,H", 1)}`]: ink });
     pull(document, "y", 1, 1);
