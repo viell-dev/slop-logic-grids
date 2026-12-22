@@ -7,7 +7,7 @@ import { centres, lineOf, samples } from "../testing/kinds";
 import { example } from "../testing/pictures";
 import { answerRows } from "../help/answerRows";
 import { Game } from "./game";
-import { answerText, extraMarks, matches, propose } from "./proposal";
+import { answerText, extraMarks, keypadFor, matches, propose } from "./proposal";
 
 const text = (value: string): TextMark => ({ text: value, look: { ink: "auto", weight: 400, size: 0.6, face: "sans" } });
 function puzzle(...values: string[]) {
@@ -18,6 +18,11 @@ function puzzle(...values: string[]) {
 const play = (document: DesignDocument) => new Game(document, propose(document));
 
 describe("proposing Write", () => {
+  it("offers spare digit keys for symbols without shadowing digits, spaces or letters", () => {
+    expect([...keypadFor(["★", "1", "x", "é", " ", "🜂", "3"]).shortcuts]).toEqual([["★", "2"], ["🜂", "4"]]);
+    expect(keypadFor([..."★0123456789"]).shortcuts.size).toBe(0);
+  });
+
   it.each([
     ["binary-strip", "0123456789", 7, 0],
     ["four-elements", "🜁🜂🜃🜄", 6, 0],

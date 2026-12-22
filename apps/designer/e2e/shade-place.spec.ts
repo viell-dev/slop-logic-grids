@@ -162,6 +162,7 @@ test("the selected answer tool owns the keys and the open pictures", async ({ de
   await button("Check").click();
   await expect(page.getByText("This does not match the saved answer.")).toBeVisible();
   await page.keyboard.press("Alt+1");
+  await page.keyboard.press("Tab");
   await page.keyboard.press("7");
   await button("Check").click();
   await expect(page.getByText("Solved!", { exact: true })).toBeVisible();
@@ -196,7 +197,7 @@ test("a given dot shares a side with an arrow picked from outside the grid", asy
   await expect(page.getByText("Solved!", { exact: true })).toBeVisible();
 });
 
-test("back up two cells across a tile and a cross, in one undo", async ({ designer, page }, info) => {
+test("turn back and go up a row without leaving a hole, then undo the whole drag", async ({ designer, page }, info) => {
   const design = newDesign({ kind: "square", columns: 15, rows: 15 });
   design.title = "Fifteen by fifteen";
   design.rules = "Test a long run beside a split tile. Use the right button to mark the empty cells.";
@@ -207,11 +208,24 @@ test("back up two cells across a tile and a cross, in one undo", async ({ design
   for (let y = 0; y < 15; y++) await designer.drag([[0.5, y + 0.5], [14.5, y + 0.5]], "right");
   await page.keyboard.press("2");
   await designer.drag([[11.5, 6.5]]);
+  // Each cross adds two strokes to one shared path.
+  const crosses = async () => (await sheet.locator('[data-layer="selection"] path').first().getAttribute("d"))!.split("M").length - 1;
+  expect(await crosses()).toBe(2 * (225 - 1));
   await page.keyboard.press("1");
-  await designer.drag([[0.5, 6.5], [11.5, 6.5], [9.5, 6.5]]);
+  await designer.drag([[0.5, 6.5], [11.5, 6.5], [10.5, 6.5], [10.5, 5.5]]);
+  await designer.expectMarks([...Array.from({ length: 12 }, (_, x) => `fill|g1/f:${x},6`), "fill|g1/f:10,5"]);
+  expect(await crosses()).toBe(2 * (225 - 13));
+  await page.screenshot({ path: info.outputPath("turn.png") });
+  await button("Undo").click();
+  await designer.expectMarks(["fill|g1/f:11,6"]);
+  expect(await crosses()).toBe(2 * (225 - 1));
+  await button("Redo").click();
+  await expect.poll(crosses).toBe(2 * (225 - 13));
+  await button("Undo").click();
+  await designer.drag([[0.5, 6.5], [9.5, 6.5], [7.5, 6.5]]);
   await button("Check").click();
   await expect(page.getByText("Solved!", { exact: true })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("backtrack.png") });
+  await page.screenshot({ path: info.outputPath("shaded.png") });
   await button("Undo").click();
   await expect(sheet.locator("[data-key]")).toHaveCount(1);
   await button("Redo").click();

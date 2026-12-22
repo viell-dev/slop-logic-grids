@@ -37,11 +37,10 @@ for (const by of ["keyboard", "mouse"]) {
     const solved = page.getByText("Solved!", { exact: true });
     for (const [i, { x, y, digit }] of answers.entries()) {
       if (by === "keyboard") {
-        if (i) await page.keyboard.press("Tab");
+        await page.keyboard.press("Tab");
         await page.keyboard.press(digit);
       } else {
-        // The first empty cell is already selected. Clicking it would now deselect it.
-        if (i) await designer.drag([[x + 0.5, y + 0.5]]);
+        await designer.drag([[x + 0.5, y + 0.5]]);
         await button(digit).click();
       }
       if (i === 26) await page.screenshot({ path: info.outputPath("playing.png") });
@@ -122,6 +121,7 @@ test("Rules and Check stay together across the sheet from the keypad", async ({ 
   expect(zero.y).toBeGreaterThan(eight.y);
   await page.screenshot({ path: info.outputPath("check.png") });
 
+  await page.keyboard.press("Tab");
   await button("0").click();
   await page.keyboard.press("Tab");
   await button("1").click();
@@ -160,6 +160,7 @@ test("incomplete coverage leads back to the marks that cannot be answered", asyn
   await load(designer, writeDesign(design));
   await button("Play").click();
   await expect(page.getByRole("switch", { name: "Tell me when it is solved" })).toHaveCount(0);
+  await page.keyboard.press("Tab");
   await page.keyboard.type("11");
   await expect(designer.sheet.locator('[data-key="text|g1/f:0,0"]')).toHaveText("11");
   await page.keyboard.press("Backspace");
@@ -188,6 +189,7 @@ test("the puzzle's own characters in the keypad, help and keyboard input", async
   await expect(help).toContainText("🜁");
   await designer.button("Close").click();
   await designer.button("Write").click();
+  await page.keyboard.press("Tab");
   await page.keyboard.insertText("🜁");
   await expect(designer.sheet.locator("[data-key]")).toHaveCount(7);
   await page.keyboard.press("Escape");
@@ -209,8 +211,8 @@ for (const name of ["binary-strip", "four-elements"]) {
       return mark && "text" in mark ? [mark.text] : [];
     });
     const solved = page.getByText("Solved!", { exact: true });
-    for (const [i, value] of answers.entries()) {
-      if (i) await page.keyboard.press("Tab");
+    for (const value of answers) {
+      await page.keyboard.press("Tab");
       await button(value).click();
     }
     await expect(solved).toBeVisible();

@@ -10,10 +10,11 @@ import Icon from "./Icon.vue";
 import type { Entry } from "./keptDesigns";
 import { openGame, puzzles } from "./keptGame";
 import Player from "./Player.vue";
-import Welcome from "./Welcome.vue";
+import ModeSwitch from "./ModeSwitch.vue";
 import { whenWords } from "./words";
 
 const game = shallowRef<Game>();
+const choosing = ref(false);
 const entries = shallowRef<Entry[]>();
 const choose = ref<HTMLButtonElement>();
 const opening = ref(false);
@@ -41,11 +42,12 @@ async function play(read: () => Promise<Design | null>) {
     const design = new DesignDocument(file);
     const tools = propose(design);
     if (needsReading(tools)) tools.ready = false;
-    const opened = openGame(design, tools);
+    const opened = openGame(design, tools, "player");
     // Reload this game, but keep the address free of anything specific to this puzzle or browser.
     history.replaceState({ puzzle: opened.key }, "");
     unlisted.value = false;
     game.value = opened.game;
+    choosing.value = false;
     if (!await opened.kept && game.value === opened.game) unlisted.value = true;
   } catch {
     // Detailed file errors can quote the answer.
@@ -63,9 +65,9 @@ function fromFile() {
   });
 }
 
-function close() {
-  history.replaceState(null, "");
-  game.value = undefined;
+function choosePuzzle() {
+  choosing.value = true;
+  trouble.value = "";
   void list();
   void nextTick(() => choose.value?.focus());
 }
@@ -78,33 +80,43 @@ onMounted(async () => {
 </script>
 
 <template>
-  <Player v-if="game" :game="game" :unlisted="unlisted" @close="close" />
-  <Welcome v-else>
-    <section>
-      <header>
-        <h2>Play</h2>
-        <button ref="choose" type="button" class="main" :disabled="opening" @click="fromFile"><Icon name="open" />Choose a file…</button>
-      </header>
-      <p v-if="trouble" role="alert">{{ trouble }}</p>
-      <h3 class="eyebrow">Continue in this browser</h3>
-      <p v-if="entries && !entries.length">Puzzles you open to play will appear here.</p>
-      <ul v-else>
-        <li v-for="entry of entries" :key="entry.id">
-          <button type="button" :disabled="opening" @click="resume(entry.id)">
-            <Icon name="play" /><strong>{{ entry.title || "Untitled puzzle" }}</strong>
-            <small>{{ whenWords(entry.changed, now) }}</small>
-          </button>
-        </li>
-      </ul>
-    </section>
-  </Welcome>
+  <Player v-if="game && !choosing" :game="game" :unlisted="unlisted" @open="choosePuzzle" />
+  <div v-else class="puzzles" @keydown.esc="choosing = false">
+    <header class="top">
+      <ModeSwitch />
+    </header>
+    <main>
+      <section>
+        <header>
+          <h1>Open a puzzle</h1>
+          <button ref="choose" type="button" class="main" :disabled="opening" @click="fromFile"><Icon name="open" />Choose a file…</button>
+        </header>
+        <button v-if="game" type="button" class="back" @click="choosing = false">Back to {{ game.sheet.title || "the puzzle" }}</button>
+        <p v-if="trouble" role="alert">{{ trouble }}</p>
+        <h3 class="eyebrow">Continue in this browser</h3>
+        <p v-if="entries && !entries.length">Puzzles you open to play will appear here.</p>
+        <ul v-else>
+          <li v-for="entry of entries" :key="entry.id">
+            <button type="button" :disabled="opening" @click="resume(entry.id)">
+              <Icon name="play" /><strong>{{ entry.title || "Untitled puzzle" }}</strong>
+              <small>{{ whenWords(entry.changed, now) }}</small>
+            </button>
+          </li>
+        </ul>
+      </section>
+    </main>
+  </div>
 </template>
 
 <style scoped>
-section { background: var(--panel); border: 1px solid var(--edge); border-radius: 0.75rem; padding: 1.25rem; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-h2 { color: #9dc8ff; font-size: 1.375rem; }
-button { min-height: 2.5rem; padding: 0.5rem 0.875rem; font-size: 0.9375rem; }
+.puzzles { display: flex; flex-direction: column; min-height: 100dvh; }
+.top { min-height: 2.75rem; }
+main { flex: 1; display: grid; place-items: center; padding: 2rem 1rem; }
+section { width: min(100%, 40rem); background: var(--panel); border: 1px solid var(--edge); border-radius: 0.75rem; padding: 1.25rem; }
+section header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 1.375rem; }
+section button { min-height: 2.5rem; padding: 0.5rem 0.875rem; font-size: 0.9375rem; }
+.back { margin-top: 0.75rem; border-color: var(--edge); overflow-wrap: anywhere; }
 h3 { margin: 1.75rem 0 0.5rem; }
 p { color: var(--quiet); font-size: 0.875rem; }
 p[role="alert"] { margin-top: 1rem; color: var(--start); }

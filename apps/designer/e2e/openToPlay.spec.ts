@@ -7,7 +7,41 @@ import { fill, text } from "./marks";
 
 const example = (name: string) => readFileSync(new URL(`../examples/${name}.json`, import.meta.url), "utf8");
 
-test("one file to solve under Play or to see and edit under Design", async ({ designer, page }, info) => {
+test("the first visit opens Player, the last mode sticks and a direct address wins", async ({ page }, info) => {
+  // This fresh page has never opened the designer fixture or set a mode.
+  await page.goto("./");
+  const player = page.getByRole("button", { name: "Player", exact: true });
+  const designer = page.getByRole("button", { name: "Designer", exact: true });
+  await expect(player).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Choose a file…" })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("first.png") });
+  await designer.click();
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeVisible();
+  await page.goto("./");
+  await expect(designer).toHaveAttribute("aria-pressed", "true");
+  await page.goto("./?play");
+  await expect(player).toHaveAttribute("aria-pressed", "true");
+  await page.goto("./?design");
+  await expect(designer).toHaveAttribute("aria-pressed", "true");
+  await player.click();
+  await page.goto("./");
+  await expect(player).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the switch works without a saved preference or a puzzle to take across", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw new Error("blocked"); } });
+  });
+  await page.goto("./");
+  await page.getByRole("button", { name: "Designer", exact: true }).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Check", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Player", exact: true }).click();
+  await expect(page.getByText("Puzzles you open to play will appear here.")).toBeVisible();
+  await expect(page.getByRole("application", { name: "Sheet" })).toHaveCount(0);
+});
+
+test("the same file has separate histories in Player and the designer's Play", async ({ designer, page }, info) => {
   const { button, sheet } = designer;
   const design = newDesign({ kind: "square", columns: 3, rows: 1 });
   design.title = "In order";
@@ -16,11 +50,7 @@ test("one file to solve under Play or to see and edit under Design", async ({ de
   design.end.set("text|g1/f:2,0", text("Working"));
   design.play = { leftOut: ["text|g1/f:2,0"] };
   const file = writeDesign(design);
-  await page.goto("./");
-  await expect(page.getByRole("link", { name: "Design" })).toHaveAttribute("href", "?design");
-  await expect(page.getByRole("link", { name: "Play" })).toHaveAttribute("href", "?play");
-  await page.screenshot({ path: info.outputPath("welcome.png") });
-  await page.getByRole("link", { name: "Play" }).click();
+  await button("Player").click();
   await expect(page.getByText("Puzzles you open to play will appear here.")).toBeVisible();
   await designer.chooseFile(file);
   await expect(sheet).toBeVisible();
@@ -35,12 +65,12 @@ test("one file to solve under Play or to see and edit under Design", async ({ de
   await button("Check").click();
   await expect(page.locator(".result")).toContainText("It may be unfinished.");
   await expect(page.locator(".result")).not.toContainText("end state");
+  await page.keyboard.press("Tab");
   await page.keyboard.type("AB");
   await button("Check").click();
   await expect(page.getByText("Solved!")).toBeVisible();
 
-  await page.goto("./");
-  await page.getByRole("link", { name: "Design" }).click();
+  await button("Designer").click();
   await expect(sheet).toBeVisible();
   await button("Open").click();
   await expect(page.getByRole("dialog")).toContainText("Nothing yet");
@@ -50,12 +80,36 @@ test("one file to solve under Play or to see and edit under Design", async ({ de
   await expect(sheet).toContainText("Working");
   await page.getByLabel("Title", { exact: true }).fill("Changed");
   await page.keyboard.press("Enter");
+  await page.screenshot({ path: info.outputPath("designer.png") });
   await button("Play").click();
+  await expect(button("Designer")).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet).not.toContainText("AB");
+  await expect(button("Undo")).toBeDisabled();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.type("B");
+  await button("Player").click();
   await expect(sheet).toContainText("AB");
+  await expect(page.locator("body")).not.toContainText("Working");
+  await expect(button("End")).toHaveCount(0);
+  await button("Undo").click();
+  await expect(sheet).toHaveText("A");
+  await button("Designer").click();
+  await expect(sheet).toHaveText("B");
   await button("Start").click();
   expect(readDesign((await designer.save()).text).title).toBe("Changed");
-  await page.goto("./?play");
-  await expect(page.getByRole("listitem").locator("strong")).toHaveText(["Changed"]);
+  await button("Player").click();
+  await page.reload();
+  await expect(sheet).toHaveText("A");
+  await page.keyboard.press("Control+o");
+  await expect(page.getByRole("listitem").locator("strong")).toHaveText(["In order"]);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveText("A");
+  await button("Redo").click();
+  await expect(sheet).toHaveText("AB");
+  await button("Designer").click();
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Changed");
+  await button("Play").click();
+  await expect(sheet).toHaveText("B");
 });
 
 test("go straight to Play and resume with the view, answer and undo history", async ({ designer, page }, info) => {
@@ -64,6 +118,7 @@ test("go straight to Play and resume with the view, answer and undo history", as
   await designer.chooseFile(example("nine-boxes-play"));
   await expect(sheet).toBeVisible();
   await designer.expectMarks([...readDesign(example("nine-boxes-play")).start.keys()]);
+  await page.keyboard.press("Tab");
   await page.keyboard.press("3");
   await expect(button("Undo")).toBeEnabled();
   await page.screenshot({ path: info.outputPath("play.png") });
@@ -74,10 +129,10 @@ test("go straight to Play and resume with the view, answer and undo history", as
   await expect(sheet).toBeVisible();
   await designer.expectMarks(answer);
   await expect.poll(() => designer.view()).toEqual(view);
-  await button("Puzzles").click();
+  await button("Open").click();
   await designer.chooseFile(example("four-elements"));
   await expect(sheet).toBeVisible();
-  await button("Puzzles").click();
+  await button("Open").click();
   await expect(page.getByRole("listitem").locator("strong")).toHaveText(["Four elements", "Nine boxes for Play"]);
   await page.screenshot({ path: info.outputPath("puzzles.png") });
   await page.getByRole("button", { name: /Nine boxes/ }).click();
@@ -114,7 +169,7 @@ test("an open question, an uncovered answer or an empty puzzle reveals nothing a
     await button("Check").click();
     await expect(page.locator(".result")).toHaveText("There is nothing to check.");
     await expect(page.locator("body")).not.toContainText(/\bEnd\b/);
-    await button("Puzzles").click();
+    await button("Open").click();
   }
 });
 
@@ -134,6 +189,7 @@ test("the picture keeps givens, hides clue trays and their marks, and never repl
   const alone = button("Show the picture alone");
   await expect(clues).toHaveCount(3);
   await expect(paper).toHaveCount(2);
+  await page.keyboard.press("Tab");
   await page.keyboard.press("2");
   await expect(alone).toHaveCount(0);
   await page.keyboard.press("Control+Enter");
@@ -172,6 +228,7 @@ test("a broken file stays private and blocked storage does not prevent playing",
   expect(await page.content()).not.toContain("private text");
   await designer.chooseFile(example("nine-boxes-play"));
   await expect(page.getByRole("alert")).toContainText("Open the file again");
+  await page.keyboard.press("Tab");
   await page.keyboard.press("8");
   await expect(designer.button("Undo")).toBeEnabled();
 });

@@ -32,9 +32,10 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Choose **Design** to draw a puzzle or **Play** to solve one. Bookmark either address to go straight
-there. To give someone a puzzle, send them the file and the address ending in `?play`. Nothing is
-uploaded. The file itself contains the answer, so opening it under **Design** can give it away.
+The first visit opens **Player**. Switch between **Player** and **Designer** at the top left. The
+browser remembers which you used last. Addresses ending in `?play` or `?design` go straight there.
+To give someone a puzzle, send the file and the address ending in `?play`. Nothing is uploaded. The
+file contains the answer, so opening it in **Designer** can give it away.
 
 For static hosting, run `npm run build` and serve `apps/designer/dist/` over HTTP. The designer
 works on your own computer without an account or a server. Use a desktop browser with a mouse and a
@@ -129,16 +130,17 @@ next to it and around it. It can begin with slots for clues on its sides.
 
 ## Play
 
-Under **Play**, use **Choose a file** or pick a puzzle you have played in this browser. **Puzzles**
-takes you back to that list. You can play without seeing the saved answer. If the author still needs
-to set up the answer, **Check** says “There is nothing to check.”
+In **Player**, use **Choose a file** or pick a puzzle you have played in this browser. **Open**
+(Ctrl+O) at the top left takes you back to the list. Esc returns to the puzzle. If the author still
+needs to set up the answer, **Check** says “There is nothing to check.”
 
-Under **Design**, draw the clues in **Start** and the answer in **End**. Press **Play** (Alt+P) from
-either drawing. Start stays on the sheet. The tools on the right come from what End adds. **Start**
-and **End** take you back to drawing, with the design and its undo history intact.
+In **Designer**, draw the clues in **Start** and the answer in **End**. Press **Play** (Alt+P) from
+either drawing to try it on the same sheet. Start stays in place. The tools on the right come from
+what End adds. **Start** and **End** take you back to drawing, with the design and its undo history
+intact. Switching to **Player** leaves the design behind and returns to your own puzzle there.
 
-Try a file from [`apps/designer/examples/`](./apps/designer/examples/) under **Play**. Looking
-inside the file will give away the answer. **Show me** shows how to use the selected tool.
+Try a file from [`apps/designer/examples/`](./apps/designer/examples/) in **Player**. Looking inside
+the file will give away the answer. **Show me** shows how to use the selected tool.
 
 | To try                       | Choose a file                                                                                 |
 | ---------------------------- | --------------------------------------------------------------------------------------------- |
@@ -152,7 +154,8 @@ inside the file will give away the answer. **Show me** shows how to use the sele
 
 - By default **Write** takes its characters from End. Digits and letters come with the rest of their
   set to keep missing ones a secret. A character in Start that Write could enter is a given and
-  stays put.
+  stays put. Symbols such as ★ have a number key beside them when a digit is free.
+- A new puzzle starts with nothing selected. Click a cell or press Tab for the first empty one.
 - Click or drag to select. Click a selected cell or blank paper to clear the selection. Shift-click
   or Shift-drag to add cells. Start on a selected cell to remove cells instead. With Shift, going
   back over a cell leaves the change in place.
@@ -171,9 +174,11 @@ inside the file will give away the answer. **Show me** shows how to use the sele
   the sheet for the controls. On the right, **How to answer** sits above the controls. **Show me**
   and **Help** (F1) open the same pictures for the selected tool.
 - **Shade** colours cells. **Place** puts symbols on the grid. Click or drag to draw. Start on the
-  same colour or symbol to erase it. Drag back to take back part of a stroke. Undo takes back the
-  whole stroke. When several kinds of places are available, use **Aim at** to pick one. **Auto**
-  takes the piece under the pointer in a cut cell. Choose **Cells** for the whole cell.
+  same colour or symbol to erase it. With **Shade**, you can double back to reach another row and
+  keep every cell you painted or erased. With **Place**, drag back to take back part of a stroke.
+  Undo takes back the whole stroke. When several kinds of places are available, use **Aim at** to
+  pick one. **Auto** takes the piece under the pointer in a cut cell. Choose **Cells** for the whole
+  cell.
 - When there are several choices, click one, press its key (1 to 9, then a to z), or click a clue
   where the pointer becomes a pipette. A tile in two colours is picked up as a whole, the same way
   round. Alt with a number switches tools.
@@ -223,10 +228,11 @@ can split it by drawing a border. Switch this helper on under **Helpers** or aft
 To offer **Grey out used-up digits**, set **Grey out after** in End under **Answer tools**. Choose
 how many times each character can appear, including givens. You can still enter a dimmed character.
 
-Play keeps your answers, notes, selection, view and undo history in this browser, separate from the
-design file. Reload to continue, or open the same puzzle from either side. A change to the grids,
-Start or available moves starts a fresh game. Correcting a rule or fixing End keeps your game if the
-tools, choices and locked places stay the same. If the browser runs out of space, Play warns you.
+The browser keeps answers, notes, selection, view and undo history separate from the design file.
+**Player** and **Play** in Designer keep separate games, even for the same file. Trying a design
+leaves the list in Player alone. Reload to continue. A change to the grids, Start or available moves
+starts a fresh game. Correcting a rule or fixing End keeps your game if the tools, choices and
+locked places stay the same. If the browser runs out of space, Play warns you.
 
 ### Set up the answer
 
@@ -286,8 +292,8 @@ one. If an area's edge is undecided in End, Play shows the gap and offers to mak
 empty cells. Save after answering so that other people can check their answers too.
 
 Before sharing, play the puzzle yourself and press **Check**. Save the design and give the solver
-the JSON file to open under **Play**. Sending the address alone opens their puzzle list. Your
-progress stays in your browser. Anyone who wants to see End can open the same file under **Design**.
+the JSON file to open in **Player**. Sending the `?play` address alone opens their puzzle list. Your
+progress stays in your browser. Anyone who wants to see End can open the same file in **Designer**.
 
 ## Keep your work
 

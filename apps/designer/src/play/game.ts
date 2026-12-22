@@ -174,7 +174,6 @@ export class Game {
     if (!this.tools.includes(tool)) return;
     this.active = tool;
     this.growing = false;
-    if (tool === "Write" && !this.cursor) this.nextEmpty();
   }
 
   pick(index: number): void {
@@ -443,7 +442,6 @@ export class Game {
       this.select([]);
       this.single = "Answer";
       this.several = "Corner";
-      this.nextEmpty();
     } else this.sheet[action]();
     this.changed(revision);
   }

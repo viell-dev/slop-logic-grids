@@ -8,7 +8,7 @@ import { centreOf } from "../geometry/shape";
 import { KEYS, type Brush } from "../play/brushes";
 import { fillMark } from "../tools/fill";
 import { Game } from "../play/game";
-import { propose, type Write } from "../play/proposal";
+import { keypadFor, propose, type Write } from "../play/proposal";
 import { answerSelection } from "../sheet/answerSelection";
 import { pictureOf } from "../sheet/picture";
 import { LOOK, type Picture } from "./play";
@@ -19,16 +19,18 @@ interface Row { caption: string; says: string; moves: Move[]; answer?: true }
 /** The sample uses the solver's keys on a fresh pair of cells. No example is taken from the solution. */
 export function answerRows(write: Write) {
   const key = write.choices.find((c) => c.trim())!;
+  const shortcut = keypadFor(write.choices).shortcuts.get(key);
+  const stroke = shortcut ?? key;
   const rows: Row[] = [
-    { caption: "Select a cell and type", says: `Click the first cell. Type ${key} to write it there.`, moves: ["click", "type"] },
-    { caption: "Set Several cells to Answer", says: `Set Several cells to Answer. Drag across both cells. Type ${key} to write in both.`, moves: ["drag", "type"], answer: true },
+    { caption: shortcut ? `Press ${shortcut} for ${key}` : "Select a cell and type", says: `Click the first cell. Press ${stroke} to write ${key} there.`, moves: ["click", "type"] },
+    { caption: "Set Several cells to Answer", says: `Set Several cells to Answer. Drag across both cells. Press ${stroke} to write in both.`, moves: ["drag", "type"], answer: true },
     { caption: "Shift and arrows add cells", says: "Click the first cell. Shift and the right arrow select the second too.", moves: ["click", "extend"] },
     write.long
-      ? { caption: "Keep typing for a longer answer", says: `Type ${key} twice in one cell. Backspace removes the last character.`, moves: ["click", "type", "type", "backspace"] }
-      : { caption: "The same character again clears it", says: `Type ${key} in the selected cell. Type it again to clear the cell.`, moves: ["click", "type", "type"] },
+      ? { caption: "Keep typing for a longer answer", says: `Press ${stroke} twice in one cell. Backspace removes the last character.`, moves: ["click", "type", "type", "backspace"] }
+      : { caption: "The same character again clears it", says: `Press ${stroke} in the selected cell. Press it again to clear the cell.`, moves: ["click", "type", "type"] },
     { caption: "The right button erases", says: "Write in both cells. Drag the right button across them to clear them.", moves: ["drag", "type", "erase"], answer: true },
-    { caption: "Drag, then hold Shift and type for corner notes", says: `Drag across both cells. Hold Shift and type ${key}. Repeat to remove the notes.`, moves: ["drag", "corner", "corner"], answer: true },
-    { caption: "Space cycles modes, Shift+Space goes back", says: `From Answer, press Space twice and type ${key} for a centre note.`, moves: ["click", "space", "space", "type"] },
+    { caption: "Drag, then hold Shift and type for corner notes", says: `Drag across both cells. Hold Shift and press ${stroke}. Repeat to remove the notes.`, moves: ["drag", "corner", "corner"], answer: true },
+    { caption: "Space cycles modes, Shift+Space goes back", says: `From Answer, press Space twice and press ${stroke} for a centre note.`, moves: ["click", "space", "space", "type"] },
     { caption: "Hold Shift or Ctrl while typing or clicking a key", says: "Shift writes a corner note, Ctrl a centre note. An answer hides both notes.", moves: ["click", "corner", "centre", "type"] },
     { caption: "Choose Colour to tint cells", says: "Select two cells and pick the first colour. Pick it again to clear.", moves: ["drag", "colour", "colour"] },
     { caption: "Right-click a clue to cross it out", says: "Click again with the right button to bring it back.", moves: ["cross", "cross"] },
@@ -79,7 +81,7 @@ export function answerRows(write: Write) {
         button: right ? "right" : drag || click ? "left" : null,
         keys: move === "extend" ? ["Shift", "→"] : move === "corner" || move === "remove" ? ["Shift"] : move === "centre" ? ["Ctrl"] : [],
         typed: move === "space" ? ["Space"] : move === "colour" ? ["1"] : move === "backspace" ? ["Bksp"]
-          : ["type", "corner", "centre"].includes(move) ? [key] : [],
+          : ["type", "corner", "centre"].includes(move) ? [stroke] : [],
         pipette: false, look: undefined, drawing: null,
       };
     });
@@ -87,7 +89,7 @@ export function answerRows(write: Write) {
   });
 }
 
-type Gesture = "click" | "drag" | "back" | "right" | "clue" | "next" | "empty" | "second";
+type Gesture = "click" | "drag" | "back" | "return" | "right" | "clue" | "next" | "empty" | "second";
 
 /** Run each row on a new sheet. The first cell of the pipette row is a printed clue, outside the answer places. */
 export function brushRows(brush: Brush, withClues = false) {
@@ -99,6 +101,11 @@ export function brushRows(brush: Brush, withClues = false) {
     { caption: "Right button marks ✕ or clears it", says: "Drag the right button to replace the answers with crosses. Do it again to clear them.", moves: ["drag", "right", "right"] },
     { caption: "An answer replaces a ✕", says: "Mark both places with the right button. Click to answer in the first.", moves: ["right", "click"] },
   ];
+  if (shade) rows.push({
+    caption: "Going back keeps the colour",
+    says: "Drag over both cells and back to the first. Both stay shaded. Undo removes the whole stroke.",
+    moves: ["return"],
+  });
   if (brush.choices.length > 1) rows.push(
     { caption: "Click a clue to take its " + noun, says: "Click the printed clue. Click the next place to use what you picked.", moves: ["clue", "second"] },
     { caption: "Pick by key, then 0 for Empty", says: "Press 2 and click to draw. Press 0 and drag to clear the answer.", moves: ["next", "click", "empty", "drag"] },
@@ -127,7 +134,7 @@ export function brushRows(brush: Brush, withClues = false) {
       ...propose(document), brushes: [{ ...brush, grids: [field.id], lands: new Set([land]), given: new Map(), partial: new Set(), skip }],
     });
     const pictures = moves.map((move): Picture => {
-      const drag = move === "drag" || move === "right" || move === "back";
+      const drag = move === "drag" || move === "right" || move === "back" || move === "return";
       const key = move === "next" ? KEYS[2] : move === "empty" ? KEYS[0] : undefined;
       const at: Point = move === "clue" ? [0.5, 0.5] : move === "second" || move === "back" ? second : first;
       const to = move === "back" ? first : second;
@@ -135,11 +142,13 @@ export function brushRows(brush: Brush, withClues = false) {
       else {
         const action = game.drag(field, at, move === "right", false);
         if (drag) action?.move(to);
+        if (move === "return") action?.move(at);
         action?.finish();
       }
       return {
         shapes: [...pictureOf(game.sheet, ["start", "end"]), ...answerSelection(game)],
-        moved: [0, 0], zoom: 1, way: drag ? [at, to] : [], gone: [], pointer: drag ? to : key ? [1.95, 1.15] : at,
+        moved: [0, 0], zoom: 1, way: move === "return" ? [at, to, at] : drag ? [at, to] : [], gone: [],
+        pointer: move === "return" ? at : drag ? to : key ? [1.95, 1.15] : at,
         button: key ? null : move === "right" ? "right" : "left", keys: key ? [key] : [], typed: [],
         pipette: move === "clue", look: undefined, drawing: null,
       };

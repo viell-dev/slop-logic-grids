@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, ref, shallowRef, type Ref } from "vue";
+import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, type Ref } from "vue";
 import { boundsOn, gridsOf } from "../document/placing";
 import { isArrow } from "../geometry/arrows";
 import { toField, toSheet, type Field } from "../geometry/fields";
@@ -19,7 +19,8 @@ import { keepGame, keepHelpers, keepView, keptView } from "./keptGame";
 import type { Helpers } from "../play/guides";
 
 /** Only the shell is reactive. The sheet hears each changed key directly, just as in the designer. */
-export function usePlaySheet(game: Game, start: { view: View; size: Size } | undefined, help: Ref<boolean>) {
+export function usePlaySheet(game: Game, start: { view: View; size: Size } | undefined, help: Ref<boolean>, shortcuts: Map<string, string>) {
+  const byNumber = new Map([...shortcuts].map(([value, digit]) => [digit, value]));
   const host = ref<HTMLElement>();
   const input = ref<HTMLTextAreaElement>();
   const where = ref("");
@@ -287,6 +288,10 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
       if (key === " " && !event.ctrlKey) return run(() => act(() => game.cycle(event.shiftKey)));
       const choices = game.proposal.write!.choices;
       const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
+      const shortcut = byNumber.get(event.shiftKey && digit ? digit : key);
+      if (shortcut && (game.mode !== "Colour" || event.shiftKey || event.ctrlKey)) {
+        return run(() => type(shortcut, event));
+      }
       const value = [digit, key, key.toUpperCase(), key.toLowerCase()].find((part) => part && choices.includes(part));
       if (event.ctrlKey && value && !["z", "y", "v", "c", "x", "a"].includes(key.toLowerCase())) {
         return run(() => type(value, event));
@@ -330,6 +335,15 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
     }
     observer.observe(host.value!);
     refresh();
+    focus();
+  });
+  onDeactivated(() => {
+    observer.disconnect();
+    if (drag || pan) finish(true);
+    leave();
+  });
+  onActivated(() => {
+    observer.observe(host.value!);
     focus();
   });
   onBeforeUnmount(() => {

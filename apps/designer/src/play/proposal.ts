@@ -64,7 +64,14 @@ export function choicesOf(used: Set<string>): string[] {
 export function keypadFor(choices: string[]) {
   const sequence = choices.join("");
   const withZero = sequence === "0123456789";
-  return { keypad: withZero ? [...choices.slice(1), "0"] : choices, phone: withZero || sequence === "123456789", withZero };
+  // Give symbols a number key without taking one away from a digit on this keypad.
+  const free = [..."1234567890"].filter((digit) => !choices.includes(digit));
+  const shortcuts = new Map<string, string>();
+  for (const key of choices) {
+    if (!free.length) break;
+    if (/^[^\p{L}\p{N}\s]/u.test(key)) shortcuts.set(key, free.shift()!);
+  }
+  return { keypad: withZero ? [...choices.slice(1), "0"] : choices, phone: withZero || sequence === "123456789", withZero, shortcuts };
 }
 
 /** Read the additions, never the order in which the author drew them or the ready-made tools they used. */

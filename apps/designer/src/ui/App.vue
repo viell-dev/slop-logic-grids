@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, provide, ref, shallowRef, watch } from "vue";
 import type { Drawing } from "../document/document";
 import { omitMarks } from "../document/design";
 import type { Game } from "../play/game";
@@ -16,6 +16,7 @@ import GridSettings from "./GridSettings.vue";
 import AddedPanel from "./AddedPanel.vue";
 import HelpPanel from "./HelpPanel.vue";
 import Icon from "./Icon.vue";
+import ModeSwitch from "./ModeSwitch.vue";
 import LookSettings from "./LookSettings.vue";
 import NewDialog from "./NewDialog.vue";
 import OpenDialog from "./OpenDialog.vue";
@@ -176,7 +177,7 @@ function play() {
       asks.value = "reading";
       return;
     }
-    trial = { design, revision: design.revision, game: openGame(design, tools).game };
+    trial = { design, revision: design.revision, game: openGame(design, tools, "designer").game };
   }
   observer.disconnect();
   playing.value = trial.game;
@@ -405,22 +406,41 @@ onMounted(() => {
   const { signal } = listeners;
   studio.show(host.value!);
   studio.attachField(caretField.value ?? null);
-  observer.observe(host.value!);
+  takeInput();
   // Vue would make it passive, and then the page would zoom as well.
   host.value!.addEventListener("wheel", (event) => studio.wheel(event), { passive: false, signal });
-  window.addEventListener("keydown", onKeydown, { signal });
-  window.addEventListener("keyup", onKeyup, { signal });
-  for (const type of ["keydown", "keyup"] as const) window.addEventListener(type, onModifier, { signal });
-  for (const type of ["copy", "cut", "paste"] as const) window.addEventListener(type, onClipboard, { signal });
-  window.addEventListener("pointerdown", () => { clicked = true; }, { signal, capture: true });
-  window.addEventListener("blur", onBlur, { signal });
   window.addEventListener("beforeunload", onBeforeUnload, { signal });
   document.addEventListener("visibilitychange", () => { if (document.hidden) void studio.keepNow(); }, { signal });
   // Another window has kept a tool.
   window.addEventListener("storage", () => studio.readMyTools(), { signal });
   if (props.first && wasPlaying(studio.document.id)) play();
 });
+
+// Keep the design safe on unload even while Player is in front. Only the visible editor takes input.
+let input: AbortController | undefined;
+function takeInput() {
+  if (input) return;
+  input = new AbortController();
+  const { signal } = input;
+  if (!playing.value) observer.observe(host.value!);
+  window.addEventListener("keydown", onKeydown, { signal });
+  window.addEventListener("keyup", onKeyup, { signal });
+  for (const type of ["keydown", "keyup"] as const) window.addEventListener(type, onModifier, { signal });
+  for (const type of ["copy", "cut", "paste"] as const) window.addEventListener(type, onClipboard, { signal });
+  window.addEventListener("pointerdown", () => { clicked = true; }, { signal, capture: true });
+  window.addEventListener("blur", onBlur, { signal });
+}
+onActivated(takeInput);
+onDeactivated(() => {
+  input?.abort();
+  input = undefined;
+  observer.disconnect();
+  onBlur();
+  studio.rest();
+  void studio.keepNow();
+});
 onBeforeUnmount(() => {
+  input?.abort();
   observer.disconnect();
   listeners.abort();
   studio.close();
@@ -431,7 +451,7 @@ onBeforeUnmount(() => {
   <Player v-if="playing" :game="playing" :designer-view="studio.viewport" @leave="returnTo" />
   <div v-show="!playing" class="studio" :class="{ 'with-help': helpOpen, folded, 'on-end': drawing === 'end' }">
     <header class="top">
-      <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20" />Logic Grids</span>
+      <ModeSwitch />
       <button v-if="!exporting" type="button" class="only-icon" aria-label="Toolset" :title="folded ? 'Show the toolset' : 'Fold the toolset away'" :aria-pressed="!folded" @click="folded = !folded">
         <Icon name="toolset" />
       </button>

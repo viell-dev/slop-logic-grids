@@ -265,7 +265,7 @@ describe("drawing answers", () => {
     expect(game.result).toBe("match");
   });
 
-  it("restores even a tile and a cross after overshooting two cells on a 15 × 15 sheet", () => {
+  it("keeps paint on the way back and restores a tile and a cross with Undo", () => {
     const doc = puzzle([[f(a), fill("#bb22cc")], [f(c), split(2)]], [], 15);
     const game = play(doc);
     const field = game.sheet.fields.list[0]!;
@@ -283,12 +283,20 @@ describe("drawing answers", () => {
     game.type("1");
     drag([[0.5, 0.5], [2.5, 0.5], [0.5, 0.5]], false);
     game.check();
-    expect(game.result).toBe("match");
-    expect(game.sheet.crosses.size).toBe(223);
+    expect(game.result).toBe("different");
+    expect(game.sheet.crosses.size).toBe(222);
+    expect([...game.marks.values()].map((mark) => mark.look)).toEqual(Array(3).fill({ paint: "#bb22cc" }));
+    drag([[0.5, 0.5], [2.5, 0.5], [0.5, 0.5]], false);
+    expect(game.marks.size).toBe(0);
+    game.history("undo");
+    expect(game.marks.size).toBe(3);
     game.history("undo");
     expect(game.sheet.crosses.size).toBe(224);
     expect([...game.marks.keys()]).toEqual([f(c)]);
-    game.history("redo");
+    hit(game, a);
+    game.check();
+    expect(game.result).toBe("match");
+    expect(game.sheet.crosses.size).toBe(223);
     drag([[2.5, 0.5], [0.5, 0.5], [2.5, 0.5]], true);
     expect([...game.marks.keys()]).toEqual([f(a)]);
     game.history("undo");
@@ -300,7 +308,7 @@ describe("drawing answers", () => {
   it.each(["split-colour-picture", "one-star-per-region"])("carries out the picture rows for %s", (file) => {
     const withClues = file === "split-colour-picture";
     const rows = brushRows(play(example(file)).brush!, withClues);
-    expect(rows.map((row) => row.marks.size)).toEqual(withClues ? [2, 0, 0, 1, 1, 0, 0] : [2, 0, 0, 1]);
+    expect(rows.map((row) => row.marks.size)).toEqual(withClues ? [2, 0, 0, 1, 2, 1, 0, 0] : [2, 0, 0, 1]);
     if (withClues) {
       const pictures = rows.at(-1)!.pictures;
       expect(pictures.map(({ shapes }) => shapes.some((shape) => "data-finished" in shape.attributes))).toEqual([false, true, false]);
@@ -310,7 +318,7 @@ describe("drawing answers", () => {
   });
 });
 
-it.each(samples())("uses the same stroke for answers, crosses, backing up and cancellation on $name", (sample) => {
+it.each(samples())("keeps paint, takes back symbols and cancels crosses on $name", (sample) => {
   const { field, document } = sample;
   const line = lineOf(sample, 3);
   if (!field.cells.has(line[2]!)) line.unshift(field.lattice.step(sample.start, sample.axis, -1)!.cell);
@@ -320,14 +328,21 @@ it.each(samples())("uses the same stroke for answers, crosses, backing up and ca
     proposal.brushes[0]!.grids = [field.id];
     const game = new Game(document, proposal);
     const stroke = game.drag(field, points[0]!, false, false)!;
-    for (const point of [points[1]!, points[2]!, points[1]!, points[0]!]) stroke.move(point);
+    stroke.move(points[1]!);
+    stroke.move(points[2]!);
+    const across = new Map(game.marks);
+    expect(across.size).toBeGreaterThan(1);
+    stroke.move(points[1]!);
+    stroke.move(points[0]!);
     stroke.finish();
-    expect(game.marks.size).toBe(1);
+    if ("paint" in mark.look) expect(game.marks).toEqual(across);
+    else expect(game.marks.size).toBe(1);
+    const before = new Map(game.marks);
     const cross = game.drag(field, points[0]!, true, false)!;
     cross.move(points[1]!);
     expect(game.sheet.crosses.size).toBeGreaterThan(1);
     cross.finish(true);
-    expect(game.marks.size).toBe(1);
+    expect(game.marks).toEqual(before);
     expect(game.sheet.crosses.size).toBe(0);
     game.history("undo");
     expect(game.marks.size).toBe(0);

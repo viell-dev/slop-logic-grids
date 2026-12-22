@@ -53,8 +53,8 @@ test("keep a sum beside the answer, save it and solve without it", async ({ desi
   await page.screenshot({ path: info.outputPath("covered.png") });
   await button("Play").click();
   await expect(designer.sheet.getByText("Sum = 22")).toHaveCount(0);
-  for (const [i, digit] of digits.entries()) {
-    if (i) await page.keyboard.press("Tab");
+  for (const digit of digits) {
+    await page.keyboard.press("Tab");
     await button(String(digit)).click();
   }
   await button("Check").click();

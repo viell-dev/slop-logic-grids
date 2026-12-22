@@ -16,11 +16,12 @@ import { COLOURS, MODES, WRITING } from "../play/notes";
 import type { Size, View } from "../sheet/view";
 import HelpFrame from "./HelpFrame.vue";
 import Icon from "./Icon.vue";
+import ModeSwitch from "./ModeSwitch.vue";
 import { usePlaySheet } from "./playSheet";
 import RulesText from "./RulesText.vue";
 
 const props = defineProps<{ game: Game; designerView?: { view: View; size: Size }; unlisted?: boolean }>();
-defineEmits<{ leave: [drawing: Drawing, setup?: boolean]; close: [] }>();
+const emit = defineEmits<{ leave: [drawing: Drawing, setup?: boolean]; open: [] }>();
 const { game } = props;
 const { write, brushes, pens, ready } = game.proposal;
 const settings = game.proposal.reading.answers;
@@ -28,7 +29,7 @@ const drawing = [...brushes, ...pens];
 const several = game.tools.length > 1;
 const choices = write?.choices ?? [];
 const digits = choices.every((key) => /^[0-9]$/.test(key));
-const { keypad, phone, withZero } = keypadFor(choices);
+const { keypad, phone, withZero, shortcuts } = keypadFor(choices);
 const nameOf = (kind?: Tool) => kind ? toolName(game.proposal, kind) : "";
 const rules = readRules(game.sheet.rules);
 const help = ref(false);
@@ -50,7 +51,13 @@ const {
   host, input, where, zoom, canUndo, canRedo, selected, result, press, move, release, wheel, keydown, typed,
   focus, act, type, clear, history, scale, fit, home, active, use, choice, pick, pipette, mode, pointer, aim,
   writing, multiple, setMultiple, hidden, helpers, used, toggle, leave, saved, started, puzzleView, togglePicture,
-} = usePlaySheet(game, props.designerView, help);
+} = usePlaySheet(game, props.designerView, help, shortcuts);
+function keys(event: KeyboardEvent) {
+  if (!props.designerView && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") {
+    event.preventDefault();
+    emit("open");
+  } else keydown(event);
+}
 const regions = game.active && game.guides.hasRegions;
 const guides = [
   ...(write ? [{ name: "selection", label: "Lines through my selection" } as const] : []),
@@ -123,15 +130,15 @@ function check() {
 </script>
 
 <template>
-  <div class="studio player" :class="{ 'with-help': help }" @keydown="keydown">
+  <div class="studio player" :class="{ 'with-help': help }" @keydown="keys">
     <header class="top" @mousedown.prevent>
-      <span class="brand"><img src="/favicon.svg" alt="" width="20" height="20" />Logic Grids</span>
+      <ModeSwitch />
+      <button v-if="!designerView" type="button" title="Open (Ctrl+O)" aria-keyshortcuts="Control+O" @click="$emit('open')"><Icon name="open" />Open</button>
       <button type="button" class="only-icon" aria-label="Undo" title="Undo (Ctrl+Z)" :disabled="!canUndo" @click="history('undo')"><Icon name="undo" /></button>
       <button type="button" class="only-icon" aria-label="Redo" title="Redo (Ctrl+Y)" :disabled="!canRedo" @click="history('redo')"><Icon name="redo" /></button>
       <button type="button" :disabled="!started" @click="history('restart')"><Icon name="restart" />Start again</button>
       <span class="title"><strong>{{ game.sheet.title || "Untitled puzzle" }}</strong></span>
-      <button v-if="!designerView" type="button" class="quiet" @click="$emit('close')"><Icon name="open" />Puzzles</button>
-      <span v-else class="drawings" role="group" aria-label="Drawing">
+      <span v-if="designerView" class="drawings" role="group" aria-label="Drawing">
         <button type="button" class="start" aria-pressed="false" @click="$emit('leave', 'start')"><Icon name="start" />Start</button>
         <button type="button" class="end" aria-pressed="false" @click="$emit('leave', 'end')"><Icon name="end" />End</button>
         <button type="button" class="play" aria-pressed="true" @click="focus"><Icon name="play" />Play</button>
@@ -199,7 +206,10 @@ function check() {
       <section>
         <h2><span class="eyebrow">How to answer</span></h2>
         <template v-if="active">
-          <p v-if="write"><b>{{ nameOf("Write") }}</b> · Select cells, then type {{ write.long ? "one or more characters" : "one character" }} or use the buttons.{{ game.proposal.reading.answers?.Write?.ignoreCase ? " Upper and lower case both count." : "" }}</p>
+          <p v-if="write"><b>{{ nameOf("Write") }}</b> ·
+            <template v-if="keypad.length === 1 && shortcuts.size">Select a cell, then press <kbd>{{ shortcuts.get(keypad[0]!) }}</kbd> or click {{ keypad[0] }}.</template>
+            <template v-else>Select cells, then type {{ write.long ? "one or more characters" : "one character" }} or use the buttons.</template>{{ game.proposal.reading.answers?.Write?.ignoreCase ? " Upper and lower case both count." : "" }}
+          </p>
           <p v-for="tool in brushes" :key="tool.name"><b>{{ nameOf(tool.name) }}</b> · Click or drag {{ tool.name === 'Shade' ? 'to colour' : 'to put symbols on' }} {{ places(tool.lands) }}.</p>
           <p v-for="tool in pens" :key="tool.name"><b>{{ nameOf(tool.name) }}</b> · {{ tool.name === 'Trace' ? 'Drag along sides from corner to corner.' : 'Drag from cell to cell.' }}</p>
           <p v-if="game.proposal.division"><b>{{ nameOf("Divide") }}</b> · Drag along sides to draw borders. Start inside to paint. Two areas make a border where they meet.</p>
@@ -301,7 +311,10 @@ function check() {
             </button>
           </div>
           <div v-else class="keypad" :class="{ phone }" @mousedown.prevent>
-            <button v-for="key in keypad" :key="key" type="button" :class="{ zero: withZero && key === '0', used: used.has(key) }" :disabled="!selected" @click="type(key, $event)">{{ key === " " ? "␣" : key }}</button>
+            <button v-for="key in keypad" :key="key" type="button" :class="{ zero: withZero && key === '0', used: used.has(key) }"
+              :aria-keyshortcuts="shortcuts.get(key)" :disabled="!selected" @click="type(key, $event)">
+              {{ key === " " ? "␣" : key }}<kbd v-if="shortcuts.has(key)" aria-hidden="true">{{ shortcuts.get(key) }}</kbd>
+            </button>
           </div>
         </template>
         <div class="erase" @mousedown.prevent>
@@ -412,6 +425,8 @@ function check() {
 .keypad button { min-height: 2.625rem; padding: 0; border-color: var(--edge); background: #2c323b; font-size: 1.125rem; font-weight: 600; }
 .keypad button:hover:not(:disabled) { background: var(--edge); }
 .keypad.phone { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.keypad:has(kbd) { grid-template-columns: repeat(auto-fit, minmax(3.75rem, 1fr)); }
+.keypad kbd { font-size: 0.6875rem; }
 .keypad .zero { grid-column: 2; }
 .keypad button.used { color: #9199a3; background: var(--deep); border-color: var(--line); }
 .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem; }
