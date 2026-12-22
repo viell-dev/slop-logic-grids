@@ -116,7 +116,7 @@ export class KeptDesigns implements DesignStore {
       [(await result(entries.get(id))) as Entry | undefined, (await result(designs.get(id))) as Packed | undefined] as const);
     if (!entry || !design) throw new Error(GONE);
     const wrong = wrongVersion(entry.version);
-    if (wrong) throw new Error(wrong);
+    if (wrong) throw wrong;
     // It is read as a file is, so that one that is damaged is found out here and not later.
     return { design: readDesign(writeDesign(unpacked(design))), stamp: entry.stamp };
   }

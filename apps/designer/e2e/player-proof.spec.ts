@@ -27,12 +27,15 @@ test("Fireflies opens with its own tools and pictures and needs the last light",
   await expect(button("★")).toBeDisabled();
   await expect(button("★")).toHaveAttribute("aria-keyshortcuts", "1");
   await page.screenshot({ path: info.outputPath("fireflies.png") });
+  const view = await designer.view();
   await button("Show me").click();
   const help = page.getByRole("region", { name: "Help" });
   await expect(help).toContainText("★");
   await expect(help.locator("svg.frame").first()).toBeVisible();
   await page.screenshot({ path: info.outputPath("firefly-help.png") });
   await button("Close").click();
+  // The sheet recentres on the next resize after Help gives the space back.
+  await expect.poll(() => designer.view()).toEqual(view);
   await designer.drag([cell(0, 0)]);
   await page.keyboard.press("Shift+Digit1");
   await expect(designer.sheet.locator('[data-note="corner"]')).toHaveText("★");
@@ -97,10 +100,11 @@ test("Up and away, with keys, clue picking and one undo over a tile and a cross"
   const cell = await open(designer, "up-and-away");
   const clue = (slot: number) => cell(slot, 7, "g1.left");
   const crosses = sheet.locator('[data-layer="selection"] path');
+  const before = [...await designer.marks(), "fill|g1/f:13,7"];
   await designer.drag([cell(14, 7)], "right");
   await designer.drag([clue(0)]);
   await designer.drag([cell(13, 7)]);
-  const before = await designer.marks();
+  await designer.expectMarks(before);
   await page.keyboard.press("2");
   await designer.drag([cell(2, 7), cell(14, 7), cell(12, 7)]);
   await expect(crosses).toHaveCount(0);

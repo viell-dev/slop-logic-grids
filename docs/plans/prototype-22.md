@@ -348,7 +348,8 @@ stays there until a key or another click moves it or the typing ends. This is th
   ends, the single-letter keys work again until the next click. The arrow keys and Enter on the
   sheet put the caret down where the pointer is, or on the first cell. Alt with a number picks a
   ready-made tool even then, and writes the text first. From one text tool to another the caret
-  stays where it is.
+  stays where it is. On a Mac the caret keeps Option with a number to type characters such as
+  brackets. Click the ready-made tool instead.
 - Input methods and dead keys work. Take the guards from Prototype 21's input field and write the
   tests it lacks. The field has no visible box.
 
@@ -995,9 +996,10 @@ Everything else is written new.
 - Every tool and every command in the top bar has a key, shown where the command is. Shortcuts never
   fire while a text field or the caret has the keyboard. New, Open, Save, Export and Show everything
   (Alt+N, Ctrl+O, Ctrl+S, Ctrl+E and Ctrl+0) are exceptions, and the first four keep what was typed.
-  So are Alt with a number and Alt+X on the sheet, but not while an input method is composing. A
-  switch or a slider that has the keyboard keeps Space and the arrows and leaves letters and Undo to
-  the tools. The rules field has its own two keys for bold and italics.
+  So are Alt with a number (except while typing on a Mac) and Alt+X on the sheet, but never while an
+  input method is composing. A switch or a slider that has the keyboard keeps Space and the arrows
+  and leaves letters and Undo to the tools. The rules field has its own two keys for bold and
+  italics.
 - With the sheet focused, arrow keys move a visible cursor. Enter starts and ends a stroke, so Fill,
   Border, Line and Area can be drawn without a pointer. Two arrows held together go slantwise, to a
   place at most 37° off that way, and the opposite arrow always goes back. Border's cursor stands on

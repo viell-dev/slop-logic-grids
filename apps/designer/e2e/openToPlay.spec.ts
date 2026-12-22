@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { newDesign } from "../src/document/newDesign";
 import { readDesign } from "../src/document/readFile";
-import { writeDesign } from "../src/document/writeFile";
+import { VERSION, writeDesign } from "../src/document/writeFile";
 import { expect, test } from "./designer";
 import { fill, text } from "./marks";
 
@@ -216,6 +216,24 @@ test("the picture keeps givens, hides clue trays and their marks, and never repl
   await expect.poll(() => designer.view()).toEqual(before);
   await expect(paper).toHaveCount(2);
   await expect(alone).toHaveCount(0);
+});
+
+test("Player explains incompatible versions without showing anything from the file", async ({ designer, page }, info) => {
+  await designer.button("Player").click();
+  const alert = page.getByRole("alert");
+  const secret = "unpublished answer";
+  for (const [version, message] of [
+    [VERSION + 1, "Reload the page or update Logic Grids"],
+    [5, "An earlier prototype"],
+    [secret, "Could not open this puzzle"],
+    [VERSION, "Could not open this puzzle"],
+  ] as const) {
+    const design = JSON.parse(example("nine-boxes-play"));
+    await designer.chooseFile(JSON.stringify({ ...design, version, title: secret, end: { [secret]: {} } }));
+    await expect(alert).toContainText(message);
+    expect(await page.content()).not.toContain(secret);
+    if (version === VERSION + 1) await page.screenshot({ path: info.outputPath("newer-file.png") });
+  }
 });
 
 test("a broken file stays private and blocked storage does not prevent playing", async ({ designer, page }) => {

@@ -6,6 +6,7 @@ import { draws, type ToolId } from "../tools/toolbox";
 import Icon from "./Icon.vue";
 import { thumbOf } from "./sample";
 import { Shapes } from "./Shapes";
+import { mac } from "./shortcuts";
 import { paintWords } from "./words";
 
 /**
@@ -28,7 +29,7 @@ const emit = defineEmits<{ use: [ready: ReadyMade]; toolset: [name: string]; kee
 
 const shown = computed(() => props.toolsets.find(({ name }) => name === props.current) ?? props.toolsets[0]!);
 const entries = computed(() => shown.value.tools.map((ready, i) => {
-  const key = i < 10 ? String((i + 1) % 10) : null;
+  const key = i < 10 && !(mac && props.typing) ? String((i + 1) % 10) : null;
   // The cells and clues of Picture clues are numbered, so their colours are said as well.
   const paint = ready.tool === "fill" ? ready.settings.paint : ready.tool === "text" ? ready.settings.backingPaint : undefined;
   const label = paint === undefined ? ready.name : `${ready.name}, ${paintWords(paint)}`;

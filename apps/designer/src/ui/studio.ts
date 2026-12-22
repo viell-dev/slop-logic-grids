@@ -993,6 +993,8 @@ export class Studio {
     const pixel = this.pixel(event);
     const { drag } = this;
     if (!drag || drag.pointer !== event.pointerId) return this.hover(pixel, event);
+    // A release outside the window may arrive only as a move with no mouse buttons down.
+    if (event.pointerType === "mouse" && !event.buttons) return this.release(event);
     if (drag.kind === "pan") {
       this.setView({ ...this.view, x: this.view.x + pixel[0] - drag.at[0], y: this.view.y + pixel[1] - drag.at[1] });
       drag.at = pixel;

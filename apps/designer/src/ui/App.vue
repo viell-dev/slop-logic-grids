@@ -29,6 +29,7 @@ import { PIPETTE } from "./pipette";
 import RulesPanel from "./RulesPanel.vue";
 import SelectedPanel from "./SelectedPanel.vue";
 import { Shapes } from "./Shapes";
+import { altGr, altName, mac, numberKey, shortcutLetter } from "./shortcuts";
 import { Studio } from "./studio";
 import { LABEL_HINTS, LOOK_HINTS, PAGE_HINTS, textHints, TOOLS, WORDS_HINTS } from "./toolList";
 import ToolsetColumn from "./ToolsetColumn.vue";
@@ -270,7 +271,8 @@ const save = () => {
 function onKeydown(event: KeyboardEvent) {
   // The keys of an input method belong to it.
   if (playing.value || asks.value || event.isComposing || event.keyCode === 229) return;
-  const key = event.key.toLowerCase();
+  if (altGr(event)) return;
+  const key = shortcutLetter(event);
   if (key === "tab") clicked = false;
   const run = (action: () => unknown) => {
     event.preventDefault();
@@ -280,10 +282,12 @@ function onKeydown(event: KeyboardEvent) {
   if (exporting.value) return onPageKey(event, key, run);
   // A number takes up a ready-made tool of the toolset, 1 the first and 0 the tenth. With Alt it does so while the caret
   // shows as well, and writes the text first.
-  const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1];
+  const digit = numberKey(event);
   const picks = digit !== undefined && !takesText(event.target);
   const pick = () => studio.pick((Number(digit) + 9) % 10);
   if (event.altKey) {
+    // Option and a number can type brackets and braces. Leave the text input in charge.
+    if (mac && digit && studio.typingKeys) return;
     if (picks) return run(pick);
     if (key === "p") return run(play);
     if (key === "n") return run(askNew);
@@ -455,7 +459,7 @@ onBeforeUnmount(() => {
       <button v-if="!exporting" type="button" class="only-icon" aria-label="Toolset" :title="folded ? 'Show the toolset' : 'Fold the toolset away'" :aria-pressed="!folded" @click="folded = !folded">
         <Icon name="toolset" />
       </button>
-      <button type="button" title="New (Alt+N)" @click="askNew"><Icon name="new" /><span>New</span></button>
+      <button type="button" :title="`New (${altName}+N)`" @click="askNew"><Icon name="new" /><span>New</span></button>
       <button type="button" title="Open (Ctrl+O)" @click="askOpen"><Icon name="open" /><span>Open</span></button>
       <button type="button" title="Save (Ctrl+S)" @click="save"><Icon name="save" /><span>Save</span></button>
       <button type="button" title="Export a picture (Ctrl+E)" :aria-pressed="exporting !== null" @click="switchExport"><Icon name="export" /><span>Export</span></button>
@@ -478,12 +482,12 @@ onBeforeUnmount(() => {
           :key="id"
           type="button"
           :class="id"
-          :title="`${title} (${state.typing ? 'Alt+X' : 'X'})`"
+          :title="`${title} (${state.typing ? altName + '+X' : 'X'})`"
           :aria-pressed="drawing === id"
           aria-keyshortcuts="X Alt+X"
           @click="showDrawing(id)"
         ><Icon :name="id" />{{ name }}</button>
-        <button v-if="!exporting" type="button" class="play" title="Play this puzzle (Alt+P)" aria-keyshortcuts="Alt+P" aria-pressed="false" @click="play"><Icon name="play" />Play</button>
+        <button v-if="!exporting" type="button" class="play" :title="`Play this puzzle (${altName}+P)`" aria-keyshortcuts="Alt+P" aria-pressed="false" @click="play"><Icon name="play" />Play</button>
       </span>
       <span class="rule" />
       <button type="button" class="only-icon" aria-label="Zoom out" title="Zoom out (-)" @click="zoom(-1)"><Icon name="minus" /></button>
@@ -536,6 +540,7 @@ onBeforeUnmount(() => {
       @pointermove="studio.move($event)"
       @pointerup="studio.release($event)"
       @pointercancel="studio.release($event)"
+      @lostpointercapture="studio.release($event)"
       @pointerleave="studio.leave()"
       @mousedown="onMouseDown"
       @dblclick="studio.doubleClick($event)"
@@ -667,7 +672,7 @@ onBeforeUnmount(() => {
     <footer class="status">
       <div class="hints">
         <span v-for="hint in hints" :key="hint.does" class="hint" :class="{ held: hint.held && state.shift }">
-          <kbd v-for="key in hint.keys" :key="key">{{ key }}</kbd>{{ (state.shift && hint.held) || hint.does }}
+          <kbd v-for="key in hint.keys" :key="key">{{ key === "Alt" ? altName : key }}</kbd>{{ (state.shift && hint.held) || hint.does }}
         </span>
       </div>
       <span role="status" class="message">{{ state.message }}</span>

@@ -174,15 +174,22 @@ function checkVersion(file: Source): void {
     throw new Error("This is not a Logic Grids design.");
   }
   const wrong = wrongVersion(format === FORMAT ? version : 0);
-  if (wrong) throw new Error(wrong);
+  if (wrong) throw wrong;
+}
+
+/** Only this error is safe to explain to a solver. Neither message includes text from the file. */
+export class VersionError extends Error {
+  constructor(readonly newer: boolean) {
+    super(newer
+      ? "A later version of Logic Grids made this design."
+      : "An earlier prototype made this design, and this one cannot read it. Draw the puzzle again.");
+  }
 }
 
 /** Why a design of some version cannot be read, if it cannot. */
-export function wrongVersion(version: unknown): string | null {
-  if (typeof version === "number" && Number.isInteger(version) && version >= 6 && version <= VERSION) return null;
-  return typeof version === "number" && version < VERSION
-    ? "An earlier prototype made this design, and this one cannot read it. Draw the puzzle again."
-    : "A later version of Logic Grids made this design.";
+export function wrongVersion(version: unknown): Error | null {
+  if (typeof version !== "number" || !Number.isInteger(version)) return new Error("The design has no valid version number.");
+  return version >= 6 && version <= VERSION ? null : new VersionError(version > VERSION);
 }
 
 function readId(value: unknown, name: string): string {

@@ -18,6 +18,7 @@ import HelpFrame from "./HelpFrame.vue";
 import Icon from "./Icon.vue";
 import ModeSwitch from "./ModeSwitch.vue";
 import { usePlaySheet } from "./playSheet";
+import { altName } from "./shortcuts";
 import RulesText from "./RulesText.vue";
 
 const props = defineProps<{ game: Game; designerView?: { view: View; size: Size }; unlisted?: boolean }>();
@@ -231,7 +232,7 @@ function check() {
           <span v-else-if="tool === 'Divide'" aria-hidden="true"><Icon name="area" /></span>
           <span v-else-if="tool === active && !choice" aria-hidden="true">Empty</span>
           <AnswerSample v-else :choice="preview(tool)" />
-          {{ nameOf(tool) }} <kbd v-if="several">Alt+{{ i + 1 }}</kbd>
+          {{ nameOf(tool) }} <kbd v-if="several">{{ altName }}+{{ i + 1 }}</kbd>
         </button>
         <p v-if="gridList" class="note">{{ nameOf(active) }} works on {{ gridList }}.</p>
         <template v-if="dividing">
@@ -373,7 +374,7 @@ function check() {
         <span class="hint"><kbd>Click</kbd> or drag to select</span>
         <span class="hint"><kbd>Shift+drag</kbd> add or remove</span>
         <span class="hint"><kbd>Shift+{{ digits ? "digit" : "key" }}</kbd> corner</span>
-        <span class="hint"><kbd>Ctrl+{{ digits ? "digit" : "key" }}</kbd> centre</span>
+        <span class="hint"><kbd>Shift+Space</kbd> centre from Answer</span>
         <span class="hint"><kbd>Arrows</kbd> move</span>
         <span class="hint"><kbd>Tab</kbd> next empty</span>
         <span class="hint"><kbd>Esc</kbd> leave sheet</span>

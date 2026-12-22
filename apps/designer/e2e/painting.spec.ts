@@ -94,9 +94,11 @@ for (const { name, size, fields, row: [line, from] } of KINDS) {
       await start(designer);
       await designer.press(centres[0]!);
       await designer.move(centres[2]!);
+      await designer.expectMarks(keys.slice(0, 3));
       const [, y] = await designer.at(centres[2]!);
       await page.mouse.move(-40, y);
       await page.mouse.up();
+      await expect(designer.button("Undo")).toBeEnabled();
       const after = await designer.marks();
       expect(after).toContain(keys[0]);
       await designer.move(centres[4]!);

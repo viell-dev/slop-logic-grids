@@ -16,6 +16,7 @@ import { UNIT } from "../sheet/units";
 import { fromPixel, show, stepZoom, toPixel, wheelZoom, zoomAt, type View, type Size } from "../sheet/view";
 import { cellWords } from "./words";
 import { keepGame, keepHelpers, keepView, keptView } from "./keptGame";
+import { altGr, numberKey } from "./shortcuts";
 import type { Helpers } from "../play/guides";
 
 /** Only the shell is reactive. The sheet hears each changed key directly, just as in the designer. */
@@ -162,7 +163,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
 
   const focus = () => input.value!.focus({ preventScroll: true });
   function press(event: PointerEvent) {
-    if (drag || pan || !event.isPrimary) return;
+    if (drag || pan || !event.isPrimary || ![0, 1, 2].includes(event.button)) return;
     focus();
     const at = pixel(event);
     if (event.button === 1) pan = { id: event.pointerId, at };
@@ -196,6 +197,10 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
     if (game.guides.hover) hover();
   }
   function move(event: PointerEvent) {
+    // A move after a missed release must not extend the stroke. A real pointerup supplies its own last point.
+    if (event.type === "pointermove" && event.pointerType === "mouse" && !event.buttons && (drag ?? pan)?.id === event.pointerId) {
+      return finish();
+    }
     if (!puzzleView.value && helpers.value.pointer) hover(event);
     if (pan?.id === event.pointerId) {
       const at = pixel(event);
@@ -270,7 +275,7 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
     field.value = "";
   }
   function keydown(event: KeyboardEvent) {
-    if (event.isComposing || event.keyCode === 229) return;
+    if (event.isComposing || event.keyCode === 229 || altGr(event)) return;
     const key = event.key;
     const run = (action: () => void) => {
       event.preventDefault();
@@ -283,16 +288,22 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
       else focus();
     });
     if (key === "F1" && game.active) return run(() => { help.value = !help.value; });
+    const digit = numberKey(event);
     const writingHere = event.target === input.value && game.active === "Write";
     if (writingHere && !event.altKey && !event.metaKey) {
       if (key === " " && !event.ctrlKey) return run(() => act(() => game.cycle(event.shiftKey)));
       const choices = game.proposal.write!.choices;
-      const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
-      const shortcut = byNumber.get(event.shiftKey && digit ? digit : key);
+      // On AZERTY the bare 5 key gives “(”. Keep the character if the author put it on the keypad.
+      if (key === "Dead") return;
+      const stroke = digit && (event.shiftKey || event.ctrlKey || game.mode === "Colour" || !choices.includes(key)) ? digit : key;
+      const shortcut = byNumber.get(stroke);
       if (shortcut && (game.mode !== "Colour" || event.shiftKey || event.ctrlKey)) {
         return run(() => type(shortcut, event));
       }
-      const value = [digit, key, key.toUpperCase(), key.toLowerCase()].find((part) => part && choices.includes(part));
+      if (digit && (choices.includes(stroke) || (game.mode === "Colour" && !event.ctrlKey && !event.shiftKey))) {
+        return run(() => type(stroke, event));
+      }
+      const value = [key, key.toUpperCase(), key.toLowerCase()].find((part) => choices.includes(part));
       if (event.ctrlKey && value && !["z", "y", "v", "c", "x", "a"].includes(key.toLowerCase())) {
         return run(() => type(value, event));
       }
@@ -308,14 +319,14 @@ export function usePlaySheet(game: Game, start: { view: View; size: Size } | und
       return;
     }
     if (event.altKey) {
-      const tool = game.tools[Number(key) - 1];
+      const tool = game.tools[Number(digit ?? key) - 1];
       if (tool) return run(() => use(tool));
       return;
     }
     if (key === "Home") return run(home);
     if (event.target !== input.value) return;
     if (game.active !== "Write") {
-      if (KEYS.includes(key.toLowerCase())) return run(() => type(key));
+      if (digit || KEYS.includes(key.toLowerCase())) return run(() => type(digit ?? key));
       if (key === "+" || key === "=" || key === "-") return run(() => scale(key === "-" ? -1 : 1));
       return;
     }
