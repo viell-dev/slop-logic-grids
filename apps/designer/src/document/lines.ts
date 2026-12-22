@@ -5,6 +5,7 @@
 import { compareKeys } from "./writeFile";
 import { kindOf, type Key, type LineEnd, type LineLook, type LineMark } from "./design";
 import type { Draft, Drawing } from "./document";
+import { followMarks } from "./omissions";
 import type { Place } from "../geometry/names";
 
 /** One stretch of a line, the same whichever way it runs. */
@@ -156,5 +157,12 @@ export function writeWithout(draft: Draft, drawing: Drawing, key: Key, a: Place,
   const [kept, ...others] = withoutStretch(line, a, b, keepEnds);
   if (kept === line) return;
   draft.set(drawing, key, kept);
-  for (const other of others) draft.set(drawing, `line|#${number()}`, other);
+  if (!others.length) return;
+  const pieces = [key];
+  for (const other of others) {
+    const piece = `line|#${number()}`;
+    draft.set(drawing, piece, other);
+    pieces.push(piece);
+  }
+  followMarks(draft, drawing, pieces.map((piece) => [key, piece]));
 }

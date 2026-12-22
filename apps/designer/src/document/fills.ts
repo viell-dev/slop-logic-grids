@@ -6,10 +6,31 @@ import type { Lattice } from "../geometry/lattice";
 import { partName, readPlace, type Cell, type Place } from "../geometry/names";
 import { runName, slicesFrom, slicesOf } from "../geometry/shape";
 import { keyOf, placeOf, type FillMark, type Key, type Mark } from "./design";
+import type { Draft, Drawing } from "./document";
+import { followMarks, type Rename } from "./omissions";
 import { same } from "./same";
 
 export interface Edit { key: Key; value: Mark | undefined }
 export type Look = (key: Key) => Mark | undefined;
+
+/** A surviving run keeps the old paint on at least one of its slices. The newly painted part is a new mark. */
+export function writePaint(draft: Draft, drawing: Drawing, lattice: Lattice, edits: readonly Edit[]): void {
+  if (drawing === "end" && edits.length > 1 && draft.get("play", "settings")?.leftOut) {
+    const moves: Rename[] = [];
+    for (const { key, value } of edits) {
+      if (value || !key.startsWith("fill|")) continue;
+      const old = draft.get(drawing, key);
+      const { slices } = slicesAt(lattice, placeOf(key));
+      for (const part of edits) {
+        if (part.value && same(old, part.value) && slicesAt(lattice, placeOf(part.key)).slices.some((s) => slices.includes(s))) {
+          moves.push([key, part.key]);
+        }
+      }
+    }
+    followMarks(draft, drawing, moves);
+  }
+  for (const { key, value } of edits) draft.set(drawing, key, value);
+}
 
 /** The slices that a place of a cell covers. */
 export function slicesAt(lattice: Lattice, place: Place): { cell: Cell; slices: number[]; count: number } {

@@ -17,7 +17,7 @@ import { add, centreOf, pointOf, scale, subtract } from "../geometry/shape";
 import { bodiesOf, boxAround } from "../sheet/bodies";
 import { marksAt, marksIn, type Hits } from "../sheet/hits";
 import { borderLines } from "../sheet/borderShapes";
-import { placeOfMark } from "../sheet/markShapes";
+import { onSheet, placeOfMark } from "../sheet/markShapes";
 import { sceneOf } from "../sheet/scene";
 import { pastNext, type Way } from "../sheet/stacking";
 import { labelPlaces, labelSettings, type AreaSettings } from "./area";
@@ -90,7 +90,15 @@ export class Selecting {
   /** Selects some marks and nothing else. */
   take(keys: readonly Key[]): void {
     this.settle();
-    this.own = [...new Set(keys)].filter((key) => this.document.get(this.drawing, key));
+    const { fields } = this.document;
+    this.own = [...new Set(keys)].filter((key) => {
+      const mark = this.document.get(this.drawing, key);
+      // Clues whose line has gone still belong to the document but have no position to copy or move from.
+      return mark && placesOf({ key, mark }).every((place) => {
+        const field = fields.of(place);
+        return !field?.clues || onSheet(field, place);
+      });
+    });
   }
 
   /** Selects nothing, and looks nowhere. */
@@ -140,7 +148,7 @@ export class Selecting {
     return kindOf(key) !== "fill" && kindOf(key) !== "area" && !bodies[0]!.layer.endsWith("backing");
   }
 
-  /** Everything in the drawing. */
+  /** Everything showing in the drawing. */
   all(): void {
     this.take([...this.document.marks(this.drawing).keys()].sort(compareKeys));
   }

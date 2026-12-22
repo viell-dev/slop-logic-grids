@@ -1,9 +1,14 @@
 import { expect, it } from "vitest";
+import { writeBorder } from "../document/cuts";
 import { keyOf, type Mark } from "../document/design";
 import { DesignDocument } from "../document/document";
+import { setFill, writePaint } from "../document/fills";
+import { writeWithout } from "../document/lines";
 import { newDesign } from "../document/newDesign";
 import { readDesign } from "../document/readFile";
+import { openSlot } from "../document/stacks";
 import { writeDesign } from "../document/writeFile";
+import { halfName, partName } from "../geometry/names";
 import { centreOf, sidesOf } from "../geometry/shape";
 import { lineOf, samples } from "../testing/kinds";
 import { Selecting } from "../tools/select";
@@ -17,6 +22,59 @@ const a = "text|g1/f:0,0";
 const b = "text|g1/f:1,0";
 const c = "text|g1/f:2,0";
 const row = () => newDesign({ kind: "square", columns: 3, rows: 1 });
+
+function checkStep(doc: DesignDocument, before: ReturnType<DesignDocument["toDesign"]>) {
+  const after = doc.toDesign();
+  expect(new Set(readDesign(writeDesign(after)).play?.leftOut)).toEqual(new Set(after.play?.leftOut));
+  doc.undo();
+  expect(doc.toDesign()).toEqual(before);
+  doc.redo();
+  expect(doc.toDesign()).toEqual(after);
+}
+
+it.each(samples().filter(({ field, name }) => !field.clues && name !== "two stacked layers"))("leaves every surviving piece of a line, fill and border out on $name", (sample) => {
+  const design = sample.document.toDesign();
+  const { lattice } = sample.field;
+  const path = lineOf(sample, 4);
+  const cell = path[0]!;
+  const side = sidesOf(lattice, cell)[0]!;
+  design.end.set("line|#1", { runs: [path], look: { ...stroke, ends: ["none", "none"] } });
+  design.end.set(keyOf("fill", cell), blue);
+  design.end.set(keyOf("border", side), { look: stroke });
+  design.play = { leftOut: [...design.end.keys()] };
+  design.end.set(keyOf("text", path[1]!), text("4"));
+  const doc = new DesignDocument(design);
+  doc.edit((draft) => {
+    writeWithout(draft, "end", "line|#1", path[1]!, path[2]!, () => doc.nextNumber());
+    const erase = (i: number) => writePaint(draft, "end", lattice, setFill((key) => draft.get("end", key), lattice, partName(cell, i, i), undefined));
+    erase(0);
+    erase(2);
+    writeBorder(doc, draft, "end", lattice, halfName(side, 0), undefined);
+  }, "end");
+  expect(doc.play.leftOut?.map((key) => key.split("|")[0]).sort()).toEqual(["border", "fill", "fill", "line", "line"]);
+  expect(propose(doc).total).toBe(1);
+  expect(propose(doc).answer.get(path[1]!)).toBe("4");
+  checkStep(doc, design);
+});
+
+it.each(samples().filter(({ field }) => field.clues && field.block!.depth >= 3))("moves the choice with a clue pushed out from Start on $name", ({ document, field }) => {
+  const design = document.toDesign();
+  const line = field.clues!.lines[0]!;
+  const key = (at: number) => keyOf("text", field.lattice.cell(line, at));
+  const same = text("7");
+  design.end.set(key(0), same);
+  design.end.set(key(1), same);
+  design.play = { leftOut: [key(0)] };
+  const doc = new DesignDocument(design);
+  doc.edit((draft) => {
+    openSlot(doc, draft, doc.fields.get(field.id)!, { line, at: 0 });
+    draft.set("start", key(0), text("3"));
+  }, "start");
+  expect(doc.play.leftOut).toEqual([key(1)]);
+  expect(doc.marks("end").has(key(2))).toBe(true);
+  expect(propose(doc).total).toBe(1);
+  checkStep(doc, design);
+});
 
 it.each(samples())("leaves all six kinds out before suggesting tools on $name", (sample) => {
   const design = sample.document.toDesign();

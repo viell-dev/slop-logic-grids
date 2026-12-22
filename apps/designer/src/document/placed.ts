@@ -5,10 +5,11 @@
  */
 import { readPlace, type Place } from "../geometry/names";
 import { cutsSeen, writeBorder } from "./cuts";
-import { keyOf, kindOf, placeOf, withLeftOut, type AreaMark, type BorderMark, type FillMark, type Key, type LineMark, type Mark, type MarkKind } from "./design";
+import { keyOf, kindOf, placeOf, type AreaMark, type BorderMark, type FillMark, type Key, type LineMark, type Mark, type MarkKind } from "./design";
 import type { DesignDocument, Draft, Drawing } from "./document";
-import { fillKeyAt, setFill, slicesAt } from "./fills";
+import { fillKeyAt, setFill, slicesAt, writePaint } from "./fills";
 import { lineKeys, runsThrough, writeWithout } from "./lines";
+import { followMarks } from "./omissions";
 import { piecesOf } from "./pieces";
 import { sameSort } from "./rules";
 import { joining, keyBeside, sameSortAt } from "./together";
@@ -59,21 +60,7 @@ export function putDown(document: DesignDocument, draft: Draft, drawing: Drawing
   }
   // Fills and halves of sides that look the same become one mark, also with what was there.
   const destinations = marks.map((item) => keyNow(document, drawing, keys.get(item) ?? item.key));
-  // Follow moved marks, including stacks whose keys change. Copies begin as part of the answer.
-  const play = document.play;
-  if (drawing === "end" && play.leftOut) {
-    const before = new Set(play.leftOut);
-    const after = new Set(before);
-    for (const { key } of from ?? []) after.delete(key);
-    for (const key of destinations) if (key) after.delete(key);
-    from?.forEach(({ key }, i) => {
-      const to = destinations[i];
-      if (to && before.has(key)) after.add(to);
-    });
-    if (after.size !== before.size || play.leftOut.some((key) => !after.has(key))) {
-      draft.set("play", "settings", withLeftOut(play, [...after]));
-    }
-  }
+  followMarks(draft, drawing, destinations.map((to, i) => [from?.[i]?.key, to]));
   return destinations.filter((key) => key !== undefined);
 }
 
@@ -106,7 +93,7 @@ export function keyNow(document: DesignDocument, drawing: Drawing, key: Key): Ke
 function setPaint(document: DesignDocument, draft: Draft, drawing: Drawing, key: Key, mark: FillMark): void {
   const field = document.fields.of(placeOf(key));
   if (!field) return;
-  for (const edit of setFill((one) => draft.get(drawing, one), field.lattice, placeOf(key), mark)) draft.set(drawing, edit.key, edit.value);
+  writePaint(draft, drawing, field.lattice, setFill((one) => draft.get(drawing, one), field.lattice, placeOf(key), mark));
 }
 
 function setBorder(document: DesignDocument, draft: Draft, drawing: Drawing, key: Key, mark: BorderMark): void {

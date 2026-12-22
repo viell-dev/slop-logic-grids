@@ -86,6 +86,7 @@ next to it and around it. It can begin with slots for clues on its sides.
 | Overlap areas            | Another look takes the cells it covers from areas with the same kind of outline. A cage and a region overlap   |
 | Take a mark again        | Choose **Select** (V) and click it. Alt-click takes the one below, and **Here** lists all marks of the cell    |
 | Take several marks       | Drag a box around them, or Shift-click each. Double-click takes a border with all that it runs on with         |
+| Take all visible marks   | Press Ctrl+A with **Select**. Clues hidden by a change of grid stay where they are                             |
 | Take all of one look     | Take one of them and click **Select same look**                                                                |
 | Draw more like a mark    | With nothing selected, hold I and click it, or use **Copy a look**. Its tool comes up with that look           |
 | Restyle marks            | Set their look in the panel under **Selected**. R turns symbols and splits, Delete takes the marks away        |
@@ -244,8 +245,9 @@ plan](./docs/plans/prototype-23.md) lists what comes next.
 
 To keep a mark just for yourself, select it in End and tick **Leave out of answer**. For example,
 you might write the sum beside a row as a check on your drawing. It stays there when you save. Play
-ignores it when choosing tools and checking the answer. Press Esc to see **Answer tools** again.
-Click the count of marks left out to select them and untick the box to put them back.
+ignores it when choosing tools and checking the answer. If you move it or cut it into pieces, the
+mark or its pieces stay out. A copy starts in the answer. Press Esc to see **Answer tools** again.
+Click the count of marks left out to select the visible ones and untick the box to put them back.
 
 Give any tool a **Name** to use in Play, including in the pictures and the result of Check. Changing
 the name keeps your game and leaves the tool free to follow the drawing.

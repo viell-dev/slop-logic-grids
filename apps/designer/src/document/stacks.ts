@@ -8,6 +8,7 @@ import { gridOf, onCell, readPlace, type Cell, type Place } from "../geometry/na
 import { CLUES } from "./clueBlocks";
 import { keyOf, placeOf, type ClueBlock, type Key, type Mark } from "./design";
 import type { DesignDocument, Draft } from "./document";
+import { followMarks } from "./omissions";
 import { cutsIn, piecesOf } from "./pieces";
 import { reshape } from "./reshape";
 
@@ -142,5 +143,6 @@ function moveSlot(document: DesignDocument, draft: Draft, { id, lattice }: Field
     }
     for (const [key] of moving) draft.set(drawing, key, undefined);
     for (const [, key, mark] of moving) draft.set(drawing, key, mark);
+    followMarks(draft, drawing, moving.map(([from, to]) => [from, to]));
   }
 }

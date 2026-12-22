@@ -1,5 +1,5 @@
 import type { FillMark, Key, PaintChoice, TextMark } from "../document/design";
-import { fillAt, setFill, slicesAt, type Edit } from "../document/fills";
+import { fillAt, setFill, slicesAt, writePaint, type Edit } from "../document/fills";
 import { cutsIn, pieceAt, piecesOf, wedgeAt } from "../document/pieces";
 import { startsErasing } from "../document/rules";
 import { FACING, paintOn, SQUARE, turnedFacing } from "../document/splits";
@@ -91,7 +91,7 @@ export function fillTool(settings: FillSettings): FillTool {
       const before = remember((cell: Cell) => cluesIn(ground, cell));
       return paintStroke(draft, ground.field.lattice, press, keys.shift, cuts(ground), (place, decide) => {
         const erase = decide(() => erases(ground, place, keys));
-        for (const { key, value } of write(ground, place, erase, before)) draft.set(ground.drawing, key, value);
+        writePaint(draft, ground.drawing, ground.field.lattice, write(ground, place, erase, before));
       });
     },
     sample: () => fillMark(settings, SQUARE),
