@@ -1,0 +1,10 @@
+//! Goes through a rule and works out what it means, in one of several modes.
+mod mode;
+mod reads;
+mod walker;
+mod web;
+
+pub use mode::{Comparison, Counted, Extreme, Halt, Mode, Read, Result, Step, Term, Way};
+pub use reads::{Count, Reads};
+pub use walker::{Case, Member, Value, ValueOf, Walker, bind};
+pub use web::{WebLink, firsts};
