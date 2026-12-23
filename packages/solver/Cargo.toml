@@ -1,0 +1,19 @@
+[package]
+name = "logic-grids-solver"
+edition = "2024"
+version = "0.0.0"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+batsat = "0.6.0"
+serde_json = "1"
+
+[profile.release]
+panic = "abort"
+strip = true
+codegen-units = 1
+lto = true
