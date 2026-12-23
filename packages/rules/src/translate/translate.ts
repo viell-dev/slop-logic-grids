@@ -1,0 +1,34 @@
+import type { Answer as Found, Conditions } from "@logic-grids/solver";
+import type { Answer, Puzzle } from "../form/puzzle";
+import { Walker } from "../walk/walker";
+import { Model } from "./model";
+import { Open } from "./open";
+import { halve, settle } from "./simplify";
+
+export interface Translation {
+  readonly conditions: Conditions;
+  /** Reads an answer of the solver, with the hidden layers. */
+  read(found: Found): Answer;
+}
+
+/** Says a puzzle in plain conditions that a solver understands. */
+export function translate(puzzle: Puzzle): Translation {
+  const model = new Model();
+  const open = new Open(puzzle, model);
+  const walker = new Walker(puzzle, open);
+  for (const rule of puzzle.rules) {
+    if (rule.claim) continue;
+    for (const { on, holds } of walker.cases(rule)) model.require(-on, holds);
+  }
+  const conditions = settle({ ...model.conditions, rules: halve(model.conditions, model.helpers) }, model.distincts);
+  return {
+    conditions,
+    read: ({ bools, ints }) => new Map([...puzzle.layers.values()].map((layer) => [layer.name, layer.places.map((place) => {
+      if (!place) return null;
+      const held = open.holds(layer, place);
+      const on = (lit: number) => (lit > 0 ? bools[lit - 1] === "1" : bools[-lit - 1] === "0");
+      if ("printed" in held) return held.printed;
+      return "truth" in held ? on(held.truth) : on(held.there) ? ints[held.int]! : null;
+    })])),
+  };
+}
