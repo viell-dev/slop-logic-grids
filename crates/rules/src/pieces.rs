@@ -141,6 +141,9 @@ pieces! {
     Holds: [Holds],
 }
 
+#[cfg(test)]
+mod tests;
+
 impl Piece {
     pub(crate) fn called(name: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|piece| piece.name() == name)

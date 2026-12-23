@@ -203,6 +203,8 @@ pub fn numbers() -> Vec<(Value, i32)> {
         (json!(["sum", "c", ["where", "w", cells(), ["=", digit("w"), 3]], ["position", "c", ["where", "v", cells(), ["value", "shade", "v"]]]]), 3),
         // Of the seven inner sides, one lies between two shaded cells.
         (json!(["count", "s", ["every", "inner side"], ["all", "c", ["at", "s", "cell"], ["value", "shade", "c"]]]), 1),
+        // Nine pairs of cells have the same digit. That is worked out once for both clues.
+        (json!(["sum", "a", digits(), ["sum", "b", digits(), ["count", "z", ["given", "clue"], ["some", "x", cells(), ["and", ["=", digit("x"), digit("a")], ["=", digit("x"), digit("b")]]]]]]), 18),
         // The first cell touches two others with a side, and one more with its corner.
         (json!(["sum", "c", ["given", "clue"], ["count", "d", ["at", "c", "cell"]]]), 4),
         (json!(["sum", "c", ["given", "clue"], ["count", "d", ["at", "c", "cell", "by side or corner"]]]), 6),
@@ -291,6 +293,9 @@ pub fn truths() -> Vec<(Value, bool)> {
         (json!([">=", ["value", "total"], 10]), false),
         (json!(["=", true, false]), false),
         (json!(["!=", true, false]), true),
+        // Next to a number, a yes counts as 1.
+        (json!(["=", true, 1]), true),
+        (json!(["=", 2, true]), false),
         (json!(["and", true, true, false]), false),
         (json!(["or", false, false, true]), true),
         (json!(["not", false]), true),
@@ -309,6 +314,7 @@ pub fn truths() -> Vec<(Value, bool)> {
         (json!(["connected", "c", cells(), ["value", "shade", "c"]]), false),
         (json!(["connected", "c", cells(), ["not", ["value", "shade", "c"]]]), true),
         (json!(["in", ["first", cells()], ["given", "clue"]]), true),
+        (json!(["all", "g", ["given", "cage"], ["has", "sum", "g"]]), true),
         (json!(["in", ["last", cells()], ["where", "w", cells(), ["value", "shade", "w"]]]), false),
         (json!(["connected", "c", cells(), false]), true),
         (json!(["connected", "c", cells(), [">", digit("c"), 1]]), false),
