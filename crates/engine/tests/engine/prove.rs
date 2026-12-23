@@ -278,7 +278,7 @@ fn rules_that_take_long_to_translate_can_be_stopped() {
     };
     assert_eq!(why.why, Halt::Stopped);
     // It asks far more often than that, but a busy computer can be slow.
-    assert!(start.elapsed() < Duration::from_secs(5));
+    assert!(start.elapsed() < Duration::from_secs(2));
 }
 
 #[test]

@@ -125,7 +125,7 @@ impl Meaning for SameShape {
         // which has as many cells.
         let on: Vec<_> = few.cells.iter().map(|(_, on)| on.clone()).collect();
         let mut ways = vec![mode.not(mode.or(&on)?)];
-        for one in moves_between(mode, grid, how, &few, &many) {
+        for one in moves_between(mode, grid, how, &few, &many)? {
             let lands = few.cells.iter().map(|(cell, on)| {
                 let there = grid.land(one, *cell).and_then(|cell| many.on(cell));
                 mode.or(&[
@@ -193,16 +193,20 @@ fn moves_between<M: Mode>(
     how: How,
     few: &Group<M::Truth>,
     many: &Group<M::Truth>,
-) -> Vec<Move> {
+) -> Result<Vec<Move>> {
     let (from, to) = match (many.certain(mode), few.certain(mode)) {
         (Some(to), _) => (few.all(), vec![to]),
         (None, Some(from)) => (vec![from], many.all()),
         (None, None) => (few.all(), many.all()),
     };
     let mut seen = HashSet::new();
-    let pairs = from
-        .iter()
-        .flat_map(|&from| to.iter().map(move |&to| (from, to)));
-    let all = pairs.flat_map(|(from, to)| grid.moves(how, from, to));
-    all.filter(|&one| seen.insert(one)).collect()
+    let mut all = vec![];
+    for &from in &from {
+        for &to in &to {
+            mode.step()?;
+            let moves = grid.moves(how, from, to).into_iter();
+            all.extend(moves.filter(|&one| seen.insert(one)));
+        }
+    }
+    Ok(all)
 }
