@@ -1,7 +1,7 @@
 //! Deductions from a snapshot of the SAT trail. Check in a fixed order
 //! so that changing the set of inputs does not reorder unrelated reasons.
 use crate::watch::{Stopped, Watch};
-use crate::{areas::Areas, graph::Connected, shapes::Shapes};
+use crate::{areas::Areas, graph::Connected, schedule::Due, shapes::Shapes};
 
 // Signed, one-based literals. A step says the conjunction of why implies p
 // (zero denotes a conflict). The callback returns -1, 0, 1 for false, open, true.
@@ -50,14 +50,14 @@ impl Rules {
         &mut self,
         val: &impl Fn(i32) -> i8,
         out: &mut Vec<Step>,
-        active: &[bool],
+        due: &mut Due,
         watch: &Watch,
     ) -> Result<(), Stopped> {
-        watch.steps(active.len() as u32 + 1)?;
-        let (linear, other) = active.split_at(self.linear.len());
+        watch.steps(due.active.len() as u32 + 1)?;
+        let (linear, other) = due.active.split_at(self.linear.len());
         let (sums, other) = other.split_at(self.sums.len());
         let (connected, other) = other.split_at(self.connected.len());
-        let (areas, shapes) = other.split_at(self.areas.len());
+        let (shapes, areas) = other.split_at(self.shapes.len());
         self.minima.fill([-1; 2]);
         for (i, sum) in self.linear.iter().enumerate() {
             if !linear[i] {
@@ -116,11 +116,12 @@ impl Rules {
                 return Ok(());
             }
         }
-        for (a, &run) in self.areas.iter_mut().zip(areas) {
+        let areas = self.areas.iter_mut().zip(areas).zip(&mut due.inputs);
+        for ((a, &run), inputs) in areas {
             if !run {
                 continue;
             }
-            a.check(val, &self.ints, self.yes, out, watch)?;
+            a.check(val, &self.ints, self.yes, inputs, out, watch)?;
             if out.last().is_some_and(|s| s.p == 0) {
                 return Ok(());
             }

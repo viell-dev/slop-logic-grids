@@ -5,7 +5,7 @@
 //! upper bound, even if they could not all be chosen together.
 use crate::encode::Cnf;
 use crate::model::Link;
-use crate::parts::{Part, Parts};
+use crate::parts::{Part, Parts, Places};
 use crate::propagate::{Number, Step};
 use crate::watch::{Stopped, Watch};
 
@@ -15,20 +15,45 @@ pub struct Areas {
     edges: Vec<Link>,
     targets: Vec<Option<usize>>,
     amounts: Option<Vec<usize>>,
+    /// Whether an amount can be below zero.
+    signed: bool,
+    seen: Seen,
+    /// By the first place of a part.
+    looks: Vec<Look>,
 }
+
+/// What was true at the last check.
+struct Seen {
+    walls: Vec<i8>,
+    targets: Vec<(i64, i64)>,
+    amounts: Vec<(i64, i64)>,
+    /// The number of the part that every place is in, and how many there are.
+    fixed: Vec<usize>,
+    count: usize,
+    /// The least and the greatest sum of every part.
+    sums: Vec<(i64, i64)>,
+    /// The places at which something was different from the check before.
+    changed: Places,
+}
+
+/// The last look at a part.
+struct Look {
+    /// Nothing followed from it, and nothing that it depended on has changed since.
+    quiet: bool,
+    /// It depended on these places, with all that touches them.
+    on: Places,
+}
+
 impl Areas {
-    pub fn inputs(&self, ints: &[Number], mut watch: impl FnMut(i32)) {
-        for &(_, _, wall) in &self.edges {
-            watch(wall);
+    /// Numbers all inputs: first the walls, then the target of every place, and then its amount.
+    pub fn inputs(&self, ints: &[Number], mut watch: impl FnMut(i32, usize)) {
+        for (k, &(_, _, wall)) in self.edges.iter().enumerate() {
+            watch(wall, k);
         }
-        for &i in self
-            .targets
-            .iter()
-            .flatten()
-            .chain(self.amounts.iter().flatten())
-        {
-            if let Some(&first) = ints[i].bits.first() {
-                watch(first);
+        let amounts = self.amounts.iter().flatten().copied().map(Some);
+        for (k, int) in self.targets.iter().copied().chain(amounts).enumerate() {
+            if let Some(&first) = int.and_then(|int| ints[int].bits.first()) {
+                watch(first, self.edges.len() + k);
             }
         }
     }
@@ -59,26 +84,97 @@ impl Areas {
                 }
             }
         }
+        let places = targets.len();
+        let whole = |int: usize| (ints[int].low, ints[int].high());
+        let amount = |place: usize| amounts.as_ref().map_or((1, 1), |ints| whole(ints[place]));
+        let target = |&int: &Option<usize>| int.map_or((0, 0), whole);
+        let look = |_| Look {
+            quiet: false,
+            on: Places::new(places),
+        };
         Ok(Self {
-            parts: Parts::new(targets.len(), &edges),
+            parts: Parts::new(places, &edges),
+            seen: Seen {
+                walls: vec![0; edges.len()],
+                targets: targets.iter().map(target).collect(),
+                amounts: (0..places).map(amount).collect(),
+                fixed: vec![],
+                count: 0,
+                sums: vec![],
+                changed: Places::new(places),
+            },
+            looks: (0..places).map(look).collect(),
+            signed: amounts.iter().flatten().any(|&int| ints[int].low < 0),
             id,
             edges,
             targets,
             amounts,
         })
     }
+    /// Takes note of what has changed, and wakes the parts that depend on it.
+    fn update(&mut self, val: &impl Fn(i32) -> i8, ints: &[Number], inputs: &mut Vec<usize>) {
+        let seen = &mut self.seen;
+        seen.changed.clear();
+        let mut regroup = seen.count == 0;
+        let mut add_up = false;
+        for input in inputs.drain(..) {
+            if let Some(&(from, to, wall)) = self.edges.get(input) {
+                let now = val(wall);
+                let was = std::mem::replace(&mut seen.walls[input], now);
+                if was != now {
+                    regroup |= was < 0 || now < 0;
+                    seen.changed.insert(from);
+                    seen.changed.insert(to);
+                }
+                continue;
+            }
+            let (places, k) = (self.targets.len(), input - self.edges.len());
+            let place = k % places;
+            let (int, seen_range) = match &self.amounts {
+                Some(ints) if k >= places => (ints[place], &mut seen.amounts[place]),
+                _ => (
+                    self.targets[place].expect("this is an input"),
+                    &mut seen.targets[place],
+                ),
+            };
+            let now = ints[int].range(val);
+            if std::mem::replace(seen_range, now) != now {
+                seen.changed.insert(place);
+                add_up |= k >= places;
+            }
+        }
+        if regroup {
+            (seen.fixed, seen.count) = self.parts.find(val);
+        }
+        if regroup || add_up {
+            let amounts = &seen.amounts;
+            let sum = |part: &Part| {
+                part.cells.iter().fold((0, 0), |(low, high), &place| {
+                    (low + amounts[place].0, high + amounts[place].1)
+                })
+            };
+            seen.sums.clear();
+            seen.sums
+                .extend(self.parts.list[..seen.count].iter().map(sum));
+        }
+        for look in &mut self.looks {
+            look.quiet &= !look.on.meets(&seen.changed);
+        }
+    }
+
     pub fn check(
         &mut self,
         val: &impl Fn(i32) -> i8,
         ints: &[Number],
         yes: i32,
+        inputs: &mut Vec<usize>,
         out: &mut Vec<Step>,
         watch: &Watch,
     ) -> Result<(), Stopped> {
         watch.steps((self.targets.len() + self.edges.len()) as u32)?;
-        let (fixed, count) = self.parts.find(val);
-        let groups = &self.parts.list[..count];
-        let signed = self.amounts.iter().flatten().any(|&i| ints[i].low < 0);
+        self.update(val, ints, inputs);
+        let (seen, looks) = (&self.seen, &mut self.looks);
+        let groups = &self.parts.list[..seen.count];
         let step = |p, why| Step {
             rule: self.id,
             p,
@@ -86,38 +182,34 @@ impl Areas {
         };
         let size = self.amounts.is_none();
         if size {
-            for &(a, b, w) in &self.edges {
-                if fixed[a] == fixed[b] && val(w) >= 0 {
-                    out.push(step(-w, groups[fixed[a]].tree.clone()));
+            for (&(a, b, w), &is) in self.edges.iter().zip(&seen.walls) {
+                if is >= 0 && seen.fixed[a] == seen.fixed[b] {
+                    out.push(step(-w, groups[seen.fixed[a]].tree.clone()));
                 }
             }
         }
-        let amounts: Vec<_> = (0..fixed.len())
-            .map(|v| self.amount(v, ints).map_or((1, 1), |x| x.range(val)))
-            .collect();
-        let sums = groups
-            .iter()
-            .map(|g| {
-                g.cells.iter().fold((0, 0), |(lo, hi), &v| {
-                    (lo + amounts[v].0, hi + amounts[v].1)
-                })
-            })
-            .collect();
         let state = Components {
-            areas: self,
+            parts: &self.parts,
+            targets: &self.targets,
+            amounts: self.amounts.as_deref(),
+            id: self.id,
+            seen,
             ints,
             yes,
             val,
-            fixed,
-            amounts,
-            sums,
-            signed,
+            signed: self.signed,
             watch,
         };
         let mut work = Work::default();
-        work.seen.resize(state.fixed.len(), false);
         for (index, g) in groups.iter().enumerate() {
+            let look = &mut looks[g.cells[0]];
+            if look.quiet {
+                continue;
+            }
+            look.on.clear();
             let Some(target) = state.target(g) else {
+                look.quiet = true;
+                g.cells.iter().for_each(|&place| look.on.insert(place));
                 continue;
             };
             if target.lower > target.upper {
@@ -126,29 +218,28 @@ impl Areas {
                 out.push(step(0, why));
                 return Ok(());
             }
-            state.constrain(index, &target, &mut work, out)?;
+            let before = out.len();
+            state.constrain(index, &target, &mut look.on, &mut work, out)?;
             if out.last().is_some_and(|s| s.p == 0) {
                 return Ok(());
             }
+            look.quiet = out.len() == before;
         }
         Ok(())
-    }
-
-    fn amount<'a>(&self, v: usize, ints: &'a [Number]) -> Option<&'a Number> {
-        self.amounts.as_ref().map(|xs| &ints[xs[v]])
     }
 }
 
 // One snapshot of the components linked by open edges. Every deduction
 // below uses the same trail prefix, even when several share a variable.
 struct Components<'a, F> {
-    areas: &'a Areas,
+    id: usize,
+    parts: &'a Parts,
+    targets: &'a [Option<usize>],
+    amounts: Option<&'a [usize]>,
+    seen: &'a Seen,
     ints: &'a [Number],
     yes: i32,
     val: &'a F,
-    fixed: Vec<usize>,
-    amounts: Vec<(i64, i64)>,
-    sums: Vec<(i64, i64)>,
     signed: bool,
     watch: &'a Watch<'a>,
 }
@@ -160,7 +251,6 @@ struct Target {
 }
 #[derive(Default)]
 struct Work {
-    seen: Vec<bool>,
     todo: Vec<usize>,
     why_lo: Vec<i32>,
     why_hi: Vec<i32>,
@@ -169,23 +259,26 @@ struct Work {
 impl<F: Fn(i32) -> i8> Components<'_, F> {
     fn step(&self, p: i32, why: Vec<i32>) -> Step {
         Step {
-            rule: self.areas.id,
+            rule: self.id,
             p,
             why,
         }
     }
+    fn amount(&self, place: usize) -> Option<&Number> {
+        self.amounts.map(|ints| &self.ints[ints[place]])
+    }
     fn target(&self, part: &Part) -> Option<Target> {
-        let (ints, yes, val) = (self.ints, self.yes, self.val);
+        let (ints, yes) = (self.ints, self.yes);
         let mut lower = i64::MIN;
         let mut upper = i64::MAX;
         let mut low_lit = yes;
         let mut high_lit = yes;
         for &place in &part.cells {
-            let Some(i) = self.areas.targets[place] else {
+            let Some(i) = self.targets[place] else {
                 continue;
             };
             let number = &ints[i];
-            let (minimum, maximum) = number.range(val);
+            let (minimum, maximum) = self.seen.targets[place];
             if minimum > lower {
                 lower = minimum;
                 low_lit = number.ge(minimum, yes);
@@ -208,10 +301,11 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
         &self,
         index: usize,
         target: &Target,
+        seen: &mut Places,
         work: &mut Work,
         out: &mut Vec<Step>,
     ) -> Result<(), Stopped> {
-        let part = &self.areas.parts.list[index];
+        let part = &self.parts.list[index];
         self.watch.steps(part.cells.len() as u32)?;
         let Target {
             lower,
@@ -219,14 +313,12 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
             low_lit,
             high_lit,
         } = *target;
-        let (ints, yes, val) = (self.ints, self.yes, self.val);
-        let bounds = |i: usize| self.amounts[i];
-        let amount = |place| self.areas.amount(place, ints);
+        let (ints, yes) = (self.ints, self.yes);
+        let bounds = |i: usize| self.seen.amounts[i];
         let Work {
             why_lo,
             why_hi,
             fence,
-            seen,
             todo,
         } = work;
         why_lo.clear();
@@ -234,7 +326,7 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
         why_hi.clear();
         why_hi.extend_from_slice(&part.tree);
         for &place in &part.cells {
-            if let Some(number) = amount(place) {
+            if let Some(number) = self.amount(place) {
                 let (minimum, maximum) = bounds(place);
                 if minimum > number.low {
                     why_lo.push(number.ge(minimum, yes));
@@ -257,9 +349,9 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
         }
         why_hi.extend_from_slice(fence);
         for &place in &part.cells {
-            if let Some(i) = self.areas.targets[place] {
+            if let Some(i) = self.targets[place] {
                 let number = &ints[i];
-                let (minimum, maximum) = number.range(val);
+                let (minimum, maximum) = self.seen.targets[place];
                 if minimum < lo {
                     out.push(self.step(number.ge(lo, yes), why_lo.clone()));
                 }
@@ -267,7 +359,7 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
                     out.push(self.step(-number.ge(hi + 1, yes), why_hi.clone()));
                 }
             }
-            if let Some(number) = amount(place) {
+            if let Some(number) = self.amount(place) {
                 let (minimum, maximum) = bounds(place);
                 if minimum + upper - lo < maximum {
                     let mut why = why_lo.clone();
@@ -282,14 +374,14 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
             }
         }
 
-        if self.sums[index].1 < lower || self.sums[index].0 > upper {
+        if self.seen.sums[index].1 < lower || self.seen.sums[index].0 > upper {
             self.force_exit(index, target, out);
             if out.last().is_some_and(|s| s.p == 0) {
                 return Ok(());
             }
         }
         if !self.signed {
-            self.prevent_overflow(index, target, why_lo, out)?;
+            self.prevent_overflow(index, target, why_lo, seen, out)?;
         }
         Ok(())
     }
@@ -304,7 +396,7 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
         target: &Target,
         enough: i64,
         fence: &mut Vec<i32>,
-        seen: &mut [bool],
+        seen: &mut Places,
         todo: &mut Vec<usize>,
     ) -> Result<(i64, i64), Stopped> {
         let Target {
@@ -313,16 +405,14 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
             low_lit,
             high_lit,
         } = *target;
-        let part = &self.areas.parts.list[index];
+        let part = &self.parts.list[index];
         let (ints, yes, val) = (self.ints, self.yes, self.val);
-        let amount = |place| self.areas.amount(place, ints);
-        let (mut lo, mut hi) = self.sums[index];
+        let (mut lo, mut hi) = self.seen.sums[index];
         fence.extend([low_lit, high_lit]);
-        seen.fill(false);
         todo.clear();
         todo.extend(&part.cells);
         for &place in todo.iter() {
-            seen[place] = true;
+            seen.insert(place);
         }
 
         let mut i = 0;
@@ -333,8 +423,8 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
             }
             let cell = todo[i];
             i += 1;
-            for &(neighbor, wall) in &self.areas.parts.adj[cell] {
-                if seen[neighbor] {
+            for &(neighbor, wall) in &self.parts.adj[cell] {
+                if seen.contains(neighbor) {
                     continue;
                 }
 
@@ -342,10 +432,10 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
                     fence.push(wall);
                     continue;
                 }
-                seen[neighbor] = true;
-                if let Some(t) = self.areas.targets[neighbor] {
+                seen.insert(neighbor);
+                if let Some(t) = self.targets[neighbor] {
                     let number = &ints[t];
-                    let (minimum, maximum) = number.range(val);
+                    let (minimum, maximum) = self.seen.targets[neighbor];
                     if minimum > upper {
                         fence.push(number.ge(minimum, yes));
                         continue;
@@ -355,10 +445,10 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
                         continue;
                     }
                 }
-                let (minimum, maximum) = self.amounts[neighbor];
+                let (minimum, maximum) = self.seen.amounts[neighbor];
                 lo += minimum.min(0);
                 hi += maximum.max(0);
-                if let Some(number) = amount(neighbor) {
+                if let Some(number) = self.amount(neighbor) {
                     if number.low < 0 && minimum > number.low {
                         fence.push(number.ge(minimum, yes));
                     }
@@ -374,13 +464,13 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
     // A component outside the target interval needs at least one open exit.
     // Cite every closed exit and the offending bound to force its last one.
     fn force_exit(&self, index: usize, target: &Target, out: &mut Vec<Step>) {
-        let g = &self.areas.parts.list[index];
+        let g = &self.parts.list[index];
         let (yes, val) = (self.yes, self.val);
-        let below = self.sums[index].1 < target.lower;
+        let below = self.seen.sums[index].1 < target.lower;
         let mut exit = None;
         for &v in &g.cells {
-            for &(u, w) in &self.areas.parts.adj[v] {
-                if self.fixed[u] != index && val(w) == 0 {
+            for &(u, w) in &self.parts.adj[v] {
+                if self.seen.fixed[u] != index && val(w) == 0 {
                     if exit.is_some() {
                         return;
                     }
@@ -395,16 +485,16 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
             target.high_lit
         });
         for &v in &g.cells {
-            if let Some(x) = self.areas.amount(v, self.ints) {
-                let (a, b) = self.amounts[v];
+            if let Some(x) = self.amount(v) {
+                let (a, b) = self.seen.amounts[v];
                 why.push(if below {
                     -x.ge(b + 1, yes)
                 } else {
                     x.ge(a, yes)
                 });
             }
-            for &(u, w) in &self.areas.parts.adj[v] {
-                if self.fixed[u] != index && val(w) > 0 {
+            for &(u, w) in &self.parts.adj[v] {
+                if self.seen.fixed[u] != index && val(w) > 0 {
                     why.push(w);
                 }
             }
@@ -419,24 +509,26 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
         index: usize,
         target: &Target,
         why_lo: &[i32],
+        seen: &mut Places,
         out: &mut Vec<Step>,
     ) -> Result<(), Stopped> {
-        let g = &self.areas.parts.list[index];
+        let g = &self.parts.list[index];
         for &v in &g.cells {
-            for &(u, w) in &self.areas.parts.adj[v] {
-                let j = self.fixed[u];
-                if (self.val)(w) == 0
-                    && j != index
-                    && self.sums[index].0 + self.sums[j].0 > target.upper
-                {
+            for &(u, w) in &self.parts.adj[v] {
+                let j = self.seen.fixed[u];
+                if (self.val)(w) != 0 || j == index {
+                    continue;
+                }
+                let other = &self.parts.list[j];
+                other.cells.iter().for_each(|&place| seen.insert(place));
+                if self.seen.sums[index].0 + self.seen.sums[j].0 > target.upper {
                     let mut why = why_lo.to_vec();
                     why.push(target.high_lit);
-                    let other = &self.areas.parts.list[j];
                     self.watch.steps((why.len() + other.cells.len()) as u32)?;
                     why.extend(&other.tree);
                     for &t in &other.cells {
-                        if let Some(x) = self.areas.amount(t, self.ints) {
-                            why.push(x.ge(self.amounts[t].0, self.yes));
+                        if let Some(x) = self.amount(t) {
+                            why.push(x.ge(self.seen.amounts[t].0, self.yes));
                         }
                     }
                     out.push(self.step(w, why));
