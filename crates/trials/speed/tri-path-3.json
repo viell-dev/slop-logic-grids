@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "title": "A path through regions 3",
+  "grid": {
+    "kind": "triangle",
+    "wide": 9,
+    "high": 9
+  },
+  "layers": {
+    "digit": {"on":"cell","from":0,"to":9},
+    "line": {"on":"inner side"}
+  },
+  "marks": {
+    "region": {"on":"cell","at":{"f:8,0,R":15,"f:7,1,R":9,"f:8,1,L":9,"f:8,1,R":9,"f:6,2,R":8,"f:7,2,L":8,"f:7,2,R":8,"f:8,2,L":9,"f:8,2,R":9,"f:5,3,R":8,"f:6,3,L":8,"f:6,3,R":8,"f:7,3,L":8,"f:7,3,R":9,"f:8,3,L":9,"f:8,3,R":3,"f:4,4,R":7,"f:5,4,L":7,"f:5,4,R":7,"f:6,4,L":14,"f:6,4,R":4,"f:7,4,L":4,"f:7,4,R":2,"f:8,4,L":3,"f:8,4,R":3,"f:3,5,R":7,"f:4,5,L":7,"f:4,5,R":7,"f:5,5,L":7,"f:5,5,R":0,"f:6,5,L":4,"f:6,5,R":4,"f:7,5,L":2,"f:7,5,R":2,"f:8,5,L":3,"f:8,5,R":3,"f:2,6,R":12,"f:3,6,L":12,"f:3,6,R":0,"f:4,6,L":0,"f:4,6,R":0,"f:5,6,L":0,"f:5,6,R":0,"f:6,6,L":4,"f:6,6,R":4,"f:7,6,L":2,"f:7,6,R":2,"f:8,6,L":3,"f:8,6,R":3,"f:1,7,R":6,"f:2,7,L":6,"f:2,7,R":6,"f:3,7,L":6,"f:3,7,R":13,"f:4,7,L":0,"f:4,7,R":11,"f:5,7,L":11,"f:5,7,R":4,"f:6,7,L":4,"f:6,7,R":1,"f:7,7,L":1,"f:7,7,R":1,"f:8,7,L":1,"f:8,7,R":1,"f:0,8,R":6,"f:1,8,L":6,"f:1,8,R":13,"f:2,8,L":13,"f:2,8,R":13,"f:3,8,L":13,"f:3,8,R":13,"f:4,8,L":5,"f:4,8,R":5,"f:5,8,L":5,"f:5,8,R":5,"f:6,8,L":5,"f:6,8,R":5,"f:7,8,L":10,"f:7,8,R":10,"f:8,8,L":1,"f:8,8,R":1}},
+    "end": {"on":"cell","at":{"f:7,3,R":1,"f:7,5,R":2}}
+  },
+  "sets": {
+    "outside": [
+      {"sum":6,"cells":["f:7,1,R","f:8,1,L","f:8,1,R"]},
+      {"sum":18,"cells":["f:6,2,R","f:7,2,L","f:7,2,R","f:8,2,L","f:8,2,R"]},
+      {"sum":6,"cells":["f:0,8,R","f:1,8,L","f:1,8,R","f:2,8,L","f:2,8,R","f:3,8,L","f:3,8,R","f:4,8,L","f:4,8,R","f:5,8,L","f:5,8,R","f:6,8,L","f:6,8,R","f:7,8,L","f:7,8,R","f:8,8,L","f:8,8,R"]},
+      {"sum":10,"cells":["f:8,1,R","f:7,2,R","f:8,2,L","f:6,3,R","f:7,3,L","f:5,4,R","f:6,4,L","f:4,5,R","f:5,5,L","f:3,6,R","f:4,6,L","f:2,7,R","f:3,7,L","f:1,8,R","f:2,8,L"]},
+      {"sum":23,"cells":["f:8,2,R","f:7,3,R","f:8,3,L","f:6,4,R","f:7,4,L","f:5,5,R","f:6,5,L","f:4,6,R","f:5,6,L","f:3,7,R","f:4,7,L","f:2,8,R","f:3,8,L"]},
+      {"sum":9,"cells":["f:8,3,R","f:7,4,R","f:8,4,L","f:6,5,R","f:7,5,L","f:5,6,R","f:6,6,L","f:4,7,R","f:5,7,L","f:3,8,R","f:4,8,L"]},
+      {"sum":14,"cells":["f:8,5,R","f:7,6,R","f:8,6,L","f:6,7,R","f:7,7,L","f:5,8,R","f:6,8,L"]},
+      {"sum":15,"cells":["f:6,2,R","f:6,3,L","f:6,3,R","f:6,4,L","f:6,4,R","f:6,5,L","f:6,5,R","f:6,6,L","f:6,6,R","f:6,7,L","f:6,7,R","f:6,8,L","f:6,8,R"]},
+      {"sum":0,"cells":["f:4,4,R","f:4,5,L","f:4,5,R","f:4,6,L","f:4,6,R","f:4,7,L","f:4,7,R","f:4,8,L","f:4,8,R"]},
+      {"sum":0,"cells":["f:3,5,R","f:3,6,L","f:3,6,R","f:3,7,L","f:3,7,R","f:3,8,L","f:3,8,R"]},
+      {"sum":0,"cells":["f:2,6,R","f:2,7,L","f:2,7,R","f:2,8,L","f:2,8,R"]},
+      {"sum":0,"cells":["f:1,7,R","f:1,8,L","f:1,8,R"]},
+      {"sum":6,"cells":["f:8,7,R","f:7,8,R","f:8,8,L"]},
+      {"sum":14,"cells":["f:5,3,R","f:6,3,L","f:6,3,R","f:7,3,L","f:7,3,R","f:8,3,L","f:8,3,R"]}
+    ]
+  },
+  "known": {
+    "digit": {"f:8,0,R":0,"f:8,1,R":3,"f:6,2,R":4,"f:8,2,R":5,"f:8,3,L":6,"f:7,4,R":1,"f:8,4,R":3,"f:4,5,L":0,"f:7,5,L":2,"f:8,5,R":5,"f:2,6,R":0,"f:7,6,L":2,"f:8,6,L":6,"f:6,7,L":0,"f:8,7,R":2,"f:5,8,R":0,"f:6,8,R":0}
+  },
+  "rules": [
+    {"text":"The path never branches or crosses itself.","each":["c",["every","cell"]],"must":["<=",["count","x",["where","s",["at","c","inner side"],["value","line","s"]]],2]},
+    {"text":"The path is in one piece.","must":["connected","s",["every","inner side"],["value","line","s"],"at a cell"]},
+    {"text":"The path runs between the two marked cells and has no other end.","each":["c",["every","cell"]],"must":["=",["has","end","c"],["=",1,["count","x",["where","s",["at","c","inner side"],["value","line","s"]]]]]},
+    {"text":"A digit is the position of its cell within the path's current visit to a region. Cells off the path hold 0.","each":["c",["every","cell"]],"must":["=",["value","digit","c"],["either",["some","s",["at","c","inner side"],["value","line","s"]],["+",1,["sum","q",["where","p",["at","c","cell"],["and",["some","s",["at","p","inner side"],["and",["value","line","s"],["in","c",["at","s","cell"]]]],["<",["steps","a","b",["where","e",["given","end"],["=",1,["value","end","e"]]],["some","s",["at","a","inner side"],["and",["value","line","s"],["in","b",["at","s","cell"]]]],"p"],["steps","a","b",["where","e",["given","end"],["=",1,["value","end","e"]]],["some","s",["at","a","inner side"],["and",["value","line","s"],["in","b",["at","s","cell"]]]],"c"]]]],["either",["=",["value","region","q"],["value","region","c"]],["value","digit","q"],0]]],0]]},
+    {"text":"A number outside is the sum of the digits in its line.","each":["k",["given","outside"]],"must":["=",["sum","x",["at","k","cell"],["value","digit","x"]],["value","sum","k"]]}
+  ]
+}

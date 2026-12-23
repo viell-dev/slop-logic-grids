@@ -41,6 +41,8 @@ to find.
 2. Work out by hand what it gives on the board in `tests/cases/mod.rs`, and add that. A test fails
    until every piece is there.
 3. Describe it in [The file](./FILE.md). A test looks for its name there.
+4. Let the [random rules](../trials/README.md#how-the-puzzles-are-made) use it. A test there looks
+   for it too.
 
 ## Limits
 

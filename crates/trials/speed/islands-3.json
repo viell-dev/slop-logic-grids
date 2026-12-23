@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "grid": {
+    "kind": "square",
+    "wide": 20,
+    "high": 20
+  },
+  "title": "Islands",
+  "layers": {
+    "shade": {"on":"cell"}
+  },
+  "marks": {
+    "size": {"on":"cell","at":{"f:0,5":24,"f:7,0":3,"f:10,0":1,"f:12,0":1,"f:14,0":1,"f:16,0":1,"f:18,2":2,"f:9,2":1,"f:11,2":1,"f:13,2":2,"f:16,2":1,"f:7,3":1,"f:19,3":1,"f:8,5":2,"f:10,4":2,"f:12,4":1,"f:14,4":1,"f:16,4":2,"f:4,5":2,"f:6,5":1,"f:18,5":1,"f:12,6":1,"f:14,6":1,"f:16,6":1,"f:0,8":28,"f:4,7":2,"f:6,7":1,"f:8,7":1,"f:10,7":1,"f:18,8":2,"f:11,8":1,"f:13,8":1,"f:16,8":2,"f:6,10":4,"f:9,9":1,"f:3,10":1,"f:10,11":3,"f:13,10":1,"f:15,10":1,"f:18,10":2,"f:2,11":1,"f:8,11":1,"f:4,12":1,"f:7,14":4,"f:13,13":2,"f:15,12":2,"f:18,12":2,"f:9,13":2,"f:11,13":1,"f:5,16":5,"f:18,15":3,"f:11,15":1,"f:13,15":3,"f:16,15":1,"f:7,16":1,"f:9,16":1,"f:11,17":1,"f:15,17":1,"f:17,18":2,"f:19,17":1,"f:3,18":1,"f:5,18":1,"f:7,18":1,"f:9,18":1,"f:12,18":1,"f:14,18":1,"f:10,19":1,"f:15,19":1,"f:19,19":1}}
+  },
+  "areas": {
+    "island": {"of":["c",["not",["value","shade","c"]]]}
+  },
+  "known": {
+    "shade": {"f:1,0":false,"f:3,0":false,"f:5,0":false,"f:2,1":false,"f:4,1":false,"f:5,1":true,"f:8,1":true,"f:2,2":true,"f:3,2":false,"f:2,3":true,"f:4,3":false,"f:1,4":true,"f:5,4":true,"f:0,6":false,"f:2,6":true,"f:1,10":false,"f:7,12":true,"f:3,13":true,"f:5,14":true,"f:6,15":true,"f:2,17":true,"f:4,17":true,"f:1,19":false,"f:2,19":true}
+  },
+  "rules": [
+    {"text":"All shaded cells hang together.","must":["connected","c",["every","cell"],["value","shade","c"]]},
+    {"text":"Four cells around a corner are never all shaded.","each":["v",["every","inner corner"]],"must":["not",["all","c",["at","v","cell"],["value","shade","c"]]]},
+    {"text":"Every island holds one number.","each":["i",["areas","island"]],"must":["=",["count","c",["at","i","cell"],["has","size","c"]],1]},
+    {"text":"The number is the size of its island.","each":["c",["given","size"]],"must":["=",["count","x",["area","island","c"]],["value","size","c"]]}
+  ]
+}

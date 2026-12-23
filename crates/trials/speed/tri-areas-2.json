@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "title": "Areas of triangles 2",
+  "grid": {
+    "kind": "triangle",
+    "wide": 9,
+    "high": 9
+  },
+  "layers": {
+    "digit": {"on":"cell","from":1,"to":6},
+    "border": {"on":"inner side"}
+  },
+  "marks": {
+    "clue": {"on":"cell","at":{"f:8,1,R":6,"f:7,2,L":14,"f:7,2,R":3,"f:5,3,R":15,"f:7,3,R":20,"f:5,4,L":6,"f:5,4,R":7,"f:7,4,R":6,"f:3,5,R":20,"f:4,5,R":12,"f:7,5,L":18,"f:8,5,R":16,"f:2,6,R":9,"f:5,6,R":20,"f:6,6,L":10,"f:8,6,R":17,"f:7,7,R":8,"f:0,8,R":20,"f:3,8,L":10,"f:5,8,L":18,"f:6,8,R":18,"f:8,8,R":15}}
+  },
+  "areas": {
+    "area": {"walls":"border"}
+  },
+  "known": {
+    "digit": {"f:8,1,L":1,"f:6,2,R":6,"f:8,2,L":1,"f:6,3,R":2,"f:8,3,L":3,"f:8,3,R":6,"f:4,4,R":1,"f:6,5,R":6,"f:7,5,L":5,"f:8,5,L":6,"f:3,6,L":4,"f:3,6,R":2,"f:5,6,L":2,"f:6,6,R":2,"f:7,6,R":6,"f:1,7,R":1,"f:2,7,R":3,"f:3,7,R":5,"f:4,7,R":2,"f:5,7,L":3,"f:5,7,R":6,"f:6,7,L":1,"f:7,7,R":3,"f:8,7,L":1,"f:1,8,R":6,"f:2,8,R":4,"f:4,8,L":1,"f:5,8,R":6,"f:6,8,L":4,"f:7,8,R":3,"f:8,8,L":2},
+    "border": {"e:6,4,W":false,"e:7,4,E":true,"e:4,7,E":false,"e:8,7,E":true}
+  },
+  "rules": [
+    {"text":"Equal digits never share a side.","each":["s",["every","inner side"]],"must":["!=",["value","digit",["first",["at","s","cell"]]],["value","digit",["last",["at","s","cell"]]]]},
+    {"text":"Every area holds exactly one clue.","each":["a",["areas","area"]],"must":["=",["count","x",["at","a","cell"],["has","clue","x"]],1]},
+    {"text":"A clue is the sum of the digits of its area.","each":["c",["given","clue"]],"must":["=",["sum","x",["area","area","c"],["value","digit","x"]],["value","clue","c"]]},
+    {"text":"The digit in a clue's cell is the number of cells of its area.","each":["c",["given","clue"]],"must":["=",["value","digit","c"],["count","x",["area","area","c"]]]},
+    {"text":"No digit repeats in an area.","each":["a",["areas","area"]],"must":["distinct","x",["at","a","cell"],["value","digit","x"]]}
+  ]
+}

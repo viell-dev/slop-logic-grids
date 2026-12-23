@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "grid": {
+    "kind": "square",
+    "wide": 20,
+    "high": 20
+  },
+  "title": "Islands",
+  "layers": {
+    "shade": {"on":"cell"}
+  },
+  "marks": {
+    "size": {"on":"cell","at":{"f:9,0":2,"f:11,0":1,"f:13,0":1,"f:19,0":1,"f:1,1":1,"f:3,1":2,"f:6,1":1,"f:15,1":1,"f:17,2":3,"f:7,2":1,"f:9,2":2,"f:11,2":1,"f:13,3":2,"f:0,3":1,"f:2,3":1,"f:4,3":1,"f:6,3":1,"f:15,3":1,"f:8,5":5,"f:11,4":1,"f:17,4":1,"f:19,4":1,"f:1,5":1,"f:3,5":1,"f:5,5":1,"f:13,5":1,"f:15,5":1,"f:11,6":1,"f:18,6":2,"f:0,7":1,"f:2,7":1,"f:4,8":2,"f:6,7":1,"f:10,7":1,"f:12,7":2,"f:14,8":2,"f:16,7":2,"f:8,8":1,"f:18,8":1,"f:1,9":1,"f:3,9":1,"f:6,9":1,"f:10,10":2,"f:0,10":1,"f:5,10":1,"f:7,12":5,"f:12,10":1,"f:14,10":1,"f:16,10":1,"f:18,10":1,"f:2,11":1,"f:4,11":1,"f:0,12":1,"f:9,12":2,"f:12,12":2,"f:14,12":1,"f:16,12":1,"f:18,12":1,"f:2,14":2,"f:4,13":3,"f:0,14":1,"f:7,14":1,"f:10,16":28,"f:11,14":1,"f:19,18":30,"f:1,16":1,"f:3,16":1,"f:1,19":3,"f:13,18":1}}
+  },
+  "areas": {
+    "island": {"of":["c",["not",["value","shade","c"]]]}
+  },
+  "known": {
+    "shade": {"f:13,0":false,"f:8,4":false,"f:7,10":true,"f:13,10":true,"f:5,12":true,"f:17,13":true,"f:5,14":false,"f:13,14":true,"f:15,14":true,"f:19,14":true,"f:6,15":true,"f:8,15":true,"f:10,15":true,"f:7,16":true,"f:15,16":true,"f:5,17":true,"f:11,17":true,"f:12,17":true,"f:15,17":true,"f:17,17":false,"f:3,18":true,"f:4,19":true,"f:12,19":true,"f:15,19":true,"f:17,19":false}
+  },
+  "rules": [
+    {"text":"All shaded cells hang together.","must":["connected","c",["every","cell"],["value","shade","c"]]},
+    {"text":"Four cells around a corner are never all shaded.","each":["v",["every","inner corner"]],"must":["not",["all","c",["at","v","cell"],["value","shade","c"]]]},
+    {"text":"Every island holds one number.","each":["i",["areas","island"]],"must":["=",["count","c",["at","i","cell"],["has","size","c"]],1]},
+    {"text":"The number is the size of its island.","each":["c",["given","size"]],"must":["=",["count","x",["area","island","c"]],["value","size","c"]]}
+  ]
+}
