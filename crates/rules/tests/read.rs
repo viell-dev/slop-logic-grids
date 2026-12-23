@@ -389,6 +389,26 @@ fn a_file_that_is_no_puzzle() {
     }
 }
 
+#[test]
+fn numbers_and_grids_have_a_largest_size() {
+    for number in [json!(-1_000_000), json!(1_000_000), json!(3.0), json!(1e6)] {
+        assert_eq!(must(&json!(["=", number, 1])), [""; 0], "{number}");
+    }
+    for number in [json!(-1_000_001), json!(1_000_001.0), json!(1e300)] {
+        assert_eq!(must(&json!(["=", number, 1])).len(), 1, "{number}");
+    }
+    let cells = |last: i32| {
+        json!({
+            "version": 1,
+            "grid": { "kind": "square", "cells": [[0, 5, 5], [1, 1, last]] },
+            "layers": { "digit": { "on": "cell", "from": 1, "to": 3 } },
+            "rules": [],
+        })
+    };
+    assert!(Puzzle::read(&cells(9_999).to_string()).is_ok());
+    assert!(Puzzle::read(&cells(10_000).to_string()).is_err());
+}
+
 /// Whoever reads or checks a file may have little room on the stack, as a thread in a browser does.
 #[test]
 fn a_deep_file_is_refused_in_time() {
