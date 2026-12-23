@@ -18,7 +18,7 @@ const MOST_CELLS: i64 = 10_000;
 const MOST_VALUES: i32 = 1_000;
 
 /// The error is a sentence that says why the rest of the file can't be read.
-type Read<T> = Result<T, String>;
+pub type Read<T> = Result<T, String>;
 
 impl Puzzle {
     /// Reads the text of a file, and makes sure that the rules fit together: every piece gets what
@@ -27,12 +27,7 @@ impl Puzzle {
     /// # Errors
     /// Every problem in the rules, not only the first one. If something else is wrong, only that.
     pub fn read(text: &str) -> Result<Self, Vec<Problem>> {
-        let sentence = |text| {
-            vec![Problem {
-                text,
-                ..Problem::default()
-            }]
-        };
+        let sentence = |text| vec![Problem::from(text)];
         let file = serde_json::from_str(text)
             .map_err(|error| sentence(format!("This is not a puzzle. {error}.")))?;
         let problems = RefCell::new(vec![]);
@@ -152,9 +147,9 @@ pub fn quote(value: Option<&Value>) -> String {
     }
 }
 
-type Names<'a> = Box<dyn Iterator<Item = (&'a String, &'a Value)> + 'a>;
+pub type Names<'a> = Box<dyn Iterator<Item = (&'a String, &'a Value)> + 'a>;
 
-fn names<'a>(value: Option<&'a Value>, what: &str) -> Read<Names<'a>> {
+pub fn names<'a>(value: Option<&'a Value>, what: &str) -> Read<Names<'a>> {
     match value {
         None => Ok(Box::new(std::iter::empty())),
         Some(Value::Object(names)) => Ok(Box::new(names.iter())),
@@ -386,39 +381,53 @@ fn read_layer(puzzle: &Puzzle, name: &str, file: &Value, known: Option<&Value>) 
         ));
     }
     let hidden = yes_or_no(file, "hidden", name)?;
-    let mut printed = vec![None; lies.len()];
-    let find = |name: &str| match on {
-        Kind::Spot(spot) => puzzle.grid.find(spot, name),
-        _ => puzzle
-            .every(on)
-            .position(|place| puzzle.name(place) == name),
+    let mut layer = Layer {
+        name: name.into(),
+        index: puzzle.layers.len(),
+        on,
+        known: vec![None; lies.len()],
+        lies,
+        values,
+        empty,
+        hidden,
     };
-    for (place, value) in names(known, &format!("'known' for '{name}'"))? {
-        let index = find(place).filter(|&index| lies[index]);
+    for (index, entry) in read_entries(puzzle, &layer, known, "'known'")? {
+        layer.known[index] = Some(entry);
+    }
+    Ok(layer)
+}
+
+/// What a file writes on the places of a layer. `what` is the part of the file that does.
+pub fn read_entries(
+    puzzle: &Puzzle,
+    layer: &Layer,
+    file: Option<&Value>,
+    what: &str,
+) -> Read<Vec<(usize, Entry)>> {
+    let name = &layer.name;
+    let find = |place: &str| match layer.on {
+        Kind::Spot(spot) => puzzle.grid.find(spot, place),
+        kind => puzzle.every(kind).position(|one| puzzle.name(one) == place),
+    };
+    let entry = |(place, value): (&String, &Value)| {
+        let index = find(place).filter(|&index| layer.lies[index]);
         let index = index.ok_or_else(|| {
-            format!("'known' holds '{place}' for '{name}', but '{name}' does not lie there.")
+            format!("{what} holds '{place}' for '{name}', but '{name}' does not lie there.")
         })?;
-        let entry = match &values {
+        let entry = match &layer.values {
             None => value.as_bool().map(Entry::Truth),
             Some(values) => whole(value)
                 .filter(|value| values.contains(value))
                 .map(Entry::Number),
         };
         let entry = entry.ok_or_else(|| {
-            format!("'known' says {value} for '{name}' on '{place}', which it cannot be.")
+            format!("{what} says {value} for '{name}' on '{place}', which it cannot be.")
         })?;
-        printed[index] = Some(entry);
-    }
-    Ok(Layer {
-        name: name.into(),
-        index: puzzle.layers.len(),
-        on,
-        lies,
-        known: printed,
-        values,
-        empty,
-        hidden,
-    })
+        Ok((index, entry))
+    };
+    names(file, &format!("{what} for '{name}'"))?
+        .map(entry)
+        .collect()
 }
 
 fn read_values(name: &str, file: &Map<String, Value>) -> Read<Option<Vec<i32>>> {

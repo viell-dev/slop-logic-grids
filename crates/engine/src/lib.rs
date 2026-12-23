@@ -1,4 +1,5 @@
 //! Proves how many answers a puzzle has.
+pub mod json;
 mod prove;
 mod translate;
 

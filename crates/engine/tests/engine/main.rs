@@ -1,6 +1,7 @@
 //! What the engine says about puzzles that were worked out by hand, or by trying every answer.
 #[path = "../../../rules/tests/cases/mod.rs"]
 mod cases;
+mod json;
 mod order;
 mod pieces;
 mod prove;

@@ -11,8 +11,6 @@ publish.workspace = true
 indexmap = "2"
 logic-grids-rules = { path = "../rules" }
 logic-grids-solver = { path = "../solver" }
-
-[dev-dependencies]
 serde_json = { version = "1.0.150", features = ["preserve_order"] }
 
 [lints]
