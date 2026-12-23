@@ -1,0 +1,326 @@
+{
+  "no repeats": {
+    "says": "No {digit} repeats in a {group}",
+    "blanks": {
+      "digit": { "is": "a layer of numbers on the cells" },
+      "group": { "is": "places that have cells", "usual": ["lines", "any"] }
+    },
+    "each": ["$g", "{group}"],
+    "must": ["distinct", "$x", ["where", "$y", ["at", "$g", "cell"], ["has", "{digit}", "$y"]], ["value", "{digit}", "$x"]]
+  },
+  "no repeats nearby": {
+    "says": "Two cells that touch {touch} never have the same {digit}",
+    "blanks": {
+      "digit": { "is": "a layer of numbers on the cells" },
+      "touch": { "is": "a way to touch", "usual": "by side or corner" }
+    },
+    "each": ["$x", ["every", "cell"]],
+    "must": ["not", ["some", "$y", ["at", "$x", "cell", "{touch}"], ["=", ["value", "{digit}", "$x"], ["value", "{digit}", "$y"]]]]
+  },
+  "add up": {
+    "says": "The {many digit} in a {group} add up to its {sum}",
+    "blanks": {
+      "digit": { "is": "a layer of numbers on the cells" },
+      "group": { "is": "items that have cells" },
+      "sum": { "is": "a number that is written on the items" }
+    },
+    "each": ["$g", ["where", "$h", "{group}", ["has", "{sum}", "$h"]]],
+    "must": ["=", ["value", "{sum}", "$g"], ["sum", "$x", ["where", "$y", ["at", "$g", "cell"], ["has", "{digit}", "$y"]], ["value", "{digit}", "$x"]]]
+  },
+  "first is the sum": {
+    "says": "The first {digit} on a {line} is the sum of the others",
+    "blanks": {
+      "digit": { "is": "a layer of numbers on the cells" },
+      "line": { "is": "items that have cells in order" }
+    },
+    "each": ["$g", "{line}"],
+    "must": ["=", ["value", "{digit}", ["first", ["at", "$g", "cell"]]],
+      ["sum", "$x", ["after", ["first", ["at", "$g", "cell"]], ["at", "$g", "cell"]], ["value", "{digit}", "$x"]]]
+  },
+  "in order": {
+    "says": "The {many digit} along a {line} {rise}",
+    "blanks": {
+      "digit": { "is": "a layer of numbers on the cells" },
+      "line": { "is": "items that have cells in order" },
+      "rise": { "is": "what they do", "usual": "rise", "choices": { "rise": "<", "never fall": "<=" } }
+    },
+    "each": ["$g", "{line}"],
+    "must": ["all", "$x", ["at", "$g", "cell"], ["all", "$y", ["after", "$x", ["at", "$g", "cell"]],
+      ["{rise}", ["value", "{digit}", "$x"], ["value", "{digit}", "$y"]]]]
+  },
+  "far apart": {
+    "says": "Two {many digit} that follow each other on a {line} are at least {far} apart",
+    "blanks": {
+      "digit": { "is": "a layer of numbers on the cells" },
+      "line": { "is": "items that have cells in order" },
+      "far": { "is": "a number", "usual": 5 }
+    },
+    "each": ["$g", "{line}"],
+    "must": ["all", "$x", ["at", "$g", "cell"], ["all", "$y",
+      ["where", "$z", ["at", "$g", "cell"], ["=", ["position", "$z", ["at", "$g", "cell"]], ["+", 1, ["position", "$x", ["at", "$g", "cell"]]]]],
+      [">=", ["apart", ["value", "{digit}", "$x"], ["value", "{digit}", "$y"]], "{far}"]]]
+  },
+  "between the ends": {
+    "says": "The {many digit} on a {line} lie between the two at its ends",
+    "blanks": {
+      "digit": { "is": "a layer of numbers on the cells" },
+      "line": { "is": "items that have cells in order" }
+    },
+    "each": ["$g", "{line}"],
+    "must": ["all", "$x", ["after", ["first", ["at", "$g", "cell"]], ["before", ["last", ["at", "$g", "cell"]], ["at", "$g", "cell"]]],
+      ["or",
+        ["and", ["<", ["value", "{digit}", ["first", ["at", "$g", "cell"]]], ["value", "{digit}", "$x"]],
+          ["<", ["value", "{digit}", "$x"], ["value", "{digit}", ["last", ["at", "$g", "cell"]]]]],
+        ["and", [">", ["value", "{digit}", ["first", ["at", "$g", "cell"]]], ["value", "{digit}", "$x"]],
+          [">", ["value", "{digit}", "$x"], ["value", "{digit}", ["last", ["at", "$g", "cell"]]]]]]]
+  },
+  "same both ways": {
+    "says": "The {many digit} on a {line} read the same in both directions",
+    "blanks": {
+      "digit": { "is": "a layer of numbers on the cells" },
+      "line": { "is": "items that have cells in order" }
+    },
+    "each": ["$g", "{line}"],
+    "must": ["all", "$x", ["at", "$g", "cell"], ["all", "$y",
+      ["where", "$z", ["at", "$g", "cell"], ["=", ["+", ["position", "$x", ["at", "$g", "cell"]], ["position", "$z", ["at", "$g", "cell"]]],
+        ["+", 1, ["count", "$w", ["at", "$g", "cell"]]]]],
+      ["=", ["value", "{digit}", "$x"], ["value", "{digit}", "$y"]]]]
+  },
+  "without a gap": {
+    "says": "The {many digit} in a {group} follow each other without a gap or repeat, in any order",
+    "blanks": {
+      "digit": { "is": "a layer of numbers on the cells" },
+      "group": { "is": "places that have cells" }
+    },
+    "each": ["$g", "{group}"],
+    "must": ["and", ["distinct", "$x", ["at", "$g", "cell"], ["value", "{digit}", "$x"]],
+      ["=", ["count", "$w", ["at", "$g", "cell"]], ["+", 1, ["-",
+        ["most", "$x", ["at", "$g", "cell"], ["value", "{digit}", "$x"]],
+        ["least", "$x", ["at", "$g", "cell"], ["value", "{digit}", "$x"]]]]]]
+  },
+  "differ by": {
+    "says": "{where} there is a {dot} between two cells, their {many digit} differ by {difference}",
+    "blanks": {
+      "where": { "is": "whether it can be so elsewhere too", "usual": "where", "choices": { "where": "if", "exactly where": "=" } },
+      "dot": { "is": "a mark on the sides" },
+      "digit": { "is": "a layer of numbers on the cells" },
+      "difference": { "is": "a number", "usual": 1 }
+    },
+    "each": ["$s", ["every", "inner side"]],
+    "must": ["{where}", ["has", "{dot}", "$s"],
+      ["=", ["apart", ["value", "{digit}", ["first", ["at", "$s", "cell"]]], ["value", "{digit}", ["last", ["at", "$s", "cell"]]]], "{difference}"]]
+  },
+  "so many times": {
+    "says": "{where} there is a {dot} between two cells, one {digit} is {times} times the other",
+    "blanks": {
+      "where": { "is": "whether it can be so elsewhere too", "usual": "where", "choices": { "where": "if", "exactly where": "=" } },
+      "dot": { "is": "a mark on the sides" },
+      "digit": { "is": "a layer of numbers on the cells" },
+      "times": { "is": "a number", "usual": 2 }
+    },
+    "each": ["$s", ["every", "inner side"]],
+    "must": ["{where}", ["has", "{dot}", "$s"], ["or",
+      ["=", ["value", "{digit}", ["first", ["at", "$s", "cell"]]], ["*", "{times}", ["value", "{digit}", ["last", ["at", "$s", "cell"]]]]],
+      ["=", ["value", "{digit}", ["last", ["at", "$s", "cell"]]], ["*", "{times}", ["value", "{digit}", ["first", ["at", "$s", "cell"]]]]]]]
+  },
+  "two add up": {
+    "says": "{where} there is a {dot} between two cells, their {many digit} add up to {sum}",
+    "blanks": {
+      "where": { "is": "whether it can be so elsewhere too", "usual": "where", "choices": { "where": "if", "exactly where": "=" } },
+      "dot": { "is": "a mark on the sides" },
+      "digit": { "is": "a layer of numbers on the cells" },
+      "sum": { "is": "a number" }
+    },
+    "each": ["$s", ["every", "inner side"]],
+    "must": ["{where}", ["has", "{dot}", "$s"],
+      ["=", ["+", ["value", "{digit}", ["first", ["at", "$s", "cell"]]], ["value", "{digit}", ["last", ["at", "$s", "cell"]]]], "{sum}"]]
+  },
+  "even or odd": {
+    "says": "Every {place} has an {even} {digit}",
+    "blanks": {
+      "place": { "is": "cells" },
+      "even": { "is": "which numbers", "usual": "even", "choices": { "even": 0, "odd": 1 } },
+      "digit": { "is": "a layer of numbers on the cells" }
+    },
+    "each": ["$c", "{place}"],
+    "must": ["=", ["rest", ["value", "{digit}", "$c"], 2], "{even}"]
+  },
+  "visible from the start": {
+    "says": "The {number} of a {line} is how many of its {many digit} are larger than all before them",
+    "blanks": {
+      "number": { "is": "a number that is written on the items" },
+      "line": { "is": "items that have cells in order" },
+      "digit": { "is": "a layer of numbers on the cells" }
+    },
+    "each": ["$g", ["where", "$h", "{line}", ["has", "{number}", "$h"]]],
+    "must": ["=", ["value", "{number}", "$g"], ["count", "$x", ["at", "$g", "cell"], ["all", "$y", ["before", "$x", ["at", "$g", "cell"]],
+      ["<", ["value", "{digit}", "$y"], ["value", "{digit}", "$x"]]]]]
+  },
+  "sum between": {
+    "says": "The {sum} of a {line} is the sum of its {many digit} between the {one} and the {other}",
+    "blanks": {
+      "sum": { "is": "a number that is written on the items" },
+      "line": { "is": "items that have cells in order" },
+      "digit": { "is": "a layer of numbers on the cells" },
+      "one": { "is": "a number", "usual": 1 },
+      "other": { "is": "a number", "usual": 9 }
+    },
+    "each": ["$g", ["where", "$h", "{line}", ["has", "{sum}", "$h"]]],
+    "must": ["=", ["value", "{sum}", "$g"], ["sum", "$x", ["where", "$y", ["at", "$g", "cell"], ["or",
+      ["and", ["some", "$b", ["before", "$y", ["at", "$g", "cell"]], ["=", ["value", "{digit}", "$b"], "{one}"]],
+        ["some", "$a", ["after", "$y", ["at", "$g", "cell"]], ["=", ["value", "{digit}", "$a"], "{other}"]]],
+      ["and", ["some", "$b", ["before", "$y", ["at", "$g", "cell"]], ["=", ["value", "{digit}", "$b"], "{other}"]],
+        ["some", "$a", ["after", "$y", ["at", "$g", "cell"]], ["=", ["value", "{digit}", "$a"], "{one}"]]]]],
+      ["value", "{digit}", "$x"]]]
+  },
+  "never touch": {
+    "says": "Two cells with {star} never touch {touch}",
+    "blanks": {
+      "star": { "is": "a layer of yes or no on the cells" },
+      "touch": { "is": "a way to touch", "usual": "by side" }
+    },
+    "each": ["$x", ["every", "cell"]],
+    "must": ["not", ["and", ["value", "{star}", "$x"], ["some", "$y", ["at", "$x", "cell", "{touch}"], ["value", "{star}", "$y"]]]]
+  },
+  "in one piece": {
+    "says": "The cells {which} {star} are in one piece",
+    "blanks": {
+      "which": { "is": "which cells", "usual": "with", "choices": { "with": true, "without": false } },
+      "star": { "is": "a layer of yes or no on the cells" }
+    },
+    "must": ["connected", "$x", ["every", "cell"], ["=", ["value", "{star}", "$x"], "{which}"]]
+  },
+  "never all around a corner": {
+    "says": "The cells around a corner never all {have} {star}",
+    "blanks": {
+      "have": { "is": "which cells", "usual": "have", "choices": { "have": true, "lack": false } },
+      "star": { "is": "a layer of yes or no on the cells" }
+    },
+    "each": ["$v", ["every", "inner corner"]],
+    "must": ["not", ["all", "$x", ["at", "$v", "cell"], ["=", ["value", "{star}", "$x"], "{have}"]]]
+  },
+  "count around": {
+    "says": "The number on a {clue} is how many cells that touch it {touch} have {star}",
+    "blanks": {
+      "clue": { "is": "a mark with numbers on the cells" },
+      "touch": { "is": "a way to touch", "usual": "by side or corner" },
+      "star": { "is": "a layer of yes or no on the cells" }
+    },
+    "each": ["$c", ["given", "{clue}"]],
+    "must": ["=", ["value", "{clue}", "$c"], ["count", "$x", ["at", "$c", "cell", "{touch}"], ["value", "{star}", "$x"]]]
+  },
+  "count in it": {
+    "says": "The {number} of a {group} is how many of its cells have {star}",
+    "blanks": {
+      "number": { "is": "a number that is written on the items" },
+      "group": { "is": "items that have cells" },
+      "star": { "is": "a layer of yes or no on the cells" }
+    },
+    "each": ["$g", ["where", "$h", "{group}", ["has", "{number}", "$h"]]],
+    "must": ["=", ["value", "{number}", "$g"], ["count", "$x", ["at", "$g", "cell"], ["value", "{star}", "$x"]]]
+  },
+  "so many in each": {
+    "says": "In every {group}, the number of cells with {star} is {number}",
+    "blanks": {
+      "group": { "is": "places that have cells", "usual": ["lines", "any"] },
+      "star": { "is": "a layer of yes or no on the cells" },
+      "number": { "is": "a number", "usual": 1 }
+    },
+    "each": ["$g", "{group}"],
+    "must": ["=", ["count", "$x", ["at", "$g", "cell"], ["value", "{star}", "$x"]], "{number}"]
+  },
+  "cells in sight": {
+    "says": "The number on a {clue} is how many cells it sees along the lines, with its own. A cell with {star} blocks the view",
+    "blanks": {
+      "clue": { "is": "a mark with numbers on the cells" },
+      "star": { "is": "a layer of yes or no on the cells" }
+    },
+    "each": ["$c", ["given", "{clue}"]],
+    "must": ["=", ["value", "{clue}", "$c"], ["+", 1, ["sum", "$d", ["every", "direction"],
+      ["count", "$x", ["while", "$y", ["ray", "$c", "$d", "cell"], ["not", ["value", "{star}", "$y"]]]]]]]
+  },
+  "one loop": {
+    "says": "The {line} is one loop from cell to cell",
+    "blanks": { "line": { "is": "a layer of yes or no on the inner sides" } },
+    "must": ["and",
+      ["some", "$s", ["every", "inner side"], ["value", "{line}", "$s"]],
+      ["all", "$c", ["every", "cell"], ["or",
+        ["=", ["count", "$s", ["at", "$c", "inner side"], ["value", "{line}", "$s"]], 0],
+        ["=", ["count", "$s", ["at", "$c", "inner side"], ["value", "{line}", "$s"]], 2]]],
+      ["connected", "$s", ["every", "inner side"], ["value", "{line}", "$s"], "at a cell"]]
+  },
+  "one loop around cells": {
+    "says": "The {line} is one loop along the sides of cells",
+    "blanks": { "line": { "is": "a layer of yes or no on the sides" } },
+    "must": ["and",
+      ["some", "$s", ["every", "side"], ["value", "{line}", "$s"]],
+      ["all", "$v", ["every", "corner"], ["or",
+        ["=", ["count", "$s", ["at", "$v", "side"], ["value", "{line}", "$s"]], 0],
+        ["=", ["count", "$s", ["at", "$v", "side"], ["value", "{line}", "$s"]], 2]]],
+      ["connected", "$s", ["every", "side"], ["value", "{line}", "$s"], "at a corner"]]
+  },
+  "one path": {
+    "says": "The {line} is one path from cell to cell, with two ends",
+    "blanks": { "line": { "is": "a layer of yes or no on the inner sides" } },
+    "must": ["and",
+      ["=", 2, ["count", "$c", ["every", "cell"], ["=", 1, ["count", "$s", ["at", "$c", "inner side"], ["value", "{line}", "$s"]]]]],
+      ["all", "$c", ["every", "cell"], ["<=", ["count", "$s", ["at", "$c", "inner side"], ["value", "{line}", "$s"]], 2]],
+      ["connected", "$s", ["every", "inner side"], ["value", "{line}", "$s"], "at a cell"]]
+  },
+  "passes": {
+    "says": "The {line} {passes} {place}",
+    "blanks": {
+      "line": { "is": "a layer of yes or no on the inner sides" },
+      "passes": { "is": "whether it does", "usual": "passes through every", "choices": { "passes through every": ">", "never passes through a": "=" } },
+      "place": { "is": "cells", "usual": ["every", "cell"] }
+    },
+    "each": ["$c", "{place}"],
+    "must": ["{passes}", ["count", "$s", ["at", "$c", "inner side"], ["value", "{line}", "$s"]], 0]
+  },
+  "turns or not": {
+    "says": "The {line} {turns} every {place}",
+    "blanks": {
+      "line": { "is": "a layer of yes or no on the inner sides" },
+      "turns": { "is": "what it does there", "usual": "turns at", "choices": { "turns at": false, "goes straight through": true } },
+      "place": { "is": "cells" }
+    },
+    "each": ["$c", "{place}"],
+    "must": ["and", ["=", 2, ["count", "$s", ["at", "$c", "inner side"], ["value", "{line}", "$s"]]],
+      ["=", "{turns}", ["some", "$s", ["at", "$c", "inner side"],
+        ["and", ["value", "{line}", "$s"], ["some", "$t", ["at", "$c", "inner side"], ["and", ["value", "{line}", "$t"], ["in", "$t", ["opposite", "$s", "$c"]]]]]]]]
+  },
+  "size of the area": {
+    "says": "The number on a {clue} is how many cells are in its {room}",
+    "blanks": {
+      "clue": { "is": "a mark with numbers on the cells" },
+      "room": { "is": "areas" }
+    },
+    "each": ["$c", ["given", "{clue}"]],
+    "must": ["=", ["value", "{clue}", "$c"], ["count", "$x", ["area", "{room}", "$c"]]]
+  },
+  "every size": {
+    "says": "The number of cells in every {group} is {size}",
+    "blanks": {
+      "group": { "is": "places that have cells" },
+      "size": { "is": "a number" }
+    },
+    "each": ["$g", "{group}"],
+    "must": ["=", ["count", "$x", ["at", "$g", "cell"]], "{size}"]
+  },
+  "one in each": {
+    "says": "There is exactly one {clue} in every {group}",
+    "blanks": {
+      "clue": { "is": "a mark on the cells, or a layer of numbers" },
+      "group": { "is": "places that have cells", "usual": ["lines", "any"] }
+    },
+    "each": ["$g", "{group}"],
+    "must": ["=", 1, ["count", "$x", ["at", "$g", "cell"], ["has", "{clue}", "$x"]]]
+  },
+  "neighbours differ in size": {
+    "says": "Two {many room} with the same number of cells never share a side",
+    "blanks": { "room": { "is": "areas" } },
+    "each": ["$s", ["every", "inner side"]],
+    "must": ["or", ["in", ["last", ["at", "$s", "cell"]], ["area", "{room}", ["first", ["at", "$s", "cell"]]]],
+      ["!=", ["count", "$x", ["area", "{room}", ["first", ["at", "$s", "cell"]]]], ["count", "$x", ["area", "{room}", ["last", ["at", "$s", "cell"]]]]]]
+  }
+}

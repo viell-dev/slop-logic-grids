@@ -6,6 +6,7 @@ use super::slot::Slot;
 use super::sort::Sort;
 use super::spell::Spellings;
 use super::tree::Node;
+use crate::ready::Filled;
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
 
@@ -46,10 +47,12 @@ pub fn read_rules(
     problems: &RefCell<Vec<Problem>>,
     spellings: &Spellings,
 ) -> Vec<Rule> {
+    let filled: Vec<_> = file.iter().map(Filled::read).collect();
     let mut reader = RulesReader {
         puzzle,
         problems,
         spellings,
+        filled: &filled,
         drafts: vec![],
         asks: RefCell::new(vec![vec![]; file.len()]),
         chain: Cell::new(0),
@@ -84,6 +87,8 @@ struct RulesReader<'a> {
     puzzle: &'a Puzzle,
     problems: &'a RefCell<Vec<Problem>>,
     spellings: &'a Spellings,
+    /// Those that are ready-made, with their blanks filled in.
+    filled: &'a [Option<Filled<'a>>],
     drafts: Vec<Draft<'a>>,
     /// Which rules every rule asks about, and where.
     asks: RefCell<Vec<Vec<Asks>>>,
@@ -97,6 +102,7 @@ impl<'a> RulesReader<'a> {
             problems: self.problems,
             rule: Some(rule),
             areas: None,
+            filled: self.filled[rule].as_ref(),
         }
     }
 
@@ -106,9 +112,18 @@ impl<'a> RulesReader<'a> {
             let Value::Object(file) = file else {
                 return report.fail("A rule needs something that must hold.", &[]);
             };
+            let (what, own) = match report.filled {
+                Some(_) => ("A ready-made rule", ["use", "with"]),
+                None => ("A rule", ["each", "must"]),
+            };
             for key in file.keys() {
-                if !["name", "text", "claim", "each", "must"].contains(&&key[..]) {
-                    report.fail::<()>(format!("A rule has no '{key}'."), &[key[..].into()]);
+                if !["name", "text", "claim"].contains(&&key[..]) && !own.contains(&&key[..]) {
+                    // The way to it is the one in the file.
+                    let own = Report {
+                        filled: None,
+                        ..report
+                    };
+                    own.fail::<()>(format!("{what} has no '{key}'."), &[key[..].into()]);
                 }
             }
             let text = |key: &str| match file.get(key) {
@@ -131,7 +146,13 @@ impl<'a> RulesReader<'a> {
                 let text = format!("Two rules are called '{name}'. Give one of them another name.");
                 return report.fail(text, &["name".into()]);
             }
-            let must = file.get("must");
+            let (each, must) = match report.filled {
+                Some(filled) => {
+                    filled.look_over(&report);
+                    (filled.each.as_ref(), Some(&filled.must))
+                }
+                None => (file.get("each"), file.get("must")),
+            };
             if must.is_none() {
                 report.fail::<()>("A rule needs something that must hold.", &["must".into()]);
             }
@@ -140,7 +161,7 @@ impl<'a> RulesReader<'a> {
                 text: sentence,
                 claim,
                 must,
-                each: file.get("each"),
+                each,
                 failed: Cell::new(must.is_none()),
                 places: RefCell::default(),
             })

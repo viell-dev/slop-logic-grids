@@ -23,6 +23,7 @@ pub fn read_areas(
         problems,
         rule: None,
         areas: Some(name),
+        filled: None,
     };
     let fail = |text: &str, path: &[_]| report.fail::<()>(text, path);
     let known = ["walls", "same", "join", "of"];

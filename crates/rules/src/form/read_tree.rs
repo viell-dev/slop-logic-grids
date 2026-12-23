@@ -116,7 +116,9 @@ impl TreeReader<'_> {
                         open: false,
                     });
                 }
-                let names: Vec<_> = scope.iter().map(|(name, _)| &name[..]).collect();
+                // Nobody needs to know those from inside of a ready-made rule.
+                let names = scope.iter().map(|(name, _)| &name[..]);
+                let names: Vec<_> = names.filter(|name| !name.starts_with('$')).collect();
                 let known = match &names[..] {
                     [] => String::new(),
                     names => format!(" Known names: {}.", names.join(", ")),

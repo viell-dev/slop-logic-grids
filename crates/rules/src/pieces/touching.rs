@@ -2,8 +2,8 @@
 use crate::form::{Kind, Slot, Words};
 use crate::grids::{Grid, Spot};
 
-const BY_SIDE: &str = "by side";
-const BY_SIDE_OR_CORNER: &str = "by side or corner";
+pub const BY_SIDE: &str = "by side";
+pub const BY_SIDE_OR_CORNER: &str = "by side or corner";
 const AT_A_CELL: &str = "at a cell";
 const AT_A_CORNER: &str = "at a corner";
 const ALONG_A_SIDE: &str = "along a side";

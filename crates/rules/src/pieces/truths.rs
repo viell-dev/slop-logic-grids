@@ -382,7 +382,9 @@ impl Meaning for Has {
         match given.named(0) {
             Named::Layer(layer) if given.puzzle.layers[*layer].values.is_none() => {
                 let name = &given.puzzle.layers[*layer].name;
-                Err(format!("'{name}' is a yes or no already. Use 'value'."))
+                Err(format!(
+                    "'{name}' holds yes or no, and no numbers. Use 'value' to ask for that."
+                ))
             }
             _ => Ok(Sort::Truth),
         }
