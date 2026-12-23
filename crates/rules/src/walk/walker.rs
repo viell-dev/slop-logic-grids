@@ -55,6 +55,42 @@ pub struct Walker<'a, M: Mode> {
     distances: RefCell<HashMap<Key, Rc<[M::Number]>>>,
 }
 
+/// What a piece is asked for its meaning.
+pub struct Ask<'a, M: Mode> {
+    pub walker: &'a Walker<'a, M>,
+    pub mode: &'a M,
+    /// The piece with its parts.
+    pub node: &'a Node,
+    /// The places that the names in use stand for.
+    pub env: &'a [Place],
+    pub way: Way,
+}
+
+/// The parts of the piece by their position, as the walker works them out.
+impl<M: Mode> Ask<'_, M> {
+    pub fn truth(&self, k: usize, way: Way) -> Result<M::Truth> {
+        self.walker.truth(self.node.tree(k), self.env, way)
+    }
+    pub fn number(&self, k: usize) -> Result<M::Number> {
+        self.walker.number(self.node.tree(k), self.env)
+    }
+    pub fn place(&self, k: usize) -> Result<Place> {
+        self.walker.place(self.node.tree(k), self.env)
+    }
+    pub fn places(&self, k: usize) -> Result<Vec<Member<M::Truth>>> {
+        self.walker.places(self.node.tree(k), self.env)
+    }
+    /// Goes through the places at part 1 under the new name at part 0, as [`Walker::each`] does.
+    pub fn each<R>(
+        &self,
+        asked: Option<&Node>,
+        of: impl FnMut(&Member<M::Truth>, &[Place]) -> Result<R>,
+    ) -> Result<Vec<R>> {
+        let (name, places) = (self.node.new_name(0), self.node.tree(1));
+        self.walker.each(places, name, self.env, asked, of)
+    }
+}
+
 /// The names in use, and one more.
 #[must_use]
 pub fn bind(env: &[Place], name: usize, place: Place) -> Vec<Place> {
@@ -91,10 +127,17 @@ impl<'a, M: Mode> Walker<'a, M> {
             .len()
             .checked_sub(1)
             .is_some_and(|last| node.about.contains(&last));
+        let ask = Ask {
+            walker: self,
+            mode: self.mode,
+            node,
+            env,
+            way,
+        };
         if depends || piece.leaves_out().is_some() {
-            return piece.mean(self, node, env, way);
+            return piece.mean(&ask);
         }
-        self.once(node, env, way, || piece.mean(self, node, env, way))
+        self.once(node, env, way, || piece.mean(&ask))
     }
 
     fn key(node: &Node, env: &[Place], way: Way) -> Option<Key> {
@@ -239,7 +282,13 @@ impl<'a, M: Mode> Walker<'a, M> {
                 (&node.is, node.sort, asked)
             && self.asks_only_for_cells(asked, name)
         {
-            members = piece.loose(self, node, env)?;
+            members = piece.loose(&Ask {
+                walker: self,
+                mode: self.mode,
+                node,
+                env,
+                way: Way::Asked,
+            })?;
         }
         let members = members.map_or_else(|| self.places(node, env), Ok)?;
         members

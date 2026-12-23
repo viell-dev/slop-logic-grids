@@ -9,8 +9,8 @@ mod shapes;
 mod touching;
 mod truths;
 
-use crate::form::{Given, Node, Place, Slot, Sort};
-use crate::walk::{Comparison, Extreme, Member, Mode, Result, ValueOf, Walker, Way};
+use crate::form::{Given, Slot, Sort};
+use crate::walk::{Ask, Comparison, Extreme, Member, Mode, Result, ValueOf};
 use numbers::{
     Apart, Count, Different, Digits, Divide, Either, Least, Minus, Plus, Position, Product,
     Reading, Sum, Times,
@@ -38,21 +38,10 @@ trait Meaning: Copy {
         None
     }
 
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        way: Way,
-    ) -> Result<ValueOf<M>>;
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>>;
     /// Areas once for each of their cells, if it makes no difference that the same area comes
     /// several times.
-    fn loose<M: Mode>(
-        self,
-        _walker: &Walker<M>,
-        _node: &Node,
-        _env: &[Place],
-    ) -> Result<Option<Vec<Member<M::Truth>>>> {
+    fn loose<M: Mode>(self, _: &Ask<M>) -> Result<Option<Vec<Member<M::Truth>>>> {
         Ok(None)
     }
 }
@@ -88,22 +77,14 @@ macro_rules! pieces {
             pub(crate) fn leaves_out(self) -> Option<usize> {
                 match self { $(Self::$piece(own) => own.leaves_out()),+ }
             }
-            pub(crate) fn mean<M: Mode>(
-                self,
-                walker: &Walker<M>,
-                node: &Node,
-                env: &[Place],
-                way: Way,
-            ) -> Result<ValueOf<M>> {
-                match self { $(Self::$piece(own) => own.mean(walker, node, env, way)),+ }
+            pub(crate) fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+                match self { $(Self::$piece(own) => own.mean(ask)),+ }
             }
             pub(crate) fn loose<M: Mode>(
                 self,
-                walker: &Walker<M>,
-                node: &Node,
-                env: &[Place],
+                ask: &Ask<M>,
             ) -> Result<Option<Vec<Member<M::Truth>>>> {
-                match self { $(Self::$piece(own) => own.loose(walker, node, env)),+ }
+                match self { $(Self::$piece(own) => own.loose(ask)),+ }
             }
         }
     };

@@ -6,5 +6,5 @@ mod web;
 
 pub use mode::{Comparison, Counted, Extreme, Halt, Mode, Read, Result, Step, Term, Way};
 pub use reads::{Count, Reads};
-pub use walker::{Case, Member, Value, ValueOf, Walker, bind};
+pub use walker::{Ask, Case, Member, Value, ValueOf, Walker, bind};
 pub use web::{WebLink, firsts};
