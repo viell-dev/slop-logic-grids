@@ -1,9 +1,13 @@
 use crate::areas::Areas;
-use crate::graph::{Connected, Number, Rules};
+use crate::graph::Connected;
 use crate::linear::Linear;
 use crate::model::{Comparison, Condition, Model, Terms};
+use crate::propagate::{Number, Rules};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+/// Conjunctive normal form. Each clause is a disjunction, and all must
+/// hold. The original Booleans and threshold bits are decision variables.
+/// The remaining variables are functions of those decisions.
 pub struct Cnf {
     pub clauses: Vec<Vec<i32>>,
     pub n: i32,
@@ -24,6 +28,7 @@ impl Cnf {
             self.clauses.push(c);
         }
     }
+    // Return a when x is false and b when x is true.
     pub fn mux(&mut self, x: i32, a: i32, b: i32) -> i32 {
         if a == b {
             return a;
@@ -55,6 +60,7 @@ impl Cnf {
         self.add(ps);
         p
     }
+    // Work backwards: ok[state] recognizes an accepting suffix.
     fn machine(&mut self, of: &[i32], next: &[[i32; 2]], start: usize, accept: &[usize]) {
         let mut ok = vec![-self.yes; next.len()];
         for &v in accept {
@@ -66,7 +72,11 @@ impl Cnf {
             let to = |v: i32| *ok.get(v as usize).unwrap_or(&dead);
             ok = next
                 .iter()
-                .map(|pair| self.mux(x, to(pair[0]), to(pair[1])))
+                .enumerate()
+                .map(|(index, pair)| {
+                    crate::tick(index);
+                    self.mux(x, to(pair[0]), to(pair[1]))
+                })
                 .collect();
         }
         self.add([ok[start]]);
@@ -101,6 +111,7 @@ impl Cnf {
         // full length of a user-supplied count.
         let mut pending = vec![(0, k)];
         while let Some(&(i, budget)) = pending.last() {
+            crate::tick(i);
             crate::tick(memo.len());
             let left = suffix[i];
             let literal = if (budget < 0 && op != ">=") || (budget > left && op != "<=") {
@@ -198,21 +209,10 @@ pub fn compile(model: &Model) -> (Cnf, Rules) {
         .collect();
     c.decisions = c.n;
     let end = c.decisions;
-    let mut values = HashMap::new();
-    let mut is = |c: &mut Cnf, i: usize, v: i64| {
-        *values.entry((i, v)).or_insert_with(|| {
-            let a = ints[i].ge(v, yes);
-            let b = ints[i].ge(v + 1, yes);
-            if a == yes {
-                return -b;
-            }
-            if b == -yes {
-                return a;
-            }
-            c.mux(a, -yes, -b)
-        })
+    let mut values = Values {
+        ints: &ints,
+        bits: HashMap::new(),
     };
-
     let mut arithmetic = Arithmetic::new(&model.rules);
     let mut connected = vec![];
     let mut areas = vec![];
@@ -222,30 +222,14 @@ pub fn compile(model: &Model) -> (Cnf, Rules) {
             Condition::Or(ps) => c.add(ps.clone()),
             Condition::Count(ps, cmp) => arithmetic.count(&mut c, ps, cmp),
             Condition::Sum(bits, nums, cmp) => {
-                arithmetic.sum(&mut c, &ints, &mut is, id, bits, nums, cmp);
+                arithmetic.sum(&mut c, &mut values, id, bits, nums, cmp);
             }
             Condition::Is(p, i, value) => {
-                let v = is(&mut c, *i, *value);
+                let v = values.equal(&mut c, *i, *value);
                 c.add([-*p, v]);
                 c.add([*p, -v]);
             }
-            Condition::Different(ids) => {
-                let mut buckets = BTreeMap::<i64, Vec<i32>>::new();
-                for &i in ids {
-                    crate::poll();
-                    for v in ints[i].low..=ints[i].high() {
-                        crate::tick((v - ints[i].low) as usize);
-                        buckets.entry(v).or_default().push(is(&mut c, i, v));
-                    }
-                }
-                let tight = buckets.len() == ids.len();
-                for ps in buckets.into_values() {
-                    c.count(&ps, "<=", 1, 0);
-                    if tight {
-                        c.add(ps);
-                    }
-                }
-            }
+            Condition::Different(ids) => values.different(&mut c, ids),
             Condition::Machine(ps, next, start, accept) => c.machine(ps, next, *start, accept),
             Condition::Connected(ps, edges) => {
                 connected.push(Connected::new(id, ps.clone(), edges.iter().copied()));
@@ -269,29 +253,7 @@ pub fn compile(model: &Model) -> (Cnf, Rules) {
             )),
         }
     }
-    for (i, g) in connected.iter().enumerate() {
-        for (j, rule) in model.rules.iter().enumerate() {
-            crate::tick(j);
-            if let Condition::Count(
-                ps,
-                Comparison {
-                    op,
-                    target,
-                    guard: 0,
-                },
-            ) = rule
-                && (1..=32).contains(target)
-                && *op != ">="
-                && g.matches(ps.iter().copied())
-            {
-                g.limit(*target as usize, *op == "=", &mut c);
-            }
-        }
-        for (j, other) in connected[..i].iter().enumerate() {
-            crate::tick(j);
-            g.planar_pair(other, &mut c);
-        }
-    }
+    strengthen(&connected, &model.rules, &mut c);
     (
         c,
         Rules {
@@ -366,8 +328,7 @@ impl<'a> Arithmetic<'a> {
     fn sum(
         &mut self,
         c: &mut Cnf,
-        ints: &[Number],
-        is: &mut impl FnMut(&mut Cnf, usize, i64) -> i32,
+        values: &mut Values,
         id: usize,
         bits: &Terms,
         nums: &[(i64, usize)],
@@ -378,6 +339,7 @@ impl<'a> Arithmetic<'a> {
             target: k,
             guard: when,
         } = *cmp;
+        let ints = values.ints;
         let known = &self.known;
         let mut terms = bits.clone();
         // If each weight can occur only once, count it once for
@@ -398,9 +360,10 @@ impl<'a> Arithmetic<'a> {
                     }
                     ids.push(i);
                 }
-                self.distinct
-                    .iter()
-                    .any(|d| ids.iter().all(|i| d.contains(i)))
+                self.distinct.iter().enumerate().any(|(j, d)| {
+                    crate::tick(j);
+                    ids.iter().all(|i| d.contains(i))
+                })
             });
             if exclusive {
                 terms = groups.into_iter().map(|(w, ps)| (w, c.any(ps))).collect();
@@ -413,12 +376,13 @@ impl<'a> Arithmetic<'a> {
         // For short all-different sums, choose the subset of used values.
         if op == "=" && when == 0 && terms.is_empty() && nums.iter().all(|t| t.0 == 1) {
             let ids: Vec<_> = nums.iter().map(|t| t.1).collect();
-            if self.distinct.contains(&ids.as_slice())
+            if ids.len() <= 9
+                && self.distinct.contains(&ids.as_slice())
                 && ids.iter().all(|&i| ints[i].low >= 1 && ints[i].high() <= 9)
             {
                 let mut present = vec![];
                 for v in 1..=9 {
-                    let ps = ids.iter().map(|&i| is(c, i, v)).collect();
+                    let ps = ids.iter().map(|&i| values.equal(c, i, v)).collect();
                     present.push(c.any(ps));
                 }
                 let mut choices = vec![];
@@ -467,7 +431,7 @@ impl<'a> Arithmetic<'a> {
         let unit_count = when == 0 && op == "=" && terms.iter().all(|t| t.0 == 1);
         if !nums.is_empty() || terms.len() > 512 || (terms.len() > 10 && !grouped && !unit_count) {
             let numbers: Vec<_> = nums.iter().map(|t| (t.0, &ints[t.1])).collect();
-            Linear::post(c, &mut self.linear, id, when, bits, &numbers, op, k);
+            Linear::post(c, &mut self.linear, id, bits, &numbers, cmp);
             return;
         }
         // A count over threshold literals explains each bound solely
@@ -478,5 +442,74 @@ impl<'a> Arithmetic<'a> {
             return;
         }
         c.sum(terms, op, k, when);
+    }
+}
+
+// These extra clauses follow from pairs of conditions and help pruning.
+// Correctness of each individual condition is independent of this pass.
+fn strengthen(connected: &[Connected], rules: &[Condition], c: &mut Cnf) {
+    for (i, g) in connected.iter().enumerate() {
+        for (j, rule) in rules.iter().enumerate() {
+            crate::tick(j);
+            if let Condition::Count(
+                ps,
+                Comparison {
+                    op,
+                    target,
+                    guard: 0,
+                },
+            ) = rule
+                && (1..=32).contains(target)
+                && *op != ">="
+                && g.matches(ps.iter().copied())
+            {
+                g.limit(*target as usize, *op == "=", c);
+            }
+        }
+        for (j, other) in connected[..i].iter().enumerate() {
+            crate::tick(j);
+            g.planar_pair(other, c);
+        }
+    }
+}
+
+struct Values<'a> {
+    ints: &'a [Number],
+    bits: HashMap<(usize, i64), i32>,
+}
+impl Values<'_> {
+    // x = v iff x >= v and not x >= v+1. Reuse the same bit everywhere.
+    fn equal(&mut self, c: &mut Cnf, i: usize, v: i64) -> i32 {
+        *self.bits.entry((i, v)).or_insert_with(|| {
+            let lower = self.ints[i].ge(v, c.yes);
+            let above = self.ints[i].ge(v + 1, c.yes);
+            if lower == c.yes {
+                return -above;
+            }
+            if above == -c.yes {
+                return lower;
+            }
+            c.mux(lower, -c.yes, -above)
+        })
+    }
+
+    // Each value occurs at most once. When there are just enough values,
+    // every one must occur.
+    fn different(&mut self, c: &mut Cnf, ids: &[usize]) {
+        let mut buckets = BTreeMap::<i64, Vec<i32>>::new();
+        for &i in ids {
+            crate::poll();
+            for v in self.ints[i].low..=self.ints[i].high() {
+                crate::tick((v - self.ints[i].low) as usize);
+                buckets.entry(v).or_default().push(self.equal(c, i, v));
+            }
+        }
+        let tight = buckets.len() == ids.len();
+        for ps in buckets.into_values() {
+            c.count(&ps, "<=", 1, 0);
+            if tight {
+                c.add(ps);
+            }
+        }
     }
 }

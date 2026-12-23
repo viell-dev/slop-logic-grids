@@ -3,22 +3,28 @@
 //! guard and minimum contributions of the other terms suffice to prove
 //! a cap. If even the minima exceed the budget, the guard must be false.
 use crate::encode::Cnf;
-use crate::graph::{Number, Read, Step};
+use crate::propagate::{Number, Step};
 
 // A nonnegative multiple of a count of consecutive true thresholds.
 // Reversing and negating the thresholds turns x-low into high-x.
 struct Term {
-    weight: i128,
+    weight: i64,
     first: i32,
     width: i32,
 }
 impl Term {
+    // Each factor has magnitude at most 2^31 and every width fits
+    // in i32. Only accumulation across terms needs the wider type.
+    fn cost(&self, n: i32) -> i128 {
+        i128::from(self.weight * i64::from(n))
+    }
+
     fn bit(&self, n: i32) -> i32 {
         self.first + (n - 1)
     }
     // Each number has its own block of bits. The two orientations use
     // opposite ends of that block. Share these lookups across a check.
-    fn minimum(&self, val: &Read, cache: &mut [[i32; 2]]) -> i32 {
+    fn minimum(&self, val: &impl Fn(i32) -> i8, cache: &mut [[i32; 2]]) -> i32 {
         if self.width == 1 {
             return i32::from(val(self.first) > 0);
         }
@@ -49,16 +55,26 @@ pub struct Linear {
 }
 
 impl Linear {
+    pub fn inputs(&self, mut watch: impl FnMut(i32)) {
+        watch(self.guard);
+        for term in &self.terms {
+            watch(term.first);
+        }
+    }
+
     pub fn post(
         c: &mut Cnf,
         out: &mut Vec<Self>,
         id: usize,
-        guard: i32,
         bits: &[(i64, i32)],
         numbers: &[(i64, &Number)],
-        op: &str,
-        k: i64,
+        comparison: &crate::model::Comparison,
     ) {
+        let crate::model::Comparison {
+            guard,
+            target: k,
+            op,
+        } = *comparison;
         let guard = if guard == 0 { c.yes } else { guard };
         for sign in [1i128, -1] {
             if (sign == 1 && op == ">=") || (sign == -1 && op == "<=") {
@@ -79,7 +95,7 @@ impl Linear {
                     -(first + (width - 1))
                 };
                 terms.push(Term {
-                    weight: w.abs(),
+                    weight: i64::try_from(w.abs()).unwrap(),
                     first,
                     width,
                 });
@@ -97,12 +113,7 @@ impl Linear {
             }
             if limit < 0 {
                 c.add([-guard]);
-            } else if terms
-                .iter()
-                .map(|t| t.weight * i128::from(t.width))
-                .sum::<i128>()
-                > limit
-            {
+            } else if terms.iter().map(|t| t.cost(t.width)).sum::<i128>() > limit {
                 let sum = Self {
                     id,
                     guard,
@@ -131,28 +142,29 @@ impl Linear {
         };
         for i in 0..=a.map_or(0, |t| t.width) {
             let x = if i == 0 { c.yes } else { a.unwrap().bit(i) };
-            let rest = self.limit - i128::from(i) * a.map_or(0, |t| t.weight);
+            let rest = self.limit - a.map_or(0, |t| t.cost(i));
             if rest < 0 {
                 c.add([-self.guard, -x]);
                 break;
             }
-            let j = rest / b.weight;
-            if j < i128::from(b.width) {
-                c.add([-self.guard, -x, -b.bit(j as i32 + 1)]);
+            let threshold = rest / i128::from(b.weight);
+            if threshold < i128::from(b.width) {
+                c.add([-self.guard, -x, -b.bit(threshold as i32 + 1)]);
             }
         }
     }
 
-    pub fn check(&self, val: &Read, out: &mut Vec<Step>, cache: &mut [[i32; 2]]) {
+    pub fn check(&self, val: &impl Fn(i32) -> i8, out: &mut Vec<Step>, cache: &mut [[i32; 2]]) {
         let active = val(self.guard);
         if active < 0 {
             return;
         }
         // Each term can consume at most the slack above its current
         // minimum. Only the other minima are needed to justify that cap.
-        let spare = self.terms.iter().fold(self.limit, |left, t| {
-            left - t.weight * i128::from(t.minimum(val, cache))
-        });
+        let spare = self
+            .terms
+            .iter()
+            .fold(self.limit, |left, t| left - t.cost(t.minimum(val, cache)));
         let reason = |skip: Option<usize>, cache: &mut [[i32; 2]]| {
             let mut why = Vec::new();
             if active > 0 {
@@ -178,16 +190,21 @@ impl Linear {
         } else if active > 0 {
             for (i, t) in self.terms.iter().enumerate() {
                 crate::tick(i);
-                let cap = i128::from(t.minimum(val, cache)) + spare / t.weight;
-                if cap < i128::from(t.width) {
-                    let p = -t.bit(cap as i32 + 1);
-                    if val(p) == 0 {
-                        out.push(Step {
-                            rule: self.id,
-                            p,
-                            why: reason(Some(i), cache),
-                        });
-                    }
+                let min = t.minimum(val, cache);
+                // Division of 128-bit values is expensive in Wasm. Most
+                // terms can already reach their full width.
+                if spare >= t.cost(t.width - min) {
+                    continue;
+                }
+                // 0 <= spare < cost(width - min) fits in i64.
+                let cap = min + (spare as i64 / t.weight) as i32;
+                let p = -t.bit(cap + 1);
+                if val(p) == 0 {
+                    out.push(Step {
+                        rule: self.id,
+                        p,
+                        why: reason(Some(i), cache),
+                    });
                 }
             }
         }
