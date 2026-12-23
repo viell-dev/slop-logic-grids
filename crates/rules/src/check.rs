@@ -5,7 +5,7 @@ pub use plain::{Plain, PlainWeb};
 
 use crate::form::{Answer, Areas, Entry, Layer, Links, Place, Puzzle};
 use crate::grids::Spot;
-use crate::walk::{Halt, Mode, Read, Result, Walker};
+use crate::walk::{Halt, Mode, Read, Result, Walker, Way};
 use crate::watch::Watch;
 use std::collections::BTreeMap;
 
@@ -56,6 +56,20 @@ pub fn check(
     answer: &Answer,
     stop: &dyn Fn() -> bool,
 ) -> std::result::Result<Vec<Broken>, Halted> {
+    check_rules(puzzle, &puzzle.required(), answer, stop)
+}
+
+/// What an answer breaks when only these rules have to hold, by their position. Claims among them
+/// have to hold as well.
+///
+/// # Errors
+/// When `stop` says so, or a rule gives numbers that are too large to work with.
+pub fn check_rules(
+    puzzle: &Puzzle,
+    rules: &[usize],
+    answer: &Answer,
+    stop: &dyn Fn() -> bool,
+) -> std::result::Result<Vec<Broken>, Halted> {
     let mut broken = vec![];
     let mut add = |what, places: Vec<Place>| broken.push(Broken { what, places });
     for (k, layer) in puzzle.layers.iter().enumerate() {
@@ -74,14 +88,9 @@ pub fn check(
             add(What::Areas(k), places);
         }
     }
-    for (k, rule) in puzzle
-        .rules
-        .iter()
-        .enumerate()
-        .filter(|(_, rule)| !rule.claim)
-    {
+    for &k in rules {
         let cases = walker
-            .cases(rule)
+            .cases(&puzzle.rules[k], Way::Required)
             .map_err(|why| Halted { why, rule: Some(k) })?;
         let wrong: Vec<_> = cases
             .into_iter()
@@ -125,6 +134,7 @@ fn stray_walls(walker: &Walker<Plain>, k: usize, areas: &Areas) -> Result<Vec<Pl
 /// When `stop` says so, or a rule gives numbers that are too large to work with.
 pub fn every_answer(puzzle: &Puzzle, stop: &dyn Fn() -> bool) -> Result<BTreeMap<Answer, Answer>> {
     let watch = Watch::new(stop);
+    let rules = puzzle.required();
     let mut answer = Answer::printed(puzzle);
     let mut open = vec![];
     for (k, layer) in puzzle.layers.iter().enumerate() {
@@ -141,7 +151,7 @@ pub fn every_answer(puzzle: &Puzzle, stop: &dyn Fn() -> bool) -> Result<BTreeMap
     }
     let mut found = BTreeMap::new();
     loop {
-        if obeys(puzzle, &answer, &watch)? {
+        if obeys(puzzle, &rules, &answer, &watch)? {
             found
                 .entry(answer.seen(puzzle))
                 .or_insert_with(|| answer.clone());
@@ -158,7 +168,7 @@ pub fn every_answer(puzzle: &Puzzle, stop: &dyn Fn() -> bool) -> Result<BTreeMap
     }
 }
 
-fn obeys(puzzle: &Puzzle, answer: &Answer, watch: &Watch) -> Result<bool> {
+fn obeys(puzzle: &Puzzle, rules: &[usize], answer: &Answer, watch: &Watch) -> Result<bool> {
     let plain = Plain::new(answer, watch);
     let walker = Walker::new(puzzle, &plain);
     for (k, areas) in puzzle.areas.iter().enumerate() {
@@ -166,9 +176,9 @@ fn obeys(puzzle: &Puzzle, answer: &Answer, watch: &Watch) -> Result<bool> {
             return Ok(false);
         }
     }
-    for rule in puzzle.rules.iter().filter(|rule| !rule.claim) {
+    for &rule in rules {
         if walker
-            .cases(rule)?
+            .cases(&puzzle.rules[rule], Way::Required)?
             .iter()
             .any(|case| case.on && !case.holds)
         {

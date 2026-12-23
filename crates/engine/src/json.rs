@@ -1,5 +1,6 @@
 //! The same calls with text in and JSON out. The wrappers for other languages pass these on, so all
 //! of them say the same. The README describes what comes out.
+use crate::compare::{Difference, Found, Wordings};
 use crate::prove::{Judgement, Verdict, judge};
 use logic_grids_rules::{
     Answer, Broken, Halt, Halted, PathStep, Place, Problem, Puzzle, What, check as find_broken,
@@ -39,6 +40,64 @@ pub fn prove(file: &str, stop: &dyn Fn() -> bool) -> Value {
     };
     let said = Puzzle::read(file).map(ask);
     said.unwrap_or_else(|problems| told(&problems))
+}
+
+/// Tells whether two rules mean the same. `question` names them by their position, as
+/// `{"one": [2], "other": [3, 4], "granted": [0]}`. Nothing else in the puzzle matters, not even
+/// what is printed of its solution.
+#[must_use]
+pub fn compare(file: &str, question: &str, stop: &dyn Fn() -> bool) -> Value {
+    let ask = || -> Result<_, Vec<_>> {
+        let puzzle = Puzzle::read(file)?.unprinted();
+        let [one, other, granted] =
+            wordings(&puzzle, question).map_err(|text| vec![Problem::from(text)])?;
+        let wordings = Wordings {
+            one: &one,
+            other: &other,
+            granted: &granted,
+        };
+        Ok(compared(&puzzle, &crate::compare(&puzzle, wordings, stop)))
+    };
+    ask().unwrap_or_else(|problems| told(&problems))
+}
+
+fn wordings(puzzle: &Puzzle, question: &str) -> Result<[Vec<usize>; 3], String> {
+    let question: Value = serde_json::from_str(question)
+        .map_err(|error| format!("This is not a question about rules. {error}."))?;
+    let read = |name: &str| -> Result<Vec<usize>, String> {
+        let rule = |at: &Value| {
+            let at = at.as_u64().and_then(|at| usize::try_from(at).ok());
+            at.filter(|&at| at < puzzle.rules().len())
+        };
+        let list = match question.get(name) {
+            None if name == "granted" => return Ok(vec![]),
+            list => list.and_then(Value::as_array),
+        };
+        let rules = list.and_then(|list| list.iter().map(rule).collect());
+        rules.ok_or_else(|| {
+            format!("'{name}' has to be a list of positions in the rules of the puzzle.")
+        })
+    };
+    Ok([read("one")?, read("other")?, read("granted")?])
+}
+
+fn compared(puzzle: &Puzzle, difference: &Difference) -> Value {
+    let mut said = match difference.is_none() {
+        Ok(true) => json!({ "verdict": "same" }),
+        Ok(false) => json!({ "verdict": "different" }),
+        Err(why) => unknown(why),
+    };
+    for (name, found) in [
+        ("one", &difference.only_one),
+        ("other", &difference.only_other),
+    ] {
+        match found {
+            Found::Nothing => said[name] = Value::Null,
+            Found::Example(answer) => said[name] = answer.write(puzzle),
+            Found::Unknown(_) => {}
+        }
+    }
+    said
 }
 
 fn with(mut value: Value, key: &str, more: impl Into<Value>) -> Value {

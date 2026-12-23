@@ -17,7 +17,7 @@ mod pieces;
 mod walk;
 mod watch;
 
-pub use check::{Broken, Halted, Plain, PlainWeb, What, check, every_answer};
+pub use check::{Broken, Halted, Plain, PlainWeb, What, check, check_rules, every_answer};
 pub use form::{
     Answer, Areas, Entry, Is, Kind, Layer, Links, Named, Node, Part, Place, Problem, Puzzle, Rule,
     Sort, Step as PathStep,

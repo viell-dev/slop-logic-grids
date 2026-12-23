@@ -74,10 +74,10 @@ several threads.
 3. **Stopping is never a verdict.** "Couldn't tell" says why.
 4. **A mistake in the engine doesn't take its caller down.** Rust reports such a mistake with a
    panic. Each wrapper turns it into an error in the way its side expects.
-5. **The same few calls everywhere:** read, check, prove, and later compare. A puzzle goes in as the
-   text of its file. Verdicts and messages come out as data that names the rule, the piece and the
-   place. Rust programs get types. The module `json` in `engine` puts them into JSON, and every
-   wrapper passes that on, so all of them say the same.
+5. **The same few calls everywhere:** read, check, prove and compare. A puzzle goes in as the text
+   of its file. Verdicts and messages come out as data that names the rule, the piece and the place.
+   Rust programs get types. The module `json` in `engine` puts them into JSON, and every wrapper
+   passes that on, so all of them say the same.
 
 ## Tests
 

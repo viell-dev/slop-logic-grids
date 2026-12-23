@@ -2,10 +2,10 @@
 use crate::boards::{TINY, planted_puzzle, random_puzzle, read};
 use crate::chances::Chances;
 use crate::{Outcome, demand, print, within};
-use logic_grids_engine::rules::{Answer, Halt, Puzzle, every_answer};
+use logic_grids_engine::rules::{Answer, Halt, Puzzle, What, check_rules, every_answer};
 use logic_grids_engine::solver::{Model, solve};
-use logic_grids_engine::{Judgement, Verdict, judge, prove, translate};
-use serde_json::Value;
+use logic_grids_engine::{Found, Judgement, Verdict, Wordings, judge, prove, translate};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// What the checker finds by trying everything: what the player sees, with the whole answer.
@@ -66,6 +66,9 @@ fn compare_file(file: &Value, by: &mut Chances) -> Result<(Outcome, Option<usize
         })?;
     }
     said_the_long_way(&puzzle, every.len())?;
+    if by.percent(30) {
+        two_wordings(&file, &puzzle, by)?;
+    }
     if every.is_empty() {
         return Ok((outcome, Some(0)));
     }
@@ -109,6 +112,61 @@ fn said_the_long_way(puzzle: &Puzzle, count: usize) -> Result<(), String> {
     demand(found.is_none_or(|found| found == count.min(2)), || {
         format!("{count} answers, but {found:?} without shorter ways")
     })
+}
+
+/// Asks whether some rules mean the same as others, or as nothing at all.
+fn two_wordings(file: &Value, puzzle: &Puzzle, by: &mut Chances) -> Result<(), String> {
+    let mut sides = [vec![], vec![], vec![]];
+    for rule in 0..puzzle.rules().len() {
+        sides[by.below(3)].push(rule);
+    }
+    let [one, other, granted] = &sides;
+    let difference = logic_grids_engine::compare(
+        puzzle,
+        Wordings {
+            one,
+            other,
+            granted,
+        },
+        &within(SECONDS),
+    );
+    // Hidden layers count like all others here.
+    let mut free = file.clone();
+    free["rules"] = json!([]);
+    for layer in free["layers"].as_object_mut().into_iter().flatten() {
+        layer.1["hidden"] = json!(false);
+    }
+    let all = every_answer(&read(&free), &|| false).map_err(|halt| format!("{halt:?}"))?;
+    let mut right = [false; 2];
+    for answer in all.values() {
+        let holds = |rules: &[usize]| {
+            let broken = check_rules(puzzle, rules, answer, &|| false);
+            broken.map(|broken| !broken.iter().any(|one| matches!(one.what, What::Rule(_))))
+        };
+        let Ok([true, one, other]) = [holds(granted), holds(one), holds(other)]
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map(|all| [all[0], all[1], all[2]])
+        else {
+            continue;
+        };
+        right[0] |= one && !other;
+        right[1] |= other && !one;
+    }
+    for (found, right) in [&difference.only_one, &difference.only_other]
+        .into_iter()
+        .zip(right)
+    {
+        let agree = match found {
+            Found::Nothing => !right,
+            Found::Example(_) => right,
+            Found::Unknown(_) => true,
+        };
+        demand(agree, || {
+            format!("{sides:?}: {right} is right, but there is {found:?}")
+        })?;
+    }
+    Ok(())
 }
 
 /// Asks about some right answers, and about those that differ from them in one place.

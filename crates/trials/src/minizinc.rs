@@ -437,7 +437,7 @@ fn say_rules(puzzle: &Puzzle, words: &Words) -> Result<()> {
         }
     }
     for rule in puzzle.rules().iter().filter(|rule| !rule.claim) {
-        for case in walker.cases(rule)? {
+        for case in walker.cases(rule, Way::Required)? {
             words.require(words.any([words.not(case.on), case.holds]));
         }
     }

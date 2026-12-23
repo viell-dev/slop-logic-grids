@@ -629,7 +629,7 @@ fn a_search_that_is_stopped_never_looks_finished() {
             };
             let mut answers = vec![];
             // Ask at every single step.
-            let done = search(&model, &Watch::new(&stop, 0), |a| answers.push(a));
+            let done = search(&model, 2, &Watch::new(&stop, 0), |a| answers.push(a));
             shown(&model, &answers);
             assert!(answers.len() <= whole.answers.len());
             if done.is_ok() {

@@ -11,9 +11,9 @@ if ("problems" in proof) console.log(proof.problems);
 else if (proof.verdict === "one") console.log("The only answer:", proof.answers[0]);
 ```
 
-- `read` tells what is wrong with a file, `check` whether an answer is right, and `prove` how many
-  answers there are. `src/said.ts` describes what they say. A puzzle goes in as the text of its
-  [file](../../crates/rules/FILE.md).
+- `read` tells what is wrong with a file, `check` whether an answer is right, `prove` how many
+  answers there are, and `compare` whether two rules mean the same. `src/said.ts` describes what
+  they say. A puzzle goes in as the text of its [file](../../crates/rules/FILE.md).
 - `startEngine` runs it in a worker, so the page keeps working. It takes one call after another. An
   `AbortSignal` as the last argument ends a call at once.
 - `loadEngine` runs it in the same thread, for a worker of your own or for Node.js.
