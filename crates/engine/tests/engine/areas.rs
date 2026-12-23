@@ -1,0 +1,179 @@
+//! What a rule asks about every area. Every way to fill in a small board is judged by trying, and by
+//! the conditions with and without shorter ways to say them.
+use super::{agree, puzzle, verdict};
+use logic_grids_engine::Verdict;
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+
+fn areas() -> Value {
+    json!(["areas", "area"])
+}
+fn cells() -> Value {
+    json!(["every", "cell"])
+}
+/// The cells of an area.
+fn of(area: &str) -> Value {
+    json!(["at", area, "cell"])
+}
+/// Areas between the walls that the player draws, on a board with two dots.
+fn walls(grid: (&str, i32, i32), rules: &Value) -> usize {
+    let dots = if grid.0 == "square" {
+        ["f:0,0", "f:1,1"]
+    } else {
+        ["f:0,1,R", "f:1,1,L"]
+    };
+    let rest = json!({
+        "layers": { "wall": { "on": "inner side" } },
+        "marks": { "dot": { "on": "cell", "at": dots } },
+        "areas": { "area": { "walls": "wall" } },
+        "rules": rules,
+    });
+    agree(&puzzle(grid, &rest))
+}
+
+/// How many of the cells around a corner lie in an area.
+fn around_corner() -> Value {
+    json!(["count", "x", ["at", "v", "cell"], ["in", "x", of("a")]])
+}
+/// As many as there are ways to cut a board into rectangles.
+#[test]
+fn areas_that_are_rectangles() {
+    let corners = json!(["every", "corner"]);
+    let rule = |must: Value| json!([{ "each": ["a", areas()], "must": must }]);
+    let count = around_corner();
+    let three = json!(["=", 3, count]);
+    let same = [
+        json!(["all", "v", corners, ["!=", 3, count]]),
+        json!(["not", ["some", "v", corners, three]]),
+        json!(["=", 0, ["count", "v", corners, three]]),
+    ];
+    for must in same {
+        assert_eq!(walls(("square", 2, 2), &rule(must.clone())), 8);
+        assert_eq!(walls(("square", 3, 2), &rule(must)), 34);
+    }
+}
+
+#[test]
+fn what_is_asked_about_every_area() {
+    let dot = |x: &str| json!(["has", "dot", x]);
+    let dotted = json!(["some", "x", of("a"), dot("x")]);
+    let first = json!(["in", ["first", cells()], of("a")]);
+    let corners = json!(["every", "corner"]);
+    let full = json!(["=", around_corner(), ["count", "x", ["at", "v", "cell"]]]);
+    let parts = [
+        dotted.clone(),
+        first.clone(),
+        json!(["all", "x", of("a"), dot("x")]),
+        json!(["<=", ["count", "x", of("a")], 2]),
+        json!(["some", "v", corners, full]),
+        json!([
+            "some",
+            "x",
+            of("a"),
+            ["not", ["in", "x", ["area", "area", ["last", cells()]]]]
+        ]),
+        json!([
+            "all",
+            "x",
+            of("a"),
+            ["all", "y", of("a"), ["or", dot("x"), ["not", dot("y")]]]
+        ]),
+        json!([
+            "all",
+            "s",
+            ["every", "inner side"],
+            [
+                "if",
+                ["value", "wall", "s"],
+                ["some", "x", ["at", "s", "cell"], ["in", "x", of("a")]]
+            ]
+        ]),
+    ];
+    let mut counts = BTreeSet::new();
+    let mut try_out = |must: &Value| {
+        for quantifier in ["all", "some"] {
+            for among in [
+                areas(),
+                json!(["where", "b", areas(), ["some", "x", of("b"), dot("x")]]),
+            ] {
+                let whole = json!([quantifier, "a", among, must]);
+                for grid in [("square", 2, 2), ("triangle", 2, 1)] {
+                    counts.insert(walls(grid, &json!([{ "must": whole }])));
+                    counts.insert(walls(grid, &json!([{ "must": ["not", whole] }])));
+                }
+            }
+        }
+    };
+    for (k, one) in parts.iter().enumerate() {
+        try_out(one);
+        for other in &parts[..k] {
+            try_out(&json!(["and", one, ["not", other]]));
+            try_out(&json!(["or", other, one]));
+            try_out(&json!(["if", one, other]));
+        }
+    }
+    assert!(counts.len() > 8, "{counts:?}");
+}
+
+/// The solver is asked about single places up to some number of them, and adds up over the whole
+/// area beyond that.
+#[test]
+fn few_and_many_places_add_up_alike() {
+    let dots: Vec<_> = (0..11).map(|x| format!("f:{x},0")).collect();
+    let mut counts = BTreeSet::new();
+    for many in [3, 7, 8, 9, 10, 11] {
+        for at in ["f:0,0", "f:10,0"] {
+            let count = json!(["count", "x", ["area", "area", "c"], ["has", "dot", "x"]]);
+            let rest = json!({
+                "layers": { "shade": { "on": "cell" } },
+                "marks": {
+                    "dot": { "on": "cell", "at": dots[..many] },
+                    "clue": { "on": "cell", "at": { at: 3 } },
+                },
+                // A cell that isn't shaded is in no area.
+                "areas": { "area": { "of": ["c", ["value", "shade", "c"]] } },
+                "rules": [{ "each": ["c", ["given", "clue"]], "must": ["=", ["value", "clue", "c"], count] }],
+            });
+            counts.insert(agree(&puzzle(("square", 11, 1), &rest)));
+        }
+    }
+    assert!(counts.len() > 3, "{counts:?}");
+}
+
+/// The rule about corners asks the same about every area and every corner. It would take very long
+/// to ask it about all pairs of them.
+#[test]
+fn a_large_board_falls_into_rectangles() {
+    let board = |own: &[(&str, i32)]| {
+        let mut clues = json!({
+            "f:3,1": 6, "f:6,1": 15, "f:9,2": 5, "f:3,3": 12, "f:6,3": 9, "f:8,4": 4, "f:0,4": 4,
+            "f:9,7": 3, "f:1,7": 6, "f:5,6": 4, "f:6,6": 2, "f:7,6": 4, "f:2,7": 9, "f:8,7": 3,
+            "f:6,9": 2, "f:1,9": 2,
+        });
+        for &(cell, clue) in own {
+            clues[cell] = clue.into();
+        }
+        let around = json!(["!=", 3, around_corner()]);
+        let hold = json!(["count", "x", of("a"), ["has", "clue", "x"]]);
+        let size = json!(["count", "x", ["area", "area", "c"]]);
+        let rest = json!({
+            "layers": { "wall": { "on": "inner side" } },
+            "marks": { "clue": { "on": "cell", "at": clues } },
+            "areas": { "area": { "walls": "wall" } },
+            "rules": [
+                { "each": ["a", areas()], "must": ["all", "v", ["every", "corner"], around] },
+                { "each": ["a", areas()], "must": ["=", 1, hold] },
+                { "each": ["c", ["given", "clue"]], "must": ["=", ["value", "clue", "c"], size] },
+            ],
+        });
+        verdict(&puzzle(("square", 10, 10), &rest))
+    };
+    assert!(matches!(
+        board(&[("f:0,0", 8), ("f:9,9", 2)]),
+        Verdict::One(_)
+    ));
+    assert!(matches!(
+        board(&[("f:0,0", 7), ("f:9,9", 3)]),
+        Verdict::None
+    ));
+}

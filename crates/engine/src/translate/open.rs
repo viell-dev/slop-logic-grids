@@ -13,6 +13,8 @@ use std::rc::Rc;
 
 /// Counting value by value pays off only for few values.
 const FEW_VALUES: i64 = 40;
+/// Up to how many other places are asked about one by one to add something up in an area.
+const FEW_PLACES: usize = 8;
 
 /// Where the solver keeps what stands on a place.
 pub enum Held {
@@ -51,6 +53,7 @@ pub struct Open<'a> {
     /// By the position of the layer and the number of the place. Nothing where the layer doesn't
     /// lie.
     pub held: Vec<Vec<Option<Held>>>,
+    /// Finds shorter ways, if they are wanted.
     pairs: Option<Pairs<'a>>,
     divided: Kept<(i64, SumKey), (Sum, Sum)>,
 }
@@ -58,7 +61,7 @@ pub struct Open<'a> {
 type Item = Counted<Truth, Sum>;
 
 impl<'a> Open<'a> {
-    pub fn new(puzzle: &'a Puzzle, model: Builder<'a>, pairs: bool) -> Result<Self> {
+    pub fn new(puzzle: &'a Puzzle, model: Builder<'a>, short: bool) -> Result<Self> {
         let hold = |layer: &Layer| {
             let places = layer.lies.iter().enumerate();
             let held = places.map(|(k, &lies)| lies.then(|| hold(&model, layer, k)).transpose());
@@ -68,7 +71,7 @@ impl<'a> Open<'a> {
             held: puzzle.layers().iter().map(hold).collect::<Result<_>>()?,
             model,
             puzzle,
-            pairs: pairs.then(|| Pairs::new(puzzle)),
+            pairs: short.then(|| Pairs::new(puzzle)),
             divided: Kept::default(),
         })
     }
@@ -668,7 +671,7 @@ impl Mode for Open<'_> {
 
     fn web(&self, on: &[Truth], links: Vec<WebLink<Truth>>, exact: bool) -> Result<Rc<Web>> {
         let on = self.settle_all(on)?;
-        let few = std::env::var("FEW").map_or(8, |few| few.parse().unwrap());
+        let few = if self.pairs.is_some() { FEW_PLACES } else { 0 };
         let links = links.into_iter().map(|WebLink { a, b, joined }| {
             Ok(WebLink {
                 a,
