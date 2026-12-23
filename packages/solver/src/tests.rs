@@ -9,8 +9,29 @@ thread_local! {
     static STEPS: RefCell<Vec<Step>> = const { RefCell::new(Vec::new()) };
 }
 
-pub fn record(steps: &[Step]) {
-    STEPS.with_borrow_mut(|all| all.extend_from_slice(steps));
+pub fn record(steps: &[Step], rules: &super::Rules, val: &impl Fn(i32) -> i8) {
+    for step in steps {
+        assert!(
+            step.why.iter().all(|&p| val(p) > 0),
+            "unassigned premise {step:?}"
+        );
+        if let Some((_, bits, k)) = rules.sums.iter().find(|(id, _, _)| *id == step.rule)
+            && bits.iter().any(|p| p.abs() > rules.yes)
+        {
+            // A compiled count may contain disjunctions of mutually
+            // exclusive digits. Check that count alone, even allowing
+            // the auxiliary bits to vary independently of the clauses.
+            let mut required: HashSet<_> = step.why.iter().copied().collect();
+            if step.p != 0 {
+                required.insert(-step.p);
+            }
+            let min = bits.iter().filter(|p| required.contains(p)).count() as i64;
+            let max = bits.iter().filter(|&&p| !required.contains(&-p)).count() as i64;
+            assert!(min > *k || max < *k, "bad count reason {step:?}");
+        } else {
+            STEPS.with_borrow_mut(|all| all.push(step.clone()));
+        }
+    }
 }
 
 struct Random(u64);
@@ -328,7 +349,7 @@ fn check(m: &Model, counts: &mut [usize; 5]) {
 
 #[test]
 fn enumeration_and_reasons() {
-    let mut rng = Random(0xfacade12);
+    let mut rng = Random(0xfaca_de12);
     let mut counts = [0; 5];
     for _ in 0..1500 {
         check(&rng.model(), &mut counts);

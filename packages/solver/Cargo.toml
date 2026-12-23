@@ -24,3 +24,7 @@ pedantic = { level = "warn", priority = -1 }
 cast_sign_loss = "allow"
 cast_possible_truncation = "allow"
 cast_possible_wrap = "allow"
+
+# Keep the normal release profile for third-party search code.
+[profile.release.package."*"]
+overflow-checks = false

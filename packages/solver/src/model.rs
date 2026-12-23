@@ -69,7 +69,7 @@ impl Reader<'_> {
         }
     }
     fn rule(&mut self) -> Condition {
-        use Condition::*;
+        use Condition::{Areas, Connected, Count, Different, Is, Loop, Machine, Or, Sum, Totals};
         match self.word() {
             0 => Or(self.list(Self::word)),
             1 => Count(self.list(Self::word), self.comparison()),

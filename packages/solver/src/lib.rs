@@ -3,14 +3,17 @@ mod encode;
 mod faces;
 mod graph;
 mod linear;
-use batsat::{BasicSolver, Lit, SolverInterface, Theory, TheoryArg, Var, lbool};
-use graph::{Rules, Step};
 mod model;
+mod schedule;
+use batsat::{BasicSolver, Lit, SolverInterface, Theory, TheoryArg, Var, lbool};
+mod propagate;
 use model::{Condition, Model};
+use propagate::{Rules, Step};
 
 struct Adapter {
     order: Vec<Var>,
     levels: usize,
+    schedule: schedule::Schedule,
     reasons: Vec<Vec<Lit>>,
     rules: Rules,
     steps: Vec<Step>,
@@ -24,11 +27,13 @@ impl Theory for Adapter {
     }
     fn pop_levels(&mut self, n: usize) {
         self.levels -= n;
+        self.schedule.reset();
     }
     fn explain_propagation(&mut self, p: Lit) -> &[Lit] {
         &self.reasons[p.var().idx() as usize]
     }
     fn final_check(&mut self, a: &mut TheoryArg) {
+        self.schedule.reset();
         self.partial_check(a);
     }
     fn partial_check(&mut self, a: &mut TheoryArg) {
@@ -44,9 +49,10 @@ impl Theory for Adapter {
             }
         };
         self.steps.clear();
-        self.rules.check(&val, &mut self.steps);
+        self.rules
+            .check(&val, &mut self.steps, self.schedule.changed(a.model()));
         #[cfg(test)]
-        tests::record(&self.steps);
+        tests::record(&self.steps, &self.rules, &val);
         for Step {
             rule: _rule,
             p,
@@ -80,6 +86,11 @@ impl Theory for Adapter {
         }
     }
 }
+/// Search a validated model for up to two visibly distinct assignments.
+///
+/// # Panics
+/// An unknown SAT result is a defect. The deadline hook exits directly
+/// through the host before such a result can reach us.
 pub fn solve(model: &Model, mut answer: impl FnMut(String, Vec<i32>)) {
     let n = model.bools;
     let (cnf, rules) = encode::compile(model);
@@ -127,11 +138,13 @@ pub fn solve(model: &Model, mut answer: impl FnMut(String, Vec<i32>)) {
     let mut th = Adapter {
         order: order.clone(),
         levels: 0,
+        schedule: schedule::Schedule::new(&rules, &order),
         reasons: vec![vec![]; cnf.n as usize],
         rules,
         steps: vec![],
     };
     for attempt in 0..2 {
+        th.schedule.reset();
         let res = sat.solve_limited_th(&mut th, &[]);
 
         if res == lbool::FALSE {

@@ -4,12 +4,12 @@
 //! negative addition in the lower bound and every positive one in the
 //! upper bound, even if they could not all be chosen together.
 use crate::encode::Cnf;
-use crate::graph::{Number, Read, Step};
-type Edge = (usize, usize, i32);
+use crate::model::Link;
+use crate::propagate::{Number, Step};
 pub struct Areas {
     parts: Vec<Part>,
     id: usize,
-    edges: Vec<Edge>,
+    edges: Vec<Link>,
     adj: Vec<Vec<(usize, i32)>>,
     targets: Vec<Option<usize>>,
     amounts: Option<Vec<usize>>,
@@ -20,32 +20,48 @@ struct Part {
     tree: Vec<i32>,
 }
 impl Areas {
+    pub fn inputs(&self, ints: &[Number], mut watch: impl FnMut(i32)) {
+        for &(_, _, wall) in &self.edges {
+            watch(wall);
+        }
+        for &i in self
+            .targets
+            .iter()
+            .flatten()
+            .chain(self.amounts.iter().flatten())
+        {
+            if let Some(&first) = ints[i].bits.first() {
+                watch(first);
+            }
+        }
+    }
+
     pub fn new(
         id: usize,
-        edges: Vec<Edge>,
+        edges: Vec<Link>,
         targets: Vec<Option<usize>>,
         amounts: Option<Vec<usize>>,
         ints: &[Number],
-        c: &mut Cnf,
+        cnf: &mut Cnf,
     ) -> Self {
         let mut adj = vec![vec![]; targets.len()];
-        for &(a, b, w) in &edges {
-            adj[a].push((b, w));
-            adj[b].push((a, w));
+        for &(from, to, wall) in &edges {
+            adj[from].push((to, wall));
+            adj[to].push((from, wall));
             // Two targets in the same area agree at every threshold.
-            if let (Some(i), Some(j)) = (targets[a], targets[b]) {
+            if let (Some(i), Some(j)) = (targets[from], targets[to]) {
                 if i == j {
                     continue;
                 }
-                let (x, y) = (&ints[i], &ints[j]);
-                if x.high() < y.low || y.high() < x.low {
-                    c.add([w]);
+                let (left, right) = (&ints[i], &ints[j]);
+                if left.high() < right.low || right.high() < left.low {
+                    cnf.add([wall]);
                     continue;
                 }
-                for k in x.low.min(y.low) + 1..=x.high().max(y.high()) {
-                    let (p, q) = (x.ge(k, c.yes), y.ge(k, c.yes));
-                    c.add([w, -p, q]);
-                    c.add([w, p, -q]);
+                for threshold in left.low.min(right.low) + 1..=left.high().max(right.high()) {
+                    let (lhs, rhs) = (left.ge(threshold, cnf.yes), right.ge(threshold, cnf.yes));
+                    cnf.add([wall, -lhs, rhs]);
+                    cnf.add([wall, lhs, -rhs]);
                 }
             }
         }
@@ -58,10 +74,11 @@ impl Areas {
             amounts,
         }
     }
-    fn parts(&mut self, val: &Read) -> (Vec<usize>, usize) {
+    fn parts(&mut self, val: &impl Fn(i32) -> i8) -> (Vec<usize>, usize) {
         let mut labels = vec![usize::MAX; self.adj.len()];
         let mut count = 0;
         for root in 0..labels.len() {
+            crate::tick(root);
             if labels[root] != usize::MAX {
                 continue;
             }
@@ -73,6 +90,7 @@ impl Areas {
 
             let mut i = 0;
             while i < cells.len() {
+                crate::tick(i);
                 for &(v, w) in &self.adj[cells[i]] {
                     if val(w) < 0 && labels[v] == usize::MAX {
                         labels[v] = count;
@@ -86,7 +104,13 @@ impl Areas {
         }
         (labels, count)
     }
-    pub fn check(&mut self, val: &Read, ints: &[Number], yes: i32, out: &mut Vec<Step>) {
+    pub fn check(
+        &mut self,
+        val: &impl Fn(i32) -> i8,
+        ints: &[Number],
+        yes: i32,
+        out: &mut Vec<Step>,
+    ) {
         let (fixed, count) = self.parts(val);
         let groups = &self.parts[..count];
         let signed = self.amounts.iter().flatten().any(|&i| ints[i].low < 0);
@@ -103,223 +127,340 @@ impl Areas {
                 }
             }
         }
-        let amount = |v: usize| self.amounts.as_ref().map(|xs| &ints[xs[v]]);
         let amounts: Vec<_> = (0..fixed.len())
-            .map(|v| amount(v).map_or((1, 1), |x| x.range(val)))
+            .map(|v| self.amount(v, ints).map_or((1, 1), |x| x.range(val)))
             .collect();
-        let bounds = |v: usize| amounts[v];
-
-        let mut seen = vec![false; fixed.len()];
-        let mut todo: Vec<usize> = vec![];
-        let mut why_lo = vec![];
-        let mut why_hi = vec![];
-        let mut fence = vec![];
-        let mut sums = Vec::with_capacity(count);
-        for g in groups {
-            let mut lo = 0;
-            let mut hi = 0;
-            for &v in &g.cells {
-                let (a, b) = bounds(v);
-                lo += a;
-                hi += b;
-            }
-            sums.push((lo, hi));
-        }
+        let sums = groups
+            .iter()
+            .map(|g| {
+                g.cells.iter().fold((0, 0), |(lo, hi), &v| {
+                    (lo + amounts[v].0, hi + amounts[v].1)
+                })
+            })
+            .collect();
+        let state = Components {
+            areas: self,
+            ints,
+            yes,
+            val,
+            fixed,
+            amounts,
+            sums,
+            signed,
+        };
+        let mut work = Work::default();
+        work.seen.resize(state.fixed.len(), false);
         for (index, g) in groups.iter().enumerate() {
             crate::tick(index);
-            let mut lower = i64::MIN;
-            let mut upper = i64::MAX;
-            let mut low_lit = yes;
-            let mut high_lit = yes;
-            for &v in &g.cells {
-                let Some(i) = self.targets[v] else { continue };
-                let x = &ints[i];
-                let (a, b) = x.range(val);
-                if a > lower {
-                    lower = a;
-                    low_lit = x.ge(a, yes);
-                }
-                if b < upper {
-                    upper = b;
-                    high_lit = -x.ge(b + 1, yes);
-                }
-            }
-            if lower == i64::MIN {
+            let Some(target) = state.target(g) else {
                 continue;
-            }
-            if lower > upper {
+            };
+            if target.lower > target.upper {
                 let mut why = g.tree.clone();
-                why.extend([low_lit, high_lit]);
+                why.extend([target.low_lit, target.high_lit]);
                 out.push(step(0, why));
                 return;
             }
-
-            why_lo.clear();
-            why_lo.extend_from_slice(&g.tree);
-            why_hi.clear();
-            why_hi.extend_from_slice(&g.tree);
-            for &v in &g.cells {
-                if let Some(x) = amount(v) {
-                    let (a, b) = bounds(v);
-                    if a > x.low {
-                        why_lo.push(x.ge(a, yes));
-                    }
-                    if b < x.high() {
-                        why_hi.push(-x.ge(b + 1, yes));
-                    }
-                }
+            state.constrain(index, &target, &mut work, out);
+            if out.last().is_some_and(|s| s.p == 0) {
+                return;
             }
-            // Flood through unfixed walls. A cell whose target cannot
-            // match ours is a barrier, even if its own walls are undecided.
-            // Once the upper bound can neither reduce a target nor
-            // raise a member's amount, positive additions need no more work.
-            let mut flood = |enough: i64, fence: &mut Vec<i32>| {
-                let (mut lo, mut hi) = sums[index];
-                fence.extend([low_lit, high_lit]);
-                seen.fill(false);
-                todo.clear();
-                todo.extend(&g.cells);
-                for &v in &todo {
-                    seen[v] = true;
-                }
+        }
+    }
 
-                let mut i = 0;
-                while i < todo.len() {
-                    crate::tick(i);
-                    if !signed && hi >= enough {
-                        return (lo, i64::MAX);
-                    }
-                    let v = todo[i];
-                    i += 1;
-                    for &(u, w) in &self.adj[v] {
-                        if seen[u] {
-                            continue;
-                        }
+    fn amount<'a>(&self, v: usize, ints: &'a [Number]) -> Option<&'a Number> {
+        self.amounts.as_ref().map(|xs| &ints[xs[v]])
+    }
+}
 
-                        if val(w) > 0 {
-                            fence.push(w);
-                            continue;
-                        }
-                        seen[u] = true;
-                        if let Some(t) = self.targets[u] {
-                            let x = &ints[t];
-                            let (a, b) = x.range(val);
-                            if a > upper {
-                                fence.push(x.ge(a, yes));
-                                continue;
-                            }
-                            if b < lower {
-                                fence.push(-x.ge(b + 1, yes));
-                                continue;
-                            }
-                        }
-                        let (a, b) = bounds(u);
-                        lo += a.min(0);
-                        hi += b.max(0);
-                        if let Some(x) = amount(u) {
-                            if x.low < 0 && a > x.low {
-                                fence.push(x.ge(a, yes));
-                            }
-                            if x.high() > 0 && b < x.high() {
-                                fence.push(-x.ge(b + 1, yes));
-                            }
-                        }
-                        todo.push(u);
-                    }
-                }
-                (lo, hi)
+// One snapshot of the components linked by open edges. Every deduction
+// below uses the same trail prefix, even when several share a variable.
+struct Components<'a, F> {
+    areas: &'a Areas,
+    ints: &'a [Number],
+    yes: i32,
+    val: &'a F,
+    fixed: Vec<usize>,
+    amounts: Vec<(i64, i64)>,
+    sums: Vec<(i64, i64)>,
+    signed: bool,
+}
+struct Target {
+    lower: i64,
+    upper: i64,
+    low_lit: i32,
+    high_lit: i32,
+}
+#[derive(Default)]
+struct Work {
+    seen: Vec<bool>,
+    todo: Vec<usize>,
+    why_lo: Vec<i32>,
+    why_hi: Vec<i32>,
+    fence: Vec<i32>,
+}
+impl<F: Fn(i32) -> i8> Components<'_, F> {
+    fn step(&self, p: i32, why: Vec<i32>) -> Step {
+        Step {
+            rule: self.areas.id,
+            p,
+            why,
+        }
+    }
+    fn target(&self, part: &Part) -> Option<Target> {
+        let (ints, yes, val) = (self.ints, self.yes, self.val);
+        let mut lower = i64::MIN;
+        let mut upper = i64::MAX;
+        let mut low_lit = yes;
+        let mut high_lit = yes;
+        for &place in &part.cells {
+            let Some(i) = self.areas.targets[place] else {
+                continue;
             };
-            fence.clear();
-            let delta = g
-                .cells
-                .iter()
-                .map(|&v| bounds(v).1 - bounds(v).0)
-                .max()
-                .unwrap();
-            let (lo, hi) = flood(upper.max(lower + delta), &mut fence);
-            if signed {
-                why_lo.extend(&fence);
+            let number = &ints[i];
+            let (minimum, maximum) = number.range(val);
+            if minimum > lower {
+                lower = minimum;
+                low_lit = number.ge(minimum, yes);
             }
-            why_hi.extend_from_slice(&fence);
-            for &v in &g.cells {
-                if let Some(i) = self.targets[v] {
-                    let x = &ints[i];
-                    let (a, b) = x.range(val);
-                    if a < lo {
-                        out.push(step(x.ge(lo, yes), why_lo.clone()));
-                    }
-                    if b > hi {
-                        out.push(step(-x.ge(hi + 1, yes), why_hi.clone()));
-                    }
+            if maximum < upper {
+                upper = maximum;
+                high_lit = -number.ge(maximum + 1, yes);
+            }
+        }
+
+        (lower != i64::MIN).then_some(Target {
+            lower,
+            upper,
+            low_lit,
+            high_lit,
+        })
+    }
+
+    fn constrain(&self, index: usize, target: &Target, work: &mut Work, out: &mut Vec<Step>) {
+        let part = &self.areas.parts[index];
+        let Target {
+            lower,
+            upper,
+            low_lit,
+            high_lit,
+        } = *target;
+        let (ints, yes, val) = (self.ints, self.yes, self.val);
+        let bounds = |i: usize| self.amounts[i];
+        let amount = |place| self.areas.amount(place, ints);
+        let Work {
+            why_lo,
+            why_hi,
+            fence,
+            seen,
+            todo,
+        } = work;
+        why_lo.clear();
+        why_lo.extend_from_slice(&part.tree);
+        why_hi.clear();
+        why_hi.extend_from_slice(&part.tree);
+        for &place in &part.cells {
+            if let Some(number) = amount(place) {
+                let (minimum, maximum) = bounds(place);
+                if minimum > number.low {
+                    why_lo.push(number.ge(minimum, yes));
                 }
-                if let Some(x) = amount(v) {
-                    let (a, b) = x.range(val);
-                    if a + upper - lo < b {
-                        let mut why = why_lo.clone();
-                        why.push(high_lit);
-                        out.push(step(-x.ge(a + upper - lo + 1, yes), why));
-                    }
-                    if hi != i64::MAX && b + lower - hi > a {
-                        let mut why = why_hi.clone();
-                        why.push(low_lit);
-                        out.push(step(x.ge(b + lower - hi, yes), why));
-                    }
+                if maximum < number.high() {
+                    why_hi.push(-number.ge(maximum + 1, yes));
                 }
             }
-            // If the present sum cannot suffice, at least one exit must open.
-            if sums[index].1 < lower || sums[index].0 > upper {
-                let mut exit = None;
-                let mut several = false;
-                for &v in &g.cells {
-                    for &(u, w) in &self.adj[v] {
-                        if fixed[u] != index && val(w) == 0 {
-                            several |= exit.is_some();
-                            exit = Some(w);
-                        }
+        }
+        fence.clear();
+        let delta = part
+            .cells
+            .iter()
+            .map(|&place| bounds(place).1 - bounds(place).0)
+            .max()
+            .unwrap();
+        let (lo, hi) = self.flood(index, target, upper.max(lower + delta), fence, seen, todo);
+        if self.signed {
+            why_lo.extend_from_slice(fence);
+        }
+        why_hi.extend_from_slice(fence);
+        for &place in &part.cells {
+            if let Some(i) = self.areas.targets[place] {
+                let number = &ints[i];
+                let (minimum, maximum) = number.range(val);
+                if minimum < lo {
+                    out.push(self.step(number.ge(lo, yes), why_lo.clone()));
+                }
+                if maximum > hi {
+                    out.push(self.step(-number.ge(hi + 1, yes), why_hi.clone()));
+                }
+            }
+            if let Some(number) = amount(place) {
+                let (minimum, maximum) = bounds(place);
+                if minimum + upper - lo < maximum {
+                    let mut why = why_lo.clone();
+                    why.push(high_lit);
+                    out.push(self.step(-number.ge(minimum + upper - lo + 1, yes), why));
+                }
+                if hi != i64::MAX && maximum + lower - hi > minimum {
+                    let mut why = why_hi.clone();
+                    why.push(low_lit);
+                    out.push(self.step(number.ge(maximum + lower - hi, yes), why));
+                }
+            }
+        }
+
+        if self.sums[index].1 < lower || self.sums[index].0 > upper {
+            self.force_exit(index, target, out);
+            if out.last().is_some_and(|s| s.p == 0) {
+                return;
+            }
+        }
+        if !self.signed {
+            self.prevent_overflow(index, target, why_lo, out);
+        }
+    }
+
+    // Flood through unfixed walls. A cell whose target cannot
+    // match ours is minimum barrier, even if its own walls are undecided.
+    // Once the upper bound can neither reduce minimum target nor
+    // raise minimum member's amount, positive additions need no more work.
+    fn flood(
+        &self,
+        index: usize,
+        target: &Target,
+        enough: i64,
+        fence: &mut Vec<i32>,
+        seen: &mut [bool],
+        todo: &mut Vec<usize>,
+    ) -> (i64, i64) {
+        let Target {
+            lower,
+            upper,
+            low_lit,
+            high_lit,
+        } = *target;
+        let part = &self.areas.parts[index];
+        let (ints, yes, val) = (self.ints, self.yes, self.val);
+        let amount = |place| self.areas.amount(place, ints);
+        let (mut lo, mut hi) = self.sums[index];
+        fence.extend([low_lit, high_lit]);
+        seen.fill(false);
+        todo.clear();
+        todo.extend(&part.cells);
+        for &place in todo.iter() {
+            seen[place] = true;
+        }
+
+        let mut i = 0;
+        while i < todo.len() {
+            crate::tick(i);
+            if i == 1024 {
+                crate::poll();
+            }
+            if !self.signed && hi >= enough {
+                return (lo, i64::MAX);
+            }
+            let cell = todo[i];
+            i += 1;
+            for &(neighbor, wall) in &self.areas.adj[cell] {
+                if seen[neighbor] {
+                    continue;
+                }
+
+                if val(wall) > 0 {
+                    fence.push(wall);
+                    continue;
+                }
+                seen[neighbor] = true;
+                if let Some(t) = self.areas.targets[neighbor] {
+                    let number = &ints[t];
+                    let (minimum, maximum) = number.range(val);
+                    if minimum > upper {
+                        fence.push(number.ge(minimum, yes));
+                        continue;
+                    }
+                    if maximum < lower {
+                        fence.push(-number.ge(maximum + 1, yes));
+                        continue;
                     }
                 }
-                if !several {
-                    let mut why = g.tree.clone();
-                    let below = sums[index].1 < lower;
-                    why.push(if below { low_lit } else { high_lit });
-                    for &v in &g.cells {
-                        if let Some(x) = amount(v) {
-                            let (a, b) = bounds(v);
-                            why.push(if below {
-                                -x.ge(b + 1, yes)
-                            } else {
-                                x.ge(a, yes)
-                            });
-                        }
-                        for &(u, w) in &self.adj[v] {
-                            if fixed[u] != index && val(w) > 0 {
-                                why.push(w);
-                            }
-                        }
+                let (minimum, maximum) = self.amounts[neighbor];
+                lo += minimum.min(0);
+                hi += maximum.max(0);
+                if let Some(number) = amount(neighbor) {
+                    if number.low < 0 && minimum > number.low {
+                        fence.push(number.ge(minimum, yes));
                     }
-                    out.push(step(-exit.unwrap_or(0), why));
-                    if exit.is_none() {
+                    if number.high() > 0 && maximum < number.high() {
+                        fence.push(-number.ge(maximum + 1, yes));
+                    }
+                }
+                todo.push(neighbor);
+            }
+        }
+        (lo, hi)
+    }
+    // A component outside the target interval needs at least one open exit.
+    // Cite every closed exit and the offending bound to force its last one.
+    fn force_exit(&self, index: usize, target: &Target, out: &mut Vec<Step>) {
+        let g = &self.areas.parts[index];
+        let (yes, val) = (self.yes, self.val);
+        let below = self.sums[index].1 < target.lower;
+        let mut exit = None;
+        for &v in &g.cells {
+            for &(u, w) in &self.areas.adj[v] {
+                if self.fixed[u] != index && val(w) == 0 {
+                    if exit.is_some() {
                         return;
                     }
+                    exit = Some(w);
                 }
             }
-            // Joining another settled group can exceed a size or a positive sum.
-            if !signed {
-                for &v in &g.cells {
-                    for &(u, w) in &self.adj[v] {
-                        let j = fixed[u];
-                        if val(w) == 0 && j != index && lo + sums[j].0 > upper {
-                            let mut why = why_lo.clone();
-                            why.push(high_lit);
-                            why.extend(&groups[j].tree);
-                            for &t in &groups[j].cells {
-                                if let Some(x) = amount(t) {
-                                    why.push(x.ge(x.range(val).0, yes));
-                                }
-                            }
-                            out.push(step(w, why));
+        }
+        let mut why = g.tree.clone();
+        why.push(if below {
+            target.low_lit
+        } else {
+            target.high_lit
+        });
+        for &v in &g.cells {
+            if let Some(x) = self.areas.amount(v, self.ints) {
+                let (a, b) = self.amounts[v];
+                why.push(if below {
+                    -x.ge(b + 1, yes)
+                } else {
+                    x.ge(a, yes)
+                });
+            }
+            for &(u, w) in &self.areas.adj[v] {
+                if self.fixed[u] != index && val(w) > 0 {
+                    why.push(w);
+                }
+            }
+        }
+        out.push(self.step(-exit.unwrap_or(0), why));
+    }
+
+    // With nonnegative amounts, both trees and their minimum amounts
+    // prove the merged component would already exceed the target.
+    fn prevent_overflow(&self, index: usize, target: &Target, why_lo: &[i32], out: &mut Vec<Step>) {
+        let g = &self.areas.parts[index];
+        for &v in &g.cells {
+            for &(u, w) in &self.areas.adj[v] {
+                let j = self.fixed[u];
+                if (self.val)(w) == 0
+                    && j != index
+                    && self.sums[index].0 + self.sums[j].0 > target.upper
+                {
+                    let mut why = why_lo.to_vec();
+                    why.push(target.high_lit);
+                    let other = &self.areas.parts[j];
+                    why.extend(&other.tree);
+                    for &t in &other.cells {
+                        if let Some(x) = self.areas.amount(t, self.ints) {
+                            why.push(x.ge(self.amounts[t].0, self.yes));
                         }
                     }
+                    out.push(self.step(w, why));
                 }
             }
         }

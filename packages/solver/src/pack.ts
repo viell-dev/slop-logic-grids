@@ -138,7 +138,6 @@ export function pack(model: Conditions, poll: () => void, exhausted: () => never
         tuple(rule, tag - 4);
         put(tag);
         number(rule[1], 0);
-        if (rule[0] === "loop" && rule[1] >= 2 ** 27) exhausted();
         list(rule[2]);
         for (const edge of rule[2]) {
           tuple(edge, 3);

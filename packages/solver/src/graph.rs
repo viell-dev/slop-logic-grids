@@ -3,151 +3,40 @@
 //! Removing a mandatory bridge gives the same certificate for forcing it.
 //! Loops use this test on the line graph (one vertex per link). Clauses
 //! require at least one link and degree zero or two at every point.
-use crate::{areas::Areas, encode::Cnf};
-
-// Signed, one-based literals. A step says the conjunction of why implies p
-// (zero denotes a conflict). The callback returns -1, 0, 1 for false, open, true.
-pub type Read<'a> = dyn Fn(i32) -> i8 + 'a;
-#[derive(Debug, Clone)]
-pub struct Step {
-    pub rule: usize,
-    pub p: i32,
-    pub why: Vec<i32>,
-}
-pub struct Number {
-    pub low: i64,
-    pub bits: Vec<i32>,
-}
-impl Number {
-    pub fn high(&self) -> i64 {
-        self.low + self.bits.len() as i64
-    }
-    pub fn ge(&self, k: i64, yes: i32) -> i32 {
-        if k <= self.low {
-            yes
-        } else if k > self.high() {
-            -yes
-        } else {
-            self.bits[(k - self.low - 1) as usize]
-        }
-    }
-    pub fn range(&self, val: &Read) -> (i64, i64) {
-        (
-            self.low + self.bits.partition_point(|&b| val(b) > 0) as i64,
-            self.low + self.bits.partition_point(|&b| val(b) >= 0) as i64,
-        )
-    }
-}
-pub struct Rules {
-    pub minima: Vec<[i32; 2]>,
-    pub linear: Vec<crate::linear::Linear>,
-    pub sums: Vec<(usize, Vec<i32>, i64)>,
-    pub ints: Vec<Number>,
-    pub connected: Vec<Connected>,
-    pub areas: Vec<Areas>,
-    pub yes: i32,
-}
-impl Rules {
-    pub fn check(&mut self, val: &Read, out: &mut Vec<Step>) {
-        self.minima.fill([-1; 2]);
-        for (i, sum) in self.linear.iter().enumerate() {
-            crate::tick(i);
-            sum.check(val, out, &mut self.minima);
-            if out.last().is_some_and(|s| s.p == 0) {
-                return;
-            }
-        }
-        // At either tight bound all remaining terms are forced. Keep
-        // repeated terms in the count even if they name the same bit.
-        for &(rule, ref xs, k) in &self.sums {
-            let mut lo = 0;
-            let mut hi = xs.len() as i64;
-            for &x in xs {
-                match val(x) {
-                    1 => lo += 1,
-                    -1 => hi -= 1,
-                    _ => (),
-                }
-            }
-            if lo < k && k < hi {
-                continue;
-            }
-            let sign = if lo >= k { 1 } else { -1 };
-            let why: Vec<_> = xs
-                .iter()
-                .map(|&x| x * sign)
-                .filter(|&p| val(p) > 0)
-                .collect();
-            if lo > k || hi < k {
-                out.push(Step { rule, p: 0, why });
-                return;
-            }
-            for &x in xs {
-                if val(x) == 0 {
-                    out.push(Step {
-                        rule,
-                        p: -sign * x,
-                        why: why.clone(),
-                    });
-                }
-            }
-        }
-        for g in &mut self.connected {
-            if g.cached.len() == g.x.len() && g.x.iter().zip(&g.cached).all(|(&x, &v)| val(x) == v)
-            {
-                continue;
-            }
-            let start = out.len();
-            g.check(val, out);
-            g.cached.clear();
-            if out.len() == start {
-                g.cached.extend(g.x.iter().map(|&x| val(x)));
-            }
-
-            if out.last().is_some_and(|s| s.p == 0) {
-                return;
-            }
-        }
-        for a in &mut self.areas {
-            a.check(val, &self.ints, self.yes, out);
-            if out.last().is_some_and(|s| s.p == 0) {
-                return;
-            }
-        }
-    }
-}
+use crate::{encode::Cnf, propagate::Step};
 
 pub struct Connected {
-    cached: Vec<i8>,
     id: usize,
-    x: Vec<i32>,
+    pub literals: Vec<i32>,
     adj: Vec<Vec<usize>>,
 }
 impl Connected {
     pub fn new(id: usize, x: Vec<i32>, edges: impl Iterator<Item = (usize, usize)>) -> Self {
         let mut adj = vec![vec![]; x.len()];
-        for (a, b) in edges {
+        for (i, (a, b)) in edges.enumerate() {
+            crate::tick(i);
             adj[a].push(b);
             adj[b].push(a);
         }
         Self {
             id,
-            x,
+            literals: x,
             adj,
-            cached: vec![],
         }
     }
     pub fn cycle(id: usize, n: usize, links: &[(usize, usize, i32)], c: &mut Cnf) -> Self {
-        let mut touch = vec![vec![]; n];
+        // Degree-zero points contribute nothing, even on a sparse graph.
+        let mut touch = std::collections::BTreeMap::<usize, Vec<usize>>::new();
         let mut x = vec![];
         for (i, &(a, b, p)) in links.iter().enumerate() {
-            touch[a].push(i);
-            touch[b].push(i);
+            debug_assert!(a < n && b < n);
+            touch.entry(a).or_default().push(i);
+            touch.entry(b).or_default().push(i);
             x.push(p);
         }
         c.add(x.clone());
         let mut edges = vec![];
-        for (index, at) in touch.into_iter().enumerate() {
+        for (index, at) in touch.into_values().enumerate() {
             crate::tick(index);
             let ps: Vec<_> = at.iter().map(|&i| x[i]).collect();
             for (k, &i) in at.iter().enumerate() {
@@ -167,24 +56,25 @@ impl Connected {
     }
 
     pub fn matches(&self, ps: impl ExactSizeIterator<Item = i32>) -> bool {
-        ps.len() == self.x.len() && ps.eq(self.x.iter().copied())
+        ps.len() == self.literals.len() && ps.eq(self.literals.iter().copied())
     }
     // A connected set of at most k members cannot span k edges.
     // At distance k-1 at least one shortest-path predecessor must be live.
     pub fn limit(&self, k: usize, exact: bool, c: &mut Cnf) {
         // With at least two selected vertices, none can be isolated.
         if exact && k > 1 {
-            for (i, &p) in self.x.iter().enumerate() {
+            for (i, &p) in self.literals.iter().enumerate() {
                 let mut ps = vec![-p];
-                ps.extend(self.adj[i].iter().map(|&j| self.x[j]));
+                ps.extend(self.adj[i].iter().map(|&j| self.literals[j]));
                 c.add(ps);
             }
         }
-        if self.x.len() > 512 {
+        if self.literals.len() > 512 {
             return;
         }
-        for (root, &p) in self.x.iter().enumerate() {
-            let mut dist = vec![usize::MAX; self.x.len()];
+        for (root, &p) in self.literals.iter().enumerate() {
+            crate::poll();
+            let mut dist = vec![usize::MAX; self.literals.len()];
             let mut queue = vec![root];
             dist[root] = 0;
             let mut i = 0;
@@ -198,7 +88,7 @@ impl Connected {
                     }
                 }
             }
-            for (v, &q) in self.x.iter().enumerate() {
+            for (v, &q) in self.literals.iter().enumerate() {
                 if v < root && dist[v] >= k {
                     c.add([-p, -q]);
                 }
@@ -208,7 +98,7 @@ impl Connected {
                         self.adj[v]
                             .iter()
                             .filter(|&&u| dist[u] < dist[v])
-                            .map(|&u| self.x[u]),
+                            .map(|&u| self.literals[u]),
                     );
                     c.add(clause);
                 }
@@ -219,14 +109,20 @@ impl Connected {
     // On any face the two colours cannot alternate four times. Otherwise
     // disjoint paths joining the two pairs would have to cross.
     pub fn planar_pair(&self, g: &Self, c: &mut Cnf) {
-        if self.adj != g.adj || !self.x.iter().zip(&g.x).all(|(&a, &b)| a == -b) {
+        if self.adj != g.adj
+            || !self
+                .literals
+                .iter()
+                .zip(&g.literals)
+                .all(|(&a, &b)| a == -b)
+        {
             return;
         }
         let Some(faces) = crate::faces::faces(&self.adj) else {
             return;
         };
         for face in faces {
-            let x: Vec<_> = face.iter().map(|&i| self.x[i]).collect();
+            let x: Vec<_> = face.iter().map(|&i| self.literals[i]).collect();
             if x.len() < 4 {
                 continue;
             }
@@ -241,14 +137,14 @@ impl Connected {
             }
         }
     }
-    fn check(&self, val: &Read, out: &mut Vec<Step>) {
-        let Some(root) = self.x.iter().position(|&x| val(x) > 0) else {
+    pub fn check(&self, val: &impl Fn(i32) -> i8, out: &mut Vec<Step>) {
+        let Some(root) = self.literals.iter().position(|&x| val(x) > 0) else {
             return;
         };
         let mut d = Walk {
             g: self,
-            values: self.x.iter().map(|&x| val(x)).collect(),
-            seen: vec![0; self.x.len()],
+            values: self.literals.iter().map(|&x| val(x)).collect(),
+            seen: vec![0; self.literals.len()],
 
             bridges: vec![],
         };
@@ -260,7 +156,7 @@ impl Connected {
             }
             if v > 0 {
                 let mut why = d.cut(i, root, None);
-                why.extend([self.x[i], self.x[root]]);
+                why.extend([self.literals[i], self.literals[root]]);
                 out.push(Step {
                     rule: self.id,
                     p: 0,
@@ -272,12 +168,12 @@ impl Connected {
         }
         if !outside.is_empty() {
             let mut why = d.boundary(root, None);
-            why.push(self.x[root]);
+            why.push(self.literals[root]);
             for i in outside {
                 crate::tick(out.len());
                 out.push(Step {
                     rule: self.id,
-                    p: -self.x[i],
+                    p: -self.literals[i],
                     why: why.clone(),
                 });
             }
@@ -285,10 +181,10 @@ impl Connected {
         for &(bridge, target) in &d.bridges {
             crate::poll();
             let mut why = d.cut(target, root, Some(bridge));
-            why.extend([self.x[root], self.x[target]]);
+            why.extend([self.literals[root], self.literals[target]]);
             out.push(Step {
                 rule: self.id,
-                p: self.x[bridge],
+                p: self.literals[bridge],
                 why,
             });
         }
@@ -373,13 +269,14 @@ impl Walk<'_> {
         seen[start] = true;
         let mut cut = vec![];
         while let Some(u) = stack.pop() {
-            for &v in &self.g.adj[u] {
+            for (j, &v) in self.g.adj[u].iter().enumerate() {
+                crate::tick(j);
                 if seen[v] || Some(v) == omit {
                     continue;
                 }
                 seen[v] = true;
                 if self.values[v] < 0 {
-                    cut.push(-self.g.x[v]);
+                    cut.push(-self.g.literals[v]);
                 } else {
                     stack.push(v);
                 }

@@ -56,6 +56,6 @@ pub unsafe extern "C" fn search(ptr: *const i32, n: usize) {
     let words = unsafe { std::slice::from_raw_parts(ptr, n) };
     let model = crate::model::Reader(words).model();
     super::solve(&model, |bits, ints| unsafe {
-        found(bits.as_ptr(), bits.len(), ints.as_ptr(), ints.len())
+        found(bits.as_ptr(), bits.len(), ints.as_ptr(), ints.len());
     });
 }

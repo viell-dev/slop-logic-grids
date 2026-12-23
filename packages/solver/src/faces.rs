@@ -39,48 +39,7 @@ pub fn faces(adj: &[Vec<usize>]) -> Option<Vec<Vec<usize>>> {
         return None;
     }
     let edge = |a: usize, b: usize| (a.min(b), a.max(b));
-    let mut cycles: BTreeSet<(usize, Vec<usize>)> = BTreeSet::new();
-    let mut from = vec![usize::MAX; places];
-    for &v in &live {
-        for (i, &a) in near[v].iter().enumerate() {
-            crate::poll();
-            // The shortest ways from one neighbour to the others, not through `v`.
-            from.fill(usize::MAX);
-            from[a] = a;
-            from[v] = v;
-            let (mut layer, mut length) = (vec![a], 2);
-            while !layer.is_empty() && length < LONGEST {
-                length += 1;
-                let mut next = vec![];
-                for p in layer {
-                    for &x in &near[p] {
-                        if from[x] == usize::MAX {
-                            from[x] = p;
-                            next.push(x);
-                        }
-                    }
-                }
-                layer = next;
-            }
-            for &b in &near[v][i + 1..] {
-                if from[b] == usize::MAX {
-                    continue;
-                }
-                let mut cycle = vec![v, b];
-                while cycle[cycle.len() - 1] != a {
-                    cycle.push(from[cycle[cycle.len() - 1]]);
-                }
-                // Every cycle is written from its least place towards the smaller neighbour.
-                let n = cycle.len();
-                let least = (0..n).min_by_key(|&i| cycle[i])?;
-                cycle.rotate_left(least);
-                if cycle[1] > cycle[n - 1] {
-                    cycle[1..].reverse();
-                }
-                let _ = cycles.insert((n, cycle));
-            }
-        }
-    }
+    let cycles = short_cycles(&near, &live)?;
     let mut used: HashMap<(usize, usize), u8> = HashMap::new();
     for &v in &live {
         for &x in &near[v] {
@@ -96,7 +55,9 @@ pub fn faces(adj: &[Vec<usize>]) -> Option<Vec<Vec<usize>>> {
     for (_, cycle) in cycles {
         let edges = around(&cycle);
         if edges.iter().all(|e| used[e] < 2) {
-            edges.iter().for_each(|e| *used.get_mut(e).unwrap() += 1);
+            for e in &edges {
+                *used.get_mut(e).unwrap() += 1;
+            }
             faces.push(cycle);
         }
     }
@@ -139,21 +100,69 @@ pub fn faces(adj: &[Vec<usize>]) -> Option<Vec<Vec<usize>>> {
             turn.entry((v, b)).or_default().push(a);
         }
     }
-    let reach = |first: usize, next: &dyn Fn(usize) -> Vec<usize>| {
-        let mut seen = BTreeSet::from([first]);
-        let mut queue = vec![first];
-        while let Some(p) = queue.pop() {
-            queue.extend(next(p).into_iter().filter(|&x| seen.insert(x)));
-        }
-        seen.len()
-    };
     let whole = live
         .first()
-        .is_none_or(|&v| reach(v, &|p| near[p].clone()) == live.len());
+        .is_none_or(|&v| reach(v, |p| near[p].clone()) == live.len());
     let round = |&v: &usize| {
         let own = &near[v];
         own.iter().all(|&x| turn[&(v, x)].len() == 2)
-            && reach(own[0], &|x| turn[&(v, x)].clone()) == own.len()
+            && reach(own[0], |x| turn[&(v, x)].clone()) == own.len()
     };
     (whole && live.iter().all(round)).then_some(faces)
+}
+
+fn short_cycles(near: &[Vec<usize>], live: &[usize]) -> Option<BTreeSet<(usize, Vec<usize>)>> {
+    let places = near.len();
+    let mut cycles: BTreeSet<(usize, Vec<usize>)> = BTreeSet::new();
+    let mut from = vec![usize::MAX; places];
+    for &v in live {
+        for (i, &a) in near[v].iter().enumerate() {
+            crate::poll();
+            // The shortest ways from one neighbour to the others, not through `v`.
+            from.fill(usize::MAX);
+            from[a] = a;
+            from[v] = v;
+            let (mut layer, mut length) = (vec![a], 2);
+            while !layer.is_empty() && length < LONGEST {
+                length += 1;
+                let mut next = vec![];
+                for p in layer {
+                    for &x in &near[p] {
+                        if from[x] == usize::MAX {
+                            from[x] = p;
+                            next.push(x);
+                        }
+                    }
+                }
+                layer = next;
+            }
+            for &b in &near[v][i + 1..] {
+                if from[b] == usize::MAX {
+                    continue;
+                }
+                let mut cycle = vec![v, b];
+                while cycle[cycle.len() - 1] != a {
+                    cycle.push(from[cycle[cycle.len() - 1]]);
+                }
+                // Every cycle is written from its least place towards the smaller neighbour.
+                let n = cycle.len();
+                let least = (0..n).min_by_key(|&i| cycle[i])?;
+                cycle.rotate_left(least);
+                if cycle[1] > cycle[n - 1] {
+                    cycle[1..].reverse();
+                }
+                let _ = cycles.insert((n, cycle));
+            }
+        }
+    }
+    Some(cycles)
+}
+
+fn reach(first: usize, next: impl Fn(usize) -> Vec<usize>) -> usize {
+    let mut seen = BTreeSet::from([first]);
+    let mut queue = vec![first];
+    while let Some(p) = queue.pop() {
+        queue.extend(next(p).into_iter().filter(|&x| seen.insert(x)));
+    }
+    seen.len()
 }
