@@ -75,6 +75,9 @@ On 23 December they [agreed to this plan](https://github.com/viell-dev/slop-logi
 and decided for Prototype 25 that the panel tells an author when their rule could be a familiar one
 in disguise.
 
+Later that day they decided that the engine stands on its own and can be used without the website,
+and agreed to write all of it in Rust. [The engine](./engine.md) says how it is divided and why.
+
 Drawing, sharing and playing a puzzle never need a rule. That stays as it is.
 
 ## How it works
@@ -148,8 +151,8 @@ area" can compare every pair of cells, or count each digit once per area. In one
 the difference between 223,000 conditions and 5,400. The engine chooses such forms by itself, and
 authors never see them.
 
-It runs in the browser, away from the page, with a limit for time and memory, and can be stopped at
-any moment. Nothing is sent anywhere.
+On the website it runs in the browser, away from the page, with a limit for time and memory, and can
+be stopped at any moment. Nothing is sent anywhere. The same engine also runs without a browser.
 
 ## The same rule in other words
 
@@ -195,8 +198,9 @@ and ends with something that runs. The first goes through all parts at once, so 
 polished before the whole works.
 
 1. **From file to proof.** Three small puzzles: the example above, one on triangles, and one where a
-   rule uses the result of another and needs a hidden choice. With all four verdicts, in Node and in
-   a browser. The list of puzzles for measuring speed is fixed here, before anyone tunes for it.
+   rule uses the result of another and needs a hidden choice. With all four verdicts, in a browser
+   and without one. The list of puzzles for measuring speed is fixed here, before anyone tunes for
+   it.
 2. **Numbers, lines and counting.** All pieces for digits, comparisons, "not" and "exactly one of",
    with the tests on tiny boards and the second solver.
 3. **What hangs together.** Connected cells, loops, areas and what can be reached. Fast where a rule
@@ -206,24 +210,20 @@ polished before the whole works.
 5. **Ready-made rules.** Names, blanks, sentences and messages, and comparing two rules.
 6. **The proof.** The evidence below, a report, and a tag.
 
-The code goes into `packages/`. The form of a rule, the grids and the checker are in TypeScript,
-like the rest, and the solver is in Rust. The app doesn't depend on either yet.
+The app doesn't depend on the engine yet.
 
 ## Code
 
-| Folder             | Holds                                                                                                                                               |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/rules/`  | The form of a rule and its messages, the grids, the checker, the translation to plain conditions, the ready-made rules, and the verdict. TypeScript |
-| `packages/solver/` | The solver: BatSat with our own methods. Rust, built to WebAssembly, and a small module that loads it                                               |
+The engine is a group of Rust crates in `crates/`. [The engine](./engine.md) names them, says why
+they are divided that way, and what every program that uses them can rely on.
 
 - Only a file in `grids/` knows the shape of a cell. Every test of a piece runs on all grids that it
   makes sense on.
 - A piece is written once: what it takes, what it means, and its words. The checker and the
   translation walk the same tree with it.
-- The rules package hands the solver a list of plain conditions, and knows nothing else about it. A
-  test can put another solver in its place.
+- The engine hands the solver a list of plain conditions, and knows nothing else about it.
 - BatSat stays an ordinary dependency until something needs a change in it.
-- Rust is only needed to work on the solver. The designer builds without it.
+- Rust is only needed to work on the engine. The designer builds without it.
 
 ## Finished when
 
