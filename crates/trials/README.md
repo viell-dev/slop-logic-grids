@@ -52,3 +52,8 @@ A new piece has to come up in `writer.rs`. A test fails until it does.
 ## Speed
 
 `trials speed` proves the puzzles of [the speed list](./speed/README.md).
+
+## Another build
+
+`trials lines` prints puzzles with what the engine says about each. The [package for
+browsers](../../packages/engine/README.md#building) compares that with the WebAssembly build.

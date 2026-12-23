@@ -51,7 +51,7 @@ impl From<&Verdict> for Outcome {
 }
 
 /// Stops after some seconds.
-fn within(seconds: u64) -> impl Fn() -> bool {
+pub fn within(seconds: u64) -> impl Fn() -> bool {
     let until = Instant::now() + Duration::from_secs(seconds);
     move || Instant::now() > until
 }

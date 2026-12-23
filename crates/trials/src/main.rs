@@ -1,5 +1,6 @@
 //! Runs the long tests. The README says how.
-use logic_grids_trials::{every, judge, speed};
+use logic_grids_engine::json;
+use logic_grids_trials::{boards, every, judge, speed, within};
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::process::ExitCode;
@@ -8,7 +9,8 @@ use std::time::{Duration, Instant};
 const USAGE: &str = "Usage:
   trials every [seconds] [first seed]            compares with trying every answer
   trials judge [seconds] [first seed] [solver]   compares with a solver of MiniZinc
-  trials speed [seconds for each] [part of a name]";
+  trials speed [seconds for each] [part of a name]
+  trials lines [count] [first seed]              prints puzzles with what the engine says";
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -17,7 +19,7 @@ fn main() -> ExitCode {
         Some(text) => text.parse().ok(),
         None => Some(otherwise),
     };
-    let Some((seconds, first)) = number(1, 60).zip(match args.first() {
+    let Some((amount, first)) = number(1, 60).zip(match args.first() {
         Some(&"speed") => Some(0),
         _ => number(2, 1),
     }) else {
@@ -25,17 +27,21 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let wrong = match args.first() {
-        Some(&"every") => run(seconds, first, |seed, tell, _| {
+        Some(&"every") => run(amount, first, |seed, tell, _| {
             tell(&format!("{:?}", every::compare(seed)?));
             Ok(())
         }),
         Some(&"judge") => {
             let solver = args.get(3).unwrap_or(&"cp-sat");
-            run(seconds, first, |seed, tell, stop| {
+            run(amount, first, |seed, tell, stop| {
                 judge::narrow(seed, solver, stop, tell)
             })
         }
-        Some(&"speed") => speed::run(seconds, args.get(2).unwrap_or(&"")),
+        Some(&"speed") => speed::run(amount, args.get(2).unwrap_or(&"")),
+        Some(&"lines") => {
+            print_lines(amount, first);
+            0
+        }
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::FAILURE;
@@ -45,6 +51,23 @@ fn main() -> ExitCode {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+/// Prints puzzles for a comparison with another build of the engine. Every line holds one, and what
+/// this build says about it. Those that take longer than a few seconds are left out.
+fn print_lines(count: u64, first: u64) {
+    for seed in first..first + count {
+        let puzzle = match seed % 3 {
+            0 => boards::random_puzzle(seed),
+            1 => boards::planted_puzzle(seed, &boards::TINY).0,
+            _ => boards::planted_puzzle(seed, &boards::ORDINARY).0,
+        };
+        let said = json::prove(&puzzle.to_string(), &within(5));
+        if said["verdict"] == "stopped" {
+            continue;
+        }
+        println!("{{\"puzzle\":{puzzle},\"said\":{said}}}");
     }
 }
 

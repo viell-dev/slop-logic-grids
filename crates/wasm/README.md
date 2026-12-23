@@ -1,0 +1,25 @@
+# WebAssembly
+
+The engine for a browser, or for anything else that runs WebAssembly. JavaScript uses it through
+[`packages/engine`](../../packages/engine/README.md), which is the other side of what is described
+here.
+
+Text crosses as UTF-8. The other side calls `room` with the size of a text, writes the text there,
+and passes the place and the size to a call. Each room is used once.
+
+| The engine offers | What it does                                                        |
+| ----------------- | ------------------------------------------------------------------- |
+| `room`            | Makes room for a text                                               |
+| `read`            | Says what is wrong with a puzzle                                    |
+| `check`           | Says whether an answer is right. Takes a puzzle, and then an answer |
+| `prove`           | Says how many answers a puzzle has                                  |
+
+| It needs from `env` | What for                                                                               |
+| ------------------- | -------------------------------------------------------------------------------------- |
+| `stop`              | It asks often. Anything but 0 stops it, for example when time or memory is running out |
+| `told`              | Takes [what the call says](../engine/README.md#as-json), before the call comes back    |
+| `failed`            | Hears about a mistake in the engine, as text                                           |
+| `out_of_memory`     | Hears that no memory is left                                                           |
+
+The last two must throw. Then the instance can't be used again, because it stopped in the middle of
+something. It never has more than one gigabyte.

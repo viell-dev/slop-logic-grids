@@ -1,0 +1,37 @@
+/** What a call has to say. The engine makes these as JSON. */
+
+/** What stands on places, by the names of the layer and of the place, as `known` in a file. */
+export type Answer = Record<string, Record<string, boolean | number>>;
+
+/** Something in the file of a puzzle, or in an answer, that doesn't fit. */
+export type Problem = {
+  /** Whole sentences for the author. */
+  text: string;
+  /** The position in the list of rules, if it is about a rule. */
+  rule?: number;
+  /** The name of the areas, if it is about those. */
+  areas?: string;
+  /** The way from there to the piece: `["must", 2, 1]`. */
+  path?: (string | number)[];
+  /** Nothing is wrong, but something has not been filled in yet. */
+  gap?: true;
+};
+export type Problems = { problems: Problem[] };
+
+/** Nobody can tell. That is never a verdict. */
+export type Unknown =
+  | { verdict: "stopped"; why: "time" | "memory" }
+  /** A rule needs something that the engine can't work out. */
+  | { verdict: "cannot say"; text: string; rule?: number };
+
+/** How many answers a puzzle has, with up to two of them. */
+export type Proof = ({ verdict: "none" | "one" | "more" } | Unknown) & { answers: Answer[] };
+
+/** What a wrong answer breaks, and where. A rule about the whole puzzle names no places. */
+export type Broken = ({ rule: number } | { layer: string } | { areas: string }) & { places: string[] };
+
+export type Check =
+  | { verdict: "right" }
+  /** When there are hidden choices, nobody can say what is broken. */
+  | { verdict: "wrong"; broken?: Broken[] }
+  | Unknown;
