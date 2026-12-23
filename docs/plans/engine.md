@@ -42,8 +42,8 @@ They live in `crates/`, in one Cargo workspace.
 An `ffi` crate, with functions that C and most other languages can call, has its place next to
 `wasm` and `cli`. It is written when something needs it.
 
-In `packages/`, `engine` is the npm package that the website will use. It holds the built
-WebAssembly file, its types and the worker.
+In `packages/`, [`engine`](../../packages/engine/README.md) is the npm package that the website will
+use. It builds the WebAssembly file, and holds its types and the worker.
 
 **Something becomes its own crate** when somebody could use it without the rest, or when it brings
 something that the others shouldn't have to carry, such as a dependency or `unsafe` code. Otherwise
@@ -72,15 +72,16 @@ several threads.
    what it has. It reads no clock and never ends the program. A browser has no clock that plain Rust
    can read, and a server may want to stop for other reasons than time.
 2. **Memory has a limit too.** Rust ends the whole program when memory runs out, and a library can't
-   prevent that. So a wrapper counts the memory in use and stops the engine in time. In a browser,
-   the limit of the WebAssembly memory is the second line of defence. A server should also run the
-   engine in a process of its own.
+   prevent that. So the caller also stops it when it uses too much. In a browser, the limit of the
+   WebAssembly memory is the second line of defence. On a server, run the engine in a process of its
+   own, and let the system limit it.
 3. **Stopping is never a verdict.** "Couldn't tell" says why.
 4. **A mistake in the engine doesn't take its caller down.** Rust reports such a mistake with a
    panic. Each wrapper turns it into an error in the way its side expects.
 5. **The same few calls everywhere:** read, check, prove, and later compare. A puzzle goes in as the
    text of its file. Verdicts and messages come out as data that names the rule, the piece and the
-   place. The wrappers pass both as JSON. Rust programs get types.
+   place. Rust programs get types. The module `json` in `engine` puts them into JSON, and every
+   wrapper passes that on, so all of them say the same.
 
 ## Tests
 
