@@ -13,8 +13,8 @@ pub enum Of {
     Line,
     /// An item of the set `group`.
     Group,
-    /// One of the areas called `zone`.
-    Area,
+    /// One of the areas with this name.
+    Area(&'static str),
 }
 
 impl Of {
@@ -32,7 +32,7 @@ impl Of {
 }
 const SPOTS: [Of; 3] = [Of::Cell, Of::Side, Of::Corner];
 /// Those that have cells.
-const WIDE: [Of; 3] = [Of::Line, Of::Group, Of::Area];
+const WIDE: [Of; 4] = [Of::Line, Of::Group, Of::Area("zone"), Of::Area("part")];
 
 /// The names that a tree can use, with what they stand for.
 #[derive(Clone, Default)]
@@ -61,13 +61,21 @@ enum Want {
 pub struct Writer<'a> {
     pub by: Chances,
     board: &'a Puzzle,
-    /// Whether there are areas that a rule can ask for.
-    areas: bool,
+    /// The areas that a rule can ask for.
+    areas: Vec<&'static str>,
     named: usize,
     /// Names of rules that others can ask about, with what they are said for.
     asked: Vec<(String, Option<Of>)>,
 }
 
+/// Puts something else where a tree speaks of `z`.
+fn put(tree: &Value, other: &Value) -> Value {
+    match tree {
+        Value::Array(parts) => parts.iter().map(|part| put(part, other)).collect(),
+        Value::String(name) if name == "z" => other.clone(),
+        _ => tree.clone(),
+    }
+}
 fn every(of: Of) -> Value {
     json!(["every", of.word()])
 }
@@ -78,7 +86,7 @@ impl<'a> Writer<'a> {
         Self {
             by,
             board,
-            areas: false,
+            areas: vec![],
             named: 0,
             asked: vec![],
         }
@@ -107,7 +115,7 @@ impl<'a> Writer<'a> {
         if self.by.percent(30) {
             tree = self.only("where", &tree, of, scope, deep);
         }
-        if of != Of::Area && self.by.percent(10) {
+        if !matches!(of, Of::Area(_)) && self.by.percent(10) {
             tree = self.only("while", &tree, of, scope, deep);
         }
         let own = scope.names(&[of]);
@@ -126,11 +134,12 @@ impl<'a> Writer<'a> {
         if !near.is_empty() && self.by.percent(60) {
             return self.at(scope, &near);
         }
-        if self.areas && self.by.percent(40) {
+        if !self.areas.is_empty() && self.by.percent(40) {
+            let areas = *self.by.pick(&self.areas);
             return if !cells.is_empty() && self.by.percent(60) {
-                (json!(["area", "zone", self.by.pick(&cells)]), Of::Cell)
+                (json!(["area", areas, self.by.pick(&cells)]), Of::Cell)
             } else {
-                (json!(["areas", "zone"]), Of::Area)
+                (json!(["areas", areas]), Of::Area(areas))
             };
         }
         if deep > 0 && self.by.percent(10) {
@@ -447,11 +456,10 @@ impl<'a> Writer<'a> {
                 json!(["in", one, among])
             }
             8 => self.connected(scope, less),
-            9 if self.areas => json!([
-                "in",
-                self.some_cell(scope),
-                ["area", "zone", self.some_cell(scope)]
-            ]),
+            9 if !self.areas.is_empty() => {
+                let area = self.area(scope);
+                json!(["in", self.some_cell(scope), area])
+            }
             10 => {
                 let how = self.one_of(&["moved", "turned", "turned or flipped"]);
                 json!([
@@ -475,9 +483,8 @@ impl<'a> Writer<'a> {
             (json!(["every", "inner side"]), Of::Side),
             (json!(["given", "clue"]), Of::Cell),
         ];
-        if self.areas {
-            let area = json!(["area", "zone", ["first", every(Of::Cell)]]);
-            among.push((area, Of::Cell));
+        if !self.areas.is_empty() {
+            among.push((self.area(&Scope::default()), Of::Cell));
         }
         let (among, of) = self.by.pick(&among).clone();
         let name = self.name();
@@ -488,6 +495,11 @@ impl<'a> Writer<'a> {
         };
         let tree = [json!("connected"), name.into(), among, holds].into_iter();
         tree.chain(self.touch(of)).collect()
+    }
+    /// The area that some cell lies in.
+    fn area(&mut self, scope: &Scope) -> Value {
+        let areas = *self.by.pick(&self.areas);
+        json!(["area", areas, self.some_cell(scope)])
     }
     fn some_cell(&mut self, scope: &Scope) -> Value {
         let cells = scope.names(&[Of::Cell]);
@@ -502,16 +514,40 @@ impl<'a> Writer<'a> {
         if !wide.is_empty() && self.by.percent(60) {
             return json!(["at", self.by.pick(&wide), "cell"]);
         }
-        if self.areas && self.by.percent(60) {
-            return json!(["area", "zone", self.some_cell(scope)]);
+        if !self.areas.is_empty() && self.by.percent(60) {
+            return self.area(scope);
         }
         self.only("where", &every(Of::Cell), Of::Cell, scope, deep + 1)
     }
 
+    /// Areas called `zone`, and often some called `part` that each lie in one of them.
+    pub fn areas(&mut self, walls: bool) -> Value {
+        let zone = self.zone(walls);
+        if self.by.percent(50) {
+            self.areas = vec!["zone"];
+            return json!({ "zone": zone });
+        }
+        let link = if zone["walls"].is_string() {
+            json!(["not", ["value", "wall", "z"]])
+        } else if let Some(same) = zone.get("same") {
+            let of = |end: &str| put(&same[1], &json!([end, ["at", "z", "cell"]]));
+            json!(["=", of("first"), of("last")])
+        } else {
+            zone.get("join").map_or(true.into(), |join| join[1].clone())
+        };
+        let more = self.truth(&Scope::default().with("z", Of::Side), 1);
+        let mut part = json!({ "join": ["z", ["and", link, more]] });
+        if let Some(of) = zone.get("of") {
+            part["of"] = of.clone();
+        }
+        // Areas can't ask about other areas, so nobody knows of these before both are written.
+        self.areas = vec!["zone", "part"];
+        json!({ "zone": zone, "part": part })
+    }
     /// What makes the areas called `zone`: walls, a value, a link between two cells, or only which
     /// cells they take. Rules can ask about them from now on. `walls` tells whether the layer
     /// `wall` can be drawn between them.
-    pub fn zone(&mut self, walls: bool) -> Value {
+    fn zone(&mut self, walls: bool) -> Value {
         let cell = Scope::default().with("z", Of::Cell);
         let mut ways = vec![json!({}), {
             let link = self.truth(&Scope::default().with("z", Of::Side), 1);
@@ -533,7 +569,6 @@ impl<'a> Writer<'a> {
             let of = self.truth(&Scope::default().with("y", Of::Cell), 1);
             zone["of"] = json!(["y", of]);
         }
-        self.areas = true;
         zone
     }
 

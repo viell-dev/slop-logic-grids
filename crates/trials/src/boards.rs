@@ -93,7 +93,7 @@ fn random_board(by: &mut Chances, sizes: &[Size]) -> Value {
 fn add_areas(board: &mut Value, writer: &mut Writer) {
     if writer.by.percent(50) {
         let walls = board["layers"]["wall"]["on"] == "inner side";
-        board["areas"] = json!({ "zone": writer.zone(walls) });
+        board["areas"] = writer.areas(walls);
     }
 }
 

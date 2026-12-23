@@ -331,21 +331,14 @@ impl Mode for Open<'_> {
             Some(pairs) => pairs.enough(&self.model, asked),
         }
     }
-    /// Where one web splits the parts of the other, a part lies in another one with its first place
-    /// or not at all.
-    fn meet(&self, one: (&Rc<Web>, usize), other: (&Rc<Web>, usize)) -> Result<Option<Truth>> {
+    fn splits(&self, one: &Rc<Web>, larger: &Rc<Web>) -> Result<bool> {
         if self.pairs.is_none() {
-            return Ok(None);
+            return Ok(false);
         }
-        for ((small, at), (large, to)) in [(one, other), (other, one)] {
-            let key = (Rc::as_ptr(small), Rc::as_ptr(large));
-            let splits = || Ok(small.splits(&self.model, large));
-            if self.splits.or_make(key, splits)? {
-                let near = self.together(large, to, at)?;
-                return self.and(&[near, Truth::Is(small.on[at])]).map(Some);
-            }
-        }
-        Ok(None)
+        self.splits
+            .or_make((Rc::as_ptr(one), Rc::as_ptr(larger)), || {
+                Ok(one.splits(&self.model, larger))
+            })
     }
     fn same_shape(
         &self,
