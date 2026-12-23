@@ -1,28 +1,39 @@
-//! Between backtracks `BatSat` only appends assignments. A condition whose
-//! inputs have not changed cannot give a new deduction. This shortcut is
-//! confined to partial checks. Always check everything before accepting a
-//! model, after a backtrack and at the start of each search.
+//! A condition whose inputs have not changed cannot give a new deduction, so only the others are
+//! checked. `BatSat` appends assignments and takes the last ones back. Before it guesses, everything
+//! has followed that can follow. So after it takes back a guess, only what is new since then counts.
 use crate::propagate::Rules;
 use batsat::{Lit, Var};
 
 #[derive(Default)]
 pub struct Schedule {
-    checked: Option<usize>,
     owner: Vec<usize>,
-    watching: Vec<Vec<usize>>,
-    active: Vec<bool>,
+    watching: Vec<Vec<Watcher>>,
+    /// The assignments at the last check.
+    seen: Vec<Lit>,
+    /// How many of them came before each guess.
+    guesses: Vec<usize>,
+    pub due: Due,
+}
+
+/// What has to be checked.
+#[derive(Default)]
+pub struct Due {
+    /// By condition.
+    pub active: Vec<bool>,
+    /// By condition: its inputs that changed since it was checked. Only some conditions want to know
+    /// that. They have the last places.
+    pub inputs: Vec<Vec<usize>>,
+}
+
+#[derive(Clone, Copy)]
+struct Watcher {
+    rule: usize,
+    /// The place of its list of inputs, and which one this is.
+    input: Option<(usize, usize)>,
 }
 
 impl Schedule {
     pub fn new(rules: &Rules, order: &[Var]) -> Self {
-        let n = rules.linear.len()
-            + rules.sums.len()
-            + rules.connected.len()
-            + rules.areas.len()
-            + rules.shapes.len();
-        if n == 0 {
-            return Self::default();
-        }
         // Index all the thresholds of a number together. A long range
         // should not need a separate list of conditions for every value.
         let mut owner = vec![0; order.len()];
@@ -36,60 +47,83 @@ impl Schedule {
             }
         }
         let mut watching = vec![vec![]; order.len()];
-        let mut id = 0;
+        let mut watch = |p, rule, input| {
+            watching[owner[key(p)]].push(Watcher { rule, input });
+        };
+        let mut rule = 0;
         for sum in &rules.linear {
-            sum.inputs(|p| watching[owner[key(p)]].push(id));
-            id += 1;
+            sum.inputs(|p| watch(p, rule, None));
+            rule += 1;
         }
         for (_, lits, _) in &rules.sums {
             for &p in lits {
-                watching[owner[key(p)]].push(id);
+                watch(p, rule, None);
             }
-            id += 1;
+            rule += 1;
         }
         for graph in &rules.connected {
             for &p in &graph.literals {
-                watching[owner[key(p)]].push(id);
+                watch(p, rule, None);
             }
-            id += 1;
-        }
-        for areas in &rules.areas {
-            areas.inputs(&rules.ints, |p| watching[owner[key(p)]].push(id));
-            id += 1;
+            rule += 1;
         }
         for shapes in &rules.shapes {
-            shapes.inputs(|p| watching[owner[key(p)]].push(id));
-            id += 1;
+            shapes.inputs(|p| watch(p, rule, None));
+            rule += 1;
+        }
+        for (k, areas) in rules.areas.iter().enumerate() {
+            areas.inputs(&rules.ints, |p, input| watch(p, rule, Some((k, input))));
+            rule += 1;
         }
         Self {
             owner,
             watching,
-            active: vec![true; n],
-            checked: None,
+            seen: vec![],
+            guesses: vec![],
+            due: Due {
+                active: vec![true; rule],
+                inputs: vec![vec![]; rules.areas.len()],
+            },
         }
     }
 
-    pub fn reset(&mut self) {
-        self.checked = None;
+    pub fn levels(&self) -> usize {
+        self.guesses.len()
     }
-
-    pub fn changed(&mut self, trail: &[Lit]) -> &[bool] {
-        let previous = self.checked.replace(trail.len());
-        if self.active.is_empty() {
-            return &[];
-        }
-        if let Some(start) = previous
-            && start <= trail.len()
-        {
-            self.active.fill(false);
-            for p in &trail[start..] {
-                for &id in &self.watching[self.owner[p.var().idx() as usize]] {
-                    self.active[id] = true;
+    /// A guess comes next.
+    pub fn guess(&mut self) {
+        self.guesses.push(self.seen.len());
+    }
+    pub fn take_back(&mut self, guesses: usize) {
+        let first = self.guesses.len() - guesses;
+        let before = self.guesses[first];
+        self.guesses.truncate(first);
+        for p in self.seen.drain(before..) {
+            for watcher in &self.watching[self.owner[p.var().idx() as usize]] {
+                if let Some((list, input)) = watcher.input {
+                    self.due.inputs[list].push(input);
                 }
             }
-        } else {
-            self.active.fill(true);
         }
-        &self.active
+        // They were as good as checked before the guess.
+        self.due.active.fill(false);
+    }
+    /// Asks for everything.
+    pub fn reset(&mut self) {
+        self.due.active.fill(true);
+    }
+
+    /// Takes note of the assignments as they are now.
+    pub fn update(&mut self, trail: &[Lit]) {
+        debug_assert!(trail.starts_with(&self.seen));
+        for p in &trail[self.seen.len()..] {
+            for watcher in &self.watching[self.owner[p.var().idx() as usize]] {
+                self.due.active[watcher.rule] = true;
+                if let Some((list, input)) = watcher.input {
+                    self.due.inputs[list].push(input);
+                }
+            }
+        }
+        self.seen.extend_from_slice(&trail[self.seen.len()..]);
     }
 }

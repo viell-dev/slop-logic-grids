@@ -91,7 +91,6 @@ impl Callbacks for Stopper<'_> {
 
 struct Adapter<'a> {
     order: Vec<Var>,
-    levels: usize,
     schedule: schedule::Schedule,
     reasons: Vec<Vec<Lit>>,
     rules: Rules,
@@ -100,14 +99,13 @@ struct Adapter<'a> {
 }
 impl Theory for Adapter<'_> {
     fn n_levels(&self) -> usize {
-        self.levels
+        self.schedule.levels()
     }
     fn create_level(&mut self) {
-        self.levels += 1;
+        self.schedule.guess();
     }
     fn pop_levels(&mut self, n: usize) {
-        self.levels -= n;
-        self.schedule.reset();
+        self.schedule.take_back(n);
     }
     fn explain_propagation(&mut self, p: Lit) -> &[Lit] {
         &self.reasons[p.var().idx() as usize]
@@ -129,8 +127,10 @@ impl Theory for Adapter<'_> {
             }
         };
         self.steps.clear();
-        let changed = self.schedule.changed(a.model());
-        let checked = self.rules.check(&val, &mut self.steps, changed, self.watch);
+        self.schedule.update(a.model());
+        let due = &mut self.schedule.due;
+        let checked = self.rules.check(&val, &mut self.steps, due, self.watch);
+        due.active.fill(false);
         if checked.is_err() {
             // The search looks at the watch before it believes any result.
             return;
@@ -192,7 +192,6 @@ fn search(model: &Model, watch: &Watch, mut found: impl FnMut(Answer)) -> Result
     }
     let mut th = Adapter {
         order: order.clone(),
-        levels: 0,
         schedule: schedule::Schedule::new(&rules, &order),
         reasons: vec![vec![]; cnf.n as usize],
         rules,

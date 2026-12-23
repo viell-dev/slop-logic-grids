@@ -58,3 +58,25 @@ impl Parts {
         (labels, count)
     }
 }
+
+/// A set of places.
+pub struct Places(Vec<u64>);
+
+impl Places {
+    /// None of so many.
+    pub fn new(of: usize) -> Self {
+        Self(vec![0; of.div_ceil(64)])
+    }
+    pub fn clear(&mut self) {
+        self.0.fill(0);
+    }
+    pub fn insert(&mut self, place: usize) {
+        self.0[place / 64] |= 1 << (place % 64);
+    }
+    pub fn contains(&self, place: usize) -> bool {
+        self.0[place / 64] & 1 << (place % 64) != 0
+    }
+    pub fn meets(&self, other: &Self) -> bool {
+        self.0.iter().zip(&other.0).any(|(a, b)| a & b != 0)
+    }
+}
