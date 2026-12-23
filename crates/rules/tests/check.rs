@@ -155,7 +155,7 @@ fn the_deepest_rules_can_be_checked() {
     let small = std::thread::Builder::new().stack_size(1 << 20);
     let run = small.spawn(|| {
         let cells = json!(["every", "cell"]);
-        let nest = |inside: Value, depth: usize| {
+        let wrapped = |inside: Value, depth: usize| {
             let wrap = |tree, k| json!(["some", format!("x{k}"), cells, tree]);
             (0..depth).fold(inside, wrap)
         };
@@ -165,7 +165,7 @@ fn the_deepest_rules_can_be_checked() {
             let rule = |k: usize| {
                 let next = json!(["holds", format!("r{}", k + 1)]);
                 let last = k + 1 == length;
-                let must = nest(if last { json!(true) } else { next }, depth);
+                let must = wrapped(if last { json!(true) } else { next }, depth);
                 json!({ "name": format!("r{k}"), "must": must })
             };
             Value::from((0..length).map(rule).collect::<Vec<_>>())
