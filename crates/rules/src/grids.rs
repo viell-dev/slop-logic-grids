@@ -2,23 +2,25 @@
 //!
 //! Everything here follows from a [`Pattern`] and a list of its cells. Nothing outside of this
 //! module can tell squares from triangles.
+mod hexagon;
 mod moves;
 mod pattern;
+mod pile;
 mod square;
 mod triangle;
 
 pub use moves::{How, Move};
 pub use pattern::{Pattern, Stretch};
+pub use pile::{At, Pile, Put};
 
 use moves::Moves;
-use pattern::{At, Id};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 use std::ops::Index;
 use std::sync::OnceLock;
 
 /// Every pattern. Adding one takes its own file and one entry here.
-pub static PATTERNS: [&dyn Pattern; 2] = [&square::Square, &triangle::Triangle];
+pub static PATTERNS: [&dyn Pattern; 3] = [&square::Square, &triangle::Triangle, &hexagon::Hexagon];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Spot {
@@ -83,8 +85,10 @@ pub struct Grid {
     pub names: BySpot<Vec<String>>,
     /// `at[Cell][Cell]` goes across a side, and `at[Corner][Corner]` along one.
     pub at: BySpot<BySpot<Touching>>,
-    /// The cells that share at least a corner with a cell.
+    /// The cells that share a side or a corner with a cell.
     pub near: Touching,
+    /// Whether the pattern has cells that share a corner and no side.
+    pub has_only_by_corner: bool,
     /// The other sides of the cells at a side. A line that goes from cell to cell crosses them.
     pub crossed: Touching,
     /// A side with a cell on both sides, a corner with every cell that the pattern has there. Every
@@ -93,8 +97,9 @@ pub struct Grid {
     pub lines: Vec<Line>,
     pub directions: Vec<Direction>,
     numbers: BySpot<HashMap<String, usize>>,
-    corners: BySpot<Vec<Vec<At>>>,
-    by_corners: BySpot<HashMap<Vec<At>, usize>>,
+    outlines: BySpot<Vec<Vec<At>>>,
+    by_outline: BySpot<HashMap<Vec<At>, usize>>,
+    opposites: BySpot<bool>,
     moves: OnceLock<Moves>,
 }
 
@@ -110,45 +115,26 @@ fn numbered<T: Clone + Eq + Hash>(list: &[T]) -> HashMap<T, usize> {
     positions.map(|(i, one)| (one, i)).collect()
 }
 
-/// Where the corners of a place lie, in one order for all.
-fn corners_of(pattern: &dyn Pattern, spot: Spot, id: Id) -> Vec<At> {
-    let corners = match spot {
-        Spot::Cell => pattern.corners(id),
-        Spot::Side => pattern.ends(id).into(),
-        Spot::Corner => vec![id],
-    };
-    let mut at: Vec<_> = corners
-        .into_iter()
-        .map(|corner| pattern.at(corner))
-        .collect();
-    at.sort_unstable();
-    at
-}
-
 impl Grid {
     /// The cells have to be different ones.
-    pub(crate) fn new(pattern: &'static dyn Pattern, cells: Vec<Id>) -> Self {
-        let sides = unique(cells.iter().flat_map(|&cell| pattern.sides(cell)));
-        let corners = unique(cells.iter().flat_map(|&cell| pattern.corners(cell)));
+    pub(crate) fn new(pile: Pile, cells: Vec<Put>) -> Self {
+        let sides = unique(cells.iter().flat_map(|&cell| pile.sides(cell)));
+        let corners = unique(cells.iter().flat_map(|&cell| pile.corners(cell)));
         let ids = BySpot([cells, sides, corners]);
         let numbers = BySpot::new(|spot| numbered(&ids[spot]));
-        let known = |spot: Spot, list: Vec<Id>| -> Vec<usize> {
+        let known = |spot: Spot, list: Vec<Put>| -> Vec<usize> {
             list.iter()
                 .filter_map(|id| numbers[spot].get(id).copied())
                 .collect()
         };
-        let each = |spot: Spot, of: &dyn Fn(Id) -> Vec<usize>| -> Touching {
+        let each = |spot: Spot, of: &dyn Fn(Put) -> Vec<usize>| -> Touching {
             ids[spot].iter().map(|&id| of(id)).collect()
         };
-        let cell_side = each(Spot::Cell, &|id| known(Spot::Side, pattern.sides(id)));
-        let cell_corner = each(Spot::Cell, &|id| known(Spot::Corner, pattern.corners(id)));
-        let side_cell = each(Spot::Side, &|id| {
-            known(Spot::Cell, pattern.beside(id).into())
-        });
-        let side_corner = each(Spot::Side, &|id| {
-            known(Spot::Corner, pattern.ends(id).into())
-        });
-        let corner_cell = each(Spot::Corner, &|id| known(Spot::Cell, pattern.around(id)));
+        let cell_side = each(Spot::Cell, &|id| known(Spot::Side, pile.sides(id)));
+        let cell_corner = each(Spot::Cell, &|id| known(Spot::Corner, pile.corners(id)));
+        let side_cell = each(Spot::Side, &|id| known(Spot::Cell, pile.beside(id)));
+        let side_corner = each(Spot::Side, &|id| known(Spot::Corner, pile.ends(id)));
+        let corner_cell = each(Spot::Corner, &|id| known(Spot::Cell, pile.around(id)));
         let mut corner_side = vec![vec![]; ids[Spot::Corner].len()];
         for (side, ends) in side_corner.iter().enumerate() {
             for &corner in ends {
@@ -163,46 +149,56 @@ impl Grid {
             };
             there.iter().enumerate().map(others).collect()
         };
-        let inner = |found: &Touching, all: &dyn Fn(Id) -> usize, spot: Spot| -> Vec<bool> {
+        let inner = |found: &Touching, all: &dyn Fn(Put) -> usize, spot: Spot| -> Vec<bool> {
             ids[spot]
                 .iter()
                 .zip(found)
                 .map(|(&id, cells)| cells.len() == all(id))
                 .collect()
         };
-        let own = BySpot::new(|spot| -> Vec<Vec<At>> {
-            let corners = |&id: &Id| corners_of(pattern, spot, id);
-            ids[spot].iter().map(corners).collect()
+        let outlines = BySpot::new(|spot| -> Vec<Vec<At>> {
+            ids[spot].iter().map(|&id| pile.outline(spot, id)).collect()
         });
         let names = BySpot::new(|spot| -> Vec<String> {
-            ids[spot]
-                .iter()
-                .map(|&id| pattern.spell(spot, id))
-                .collect()
+            ids[spot].iter().map(|&id| pile.spell(spot, id)).collect()
         });
-        let (lines, directions) = lines(pattern, &ids[Spot::Cell]);
+        let (lines, directions) = lines(pile, &ids[Spot::Cell]);
+        let has_only_by_corner = {
+            let one = ids[Spot::Cell][0];
+            let sides = pile.sides(one).into_iter();
+            let beside: Vec<_> = sides.flat_map(|side| pile.beside(side)).collect();
+            let corners = pile.corners(one).into_iter();
+            let mut near = corners.flat_map(|corner| pile.around(corner));
+            near.any(|cell| !beside.contains(&cell))
+        };
+        let cell_cell = over(&cell_side, &side_cell);
+        let near = over(&cell_corner, &corner_cell).into_iter().zip(&cell_cell);
         Self {
-            pattern,
-            near: over(&cell_corner, &corner_cell),
+            has_only_by_corner,
+            pattern: pile.pattern,
+            near: near
+                .map(|(near, beside)| unique(near.into_iter().chain(beside.iter().copied())))
+                .collect(),
             crossed: over(&side_cell, &cell_side),
             inner: BySpot([
                 vec![true; ids[Spot::Cell].len()],
-                inner(&side_cell, &|side| pattern.beside(side).len(), Spot::Side),
+                inner(&side_cell, &|side| pile.beside(side).len(), Spot::Side),
                 inner(
                     &corner_cell,
-                    &|corner| pattern.around(corner).len(),
+                    &|corner| pile.around(corner).len(),
                     Spot::Corner,
                 ),
             ]),
             lines,
             directions,
             numbers: BySpot::new(|spot| numbered(&names[spot])),
-            by_corners: BySpot::new(|spot| numbered(&own[spot])),
+            by_outline: BySpot::new(|spot| numbered(&outlines[spot])),
+            opposites: BySpot::new(|spot| turns_onto_itself(pile, spot, ids[spot][0])),
             names,
-            corners: own,
+            outlines,
             moves: OnceLock::new(),
             at: BySpot([
-                BySpot([over(&cell_side, &side_cell), cell_side, cell_corner]),
+                BySpot([cell_cell, cell_side, cell_corner]),
                 BySpot([
                     side_cell,
                     over(&side_corner, &corner_side),
@@ -222,30 +218,26 @@ impl Grid {
         self.numbers[spot].get(name).copied()
     }
     pub fn families(&self) -> impl Iterator<Item = &'static str> {
-        self.pattern.axes().iter().map(|axis| axis.family)
+        unique(self.lines.iter().map(|line| line.family)).into_iter()
     }
 
     /// Whether the pattern looks the same when it is turned by half around the middle of such a
     /// place. It doesn't around the middle of a triangle.
     pub fn has_opposites(&self, around: Spot) -> bool {
-        self.corners[around]
-            .first()
-            .is_some_and(|corners| twice_the_middle(corners).is_some())
+        self.opposites[around]
     }
     /// The place that a place lands on when everything is turned by half around another one.
     pub fn opposite(&self, spot: Spot, one: usize, around: Spot, middle: usize) -> Option<usize> {
-        let by = twice_the_middle(&self.corners[around][middle])?;
-        let turned = self.corners[spot][one]
-            .iter()
-            .map(|at| [by[0] - at[0], by[1] - at[1]]);
-        let mut turned: Vec<At> = turned.collect();
-        turned.sort_unstable();
-        self.by_corners[spot].get(&turned).copied()
+        if !self.has_opposites(around) {
+            return None;
+        }
+        let across = across(&self.outlines[spot][one], &self.outlines[around][middle])?;
+        self.by_outline[spot].get(&across).copied()
     }
 
     fn moving(&self) -> &Moves {
         self.moves
-            .get_or_init(|| Moves::new(self.pattern, &self.corners[Spot::Cell]))
+            .get_or_init(|| Moves::new(self.pattern, &self.outlines[Spot::Cell]))
     }
     /// The moves that bring one cell onto another.
     pub fn moves(&self, how: How, from: usize, to: usize) -> Vec<Move> {
@@ -255,7 +247,7 @@ impl Grid {
     /// onto one of the same form, such as a triangle that points up. In the first list, nothing is
     /// turned.
     #[must_use]
-    pub fn turned(&self, how: How) -> Vec<Vec<([i32; 2], usize)>> {
+    pub fn turned(&self, how: How) -> Vec<Vec<(At, usize)>> {
         self.moving().turned(how)
     }
     /// Where a cell comes to lie. The grid may end before that.
@@ -264,50 +256,121 @@ impl Grid {
     }
 }
 
-fn twice_the_middle(corners: &[At]) -> Option<At> {
-    let count = i32::try_from(corners.len()).ok()?;
-    let sum = |k: usize| 2 * corners.iter().map(|at| at[k]).sum::<i32>();
-    let [x, y] = [sum(0), sum(1)];
-    (x % count == 0 && y % count == 0).then(|| [x / count, y / count])
+/// Where the corners of a place come to lie when it is turned by half around the middle of another
+/// place. The side between two levels swaps them instead, and turns nothing.
+fn across(corners: &[At], around: &[At]) -> Option<Vec<At>> {
+    let level = around[0][2];
+    let other = around.iter().map(|at| at[2]).find(|&other| other != level);
+    let mut across: Vec<At> = if let Some(other) = other {
+        let swapped = |&[x, y, own]: &At| [x, y, level + other - own];
+        corners.iter().map(swapped).collect()
+    } else {
+        let count = i32::try_from(around.len()).ok()?;
+        let twice = [0, 1, 2].map(|k| 2 * around.iter().map(|at| at[k]).sum::<i32>());
+        if twice.iter().any(|sum| sum % count != 0) {
+            return None;
+        }
+        let turned = |at: &At| [0, 1, 2].map(|k| twice[k] / count - at[k]);
+        corners.iter().map(turned).collect()
+    };
+    across.sort_unstable();
+    Some(across)
+}
+/// Whether each of the cells at a place has another one, or itself, straight across it.
+fn turns_onto_itself(pile: Pile, spot: Spot, one: Put) -> bool {
+    let cells = match spot {
+        Spot::Cell => vec![one],
+        Spot::Side => pile.beside(one),
+        Spot::Corner => pile.around(one),
+    };
+    let cells: Vec<_> = cells
+        .into_iter()
+        .map(|cell| pile.outline(Spot::Cell, cell))
+        .collect();
+    let around = pile.outline(spot, one);
+    let is_there = |cell: &Vec<At>| across(cell, &around).is_some_and(|cell| cells.contains(&cell));
+    cells.iter().all(is_there)
 }
 
-fn lines(pattern: &dyn Pattern, cells: &[Id]) -> (Vec<Line>, Vec<Direction>) {
+/// One way in which cells form lines.
+struct Way<'a> {
+    family: &'static str,
+    ahead: &'static str,
+    back: &'static str,
+    /// The level comes first.
+    lane: &'a dyn Fn(Put) -> (i32, i32),
+    along: &'a dyn Fn(Put) -> i32,
+}
+
+fn lines(pile: Pile, cells: &[Put]) -> (Vec<Line>, Vec<Direction>) {
     let mut lines = vec![];
     let mut directions = vec![];
-    for axis in pattern.axes() {
-        let mut by_lane = BTreeMap::<i32, Vec<usize>>::new();
-        for (number, &cell) in cells.iter().enumerate() {
-            by_lane.entry((axis.lane)(cell)).or_default().push(number);
-        }
-        let mut ahead = vec![None; cells.len()];
-        let mut back = ahead.clone();
-        for (k, mut own) in by_lane.into_values().enumerate() {
-            let along = |cell: usize| (axis.along)(cells[cell]);
-            own.sort_by_key(|&cell| along(cell));
-            // A line goes on behind a hole. A step from cell to cell doesn't.
-            for pair in own.windows(2) {
-                if along(pair[1]) == along(pair[0]) + 1 {
-                    ahead[pair[0]] = Some(pair[1]);
-                    back[pair[1]] = Some(pair[0]);
-                }
+    for axis in pile.pattern.axes() {
+        let way = Way {
+            family: axis.family,
+            ahead: axis.ahead,
+            back: axis.back,
+            lane: &|cell| (cell.level, (axis.lane)(cell.id)),
+            along: &|cell| (axis.along)(cell.id),
+        };
+        add_lines(&way, cells, &mut lines, &mut directions);
+    }
+    if pile.levels > 1 {
+        // In the order of the board.
+        let ids = unique(cells.iter().map(|cell| cell.id));
+        let numbers: HashMap<_, _> = (0..).zip(ids).map(|(k, id)| (id, k)).collect();
+        let way = Way {
+            family: "pillar",
+            ahead: "below",
+            back: "above",
+            lane: &|cell| (0, numbers[&cell.id]),
+            along: &|cell| cell.level,
+        };
+        add_lines(&way, cells, &mut lines, &mut directions);
+        for line in &mut lines {
+            if line.family != way.family {
+                let level = cells[line.cells[0]].level;
+                line.name = format!("{} on level {level}", line.name);
             }
-            let name = format!("{} {}", axis.family, k + 1);
-            lines.push(Line {
-                family: axis.family,
-                name,
-                cells: own,
-            });
         }
-        directions.push(Direction {
-            name: axis.ahead,
-            next: ahead,
-        });
-        directions.push(Direction {
-            name: axis.back,
-            next: back,
-        });
     }
     (lines, directions)
+}
+
+fn add_lines(way: &Way, cells: &[Put], lines: &mut Vec<Line>, directions: &mut Vec<Direction>) {
+    let mut by_lane = BTreeMap::<_, Vec<usize>>::new();
+    for (number, &cell) in cells.iter().enumerate() {
+        by_lane.entry((way.lane)(cell)).or_default().push(number);
+    }
+    let mut ahead = vec![None; cells.len()];
+    let mut back = ahead.clone();
+    let mut last = (0, 0);
+    for ((level, _), mut own) in by_lane {
+        // The lines of every level are counted from 1.
+        last = (level, if level == last.0 { last.1 + 1 } else { 1 });
+        let along = |cell: usize| (way.along)(cells[cell]);
+        own.sort_by_key(|&cell| along(cell));
+        // A line goes on behind a hole. A step from cell to cell doesn't.
+        for pair in own.windows(2) {
+            if along(pair[1]) == along(pair[0]) + 1 {
+                ahead[pair[0]] = Some(pair[1]);
+                back[pair[1]] = Some(pair[0]);
+            }
+        }
+        lines.push(Line {
+            family: way.family,
+            name: format!("{} {}", way.family, last.1),
+            cells: own,
+        });
+    }
+    directions.push(Direction {
+        name: way.ahead,
+        next: ahead,
+    });
+    directions.push(Direction {
+        name: way.back,
+        next: back,
+    });
 }
 
 #[cfg(test)]

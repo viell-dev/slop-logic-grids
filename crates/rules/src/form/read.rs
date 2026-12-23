@@ -5,7 +5,7 @@ use super::read_areas::read_areas;
 use super::read_rules::read_rules;
 use super::sort::Kind;
 use super::spell::Spellings;
-use crate::grids::{Grid, PATTERNS, Pattern, Spot, Stretch};
+use crate::grids::{Grid, PATTERNS, Pattern, Pile, Spot, Stretch};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -183,11 +183,16 @@ fn read_grid(file: Option<&Value>) -> Read<Grid> {
             all.join(", ")
         )
     })?;
-    let too_many = || format!("A grid can have up to {MOST_CELLS} cells.");
+    let levels = match file.get("levels") {
+        None => 1,
+        Some(levels) => whole(levels)
+            .filter(|&levels| levels >= 1)
+            .ok_or("'levels' says how many levels the grid has. That is a whole number from 1.")?,
+    };
     let stretches = read_stretches(pattern, file)?;
     let long = |[_, first, last]: &Stretch| i64::from(last - first) + 1;
-    if stretches.iter().map(long).sum::<i64>() > MOST_CELLS {
-        return Err(too_many());
+    if stretches.iter().map(long).sum::<i64>() * i64::from(levels) > MOST_CELLS {
+        return Err(format!("A grid can have up to {MOST_CELLS} cells."));
     }
     let cut: Option<HashSet<&str>> = match file.get("cut") {
         None => Some(HashSet::new()),
@@ -195,18 +200,16 @@ fn read_grid(file: Option<&Value>) -> Read<Grid> {
         Some(_) => None,
     };
     let cut = cut.ok_or("The cells that are cut out of a grid are written as a list of names.")?;
-    let all = stretches
-        .into_iter()
-        .flat_map(|[line, first, last]| (first..=last).map(move |at| pattern.cell(line, at)));
-    let is_there = |&cell: &_| !cut.contains(&pattern.spell(Spot::Cell, cell)[..]);
-    let cells: Vec<_> = all.filter(is_there).collect();
+    let pile = Pile { pattern, levels };
+    let is_there = |&cell: &_| !cut.contains(&pile.spell(Spot::Cell, cell)[..]);
+    let cells: Vec<_> = pile.cells(&stretches).filter(is_there).collect();
     if cells.is_empty() {
         return Err("The grid has no cells.".into());
     }
     if cells.iter().collect::<HashSet<_>>().len() < cells.len() {
         return Err("The grid lists a cell twice.".into());
     }
-    Ok(Grid::new(pattern, cells))
+    Ok(Grid::new(pile, cells))
 }
 
 fn read_stretches(pattern: &dyn Pattern, file: &Map<String, Value>) -> Read<Vec<Stretch>> {

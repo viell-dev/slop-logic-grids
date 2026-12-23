@@ -1,11 +1,12 @@
 //! The ways to move a pattern of cells onto itself.
-use super::pattern::{At, Pattern, Table};
+use super::pattern::{Pattern, Table};
+use super::pile::At;
 use std::collections::HashMap;
 
 /// Which moves count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum How {
-    /// Along the grid only.
+    /// Along the grid only, or to another level.
     Moved,
     Turned,
     TurnedOrFlipped,
@@ -45,11 +46,16 @@ pub struct Moves {
     cells: HashMap<Told, usize>,
 }
 
-fn apply(table: Table, at: At) -> At {
-    table.map(|row| row[0] * at[0] + row[1] * at[1])
+/// A corner stays on its level.
+fn apply(table: Table, [x, y, level]: At) -> At {
+    let [x, y] = table.map(|row| row[0] * x + row[1] * y);
+    [x, y, level]
 }
 fn minus(a: At, b: At) -> At {
-    [a[0] - b[0], a[1] - b[1]]
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+fn plus(a: At, b: At) -> At {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
 /// Every table that these make together, beginning with the one that changes nothing.
@@ -59,7 +65,7 @@ fn together(tables: &[Table]) -> Vec<Table> {
     while k < all.len() {
         let first = all[k];
         for second in tables {
-            let column = |i: usize| apply(*second, [first[0][i], first[1][i]]);
+            let column = |i: usize| apply(*second, [first[0][i], first[1][i], 0]);
             let [left, right] = [column(0), column(1)];
             let both = [[left[0], right[0]], [left[1], right[1]]];
             if !all.contains(&both) {
@@ -128,8 +134,6 @@ impl Moves {
 
     pub fn land(&self, Move { table, step }: Move, cell: usize) -> Option<usize> {
         let (first, form) = self.tables[table][cell];
-        self.cells
-            .get(&([first[0] + step[0], first[1] + step[1]], form))
-            .copied()
+        self.cells.get(&(plus(first, step), form)).copied()
     }
 }
