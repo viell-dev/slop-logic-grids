@@ -3,7 +3,7 @@
 //! few ways to lie on the board. No way left is a contradiction, and what all of them have in
 //! common is certain.
 use crate::model::{Link, Other, Spot};
-use crate::parts::{Part, Parts};
+use crate::parts::{Part, Parts, Set};
 use crate::propagate::Step;
 use crate::watch::{Stopped, Watch};
 use std::collections::HashMap;
@@ -14,22 +14,39 @@ const MOST_SPOTS: usize = 1 << 21;
 
 pub struct Shapes {
     id: usize,
-    walls: Vec<Link>,
     parts: Parts,
     board: Board,
-    /// By the first place: the second one, and what holds exactly when their shapes are the same.
-    pairs: Vec<Vec<(usize, i32)>>,
-    fixed: Vec<Fixed>,
+    pairs: Vec<Pair>,
+    /// The pairs that every place is in.
+    of: Vec<Vec<usize>>,
+    /// The pairs to look at: something followed from the last look, or something that it depended
+    /// on has changed since.
+    due: Set,
+    /// The pairs that have `ways`.
+    grown: Vec<usize>,
     forms: Forms,
 }
 
-/// What holds exactly when the area of a place has a certain shape.
-struct Fixed {
+/// The area of a place, and what it is compared with.
+struct Pair {
     place: usize,
-    form: Rc<Form>,
+    with: With,
+    /// Holds exactly when their shapes are the same.
     lit: i32,
-    /// Where the shape could lie when somebody last looked. It usually still can.
+    /// Few ever get that far.
+    ways: Option<Box<Ways>>,
+}
+/// What the last look for ways that a shape can lie left behind.
+struct Ways {
+    /// All their places.
+    on: Set,
+    /// One that was possible. It usually still is.
     last: Vec<usize>,
+}
+enum With {
+    /// The area of another place.
+    Area(usize),
+    Form(Rc<Form>),
 }
 
 /// Where the places lie before anything is turned. Some don't belong to any shape.
@@ -99,29 +116,35 @@ impl Shapes {
     ) -> Self {
         let spots = looks[0].clone();
         let lies = |(place, spot): (usize, &Option<Spot>)| spot.map(|spot| (spot, place));
-        let mut pairs = vec![vec![]; spots.len()];
-        let mut fixed = vec![];
-        for (place, other, lit) in same {
-            match other {
-                Other::Area(other) => pairs[*place].push((*other, *lit)),
-                Other::Shape(turned) => fixed.push(Fixed {
-                    place: *place,
-                    form: Form::new(turned.iter().cloned()),
-                    lit: *lit,
-                    last: vec![],
-                }),
+        let pair = |(place, other, lit): &(usize, Other, i32)| Pair {
+            place: *place,
+            with: match other {
+                Other::Area(other) => With::Area(*other),
+                Other::Shape(turned) => With::Form(Form::new(turned.iter().cloned())),
+            },
+            lit: *lit,
+            ways: None,
+        };
+        let mut of = vec![vec![]; spots.len()];
+        let mut due = Set::new(same.len());
+        for (k, (place, other, _)) in same.iter().enumerate() {
+            due.insert(k);
+            of[*place].push(k);
+            if let Other::Area(other) = other {
+                of[*other].push(k);
             }
         }
         Self {
             id,
-            parts: Parts::new(spots.len(), &walls),
-            walls,
+            parts: Parts::new(spots.len(), walls),
+            pairs: same.iter().map(pair).collect(),
+            of,
+            due,
+            grown: vec![],
             board: Board {
                 places: spots.iter().enumerate().filter_map(lies).collect(),
                 spots,
             },
-            pairs,
-            fixed,
             forms: Forms {
                 looks,
                 known: HashMap::new(),
@@ -130,79 +153,79 @@ impl Shapes {
         }
     }
 
-    pub fn inputs(&self, mut watch: impl FnMut(i32)) {
-        self.walls.iter().for_each(|&(_, _, wall)| watch(wall));
-        self.pairs.iter().flatten().for_each(|&(_, lit)| watch(lit));
-        self.fixed.iter().for_each(|one| watch(one.lit));
+    /// Numbers all inputs: first the walls, and then what tells whether two shapes are the same.
+    pub fn inputs(&self, watch: impl FnMut((usize, i32))) {
+        let walls = self.parts.walls.iter().map(|&(_, _, wall)| wall);
+        let lits = self.pairs.iter().map(|pair| pair.lit);
+        walls.chain(lits).enumerate().for_each(watch);
     }
 
     pub fn check(
         &mut self,
         val: &impl Fn(i32) -> i8,
+        inputs: &mut Vec<usize>,
         out: &mut Vec<Step>,
         watch: &Watch,
     ) -> Result<(), Stopped> {
-        watch.steps((self.walls.len() + self.board.spots.len()) as u32)?;
-        let (at, count) = self.parts.find(val);
-        let Self { parts, forms, .. } = self;
-        let areas: Vec<_> = (0..count)
-            .map(|k| Area::new(k, parts, &at, val, forms))
-            .collect();
-        let mut look = Look {
+        watch.steps((self.parts.walls.len() + self.pairs.len()) as u32)?;
+        let walls = self.parts.walls.len();
+        self.parts.changed.clear();
+        for input in inputs.drain(..) {
+            match input.checked_sub(walls) {
+                None => self.parts.look(input, val),
+                Some(pair) => self.due.insert(pair),
+            }
+        }
+        self.parts.find(val);
+        let parts = &self.parts;
+        let mut touched = Set::new(parts.list().len());
+        for place in parts.changed.iter() {
+            touched.insert(parts.at[place]);
+        }
+        for part in touched.iter() {
+            for &place in &parts.list()[part].cells {
+                self.due.extend(&self.of[place]);
+            }
+        }
+        for &k in &self.grown {
+            let ways = self.pairs[k].ways.as_ref();
+            if ways.is_some_and(|ways| ways.on.meets(&parts.changed)) {
+                self.due.insert(k);
+            }
+        }
+        let mut search = Search {
             board: &self.board,
             parts,
             val,
-            inside: vec![false; at.len()],
+            exits: vec![0; parts.list().len()],
+            areas: vec![None; parts.list().len()],
+            forms: &mut self.forms,
+            inside: Set::new(parts.at.len()),
             watch,
         };
-        let mut say = |p, why| {
-            out.push(Step {
-                rule: self.id,
-                p,
-                why,
-            });
-        };
-        for (place, others) in self.pairs.iter().enumerate() {
-            watch.steps(others.len() as u32)?;
-            let one = &areas[at[place]];
-            for &(other, lit) in others {
-                let holds = val(lit);
-                if at[place] == at[other] {
-                    if holds <= 0 {
-                        say(lit, one.part.tree.clone());
-                    }
-                    continue;
-                }
-                let other = &areas[at[other]];
-                match (one.is_finished(), other.is_finished()) {
-                    (true, true) => {
-                        let lit = one.compare(other.form(), lit);
-                        if val(lit) <= 0 {
-                            say(lit, [one.why(), other.why()].concat());
-                        }
-                    }
-                    (true, false) if holds != 0 => {
-                        look.grow(other, one.form(), lit, &one.why(), &mut vec![], &mut say)?;
-                    }
-                    (false, true) if holds != 0 => {
-                        look.grow(one, other.form(), lit, &other.why(), &mut vec![], &mut say)?;
-                    }
-                    _ => {}
-                }
+        for &(from, to, wall) in &parts.walls {
+            let (from, to) = (parts.at[from], parts.at[to]);
+            if from != to && val(wall) <= 0 {
+                search.exits[from] += 1;
+                search.exits[to] += 1;
             }
         }
-        for fixed in &mut self.fixed {
-            let area = &areas[at[fixed.place]];
-            if area.is_finished() {
-                let lit = area.compare(&fixed.form, fixed.lit);
-                if val(lit) <= 0 {
-                    say(lit, area.why());
-                }
-            } else {
-                let Fixed {
-                    form, lit, last, ..
-                } = fixed;
-                look.grow(area, form, *lit, &[], last, &mut say)?;
+        let due: Vec<_> = self.due.iter().collect();
+        for k in due {
+            let pair = &mut self.pairs[k];
+            let (before, had_ways) = (out.len(), pair.ways.is_some());
+            search.compare(pair, &mut |p, why| {
+                out.push(Step {
+                    rule: self.id,
+                    p,
+                    why,
+                });
+            })?;
+            if out.len() == before {
+                self.due.remove(k);
+            }
+            if pair.ways.is_some() && !had_ways {
+                self.grown.push(k);
             }
         }
         Ok(())
@@ -212,104 +235,140 @@ impl Shapes {
 /// An area as far as it is known.
 struct Area<'a> {
     part: &'a Part,
-    /// The walls around it.
-    walls: Vec<i32>,
     /// Where it can still go on: the next place, and the wall that could be there.
     exits: Vec<(usize, i32)>,
+    /// What makes it as it is: what holds it together, and the walls around it.
+    why: Vec<i32>,
     /// Only for one that is finished or has a single exit left.
     form: Option<Rc<Form>>,
 }
 
-impl<'a> Area<'a> {
-    fn new(
-        k: usize,
-        parts: &'a Parts,
-        at: &[usize],
-        val: &impl Fn(i32) -> i8,
-        forms: &mut Forms,
-    ) -> Self {
-        let part = &parts.list[k];
-        let (mut walls, mut exits) = (vec![], vec![]);
+/// Looks for what follows from the shapes of areas.
+struct Search<'a, F> {
+    board: &'a Board,
+    parts: &'a Parts,
+    val: &'a F,
+    /// How many exits every part still has.
+    exits: Vec<usize>,
+    /// The parts that somebody needed more about.
+    areas: Vec<Option<Rc<Area<'a>>>>,
+    forms: &'a mut Forms,
+    /// The places of the way that is looked at.
+    inside: Set,
+    watch: &'a Watch<'a>,
+}
+
+impl<'a, F: Fn(i32) -> i8> Search<'a, F> {
+    fn area(&mut self, k: usize) -> Rc<Area<'a>> {
+        if let Some(area) = &self.areas[k] {
+            return area.clone();
+        }
+        let part = &self.parts.list()[k];
+        let (mut why, mut exits) = (part.tree.clone(), vec![]);
         for &cell in &part.cells {
-            for &(next, wall) in &parts.adj[cell] {
-                if at[next] == k {
+            for &(next, wall) in &self.parts.adj[cell] {
+                if self.parts.at[next] == k {
                     continue;
                 }
-                if val(wall) > 0 {
-                    walls.push(wall);
+                if (self.val)(wall) > 0 {
+                    why.push(wall);
                 } else {
                     exits.push((next, wall));
                 }
             }
         }
-        Self {
+        let area = Rc::new(Area {
             part,
-            walls,
-            form: (exits.len() <= 1).then(|| forms.of(part)),
+            why,
+            form: (exits.len() <= 1).then(|| self.forms.of(part)),
             exits,
+        });
+        self.areas[k] = Some(area.clone());
+        area
+    }
+
+    /// What follows for two areas, or for one and a shape.
+    fn compare(
+        &mut self,
+        pair: &mut Pair,
+        say: &mut impl FnMut(i32, Vec<i32>),
+    ) -> Result<(), Stopped> {
+        let lit = pair.lit;
+        let holds = (self.val)(lit);
+        let one = self.parts.at[pair.place];
+        let (area, form, why) = match &pair.with {
+            With::Form(form) => (one, form.clone(), vec![]),
+            With::Area(other) => {
+                let other = self.parts.at[*other];
+                if one == other {
+                    if holds <= 0 {
+                        say(lit, self.parts.list()[one].tree.clone());
+                    }
+                    return Ok(());
+                }
+                let (area, finished) = match (self.exits[one], self.exits[other]) {
+                    (_, 0) => (one, other),
+                    (0, _) => (other, one),
+                    _ => return Ok(()),
+                };
+                // There can be many pairs, and few of them lead anywhere before that is known.
+                if holds == 0 && self.exits[area] > 0 {
+                    return Ok(());
+                }
+                let finished = self.area(finished);
+                let form = finished.form.clone().expect("the area is finished");
+                (area, form, finished.why.clone())
+            }
+        };
+        if holds < 0 && self.exits[area] > 1 {
+            return Ok(());
+        }
+        let area = self.area(area);
+        let is = area.form.as_ref().is_some_and(|own| own.is(&form));
+        match area.exits[..] {
+            [] => {
+                let lit = if is { lit } else { -lit };
+                if (self.val)(lit) <= 0 {
+                    say(lit, [area.why.clone(), why].concat());
+                }
+                Ok(())
+            }
+            [(_, wall)] if holds < 0 => {
+                // It must not stop here if it has the shape already.
+                if is {
+                    say(-wall, [area.why.clone(), why, vec![-lit]].concat());
+                }
+                Ok(())
+            }
+            _ => self.grow(&area, &form, &why, pair, say),
         }
     }
-    fn is_finished(&self) -> bool {
-        self.exits.is_empty()
-    }
-    fn form(&self) -> &Form {
-        self.form.as_ref().expect("the area is finished")
-    }
-    /// What makes it as it is.
-    fn why(&self) -> Vec<i32> {
-        [&self.part.tree[..], &self.walls].concat()
-    }
-    /// `lit` if this finished area has a shape, and otherwise the opposite.
-    fn compare(&self, form: &Form, lit: i32) -> i32 {
-        if self.form().is(form) { lit } else { -lit }
-    }
-}
 
-/// Looks for ways that a shape can lie.
-struct Look<'a, F> {
-    board: &'a Board,
-    parts: &'a Parts,
-    val: &'a F,
-    /// The places of the way that is looked at.
-    inside: Vec<bool>,
-    watch: &'a Watch<'a>,
-}
-
-impl<F: Fn(i32) -> i8> Look<'_, F> {
-    /// What follows for an area that isn't finished yet when `lit` tells whether it gets this
-    /// shape. `last` is a way that may still fit.
+    /// What follows for an area that isn't finished yet, and may or must get a shape.
     fn grow(
         &mut self,
         area: &Area,
         form: &Form,
-        lit: i32,
         why: &[i32],
-        last: &mut Vec<usize>,
+        pair: &mut Pair,
         say: &mut impl FnMut(i32, Vec<i32>),
     ) -> Result<(), Stopped> {
+        let lit = pair.lit;
         let holds = (self.val)(lit);
-        if holds < 0 {
-            // It must not stop here if it has the shape already.
-            if let (&[(_, wall)], Some(own)) = (&area.exits[..], &area.form)
-                && own.is(form)
-            {
-                say(-wall, [&area.why(), why, &[-lit]].concat());
-            }
-            return Ok(());
-        }
         let spots = &self.board.spots;
-        let lies = |place: &&usize| spots[**place].is_some();
-        let own: Vec<_> = area
-            .part
-            .cells
-            .iter()
-            .copied()
-            .filter(|k| lies(&k))
-            .collect();
+        let cells = area.part.cells.iter().copied();
+        let own: Vec<_> = cells.filter(|&place| spots[place].is_some()).collect();
         let Some(start) = own.first().and_then(|&place| spots[place]) else {
             return Ok(());
         };
-        if holds == 0 && !last.is_empty() && self.fits(&own, last)?.is_ok() {
+        let Ways { on, last } = &mut **pair.ways.get_or_insert_with(|| {
+            Box::new(Ways {
+                on: Set::new(spots.len()),
+                last: vec![],
+            })
+        });
+        on.clear();
+        if holds == 0 && !last.is_empty() && self.fits(&own, last, on)?.is_ok() {
             return Ok(());
         }
         let mut ways: Vec<Vec<usize>> = vec![];
@@ -325,7 +384,7 @@ impl<F: Fn(i32) -> i8> Look<'_, F> {
                     let Some(way) = places.collect::<Option<Vec<_>>>() else {
                         continue;
                     };
-                    match self.fits(&own, &way)? {
+                    match self.fits(&own, &way, on)? {
                         Err(clash) => against.extend(clash),
                         Ok(()) if holds == 0 => {
                             *last = way;
@@ -358,28 +417,29 @@ impl<F: Fn(i32) -> i8> Look<'_, F> {
 
     /// Whether an area with these places can be this one. If it can't, says which wall is against
     /// it, unless one of its places lies outside.
-    fn fits(&mut self, own: &[usize], way: &[usize]) -> Result<Result<(), Option<i32>>, Stopped> {
+    fn fits(
+        &mut self,
+        own: &[usize],
+        way: &[usize],
+        on: &mut Set,
+    ) -> Result<Result<(), Option<i32>>, Stopped> {
         self.watch.steps(way.len() as u32)?;
-        for &place in way {
-            self.inside[place] = true;
-        }
-        let fits = self.compare(own, way);
-        for &place in way {
-            self.inside[place] = false;
-        }
-        Ok(fits)
+        on.extend(way);
+        self.inside.clear();
+        self.inside.extend(way);
+        Ok(self.against(own, way))
     }
-    fn compare(&self, own: &[usize], way: &[usize]) -> Result<(), Option<i32>> {
-        if !own.iter().all(|&place| self.inside[place]) {
+    fn against(&self, own: &[usize], way: &[usize]) -> Result<(), Option<i32>> {
+        if !own.iter().all(|&place| self.inside.contains(place)) {
             return Err(None);
         }
         for &place in way {
             for &(next, wall) in &self.parts.adj[place] {
                 let is = (self.val)(wall);
-                if self.inside[next] && is > 0 {
+                if self.inside.contains(next) && is > 0 {
                     return Err(Some(wall));
                 }
-                if !self.inside[next] && is < 0 && self.board.spots[next].is_some() {
+                if !self.inside.contains(next) && is < 0 && self.board.spots[next].is_some() {
                     return Err(Some(-wall));
                 }
             }
