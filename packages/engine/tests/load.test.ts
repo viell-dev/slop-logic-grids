@@ -1,0 +1,73 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { loadEngine, type Proof } from "../src/index.ts";
+
+const at = (path: string) => new URL(path, import.meta.url);
+const wasm = readFileSync(at("../dist/engine.wasm"));
+const engine = await loadEngine(wasm);
+const puzzle = (name: string) => readFileSync(at(`../../../crates/engine/puzzles/${name}.json`), "utf8");
+const campers = puzzle("campers");
+const long = { ms: 60_000 };
+
+test("the three calls answer", () => {
+  expect(engine.read(campers)).toEqual({ problems: [] });
+  const proof = engine.prove(campers, long) as Proof;
+  expect(proof.verdict).toBe("one");
+  expect(engine.check(campers, proof.answers[0]!, long)).toEqual({ verdict: "right" });
+  expect(engine.check(campers, { tent: {} }, long)).toEqual({ verdict: "wrong" });
+  // Letters outside of ASCII take more than one byte.
+  expect(engine.check(campers, { "Zelt ⛺": {} }, long)).toEqual({
+    problems: [{ text: "The answer speaks of 'Zelt ⛺', but there is no such layer." }],
+  });
+});
+
+test("the caller says when to stop, and hears why", () => {
+  expect(engine.prove(campers, { ms: 0 })).toEqual({ verdict: "stopped", why: "time", answers: [] });
+  expect(engine.check(campers, { tent: {} }, { ms: 0 })).toEqual({ verdict: "stopped", why: "time" });
+  expect(engine.prove(campers, { ...long, megabytes: 1 })).toEqual({ verdict: "stopped", why: "memory", answers: [] });
+});
+
+test("nothing is left over after memory ran out", () => {
+  // Every side needs a number that can have ninety thousand values.
+  const product = ["product", "c", ["at", "s", "cell"], ["value", "x", "c"]];
+  const huge = JSON.stringify({
+    version: 1,
+    grid: { kind: "square", wide: 10, high: 10 },
+    layers: { x: { on: "cell", from: 0, to: 300 } },
+    rules: [{ each: ["s", ["every", "inner side"]], must: ["!=", product, 7] }],
+  });
+  const all = { ms: Infinity, megabytes: Infinity };
+  expect(engine.prove(huge, all)).toEqual({ verdict: "stopped", why: "memory", answers: [] });
+  expect((engine.prove(campers, long) as Proof).verdict).toBe("one");
+}, 120_000);
+
+test("a mistake in the engine is told in words", async () => {
+  const heard: string[] = [];
+  const read = (from: number, size: number) => new TextDecoder().decode(new Uint8Array(exports.memory.buffer, from, size));
+  const failed = (from: number, size: number) => {
+    heard.push(read(from, size));
+    throw new Error("failed");
+  };
+  const env = { stop: () => 0, told() {}, out_of_memory() {}, failed };
+  const { instance } = await WebAssembly.instantiate(wasm, { env });
+  const exports = instance.exports as {
+    memory: WebAssembly.Memory; room(size: number): number; read(at: number, size: number): void;
+  };
+  const place = exports.room(1);
+  new Uint8Array(exports.memory.buffer)[place] = 0xff;
+  expect(() => exports.read(place, 1)).toThrow("failed");
+  expect(heard).toEqual([expect.stringContaining("text comes in as UTF-8")]);
+});
+
+test("the ordinary build says the same", () => {
+  const args = ["run", "--quiet", "--release", "--locked", "-p", "logic-grids-trials", "--", "lines", "300"];
+  const lines = execFileSync("cargo", args, { cwd: at("../../.."), encoding: "utf8", maxBuffer: 2 ** 28 });
+  let count = 0;
+  for (const line of lines.trim().split("\n")) {
+    const { puzzle, said } = JSON.parse(line) as { puzzle: unknown; said: unknown };
+    expect(engine.prove(JSON.stringify(puzzle), long), line).toEqual(said);
+    count += 1;
+  }
+  expect(count).toBeGreaterThan(280);
+}, 300_000);

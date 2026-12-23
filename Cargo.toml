@@ -20,6 +20,7 @@ similar_names = "allow"
 
 # A wrong verdict is worse than a slow one, so our own arithmetic stays checked.
 [profile.release]
+strip = true
 overflow-checks = true
 codegen-units = 1
 lto = true

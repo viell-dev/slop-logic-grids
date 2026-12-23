@@ -1,0 +1,78 @@
+import type { Answer, Check, Problems, Proof } from "./said.ts";
+
+export type Limit = {
+  /** Milliseconds. */
+  ms: number;
+  /** Less than a gigabyte, which is all that the engine can ever have. */
+  megabytes?: number;
+};
+/** Puzzles go in as the text of their file. */
+export type Engine = {
+  /** Tells what is wrong with a file. The list is empty if it can be used. */
+  read(puzzle: string): Problems;
+  /** Tells whether an answer is right. It doesn't have to name hidden layers, or what is printed. */
+  check(puzzle: string, answer: Answer, limit: Limit): Check | Problems;
+  /** Tells how many answers a puzzle has. */
+  prove(puzzle: string, limit: Limit): Proof | Problems;
+};
+
+type Exports = {
+  memory: WebAssembly.Memory;
+  room(size: number): number;
+  read(at: number, size: number): void;
+  check(at: number, size: number, answer: number, answerSize: number): void;
+  prove(at: number, size: number): void;
+};
+
+const MEGABYTE = 2 ** 20;
+const MEGABYTES = 768;
+
+/**
+ * The engine in this thread, which stands still until a call is done. A page uses `startEngine`.
+ * A mistake in the engine is thrown. It does no harm to the calls after it.
+ */
+export async function loadEngine(wasm: BufferSource | WebAssembly.Module): Promise<Engine> {
+  const module = wasm instanceof WebAssembly.Module ? wasm : await WebAssembly.compile(wasm);
+
+  /** Every call gets an instance of its own, because one that failed can't be used again. */
+  function call<Said>(name: keyof Engine, texts: string[], limit: Limit): Said {
+    const { ms, megabytes = MEGABYTES } = limit;
+    const until = performance.now() + ms;
+    const outOfMemory = new Error("The engine ran out of memory.");
+    let why: "time" | "memory" | undefined;
+    let said = "";
+    const text = (at: number, size: number) => new TextDecoder().decode(new Uint8Array(engine.memory.buffer, at, size));
+    const env = {
+      stop() {
+        if (performance.now() >= until) why = "time";
+        else if (engine.memory.buffer.byteLength > megabytes * MEGABYTE) why = "memory";
+        return why ? 1 : 0;
+      },
+      told(at: number, size: number) { said = text(at, size); },
+      failed(at: number, size: number) { throw new Error(`The engine has a mistake: ${text(at, size)}`); },
+      out_of_memory() { throw outOfMemory; },
+    };
+    const engine = new WebAssembly.Instance(module, { env }).exports as Exports;
+    try {
+      const args = texts.flatMap((one) => {
+        const bytes = new TextEncoder().encode(one);
+        const at = engine.room(bytes.length);
+        new Uint8Array(engine.memory.buffer, at, bytes.length).set(bytes);
+        return [at, bytes.length];
+      });
+      (engine[name] as (...args: number[]) => void)(...args);
+    } catch (error) {
+      if (error !== outOfMemory || name === "read") throw error;
+      why = "memory";
+      said = JSON.stringify({ verdict: "stopped", ...(name === "prove" && { answers: [] }) });
+    }
+    const result = JSON.parse(said);
+    return result.verdict === "stopped" ? { ...result, why } : result;
+  }
+
+  return {
+    read: (puzzle) => call("read", [puzzle], { ms: Infinity }),
+    check: (puzzle, answer, limit) => call("check", [puzzle, JSON.stringify(answer)], limit),
+    prove: (puzzle, limit) => call("prove", [puzzle], limit),
+  };
+}
