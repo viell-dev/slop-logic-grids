@@ -178,6 +178,11 @@ impl Meaning for All {
         } = ask;
         let says = node.tree(2);
         let each = (node.tree(1), node.new_name(0));
+        if self == Self::Some
+            && let Some(meet) = walker.meet(each, says, env)?
+        {
+            return Ok(Value::Truth(meet));
+        }
         let asked = walker.asked(says, each, env, way, self == Self::All)?;
         let list = ask.each(Some(says), |member, inside| {
             let holds = asked.truth(walker, inside)?;

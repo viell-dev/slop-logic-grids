@@ -170,6 +170,21 @@ impl Web {
         Ok(model.of_int(slot(model, condition, at, low, high)?))
     }
 
+    /// Whether every part of this web lies in one part of the other.
+    pub fn splits(&self, model: &Builder, other: &Self) -> bool {
+        let same = |link: &WebLink<_>| {
+            let mut links = other.links.iter();
+            links.find(|own| (own.a, own.b) == (link.a, link.b))
+        };
+        self.links.iter().all(|link| {
+            let all = [self.on[link.a], self.on[link.b], link.joined];
+            let joined = same(link).map_or(NO, |same| same.joined);
+            [other.on[link.a], other.on[link.b], joined]
+                .iter()
+                .all(|&one| model.implies(&all, one))
+        })
+    }
+
     /// Compares the shapes of parts. The places of the web have to be the cells of the grid.
     pub fn shapes(
         &self,
