@@ -120,7 +120,8 @@ fn compare(
     let Opinion { outcome, found } = match minizinc::ask(&puzzle, solver, THEIR_SECONDS) {
         Ok(opinion) => opinion,
         Err(text) => {
-            tell(&format!("MiniZinc failed: {}", text.replace('\n', " ")));
+            let first = text.lines().next().unwrap_or_default();
+            tell(&format!("MiniZinc failed: {first}"));
             return Ok(());
         }
     };
