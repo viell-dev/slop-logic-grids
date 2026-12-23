@@ -9,6 +9,7 @@
     "./solver.wasm": "./dist/solver.wasm"
   },
   "scripts": {
-    "build": "cargo build --locked --release --target wasm32-unknown-unknown && node build.mjs"
+    "build": "cargo build --locked --release --target wasm32-unknown-unknown && node build.mjs",
+    "test": "npm run build && cargo test --locked && tsc --noEmit && vitest run"
   }
 }
