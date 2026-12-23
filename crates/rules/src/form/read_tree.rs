@@ -46,6 +46,13 @@ fn is_missing(tree: Option<&Value>) -> bool {
     tree.is_none_or(Value::is_null)
 }
 
+fn is_long(part: &Part) -> bool {
+    match part {
+        Part::Tree(node) => matches!(&node.is, Is::Piece { spelled, .. } if spelled.is_some()),
+        _ => false,
+    }
+}
+
 impl TreeReader<'_> {
     /// Gives nothing when something in it didn't fit. That has been reported then.
     pub fn read(
@@ -192,9 +199,11 @@ impl TreeReader<'_> {
                 && parts
                     .iter()
                     .any(|part| matches!(part, Part::Named(Named::Rule(_)))));
-        // It is worth keeping what it gives when it goes through places.
+        // It is worth keeping what it gives when something in it goes through places.
         let goes_through = |slot: &Slot| matches!(slot.is, Takes::New { .. } | Takes::Places);
-        let is_long = matches!(sort, Sort::Places(_)) || takes.iter().any(goes_through);
+        let is_long = matches!(sort, Sort::Places(_))
+            || takes.iter().any(goes_through)
+            || parts.iter().any(is_long);
         Some(Node {
             sort,
             about,
