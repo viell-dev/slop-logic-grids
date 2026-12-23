@@ -2,6 +2,7 @@
 mod builder;
 mod open;
 mod pairs;
+mod shapes;
 mod simplify;
 mod webs;
 

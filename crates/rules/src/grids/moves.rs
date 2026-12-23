@@ -3,7 +3,7 @@ use super::pattern::{At, Pattern, Table};
 use std::collections::HashMap;
 
 /// Which moves count.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum How {
     /// Along the grid only.
     Moved,
@@ -15,6 +15,7 @@ impl How {
     pub const WORDS: &'static [&'static str] = &["moved", "turned", "turned or flipped"];
 
     /// Takes one of the words above.
+    #[must_use]
     pub fn called(word: &str) -> Self {
         match word {
             "moved" => Self::Moved,
@@ -33,7 +34,7 @@ pub struct Move {
 
 /// The first corner of a cell, and the number of its form. The form tells how the others lie from
 /// there.
-type Told = (At, usize);
+pub type Told = (At, usize);
 
 pub struct Moves {
     /// Every way to turn or flip the pattern, with all its cells after that. The first one changes
@@ -101,12 +102,19 @@ impl Moves {
         }
     }
 
-    pub fn between(&self, how: How, from: usize, to: usize) -> Vec<Move> {
-        let all: Vec<usize> = match how {
+    fn tables(&self, how: How) -> Vec<usize> {
+        match how {
             How::Moved => vec![0],
             How::Turned => self.turns.clone(),
             How::TurnedOrFlipped => (0..self.tables.len()).collect(),
-        };
+        }
+    }
+    pub fn turned(&self, how: How) -> Vec<Vec<Told>> {
+        let tables = self.tables(how).into_iter();
+        tables.map(|table| self.tables[table].clone()).collect()
+    }
+
+    pub fn between(&self, how: How, from: usize, to: usize) -> Vec<Move> {
         let (goal, form) = self.tables[0][to];
         let fits = |table: usize| {
             let (start, own) = self.tables[table][from];
@@ -115,7 +123,7 @@ impl Moves {
                 step: minus(goal, start),
             })
         };
-        all.into_iter().filter_map(fits).collect()
+        self.tables(how).into_iter().filter_map(fits).collect()
     }
 
     pub fn land(&self, Move { table, step }: Move, cell: usize) -> Option<usize> {

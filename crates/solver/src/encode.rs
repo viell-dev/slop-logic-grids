@@ -3,6 +3,7 @@ use crate::graph::Connected;
 use crate::linear::Linear;
 use crate::model::{Comparison, Condition, Integer, Literal, Model, Op};
 use crate::propagate::{Number, Rules};
+use crate::shapes::Shapes;
 use crate::watch::{Stopped, Watch};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -196,6 +197,7 @@ fn thresholds(
     Ok(result)
 }
 
+#[expect(clippy::too_many_lines, reason = "one arm for every condition")]
 pub fn compile<'a>(model: &Model, watch: &'a Watch<'a>) -> Done<(Cnf<'a>, Rules)> {
     let yes = model.bools + 1;
     let mut c = Cnf {
@@ -231,6 +233,7 @@ pub fn compile<'a>(model: &Model, watch: &'a Watch<'a>) -> Done<(Cnf<'a>, Rules)
     let mut arithmetic = Arithmetic::new(&model.conditions, watch)?;
     let mut connected = vec![];
     let mut areas = vec![];
+    let mut shapes = vec![];
     for (id, condition) in model.conditions.iter().enumerate() {
         watch.step()?;
         match condition {
@@ -275,6 +278,9 @@ pub fn compile<'a>(model: &Model, watch: &'a Watch<'a>) -> Done<(Cnf<'a>, Rules)
                 &ints,
                 &mut c,
             )?),
+            Condition::Shapes { walls, looks, same } => {
+                shapes.push(Shapes::new(id, walls.clone(), looks.clone(), same));
+            }
         }
     }
     strengthen(&connected, &model.conditions, &mut c)?;
@@ -291,6 +297,7 @@ pub fn compile<'a>(model: &Model, watch: &'a Watch<'a>) -> Done<(Cnf<'a>, Rules)
             linear: arithmetic.linear,
             connected,
             areas,
+            shapes,
             yes,
         },
     ))

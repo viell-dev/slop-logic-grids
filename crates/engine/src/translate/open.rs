@@ -1,11 +1,12 @@
 //! The mode in which a yes or no is a literal of the solver, and a number a sum.
 use super::builder::{Builder, Distinct, Kept, NO, Sum, SumKey, YES};
 use super::pairs::{Choice, Pairs};
+use super::shapes::{self, Group};
 use super::webs::{Web, spread};
 use indexmap::IndexMap;
 use logic_grids_rules::{
-    Comparison, Counted, Entry, Extreme, Layer, Mode, Node, Place, Puzzle, Read, Result, Step,
-    Term, Way, WebLink,
+    Comparison, Counted, Entry, Extreme, Grid, How, Layer, Member, Mode, Node, Place, Puzzle, Read,
+    Result, Step, Term, Way, WebLink,
 };
 use logic_grids_solver::{Condition, Integer, Literal, Op};
 use std::rc::Rc;
@@ -180,6 +181,48 @@ impl<'a> Open<'a> {
         }
     }
 
+    /// The same cells, if they are always the same ones, or all lie in one area.
+    fn group(&self, members: &[Member<Truth>]) -> Result<Option<Group>> {
+        let mut cells = vec![];
+        let mut area: Option<(&Rc<Web>, usize)> = None;
+        for Member { place, on } in members {
+            match on {
+                Truth::Is(NO) => continue,
+                Truth::Is(YES) if area.is_none() => {}
+                Truth::Near(Near {
+                    web,
+                    from,
+                    to,
+                    rest: YES,
+                    not: false,
+                }) if *to == place.index
+                    && area.map_or(cells.is_empty(), |(own, of)| {
+                        Rc::ptr_eq(own, web) && of == *from
+                    }) =>
+                {
+                    area = Some((web, *from));
+                }
+                _ => return Ok(None),
+            }
+            cells.push(place.index);
+        }
+        cells.sort_unstable();
+        if cells.windows(2).any(|two| two[0] == two[1]) {
+            return Ok(None);
+        }
+        let Some((web, of)) = area else {
+            return Ok(Some(Group::Fixed(cells)));
+        };
+        let mut without = vec![];
+        for cell in 0..web.on.len() {
+            if cells.binary_search(&cell).is_err() && web.near(&self.model, of, cell)? {
+                without.push(cell);
+            }
+        }
+        let web = web.clone();
+        Ok(Some(Group::Area { web, of, without }))
+    }
+
     fn spread(&self, start: &[Truth], steps: &[Step<Truth>], exact: bool) -> Result<Vec<Sum>> {
         let start = self.settle_all(start)?;
         let steps = steps.iter().map(
@@ -275,6 +318,18 @@ impl Mode for Open<'_> {
         };
         let short = pairs.truth(&self.model, node, env, |place| self.choices(place))?;
         Ok(short.map(Truth::Is))
+    }
+    fn same_shape(
+        &self,
+        grid: &Grid,
+        how: How,
+        [first, second]: [&[Member<Truth>]; 2],
+    ) -> Result<Option<Truth>> {
+        let (Some(first), Some(second)) = (self.group(first)?, self.group(second)?) else {
+            return Ok(None);
+        };
+        let lit = shapes::compare(&self.model, grid, how, [&first, &second])?;
+        Ok(lit.map(Truth::Is))
     }
 
     fn truth(&self, value: bool) -> Truth {

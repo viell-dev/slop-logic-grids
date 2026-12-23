@@ -1,4 +1,5 @@
 //! What the solver is asked.
+use std::collections::HashSet;
 use std::fmt;
 
 /// A yes-or-no value, counted from 1. The negative number means the opposite.
@@ -76,6 +77,63 @@ pub enum Condition {
         amounts: Vec<Integer>,
         totals: Vec<Option<Integer>>,
     },
+    /// Compares the shapes of areas. Needs an [`Condition::Areas`] with the same walls beside it.
+    Shapes {
+        walls: Vec<Link>,
+        /// Where every place lies, once for each way to turn the whole. In the first way nothing is
+        /// turned. One turn after another has to be one of the ways too. A place that lies nowhere
+        /// doesn't belong to the shape of its area.
+        looks: Vec<Vec<Option<Spot>>>,
+        /// Each literal holds exactly when the area of the place has the same shape as the other:
+        /// a shift brings one of them, turned in some way, onto the other.
+        same: Vec<(usize, Other, Literal)>,
+    },
+}
+
+const NO_WAY: &str = "a shape without a way to lie";
+
+fn check_shape(turned: &[Vec<Spot>]) -> Checked {
+    let first = turned.first().ok_or(NO_WAY)?;
+    let alike = turned.iter().all(|one| one.len() == first.len());
+    ensure(alike, "a shape that changes its size")?;
+    check_spots(turned.iter().flatten())
+}
+fn check_looks(looks: &[Vec<Option<Spot>>]) -> Checked {
+    let first = looks.first().ok_or(NO_WAY)?;
+    let lie = |look: &[Option<Spot>]| look.iter().map(Option::is_some).collect::<Vec<_>>();
+    let alike = looks.iter().all(|look| lie(look) == lie(first));
+    ensure(alike, "a place that lies nowhere only after a turn")?;
+    let different: HashSet<_> = first.iter().flatten().collect();
+    ensure(
+        different.len() == first.iter().flatten().count(),
+        "two places at the same spot",
+    )?;
+    check_spots(looks.iter().flatten().flatten())
+}
+fn check_spots<'a>(mut spots: impl Iterator<Item = &'a Spot>) -> Checked {
+    ensure(
+        spots.all(|spot| spot.at.unsigned_abs() < 1 << 60),
+        "a spot that is too far away",
+    )
+}
+
+/// Where a place lies, for shapes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Spot {
+    /// Only places of one kind can come to lie on each other without a turn, such as triangles that
+    /// point up.
+    pub kind: usize,
+    /// The position as one number. A shift adds the same to all.
+    pub at: i64,
+}
+
+/// What the shape of an area is compared with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Other {
+    /// The area of this place.
+    Area(usize),
+    /// A shape that is known, as it lies in each of the ways.
+    Shape(Vec<Vec<Spot>>),
 }
 
 /// The model contradicts itself, such as by naming a value that it doesn't have.
@@ -211,6 +269,19 @@ impl Model {
                 links(walls, totals.len())?;
                 amounts.iter().try_for_each(|&i| integer(i))?;
                 optional(totals)
+            }
+            Condition::Shapes { walls, looks, same } => {
+                let size = looks.first().map_or(0, Vec::len);
+                links(walls, size)?;
+                same.iter().try_for_each(|&(one, ref other, p)| {
+                    literal(p)?;
+                    place(one, size)?;
+                    match other {
+                        &Other::Area(other) => place(other, size),
+                        Other::Shape(turned) => check_shape(turned),
+                    }
+                })?;
+                check_looks(looks)
             }
         }
     }

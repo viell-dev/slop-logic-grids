@@ -81,8 +81,12 @@ impl Meaning for SameShape {
         } = ask;
         let grid = &walker.puzzle.grid;
         let how = How::called(node.word(2).unwrap_or_default());
-        let first = Group::new(mode, ask.places(0)?)?;
-        let second = Group::new(mode, ask.places(1)?)?;
+        let [first, second] = [ask.places(0)?, ask.places(1)?];
+        if let Some(truth) = mode.same_shape(grid, how, [&first, &second])? {
+            return Ok(Value::Truth(truth));
+        }
+        let first = Group::new(mode, first)?;
+        let second = Group::new(mode, second)?;
         let swap = second.cells.len() < first.cells.len();
         let (few, many) = if swap {
             (second, first)

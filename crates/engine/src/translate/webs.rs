@@ -1,9 +1,11 @@
 //! Says for the solver what hangs together. It has conditions of its own for areas, and for what
 //! they add up to.
 use super::builder::{Builder, Kept, NO, Sum, SumKey, YES};
-use logic_grids_rules::{Result, Step, WebLink, firsts};
+use super::shapes::{Shapes, looks};
+use logic_grids_rules::{Grid, How, Result, Step, WebLink, firsts};
 use logic_grids_solver::{Condition, Integer, Link, Literal, Op};
 use std::cell::OnceCell;
+use std::rc::Rc;
 
 /// Places that may hang together.
 pub struct Web {
@@ -28,6 +30,8 @@ struct Parts {
     far: Vec<usize>,
     /// The positions of the conditions that add something up over every part, by what is added.
     totals: Kept<Vec<(usize, SumKey)>, usize>,
+    /// By what counts as the same shape, and the cells that belong to none.
+    shapes: Kept<(How, Vec<usize>), Rc<Shapes>>,
 }
 
 struct Labels {
@@ -87,6 +91,7 @@ impl Web {
             points,
             far,
             totals: Kept::default(),
+            shapes: Kept::default(),
         })
     }
 
@@ -147,6 +152,21 @@ impl Web {
             })?
         };
         Ok(model.of_int(slot(model, condition, at, low, high)?))
+    }
+
+    /// Compares the shapes of parts. The places of the web have to be the cells of the grid.
+    pub fn shapes(
+        &self,
+        model: &Builder,
+        grid: &Grid,
+        how: How,
+        without: &[usize],
+    ) -> Result<Rc<Shapes>> {
+        let parts = self.parts(model)?;
+        parts.shapes.or_make((how, without.to_vec()), || {
+            let (looks, walls) = (looks(grid, how), parts.walls.clone());
+            Shapes::new(model, looks, walls, parts.points, without).map(Rc::new)
+        })
     }
 
     fn labels(&self, model: &Builder) -> Result<&Labels> {
