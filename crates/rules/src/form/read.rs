@@ -204,20 +204,32 @@ fn read_grid(file: Option<&Value>) -> Read<Grid> {
     if stretches.iter().map(long).sum::<i64>() * i64::from(levels) > MOST_CELLS {
         return Err(format!("A grid can have up to {MOST_CELLS} cells."));
     }
-    let cut: Option<HashSet<&str>> = match file.get("cut") {
-        None => Some(HashSet::new()),
+    let cut: Option<Vec<&str>> = match file.get("cut") {
+        None => Some(vec![]),
         Some(Value::Array(list)) => list.iter().map(Value::as_str).collect(),
         Some(_) => None,
     };
     let cut = cut.ok_or("The cells that are cut out of a grid are written as a list of names.")?;
     let pile = Pile { pattern, levels };
-    let is_there = |&cell: &_| !cut.contains(&pile.spell(Spot::Cell, cell)[..]);
-    let cells: Vec<_> = pile.cells(&stretches).filter(is_there).collect();
+    let gone: HashSet<&str> = cut.iter().copied().collect();
+    let mut names = HashSet::new();
+    let mut cells = vec![];
+    for cell in pile.cells(&stretches) {
+        let name = pile.spell(Spot::Cell, cell);
+        if !gone.contains(&name[..]) {
+            cells.push(cell);
+        }
+        if !names.insert(name) {
+            return Err("The grid lists a cell twice.".into());
+        }
+    }
+    if let Some(name) = cut.into_iter().find(|&name| !names.contains(name)) {
+        return Err(format!(
+            "'cut' names the cell '{name}', but the grid has no such cell."
+        ));
+    }
     if cells.is_empty() {
         return Err("The grid has no cells.".into());
-    }
-    if cells.iter().collect::<HashSet<_>>().len() < cells.len() {
-        return Err("The grid lists a cell twice.".into());
     }
     Ok(Grid::new(pile, cells))
 }

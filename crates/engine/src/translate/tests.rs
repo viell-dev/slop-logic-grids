@@ -313,6 +313,10 @@ fn numbers_that_are_too_large_are_refused() {
         Err(Halt::CannotSay(_)) => true,
         Err(other) => panic!("{other:?}"),
     };
+    let text = |halt: Halt| match halt {
+        Halt::CannotSay(text) => text,
+        other => panic!("{other:?}"),
+    };
     for (low, high, too_many) in [
         (-50_000, 50_000, false),
         (400_000, 500_000, false),
@@ -321,6 +325,10 @@ fn numbers_that_are_too_large_are_refused() {
     ] {
         assert_eq!(refused(model.fresh(low, high)), too_many, "{low} to {high}");
     }
+    assert_eq!(
+        text(model.fresh(0, 100_001).err().unwrap()),
+        "A number in this rule could have more values than can be looked at."
+    );
     let one = model.fresh(-1, 1).unwrap();
     for (times, too_large) in [(1_000_000_000, false), (1_000_000_001, true)] {
         for times in [times, -times] {
@@ -337,8 +345,17 @@ fn numbers_that_are_too_large_are_refused() {
         }
     }
     // Every number is small, but there are too many of them.
-    let mut enough = (0..2000).map(|_| model.fresh(100_000, 200_000));
-    assert!(enough.any(refused));
+    let enough = (0..2000).find_map(|_| model.fresh(100_000, 200_000).err());
+    assert_eq!(
+        text(enough.unwrap()),
+        "The numbers in the rules could have more values together than can be looked at."
+    );
     let mut many = (0..1000).map(|_| Builder::new(&watch).fresh(100_000, 200_000));
     assert!(!many.any(refused));
+
+    let conditions = (0..=2_000_000).find_map(|_| model.say(Condition::Or(vec![YES])).err());
+    assert_eq!(
+        text(conditions.unwrap()),
+        "This takes more conditions than the solver can hold."
+    );
 }

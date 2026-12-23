@@ -91,10 +91,13 @@ fn without_a_verdict_it_says_why() {
         check(&rules, &json!({ "digit": { "f:0,0": 1 } })),
     ] {
         assert_eq!(
-            (&told["verdict"], &told["rule"]),
-            (&json!("cannot say"), &json!(1))
+            [&told["verdict"], &told["text"], &told["rule"]],
+            [
+                &json!("cannot say"),
+                &json!("The numbers in this rule can get too large."),
+                &json!(1),
+            ]
         );
-        assert!(told["text"].is_string());
     }
 }
 #[test]
