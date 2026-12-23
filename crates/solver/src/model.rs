@@ -77,6 +77,14 @@ pub enum Condition {
         amounts: Vec<Integer>,
         totals: Vec<Option<Integer>>,
     },
+    /// Each literal of a pair holds exactly when its two places lie in one area. Needs an
+    /// [`Condition::Areas`] with the same walls beside it.
+    Together {
+        walls: Vec<Link>,
+        pairs: Vec<Link>,
+        /// How many places there are.
+        places: usize,
+    },
     /// Compares the shapes of areas. Needs an [`Condition::Areas`] with the same walls beside it.
     Shapes {
         walls: Vec<Link>,
@@ -190,6 +198,7 @@ impl Model {
         )
     }
 
+    #[expect(clippy::too_many_lines, reason = "one arm for every condition")]
     fn check_condition(&self, condition: &Condition) -> Checked {
         let literal = |p: Literal| {
             ensure(
@@ -269,6 +278,14 @@ impl Model {
                 links(walls, totals.len())?;
                 amounts.iter().try_for_each(|&i| integer(i))?;
                 optional(totals)
+            }
+            Condition::Together {
+                walls,
+                pairs,
+                places,
+            } => {
+                links(walls, *places)?;
+                links(pairs, *places)
             }
             Condition::Shapes { walls, looks, same } => {
                 let size = looks.first().map_or(0, Vec::len);

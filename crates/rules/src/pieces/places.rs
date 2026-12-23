@@ -183,10 +183,10 @@ impl Meaning for At {
     fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
         let &Ask { walker, node, .. } = ask;
         let puzzle = walker.puzzle;
-        let from = ask.place(0)?;
-        if let Kind::Area(areas) = from.kind {
-            return walker.area(areas, from.index);
+        if let Some((areas, cell)) = self.area(ask)? {
+            return walker.area(areas, cell);
         }
+        let from = ask.place(0)?;
         let (kind, inner) = read_kind(node.word(1));
         let beside = puzzle.at(from, kind).unwrap_or_default();
         let list = match node.word(2) {
@@ -202,6 +202,13 @@ impl Meaning for At {
             walker,
             list.filter(|&one| !inner || is_inner(puzzle, one)),
         ))
+    }
+    fn area<M: Mode>(self, ask: &Ask<M>) -> Result<Option<(usize, usize)>> {
+        let from = ask.place(0)?;
+        Ok(match from.kind {
+            Kind::Area(areas) => Some((areas, from.index)),
+            _ => None,
+        })
     }
 }
 
@@ -323,9 +330,10 @@ impl Meaning for AreaOf {
         }
     }
     fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
-        let &Ask { walker, node, .. } = ask;
-        let at = ask.place(1)?;
-        walker.area(areas(node), at.index)
+        ask.walker.area(areas(ask.node), ask.place(1)?.index)
+    }
+    fn area<M: Mode>(self, ask: &Ask<M>) -> Result<Option<(usize, usize)>> {
+        Ok(Some((areas(ask.node), ask.place(1)?.index)))
     }
 }
 

@@ -5,8 +5,8 @@ use super::shapes::{self, Group};
 use super::webs::{Web, spread};
 use indexmap::IndexMap;
 use logic_grids_rules::{
-    Comparison, Counted, Entry, Extreme, Grid, How, Layer, Member, Mode, Node, Place, Puzzle, Read,
-    Result, Step, Term, Way, WebLink,
+    AskedPart, Comparison, Counted, Entry, Extreme, Grid, How, Layer, Member, Mode, Node, Place,
+    Puzzle, Read, Result, Step, Term, Way, WebLink,
 };
 use logic_grids_solver::{Condition, Integer, Literal, Op};
 use std::rc::Rc;
@@ -318,6 +318,12 @@ impl Mode for Open<'_> {
         };
         let short = pairs.truth(&self.model, node, env, |place| self.choices(place))?;
         Ok(short.map(Truth::Is))
+    }
+    fn enough(&self, asked: &[AskedPart<Truth>]) -> Result<Vec<Option<Vec<usize>>>> {
+        match &self.pairs {
+            None => Ok(vec![None; asked.len()]),
+            Some(pairs) => pairs.enough(&self.model, asked),
+        }
     }
     fn same_shape(
         &self,
@@ -662,6 +668,7 @@ impl Mode for Open<'_> {
 
     fn web(&self, on: &[Truth], links: Vec<WebLink<Truth>>, exact: bool) -> Result<Rc<Web>> {
         let on = self.settle_all(on)?;
+        let few = std::env::var("FEW").map_or(8, |few| few.parse().unwrap());
         let links = links.into_iter().map(|WebLink { a, b, joined }| {
             Ok(WebLink {
                 a,
@@ -669,7 +676,12 @@ impl Mode for Open<'_> {
                 joined: self.settle(&joined)?,
             })
         });
-        Ok(Rc::new(Web::new(on, links.collect::<Result<_>>()?, exact)))
+        Ok(Rc::new(Web::new(
+            on,
+            links.collect::<Result<_>>()?,
+            exact,
+            few,
+        )))
     }
     fn together(&self, web: &Rc<Web>, a: usize, b: usize) -> Result<Truth> {
         Ok(if web.near(&self.model, a, b)? {

@@ -1,4 +1,5 @@
 //! What a rule can be worked out in.
+use super::apart::Part;
 use super::walker::Member;
 use super::web::WebLink;
 use crate::form::{Layer, Node, Place};
@@ -107,6 +108,12 @@ pub trait Mode {
     /// A shorter way to a yes or no that depends on the answer.
     fn short(&self, _node: &Node, _env: &[Place]) -> Result<Option<Self::Truth>> {
         Ok(None)
+    }
+
+    /// For everything that is asked about all areas: the cells, if it is as wanted for every area
+    /// that has none of them.
+    fn enough(&self, asked: &[Part<Self::Truth>]) -> Result<Vec<Option<Vec<usize>>>> {
+        Ok(vec![None; asked.len()])
     }
 
     /// A shorter way to tell whether two groups of cells have the same shape.

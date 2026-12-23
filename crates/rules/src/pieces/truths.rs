@@ -173,12 +173,14 @@ impl Meaning for All {
             walker,
             mode,
             node,
+            env,
             way,
-            ..
         } = ask;
         let says = node.tree(2);
+        let each = (node.tree(1), node.new_name(0));
+        let asked = walker.asked(says, each, env, way, self == Self::All)?;
         let list = ask.each(Some(says), |member, inside| {
-            let holds = walker.truth(says, inside, way)?;
+            let holds = asked.truth(walker, inside)?;
             let on = member.on.clone();
             match self {
                 Self::All => mode.or(&[mode.not(on), holds]),
@@ -334,6 +336,10 @@ impl Meaning for In {
     fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
         let mode = ask.mode;
         let at = ask.place(0)?;
+        if let Some((areas, cell)) = ask.walker.area_meant(ask.node.tree(1), ask.env)? {
+            let web = ask.walker.web(areas)?;
+            return Ok(Value::Truth(mode.together(&web.web, cell, at.index)?));
+        }
         let members = ask.places(1)?.into_iter();
         let same: Vec<_> = members
             .filter(|member| member.place == at)

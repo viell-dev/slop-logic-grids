@@ -4,6 +4,7 @@ use crate::linear::Linear;
 use crate::model::{Comparison, Condition, Integer, Literal, Model, Op};
 use crate::propagate::{Number, Rules};
 use crate::shapes::Shapes;
+use crate::together::Together;
 use crate::watch::{Stopped, Watch};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -232,6 +233,7 @@ pub fn compile<'a>(model: &Model, watch: &'a Watch<'a>) -> Done<(Cnf<'a>, Rules)
     };
     let mut arithmetic = Arithmetic::new(&model.conditions, watch)?;
     let mut connected = vec![];
+    let mut together = vec![];
     let mut areas = vec![];
     let mut shapes = vec![];
     for (id, condition) in model.conditions.iter().enumerate() {
@@ -278,6 +280,11 @@ pub fn compile<'a>(model: &Model, watch: &'a Watch<'a>) -> Done<(Cnf<'a>, Rules)
                 &ints,
                 &mut c,
             )?),
+            Condition::Together {
+                walls,
+                pairs,
+                places,
+            } => together.push(Together::new(id, walls, pairs, *places)),
             Condition::Shapes { walls, looks, same } => {
                 shapes.push(Shapes::new(id, walls.clone(), looks.clone(), same));
             }
@@ -296,6 +303,7 @@ pub fn compile<'a>(model: &Model, watch: &'a Watch<'a>) -> Done<(Cnf<'a>, Rules)
             },
             linear: arithmetic.linear,
             connected,
+            together,
             areas,
             shapes,
             yes,
