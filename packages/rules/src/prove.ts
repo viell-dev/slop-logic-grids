@@ -3,6 +3,19 @@ import { check, view } from "./check/check.ts";
 import type { Answer, Puzzle } from "./form/puzzle.ts";
 import { translate } from "./translate/translate.ts";
 
+/**
+ * Whether an answer that a person made is right. When the rules need a hidden choice, the solver looks for one that
+ * goes with it. A search that was cut short is "unknown", and never makes an answer wrong.
+ */
+export function judge(puzzle: Puzzle, answer: Answer, solver: Solver, limit: { readonly ms: number }): "right" | "wrong" | "unknown" {
+  if (![...puzzle.layers.values()].some(({ hidden }) => hidden)) return check(puzzle, answer).length ? "wrong" : "right";
+  const { fixed, read } = translate(puzzle);
+  const { answers: [found], stopped } = solver.solve(fixed(answer), limit);
+  if (!found) return stopped ? "unknown" : "wrong";
+  trusted(puzzle, read(found));
+  return "right";
+}
+
 export interface Verdict {
   /** How many answers there are, as far as a player can tell them apart. */
   readonly answers: "none" | "one" | "more" | "unknown";
@@ -21,15 +34,20 @@ export function prove(puzzle: Puzzle, solver: Solver, limit: { readonly ms: numb
   const start = performance.now();
   const { conditions, read } = translate(puzzle);
   const outcome = solver.solve(conditions, { ms: Math.max(0, limit.ms - (performance.now() - start)) });
-  const found = outcome.answers.map(read);
-  // The checker has not seen the conditions. If it disagrees, one of the two is wrong, and no verdict can be trusted.
-  for (const answer of found) {
-    const broken = check(puzzle, answer);
-    if (broken.length) throw new Error(`The solver found an answer that breaks ${broken.map(({ rule, layer }) => (layer === undefined ? `rule ${rule! + 1}` : `'${layer}'`)).join(", ")}.`);
-  }
+  const found = outcome.answers.map((answer) => trusted(puzzle, read(answer)));
   if (new Set(found.map((answer) => view(puzzle, answer))).size !== found.length) throw new Error("The solver found the same answer twice.");
   const ms = performance.now() - start;
   if (found.length > 1) return { answers: "more", found, ms };
   if (outcome.stopped) return { answers: "unknown", found, stopped: outcome.stopped, ms };
   return { answers: found.length ? "one" : "none", found, ms };
+}
+
+/**
+ * An answer that the solver found, seen by the checker, which knows nothing of the conditions. If they disagree, one of
+ * the two is wrong, and no verdict can be trusted.
+ */
+function trusted(puzzle: Puzzle, answer: Answer): Answer {
+  const broken = check(puzzle, answer);
+  if (!broken.length) return answer;
+  throw new Error(`The solver found an answer that breaks ${broken.map(({ rule, layer }) => (layer === undefined ? `rule ${rule! + 1}` : `'${layer}'`)).join(", ")}.`);
 }

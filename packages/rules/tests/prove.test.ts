@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { check, prove, readPuzzle, view, type PuzzleFile, type RuleFile } from "../src/index.ts";
+import { check, judge, prove, readPuzzle, view, type PuzzleFile, type RuleFile } from "../src/index.ts";
 import { solver } from "./solver.ts";
 
 const load = (name: string) => JSON.parse(readFileSync(new URL(`../puzzles/${name}.json`, import.meta.url), "utf8")) as PuzzleFile;
@@ -51,6 +51,14 @@ describe("Hidden choices", () => {
       rules: file.rules.filter(({ text }) => text !== "Tents do not touch each other, not even at a corner." && text !== "Exactly one sign is wrong."),
     };
     expect(verdict(ring).answers).toBe("one");
+  });
+  it("are found for an answer that a person made", () => {
+    const { puzzle, found } = verdict(file);
+    const tents = found[0]!.get("tent")!;
+    const made = (list: typeof tents) => new Map([["tent", list]]);
+    expect(judge(puzzle, made(tents), solver, { ms: 20_000 })).toBe("right");
+    expect(judge(puzzle, made(tents.map((on, i) => (i === 7 ? !on : on))), solver, { ms: 20_000 })).toBe("wrong");
+    expect(judge(puzzle, made(tents), solver, { ms: 0 })).toBe("unknown");
   });
   it("are the same for all rules", () => {
     const { puzzle, found } = verdict(file);

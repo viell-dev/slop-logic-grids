@@ -1,4 +1,4 @@
-import type { Answer as Found, Conditions } from "@logic-grids/solver";
+import type { Answer as Found, Condition, Conditions } from "@logic-grids/solver";
 import type { Answer, Puzzle } from "../form/puzzle.ts";
 import { Walker } from "../walk/walker.ts";
 import { Model } from "./model.ts";
@@ -9,6 +9,8 @@ export interface Translation {
   readonly conditions: Conditions;
   /** Reads an answer of the solver, with the hidden layers. */
   read(found: Found): Answer;
+  /** The same conditions, with the solution fixed to an answer. Only its hidden layers are still open. */
+  fixed(answer: Answer): Conditions;
 }
 
 /** Says a puzzle in plain conditions that a solver understands. */
@@ -23,6 +25,7 @@ export function translate(puzzle: Puzzle): Translation {
   const conditions = settle({ ...model.conditions, rules: halve(model.conditions, model.helpers) }, model.distincts);
   return {
     conditions,
+    fixed: (answer) => ({ ...conditions, rules: [...conditions.rules, ...open.says(answer).map((lit): Condition => ["or", [lit]])] }),
     read: ({ bools, ints }) => new Map([...puzzle.layers.values()].map((layer) => [layer.name, layer.places.map((place) => {
       if (!place) return null;
       const held = open.holds(layer, place);

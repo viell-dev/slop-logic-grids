@@ -1,5 +1,5 @@
-import { CannotSay, everyAnswer, prove, readPuzzle, translate, view, check, type Puzzle } from "../src/index.ts";
-import { chances, randomPuzzle } from "./randomPuzzle.ts";
+import { CannotSay, everyAnswer, judge, prove, readPuzzle, translate, view, type Answer, type Puzzle, type PuzzleFile } from "../src/index.ts";
+import { chances, randomPuzzle, type Chances } from "./randomPuzzle.ts";
 import { solver } from "./solver.ts";
 
 export type Outcome = "none" | "one" | "more" | "cannot say";
@@ -15,8 +15,10 @@ function read(file: unknown): Puzzle {
 
 /** Compares the verdict on a random puzzle with what trying every answer gives, and then asks about single boards. */
 export function compare(seed: number, most = 2_000): Outcome {
-  const by = chances(seed + 1_000_000_007);
-  const file = randomPuzzle(seed);
+  return compareFile(randomPuzzle(seed), chances(seed + 1_000_000_007), most);
+}
+
+function compareFile(file: PuzzleFile, by: Chances, most: number): Outcome {
   const known: Record<string, Record<string, number | boolean>> = {};
   const print = (layer: string, place: string, value: number | boolean) => { (known[layer] ??= {})[place] = value; };
   const open = [...read(file).layers.values()].flatMap(({ name, places, values, empty }) => places.flatMap((place) => (
@@ -33,6 +35,9 @@ export function compare(seed: number, most = 2_000): Outcome {
     const right = every.size === 0 ? "none" : every.size === 1 ? "one" : "more";
     expect(verdict.answers === right, `There ${every.size === 1 ? "is 1 answer" : `are ${every.size} answers`}, but the verdict is '${verdict.answers}'.`);
     for (const answer of verdict.found) expect(every.has(view(puzzle, answer)), "An answer that was found is none.");
+    // Rules without any answer tell little, so the last one goes until there is one.
+    if (!every.size) return file.rules.length > 1 ? (compareFile({ ...file, rules: file.rules.slice(0, -1) }, by, most), right) : right;
+    boards(puzzle, every, by);
     if (every.size < 2) return right;
 
     // With one answer printed in part, others go away, until one is left at some point.
@@ -47,7 +52,6 @@ export function compare(seed: number, most = 2_000): Outcome {
     const left = everyAnswer(printed).size;
     const second = prove(printed, solver, ENOUGH);
     expect(left > 0 && second.answers === (left === 1 ? "one" : "more"), `With ${JSON.stringify(known)} there are ${left} answers, but the verdict is '${second.answers}'.`);
-    boards(puzzle, every, by);
     return second.answers as Outcome;
   } catch (error) {
     if (error instanceof CannotSay) return "cannot say";
@@ -55,15 +59,20 @@ export function compare(seed: number, most = 2_000): Outcome {
   }
 }
 
-/** Asks the solver about boards that are filled in completely, right ones and wrong ones. */
-function boards(puzzle: Puzzle, every: ReadonlyMap<string, unknown>, by: ReturnType<typeof chances>): void {
-  const { conditions, read: decode } = translate(puzzle);
-  for (let k = 0; k < 3; k += 1) {
-    const fixed = conditions.show.map((lit) => (by.chance(0.5) ? lit : -lit));
-    const { answers } = solver.solve({ ...conditions, rules: [...conditions.rules, ...fixed.map((lit): ["or", number[]] => ["or", [lit]])] }, ENOUGH);
-    for (const found of answers) {
-      const answer = decode(found);
-      expect(check(puzzle, answer).length === 0 && every.has(view(puzzle, answer)), "The solver accepts a wrong board.");
+/** Asks about some right answers, and about boards that differ from them in one place. */
+function boards(puzzle: Puzzle, every: ReadonlyMap<string, Answer>, by: Chances): void {
+  const { fixed } = translate(puzzle);
+  const right = [...every.values()];
+  const places = [...puzzle.layers.values()].flatMap((layer) => (layer.hidden ? [] : layer.places.flatMap((place) => (place && !layer.known.has(place.index) ? { layer, index: place.index } : []))));
+  for (let k = 0; k < 4; k += 1) {
+    const answer = new Map([...by.pick(right)].map(([name, list]) => [name, [...list]]));
+    if (k > 0 && places.length) {
+      const { layer: { name, values, empty }, index } = by.pick(places);
+      answer.get(name)![index] = by.pick<number | boolean | null>([...(values ?? [false, true]), ...(empty ? [null] : [])]);
     }
+    const expected = every.has(view(puzzle, answer));
+    const board = () => `the ${expected ? "right" : "wrong"} board ${view(puzzle, answer)}`;
+    expect(judge(puzzle, answer, solver, ENOUGH) === (expected ? "right" : "wrong"), `Judged falsely: ${board()}`);
+    expect((solver.solve(fixed(answer), ENOUGH).answers.length === 1) === expected, `Translated falsely: ${board()}`);
   }
 }

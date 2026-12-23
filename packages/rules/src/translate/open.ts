@@ -1,4 +1,4 @@
-import type { Layer, Place, Puzzle } from "../form/puzzle.ts";
+import type { Answer, Layer, Place, Puzzle } from "../form/puzzle.ts";
 import type { Comparison, Mode, Way } from "../walk/mode.ts";
 import { NO, YES, isKnown, type Literal, type Model, type Sum } from "./model.ts";
 
@@ -17,8 +17,11 @@ export class Open implements Mode<Literal, Sum> {
 
   readonly model: Model;
 
+  private readonly layers: Puzzle["layers"];
+
   constructor(puzzle: Puzzle, model: Model) {
     this.model = model;
+    this.layers = puzzle.layers;
     for (const layer of puzzle.layers.values()) this.held.set(layer.name, layer.places.map((place) => place && this.hold(layer, place)));
   }
 
@@ -47,6 +50,20 @@ export class Open implements Mode<Literal, Sum> {
     return { int, there };
   }
   holds(layer: Layer, place: Place): Held { return this.held.get(layer.name)![place.index]!; }
+
+  /** What holds when the solution is this answer. Hidden layers are left open. */
+  says(answer: Answer): Literal[] {
+    return [...this.held].flatMap(([name, list]) => {
+      const layer = this.layers.get(name)!;
+      return layer.hidden ? [] : list.flatMap((held, index): Literal[] => {
+        const value = answer.get(name)?.[index] ?? null;
+        if (!held) return [];
+        if ("printed" in held) return [this.truth(held.printed === value)];
+        if ("truth" in held) return typeof value === "boolean" ? [value ? held.truth : -held.truth] : [NO];
+        return typeof value === "number" ? [held.there, this.model.is(held.int, value)] : [value === null ? -held.there : NO];
+      });
+    });
+  }
 
   value(layer: Layer, place: Place): { truth: Literal } | { number: Sum } {
     const held = this.held.get(layer.name)![place.index];
