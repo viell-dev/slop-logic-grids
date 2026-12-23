@@ -24,6 +24,19 @@ pub struct Part<'n, T> {
     cells: Vec<usize>,
 }
 
+impl<'n, T> Part<'n, T> {
+    /// All that is asked, before it is taken apart.
+    pub(super) fn whole(node: &'n Node, env: Vec<Place>, want: bool) -> Self {
+        Self {
+            node,
+            env,
+            want,
+            when: vec![],
+            cells: vec![],
+        }
+    }
+}
+
 /// What is asked about areas under a name.
 pub struct Asked<'n, M: Mode> {
     node: &'n Node,
@@ -64,13 +77,7 @@ impl<M: Mode> Walker<'_, M> {
             kind,
             index: ELSEWHERE,
         };
-        let whole = Part {
-            node,
-            env: bind(env, name, area),
-            want,
-            when: vec![],
-            cells: vec![],
-        };
+        let whole = Part::whole(node, bind(env, name, area), want);
         self.take_apart(name, whole, &mut asked.parts)?;
         let mut by_cell = vec![vec![]; self.puzzle.count(Kind::CELL)];
         for (k, enough) in self.mode.enough(&asked.parts)?.into_iter().enumerate() {

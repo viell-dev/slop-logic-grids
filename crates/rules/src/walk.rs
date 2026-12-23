@@ -1,5 +1,6 @@
 //! Goes through a rule and works out what it means, in one of several modes.
 mod apart;
+mod meet;
 mod mode;
 mod reads;
 mod walker;

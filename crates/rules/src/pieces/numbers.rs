@@ -2,7 +2,7 @@
 use super::Meaning;
 use crate::form::{Given, Kind, Named, Place, Slot, Sort, Thing};
 use crate::walk::{
-    Ask, Comparison, Counted, Extreme, Mode, Read, Result, Term, Value, ValueOf, Way,
+    Ask, Comparison, Counted, Extreme, Member, Mode, Read, Result, Term, Value, ValueOf, Way, bind,
 };
 
 type Gives = std::result::Result<Sort, String>;
@@ -141,17 +141,31 @@ impl Meaning for Count {
     }
     fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
         let &Ask {
-            walker, mode, node, ..
+            walker,
+            mode,
+            node,
+            env,
+            ..
         } = ask;
-        let list = ask.each(None, |member, inside| {
+        let (name, says) = (node.new_name(0), node.maybe(2));
+        let counts = |member: &Member<M::Truth>, inside: &[Place]| {
             let on = member.on.clone();
-            let on = match node.maybe(2) {
+            let on = match says {
                 None => on,
                 Some(says) => mode.and(&[on, walker.truth(says, inside, Way::Asked)?])?,
             };
             Ok(once(on, mode.number(Some(1))))
-        })?;
-        Ok(Value::Number(mode.total(&list)?))
+        };
+        if let Some(says) = says
+            && let Some(few) = walker.few_areas((node.tree(1), name), says, env)?
+        {
+            let few = few.iter();
+            let list = few.map(|one| counts(one, &bind(env, name, one.place)));
+            return Ok(Value::Number(
+                mode.total(&list.collect::<Result<Vec<_>>>()?)?,
+            ));
+        }
+        Ok(Value::Number(mode.total(&ask.each(None, counts)?)?))
     }
 }
 

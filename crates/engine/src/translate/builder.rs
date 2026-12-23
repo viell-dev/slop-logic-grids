@@ -267,6 +267,29 @@ impl<'a> Builder<'a> {
         let not: Vec<_> = list.iter().map(|lit| -lit).collect();
         Ok(-self.and(&not)?)
     }
+    /// Whether something holds wherever all of these do, as far as the helpers say so.
+    pub fn implies(&self, all: &[Literal], other: Literal) -> bool {
+        let (helpers, conditions) = (self.helpers.borrow(), self.conditions.borrow());
+        let mut known: IndexSet<_> = all.iter().copied().collect();
+        let mut next = 0;
+        while let Some(&lit) = known.get_index(next) {
+            if lit == NO || lit == other {
+                return true;
+            }
+            next += 1;
+            let halves = helpers.get(&lit.abs());
+            let says = halves.map(|[if_true, if_false]| if lit > 0 { if_true } else { if_false });
+            for &position in says.into_iter().flatten() {
+                if let Condition::Or(parts) = &conditions[position]
+                    && let [a, b] = parts[..]
+                {
+                    known.extend((a == -lit).then_some(b));
+                    known.extend((b == -lit).then_some(a));
+                }
+            }
+        }
+        other == YES
+    }
     /// Tells what a helper means.
     pub fn helper(&self, lit: Literal, halves: Halves) {
         self.helpers.borrow_mut().insert(lit, halves);

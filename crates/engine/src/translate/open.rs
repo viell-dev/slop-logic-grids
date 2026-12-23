@@ -56,6 +56,8 @@ pub struct Open<'a> {
     /// Finds shorter ways, if they are wanted.
     pairs: Option<Pairs<'a>>,
     divided: Kept<(i64, SumKey), (Sum, Sum)>,
+    /// Whether every part of one web lies in one part of another.
+    splits: Kept<(*const Web, *const Web), bool>,
 }
 
 type Item = Counted<Truth, Sum>;
@@ -73,6 +75,7 @@ impl<'a> Open<'a> {
             puzzle,
             pairs: short.then(|| Pairs::new(puzzle)),
             divided: Kept::default(),
+            splits: Kept::default(),
         })
     }
 
@@ -327,6 +330,22 @@ impl Mode for Open<'_> {
             None => Ok(vec![None; asked.len()]),
             Some(pairs) => pairs.enough(&self.model, asked),
         }
+    }
+    /// Where one web splits the parts of the other, a part lies in another one with its first place
+    /// or not at all.
+    fn meet(&self, one: (&Rc<Web>, usize), other: (&Rc<Web>, usize)) -> Result<Option<Truth>> {
+        if self.pairs.is_none() {
+            return Ok(None);
+        }
+        for ((small, at), (large, to)) in [(one, other), (other, one)] {
+            let key = (Rc::as_ptr(small), Rc::as_ptr(large));
+            let splits = || Ok(small.splits(&self.model, large));
+            if self.splits.or_make(key, splits)? {
+                let near = self.together(large, to, at)?;
+                return self.and(&[near, Truth::Is(small.on[at])]).map(Some);
+            }
+        }
+        Ok(None)
     }
     fn same_shape(
         &self,
