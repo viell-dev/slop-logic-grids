@@ -1,3 +1,4 @@
+use super::phrase::starts_with_vowel;
 use crate::form::Kind;
 use std::collections::{BTreeSet, HashMap};
 
@@ -62,6 +63,10 @@ impl Words {
     }
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+    /// Whether they go with `an` instead of `a`.
+    pub fn take_an(&self) -> bool {
+        matches!(self.0.first(), Some(Token::Text(text)) if starts_with_vowel(text))
     }
 
     /// What follows a name, if the name comes first and nowhere else.

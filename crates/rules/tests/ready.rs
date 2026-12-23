@@ -17,7 +17,10 @@ fn board(rules: &Value) -> String {
             "line": { "on": "inner side" },
         },
         "marks": { "dot": { "on": "side", "at": ["e:1,0,W"] } },
-        "sets": { "cage": [{ "cells": ["f:0,0", "f:1,0"], "goal": 4 }] },
+        "sets": {
+            "cage": [{ "cells": ["f:0,0", "f:1,0"], "goal": 4 }],
+            "arrow": [{ "cells": ["f:0,1", "f:1,1"], "length": 4 }],
+        },
         "rules": rules,
     });
     file.to_string()
@@ -63,6 +66,11 @@ fn what_was_filled_in_is_part_of_the_sentence() {
             "differ by",
             json!({ "digit": "digit", "dot": "dot" }),
             "Where there is a dot between two cells, their digits differ by 1.",
+        ),
+        (
+            "add up",
+            json!({ "digit": "digit", "group": ["given", "arrow"], "sum": "length" }),
+            "The digits in an arrow add up to its length.",
         ),
         (
             "in order",

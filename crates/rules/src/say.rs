@@ -130,11 +130,15 @@ impl<'a> Teller<'a> {
     fn ready(&self, filled: &'a Filled) -> String {
         let mut words = Words::default();
         for (text, blank) in filled.says() {
-            words.add(text);
-            words.add(blank.map_or_else(Words::default, |blank| {
+            let part = blank.map_or_else(Words::default, |blank| {
                 let one = blank.strip_prefix("many ");
                 self.filled(filled.given(one.unwrap_or(blank)), one.is_some())
-            }));
+            });
+            words.add(match text.strip_suffix(" a ") {
+                Some(text) if part.take_an() => format!("{text} an "),
+                _ => text.into(),
+            });
+            words.add(part);
         }
         sentence(&self.finish(&words))
     }

@@ -425,8 +425,12 @@ impl Many {
 
 /// `a star` or `an arrow`.
 pub fn with_article(word: &str) -> String {
-    let vowel = word.starts_with(['a', 'e', 'i', 'o', 'u']);
-    format!("{} {word}", if vowel { "an" } else { "a" })
+    let article = if starts_with_vowel(word) { "an" } else { "a" };
+    format!("{article} {word}")
+}
+
+pub fn starts_with_vowel(word: &str) -> bool {
+    word.starts_with(['a', 'e', 'i', 'o', 'u'])
 }
 
 /// Whether there is something at a place.
