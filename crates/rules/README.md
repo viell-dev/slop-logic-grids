@@ -46,6 +46,6 @@ to find.
 
 A file can come from anyone, so reading it stays cheap. A grid has up to 10,000 cells, a layer up to
 1,000 different numbers, and a number goes up to a million. Pieces can lie 40 deep in each other,
-and 100 deep when rules ask about each other in a chain. Whoever works a rule out goes as deep as
+and 60 deep when rules ask about each other in a chain. Whoever works a rule out goes as deep as
 that, and a thread with little room for it, as in a browser, must not run out. When numbers get too
 large for 64 bits, `check` says so and claims nothing.
