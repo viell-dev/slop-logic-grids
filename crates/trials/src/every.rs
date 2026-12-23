@@ -65,7 +65,7 @@ fn compare_file(file: &Value, by: &mut Chances) -> Result<(Outcome, Option<usize
             format!("{one:?} is no answer")
         })?;
     }
-    without_pairs(&puzzle, every.len())?;
+    said_the_long_way(&puzzle, every.len())?;
     if every.is_empty() {
         return Ok((outcome, Some(0)));
     }
@@ -100,14 +100,14 @@ fn solutions(model: &Model) -> Result<Option<usize>, String> {
     let found = solve(model, &within(SECONDS)).map_err(|invalid| invalid.to_string())?;
     Ok((!found.stopped).then_some(found.answers.len()))
 }
-/// Rules about two places have to mean the same when they are said like all others.
-fn without_pairs(puzzle: &Puzzle, count: usize) -> Result<(), String> {
+/// Rules about few places have to mean the same when they are said like all others.
+fn said_the_long_way(puzzle: &Puzzle, count: usize) -> Result<(), String> {
     let Ok(translation) = translate(puzzle, false, &within(SECONDS)) else {
         return Ok(());
     };
     let found = solutions(&translation.model)?;
     demand(found.is_none_or(|found| found == count.min(2)), || {
-        format!("{count} answers, but {found:?} without lists of pairs")
+        format!("{count} answers, but {found:?} without shorter ways")
     })
 }
 

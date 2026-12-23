@@ -1,4 +1,5 @@
 //! What the engine says about puzzles that were worked out by hand, or by trying every answer.
+mod areas;
 #[path = "../../../rules/tests/cases/mod.rs"]
 mod cases;
 mod json;
@@ -41,16 +42,16 @@ fn solutions(model: &Model) -> usize {
     assert!(!outcome.stopped);
     outcome.answers.len()
 }
-/// A puzzle in conditions, with and without lists of pairs for the rules about two places.
+/// A puzzle in conditions, with and without the shorter ways to say rules about few places.
 fn conditions(puzzle: &Puzzle) -> [Translation<'_>; 2] {
-    [true, false].map(|pairs| translate(puzzle, pairs, &|| false).unwrap())
+    [true, false].map(|short| translate(puzzle, short, &|| false).unwrap())
 }
 /// Whether the conditions hold for an answer. Both ways to say them have to agree.
 fn fit(conditions: &[Translation; 2], answer: &Answer) -> bool {
     let [short, long] = conditions
         .each_ref()
         .map(|one| solutions(&one.fixed(answer)) == 1);
-    assert_eq!(short, long, "with and without lists of pairs: {answer:?}");
+    assert_eq!(short, long, "with and without shorter ways: {answer:?}");
     short
 }
 

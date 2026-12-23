@@ -24,7 +24,7 @@ the same puzzle. So after a failure, start with the number it names.
 `trials every` makes boards of a few cells with random rules, tries every answer with the checker,
 and compares:
 
-- the verdict, with and without lists of forbidden pairs
+- the verdict, with and without shorter ways to say rules about few places
 - what `judge` says about right answers, and about those with one place changed
 - the verdict once more, with a part of one answer printed
 

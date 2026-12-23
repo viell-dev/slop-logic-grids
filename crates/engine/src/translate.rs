@@ -21,18 +21,18 @@ pub struct Translation<'a> {
     held: Vec<Vec<Option<Held>>>,
 }
 
-/// Says a puzzle in conditions. Rules about one or two places become lists of pairs, unless `pairs`
-/// is false. Then they go the same way as all others, which the tests compare.
+/// Says a puzzle in conditions. With `short`, rules about few places get shorter ones. Otherwise
+/// they go the same way as all others, which the tests compare.
 ///
 /// # Errors
 /// When `stop` says so, or a rule can't be said.
 pub fn translate<'a>(
     puzzle: &'a Puzzle,
-    pairs: bool,
+    short: bool,
     stop: &dyn Fn() -> bool,
 ) -> std::result::Result<Translation<'a>, Halted> {
     let watch = Watch::new(stop);
-    let open = Open::new(puzzle, Builder::new(&watch), pairs);
+    let open = Open::new(puzzle, Builder::new(&watch), short);
     let open = open.map_err(|why| Halted { why, rule: None })?;
     let walker = Walker::new(puzzle, &open);
     // A wall inside of an area is an error, whether or not a rule asks about the areas.
