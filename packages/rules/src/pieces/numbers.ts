@@ -27,7 +27,7 @@ export const NUMBERS: readonly Piece[] = [
     mean(walker, node, env) {
       const { puzzle, mode } = walker;
       const at: Place = has(node, 1) ? walker.place(tree(node, 1), env) : puzzle.places.puzzle;
-      if (at.fields && word(node, 0) in at.fields) return { is: "number", number: mode.number(at.fields[word(node, 0)]!) };
+      if (at.fields && Object.hasOwn(at.fields, word(node, 0))) return { is: "number", number: mode.number(at.fields[word(node, 0)]!) };
       const layer = puzzle.layers.get(word(node, 0));
       if (!layer) return { is: "number", number: mode.number(puzzle.marks.get(word(node, 0))?.at.get(at.index) ?? null) };
       const value = mode.value(layer, at);

@@ -62,7 +62,7 @@ const isStretch = (one: unknown): one is Stretch =>
 
 function readGrid(file: unknown): Grid {
   if (!isRecord(file)) return refuse("The puzzle has no grid.");
-  const kind = KINDS[String(file.kind)] ?? refuse(`There is no grid of kind '${String(file.kind)}'. There are: ${Object.keys(KINDS).join(", ")}.`);
+  const kind = (Object.hasOwn(KINDS, String(file.kind)) ? KINDS[String(file.kind)] : undefined) ?? refuse(`There is no grid of kind '${String(file.kind)}'. There are: ${Object.keys(KINDS).join(", ")}.`);
   const readStretches = (): readonly Stretch[] => {
     if (Array.isArray(file.cells)) {
       const stretches = file.cells as unknown[];
@@ -126,7 +126,7 @@ function readSet(name: string, file: unknown, grid: Grid, places: Puzzle["places
     const holds: Partial<Record<Spot, readonly Place[]>> = {};
     const fields: Record<string, number> = {};
     for (const [key, value] of Object.entries(item)) {
-      const spot = HOLDS[key as keyof typeof HOLDS] as Spot | undefined;
+      const spot = Object.hasOwn(HOLDS, key) ? HOLDS[key as keyof typeof HOLDS] : undefined;
       if (spot) {
         if (!Array.isArray(value)) return refuse(`The ${key} of '${own}' have to be a list.`);
         holds[spot] = value.map((one) => find(grid, places, spot, one, `'${own}'`));

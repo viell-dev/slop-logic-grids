@@ -122,7 +122,8 @@ class Reader {
       parts[k] = this.readPart(given[k], slot, inside, [...path, k + 1]);
     });
     if (parts.includes(null)) return null;
-    const read = parts as readonly Part[];
+    // Of a piece that takes any number of parts, those that were not given are not there at all.
+    const read = (last.many ? parts.slice(0, Math.max(1, given.length)) : parts) as readonly Part[];
     const sort = piece.gives(read, this.puzzle);
     if (typeof sort === "string") return this.fail(sort, path);
     if (piece.name === "holds" && !this.readAsked(read, path)) return null;

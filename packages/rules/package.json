@@ -7,7 +7,8 @@
   "exports": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
-    "test": "vitest run"
+    "test": "vitest run --dir tests",
+    "test:browser": "playwright test -c browser/playwright.config.ts"
   },
   "dependencies": {
     "@logic-grids/solver": "0.0.0"

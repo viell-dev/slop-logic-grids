@@ -127,7 +127,7 @@ export const TRUTHS: readonly Piece[] = [
     mean(walker, node, env) {
       const { puzzle, mode } = walker;
       const at = walker.place(tree(node, 1), env);
-      if (at.fields && word(node, 0) in at.fields) return { is: "truth", truth: mode.truth(true) };
+      if (at.fields && Object.hasOwn(at.fields, word(node, 0))) return { is: "truth", truth: mode.truth(true) };
       const layer = puzzle.layers.get(word(node, 0));
       if (!layer) return { is: "truth", truth: mode.truth(puzzle.marks.get(word(node, 0))?.at.has(at.index) ?? false) };
       const held = mode.value(layer, at);
