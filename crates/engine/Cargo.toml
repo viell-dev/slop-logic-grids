@@ -1,0 +1,19 @@
+[package]
+name = "logic-grids-engine"
+description = "Proves how many answers a puzzle has"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Conditions come out in the same order every time, so what is walked through keeps its order.
+indexmap = "2"
+logic-grids-rules = { path = "../rules" }
+logic-grids-solver = { path = "../solver" }
+
+[dev-dependencies]
+serde_json = { version = "1.0.150", features = ["preserve_order"] }
+
+[lints]
+workspace = true
