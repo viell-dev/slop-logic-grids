@@ -151,7 +151,13 @@ impl Thing {
 pub struct Given<'a> {
     pub puzzle: &'a Puzzle,
     pub parts: &'a [Part],
-    /// What the rule speaks about that one of the parts names. Nothing if it's the whole puzzle.
+    /// The other rule that one of the parts names.
+    pub other: Option<Other<'a>>,
+}
+
+pub struct Other<'a> {
+    pub name: &'a str,
+    /// What it speaks about. Nothing if that's the whole puzzle.
     pub about: Option<Sort>,
 }
 
@@ -178,6 +184,12 @@ impl<'a> Given<'a> {
         match self.parts.get(k) {
             Some(Part::Word(word)) => Some(word),
             _ => None,
+        }
+    }
+    pub fn other(&self) -> &Other<'a> {
+        match &self.other {
+            Some(other) => other,
+            None => unreachable!("no part names a rule"),
         }
     }
     pub fn named(&self, k: usize) -> &'a Named {

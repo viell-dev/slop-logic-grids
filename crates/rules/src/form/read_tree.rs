@@ -2,7 +2,7 @@
 use super::problem::{Report, Step, step};
 use super::puzzle::Puzzle;
 use super::read::{quote, whole};
-use super::slot::{Given, Slot, Takes, Thing};
+use super::slot::{Given, Other, Slot, Takes, Thing};
 use super::sort::{Kind, Sort};
 use super::spell::Spellings;
 use super::tree::{Is, Named, Node, Part};
@@ -156,9 +156,15 @@ impl TreeReader<'_> {
         }
         let parts = self.read_parts(takes, given, scope, path)?;
         let mut asked = Asked::Puzzle;
-        for part in &parts {
+        let mut other = None;
+        for (part, tree) in parts.iter().zip(given) {
             if let (Part::Named(Named::Rule(rule)), Some(others)) = (part, self.others) {
                 asked = others.ask(*rule, path);
+                let name = tree.as_str().unwrap_or_default();
+                other = Some(Other {
+                    name,
+                    about: asked.sort(),
+                });
             }
         }
         if matches!(asked, Asked::Unreadable) {
@@ -167,7 +173,7 @@ impl TreeReader<'_> {
         let sort = piece.gives(&Given {
             puzzle: self.puzzle,
             parts: &parts,
-            about: asked.sort(),
+            other,
         });
         let sort = sort.map_or_else(|text| self.report.fail(text, path), Some)?;
 

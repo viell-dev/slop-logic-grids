@@ -1,0 +1,155 @@
+# The file
+
+A puzzle and its rules are one JSON file. It holds nothing but data, and it can be saved while a
+rule is unfinished.
+
+```json
+{
+  "version": 1,
+  "grid": { "kind": "square", "wide": 4, "high": 4 },
+  "layers": { "digit": { "on": "cell", "from": 1, "to": 3, "empty": true } },
+  "marks": { "dot": { "on": "side", "at": ["e:0,1,N", "e:3,2,W"] } },
+  "known": { "digit": { "f:1,0": 2 } },
+  "rules": [
+    {
+      "text": "A dot lies between two digits that differ by one.",
+      "each": ["s", ["given", "dot"]],
+      "must": ["=", 1, ["apart",
+        ["value", "digit", ["first", ["at", "s", "cell"]]],
+        ["value", "digit", ["last", ["at", "s", "cell"]]]]]
+    }
+  ]
+}
+```
+
+| Part     | Holds                                                                                             |
+| -------- | ------------------------------------------------------------------------------------------------- |
+| `grid`   | The `kind` of cells, and which of them there are                                                  |
+| `layers` | What the solution consists of. The player enters it, except for hidden layers                     |
+| `marks`  | Things printed on places, with or without a number, such as dots and clues                        |
+| `sets`   | Printed groups of places, such as cages, thermometers, or the row that an outside clue belongs to |
+| `areas`  | Groups of cells that depend on the answer, such as those between the walls that the player draws  |
+| `known`  | What is printed of the solution already, by layer and place                                       |
+| `rules`  | A list of rules                                                                                   |
+
+Anything else at the top, such as a `title`, is ignored. Layers, marks, sets and areas have names,
+and no two of them share one. Places have the names that the designer gives them, such as `f:1,0`
+for a cell, `e:1,0,W` for a side and `v:1,0` for a corner.
+
+## What is on the board
+
+**A grid** is `square` or `triangle`. It is a board of the usual form with `wide` and `high`, or a
+list `cells` of stretches `[line, first, last]`. `cut` names cells that are missing from it.
+
+**A layer** says where it lies with `on`: on every `cell`, `side`, `corner`, `inner side` or
+`inner corner`, once for the whole `puzzle`, or on each of some marks or items, as
+`{ "given": "dot" }`. It holds yes or no, unless it says which numbers: `from` and `to`, or a list
+`values`. With `"empty": true` a place may stay without a number. `"hidden": true` is for something
+that the rules need and nobody enters, such as which tent belongs to which tree.
+
+**A mark** lies `on` a cell, side or corner. `at` lists the places, or gives a number for each.
+
+**A set** is a list of items. An item has its places in order as `cells`, `sides`, `corners` or
+`directions`, and any numbers under names of their own, such as `"sum": 12`.
+
+**Areas** say which neighbours belong together, with at most one of these:
+
+- `walls`: those without a wall between them. It names a layer of yes or no on the inner sides. A
+  wall that ends inside of an area is an error, also when no rule asks about the areas.
+- `same`: those with the same value, as `["c", tree]`. The tree gives the value of the cell `c`.
+- `join`: the two cells of a side for which something holds, as `["s", tree]`.
+
+`of` says which cells lie in areas at all, as `["c", tree]`. All of them do without it.
+
+## Rules
+
+| Part    | Holds                                                                                  |
+| ------- | -------------------------------------------------------------------------------------- |
+| `text`  | What the player reads, in any language. The engine never looks at it                   |
+| `each`  | For which places the rule is said, as `["c", places]`. The rule calls each of them `c` |
+| `must`  | What has to hold                                                                       |
+| `name`  | What other rules call it                                                               |
+| `claim` | With `true` it doesn't have to hold. Other rules can ask where it does                 |
+
+What holds is written as a tree: `[piece, ...parts]`. A part is another tree, a number, `true` or
+`false`, the name of a place, or `null` where something is still missing.
+
+A place is never taken for another kind of place, and a number never for a yes or no. The other way
+around works: a yes counts as 1, and a no as 0.
+
+**A number can be missing**, as in an empty cell. It isn't a zero. Whatever is calculated from it is
+missing too, and no comparison with it holds, not even "is not". A place can be missing as well, as
+the first of no places. Nothing holds there, and it has no number.
+
+### Places
+
+A list of places keeps its order, also when the answer decides which places are in it.
+
+| Piece                                       | Gives                                                                               |
+| ------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `["every", kind]`                           | Every `cell`, `side`, `corner`, `inner side`, `inner corner` or `direction`         |
+| `["lines", family]`                         | The lines of a family, such as `row`, or of `any`                                   |
+| `["given", name]`                           | The places of a mark, or the items of a set                                         |
+| `["at", place, kind]`                       | The places at a place, or those of a line, an item or an area                       |
+| `["at", cell, "cell", how]`                 | The cells that touch a cell `by side or corner` or `only by corner`                 |
+| `["where", "x", places, holds]`             | Those for which something holds                                                     |
+| `["areas", name]`                           | Every area, once                                                                    |
+| `["area", name, cell]`                      | The cells in the area of a cell                                                     |
+| `["about", rule]`                           | What another rule speaks about                                                      |
+| `["first", places]`, `["last", places]`     | One place                                                                           |
+| `["before", place, places]`, `["after", …]` | The part of a list on one side of a place                                           |
+| `["while", "x", places, holds]`             | The first places, as long as something holds                                        |
+| `["direction", name]`                       | A direction, such as `right`                                                        |
+| `["ray", cell, direction, kind]`            | What one passes when looking from a cell: every `cell` or `side`, the nearest first |
+| `["reach", "a", "b", places, holds, how]`   | Everything reached from some places by steps from `a` to `b`                        |
+| `["opposite", place, around]`               | What lies straight across a cell, side or corner                                    |
+
+A line runs straight on through a cell when it takes two opposite sides. Across a triangle nothing
+lies opposite, and a rule that asks for it gets a message.
+
+There is no piece for a run of equal cells. It begins at a cell that differs from the one before it,
+and goes on while the cells are the same.
+
+### Numbers
+
+| Piece                                            | Gives                                                              |
+| ------------------------------------------------ | ------------------------------------------------------------------ |
+| `["value", name, place]`                         | What a layer holds there, or the number of a mark or an item       |
+| `["count", "x", places, holds]`                  | How many places there are. What has to hold can be left out        |
+| `["sum", "x", places, number]`                   | The sum of a number over places                                    |
+| `["product", "x", places, number]`               | Their product                                                      |
+| `["least", "x", places, number]`, `["most", …]`  | The smallest or largest                                            |
+| `["different", "x", places, number]`             | How many different numbers there are                               |
+| `["digits", "x", places, number]`                | The digits from 0 to 9, read as one number                         |
+| `["+", a, b, …]`, `["-", a, b]`, `["*", a, b]`   | Plus, minus, times                                                 |
+| `["apart", a, b]`                                | How far two numbers are apart                                      |
+| `["whole", a, b]`, `["rest", a, b]`              | How often `b` goes into `a`, and what is left. `b` has to be fixed |
+| `["either", holds, a, b]`                        | `a` if something holds, and `b` otherwise                          |
+| `["position", place, places]`                    | The position in a list, from 1                                     |
+| `["steps", "a", "b", places, holds, place, how]` | The fewest steps from some places to another one                   |
+
+Along a path, `steps` gives the position. A number that is carried along a path is a layer of its
+own, with a rule about neighbours, of which one is a step further than the other.
+
+### Yes or no
+
+| Piece                                         | Holds when                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------- |
+| `=`, `!=`, `<`, `<=`, `>`, `>=`               | Two numbers compare like that. `=` and `!=` also compare two yes or no          |
+| `["and", a, b, …]`, `["or", …]`, `["not", a]` | As the word says                                                                |
+| `["if", a, b]`                                | `b` holds, or `a` doesn't                                                       |
+| `["all", "x", places, holds]`, `["some", …]`  | Something holds for every place, or for at least one                            |
+| `["distinct", "x", places, number]`           | No two numbers are the same, and none is missing                                |
+| `["has", name, place]`                        | There is a number of that layer, or that mark                                   |
+| `["in", place, places]`                       | A place is one of those                                                         |
+| `["connected", "x", places, holds, how]`      | The places for which something holds are in one piece, or there are none        |
+| `["same shape", places, places, how]`         | Two groups of cells look the same when `moved`, `turned` or `turned or flipped` |
+| `["holds", rule, place]`                      | Another rule holds for that place, or at all if it is about the whole puzzle    |
+
+There is no piece for a loop. It is a line in one piece where two sides or none meet at every
+corner.
+
+`how` says in which way places touch each other. Cells touch `by side`, unless it says
+`by side or corner`. Corners touch `along a side`. Sides can touch in two ways, so a rule has to say
+which: `at a corner`, as a line that runs around cells, or `at a cell`, as a line that runs from
+cell to cell.
