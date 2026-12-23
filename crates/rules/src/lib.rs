@@ -10,6 +10,7 @@ mod check;
 mod form;
 mod grids;
 mod pieces;
+mod ready;
 mod say;
 #[expect(
     clippy::missing_errors_doc,

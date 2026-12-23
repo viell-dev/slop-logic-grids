@@ -347,6 +347,12 @@ impl Many {
     pub fn bare(&self) -> Words {
         self.after(&self.noun.many, None)
     }
+    /// One or the other, for any place in a sentence but the last.
+    pub fn either(&self, many: bool) -> Words {
+        let words = if many { self.bare() } else { self.each(None) };
+        let loose = self.loose;
+        Phrase { words, loose }.tight()
+    }
     /// `the cells next to cell A`, or `all cells`.
     pub fn the(&self) -> Words {
         match &self.only {

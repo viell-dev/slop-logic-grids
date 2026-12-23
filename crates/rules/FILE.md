@@ -102,6 +102,9 @@ within their levels, so a pillar never has the same shape as a row.
 | `name`  | What other rules call it                                                               |
 | `claim` | With `true` it doesn't have to hold. Other rules can ask where it does                 |
 
+Instead of `each` and `must`, a rule can `use` the name of a [ready-made rule](./READY.md), and fill
+in its blanks `with` something.
+
 What holds is written as a tree: `[piece, ...parts]`. A part is another tree, a number, `true` or
 `false`, the name of a place, or `null` where something is still missing.
 
@@ -123,7 +126,7 @@ corners at a cell go around it clockwise. The sides to the cells above and below
 | `["lines", family]`                         | The lines of a family, such as `row`, or of `any`                                   |
 | `["given", name]`                           | The places of a mark, or the items of a set                                         |
 | `["at", place, kind]`                       | The places at a place, or those of a line, an item or an area                       |
-| `["at", cell, "cell", how]`                 | The cells that touch a cell `by side or corner` or `only by corner`                 |
+| `["at", cell, "cell", how]`                 | The cells that touch a cell `by side`, `by side or corner` or `only by corner`      |
 | `["where", "x", places, holds]`             | Those for which something holds                                                     |
 | `["areas", name]`                           | Every area, once                                                                    |
 | `["area", name, cell]`                      | The cells in the area of a cell                                                     |

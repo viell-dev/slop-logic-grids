@@ -135,7 +135,7 @@ fn what_does_not_exist_is_named() {
         ),
         (
             json!(["all", "c", ["every", "cell"], ["has", "shade", "c"]]),
-            "must/3: 'shade' is a yes or no already. Use 'value'.",
+            "must/3: 'shade' holds yes or no, and no numbers. Use 'value' to ask for that.",
         ),
         (
             json!([

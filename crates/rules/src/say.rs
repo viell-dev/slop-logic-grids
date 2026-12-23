@@ -10,6 +10,7 @@ pub(crate) use words::words;
 
 use crate::form::{Kind, Layer, Problem, Puzzle, Slot, Takes, Thing, read_board, read_text, whole};
 use crate::pieces::Piece;
+use crate::ready::Filled;
 use phrase::plural;
 use serde_json::{Map, Value};
 use std::cell::RefCell;
@@ -43,10 +44,11 @@ impl Sentences {
 
 fn sentences(board: &Puzzle, file: &Map<String, Value>) -> Sentences {
     let rules = file.get("rules").and_then(Value::as_array);
+    let rules: Vec<_> = rules.into_iter().flatten().map(Rule::read).collect();
     let areas = file.get("areas").and_then(Value::as_object);
     let teller = || Teller {
         board,
-        rules: rules.map_or(&[], |rules| &rules[..]),
+        rules: &rules,
         names: RefCell::default(),
         about: RefCell::default(),
     };
@@ -54,10 +56,30 @@ fn sentences(board: &Puzzle, file: &Map<String, Value>) -> Sentences {
         let words = teller().areas(name, areas);
         (name.clone(), words)
     });
-    let rules = rules.into_iter().flatten();
     Sentences {
         areas: areas.collect(),
-        rules: rules.map(|rule| teller().rule(rule)).collect(),
+        rules: rules.iter().map(|rule| teller().rule(rule)).collect(),
+    }
+}
+
+/// A rule of the file.
+struct Rule<'a> {
+    file: &'a Value,
+    filled: Option<Filled<'a>>,
+}
+
+impl<'a> Rule<'a> {
+    fn read(file: &'a Value) -> Self {
+        Self {
+            file,
+            filled: Filled::read(file),
+        }
+    }
+    fn each(&self) -> Option<&Value> {
+        match &self.filled {
+            Some(filled) => filled.each.as_ref(),
+            None => self.file.get("each"),
+        }
     }
 }
 
@@ -75,7 +97,7 @@ type Scope<'a> = Vec<(&'a str, usize)>;
 
 struct Teller<'a> {
     board: &'a Puzzle,
-    rules: &'a [Value],
+    rules: &'a [Rule<'a>],
     names: RefCell<Vec<Name>>,
     /// What other rules speak about.
     about: RefCell<HashMap<usize, Option<Word>>>,
@@ -86,19 +108,43 @@ impl<'a> Teller<'a> {
         words.finish(&self.names.borrow())
     }
 
-    fn rule(&self, rule: &'a Value) -> String {
+    fn rule(&self, rule: &'a Rule) -> String {
+        if let Some(filled) = &rule.filled {
+            return self.ready(filled);
+        }
         let mut scope = Scope::new();
-        let each = rule.get("each").map(|each| {
+        let each = rule.each().map(|each| {
             let among = self.tree(&each[1], &scope, 1).into_many();
             let name = self.new_name(&each[0], &among, &mut scope);
             (name, among)
         });
-        let must = self.tree(&rule["must"], &scope, 1).into_truth();
+        let must = self.tree(&rule.file["must"], &scope, 1).into_truth();
         let said = match each {
             None => must,
             Some((name, among)) => must.over(Some(name), &among, true),
         };
         sentence(&self.finish(&said.yes.words))
+    }
+
+    /// The sentence of a ready-made rule, with its blanks filled in.
+    fn ready(&self, filled: &'a Filled) -> String {
+        let mut words = Words::default();
+        for (text, blank) in filled.says() {
+            words.add(text);
+            words.add(blank.map_or_else(Words::default, |blank| {
+                let one = blank.strip_prefix("many ");
+                self.filled(filled.given(one.unwrap_or(blank)), one.is_some())
+            }));
+        }
+        sentence(&self.finish(&words))
+    }
+    fn filled(&self, given: &'a Value, many: bool) -> Words {
+        match (given, self.tree(given, &Scope::new(), 1)) {
+            (Value::String(name), _) if many => plural(name).into(),
+            (Value::String(name), _) => name[..].into(),
+            (_, Said::Many(among)) => among.either(many),
+            (_, said) => said.into_number().is.tight(),
+        }
     }
 
     fn areas(&self, name: &str, areas: &'a Value) -> String {
@@ -288,13 +334,13 @@ impl<'a> Teller<'a> {
 
     /// The word for what another rule speaks about.
     fn about(&self, rule: &str, depth: usize) -> Option<Word> {
-        let index = self.rules.iter().position(|one| one["name"] == rule)?;
+        let index = self.rules.iter().position(|one| one.file["name"] == rule)?;
         if let Some(known) = self.about.borrow().get(&index) {
             return known.clone();
         }
         // Rules that ask about each other in a circle find nothing here.
         self.about.borrow_mut().insert(index, None);
-        let each = self.rules[index].get("each")?;
+        let each = self.rules[index].each()?;
         let many = self.tree(&each[1], &Scope::new(), depth + 1).into_many();
         let about = Some((many.noun, many.kind));
         self.about.borrow_mut().insert(index, about.clone());

@@ -43,6 +43,7 @@ their own words, which the engine never looks at:
 | `grids/`  | One file for each pattern of cells. Nothing else knows the shape of a cell                           |
 | `pieces/` | Every piece of a rule: what it takes, what it gives, its words and its meaning                       |
 | `walk/`   | Goes through a rule and works out what it means, in one of several modes. `Reads` is one of them     |
+| `ready`   | The [ready-made rules](./READY.md) as data, and filling in their blanks                              |
 | `say/`    | Puts a rule into plain words. Each piece brings its own                                              |
 | `check/`  | The mode of the checker, and `every_answer`, which tries everything and is the yardstick for solving |
 
@@ -68,3 +69,14 @@ A file can come from anyone, so reading it stays cheap. A grid has up to 10,000 
 and 60 deep when rules ask about each other in a chain. Whoever works a rule out goes as deep as
 that, and a thread with little room for it, as in a browser, must not run out. When numbers get too
 large for 64 bits, `check` says so and claims nothing.
+
+## Adding a ready-made rule
+
+1. Add it to `src/ready.json`: a sentence, its blanks, and the rule. Whatever has a sensible answer
+   in most puzzles gets a `usual` one.
+2. Say it once more in other words, in `tests/engine/ready.json` of the engine. A test compares the
+   two. Take a board that is large enough for the odd cases.
+3. Add it to [the page](./READY.md). A test fails until it is there.
+
+A file only holds the name and what was filled in. So once files are out there, what a name means
+and what is usual never change. A better rule gets a new name.

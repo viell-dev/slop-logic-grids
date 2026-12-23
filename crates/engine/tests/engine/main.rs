@@ -8,6 +8,7 @@ mod mixed;
 mod order;
 mod pieces;
 mod prove;
+mod ready;
 mod together;
 
 use logic_grids_engine::rules::{Answer, Puzzle, every_answer};

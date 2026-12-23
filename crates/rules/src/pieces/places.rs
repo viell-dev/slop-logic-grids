@@ -1,5 +1,6 @@
 //! Pieces that give places.
 use super::Meaning;
+use super::touching::{BY_SIDE, BY_SIDE_OR_CORNER};
 use crate::form::{Given, Kind, Named, Node, Place, Puzzle, Slot, Sort, Thing, Words};
 use crate::grids::Spot;
 use crate::say::{GAP, Many, Noun, One, Parts, Said, words};
@@ -159,7 +160,7 @@ impl Meaning for At {
         KIND,
         Slot::word(
             "way to touch",
-            Words::These(&["by side or corner", ONLY_BY_CORNER]),
+            Words::These(&[BY_SIDE, BY_SIDE_OR_CORNER, ONLY_BY_CORNER]),
         )
         .optional(),
     ];
@@ -172,7 +173,7 @@ impl Meaning for At {
         let lie = match (from.kind, what) {
             (Some(Kind::Spot(Spot::Cell)), Kind::Spot(Spot::Cell)) => {
                 match (of.is_left_out(2), of.word(2)) {
-                    (true, _) => " next to ",
+                    (true, _) | (_, BY_SIDE) => " next to ",
                     (_, ONLY_BY_CORNER) => " touching only a corner of ",
                     (_, GAP) => " touching ___ of ",
                     _ => " touching a side or corner of ",
@@ -220,7 +221,7 @@ impl Meaning for At {
         let (kind, inner) = read_kind(node.word(1));
         let beside = puzzle.at(from, kind).unwrap_or_default();
         let list = match node.word(2) {
-            None => beside,
+            None | Some(BY_SIDE) => beside,
             Some(_) => &puzzle.grid.near[from.index],
         };
         let only_by_corner = node.word(2) == Some(ONLY_BY_CORNER);

@@ -35,7 +35,11 @@ fn the_words_of_a_piece_show_all_its_parts() {
         Takes::Places => json!(["every", "side"]),
         Takes::Number | Takes::Value => json!(7),
         Takes::Truth => json!(true),
-        Takes::Word(_, words) => json!(words.all(&board.grid)[0]),
+        Takes::Word(_, words) => {
+            let words = words.all(&board.grid);
+            // The first one can be what is meant without a word.
+            json!(words[if slot.optional { words.len() - 1 } else { 0 }])
+        }
         Takes::Name(things) => json!(match things[0] {
             Thing::Layer => "digit",
             Thing::Mark => "dot",
