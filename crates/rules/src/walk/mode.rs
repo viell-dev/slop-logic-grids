@@ -116,14 +116,10 @@ pub trait Mode {
         Ok(vec![None; asked.len()])
     }
 
-    /// A shorter way to tell whether the part of a place in one web has a place in common with that of
-    /// a place in another one.
-    fn meet(
-        &self,
-        _one: (&Self::Web, usize),
-        _other: (&Self::Web, usize),
-    ) -> Result<Option<Self::Truth>> {
-        Ok(None)
+    /// Whether every part of one web certainly lies in one part of the other. Not to know it is no
+    /// mistake, but takes a longer way.
+    fn splits(&self, _one: &Self::Web, _larger: &Self::Web) -> Result<bool> {
+        Ok(false)
     }
 
     /// A shorter way to tell whether two groups of cells have the same shape.

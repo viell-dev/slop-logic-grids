@@ -130,7 +130,11 @@ impl<M: Mode> Walker<'_, M> {
             } if want == (*all == All::All) => {
                 let (new, places) = (node.new_name(0), node.tree(1));
                 let is_area = matches!(places.sort, Sort::Places(Kind::Area(_)));
-                if let Some((_, ELSEWHERE)) = self.area_meant(places, &part.env)? {
+                if let Some((areas, ELSEWHERE)) = self.area_meant(places, &part.env)? {
+                    if self.is_steady(node.tree(2), new, areas)? {
+                        to.push(part);
+                        return Ok(());
+                    }
                     for cell in self.puzzle.every(Kind::CELL) {
                         let mut inner = inner(2, want);
                         inner.env = bind(&part.env, new, cell);

@@ -115,6 +115,114 @@ fn what_is_asked_about_every_area() {
     assert!(counts.len() > 8, "{counts:?}");
 }
 
+/// An area falls into parts: cells that are all shaded, or all not. So a part never leaves its area,
+/// and many questions about its cells have the same answer for each.
+#[test]
+fn what_is_asked_about_parts_of_areas() {
+    let first = json!(["first", cells()]);
+    let area = |cell: &Value| json!(["area", "area", cell]);
+    let part = |cell: &Value| json!(["area", "part", cell]);
+    let parts = json!(["areas", "part"]);
+    let x = json!("x");
+    let common = json!(["some", "x", of("p"), ["in", "x", of("a")]]);
+    let dot = json!(["some", "y", area(&x), ["has", "dot", "y"]]);
+    let small = json!(["<=", ["count", "y", area(&x)], 2]);
+    let pieces = |among: &Value, how: &str, many: i32| json!({ "each": ["a", among], "must": [how, many, ["count", "p", parts, common]] });
+    let mut rules = vec![];
+    for many in 0..=3 {
+        rules.push(pieces(&areas(), "=", many));
+        rules.push(pieces(&areas(), "<", many));
+        // As many for a part as for the area that it lies in, which is 1.
+        rules.push(pieces(&parts, "=", many));
+    }
+    for quantifier in ["all", "some"] {
+        for says in [&dot, &small, &json!(["and", dot, ["not", small]])] {
+            rules.push(json!({ "each": ["p", parts], "must": [quantifier, "x", of("p"), says] }));
+        }
+        // An area can leave a part, so here the cells differ.
+        for says in [
+            json!(["in", first, part(&x)]),
+            json!(["in", "x", part(&first)]),
+        ] {
+            rules.push(json!({ "each": ["a", areas()], "must": [quantifier, "x", of("a"), says] }));
+            rules.push(json!({ "must": [quantifier, "x", area(&first), ["not", says]] }));
+        }
+        let inside = json!([
+            quantifier,
+            "x",
+            part(&first),
+            ["in", "x", area(&json!("c"))]
+        ]);
+        rules.push(json!({ "each": ["c", cells()], "must": inside }));
+    }
+    let alike = json!([
+        "=",
+        ["value", "shade", ["first", ["at", "s", "cell"]]],
+        ["value", "shade", ["last", ["at", "s", "cell"]]]
+    ]);
+    let mut counts = BTreeSet::new();
+    for grid in [("square", 2, 2), ("triangle", 2, 1)] {
+        for shaded in [
+            json!({}),
+            json!({ "of": ["c", ["or", ["value", "shade", "c"], ["has", "dot", "c"]]] }),
+        ] {
+            let mut part = shaded.clone();
+            part["join"] = json!(["s", ["and", ["not", ["value", "wall", "s"]], alike]]);
+            let mut area = shaded;
+            area["walls"] = json!("wall");
+            for rule in &rules {
+                let rest = json!({
+                    "layers": { "wall": { "on": "inner side" }, "shade": { "on": "cell" } },
+                    "marks": { "dot": { "on": "cell", "at": [if grid.0 == "square" { "f:1,0" } else { "f:0,1,R" }] } },
+                    "areas": { "area": area, "part": part },
+                    "rules": [rule],
+                });
+                counts.insert(agree(&puzzle(grid, &rest)));
+            }
+        }
+    }
+    assert!(counts.len() > 10, "{counts:?}");
+}
+
+/// Only the areas of these cells can count, so nobody has to look for the others.
+#[test]
+fn areas_are_counted_where_they_meet() {
+    let corner = json!(["first", ["every", "inner corner"]]);
+    let around = json!(["some", "x", ["at", corner, "cell"], ["in", "x", of("a")]]);
+    let ends = json!([
+        "or",
+        ["in", ["first", cells()], of("a")],
+        ["in", ["last", cells()], of("a")]
+    ]);
+    let large = json!(["<", 1, ["count", "x", of("a")]]);
+    let dotted = json!([
+        "where",
+        "b",
+        areas(),
+        ["some", "x", of("b"), ["has", "dot", "x"]]
+    ]);
+    let mut counts = BTreeSet::new();
+    for among in [areas(), dotted] {
+        for says in [
+            around.clone(),
+            ends.clone(),
+            json!(["and", around, large]),
+            // These also hold for areas far away, or for all.
+            json!(["not", ends]),
+            large.clone(),
+            json!(["or", ends, large]),
+        ] {
+            for many in 0..=3 {
+                let rule = json!({ "must": ["=", many, ["count", "a", among, says]] });
+                for grid in [("square", 3, 2), ("triangle", 2, 2)] {
+                    counts.insert(walls(grid, &json!([rule])));
+                }
+            }
+        }
+    }
+    assert!(counts.len() > 15, "{counts:?}");
+}
+
 /// The solver is asked about single places up to some number of them, and adds up over the whole
 /// area beyond that.
 #[test]
