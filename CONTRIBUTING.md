@@ -50,7 +50,7 @@ npm run test:rules
 npm run test:browser -w @logic-grids/rules
 ```
 
-### The solver
+### Solver
 
 The designer and root `npm test` need only Node.js. For the [solver](./packages/solver/README.md)
 install rustup as well. The toolchain file in the package selects Rust and the WebAssembly target.
