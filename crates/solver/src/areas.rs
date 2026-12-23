@@ -6,6 +6,8 @@
 use crate::encode::Cnf;
 use crate::model::Link;
 use crate::propagate::{Number, Step};
+use crate::watch::{Stopped, Watch};
+
 pub struct Areas {
     parts: Vec<Part>,
     id: usize,
@@ -43,7 +45,7 @@ impl Areas {
         amounts: Option<Vec<usize>>,
         ints: &[Number],
         cnf: &mut Cnf,
-    ) -> Self {
+    ) -> Result<Self, Stopped> {
         let mut adj = vec![vec![]; targets.len()];
         for &(from, to, wall) in &edges {
             adj[from].push((to, wall));
@@ -55,30 +57,29 @@ impl Areas {
                 }
                 let (left, right) = (&ints[i], &ints[j]);
                 if left.high() < right.low || right.high() < left.low {
-                    cnf.add([wall]);
+                    cnf.add([wall])?;
                     continue;
                 }
                 for threshold in left.low.min(right.low) + 1..=left.high().max(right.high()) {
                     let (lhs, rhs) = (left.ge(threshold, cnf.yes), right.ge(threshold, cnf.yes));
-                    cnf.add([wall, -lhs, rhs]);
-                    cnf.add([wall, lhs, -rhs]);
+                    cnf.add([wall, -lhs, rhs])?;
+                    cnf.add([wall, lhs, -rhs])?;
                 }
             }
         }
-        Self {
+        Ok(Self {
             parts: (0..targets.len()).map(|_| Part::default()).collect(),
             id,
             edges,
             adj,
             targets,
             amounts,
-        }
+        })
     }
     fn parts(&mut self, val: &impl Fn(i32) -> i8) -> (Vec<usize>, usize) {
         let mut labels = vec![usize::MAX; self.adj.len()];
         let mut count = 0;
         for root in 0..labels.len() {
-            crate::tick(root);
             if labels[root] != usize::MAX {
                 continue;
             }
@@ -90,7 +91,6 @@ impl Areas {
 
             let mut i = 0;
             while i < cells.len() {
-                crate::tick(i);
                 for &(v, w) in &self.adj[cells[i]] {
                     if val(w) < 0 && labels[v] == usize::MAX {
                         labels[v] = count;
@@ -110,7 +110,9 @@ impl Areas {
         ints: &[Number],
         yes: i32,
         out: &mut Vec<Step>,
-    ) {
+        watch: &Watch,
+    ) -> Result<(), Stopped> {
+        watch.steps((self.adj.len() + self.edges.len()) as u32)?;
         let (fixed, count) = self.parts(val);
         let groups = &self.parts[..count];
         let signed = self.amounts.iter().flatten().any(|&i| ints[i].low < 0);
@@ -147,11 +149,11 @@ impl Areas {
             amounts,
             sums,
             signed,
+            watch,
         };
         let mut work = Work::default();
         work.seen.resize(state.fixed.len(), false);
         for (index, g) in groups.iter().enumerate() {
-            crate::tick(index);
             let Some(target) = state.target(g) else {
                 continue;
             };
@@ -159,13 +161,14 @@ impl Areas {
                 let mut why = g.tree.clone();
                 why.extend([target.low_lit, target.high_lit]);
                 out.push(step(0, why));
-                return;
+                return Ok(());
             }
-            state.constrain(index, &target, &mut work, out);
+            state.constrain(index, &target, &mut work, out)?;
             if out.last().is_some_and(|s| s.p == 0) {
-                return;
+                return Ok(());
             }
         }
+        Ok(())
     }
 
     fn amount<'a>(&self, v: usize, ints: &'a [Number]) -> Option<&'a Number> {
@@ -184,6 +187,7 @@ struct Components<'a, F> {
     amounts: Vec<(i64, i64)>,
     sums: Vec<(i64, i64)>,
     signed: bool,
+    watch: &'a Watch<'a>,
 }
 struct Target {
     lower: i64,
@@ -237,8 +241,15 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
         })
     }
 
-    fn constrain(&self, index: usize, target: &Target, work: &mut Work, out: &mut Vec<Step>) {
+    fn constrain(
+        &self,
+        index: usize,
+        target: &Target,
+        work: &mut Work,
+        out: &mut Vec<Step>,
+    ) -> Result<(), Stopped> {
         let part = &self.areas.parts[index];
+        self.watch.steps(part.cells.len() as u32)?;
         let Target {
             lower,
             upper,
@@ -277,7 +288,7 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
             .map(|&place| bounds(place).1 - bounds(place).0)
             .max()
             .unwrap();
-        let (lo, hi) = self.flood(index, target, upper.max(lower + delta), fence, seen, todo);
+        let (lo, hi) = self.flood(index, target, upper.max(lower + delta), fence, seen, todo)?;
         if self.signed {
             why_lo.extend_from_slice(fence);
         }
@@ -311,12 +322,13 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
         if self.sums[index].1 < lower || self.sums[index].0 > upper {
             self.force_exit(index, target, out);
             if out.last().is_some_and(|s| s.p == 0) {
-                return;
+                return Ok(());
             }
         }
         if !self.signed {
-            self.prevent_overflow(index, target, why_lo, out);
+            self.prevent_overflow(index, target, why_lo, out)?;
         }
+        Ok(())
     }
 
     // Flood through unfixed walls. A cell whose target cannot
@@ -331,7 +343,7 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
         fence: &mut Vec<i32>,
         seen: &mut [bool],
         todo: &mut Vec<usize>,
-    ) -> (i64, i64) {
+    ) -> Result<(i64, i64), Stopped> {
         let Target {
             lower,
             upper,
@@ -352,12 +364,9 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
 
         let mut i = 0;
         while i < todo.len() {
-            crate::tick(i);
-            if i == 1024 {
-                crate::poll();
-            }
+            self.watch.step()?;
             if !self.signed && hi >= enough {
-                return (lo, i64::MAX);
+                return Ok((lo, i64::MAX));
             }
             let cell = todo[i];
             i += 1;
@@ -397,7 +406,7 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
                 todo.push(neighbor);
             }
         }
-        (lo, hi)
+        Ok((lo, hi))
     }
     // A component outside the target interval needs at least one open exit.
     // Cite every closed exit and the offending bound to force its last one.
@@ -442,7 +451,13 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
 
     // With nonnegative amounts, both trees and their minimum amounts
     // prove the merged component would already exceed the target.
-    fn prevent_overflow(&self, index: usize, target: &Target, why_lo: &[i32], out: &mut Vec<Step>) {
+    fn prevent_overflow(
+        &self,
+        index: usize,
+        target: &Target,
+        why_lo: &[i32],
+        out: &mut Vec<Step>,
+    ) -> Result<(), Stopped> {
         let g = &self.areas.parts[index];
         for &v in &g.cells {
             for &(u, w) in &self.areas.adj[v] {
@@ -454,6 +469,7 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
                     let mut why = why_lo.to_vec();
                     why.push(target.high_lit);
                     let other = &self.areas.parts[j];
+                    self.watch.steps((why.len() + other.cells.len()) as u32)?;
                     why.extend(&other.tree);
                     for &t in &other.cells {
                         if let Some(x) = self.areas.amount(t, self.ints) {
@@ -464,5 +480,6 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
                 }
             }
         }
+        Ok(())
     }
 }

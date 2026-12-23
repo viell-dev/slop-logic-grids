@@ -5,24 +5,34 @@
 //!
 //! `faces` finds the drawing. It guesses that small cycles are faces and what is left is a rim, and
 //! then checks that the faces close up to a sphere. If they do not, nothing is claimed.
+use crate::watch::{Stopped, Watch};
 use std::collections::{BTreeSet, HashMap};
 
 /// Longest cycle that is guessed to be a face.
 const LONGEST: usize = 12;
 
 /// The faces of a drawing without crossings, each as its places in order.
-pub fn faces(adj: &[Vec<usize>]) -> Option<Vec<Vec<usize>>> {
-    let places = adj.len();
+pub fn faces(adj: &[Vec<usize>], watch: &Watch) -> Result<Option<Vec<Vec<usize>>>, Stopped> {
     // Optional strengthening only. Avoid quadratic work on dense graphs.
-    if places > 8192 || adj.iter().any(|row| row.len() > 12) {
-        return None;
+    if adj.len() > 8192 || adj.iter().any(|row| row.len() > 12) {
+        return Ok(None);
     }
+    let Some(near) = without_dead_ends(adj) else {
+        return Ok(None);
+    };
+    let cycles = short_cycles(&near, watch)?;
+    watch.steps(16 * adj.len() as u32)?;
+    Ok(close_up(&near, cycles))
+}
+
+/// No path between two other places goes through a dead end. What is left must be in one piece.
+fn without_dead_ends(adj: &[Vec<usize>]) -> Option<Vec<Vec<usize>>> {
+    let places = adj.len();
     let mut near: Vec<BTreeSet<usize>> = adj
         .iter()
         .enumerate()
         .map(|(i, row)| row.iter().copied().filter(|&j| j != i).collect())
         .collect();
-    // No path between two other places goes through a dead end.
     let mut ends: Vec<usize> = (0..places).collect();
     let mut left = places;
     while let Some(v) = ends.pop() {
@@ -33,13 +43,14 @@ pub fn faces(adj: &[Vec<usize>]) -> Option<Vec<Vec<usize>>> {
             left -= 1;
         }
     }
-    let near: Vec<Vec<usize>> = near.into_iter().map(|n| n.into_iter().collect()).collect();
+    let live = near.iter().filter(|n| !n.is_empty()).count();
+    (live == left).then(|| near.into_iter().map(|n| n.into_iter().collect()).collect())
+}
+
+fn close_up(near: &[Vec<usize>], cycles: Cycles) -> Option<Vec<Vec<usize>>> {
+    let places = near.len();
     let live: Vec<usize> = (0..places).filter(|&v| !near[v].is_empty()).collect();
-    if live.len() != left {
-        return None;
-    }
     let edge = |a: usize, b: usize| (a.min(b), a.max(b));
-    let cycles = short_cycles(&near, &live)?;
     let mut used: HashMap<(usize, usize), u8> = HashMap::new();
     for &v in &live {
         for &x in &near[v] {
@@ -111,13 +122,16 @@ pub fn faces(adj: &[Vec<usize>]) -> Option<Vec<Vec<usize>>> {
     (whole && live.iter().all(round)).then_some(faces)
 }
 
-fn short_cycles(near: &[Vec<usize>], live: &[usize]) -> Option<BTreeSet<(usize, Vec<usize>)>> {
+/// Cycles with their lengths, the short ones first.
+type Cycles = BTreeSet<(usize, Vec<usize>)>;
+
+fn short_cycles(near: &[Vec<usize>], watch: &Watch) -> Result<Cycles, Stopped> {
     let places = near.len();
-    let mut cycles: BTreeSet<(usize, Vec<usize>)> = BTreeSet::new();
+    let mut cycles = Cycles::new();
     let mut from = vec![usize::MAX; places];
-    for &v in live {
+    for v in 0..places {
         for (i, &a) in near[v].iter().enumerate() {
-            crate::poll();
+            watch.steps(places as u32)?;
             // The shortest ways from one neighbour to the others, not through `v`.
             from.fill(usize::MAX);
             from[a] = a;
@@ -146,7 +160,7 @@ fn short_cycles(near: &[Vec<usize>], live: &[usize]) -> Option<BTreeSet<(usize, 
                 }
                 // Every cycle is written from its least place towards the smaller neighbour.
                 let n = cycle.len();
-                let least = (0..n).min_by_key(|&i| cycle[i])?;
+                let least = (0..n).min_by_key(|&i| cycle[i]).unwrap_or(0);
                 cycle.rotate_left(least);
                 if cycle[1] > cycle[n - 1] {
                     cycle[1..].reverse();
@@ -155,7 +169,7 @@ fn short_cycles(near: &[Vec<usize>], live: &[usize]) -> Option<BTreeSet<(usize, 
             }
         }
     }
-    Some(cycles)
+    Ok(cycles)
 }
 
 fn reach(first: usize, next: impl Fn(usize) -> Vec<usize>) -> usize {

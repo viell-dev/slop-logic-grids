@@ -3,7 +3,9 @@
 //! guard and minimum contributions of the other terms suffice to prove
 //! a cap. If even the minima exceed the budget, the guard must be false.
 use crate::encode::Cnf;
+use crate::model::{Comparison, Op};
 use crate::propagate::{Number, Step};
+use crate::watch::{Stopped, Watch};
 
 // A nonnegative multiple of a count of consecutive true thresholds.
 // Reversing and negating the thresholds turns x-low into high-x.
@@ -68,19 +70,14 @@ impl Linear {
         id: usize,
         bits: &[(i64, i32)],
         numbers: &[(i64, &Number)],
-        comparison: &crate::model::Comparison,
-    ) {
-        let crate::model::Comparison {
-            guard,
-            target: k,
-            op,
-        } = *comparison;
-        let guard = if guard == 0 { c.yes } else { guard };
+        &Comparison { op, target, when }: &Comparison,
+    ) -> Result<(), Stopped> {
+        let guard = when.unwrap_or(c.yes);
         for sign in [1i128, -1] {
-            if (sign == 1 && op == ">=") || (sign == -1 && op == "<=") {
+            if (sign == 1 && op == Op::AtLeast) || (sign == -1 && op == Op::AtMost) {
                 continue;
             }
-            let mut limit = sign * i128::from(k);
+            let mut limit = sign * i128::from(target);
             let mut terms = vec![];
             let mut add = |w: i64, low: i64, first: i32, width: i32| {
                 let w = sign * i128::from(w);
@@ -112,7 +109,7 @@ impl Linear {
                 );
             }
             if limit < 0 {
-                c.add([-guard]);
+                c.add([-guard])?;
             } else if terms.iter().map(|t| t.cost(t.width)).sum::<i128>() > limit {
                 let sum = Self {
                     id,
@@ -123,17 +120,18 @@ impl Linear {
                 if sum.terms.len() == 1
                     || (sum.terms.len() == 2 && sum.terms.iter().any(|t| t.width <= 32))
                 {
-                    sum.clauses(c);
+                    sum.clauses(c)?;
                 } else {
                     out.push(sum);
                 }
             }
         }
+        Ok(())
     }
 
     // For each threshold on the narrower term forbid the first value
     // of the other term that exceeds the budget. Zero is unconditional.
-    fn clauses(&self, c: &mut Cnf) {
+    fn clauses(&self, c: &mut Cnf) -> Result<(), Stopped> {
         let (a, b) = match &self.terms[..] {
             [a, b] if a.width <= b.width => (Some(a), b),
             [a, b] => (Some(b), a),
@@ -144,21 +142,29 @@ impl Linear {
             let x = if i == 0 { c.yes } else { a.unwrap().bit(i) };
             let rest = self.limit - a.map_or(0, |t| t.cost(i));
             if rest < 0 {
-                c.add([-self.guard, -x]);
+                c.add([-self.guard, -x])?;
                 break;
             }
             let threshold = rest / i128::from(b.weight);
             if threshold < i128::from(b.width) {
-                c.add([-self.guard, -x, -b.bit(threshold as i32 + 1)]);
+                c.add([-self.guard, -x, -b.bit(threshold as i32 + 1)])?;
             }
         }
+        Ok(())
     }
 
-    pub fn check(&self, val: &impl Fn(i32) -> i8, out: &mut Vec<Step>, cache: &mut [[i32; 2]]) {
+    pub fn check(
+        &self,
+        val: &impl Fn(i32) -> i8,
+        out: &mut Vec<Step>,
+        cache: &mut [[i32; 2]],
+        watch: &Watch,
+    ) -> Result<(), Stopped> {
         let active = val(self.guard);
         if active < 0 {
-            return;
+            return Ok(());
         }
+        watch.steps(self.terms.len() as u32)?;
         // Each term can consume at most the slack above its current
         // minimum. Only the other minima are needed to justify that cap.
         let spare = self
@@ -171,7 +177,6 @@ impl Linear {
                 why.push(self.guard);
             }
             for (i, t) in self.terms.iter().enumerate() {
-                crate::tick(i);
                 if Some(i) != skip {
                     let n = t.minimum(val, cache);
                     if n > 0 {
@@ -189,7 +194,6 @@ impl Linear {
             });
         } else if active > 0 {
             for (i, t) in self.terms.iter().enumerate() {
-                crate::tick(i);
                 let min = t.minimum(val, cache);
                 // Division of 128-bit values is expensive in Wasm. Most
                 // terms can already reach their full width.
@@ -200,6 +204,7 @@ impl Linear {
                 let cap = min + (spare as i64 / t.weight) as i32;
                 let p = -t.bit(cap + 1);
                 if val(p) == 0 {
+                    watch.steps(self.terms.len() as u32)?;
                     out.push(Step {
                         rule: self.id,
                         p,
@@ -208,5 +213,6 @@ impl Linear {
                 }
             }
         }
+        Ok(())
     }
 }

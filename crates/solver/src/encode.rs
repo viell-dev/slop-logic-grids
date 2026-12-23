@@ -1,98 +1,109 @@
 use crate::areas::Areas;
 use crate::graph::Connected;
 use crate::linear::Linear;
-use crate::model::{Comparison, Condition, Model, Terms};
+use crate::model::{Comparison, Condition, Integer, Literal, Model, Op};
 use crate::propagate::{Number, Rules};
+use crate::watch::{Stopped, Watch};
 use std::collections::{BTreeMap, HashMap, HashSet};
+
+pub type Terms = Vec<(i64, i32)>;
+type Done<T = ()> = Result<T, Stopped>;
 
 /// Conjunctive normal form. Each clause is a disjunction, and all must
 /// hold. The original Booleans and threshold bits are decision variables.
 /// The remaining variables are functions of those decisions.
-pub struct Cnf {
+pub struct Cnf<'a> {
+    pub watch: &'a Watch<'a>,
     pub clauses: Vec<Vec<i32>>,
     pub n: i32,
     pub decisions: i32,
     pub yes: i32,
 }
-impl Cnf {
-    fn var(&mut self) -> i32 {
+impl Cnf<'_> {
+    fn var(&mut self) -> Done<i32> {
+        self.watch.step()?;
         self.n += 1;
-        crate::tick(self.n as usize);
-        self.n
+        Ok(self.n)
     }
-    pub fn add(&mut self, c: impl Into<Vec<i32>>) {
-        crate::tick(self.clauses.len());
+    pub fn add(&mut self, c: impl Into<Vec<i32>>) -> Done {
+        self.watch.step()?;
         let mut c = c.into();
         if !c.contains(&self.yes) {
             c.retain(|&x| x != -self.yes);
             self.clauses.push(c);
         }
+        Ok(())
     }
     // Return a when x is false and b when x is true.
-    pub fn mux(&mut self, x: i32, a: i32, b: i32) -> i32 {
+    pub fn mux(&mut self, x: i32, a: i32, b: i32) -> Done<i32> {
         if a == b {
-            return a;
+            return Ok(a);
         }
         if a == -self.yes && b == self.yes {
-            return x;
+            return Ok(x);
         }
         if b == -self.yes && a == self.yes {
-            return -x;
+            return Ok(-x);
         }
-        let z = self.var();
+        let z = self.var()?;
         for (p, t) in [(x, a), (-x, b)] {
-            self.add([p, -z, t]);
-            self.add([p, z, -t]);
+            self.add([p, -z, t])?;
+            self.add([p, z, -t])?;
         }
-        self.add([-z, a, b]);
-        self.add([z, -a, -b]);
-        z
+        self.add([-z, a, b])?;
+        self.add([z, -a, -b])?;
+        Ok(z)
     }
-    fn any(&mut self, mut ps: Vec<i32>) -> i32 {
+    fn any(&mut self, mut ps: Vec<i32>) -> Done<i32> {
         if ps.len() == 1 {
-            return ps[0];
+            return Ok(ps[0]);
         }
-        let p = self.var();
+        let p = self.var()?;
         for &q in &ps {
-            self.add([-q, p]);
+            self.add([-q, p])?;
         }
         ps.push(-p);
-        self.add(ps);
-        p
+        self.add(ps)?;
+        Ok(p)
     }
     // Work backwards: ok[state] recognizes an accepting suffix.
-    fn machine(&mut self, of: &[i32], next: &[[i32; 2]], start: usize, accept: &[usize]) {
+    fn machine(
+        &mut self,
+        of: &[i32],
+        next: &[[Option<usize>; 2]],
+        start: usize,
+        accept: &[usize],
+    ) -> Done {
         let mut ok = vec![-self.yes; next.len()];
         for &v in accept {
             ok[v] = self.yes;
         }
-        for (i, &x) in of.iter().rev().enumerate() {
-            crate::tick(i);
+        for &x in of.iter().rev() {
             let dead = -self.yes;
-            let to = |v: i32| *ok.get(v as usize).unwrap_or(&dead);
+            let to = |v: Option<usize>| v.map_or(dead, |v| ok[v]);
             ok = next
                 .iter()
-                .enumerate()
-                .map(|(index, pair)| {
-                    crate::tick(index);
+                .map(|pair| {
+                    self.watch.step()?;
                     self.mux(x, to(pair[0]), to(pair[1]))
                 })
-                .collect();
+                .collect::<Done<_>>()?;
         }
-        self.add([ok[start]]);
+        self.add([ok[start]])
     }
-    pub fn count(&mut self, xs: &[i32], op: &str, k: i64, when: i32) {
-        if op == "<=" && k == 1 && xs.len() <= 12 {
+    /// A `when` of 0 means always.
+    pub fn count(&mut self, xs: &[i32], op: Op, k: i64, when: i32) -> Done {
+        if op == Op::AtMost && k == 1 && xs.len() <= 12 {
             for (i, &x) in xs.iter().enumerate() {
                 for &y in &xs[..i] {
-                    self.add([-x, -y, if when == 0 { -self.yes } else { -when }]);
+                    self.add([-x, -y, if when == 0 { -self.yes } else { -when }])?;
                 }
             }
-            return;
+            return Ok(());
         }
-        self.sum(xs.iter().map(|&x| (1, x)).collect(), op, k, when);
+        self.sum(xs.iter().map(|&x| (1, x)).collect(), op, k, when)
     }
-    fn sum(&mut self, mut terms: Vec<(i64, i32)>, op: &str, mut k: i64, when: i32) {
+    fn sum(&mut self, mut terms: Terms, op: Op, mut k: i64, when: i32) -> Done {
         // Each node chooses whether to subtract this term from the remaining target.
         for (w, p) in &mut terms {
             if *w < 0 {
@@ -111,35 +122,35 @@ impl Cnf {
         // full length of a user-supplied count.
         let mut pending = vec![(0, k)];
         while let Some(&(i, budget)) = pending.last() {
-            crate::tick(i);
-            crate::tick(memo.len());
+            self.watch.step()?;
             let left = suffix[i];
-            let literal = if (budget < 0 && op != ">=") || (budget > left && op != "<=") {
-                -self.yes
-            } else if i == terms.len()
-                || (budget >= left && op == "<=")
-                || (budget <= 0 && op == ">=")
-            {
-                self.yes
-            } else {
-                let (weight, p) = terms[i];
-                let no = (i + 1, budget);
-                let yes = (i + 1, budget - weight);
-                let Some(&a) = memo.get(&no) else {
-                    pending.push(no);
-                    continue;
+            let literal =
+                if (budget < 0 && op != Op::AtLeast) || (budget > left && op != Op::AtMost) {
+                    -self.yes
+                } else if i == terms.len()
+                    || (budget >= left && op == Op::AtMost)
+                    || (budget <= 0 && op == Op::AtLeast)
+                {
+                    self.yes
+                } else {
+                    let (weight, p) = terms[i];
+                    let no = (i + 1, budget);
+                    let yes = (i + 1, budget - weight);
+                    let Some(&a) = memo.get(&no) else {
+                        pending.push(no);
+                        continue;
+                    };
+                    let Some(&b) = memo.get(&yes) else {
+                        pending.push(yes);
+                        continue;
+                    };
+                    self.mux(p, a, b)?
                 };
-                let Some(&b) = memo.get(&yes) else {
-                    pending.push(yes);
-                    continue;
-                };
-                self.mux(p, a, b)
-            };
             memo.insert((i, budget), literal);
             pending.pop();
         }
         let root = memo[&(0, k)];
-        self.add([root, if when == 0 { -self.yes } else { -when }]);
+        self.add([root, if when == 0 { -self.yes } else { -when }])
     }
 }
 // Adjacent terms implying distinct values of one digit are exclusive.
@@ -149,7 +160,7 @@ fn thresholds(
     terms: &[(i64, i32)],
     known: &HashMap<i32, (usize, i64)>,
     cache: &mut HashMap<Terms, Terms>,
-) -> Vec<(i64, i32)> {
+) -> Done<Terms> {
     let mut result = vec![];
 
     let mut rest = terms;
@@ -172,7 +183,7 @@ fn thresholds(
                 suffix = if suffix == -c.yes {
                     rest[j].1
                 } else {
-                    c.mux(rest[j].1, suffix, c.yes)
+                    c.mux(rest[j].1, suffix, c.yes)?
                 };
                 result.push((if j == 0 { w } else { 1 }, suffix));
             }
@@ -182,12 +193,13 @@ fn thresholds(
         }
         rest = &rest[end..];
     }
-    result
+    Ok(result)
 }
 
-pub fn compile(model: &Model) -> (Cnf, Rules) {
+pub fn compile<'a>(model: &Model, watch: &'a Watch<'a>) -> Done<(Cnf<'a>, Rules)> {
     let yes = model.bools + 1;
     let mut c = Cnf {
+        watch,
         clauses: vec![vec![yes]],
         yes,
         n: yes,
@@ -199,62 +211,74 @@ pub fn compile(model: &Model) -> (Cnf, Rules) {
         .map(|&(low, high)| {
             let mut bits = vec![];
             for _ in low..high {
-                bits.push(c.var());
+                bits.push(c.var()?);
             }
             for w in bits.windows(2) {
-                c.add([w[0], -w[1]]);
+                c.add([w[0], -w[1]])?;
             }
-            Number { low, bits }
+            Ok(Number {
+                low: low.into(),
+                bits,
+            })
         })
-        .collect();
+        .collect::<Done<_>>()?;
     c.decisions = c.n;
     let end = c.decisions;
     let mut values = Values {
         ints: &ints,
         bits: HashMap::new(),
     };
-    let mut arithmetic = Arithmetic::new(&model.rules);
+    let mut arithmetic = Arithmetic::new(&model.conditions, watch)?;
     let mut connected = vec![];
     let mut areas = vec![];
-    for (id, rule) in model.rules.iter().enumerate() {
-        crate::tick(id);
-        match rule {
-            Condition::Or(ps) => c.add(ps.clone()),
-            Condition::Count(ps, cmp) => arithmetic.count(&mut c, ps, cmp),
+    for (id, condition) in model.conditions.iter().enumerate() {
+        watch.step()?;
+        match condition {
+            Condition::Or(ps) => c.add(ps.clone())?,
+            Condition::Count(ps, cmp) => arithmetic.count(&mut c, ps, cmp)?,
             Condition::Sum(bits, nums, cmp) => {
-                arithmetic.sum(&mut c, &mut values, id, bits, nums, cmp);
+                arithmetic.sum(&mut c, &mut values, id, bits, nums, cmp)?;
             }
             Condition::Is(p, i, value) => {
-                let v = values.equal(&mut c, *i, *value);
-                c.add([-*p, v]);
-                c.add([*p, -v]);
+                let v = values.equal(&mut c, *i, i64::from(*value))?;
+                c.add([-*p, v])?;
+                c.add([*p, -v])?;
             }
-            Condition::Different(ids) => values.different(&mut c, ids),
-            Condition::Machine(ps, next, start, accept) => c.machine(ps, next, *start, accept),
-            Condition::Connected(ps, edges) => {
-                connected.push(Connected::new(id, ps.clone(), edges.iter().copied()));
+            Condition::Different(ids) => values.different(&mut c, ids)?,
+            Condition::Machine {
+                of,
+                next,
+                start,
+                accept,
+            } => c.machine(of, next, *start, accept)?,
+            Condition::Connected { places, links } => {
+                connected.push(Connected::new(id, places.clone(), links, watch)?);
             }
-            Condition::Loop(n, links) => connected.push(Connected::cycle(id, *n, links, &mut c)),
-            Condition::Areas(edges, targets) => areas.push(Areas::new(
+            Condition::Loop { links, .. } => connected.push(Connected::cycle(id, links, &mut c)?),
+            Condition::Areas { walls, sizes } => areas.push(Areas::new(
                 id,
-                edges.clone(),
-                targets.clone(),
+                walls.clone(),
+                sizes.clone(),
                 None,
                 &ints,
                 &mut c,
-            )),
-            Condition::Totals(edges, amounts, targets) => areas.push(Areas::new(
+            )?),
+            Condition::Totals {
+                walls,
+                amounts,
+                totals,
+            } => areas.push(Areas::new(
                 id,
-                edges.clone(),
-                targets.clone(),
+                walls.clone(),
+                totals.clone(),
                 Some(amounts.clone()),
                 &ints,
                 &mut c,
-            )),
+            )?),
         }
     }
-    strengthen(&connected, &model.rules, &mut c);
-    (
+    strengthen(&connected, &model.conditions, &mut c)?;
+    Ok((
         c,
         Rules {
             ints,
@@ -269,7 +293,7 @@ pub fn compile(model: &Model) -> (Cnf, Rules) {
             areas,
             yes,
         },
-    )
+    ))
 }
 
 #[derive(Default)]
@@ -282,21 +306,21 @@ struct Arithmetic<'a> {
     sums: Vec<(usize, Vec<i32>, i64)>,
 }
 impl<'a> Arithmetic<'a> {
-    fn new(rules: &'a [Condition]) -> Self {
+    fn new(conditions: &'a [Condition], watch: &Watch) -> Done<Self> {
         let mut result = Self::default();
-        for (i, r) in rules.iter().enumerate() {
-            crate::tick(i);
-            match r {
+        for condition in conditions {
+            watch.step()?;
+            match condition {
                 Condition::Is(p, id, v) => {
-                    result.known.insert(*p, (*id, *v));
+                    result.known.insert(*p, (*id, i64::from(*v)));
                 }
                 Condition::Different(ids) => result.distinct.push(ids),
                 _ => (),
             }
         }
-        for (i, r) in rules.iter().enumerate() {
-            crate::tick(i);
-            if let Condition::Or(pair) = r
+        for condition in conditions {
+            watch.step()?;
+            if let Condition::Or(pair) = condition
                 && let [a, b] = pair[..]
             {
                 for (p, q) in [(a, b), (b, a)] {
@@ -307,44 +331,45 @@ impl<'a> Arithmetic<'a> {
                 }
             }
         }
-        result
+        Ok(result)
     }
-    fn count(&self, c: &mut Cnf, ps: &[i32], cmp: &Comparison) {
+    fn count(&self, c: &mut Cnf, ps: &[Literal], cmp: &Comparison) -> Done {
         let mut xs = ps.to_vec();
         // Mutually exclusive literals contribute exactly their disjunction.
         if (8..=1024).contains(&xs.len()) && cmp.target > 1 {
             let mut i = 0;
             while i < xs.len() {
+                c.watch.steps(xs.len() as u32)?;
                 if let Some(j) = (i + 1..xs.len()).find(|&j| self.clashes.contains(&(xs[i], xs[j])))
                 {
                     let other = xs.remove(j);
-                    xs[i] = c.mux(xs[i], other, c.yes);
+                    xs[i] = c.mux(xs[i], other, c.yes)?;
                 }
                 i += 1;
             }
         }
-        c.count(&xs, cmp.op, cmp.target, cmp.guard);
+        c.count(&xs, cmp.op, cmp.target.into(), cmp.when.unwrap_or(0))
     }
     fn sum(
         &mut self,
         c: &mut Cnf,
         values: &mut Values,
         id: usize,
-        bits: &Terms,
-        nums: &[(i64, usize)],
+        bits: &[(i32, Literal)],
+        nums: &[(i32, Integer)],
         cmp: &Comparison,
-    ) {
-        let Comparison {
-            op,
-            target: k,
-            guard: when,
-        } = *cmp;
+    ) -> Done {
+        let op = cmp.op;
+        let k = i64::from(cmp.target);
+        let when = cmp.when.unwrap_or(0);
+        let bits: Terms = bits.iter().map(|&(w, p)| (i64::from(w), p)).collect();
         let ints = values.ints;
         let known = &self.known;
         let mut terms = bits.clone();
         // If each weight can occur only once, count it once for
         // the whole line, regardless of which position supplies it.
         if (2..=512).contains(&terms.len()) {
+            c.watch.steps(self.distinct.len() as u32)?;
             let mut groups = BTreeMap::<i64, Vec<i32>>::new();
             for &(w, x) in &terms {
                 groups.entry(w).or_default().push(x);
@@ -360,21 +385,23 @@ impl<'a> Arithmetic<'a> {
                     }
                     ids.push(i);
                 }
-                self.distinct.iter().enumerate().any(|(j, d)| {
-                    crate::tick(j);
-                    ids.iter().all(|i| d.contains(i))
-                })
+                self.distinct
+                    .iter()
+                    .any(|d| ids.iter().all(|i| d.contains(i)))
             });
             if exclusive {
-                terms = groups.into_iter().map(|(w, ps)| (w, c.any(ps))).collect();
+                terms = groups
+                    .into_iter()
+                    .map(|(w, ps)| Ok((w, c.any(ps)?)))
+                    .collect::<Done<_>>()?;
             }
         }
         if terms.len() <= 512 {
-            terms = thresholds(c, &terms, known, &mut self.cache);
+            terms = thresholds(c, &terms, known, &mut self.cache)?;
         }
 
         // For short all-different sums, choose the subset of used values.
-        if op == "=" && when == 0 && terms.is_empty() && nums.iter().all(|t| t.0 == 1) {
+        if op == Op::Equal && when == 0 && terms.is_empty() && nums.iter().all(|t| t.0 == 1) {
             let ids: Vec<_> = nums.iter().map(|t| t.1).collect();
             if ids.len() <= 9
                 && self.distinct.contains(&ids.as_slice())
@@ -382,8 +409,11 @@ impl<'a> Arithmetic<'a> {
             {
                 let mut present = vec![];
                 for v in 1..=9 {
-                    let ps = ids.iter().map(|&i| values.equal(c, i, v)).collect();
-                    present.push(c.any(ps));
+                    let ps = ids
+                        .iter()
+                        .map(|&i| values.equal(c, i, v))
+                        .collect::<Done<_>>()?;
+                    present.push(c.any(ps)?);
                 }
                 let mut choices = vec![];
                 for mask in 0u32..512 {
@@ -392,18 +422,17 @@ impl<'a> Arithmetic<'a> {
                     {
                         continue;
                     }
-                    let p = c.var();
+                    let p = c.var()?;
                     let mut reverse = vec![p];
                     for (j, &q) in present.iter().enumerate() {
                         let t = if mask & (1 << j) != 0 { q } else { -q };
-                        c.add([-p, t]);
+                        c.add([-p, t])?;
                         reverse.push(-t);
                     }
-                    c.add(reverse);
+                    c.add(reverse)?;
                     choices.push(p);
                 }
-                c.add(choices);
-                return;
+                return c.add(choices);
             }
         }
 
@@ -412,7 +441,7 @@ impl<'a> Arithmetic<'a> {
         if let [t] = nums {
             let target = &ints[t.1];
             if when == 0
-                && op == "="
+                && op == Op::Equal
                 && k == 0
                 && t.0 == -1
                 && target.low >= 0
@@ -421,56 +450,54 @@ impl<'a> Arithmetic<'a> {
                 && terms.iter().all(|t| t.0 == 1)
             {
                 terms.extend(target.bits.iter().map(|&p| (-1, p)));
-                c.sum(terms, "=", target.low, 0);
-                return;
+                return c.sum(terms, Op::Equal, target.low, 0);
             }
         }
         // Keep grouped digits and long unit counts on their existing paths.
         // For bounds use the original terms, so reasons cite just this rule.
         let grouped = terms.len() < bits.len();
-        let unit_count = when == 0 && op == "=" && terms.iter().all(|t| t.0 == 1);
+        let unit_count = when == 0 && op == Op::Equal && terms.iter().all(|t| t.0 == 1);
         if !nums.is_empty() || terms.len() > 512 || (terms.len() > 10 && !grouped && !unit_count) {
-            let numbers: Vec<_> = nums.iter().map(|t| (t.0, &ints[t.1])).collect();
-            Linear::post(c, &mut self.linear, id, bits, &numbers, cmp);
-            return;
+            let numbers: Vec<_> = nums.iter().map(|t| (i64::from(t.0), &ints[t.1])).collect();
+            return Linear::post(c, &mut self.linear, id, &bits, &numbers, cmp);
         }
         // A count over threshold literals explains each bound solely
         // from that count. The defining clauses tie the bits to the inputs.
         if unit_count && terms.len() >= 12 {
             self.sums
                 .push((id, terms.into_iter().map(|t| t.1).collect(), k));
-            return;
+            return Ok(());
         }
-        c.sum(terms, op, k, when);
+        c.sum(terms, op, k, when)
     }
 }
 
 // These extra clauses follow from pairs of conditions and help pruning.
 // Correctness of each individual condition is independent of this pass.
-fn strengthen(connected: &[Connected], rules: &[Condition], c: &mut Cnf) {
+fn strengthen(connected: &[Connected], conditions: &[Condition], c: &mut Cnf) -> Done {
     for (i, g) in connected.iter().enumerate() {
-        for (j, rule) in rules.iter().enumerate() {
-            crate::tick(j);
+        for condition in conditions {
+            c.watch.step()?;
             if let Condition::Count(
                 ps,
                 Comparison {
                     op,
                     target,
-                    guard: 0,
+                    when: None,
                 },
-            ) = rule
+            ) = condition
                 && (1..=32).contains(target)
-                && *op != ">="
+                && *op != Op::AtLeast
                 && g.matches(ps.iter().copied())
             {
-                g.limit(*target as usize, *op == "=", c);
+                g.limit(*target as usize, *op == Op::Equal, c)?;
             }
         }
-        for (j, other) in connected[..i].iter().enumerate() {
-            crate::tick(j);
-            g.planar_pair(other, c);
+        for other in &connected[..i] {
+            g.planar_pair(other, c)?;
         }
     }
+    Ok(())
 }
 
 struct Values<'a> {
@@ -479,37 +506,40 @@ struct Values<'a> {
 }
 impl Values<'_> {
     // x = v iff x >= v and not x >= v+1. Reuse the same bit everywhere.
-    fn equal(&mut self, c: &mut Cnf, i: usize, v: i64) -> i32 {
-        *self.bits.entry((i, v)).or_insert_with(|| {
-            let lower = self.ints[i].ge(v, c.yes);
-            let above = self.ints[i].ge(v + 1, c.yes);
-            if lower == c.yes {
-                return -above;
-            }
-            if above == -c.yes {
-                return lower;
-            }
-            c.mux(lower, -c.yes, -above)
-        })
+    fn equal(&mut self, c: &mut Cnf, i: usize, v: i64) -> Done<i32> {
+        if let Some(&p) = self.bits.get(&(i, v)) {
+            return Ok(p);
+        }
+        let lower = self.ints[i].ge(v, c.yes);
+        let above = self.ints[i].ge(v + 1, c.yes);
+        let p = if lower == c.yes {
+            -above
+        } else if above == -c.yes {
+            lower
+        } else {
+            c.mux(lower, -c.yes, -above)?
+        };
+        self.bits.insert((i, v), p);
+        Ok(p)
     }
 
     // Each value occurs at most once. When there are just enough values,
     // every one must occur.
-    fn different(&mut self, c: &mut Cnf, ids: &[usize]) {
+    fn different(&mut self, c: &mut Cnf, ids: &[Integer]) -> Done {
         let mut buckets = BTreeMap::<i64, Vec<i32>>::new();
         for &i in ids {
-            crate::poll();
             for v in self.ints[i].low..=self.ints[i].high() {
-                crate::tick((v - self.ints[i].low) as usize);
-                buckets.entry(v).or_default().push(self.equal(c, i, v));
+                c.watch.step()?;
+                buckets.entry(v).or_default().push(self.equal(c, i, v)?);
             }
         }
         let tight = buckets.len() == ids.len();
         for ps in buckets.into_values() {
-            c.count(&ps, "<=", 1, 0);
+            c.count(&ps, Op::AtMost, 1, 0)?;
             if tight {
-                c.add(ps);
+                c.add(ps)?;
             }
         }
+        Ok(())
     }
 }
