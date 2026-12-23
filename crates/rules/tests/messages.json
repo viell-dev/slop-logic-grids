@@ -1,0 +1,352 @@
+[
+  {
+    "file": { "version": 2 },
+    "at": "",
+    "text": "This puzzle was written for another version of the engine."
+  },
+  {
+    "file": { "grid": null },
+    "at": "",
+    "text": "The puzzle has no grid."
+  },
+  {
+    "file": { "grid": { "kind": "octagon", "wide": 2, "high": 2 } },
+    "at": "",
+    "text": "There is no grid of kind 'octagon'. There are: square, triangle, hexagon."
+  },
+  {
+    "file": { "grid": { "kind": "square", "wide": 2, "high": 2, "levels": 0 } },
+    "at": "",
+    "text": "'levels' says how many levels the grid has. That is a whole number from 1."
+  },
+  {
+    "file": { "grid": { "kind": "square", "wide": 101, "high": 100 } },
+    "at": "",
+    "text": "A grid can have up to 10000 cells."
+  },
+  {
+    "file": { "grid": { "kind": "square", "wide": 2, "high": 2, "cut": "f:0,0" } },
+    "at": "",
+    "text": "The cells that are cut out of a grid are written as a list of names."
+  },
+  {
+    "file": { "grid": { "kind": "square", "wide": 1, "high": 1, "cut": ["f:0,0"] } },
+    "at": "",
+    "text": "The grid has no cells."
+  },
+  {
+    "file": { "grid": { "kind": "square", "cells": [[0, 0, 1], [0, 1, 2]] } },
+    "at": "",
+    "text": "The grid lists a cell twice."
+  },
+  {
+    "file": { "grid": { "kind": "square", "cells": [[0, 2, 1]] } },
+    "at": "",
+    "text": "The cells of a grid are written as [line, first, last]."
+  },
+  {
+    "file": { "grid": { "kind": "square", "wide": 3 } },
+    "at": "",
+    "text": "A grid needs its size as 'wide' and 'high', or its cells."
+  },
+  {
+    "file": { "layers": {} },
+    "at": "",
+    "text": "The puzzle has no layers, so there is nothing to enter."
+  },
+  {
+    "file": { "layers": 3 },
+    "at": "",
+    "text": "'layers' has to be a list of names, each with what it stands for."
+  },
+  {
+    "file": { "layers": { "x": 3 } },
+    "at": "",
+    "text": "The layer 'x' has to say where it lies."
+  },
+  {
+    "file": { "layers": { "x": { "on": "inner cell" } } },
+    "at": "",
+    "text": "The layer 'x' has to lie on every cell, side, corner, inner side or inner corner, on the puzzle, or on given marks or sets."
+  },
+  {
+    "file": { "layers": { "x": { "on": "cell", "empty": true } } },
+    "at": "",
+    "text": "The layer 'x' holds yes or no, so a place cannot be empty as well."
+  },
+  {
+    "file": { "layers": { "x": { "on": "cell", "hidden": "yes" } } },
+    "at": "",
+    "text": "'hidden' of the layer 'x' is yes or no."
+  },
+  {
+    "file": { "layers": { "x": { "on": "cell", "values": [1, 1] } } },
+    "at": "",
+    "text": "The values of the layer 'x' have to be different whole numbers."
+  },
+  {
+    "file": { "layers": { "x": { "on": "cell", "from": 3, "to": 2 } } },
+    "at": "",
+    "text": "The layer 'x' needs whole numbers 'from' and 'to', at most 1000 of them."
+  },
+  {
+    "file": { "marks": { "dot": { "on": "line", "at": [] } } },
+    "at": "",
+    "text": "The mark 'dot' has to say whether it lies on a cell, side or corner."
+  },
+  {
+    "file": { "marks": { "dot": { "on": "cell", "at": ["f:9,9"] } } },
+    "at": "",
+    "text": "The mark 'dot' names the cell 'f:9,9', but the grid has no such cell."
+  },
+  {
+    "file": { "marks": { "dot": { "on": "cell", "at": ["f:0,0", "f:0,0"] } } },
+    "at": "",
+    "text": "The mark 'dot' lies on the cell 'f:0,0' twice."
+  },
+  {
+    "file": { "marks": { "dot": { "on": "cell", "at": { "f:0,0": "two" } } } },
+    "at": "",
+    "text": "The mark 'dot' needs a whole number on 'f:0,0'."
+  },
+  {
+    "file": { "sets": { "cage": 3 } },
+    "at": "",
+    "text": "The set 'cage' has to be a list."
+  },
+  {
+    "file": { "sets": { "cage": [3] } },
+    "at": "",
+    "text": "'cage 1' has to say which places belong to it."
+  },
+  {
+    "file": { "sets": { "cage": [{ "cells": "f:0,0" }] } },
+    "at": "",
+    "text": "The cells of 'cage 1' have to be a list."
+  },
+  {
+    "file": { "sets": { "cage": [{ "sum": "x" }] } },
+    "at": "",
+    "text": "'sum' of 'cage 1' has to be a whole number."
+  },
+  {
+    "file": { "sets": { "way": [{ "directions": ["north"] }] } },
+    "at": "",
+    "text": "'way 1' names the direction 'north'. This grid has: right, left, down, up."
+  },
+  {
+    "file": { "known": { "digits": { "f:0,0": 1 } } },
+    "at": "",
+    "text": "'known' speaks of 'digits', but there is no such layer."
+  },
+  {
+    "file": { "known": { "digit": { "f:9,9": 1 } } },
+    "at": "",
+    "text": "'known' holds 'f:9,9' for 'digit', but 'digit' does not lie there."
+  },
+  {
+    "file": { "known": { "digit": { "f:0,0": 7 } } },
+    "at": "",
+    "text": "'known' says 7 for 'digit' on 'f:0,0', which it cannot be."
+  },
+  {
+    "file": { "marks": { "digit": { "on": "cell", "at": [] } } },
+    "at": "",
+    "text": "Two things are called 'digit'. Give one of them another name."
+  },
+  {
+    "file": { "sets": { "cage": [{ "cells": [], "digit": 1 }] } },
+    "at": "",
+    "text": "'digit' is a layer, and also a number written on every cage. Give one of them another name."
+  },
+  {
+    "file": { "areas": { "room": 3 } },
+    "at": "",
+    "text": "The areas 'room' have to say what makes them."
+  },
+  {
+    "file": { "rules": null },
+    "at": "",
+    "text": "The rules of the puzzle have to be a list."
+  },
+  {
+    "file": { "rules": [3] },
+    "at": "rules/0",
+    "text": "A rule needs something that must hold."
+  },
+  {
+    "file": { "rules": [{}] },
+    "at": "rules/0/must",
+    "text": "A rule needs something that must hold."
+  },
+  {
+    "file": { "rules": [{ "must": true, "name": 3 }] },
+    "at": "rules/0/name",
+    "text": "The name of a rule has to be text."
+  },
+  {
+    "file": { "rules": [{ "must": true, "claim": "no" }] },
+    "at": "rules/0/claim",
+    "text": "'claim' is yes or no."
+  },
+  {
+    "file": { "rules": [{ "must": true, "name": "a" }, { "must": true, "name": "a" }] },
+    "at": "rules/1/name",
+    "text": "Two rules are called 'a'. Give one of them another name."
+  },
+  {
+    "file": { "rules": [{ "must": true, "when": true }] },
+    "at": "rules/0/when",
+    "text": "A rule has no 'when'."
+  },
+  {
+    "file": { "rules": [{ "each": "cell", "must": true }] },
+    "at": "rules/0/each",
+    "text": "'each' needs a new name, and the places it stands for."
+  },
+  {
+    "file": { "rules": [{ "must": ["all", 3, ["every", "cell"], true] }] },
+    "at": "rules/0/must/1",
+    "text": "A new name is needed here, not 3."
+  },
+  {
+    "file": { "areas": { "room": { "of": ["c", ["holds", "a", "c"]] } } },
+    "at": "areas/room/of/1/1",
+    "text": "Which cells form an area cannot depend on a rule or on other areas."
+  },
+  {
+    "file": { "rules": [{ "must": ["in", ["first", ["every", "side"]], ["every", "cell"]] }] },
+    "at": "rules/0/must",
+    "text": "There is never a side among cells."
+  },
+  {
+    "file": { "rules": [{ "each": ["g", ["given", "cage"]], "must": ["=", 1, ["value", "total", "g"]] }] },
+    "at": "rules/0/must/2/1",
+    "text": "The puzzle has no layer or mark called 'total'."
+  },
+  {
+    "file": { "rules": [{ "each": ["c", ["every", "cell"]], "must": ["=", 1, ["value", "sum", "c"]] }] },
+    "at": "rules/0/must/2",
+    "text": "'sum' is written on every cage, not on a cell."
+  },
+  {
+    "file": { "rules": [{ "must": ["=", 1, ["rest", 5, ["count", "c", ["every", "cell"], ["value", "shade", "c"]]]] }] },
+    "at": "rules/0/must/2",
+    "text": "What it is divided by has to be printed or fixed, and cannot depend on the answer."
+  },
+  {
+    "file": { "rules": [{ "must": ["=", 1, ["count", "x", ["ray", ["first", ["every", "side"]], ["direction", "up"], "cell"]]] }] },
+    "at": "rules/0/must/2/2",
+    "text": "Only from a cell one can look along a line, not from a side."
+  },
+  {
+    "file": { "rules": [{ "each": ["c", ["every", "cell"]], "must": ["=", 1, ["count", "x", ["ray", "c", "c", "cell"]]] }] },
+    "at": "rules/0/must/2/2",
+    "text": "A direction is needed here, not a cell."
+  },
+  {
+    "file": { "areas": { "room": { "same": ["c", ["value", "shade", "c"]] } }, "rules": [{ "must": ["=", 1, ["count", "x", ["area", "room", ["first", ["every", "side"]]]]] }] },
+    "at": "rules/0/must/2/2",
+    "text": "Only a cell lies in a room, not a side."
+  },
+  {
+    "file": { "rules": [{ "name": "whole", "must": true }, { "must": ["some", "x", ["about", "whole"], true] }] },
+    "at": "rules/1/must/2",
+    "text": "'whole' speaks about the whole puzzle, not about places in it."
+  },
+  {
+    "file": { "rules": [{ "name": "whole", "must": true }, { "must": ["holds", "whole", "c"], "each": ["c", ["every", "cell"]] }] },
+    "at": "rules/1/must",
+    "text": "'whole' speaks about the whole puzzle, not about one place."
+  },
+  {
+    "file": { "rules": [{ "must": ["=", 1, ["value", "digit", ["first", ["where", "c", ["every", "cell"], ["value", "shade", "c"]]]]] }] },
+    "at": "rules/0/must/2/2",
+    "text": "Which one is first depends on the answer here. Take those 'where' the 'position' is the one you want."
+  },
+  {
+    "file": { "rules": [{ "must": ["=", 1, ["count", "x", ["opposite", ["first", ["lines", "row"]], ["first", ["every", "cell"]]]]] }] },
+    "at": "rules/0/must/2/2",
+    "text": "Only cells, sides and corners lie opposite to each other, not a line."
+  },
+  {
+    "file": { "rules": [{ "must": ["same shape", ["every", "side"], ["every", "cell"], "moved"] }] },
+    "at": "rules/0/must",
+    "text": "Only groups of cells have a shape, not sides."
+  },
+  {
+    "file": { "rules": [{ "must": ["connected", "s", ["every", "inner side"], ["value", "wall", "s"]] }] },
+    "at": "rules/0/must",
+    "text": "Sides can touch at a cell or at a corner. Say which one is meant."
+  },
+  {
+    "file": { "rules": [{ "each": ["c", ["every", "cell"]], "must": ["<", ["value", "shade", "c"], true] }] },
+    "at": "rules/0/must",
+    "text": "A yes or no is neither more nor less than another. Compare them with = or !=."
+  },
+  {
+    "file": { "rules": [{ "each": ["c", ["every", "cell"]], "must": ["<", ["value", "shade", "c"], ["value", "shade", "c"]] }] },
+    "at": "rules/0/must",
+    "text": "A yes or no is neither more nor less than another. Compare them with = or !=."
+  },
+  {
+    "file": { "rules": [{ "must": ["value", "digit", "c"] }] },
+    "at": "rules/0/must/2",
+    "text": "Nothing is called 'c' here."
+  },
+  {
+    "file": { "rules": [{ "must": ["value", "digit"] }] },
+    "at": "rules/0/must",
+    "text": "'digit' lies on cells. Say on which one."
+  },
+  {
+    "file": { "rules": [{ "each": ["s", ["every", "side"]], "must": ["=", 1, ["value", "dot", "s"]] }] },
+    "at": "rules/0/must/2",
+    "text": "'dot' is a mark without a number. Use 'has' to ask whether it is there."
+  },
+  {
+    "file": { "rules": [{ "each": ["c", ["every", "cell"]], "must": ["has", "shade", "c"] }] },
+    "at": "rules/0/must",
+    "text": "'shade' holds yes or no, and no numbers. Use 'value' to ask for that."
+  },
+  {
+    "file": { "sets": { "cage": [], "room": [{ "cells": ["f:0,0"] }] }, "rules": [{ "each": ["r", ["given", "room"]], "must": ["=", 1, ["value", "total", "r"]] }] },
+    "at": "rules/0/must/2",
+    "text": "Nothing called 'total' is written on a room."
+  },
+  {
+    "file": { "grid": { "kind": "square", "wide": 100, "high": 100, "levels": 2 } },
+    "at": "",
+    "text": "A grid can have up to 10000 cells."
+  },
+  {
+    "file": { "grid": { "kind": "square", "wide": 2, "high": 2, "cut": [3] } },
+    "at": "",
+    "text": "The cells that are cut out of a grid are written as a list of names."
+  },
+  {
+    "file": { "layers": { "x": { "on": "cell", "from": 1 } } },
+    "at": "",
+    "text": "The layer 'x' needs whole numbers 'from' and 'to', at most 1000 of them."
+  },
+  {
+    "file": { "grid": { "kind": "square", "wide": 2, "high": 2, "cut": ["f:9,9"] } },
+    "at": "",
+    "text": "'cut' names the cell 'f:9,9', but the grid has no such cell."
+  },
+  {
+    "file": { "sets": { "cage": [{ "cells": ["f:9,9"] }] } },
+    "at": "",
+    "text": "'cage 1' names the cell 'f:9,9', but the grid has no such cell."
+  },
+  {
+    "file": { "rules": [{ "must": true, "text": 3 }] },
+    "at": "rules/0/text",
+    "text": "The text of a rule has to be text."
+  },
+  {
+    "file": { "rules": [{ "must": ["all", ["every", "cell"], ["every", "cell"], true] }] },
+    "at": "rules/0/must/1",
+    "text": "A new name is needed here, not [\"every\",\"cell\"]."
+  }
+]

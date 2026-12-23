@@ -700,8 +700,15 @@ fn a_deep_file_is_refused_in_time() {
             let text = board()
                 .to_string()
                 .replace("\"rules\":[]", &format!("\"rules\":{rules}"));
-            let read = Puzzle::read(&text);
-            assert_eq!(read.is_ok(), depth == 30, "{depth}");
+            let told = Puzzle::read(&text).err();
+            let told = told.map(|problems| problems[0].text.clone());
+            let refused = match depth {
+                30 => None,
+                100_000 => Some("This is not a puzzle. recursion limit exceeded at"),
+                _ => Some("The pieces lie too deep in each other here."),
+            };
+            let as_told = |refused| told.as_ref().is_some_and(|told| told.starts_with(refused));
+            assert!(refused.map_or(told.is_none(), as_told), "{depth}: {told:?}");
         }
     });
     run.unwrap().join().unwrap();
