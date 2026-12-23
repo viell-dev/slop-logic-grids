@@ -164,8 +164,8 @@ and goes on while the cells are the same.
 | `["position", place, places]`                    | The position in a list, from 1                                     |
 | `["steps", "a", "b", places, holds, place, how]` | The fewest steps from some places to another one                   |
 
-Along a path, `steps` gives the position. A number that is carried along a path is a layer of its
-own, with a rule about neighbours, of which one is a step further than the other.
+Along a path, `steps` counts from 0 at its start. A number that is carried along a path is a layer
+of its own, with a rule about neighbours, of which one is a step further than the other.
 
 ### Yes or no
 
