@@ -23,11 +23,13 @@ mod faces;
 mod graph;
 mod linear;
 mod model;
+mod parts;
 mod propagate;
 mod schedule;
+mod shapes;
 mod watch;
 
-pub use model::{Comparison, Condition, Integer, Invalid, Link, Literal, Model, Op};
+pub use model::{Comparison, Condition, Integer, Invalid, Link, Literal, Model, Op, Other, Spot};
 
 use batsat::{Callbacks, Lit, Solver, SolverInterface, SolverOpts, Theory, TheoryArg, Var, lbool};
 use propagate::{Rules, Step};

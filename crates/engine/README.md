@@ -63,6 +63,7 @@ answer, which only tests can find.
 | `translate/builder.rs`  | The conditions made so far, and helper values. The same thing is never said twice          |
 | `translate/pairs.rs`    | Rules about one or two places. They become lists of the pairs that are forbidden           |
 | `translate/webs.rs`     | What hangs together. It uses the solver's fast conditions for areas wherever a rule allows |
+| `translate/shapes.rs`   | Comparing the shapes of areas, for which the solver has a condition of its own             |
 | `translate/simplify.rs` | Leaves out what nothing needs, and works out what is certain before the search starts      |
 
 ## What makes a rule fast or slow
@@ -72,7 +73,8 @@ answer, which only tests can find.
 - Areas are fast when a rule asks for their size, for a sum over them, or whether things are in one
   piece. To compare two particular cells, every area has to be named by its first cell, which is
   slower.
-- `same shape` between two groups that both depend on the answer is only fast enough on boards of
-  about five by five. Printed shapes are fine on larger ones.
+- `same shape` is fast when it compares areas, with each other or with a printed shape: the solver
+  has its own condition for that. Between two other groups that both depend on the answer, such as
+  the shaded cells of two areas, it is only fast enough on boards of about five by five.
 - Numbers go up to a billion, one number can have up to 100,000 values, and there can be up to two
   million conditions. A rule that needs more is named in the verdict, and nothing is claimed.

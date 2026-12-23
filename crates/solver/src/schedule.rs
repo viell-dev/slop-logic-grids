@@ -15,7 +15,11 @@ pub struct Schedule {
 
 impl Schedule {
     pub fn new(rules: &Rules, order: &[Var]) -> Self {
-        let n = rules.linear.len() + rules.sums.len() + rules.connected.len() + rules.areas.len();
+        let n = rules.linear.len()
+            + rules.sums.len()
+            + rules.connected.len()
+            + rules.areas.len()
+            + rules.shapes.len();
         if n == 0 {
             return Self::default();
         }
@@ -51,6 +55,10 @@ impl Schedule {
         }
         for areas in &rules.areas {
             areas.inputs(&rules.ints, |p| watching[owner[key(p)]].push(id));
+            id += 1;
+        }
+        for shapes in &rules.shapes {
+            shapes.inputs(|p| watching[owner[key(p)]].push(id));
             id += 1;
         }
         Self {

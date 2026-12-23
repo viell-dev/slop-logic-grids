@@ -5,21 +5,16 @@
 //! upper bound, even if they could not all be chosen together.
 use crate::encode::Cnf;
 use crate::model::Link;
+use crate::parts::{Part, Parts};
 use crate::propagate::{Number, Step};
 use crate::watch::{Stopped, Watch};
 
 pub struct Areas {
-    parts: Vec<Part>,
+    parts: Parts,
     id: usize,
     edges: Vec<Link>,
-    adj: Vec<Vec<(usize, i32)>>,
     targets: Vec<Option<usize>>,
     amounts: Option<Vec<usize>>,
-}
-#[derive(Default)]
-struct Part {
-    cells: Vec<usize>,
-    tree: Vec<i32>,
 }
 impl Areas {
     pub fn inputs(&self, ints: &[Number], mut watch: impl FnMut(i32)) {
@@ -46,10 +41,7 @@ impl Areas {
         ints: &[Number],
         cnf: &mut Cnf,
     ) -> Result<Self, Stopped> {
-        let mut adj = vec![vec![]; targets.len()];
         for &(from, to, wall) in &edges {
-            adj[from].push((to, wall));
-            adj[to].push((from, wall));
             // Two targets in the same area agree at every threshold.
             if let (Some(i), Some(j)) = (targets[from], targets[to]) {
                 if i == j {
@@ -68,41 +60,12 @@ impl Areas {
             }
         }
         Ok(Self {
-            parts: (0..targets.len()).map(|_| Part::default()).collect(),
+            parts: Parts::new(targets.len(), &edges),
             id,
             edges,
-            adj,
             targets,
             amounts,
         })
-    }
-    fn parts(&mut self, val: &impl Fn(i32) -> i8) -> (Vec<usize>, usize) {
-        let mut labels = vec![usize::MAX; self.adj.len()];
-        let mut count = 0;
-        for root in 0..labels.len() {
-            if labels[root] != usize::MAX {
-                continue;
-            }
-            labels[root] = count;
-            let Part { cells, tree } = &mut self.parts[count];
-            cells.clear();
-            tree.clear();
-            cells.push(root);
-
-            let mut i = 0;
-            while i < cells.len() {
-                for &(v, w) in &self.adj[cells[i]] {
-                    if val(w) < 0 && labels[v] == usize::MAX {
-                        labels[v] = count;
-                        cells.push(v);
-                        tree.push(-w);
-                    }
-                }
-                i += 1;
-            }
-            count += 1;
-        }
-        (labels, count)
     }
     pub fn check(
         &mut self,
@@ -112,9 +75,9 @@ impl Areas {
         out: &mut Vec<Step>,
         watch: &Watch,
     ) -> Result<(), Stopped> {
-        watch.steps((self.adj.len() + self.edges.len()) as u32)?;
-        let (fixed, count) = self.parts(val);
-        let groups = &self.parts[..count];
+        watch.steps((self.targets.len() + self.edges.len()) as u32)?;
+        let (fixed, count) = self.parts.find(val);
+        let groups = &self.parts.list[..count];
         let signed = self.amounts.iter().flatten().any(|&i| ints[i].low < 0);
         let step = |p, why| Step {
             rule: self.id,
@@ -248,7 +211,7 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
         work: &mut Work,
         out: &mut Vec<Step>,
     ) -> Result<(), Stopped> {
-        let part = &self.areas.parts[index];
+        let part = &self.areas.parts.list[index];
         self.watch.steps(part.cells.len() as u32)?;
         let Target {
             lower,
@@ -350,7 +313,7 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
             low_lit,
             high_lit,
         } = *target;
-        let part = &self.areas.parts[index];
+        let part = &self.areas.parts.list[index];
         let (ints, yes, val) = (self.ints, self.yes, self.val);
         let amount = |place| self.areas.amount(place, ints);
         let (mut lo, mut hi) = self.sums[index];
@@ -370,7 +333,7 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
             }
             let cell = todo[i];
             i += 1;
-            for &(neighbor, wall) in &self.areas.adj[cell] {
+            for &(neighbor, wall) in &self.areas.parts.adj[cell] {
                 if seen[neighbor] {
                     continue;
                 }
@@ -411,12 +374,12 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
     // A component outside the target interval needs at least one open exit.
     // Cite every closed exit and the offending bound to force its last one.
     fn force_exit(&self, index: usize, target: &Target, out: &mut Vec<Step>) {
-        let g = &self.areas.parts[index];
+        let g = &self.areas.parts.list[index];
         let (yes, val) = (self.yes, self.val);
         let below = self.sums[index].1 < target.lower;
         let mut exit = None;
         for &v in &g.cells {
-            for &(u, w) in &self.areas.adj[v] {
+            for &(u, w) in &self.areas.parts.adj[v] {
                 if self.fixed[u] != index && val(w) == 0 {
                     if exit.is_some() {
                         return;
@@ -440,7 +403,7 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
                     x.ge(a, yes)
                 });
             }
-            for &(u, w) in &self.areas.adj[v] {
+            for &(u, w) in &self.areas.parts.adj[v] {
                 if self.fixed[u] != index && val(w) > 0 {
                     why.push(w);
                 }
@@ -458,9 +421,9 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
         why_lo: &[i32],
         out: &mut Vec<Step>,
     ) -> Result<(), Stopped> {
-        let g = &self.areas.parts[index];
+        let g = &self.areas.parts.list[index];
         for &v in &g.cells {
-            for &(u, w) in &self.areas.adj[v] {
+            for &(u, w) in &self.areas.parts.adj[v] {
                 let j = self.fixed[u];
                 if (self.val)(w) == 0
                     && j != index
@@ -468,7 +431,7 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
                 {
                     let mut why = why_lo.to_vec();
                     why.push(target.high_lit);
-                    let other = &self.areas.parts[j];
+                    let other = &self.areas.parts.list[j];
                     self.watch.steps((why.len() + other.cells.len()) as u32)?;
                     why.extend(&other.tree);
                     for &t in &other.cells {

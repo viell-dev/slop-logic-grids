@@ -251,6 +251,13 @@ impl Grid {
     pub fn moves(&self, how: How, from: usize, to: usize) -> Vec<Move> {
         self.moving().between(how, from, to)
     }
+    /// Where every cell lies after each turn that counts, and its form. A shift can only bring a cell
+    /// onto one of the same form, such as a triangle that points up. In the first list, nothing is
+    /// turned.
+    #[must_use]
+    pub fn turned(&self, how: How) -> Vec<Vec<([i32; 2], usize)>> {
+        self.moving().turned(how)
+    }
     /// Where a cell comes to lie. The grid may end before that.
     pub fn land(&self, by: Move, cell: usize) -> Option<usize> {
         self.moving().land(by, cell)

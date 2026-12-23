@@ -65,7 +65,7 @@ impl Random {
             let links: Vec<_> = (0..self.pick(6))
                 .map(|_| (self.pick(4) as usize, self.pick(4) as usize, self.literal()))
                 .collect();
-            let condition = match self.pick(12) {
+            let condition = match self.pick(14) {
                 0 => Or(ps),
                 1 => Count(
                     (0..self.pick(16)).map(|_| self.literal()).collect(),
@@ -113,6 +113,13 @@ impl Random {
                         totals: targets(self),
                     }
                 }
+                11 | 12 => {
+                    conditions.push(Areas {
+                        walls: links.clone(),
+                        sizes: vec![None; 4],
+                    });
+                    self.shapes(links)
+                }
                 _ => Sum(
                     (0..12).map(|_| (1, self.literal())).collect(),
                     vec![],
@@ -128,6 +135,82 @@ impl Random {
             conditions,
         }
     }
+}
+
+/// Every way to turn a square, or only some of them. Each also swaps the two kinds, or doesn't.
+const TURNS: [&[[i64; 5]]; 4] = [
+    &[[1, 0, 0, 1, 0]],
+    &[[1, 0, 0, 1, 0], [-1, 0, 0, 1, 1]],
+    &[
+        [1, 0, 0, 1, 0],
+        [0, -1, 1, 0, 1],
+        [-1, 0, 0, -1, 0],
+        [0, 1, -1, 0, 1],
+    ],
+    &[
+        [1, 0, 0, 1, 0],
+        [0, -1, 1, 0, 0],
+        [-1, 0, 0, -1, 0],
+        [0, 1, -1, 0, 0],
+        [-1, 0, 0, 1, 0],
+        [0, 1, 1, 0, 0],
+        [1, 0, 0, -1, 0],
+        [0, -1, -1, 0, 0],
+    ],
+];
+
+impl Random {
+    fn shapes(&mut self, walls: Vec<Link>) -> Condition {
+        let turns = TURNS[self.pick(4) as usize];
+        let turned = |cells: &[Option<[i64; 3]>]| -> Vec<Vec<Option<Spot>>> {
+            let turn = |[a, b, c, d, swap]: [i64; 5], [x, y, kind]: [i64; 3]| Spot {
+                kind: usize::try_from(kind ^ swap).unwrap(),
+                at: (a * x + b * y) * 100 + c * x + d * y,
+            };
+            let look = |&by: &[i64; 5]| cells.iter().map(move |one| one.map(|one| turn(by, one)));
+            turns.iter().map(|by| look(by).collect()).collect()
+        };
+        let mut cells: Vec<Option<[i64; 3]>> = vec![];
+        while cells.len() < 4 {
+            let cell = [self.pick(3), self.pick(2), self.pick(6) / 5].map(i64::from);
+            if !cells.contains(&Some(cell)) {
+                cells.push((self.pick(8) > 0).then_some(cell));
+            }
+        }
+        let other = |rng: &mut Self| {
+            if rng.pick(2) == 0 {
+                return Other::Area(rng.pick(4) as usize);
+            }
+            let some: Vec<_> = cells.iter().filter(|_| rng.pick(2) == 0).copied().collect();
+            let all = turned(&some).into_iter();
+            Other::Shape(
+                all.map(|look| look.into_iter().flatten().collect())
+                    .collect(),
+            )
+        };
+        let same = (0..=self.pick(4)).map(|_| (self.pick(4) as usize, other(self), self.literal()));
+        Shapes {
+            walls,
+            same: same.collect(),
+            looks: turned(&cells),
+        }
+    }
+}
+
+/// Whether a shift brings one onto the other. If there is one, it brings the first spot onto any of
+/// them.
+fn shifted(some: &[Spot], others: &[Spot]) -> bool {
+    let Some(first) = some.first() else {
+        return others.is_empty();
+    };
+    some.len() == others.len()
+        && others.iter().any(|other| {
+            let mut moved = some.iter().map(|spot| Spot {
+                at: spot.at + other.at - first.at,
+                ..*spot
+            });
+            moved.all(|spot| others.contains(&spot))
+        })
 }
 
 fn exactly(target: i32) -> Comparison {
@@ -273,6 +356,22 @@ impl Assignment {
                     })
                 })
             }
+            Shapes { walls, looks, same } => {
+                let g = parts(looks[0].len(), walls);
+                let area = |place: usize, look: &[Option<Spot>]| -> Vec<Spot> {
+                    let own = (0..g.len()).filter(|&other| g[other] == g[place]);
+                    own.filter_map(|other| look[other]).collect()
+                };
+                walls.iter().all(|&(a, b, p)| !self.on(p) || g[a] != g[b])
+                    && same.iter().all(|(place, other, p)| {
+                        let own = area(*place, &looks[0]);
+                        let turned = match other {
+                            Other::Area(other) => looks.iter().map(|l| area(*other, l)).collect(),
+                            Other::Shape(turned) => turned.clone(),
+                        };
+                        self.on(*p) == turned.iter().any(|other| shifted(&own, other))
+                    })
+            }
         }
     }
 
@@ -326,7 +425,7 @@ fn shown(m: &Model, answers: &[Answer]) -> HashSet<Vec<bool>> {
     found
 }
 
-fn check(m: &Model, counts: &mut [usize; 5]) {
+fn check(m: &Model, counts: &mut [usize; 6]) {
     let outcome = solve(m, &|| false).unwrap();
     assert!(!outcome.stopped);
     let found = shown(m, &outcome.answers);
@@ -338,6 +437,7 @@ fn check(m: &Model, counts: &mut [usize; 5]) {
             Loop { .. } => 2,
             Areas { .. } => 3,
             Totals { .. } => 4,
+            Shapes { .. } => 5,
             _ => unreachable!(),
         }] += 1;
     }
@@ -377,7 +477,7 @@ fn check(m: &Model, counts: &mut [usize; 5]) {
 #[test]
 fn enumeration_and_reasons() {
     let mut rng = Random(0xfaca_de12);
-    let mut counts = [0; 5];
+    let mut counts = [0; 6];
     for _ in 0..1500 {
         check(&rng.model(), &mut counts);
     }
@@ -400,7 +500,7 @@ fn compiled_counts_and_digit_subsets() {
                 Sum([(1, 1), (2, 2)].repeat(6), vec![], exactly(target)),
             ],
         };
-        check(&model, &mut [0; 5]);
+        check(&model, &mut [0; 6]);
         let digits = Model {
             bools: 2,
             show: vec![1, 2],
@@ -412,7 +512,7 @@ fn compiled_counts_and_digit_subsets() {
                 Sum(vec![], vec![(1, 0), (1, 1), (1, 2)], exactly(target)),
             ],
         };
-        check(&digits, &mut [0; 5]);
+        check(&digits, &mut [0; 6]);
     }
 }
 
@@ -443,7 +543,7 @@ fn connected_colours_on_squares_and_triangles() {
                     show: (1..=6).collect(),
                     conditions,
                 },
-                &mut [0; 5],
+                &mut [0; 6],
             );
         }
     }
@@ -472,7 +572,7 @@ fn negative_neighbor_can_reduce_a_total() {
             totals(vec![1, 0], vec![None, Some(2)]),
         ],
     };
-    check(&model, &mut [0; 5]);
+    check(&model, &mut [0; 6]);
 }
 
 #[test]
@@ -573,6 +673,13 @@ fn refuses_what_does_not_exist() {
         start,
         accept,
     };
+    let spot = |at| Some(Spot { kind: 0, at });
+    let shapes = |looks, same| Shapes {
+        walls: vec![],
+        looks,
+        same,
+    };
+    let uneven = Other::Shape(vec![vec![], vec![Spot { kind: 0, at: 0 }]]);
     for condition in [
         Or(vec![0]),
         Or(vec![-3]),
@@ -614,6 +721,16 @@ fn refuses_what_does_not_exist() {
             amounts: vec![1],
             totals: vec![None],
         },
+        shapes(vec![], vec![]),
+        shapes(vec![vec![spot(0)], vec![]], vec![]),
+        shapes(vec![vec![spot(0)], vec![None]], vec![]),
+        shapes(vec![vec![spot(0), spot(0)]], vec![]),
+        shapes(vec![vec![spot(i64::MIN)]], vec![]),
+        shapes(vec![vec![spot(0)]], vec![(1, Other::Area(0), 1)]),
+        shapes(vec![vec![spot(0)]], vec![(0, Other::Area(1), 1)]),
+        shapes(vec![vec![spot(0)]], vec![(0, Other::Area(0), 3)]),
+        shapes(vec![vec![spot(0)]], vec![(0, Other::Shape(vec![]), 1)]),
+        shapes(vec![vec![spot(0)]], vec![(0, uneven, 1)]),
     ] {
         let text = format!("{condition:?}");
         assert_eq!(wrong(condition).condition, Some(1), "{text}");

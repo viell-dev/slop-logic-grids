@@ -1,6 +1,8 @@
 //! What a rule can be worked out in.
+use super::walker::Member;
 use super::web::WebLink;
 use crate::form::{Layer, Node, Place};
+use crate::grids::{Grid, How};
 
 /// Why something could not be worked out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,6 +106,16 @@ pub trait Mode {
     fn step(&self) -> Result<()>;
     /// A shorter way to a yes or no that depends on the answer.
     fn short(&self, _node: &Node, _env: &[Place]) -> Result<Option<Self::Truth>> {
+        Ok(None)
+    }
+
+    /// A shorter way to tell whether two groups of cells have the same shape.
+    fn same_shape(
+        &self,
+        _grid: &Grid,
+        _how: How,
+        _groups: [&[Member<Self::Truth>]; 2],
+    ) -> Result<Option<Self::Truth>> {
         Ok(None)
     }
 

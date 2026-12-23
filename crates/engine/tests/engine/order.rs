@@ -1,7 +1,10 @@
 //! Order, sight, paths and shapes. All numbers of answers were counted by hand, and trying every
 //! answer has to give the same.
-use super::{count, puzzle};
+use super::{conditions, count, fit, puzzle, read, verdict};
+use logic_grids_engine::Verdict;
+use logic_grids_engine::rules::every_answer;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 
 fn cells() -> Value {
     json!(["every", "cell"])
@@ -211,6 +214,90 @@ fn all_areas_can_have_the_same_shape() {
         assert_eq!(ways, [moved, turned, turned], "{grid:?}");
     }
 }
+/// The solver compares the shapes of areas itself. So every kind of area comes up here, and only some
+/// of its cells may count.
+#[test]
+fn shapes_can_be_told_apart_by_what_is_known() {
+    let alike = |a: Value, b: Value| json!(["same shape", a, b, "turned or flipped"]);
+    let own = |cell: &str| json!(["area", "area", [cell, ["every", "cell"]]]);
+    let bank = json!(["at", ["first", ["given", "bank"]], "cell"]);
+    let dotted = |cell: &str| json!(["where", "x", own(cell), ["has", "dot", "x"]]);
+    let nowhere = json!(["where", "x", ["every", "cell"], false]);
+    let rules = [
+        alike(own("first"), own("last")),
+        json!(["not", alike(own("first"), own("last"))]),
+        alike(own("first"), bank.clone()),
+        json!(["not", alike(bank.clone(), own("last"))]),
+        alike(dotted("first"), bank),
+        alike(dotted("first"), dotted("last")),
+        alike(dotted("first"), nowhere.clone()),
+        alike(own("last"), nowhere),
+    ];
+    let shaded = json!(["value", "shade", "c"]);
+    let bare = json!(["not", ["value", "shade", ["first", ["at", "s", "cell"]]]]);
+    let mut seen = BTreeSet::new();
+    for areas in [
+        json!({ "same": ["c", shaded] }),
+        json!({ "of": ["c", shaded] }),
+        // Two cells can be in one area although the side between them doesn't join them.
+        json!({ "join": ["s", bare] }),
+    ] {
+        for (kind, bank) in [
+            ("square", ["f:0,0", "f:0,1", "f:1,1"]),
+            ("triangle", ["f:0,2,R", "f:1,2,L", "f:1,2,R"]),
+        ] {
+            for rule in &rules {
+                let rest = json!({
+                    "layers": { "shade": { "on": "cell" } },
+                    "marks": { "dot": { "on": "cell", "at": bank } },
+                    "sets": { "bank": [{ "cells": bank }] },
+                    "areas": { "area": areas },
+                    "rules": [{ "must": rule }],
+                });
+                let mut file = puzzle((kind, 3, 2), &rest);
+                seen.insert(count(&file));
+                let with_rule = read(&file);
+                let conditions = conditions(&with_rule);
+                let right = every_answer(&with_rule, &|| false).unwrap();
+                file["rules"] = json!([]);
+                for answer in every_answer(&read(&file), &|| false).unwrap().keys() {
+                    let is_right = right.contains_key(answer);
+                    assert_eq!(fit(&conditions, answer), is_right, "{rule} in {areas}");
+                }
+            }
+        }
+    }
+    assert!(seen.len() > 10, "{seen:?}");
+}
+/// The board is far too large to list every way to move one area onto another.
+#[test]
+fn many_areas_can_be_compared() {
+    let alike = json!([
+        "same shape",
+        ["at", "a", "cell"],
+        ["at", "b", "cell"],
+        "turned or flipped"
+    ]);
+    let areas = json!(["areas", "area"]);
+    let four =
+        json!({ "each": ["a", areas], "must": ["=", 4, ["count", "c", ["at", "a", "cell"]]] });
+    let pairs = |must: Value| json!({ "each": ["a", areas], "must": ["all", "b", ["after", "a", areas], must] });
+    let answers = |rule: Value| {
+        let rest = json!({
+            "layers": { "wall": { "on": "inner side" } },
+            "areas": { "area": { "walls": "wall" } },
+            "rules": [four, rule],
+        });
+        verdict(&puzzle(("square", 6, 6), &rest))
+    };
+    // Only squares fill the board alone. There are five shapes of four cells, but nine areas.
+    assert!(matches!(answers(pairs(alike.clone())), Verdict::One(_)));
+    assert!(matches!(
+        answers(pairs(json!(["not", alike]))),
+        Verdict::None
+    ));
+}
+
 /// Every area has one star, and looks the same when it is turned by half around it. A star can lie
 /// between two cells.
 #[test]
