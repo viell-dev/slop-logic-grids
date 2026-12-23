@@ -1,5 +1,6 @@
 //! Deductions from a snapshot of the SAT trail. Check in a fixed order
 //! so that changing the set of inputs does not reorder unrelated reasons.
+use crate::watch::{Stopped, Watch};
 use crate::{areas::Areas, graph::Connected};
 
 // Signed, one-based literals. A step says the conjunction of why implies p
@@ -44,19 +45,25 @@ pub struct Rules {
     pub yes: i32,
 }
 impl Rules {
-    pub fn check(&mut self, val: &impl Fn(i32) -> i8, out: &mut Vec<Step>, active: &[bool]) {
+    pub fn check(
+        &mut self,
+        val: &impl Fn(i32) -> i8,
+        out: &mut Vec<Step>,
+        active: &[bool],
+        watch: &Watch,
+    ) -> Result<(), Stopped> {
+        watch.steps(active.len() as u32 + 1)?;
         let (linear, other) = active.split_at(self.linear.len());
         let (sums, other) = other.split_at(self.sums.len());
         let (connected, areas) = other.split_at(self.connected.len());
         self.minima.fill([-1; 2]);
         for (i, sum) in self.linear.iter().enumerate() {
-            crate::tick(i);
             if !linear[i] {
                 continue;
             }
-            sum.check(val, out, &mut self.minima);
+            sum.check(val, out, &mut self.minima, watch)?;
             if out.last().is_some_and(|s| s.p == 0) {
-                return;
+                return Ok(());
             }
         }
         // At either tight bound all remaining terms are forced. Keep
@@ -65,6 +72,7 @@ impl Rules {
             if !run {
                 continue;
             }
+            watch.steps(xs.len() as u32)?;
             let mut lo = 0;
             let mut hi = xs.len() as i64;
             for &x in xs {
@@ -85,7 +93,7 @@ impl Rules {
                 .collect();
             if lo > k || hi < k {
                 out.push(Step { rule, p: 0, why });
-                return;
+                return Ok(());
             }
             for &x in xs {
                 if val(x) == 0 {
@@ -101,19 +109,20 @@ impl Rules {
             if !run {
                 continue;
             }
-            g.check(val, out);
+            g.check(val, out, watch)?;
             if out.last().is_some_and(|s| s.p == 0) {
-                return;
+                return Ok(());
             }
         }
         for (a, &run) in self.areas.iter_mut().zip(areas) {
             if !run {
                 continue;
             }
-            a.check(val, &self.ints, self.yes, out);
+            a.check(val, &self.ints, self.yes, out, watch)?;
             if out.last().is_some_and(|s| s.p == 0) {
-                return;
+                return Ok(());
             }
         }
+        Ok(())
     }
 }

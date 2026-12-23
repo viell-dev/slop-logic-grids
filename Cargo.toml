@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+# The owner decides about publishing when the project works towards a stable release.
+publish = false
+
+[workspace.lints.rust]
+# Only a wrapper that hands text to another language may allow it.
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+
+# A wrong verdict is worse than a slow one, so our own arithmetic stays checked.
+[profile.release]
+overflow-checks = true
+codegen-units = 1
+lto = true
+
+[profile.release.package."*"]
+overflow-checks = false

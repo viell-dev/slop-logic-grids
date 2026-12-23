@@ -4,4 +4,4 @@ dist/
 test-results/
 playwright-report/
 blob-report/
-/packages/solver/target/
+/target/

@@ -37,26 +37,20 @@ npm exec -- playwright install firefox
 npm run test:e2e -- --project=firefox layouts.spec.ts keptGames.spec.ts openToPlay.spec.ts notes.spec.ts player-proof.spec.ts painting.spec.ts
 ```
 
-Run `npm run format:md` to format the Markdown files in the root, in `docs/` and in
-`packages/solver/`. Review the resulting diff.
+Run `npm run format:md` to format the Markdown files in the root, in `docs/` and in `crates/`.
+Review the resulting diff.
 
-### Solver
+### Engine
 
-The designer and root `npm test` need only Node.js. For the [solver](./packages/solver/README.md)
-install rustup as well. The toolchain file in the package selects Rust and the WebAssembly target.
-Run these commands from the repository root.
+The designer and root `npm test` need only Node.js. For the [engine](./docs/plans/engine.md) install
+rustup as well. The toolchain file selects Rust and the WebAssembly target. Run these commands from
+the repository root.
 
 ```sh
-npm run test:solver
-cd packages/solver
+cargo test --locked
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
-cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
 ```
-
-The solver test command builds the WebAssembly, runs the native tests, checks TypeScript and runs
-the WebAssembly tests in Node. When changing a dependency, check the licence notices shipped with
-the module.
 
 ### Where things are
 
@@ -93,10 +87,10 @@ the README found there.
 
 ## Packages
 
-Package names are provisional. Keep `"private": true` in the root and every npm workspace package.
-The MIT source is public. The build produces static files for local use. Prototype 23 has no public
-site, GitHub release or registry package. Check name availability on npm before choosing public
-package names.
+Package names are provisional. Keep `"private": true` in the root and every npm workspace package,
+and `publish = false` in every crate. The MIT source is public. The build produces static files for
+local use. Prototype 23 has no public site, GitHub release or registry package. Check name
+availability on npm before choosing public package names.
 
 ## Pull requests
 

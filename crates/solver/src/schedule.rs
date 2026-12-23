@@ -74,8 +74,7 @@ impl Schedule {
             && start <= trail.len()
         {
             self.active.fill(false);
-            for (i, p) in trail[start..].iter().enumerate() {
-                crate::tick(i);
+            for p in &trail[start..] {
                 for &id in &self.watching[self.owner[p.var().idx() as usize]] {
                     self.active[id] = true;
                 }
