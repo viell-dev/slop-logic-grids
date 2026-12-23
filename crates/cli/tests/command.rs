@@ -42,6 +42,13 @@ fn it_reads_proves_and_checks() {
     assert_eq!((code, &told["verdict"]), (0, &json!("wrong")));
 }
 #[test]
+fn it_says_the_rules() {
+    let (code, told) = said(&["say", CAMPERS]);
+    assert_eq!(code, 0);
+    assert_eq!(told["areas"], json!({}));
+    assert_eq!(told["rules"][0], "No tree has tent.");
+}
+#[test]
 fn it_compares_rules() {
     let question = file("question.json", &json!({ "one": [0], "other": [0] }));
     let same = json!({ "verdict": "same", "one": null, "other": null });
@@ -52,7 +59,7 @@ fn without_an_answer_it_ends_with_1() {
     let (code, told) = said(&["prove", CAMPERS, "--seconds", "0"]);
     assert_eq!((code, &told["verdict"]), (1, &json!("stopped")));
     let broken = file("broken.json", &json!({}));
-    for call in ["read", "prove"] {
+    for call in ["read", "say", "prove"] {
         let (code, told) = said(&[call, &broken]);
         assert_eq!((code, told["problems"].as_array().unwrap().len()), (1, 1));
     }

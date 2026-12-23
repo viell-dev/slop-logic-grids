@@ -19,6 +19,22 @@ for one in &broken {
 piece where it is. An unfinished rule has gaps, which are told apart from mistakes. `check` stops
 when its last argument returns true. Test the crate with `cargo test -p logic-grids-rules`.
 
+## Rules in plain words
+
+`Sentences::read` says every rule in English, made from its pieces. An author can compare that with
+their own words, which the engine never looks at:
+
+> For every dot, the difference between the digit of the first cell at the dot and the digit of the
+> last cell at the dot is 1.
+
+- **It works while a rule is unfinished**, so it goes by the file. A gap is written as `___`.
+- **Names in the file don't show.** A place is called what it is, such as "the cell". Two that could
+  be mistaken for each other become "cell A" and "cell B".
+- **The names of layers, marks and sets are the author's**, in the singular. "The cells with star"
+  sounds best when the layer is called `star`.
+- **It never shortens an opposite that isn't the same.** An empty cell has no digit. So "it is not
+  so that the digit is 3" and "the digit is not 3" can differ, and only one of them is right there.
+
 ## Where things are
 
 | Module    | Holds                                                                                                |
@@ -27,6 +43,7 @@ when its last argument returns true. Test the crate with `cargo test -p logic-gr
 | `grids/`  | One file for each pattern of cells. Nothing else knows the shape of a cell                           |
 | `pieces/` | Every piece of a rule: what it takes, what it gives, its words and its meaning                       |
 | `walk/`   | Goes through a rule and works out what it means, in one of several modes. `Reads` is one of them     |
+| `say/`    | Puts a rule into plain words. Each piece brings its own                                              |
 | `check/`  | The mode of the checker, and `every_answer`, which tries everything and is the yardstick for solving |
 
 A mode says what a yes or no and a number are, and how to work with them. For the checker they are
@@ -35,9 +52,9 @@ to find.
 
 ## Adding a piece
 
-1. Write it once, in a file of `pieces/`, and add it to the list in `pieces.rs`. Its meaning only
-   uses what a mode offers, so that the checker and the solver can't drift apart. A new ability goes
-   into every mode.
+1. Write it once, with its words, in a file of `pieces/`, and add it to the list in `pieces.rs`. Its
+   meaning only uses what a mode offers, so that the checker and the solver can't drift apart. A new
+   ability goes into every mode.
 2. Work out by hand what it gives on the board in `tests/cases/mod.rs`, and add that. A test fails
    until every piece is there.
 3. Describe it in [The file](./FILE.md). A test looks for its name there.

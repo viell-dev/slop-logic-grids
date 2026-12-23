@@ -18,6 +18,9 @@ export type Problem = {
 };
 export type Problems = { problems: Problem[] };
 
+/** One sentence for every rule, and one or two for all areas of a name. Whatever is missing is `___`. */
+export type Sentences = { areas: Record<string, string>; rules: string[] };
+
 /** Nobody can tell. That is never a verdict. */
 export type Unknown =
   | { verdict: "stopped"; why: "time" | "memory" }

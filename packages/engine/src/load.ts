@@ -1,4 +1,4 @@
-import type { Answer, Check, Comparison, Problems, Proof, Question } from "./said.ts";
+import type { Answer, Check, Comparison, Problems, Proof, Question, Sentences } from "./said.ts";
 
 export type Limit = {
   /** Milliseconds. */
@@ -10,6 +10,8 @@ export type Limit = {
 export type Engine = {
   /** Tells what is wrong with a file. The list is empty if it can be used. */
   read(puzzle: string): Problems;
+  /** Says the rules in plain words, also those that are unfinished. */
+  say(puzzle: string): Sentences | Problems;
   /** Tells whether an answer is right. It doesn't have to name hidden layers, or what is printed. */
   check(puzzle: string, answer: Answer, limit: Limit): Check | Problems;
   /** Tells how many answers a puzzle has. */
@@ -22,6 +24,7 @@ type Exports = {
   memory: WebAssembly.Memory;
   room(size: number): number;
   read(at: number, size: number): void;
+  say(at: number, size: number): void;
   check(at: number, size: number, answer: number, answerSize: number): void;
   prove(at: number, size: number): void;
   compare(at: number, size: number, question: number, questionSize: number): void;
@@ -65,7 +68,7 @@ export async function loadEngine(wasm: BufferSource | WebAssembly.Module): Promi
       });
       (engine[name] as (...args: number[]) => void)(...args);
     } catch (error) {
-      if (error !== outOfMemory || name === "read") throw error;
+      if (error !== outOfMemory || name === "read" || name === "say") throw error;
       why = "memory";
       said = JSON.stringify({ verdict: "stopped", ...(name === "prove" && { answers: [] }) });
     }
@@ -75,6 +78,7 @@ export async function loadEngine(wasm: BufferSource | WebAssembly.Module): Promi
 
   return {
     read: (puzzle) => call("read", [puzzle], { ms: Infinity }),
+    say: (puzzle) => call("say", [puzzle], { ms: Infinity }),
     check: (puzzle, answer, limit) => call("check", [puzzle, JSON.stringify(answer)], limit),
     prove: (puzzle, limit) => call("prove", [puzzle], limit),
     compare: (puzzle, question, limit) => call("compare", [puzzle, JSON.stringify(question)], limit),

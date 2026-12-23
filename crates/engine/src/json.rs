@@ -3,7 +3,8 @@
 use crate::compare::{Difference, Found, Wordings};
 use crate::prove::{Judgement, Verdict, judge};
 use logic_grids_rules::{
-    Answer, Broken, Halt, Halted, PathStep, Place, Problem, Puzzle, What, check as find_broken,
+    Answer, Broken, Halt, Halted, PathStep, Place, Problem, Puzzle, Sentences, What,
+    check as find_broken,
 };
 use serde_json::{Map, Value, json};
 
@@ -12,6 +13,21 @@ use serde_json::{Map, Value, json};
 pub fn read(file: &str) -> Value {
     let problems = Puzzle::read(file).err().unwrap_or_default();
     told(&problems)
+}
+
+/// Says the rules in plain words, also those that are unfinished.
+#[must_use]
+pub fn say(file: &str) -> Value {
+    match Sentences::read(file) {
+        Ok(Sentences { areas, rules }) => {
+            let areas: Map<_, _> = areas
+                .into_iter()
+                .map(|(name, text)| (name, text.into()))
+                .collect();
+            json!({ "areas": areas, "rules": rules })
+        }
+        Err(problem) => told(&[problem]),
+    }
 }
 
 /// Tells whether an answer is right, and what it breaks.

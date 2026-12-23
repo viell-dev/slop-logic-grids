@@ -48,6 +48,7 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
 | Call      | Says                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------ |
 | `read`    | `{"problems": []}` if the file can be used                                                 |
+| `say`     | `rules` lists a plain sentence for every rule. `areas` has some for the areas, by name     |
 | `prove`   | A `verdict`: `none`, `one` or `more`. `answers` holds what was found, up to two            |
 | `check`   | A `verdict`: `right` or `wrong`. `broken` lists the rules that are broken, with the places |
 | `compare` | A `verdict`: `same` or `different`. `one` and `other` hold what tells the rules apart      |
@@ -55,6 +56,7 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
 - An answer is written like `known` in [the file](../rules/FILE.md):
   `{"digit": {"f:0,0": 3}, "shade": {"f:0,0": true}}`. `check` also takes one without the hidden
   layers and without what is printed. With hidden layers it can't say what is broken.
+- `say` also works for unfinished rules. What is missing, or doesn't fit, is written as `___`.
 - `compare` takes a question with the positions of the rules:
   `{"one": [2], "other": [3, 4], "granted": [0]}`. `granted` can be left out. In what it says, `one`
   is an answer that obeys only the first wording. It is `null` if it is proven that there is none,
