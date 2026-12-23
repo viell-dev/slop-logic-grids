@@ -1,0 +1,202 @@
+//! What the calls with text in and JSON out say.
+use super::puzzle;
+use logic_grids_engine::json;
+use serde_json::{Value, json};
+
+/// Two cells with different digits, and a dot between them.
+fn pair(change: &Value) -> String {
+    let mut file = puzzle(
+        ("square", 2, 1),
+        &json!({
+            "layers": { "digit": { "on": "cell", "from": 1, "to": 2, "empty": true } },
+            "marks": { "dot": { "on": "side", "at": ["e:1,0,W"] } },
+            "rules": [
+                { "must": ["distinct", "c", ["every", "cell"], ["value", "digit", "c"]] },
+                { "each": ["s", ["given", "dot"]], "must": ["=", 3, ["sum", "c", ["at", "s", "cell"], ["value", "digit", "c"]]] },
+            ],
+        }),
+    );
+    for (name, value) in change.as_object().unwrap() {
+        file[name] = value.clone();
+    }
+    file.to_string()
+}
+fn prove(change: &Value) -> Value {
+    json::prove(&pair(change), &|| false)
+}
+fn check(change: &Value, answer: &Value) -> Value {
+    json::check(&pair(change), &answer.to_string(), &|| false)
+}
+
+#[test]
+fn problems_name_the_rule_and_the_piece() {
+    assert_eq!(json::read(&pair(&json!({}))), json!({ "problems": [] }));
+    let broken = json!({
+        "areas": { "zone": { "of": ["c", ["value", "digits", "c"]] } },
+        "rules": [{ "must": true }, { "must": ["not", null] }],
+    });
+    let told = json::read(&pair(&broken));
+    let [areas, gap] = &told["problems"].as_array().unwrap()[..] else {
+        panic!("{told}");
+    };
+    assert_eq!(
+        (&areas["areas"], &areas["path"]),
+        (&json!("zone"), &json!(["of", 1, 1]))
+    );
+    assert_eq!(
+        (&gap["rule"], &gap["path"]),
+        (&json!(1), &json!(["must", 1]))
+    );
+    assert_eq!((&gap["gap"], &areas["gap"]), (&json!(true), &Value::Null));
+    assert!(gap["text"].is_string());
+    // Every other call says the same.
+    assert_eq!(prove(&broken), told);
+    assert_eq!(check(&broken, &json!({})), told);
+}
+#[test]
+fn a_file_that_makes_no_sense_has_one_problem_without_a_place() {
+    let told = json::read("{");
+    let problem = told["problems"][0].as_object().unwrap();
+    assert_eq!(problem.keys().collect::<Vec<_>>(), ["text"]);
+}
+#[test]
+fn a_verdict_comes_with_its_answers() {
+    let first = json!({ "digit": { "f:0,0": 1, "f:1,0": 2 } });
+    let other = json!({ "digit": { "f:0,0": 2, "f:1,0": 1 } });
+    let told = prove(&json!({}));
+    assert_eq!(told["verdict"], "more");
+    let answers = told["answers"].as_array().unwrap();
+    assert!(answers.len() == 2 && answers.contains(&first) && answers.contains(&other));
+    let known = |cells: Value| json!({ "known": { "digit": cells } });
+    let one = json!({ "verdict": "one", "answers": [first] });
+    assert_eq!(prove(&known(json!({ "f:0,0": 1 }))), one);
+    let none = json!({ "verdict": "none", "answers": [] });
+    assert_eq!(prove(&known(json!({ "f:0,0": 1, "f:1,0": 1 }))), none);
+}
+#[test]
+fn without_a_verdict_it_says_why() {
+    let stopped = json::prove(&pair(&json!({})), &|| true);
+    assert_eq!(stopped, json!({ "verdict": "stopped", "answers": [] }));
+    let answer = json!({ "digit": { "f:0,0": 1 } }).to_string();
+    let stopped = json::check(&pair(&json!({})), &answer, &|| true);
+    assert_eq!(stopped, json!({ "verdict": "stopped" }));
+
+    let mut large = json!(["value", "digit", ["first", ["every", "cell"]]]);
+    for _ in 0..5 {
+        large = json!(["*", large, 1_000_000]);
+    }
+    let rules = json!({ "rules": [{ "must": true }, { "must": ["=", large, 1] }] });
+    for told in [
+        prove(&rules),
+        check(&rules, &json!({ "digit": { "f:0,0": 1 } })),
+    ] {
+        assert_eq!(
+            (&told["verdict"], &told["rule"]),
+            (&json!("cannot say"), &json!(1))
+        );
+        assert!(told["text"].is_string());
+    }
+}
+#[test]
+fn a_wrong_answer_says_what_it_breaks() {
+    let right = json!({ "digit": { "f:0,0": 1, "f:1,0": 2 } });
+    assert_eq!(check(&json!({}), &right), json!({ "verdict": "right" }));
+    let told = check(&json!({}), &json!({ "digit": { "f:0,0": 1, "f:1,0": 1 } }));
+    let broken = json!([{ "rule": 0, "places": [] }, { "rule": 1, "places": ["e:1,0,W"] }]);
+    assert_eq!(told, json!({ "verdict": "wrong", "broken": broken }));
+
+    // The only wall ends in the middle, so both of its cells still hang together.
+    let walls = json!({
+        "grid": { "kind": "square", "wide": 2, "high": 2 },
+        "marks": {},
+        "layers": { "shade": { "on": "cell" }, "wall": { "on": "inner side" } },
+        "areas": { "zone": { "walls": "wall" } },
+        "rules": [],
+    });
+    let shade = json!({ "f:0,0": true, "f:0,1": true, "f:1,0": false });
+    let wall = json!({ "e:1,0,W": true, "e:1,1,W": false, "e:0,1,N": false, "e:1,1,N": false });
+    let told = check(&walls, &json!({ "shade": shade, "wall": wall }));
+    let broken = json!([
+        { "layer": "shade", "places": ["f:1,1"] },
+        { "areas": "zone", "places": ["e:1,0,W"] },
+    ]);
+    assert_eq!(told, json!({ "verdict": "wrong", "broken": broken }));
+}
+#[test]
+fn an_answer_does_not_have_to_name_hidden_choices() {
+    // One of the two cells is chosen, and holds a 2.
+    let hidden = |rule: Value| {
+        json!({
+            "layers": {
+                "digit": { "on": "cell", "from": 1, "to": 2 },
+                "chosen": { "on": "cell", "hidden": true },
+            },
+            "rules": [{ "must": rule }],
+        })
+    };
+    let rule = json!([
+        "some",
+        "c",
+        ["every", "cell"],
+        [
+            "and",
+            ["value", "chosen", "c"],
+            ["=", ["value", "digit", "c"], 2]
+        ]
+    ]);
+    let answer = |a: i32, b: i32| json!({ "digit": { "f:0,0": a, "f:1,0": b } });
+    assert_eq!(
+        check(&hidden(rule.clone()), &answer(1, 2)),
+        json!({ "verdict": "right" })
+    );
+    assert_eq!(
+        check(&hidden(rule.clone()), &answer(1, 1)),
+        json!({ "verdict": "wrong" })
+    );
+    let known = json!({ "digit": { "f:0,0": 1 } });
+    let mut file = hidden(rule);
+    file["known"] = known;
+    let told = prove(&file);
+    assert_eq!(told["verdict"], "one");
+    // The author sees the choice.
+    assert_eq!(told["answers"][0]["chosen"]["f:1,0"], true);
+}
+#[test]
+fn an_answer_has_to_fit_the_puzzle() {
+    for (answer, text) in [
+        (
+            json!([]),
+            "An answer has to be a list of names, each with what it stands for.",
+        ),
+        (
+            json!({ "digits": {} }),
+            "The answer speaks of 'digits', but there is no such layer.",
+        ),
+        (
+            json!({ "digit": { "f:9,9": 1 } }),
+            "The answer holds 'f:9,9' for 'digit', but 'digit' does not lie there.",
+        ),
+        (
+            json!({ "digit": { "f:0,0": 3 } }),
+            "The answer says 3 for 'digit' on 'f:0,0', which it cannot be.",
+        ),
+    ] {
+        assert_eq!(
+            check(&json!({}), &answer),
+            json!({ "problems": [{ "text": text }] })
+        );
+    }
+    let told = json::check(&pair(&json!({})), "", &|| false);
+    let text = told["problems"][0]["text"].as_str().unwrap();
+    assert!(text.starts_with("This is not an answer. "), "{text}");
+}
+#[test]
+fn what_is_printed_is_part_of_every_answer() {
+    let known = json!({ "known": { "digit": { "f:0,0": 1 } } });
+    let digits = |cells: Value| json!({ "digit": cells });
+    let right = json!({ "verdict": "right" });
+    assert_eq!(check(&known, &digits(json!({ "f:1,0": 2 }))), right);
+    let told = check(&known, &digits(json!({ "f:0,0": 2, "f:1,0": 1 })));
+    let broken = json!([{ "layer": "digit", "places": ["f:0,0"] }]);
+    assert_eq!(told, json!({ "verdict": "wrong", "broken": broken }));
+}

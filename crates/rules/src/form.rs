@@ -1,4 +1,5 @@
 //! What a puzzle and its rules are made of, and reading them from a file.
+mod answer;
 mod problem;
 mod puzzle;
 mod read;

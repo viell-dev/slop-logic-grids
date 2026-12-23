@@ -50,6 +50,15 @@ pub struct Problem {
     pub gap: bool,
 }
 
+impl From<String> for Problem {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            ..Self::default()
+        }
+    }
+}
+
 /// Takes down the problems of one rule or of some areas.
 pub struct Report<'a> {
     pub problems: &'a RefCell<Vec<Problem>>,

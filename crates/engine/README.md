@@ -22,6 +22,26 @@ the player never sees. The crates [`rules`](../rules/README.md) and [`solver`](.
 come with this one, as modules. Three small puzzles in [`puzzles/`](./puzzles/) show what a file
 looks like. Test the crate with `cargo test -p logic-grids-engine`.
 
+## As JSON
+
+The module `json` offers the same with text in and JSON out. The [command](../cli/README.md) and the
+[WebAssembly](../wasm/README.md) build pass on what it says.
+
+| Call    | Says                                                                                       |
+| ------- | ------------------------------------------------------------------------------------------ |
+| `read`  | `{"problems": []}` if the file can be used                                                 |
+| `prove` | A `verdict`: `none`, `one` or `more`. `answers` holds what was found, up to two            |
+| `check` | A `verdict`: `right` or `wrong`. `broken` lists the rules that are broken, with the places |
+
+- An answer is written like `known` in [the file](../rules/FILE.md):
+  `{"digit": {"f:0,0": 3}, "shade": {"f:0,0": true}}`. `check` also takes one without the hidden
+  layers and without what is printed. With hidden layers it can't say what is broken.
+- Every call can say `problems` instead, if the file or the answer doesn't fit. Each has a `text`.
+  In a rule it also has the position of the `rule` and the `path` to the piece. A piece that is
+  still missing has `gap`.
+- The verdict can also be `stopped`, or `cannot say` with a `text` and the position of the `rule`.
+  Neither says anything about the puzzle.
+
 ## How a verdict comes about
 
 1. `translate` goes through the rules and turns them into plain conditions for the solver. It uses
