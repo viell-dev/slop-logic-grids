@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "title": "Count off",
+  "grid": { "kind": "square", "wide": 5, "high": 5 },
+  "layers": {
+    "path": { "on": "inner side" },
+    "digit": { "on": "cell", "from": 1, "to": 3, "empty": true }
+  },
+  "marks": { "ring": { "on": "cell", "at": ["f:0,3"] } },
+  "sets": {
+    "outside": [
+      { "cells": ["f:0,3", "f:1,3", "f:2,3", "f:3,3", "f:4,3"], "sum": 6 },
+      { "cells": ["f:0,4", "f:1,4", "f:2,4", "f:3,4", "f:4,4"], "sum": 11 },
+      { "cells": ["f:4,0", "f:4,1", "f:4,2", "f:4,3", "f:4,4"], "sum": 8 }
+    ],
+    "cage": [
+      { "cells": ["f:4,1", "f:4,2", "f:4,3"] },
+      { "cells": ["f:3,1", "f:3,2", "f:3,3"] },
+      { "cells": ["f:0,1", "f:1,1", "f:2,1"] }
+    ]
+  },
+  "rules": [
+    { "text": "Draw one path from cell to cell.", "use": "one path", "with": { "line": "path" } },
+    {
+      "text": "It begins at the ring.",
+      "each": ["c", ["given", "ring"]],
+      "must": ["=", 1, ["count", "s", ["at", "c", "inner side"], ["value", "path", "s"]]]
+    },
+    {
+      "text": "Its cells hold 1, 2, 3, 1, 2, 3 and so on, counted from the ring. All other cells stay empty.",
+      "each": ["c", ["every", "cell"]],
+      "must": ["or",
+        ["and",
+          ["not", ["has", "digit", "c"]],
+          ["not", ["some", "s", ["at", "c", "inner side"], ["value", "path", "s"]]]],
+        ["=",
+          ["value", "digit", "c"],
+          ["+", 1,
+            ["rest",
+              ["steps", "a", "b",
+                ["given", "ring"],
+                ["some", "s",
+                  ["at", "a", "inner side"],
+                  ["and", ["in", "s", ["at", "b", "inner side"]], ["value", "path", "s"]]],
+                "c"],
+              3]]]]
+    },
+    {
+      "text": "A number beside the grid is the sum of its row or column.",
+      "use": "add up",
+      "with": { "digit": "digit", "group": ["given", "outside"], "sum": "sum" }
+    },
+    {
+      "text": "In a dashed cage no digit comes twice, and no cell stays empty.",
+      "each": ["g", ["given", "cage"]],
+      "must": ["distinct", "x", ["at", "g", "cell"], ["value", "digit", "x"]]
+    }
+  ],
+  "answer": {
+    "path": {
+      "e:1,0,W": true, "e:2,0,W": true, "e:0,1,N": true, "e:1,1,W": true, "e:2,1,N": true,
+      "e:4,1,W": true, "e:1,2,N": true, "e:2,2,N": true, "e:3,2,N": true, "e:4,2,N": true,
+      "e:1,3,N": true, "e:2,3,N": true, "e:3,3,N": true, "e:3,3,W": true, "e:4,3,N": true,
+      "e:0,4,N": true, "e:1,4,N": true, "e:1,4,W": true, "e:3,4,W": true, "e:4,4,N": true,
+      "e:4,4,W": true
+    },
+    "digit": {
+      "f:0,0": 2, "f:1,0": 3, "f:2,0": 1, "f:0,1": 1, "f:1,1": 3, "f:2,1": 2, "f:3,1": 1,
+      "f:4,1": 2, "f:1,2": 2, "f:2,2": 3, "f:3,2": 3, "f:4,2": 3, "f:0,3": 1, "f:1,3": 1,
+      "f:2,3": 1, "f:3,3": 2, "f:4,3": 1, "f:0,4": 2, "f:1,4": 3, "f:2,4": 1, "f:3,4": 3,
+      "f:4,4": 2
+    }
+  }
+}

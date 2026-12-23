@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "title": "Rectangle division",
+  "grid": { "kind": "square", "wide": 6, "high": 6 },
+  "layers": { "wall": { "on": "inner side" } },
+  "marks": {
+    "number": {
+      "on": "cell",
+      "at": { "f:1,0": 6, "f:2,2": 12, "f:4,1": 8, "f:4,5": 4, "f:5,1": 3, "f:5,4": 3 }
+    }
+  },
+  "areas": { "piece": { "walls": "wall" } },
+  "rules": [
+    {
+      "text": "Divide the grid into rectangles.",
+      "each": ["v", ["every", "inner corner"]],
+      "must": ["not",
+        ["and",
+          ["=", 2, ["count", "s", ["at", "v", "side"], ["value", "wall", "s"]]],
+          ["some", "s",
+            ["at", "v", "side"],
+            ["and", ["value", "wall", "s"], ["not", ["value", "wall", ["opposite", "s", "v"]]]]]]]
+    },
+    {
+      "text": "Each holds one number.",
+      "use": "one in each",
+      "with": { "clue": "number", "group": ["areas", "piece"] }
+    },
+    {
+      "text": "The number says how many cells it has.",
+      "use": "size of the area",
+      "with": { "clue": "number", "room": "piece" }
+    }
+  ],
+  "answer": {
+    "wall": {
+      "e:3,0,W": true, "e:5,0,W": true, "e:3,1,W": true, "e:5,1,W": true, "e:0,2,N": true,
+      "e:1,2,N": true, "e:2,2,N": true, "e:3,2,W": true, "e:5,2,W": true, "e:3,3,W": true,
+      "e:5,3,W": true, "e:5,3,N": true, "e:3,4,W": true, "e:3,4,N": true, "e:4,4,N": true,
+      "e:5,4,W": true, "e:3,5,W": true, "e:5,5,W": true
+    }
+  }
+}

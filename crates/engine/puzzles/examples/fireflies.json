@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "title": "Fireflies",
+  "grid": { "kind": "square", "wide": 4, "high": 4 },
+  "layers": { "firefly": { "on": "cell" }, "yellow": { "on": "cell" } },
+  "known": { "firefly": { "f:1,0": true }, "yellow": { "f:0,1": true, "f:3,1": true } },
+  "rules": [
+    {
+      "text": "Put exactly one firefly in each row and each column.",
+      "use": "so many in each",
+      "with": { "star": "firefly" }
+    },
+    {
+      "text": "A cell is yellow exactly when a firefly shares a side with it.",
+      "each": ["c", ["every", "cell"]],
+      "must": ["=",
+        ["value", "yellow", "c"],
+        ["some", "x", ["at", "c", "cell"], ["value", "firefly", "x"]]]
+    }
+  ],
+  "answer": {
+    "firefly": { "f:1,0": true, "f:0,2": true, "f:2,1": true, "f:3,3": true },
+    "yellow": {
+      "f:0,1": true, "f:3,1": true, "f:0,0": true, "f:0,3": true, "f:1,1": true, "f:1,2": true,
+      "f:2,0": true, "f:2,2": true, "f:2,3": true, "f:3,2": true
+    }
+  }
+}

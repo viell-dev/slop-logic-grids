@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "title": "One or the other",
+  "grid": { "kind": "square", "wide": 5, "high": 5 },
+  "layers": { "digit": { "on": "cell", "from": 1, "to": 5 }, "star": { "on": "cell" } },
+  "known": {
+    "digit": { "f:2,1": 3, "f:3,2": 2, "f:0,3": 2, "f:2,3": 4, "f:3,3": 3, "f:1,4": 4 },
+    "star": { "f:2,0": true, "f:0,3": false }
+  },
+  "rules": [
+    {
+      "text": "Every row and every column holds the digits 1 to 5.",
+      "use": "no repeats",
+      "with": { "digit": "digit" }
+    },
+    {
+      "text": "Every row and every column holds one star.",
+      "use": "so many in each",
+      "with": { "star": "star" }
+    },
+    {
+      "text": "The star of the row stands on an even digit.",
+      "name": "even",
+      "claim": true,
+      "each": ["l", ["lines", "row"]],
+      "must": ["some", "x",
+        ["at", "l", "cell"],
+        ["and", ["value", "star", "x"], ["=", 0, ["rest", ["value", "digit", "x"], 2]]]]
+    },
+    {
+      "text": "The star of the row stands next to its 1.",
+      "name": "beside",
+      "claim": true,
+      "each": ["l", ["lines", "row"]],
+      "must": ["some", "x",
+        ["at", "l", "cell"],
+        ["and",
+          ["value", "star", "x"],
+          ["some", "y",
+            ["at", "x", "cell"],
+            ["and", ["in", "y", ["at", "l", "cell"]], ["=", 1, ["value", "digit", "y"]]]]]]
+    },
+    {
+      "text": "In every row exactly one of these two is true.",
+      "each": ["l", ["lines", "row"]],
+      "must": ["!=", ["holds", "even", "l"], ["holds", "beside", "l"]]
+    }
+  ],
+  "answer": {
+    "digit": {
+      "f:0,0": 3, "f:1,0": 1, "f:2,0": 5, "f:3,0": 4, "f:4,0": 2, "f:0,1": 1, "f:1,1": 2,
+      "f:2,1": 3, "f:3,1": 5, "f:4,1": 4, "f:0,2": 4, "f:1,2": 3, "f:2,2": 1, "f:3,2": 2,
+      "f:4,2": 5, "f:0,3": 2, "f:1,3": 5, "f:2,3": 4, "f:3,3": 3, "f:4,3": 1, "f:0,4": 5,
+      "f:1,4": 4, "f:2,4": 2, "f:3,4": 1, "f:4,4": 3
+    },
+    "star": { "f:2,0": true, "f:4,1": true, "f:0,2": true, "f:3,3": true, "f:1,4": true }
+  }
+}

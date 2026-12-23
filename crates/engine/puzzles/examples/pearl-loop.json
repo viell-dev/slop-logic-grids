@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "title": "Pearl loop",
+  "grid": { "kind": "square", "wide": 6, "high": 6 },
+  "layers": { "loop": { "on": "inner side" } },
+  "marks": {
+    "white": { "on": "cell", "at": ["f:0,3", "f:1,5"] },
+    "black": { "on": "cell", "at": ["f:0,2", "f:4,1", "f:4,5"] }
+  },
+  "rules": [
+    {
+      "text": "Draw one closed loop from cell to cell. It never crosses or touches itself.",
+      "use": "one loop",
+      "with": { "line": "loop" }
+    },
+    {
+      "text": "It goes straight through a white pearl.",
+      "use": "turns or not",
+      "with": { "line": "loop", "turns": "goes straight through", "place": ["given", "white"] }
+    },
+    {
+      "text": "It turns in the cell before a white pearl, in the one behind it, or in both.",
+      "each": ["c", ["given", "white"]],
+      "must": ["some", "x",
+        ["where", "x",
+          ["at", "c", "cell"],
+          ["some", "s",
+            ["at", "c", "inner side"],
+            ["and", ["value", "loop", "s"], ["in", "x", ["at", "s", "cell"]]]]],
+        ["not",
+          ["some", "s",
+            ["at", "x", "inner side"],
+            ["and", ["value", "loop", "s"], ["value", "loop", ["opposite", "s", "x"]]]]]]
+    },
+    {
+      "text": "It turns on a black pearl.",
+      "use": "turns or not",
+      "with": { "line": "loop", "turns": "turns at", "place": ["given", "black"] }
+    },
+    {
+      "text": "It goes straight on through the next cell on both sides of a black pearl.",
+      "each": ["c", ["given", "black"]],
+      "must": ["all", "x",
+        ["where", "x",
+          ["at", "c", "cell"],
+          ["some", "s",
+            ["at", "c", "inner side"],
+            ["and", ["value", "loop", "s"], ["in", "x", ["at", "s", "cell"]]]]],
+        ["some", "s",
+          ["at", "x", "inner side"],
+          ["and", ["value", "loop", "s"], ["value", "loop", ["opposite", "s", "x"]]]]]
+    }
+  ],
+  "answer": {
+    "loop": {
+      "e:3,1,W": true, "e:4,1,W": true, "e:4,2,N": true, "e:4,3,N": true, "e:4,4,N": true,
+      "e:4,5,N": true, "e:4,5,W": true, "e:3,5,W": true, "e:2,5,W": true, "e:1,5,W": true,
+      "e:0,5,N": true, "e:0,4,N": true, "e:0,3,N": true, "e:1,2,W": true, "e:2,2,W": true,
+      "e:2,2,N": true
+    }
+  }
+}

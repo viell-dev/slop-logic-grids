@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "title": "Heavy guests",
+  "grid": { "kind": "square", "wide": 6, "high": 6 },
+  "layers": { "digit": { "on": "cell", "from": 1, "to": 6 }, "guest": { "on": "cell" } },
+  "areas": { "room": { "same": ["c", ["value", "digit", "c"]] } },
+  "known": {
+    "digit": {
+      "f:2,0": 6, "f:2,1": 2, "f:3,1": 5, "f:5,1": 2, "f:3,2": 6, "f:5,2": 5, "f:0,3": 6,
+      "f:1,3": 1, "f:2,3": 4, "f:5,3": 1, "f:0,5": 1, "f:1,5": 5, "f:3,5": 4, "f:5,5": 2
+    },
+    "guest": { "f:3,1": true, "f:1,2": true }
+  },
+  "rules": [
+    {
+      "text": "Neighbours with the same digit share a room. The digit says how many cells the room has, and a cell with a guest counts twice.",
+      "each": ["c", ["every", "cell"]],
+      "must": ["=",
+        ["value", "digit", "c"],
+        ["+",
+          ["count", "x", ["area", "room", "c"]],
+          ["count", "x", ["area", "room", "c"], ["value", "guest", "x"]]]]
+    },
+    {
+      "text": "One guest stays in every row and in every column.",
+      "use": "so many in each",
+      "with": { "star": "guest" }
+    },
+    {
+      "text": "Guests never touch, not even at a corner.",
+      "use": "never touch",
+      "with": { "star": "guest", "touch": "by side or corner" }
+    }
+  ],
+  "answer": {
+    "digit": {
+      "f:0,0": 6, "f:1,0": 6, "f:2,0": 6, "f:3,0": 6, "f:4,0": 6, "f:5,0": 2, "f:0,1": 1,
+      "f:1,1": 2, "f:2,1": 2, "f:3,1": 5, "f:4,1": 5, "f:5,1": 2, "f:0,2": 6, "f:1,2": 6,
+      "f:2,2": 6, "f:3,2": 6, "f:4,2": 5, "f:5,2": 5, "f:0,3": 6, "f:1,3": 1, "f:2,3": 4,
+      "f:3,3": 4, "f:4,3": 2, "f:5,3": 1, "f:0,4": 5, "f:1,4": 5, "f:2,4": 5, "f:3,4": 4,
+      "f:4,4": 3, "f:5,4": 3, "f:0,5": 1, "f:1,5": 5, "f:2,5": 1, "f:3,5": 4, "f:4,5": 3,
+      "f:5,5": 2
+    },
+    "guest": {
+      "f:0,0": true, "f:3,1": true, "f:1,2": true, "f:4,3": true, "f:2,4": true, "f:5,5": true
+    }
+  }
+}
