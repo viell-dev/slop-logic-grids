@@ -1,4 +1,7 @@
-import type { LayerFile, PuzzleFile, RuleFile, Tree } from "../src/index.ts";
+import { check, readPuzzle, type Answer, type LayerFile, type PuzzleFile, type RuleFile, type Tree } from "../src/index.ts";
+import { Plain } from "../src/check/plain.ts";
+import type { Node, PieceNode } from "../src/form/piece.ts";
+import { Walker } from "../src/walk/walker.ts";
 import { KINDS, makeGrid, type Grid } from "../src/grids/grid.ts";
 
 /** The same numbers for the same seed, so that a puzzle that fails can be made again. */
@@ -138,9 +141,8 @@ class Writer {
   }
 }
 
-/** A tiny puzzle with a few layers and rules. Most have no answer or many, so some of it is printed later. */
-export function randomPuzzle(seed: number): PuzzleFile {
-  const by = chances(seed);
+/** A tiny board with a few layers, and what is printed on it. */
+function randomBoard(by: Chances) {
   const [kind, wide, high] = by.pick([["square", 2, 2], ["square", 3, 1], ["square", 3, 2], ["triangle", 2, 2], ["triangle", 3, 1]] as const);
   const grid = makeGrid(KINDS[kind]!, KINDS[kind]!.board(wide, high));
   const layers: Record<string, LayerFile> = {};
@@ -153,14 +155,49 @@ export function randomPuzzle(seed: number): PuzzleFile {
   if (by.chance(0.3)) layers.secret = by.chance(0.6) ? { on: "cell", hidden: true } : { on: "inner side", from: 1, to: 2, hidden: true };
   const cells = grid.names.cell;
   const some = <T>(list: readonly T[], p: number) => list.filter(() => by.chance(p));
-  const writer = new Writer(by, grid, layers);
+  const board = {
+    version: 1 as const, grid: { kind, wide, high }, layers,
+    marks: { dot: { on: "side", at: some(grid.names.side, 0.3) }, clue: { on: "cell", at: Object.fromEntries(some(cells, 0.4).map((cell) => [cell, by.below(4)])) } },
+    sets: { group: Array.from({ length: by.below(3) }, () => ({ cells: some(cells, 0.6), size: by.below(4) })) },
+  };
+  return { board, writer: new Writer(by, grid, layers) };
+}
+
+/** A tiny puzzle with any rules at all. Many contradict each other, or say nothing. */
+export function randomPuzzle(seed: number): PuzzleFile {
+  const by = chances(seed);
+  const { board, writer } = randomBoard(by);
   const rules: RuleFile[] = [];
   const claims = by.chance(0.3) ? 1 : 0;
   for (let k = claims + 1 + by.below(3); k > 0; k -= 1) rules.push(writer.rule(1 + by.below(3), rules.length < claims));
-  return {
-    version: 1, grid: { kind, wide, high }, layers,
-    marks: { dot: { on: "side", at: some(grid.names.side, 0.3) }, clue: { on: "cell", at: Object.fromEntries(some(cells, 0.4).map((cell) => [cell, by.below(4)])) } },
-    sets: { group: Array.from({ length: by.below(3) }, () => ({ cells: some(cells, 0.6), size: by.below(4) })) },
-    rules,
+  return { ...board, rules };
+}
+
+/** A tiny puzzle whose rules all hold for one random answer, so that it has at least that one. */
+export function plantedPuzzle(seed: number): PuzzleFile {
+  const by = chances(seed);
+  const { board, writer } = randomBoard(by);
+  const readable = (rules: RuleFile[]) => {
+    const { puzzle, problems } = readPuzzle({ ...board, rules });
+    return puzzle ?? (() => { throw new Error(problems.map(({ text }) => text).join(" ")); })();
   };
+  const planted: Answer = new Map([...readable([]).layers.values()].map(({ name, places, values, empty }) => [name, places.map((place) => (
+    place ? by.pick<number | boolean | null>([...(values ?? [false, true]), ...(empty ? [null] : [])]) : null))]));
+  const rules: RuleFile[] = [];
+  for (let tries = 0; tries < 12 && rules.length < 3; tries += 1) {
+    if (by.chance(0.5)) {
+      const tree = writer.number({}, 1 + by.below(3));
+      const puzzle = readable([...rules, { must: ["=", tree, 0] }]);
+      const value = new Walker(puzzle, new Plain(planted)).number((puzzle.rules.at(-1)!.must as PieceNode).parts[0] as Node, []);
+      if (value !== null) rules.push({ must: by.chance(0.7) ? ["=", tree, value] : [by.pick(["<=", ">="]), tree, value] });
+    } else {
+      const rule = writer.rule(1 + by.below(3), false);
+      const broken = check(readable([...rules, rule]), planted).length > 0;
+      if (!broken) rules.push(rule);
+      else writer.rules.delete(rule.name ?? "");
+      // Whether something hangs together cannot be denied yet.
+      if (broken && !rule.each && !JSON.stringify(rule.must).includes("connected")) rules.push({ must: ["not", rule.must] });
+    }
+  }
+  return { ...board, rules };
 }

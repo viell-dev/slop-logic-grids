@@ -1,5 +1,5 @@
 import { CannotSay, everyAnswer, judge, prove, readPuzzle, translate, view, type Answer, type Puzzle, type PuzzleFile } from "../src/index.ts";
-import { chances, randomPuzzle, type Chances } from "./randomPuzzle.ts";
+import { chances, plantedPuzzle, randomPuzzle, type Chances } from "./randomPuzzle.ts";
 import { solver } from "./solver.ts";
 
 export type Outcome = "none" | "one" | "more" | "cannot say";
@@ -15,7 +15,7 @@ function read(file: unknown): Puzzle {
 
 /** Compares the verdict on a random puzzle with what trying every answer gives, and then asks about single boards. */
 export function compare(seed: number, most = 2_000): Outcome {
-  return compareFile(randomPuzzle(seed), chances(seed + 1_000_000_007), most);
+  return compareFile((seed % 3 ? plantedPuzzle : randomPuzzle)(seed), chances(seed + 1_000_000_007), most);
 }
 
 function compareFile(file: PuzzleFile, by: Chances, most: number): Outcome {
