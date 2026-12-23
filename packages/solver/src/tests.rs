@@ -357,3 +357,98 @@ fn enumeration_and_reasons() {
     assert!(counts.iter().all(|&n| n > 0), "{counts:?}");
     println!("reasons {counts:?}");
 }
+
+#[test]
+fn compiled_counts_and_digit_subsets() {
+    // Each pair contributes zero, one or two. The encoding replaces it
+    // by two thresholds, so exercise reasons containing helper literals.
+    for target in 0..=12 {
+        let cmp = Comparison {
+            op: "=",
+            target,
+            guard: 0,
+        };
+        let model = Model {
+            bools: 2,
+            show: vec![1, 2],
+            ints: vec![(0, 2)],
+            rules: vec![
+                Is(1, 0, 1),
+                Is(2, 0, 2),
+                Sum([(1, 1), (2, 2)].repeat(6), vec![], cmp),
+            ],
+        };
+        check(&model, &mut [0; 5]);
+        let digits = Model {
+            bools: 2,
+            show: vec![1, 2],
+            ints: vec![(1, 4); 3],
+            rules: vec![
+                Is(1, 0, 2),
+                Is(2, 1, 1),
+                Different(vec![0, 1, 2]),
+                Sum(
+                    vec![],
+                    vec![(1, 0), (1, 1), (1, 2)],
+                    Comparison {
+                        op: "=",
+                        target,
+                        guard: 0,
+                    },
+                ),
+            ],
+        };
+        check(&digits, &mut [0; 5]);
+    }
+}
+
+#[test]
+fn connected_colours_on_squares_and_triangles() {
+    let mut edges = vec![(0, 1), (1, 2), (2, 5), (5, 4), (4, 3), (3, 0), (1, 4)];
+    for diagonal in [None, Some((0, 4)), Some((1, 5))] {
+        edges.extend(diagonal);
+        for mask in 0..64 {
+            let mut rules = vec![
+                Connected((1..=6).collect(), edges.clone()),
+                Connected((1..=6).map(|p| -p).collect(), edges.clone()),
+                Count(
+                    (1..=6).collect(),
+                    Comparison {
+                        op: "=",
+                        target: 3,
+                        guard: 0,
+                    },
+                ),
+            ];
+            for p in 1..=6 {
+                rules.push(Or(vec![if mask & (1 << (p - 1)) == 0 { p } else { -p }]));
+            }
+            check(
+                &Model {
+                    bools: 6,
+                    ints: vec![],
+                    show: (1..=6).collect(),
+                    rules,
+                },
+                &mut [0; 5],
+            );
+        }
+    }
+}
+
+#[test]
+fn negative_neighbor_can_reduce_a_total() {
+    let links = vec![(0, 1, 1)];
+    let model = Model {
+        bools: 1,
+        ints: vec![(5, 5), (-3, 0), (2, 2)],
+        show: vec![1],
+        rules: vec![
+            Areas(links.clone(), vec![None; 2]),
+            Totals(links.clone(), vec![0, 1], vec![Some(2), None]),
+            Areas(links.clone(), vec![Some(2); 2]),
+            Totals(links, vec![1, 0], vec![None, Some(2)]),
+        ],
+    };
+    check(&model, &mut [0; 5]);
+}

@@ -37,8 +37,26 @@ npm exec -- playwright install firefox
 npm run test:e2e -- --project=firefox layouts.spec.ts keptGames.spec.ts openToPlay.spec.ts notes.spec.ts player-proof.spec.ts painting.spec.ts
 ```
 
-Run `npm run format:md` to format the Markdown files in the root and in `docs/`. Review the
-resulting diff.
+Run `npm run format:md` to format the Markdown files in the root, in `docs/` and in
+`packages/solver/`. Review the resulting diff.
+
+### Solver
+
+The designer and root `npm test` need only Node.js. For the [solver](./packages/solver/README.md)
+install rustup as well. The toolchain file in the package selects Rust and the WebAssembly target.
+Run these commands from the repository root.
+
+```sh
+npm run test:solver
+cd packages/solver
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
+```
+
+The solver test command builds the WebAssembly, runs the native tests, checks TypeScript and runs
+the WebAssembly tests in Node. When changing a dependency, check the licence notices shipped with
+the module.
 
 ### Where things are
 
