@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { loadEngine, type Proof } from "../src/index.ts";
+import { loadEngine, type Proof, type Sentences } from "../src/index.ts";
 
 const at = (path: string) => new URL(path, import.meta.url);
 const wasm = readFileSync(at("../dist/engine.wasm"));
@@ -10,8 +10,12 @@ const puzzle = (name: string) => readFileSync(at(`../../../crates/engine/puzzles
 const campers = puzzle("campers");
 const long = { ms: 60_000 };
 
-test("the four calls answer", () => {
+test("every call answers", () => {
   expect(engine.read(campers)).toEqual({ problems: [] });
+  const { areas, rules } = engine.say(campers) as Sentences;
+  expect(areas).toEqual({});
+  expect(rules[0]).toBe("No tree has tent.");
+  expect(engine.say("{}")).toEqual(engine.read("{}"));
   const proof = engine.prove(campers, long) as Proof;
   expect(proof.verdict).toBe("one");
   expect(engine.check(campers, proof.answers[0]!, long)).toEqual({ verdict: "right" });

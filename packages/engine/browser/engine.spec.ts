@@ -26,6 +26,11 @@ for (const name of ["campers", "dots-and-shade", "rosettes"]) {
   });
 }
 
+test("says the rules in plain words", async ({ page }) => {
+  const said = await page.evaluate((file) => window.engine.say(file), read("engine/puzzles/campers"));
+  expect(said).toMatchObject({ areas: {}, rules: expect.arrayContaining(["No tree has tent."]) });
+});
+
 test("compares two rules", async ({ page }) => {
   const told = await page.evaluate(
     (file) => window.engine.compare(file, { one: [0], other: [0, 1] }, { ms: 20_000 }),
