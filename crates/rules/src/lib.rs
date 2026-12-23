@@ -1,0 +1,31 @@
+//! Reads a puzzle with its rules, and works out whether an answer obeys them.
+//!
+//! [`Puzzle::read`] takes the text of a file. It gives a puzzle whose rules fit together, or every
+//! problem in it, with the way to the piece where it is. [`check`] tells what an answer breaks.
+//!
+//! A rule is a tree of pieces. What each piece means is written once, in [`pieces`], for any
+//! [`Mode`]. The checker is one mode. The `engine` crate adds another one, which turns rules into
+//! conditions for a solver.
+mod check;
+mod form;
+mod grids;
+mod pieces;
+#[expect(
+    clippy::missing_errors_doc,
+    reason = "whatever goes wrong here is a `Halt`, which says why"
+)]
+mod walk;
+mod watch;
+
+pub use check::{Broken, Halted, Plain, PlainWeb, What, check, every_answer};
+pub use form::{
+    Answer, Areas, Entry, Is, Kind, Layer, Links, Named, Node, Part, Place, Problem, Puzzle, Rule,
+    Sort, Step as PathStep,
+};
+pub use grids::{Grid, Spot};
+pub use pieces::Piece;
+pub use walk::{
+    Case, Comparison, Count, Counted, Extreme, Halt, Member, Mode, Read, Reads, Result, Step, Term,
+    Value, ValueOf, Walker, Way, WebLink, bind, firsts,
+};
+pub use watch::Watch;

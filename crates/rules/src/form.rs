@@ -1,0 +1,17 @@
+//! What a puzzle and its rules are made of, and reading them from a file.
+mod problem;
+mod puzzle;
+mod read;
+mod read_areas;
+mod read_rules;
+mod read_tree;
+mod slot;
+mod sort;
+mod spell;
+mod tree;
+
+pub use problem::{Problem, Step};
+pub use puzzle::{Answer, Areas, Entry, Layer, Links, Place, Puzzle, Rule};
+pub use slot::{Given, Slot, Takes, Thing, Words};
+pub use sort::{Kind, Sort};
+pub use tree::{Is, Named, Node, Part};

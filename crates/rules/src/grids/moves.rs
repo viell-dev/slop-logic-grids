@@ -1,0 +1,127 @@
+//! The ways to move a pattern of cells onto itself.
+use super::pattern::{At, Pattern, Table};
+use std::collections::HashMap;
+
+/// Which moves count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum How {
+    /// Along the grid only.
+    Moved,
+    Turned,
+    TurnedOrFlipped,
+}
+
+impl How {
+    pub const WORDS: &'static [&'static str] = &["moved", "turned", "turned or flipped"];
+
+    /// Takes one of the words above.
+    pub fn called(word: &str) -> Self {
+        match word {
+            "moved" => Self::Moved,
+            "turned" => Self::Turned,
+            _ => Self::TurnedOrFlipped,
+        }
+    }
+}
+
+/// Moves the whole pattern: turns or flips it first, and then shifts it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Move {
+    table: usize,
+    step: At,
+}
+
+/// The first corner of a cell, and the number of its form. The form tells how the others lie from
+/// there.
+type Told = (At, usize);
+
+pub struct Moves {
+    /// Every way to turn or flip the pattern, with all its cells after that. The first one changes
+    /// nothing.
+    tables: Vec<Vec<Told>>,
+    /// Those that only turn it.
+    turns: Vec<usize>,
+    cells: HashMap<Told, usize>,
+}
+
+fn apply(table: Table, at: At) -> At {
+    table.map(|row| row[0] * at[0] + row[1] * at[1])
+}
+fn minus(a: At, b: At) -> At {
+    [a[0] - b[0], a[1] - b[1]]
+}
+
+/// Every table that these make together, beginning with the one that changes nothing.
+fn together(tables: &[Table]) -> Vec<Table> {
+    let mut all: Vec<Table> = vec![[[1, 0], [0, 1]]];
+    let mut k = 0;
+    while k < all.len() {
+        let first = all[k];
+        for second in tables {
+            let column = |i: usize| apply(*second, [first[0][i], first[1][i]]);
+            let [left, right] = [column(0), column(1)];
+            let both = [[left[0], right[0]], [left[1], right[1]]];
+            if !all.contains(&both) {
+                all.push(both);
+            }
+        }
+        k += 1;
+    }
+    all
+}
+
+impl Moves {
+    pub fn new(pattern: &dyn Pattern, corners: &[Vec<At>]) -> Self {
+        let mut forms: HashMap<Vec<At>, usize> = HashMap::new();
+        let mut told = |table: Table, corners: &Vec<At>| -> Told {
+            let mut at: Vec<At> = corners.iter().map(|&at| apply(table, at)).collect();
+            at.sort_unstable();
+            let first = at[0];
+            let next = forms.len();
+            let form = at.iter().map(|&one| minus(one, first)).collect();
+            (first, *forms.entry(form).or_insert(next))
+        };
+        let all = together(&[pattern.turn(), pattern.flip()]);
+        let position = |turn: Table| all.iter().position(|&one| one == turn);
+        let tables: Vec<Vec<Told>> = all
+            .iter()
+            .map(|&table| corners.iter().map(|own| told(table, own)).collect())
+            .collect();
+        Self {
+            turns: together(&[pattern.turn()])
+                .into_iter()
+                .filter_map(position)
+                .collect(),
+            cells: tables[0]
+                .iter()
+                .enumerate()
+                .map(|(i, &told)| (told, i))
+                .collect(),
+            tables,
+        }
+    }
+
+    pub fn between(&self, how: How, from: usize, to: usize) -> Vec<Move> {
+        let all: Vec<usize> = match how {
+            How::Moved => vec![0],
+            How::Turned => self.turns.clone(),
+            How::TurnedOrFlipped => (0..self.tables.len()).collect(),
+        };
+        let (goal, form) = self.tables[0][to];
+        let fits = |table: usize| {
+            let (start, own) = self.tables[table][from];
+            (own == form).then(|| Move {
+                table,
+                step: minus(goal, start),
+            })
+        };
+        all.into_iter().filter_map(fits).collect()
+    }
+
+    pub fn land(&self, Move { table, step }: Move, cell: usize) -> Option<usize> {
+        let (first, form) = self.tables[table][cell];
+        self.cells
+            .get(&([first[0] + step[0], first[1] + step[1]], form))
+            .copied()
+    }
+}
