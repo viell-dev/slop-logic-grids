@@ -184,6 +184,22 @@ fn what_is_asked_about_parts_of_areas() {
     assert!(counts.len() > 10, "{counts:?}");
 }
 
+#[test]
+fn a_cell_that_is_left_out_has_no_area() {
+    let shaded = json!(["value", "shade", "c"]);
+    let own = json!(["in", "x", ["area", "area", "x"]]);
+    let without = json!(["count", "x", ["where", "x", cells(), ["not", own]]]);
+    let ways = [1, 4, 6, 4, 1];
+    for (many, ways) in ways.into_iter().enumerate() {
+        let rest = json!({
+            "layers": { "shade": { "on": "cell" } },
+            "areas": { "area": { "of": ["c", shaded] } },
+            "rules": [{ "must": ["=", many, without] }],
+        });
+        assert_eq!(agree(&puzzle(("square", 2, 2), &rest)), ways);
+    }
+}
+
 /// Only the areas of these cells can count, so nobody has to look for the others.
 #[test]
 fn areas_are_counted_where_they_meet() {

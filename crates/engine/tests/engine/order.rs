@@ -235,16 +235,42 @@ fn shapes_can_be_told_apart_by_what_is_known() {
     let bank = json!(["at", ["first", ["given", "bank"]], "cell"]);
     let dotted = |cell: &str| json!(["where", "x", own(cell), ["has", "dot", "x"]]);
     let nowhere = json!(["where", "x", ["every", "cell"], false]);
+    // These are not simply the cells of one area.
+    let with = |holds: Value| json!(["where", "x", ["every", "cell"], holds]);
+    let has_dot = json!(["has", "dot", "x"]);
+    let in_own = json!(["in", "x", own("first")]);
+    let in_other = json!(["in", "x", ["area", "other", ["first", ["every", "cell"]]]]);
+    let beside = json!(["last", ["at", "x", "cell"]]);
+    let mixed = [
+        json!(["or", in_own, has_dot]),
+        json!(["in", beside, own("first")]),
+        json!(["in", "x", ["area", "area", beside]]),
+        json!([
+            "or",
+            ["and", has_dot, in_own],
+            ["and", ["not", has_dot], in_other]
+        ]),
+    ];
+    let mixed = mixed.map(|holds| {
+        [
+            alike(with(holds.clone()), bank.clone()),
+            alike(with(holds), own("last")),
+        ]
+    });
     let rules = [
         alike(own("first"), own("last")),
         json!(["not", alike(own("first"), own("last"))]),
         alike(own("first"), bank.clone()),
         json!(["not", alike(bank.clone(), own("last"))]),
-        alike(dotted("first"), bank),
+        alike(dotted("first"), bank.clone()),
         alike(dotted("first"), dotted("last")),
         alike(dotted("first"), nowhere.clone()),
         alike(own("last"), nowhere),
     ];
+    let rules: Vec<_> = rules
+        .into_iter()
+        .chain(mixed.into_iter().flatten())
+        .collect();
     let shaded = json!(["value", "shade", "c"]);
     let bare = json!(["not", ["value", "shade", ["first", ["at", "s", "cell"]]]]);
     let mut seen = BTreeSet::new();
@@ -263,7 +289,7 @@ fn shapes_can_be_told_apart_by_what_is_known() {
                     "layers": { "shade": { "on": "cell" } },
                     "marks": { "dot": { "on": "cell", "at": bank } },
                     "sets": { "bank": [{ "cells": bank }] },
-                    "areas": { "area": areas },
+                    "areas": { "area": areas, "other": { "same": ["c", shaded] } },
                     "rules": [{ "must": rule }],
                 });
                 seen.insert(agree(&puzzle((kind, 3, 2), &rest)));

@@ -60,6 +60,22 @@ fn a_file_that_makes_no_sense_has_one_problem_without_a_place() {
     assert_eq!(problem.keys().collect::<Vec<_>>(), ["text"]);
 }
 #[test]
+fn rules_are_said_in_words() {
+    let file = json!({
+        "areas": { "zone": { "of": ["c", ["has", "digit", "c"]] } },
+        "rules": [{ "must": ["=", 1, ["count", "z", ["areas", "zone"]]] }, { "must": ["not", null] }],
+    });
+    let told = json::say(&pair(&file));
+    assert_eq!(told.as_object().unwrap().len(), 2, "{told}");
+    assert!(told["areas"]["zone"].is_string(), "{told}");
+    let rules = told["rules"].as_array().unwrap();
+    assert!(
+        rules.len() == 2 && rules.iter().all(Value::is_string),
+        "{told}"
+    );
+    assert_eq!(json::say("{"), json::read("{"));
+}
+#[test]
 fn a_verdict_comes_with_its_answers() {
     let first = json!({ "digit": { "f:0,0": 1, "f:1,0": 2 } });
     let other = json!({ "digit": { "f:0,0": 2, "f:1,0": 1 } });
