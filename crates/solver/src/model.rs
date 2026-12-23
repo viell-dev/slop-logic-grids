@@ -9,7 +9,7 @@ pub type Integer = usize;
 pub type Link = (usize, usize, Literal);
 
 /// Values to find, and the conditions that they must obey.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Model {
     /// How many yes-or-no values there are. The literals 1 to `bools` name them.
     pub bools: i32,
@@ -28,7 +28,7 @@ pub enum Op {
     AtLeast,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Comparison {
     pub op: Op,
     pub target: i32,
@@ -36,7 +36,7 @@ pub struct Comparison {
     pub when: Option<Literal>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Condition {
     /// At least one of them holds.
     Or(Vec<Literal>),

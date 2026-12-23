@@ -176,6 +176,9 @@ pub fn numbers() -> Vec<(Value, i32)> {
         (json!(["sum", "c", ["where", "w", cells(), false], digit("c")]), 0),
         (json!(["least", "c", digits(), digit("c")]), 1),
         (json!(["most", "c", digits(), digit("c")]), 3),
+        // Every one of these remainders is the same.
+        (json!(["least", "c", cells(), ["rest", 7, 3]]), 1),
+        (json!(["most", "c", cells(), ["rest", 7, 3]]), 1),
         (json!(["+", 1, 2, 3]), 6),
         (json!(["+", ["value", "total"]]), 9),
         (json!(["-", 1, 3]), -2),
