@@ -119,25 +119,32 @@ impl<'a, M: Mode> Walker<'a, M> {
             Is::Piece { piece, .. } => piece,
         };
         self.mode.step()?;
-        if self.is_nowhere(node, env)? {
-            return Ok(self.nothing(node.sort));
-        }
-        // Often the same is asked again and again, because it doesn't depend on the last name.
-        let depends = env
-            .len()
-            .checked_sub(1)
-            .is_some_and(|last| node.about.contains(&last));
-        let ask = Ask {
-            walker: self,
-            mode: self.mode,
-            node,
-            env,
-            way,
+        let mean = || {
+            if node.open
+                && node.sort == Sort::Truth
+                && let Some(short) = self.mode.short(node, env)?
+            {
+                return Ok(Value::Truth(short));
+            }
+            if self.is_nowhere(node, env)? {
+                return Ok(self.nothing(node.sort));
+            }
+            piece.mean(&Ask {
+                walker: self,
+                mode: self.mode,
+                node,
+                env,
+                way,
+            })
         };
-        if depends || piece.leaves_out().is_some() {
-            return piece.mean(&ask);
+        // When it doesn't speak about all names in use, the same is asked again for every place
+        // that the others stand for.
+        let comes_again = env.is_empty() || node.about.len() < env.len();
+        if comes_again && piece.leaves_out().is_none() {
+            self.once(node, env, way, mean)
+        } else {
+            mean()
         }
-        self.once(node, env, way, || piece.mean(&ask))
     }
 
     /// Forgets everything but what hangs together.
@@ -228,11 +235,6 @@ impl<'a, M: Mode> Walker<'a, M> {
     }
 
     pub fn truth(&self, node: &Node, env: &[Place], way: Way) -> Result<M::Truth> {
-        if node.open
-            && let Some(short) = self.mode.short(node, env)?
-        {
-            return Ok(short);
-        }
         match self.value(node, env, way)? {
             Value::Truth(truth) => Ok(truth),
             _ => unreachable!("the reader has made sure that this is a yes or no"),
