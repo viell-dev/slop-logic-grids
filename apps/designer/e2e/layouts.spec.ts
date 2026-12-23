@@ -115,6 +115,8 @@ test("Option shortcuts use the letter position, but Option and a number can type
   await option("KeyN", "Dead");
   await expect(page.getByRole("dialog", { name: "New design" })).toBeVisible();
   await page.keyboard.press("Escape");
+  // The browser hides it a moment before the page hears of it and takes keys again.
+  await expect(page.locator("dialog")).toHaveCount(0);
   await option("KeyX", "≈");
   await expect(button("End")).toHaveAttribute("aria-pressed", "true");
   await option("KeyP", "π");
