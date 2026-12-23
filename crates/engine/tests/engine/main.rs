@@ -8,6 +8,7 @@ mod mixed;
 mod order;
 mod pieces;
 mod prove;
+mod puzzles;
 mod ready;
 mod together;
 

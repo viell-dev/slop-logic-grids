@@ -20,7 +20,7 @@ match prove(&puzzle, &|| started.elapsed().as_secs() >= 10) {
 
 `judge` tells whether an answer that somebody made is right, also when the rules need choices that
 the player never sees. The crates [`rules`](../rules/README.md) and [`solver`](../solver/README.md)
-come with this one, as modules. Three small puzzles in [`puzzles/`](./puzzles/) show what a file
+come with this one, as modules. The puzzles in [`puzzles/`](./puzzles/README.md) show what a file
 looks like. Test the crate with `cargo test -p logic-grids-engine`.
 
 ## Two rules in other words

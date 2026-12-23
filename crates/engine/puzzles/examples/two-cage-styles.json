@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "title": "Two cage styles",
+  "grid": { "kind": "square", "wide": 5, "high": 5 },
+  "layers": { "digit": { "on": "cell", "from": 1, "to": 5 } },
+  "sets": {
+    "dashed": [
+      { "sum": 10, "cells": ["f:1,3", "f:1,4", "f:2,3", "f:2,4"] },
+      { "sum": 12, "cells": ["f:3,1", "f:3,2", "f:3,3"] }
+    ],
+    "red": [
+      { "product": 45, "cells": ["f:3,2", "f:4,2", "f:4,3"] },
+      { "product": 40, "cells": ["f:2,3", "f:3,3", "f:3,4", "f:4,4"] }
+    ]
+  },
+  "rules": [
+    {
+      "text": "Every row and every column holds each digit once.",
+      "use": "no repeats",
+      "with": { "digit": "digit" }
+    },
+    {
+      "text": "The digits in a dashed cage add up to its number.",
+      "use": "add up",
+      "with": { "digit": "digit", "group": ["given", "dashed"], "sum": "sum" }
+    },
+    {
+      "text": "The digits in a red cage multiplied give its number.",
+      "each": ["g", ["given", "red"]],
+      "must": ["=",
+        ["value", "product", "g"],
+        ["product", "x", ["at", "g", "cell"], ["value", "digit", "x"]]]
+    }
+  ],
+  "answer": {
+    "digit": {
+      "f:0,0": 5, "f:0,1": 1, "f:0,2": 2, "f:0,3": 4, "f:0,4": 3, "f:1,0": 3, "f:1,1": 5,
+      "f:1,2": 4, "f:1,3": 1, "f:1,4": 2, "f:2,0": 4, "f:2,1": 3, "f:2,2": 1, "f:2,3": 2,
+      "f:2,4": 5, "f:3,0": 2, "f:3,1": 4, "f:3,2": 3, "f:3,3": 5, "f:3,4": 1, "f:4,0": 1,
+      "f:4,1": 2, "f:4,2": 5, "f:4,3": 3, "f:4,4": 4
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "title": "True inside, false outside",
+  "grid": { "kind": "square", "wide": 6, "high": 6 },
+  "layers": { "fence": { "on": "side" }, "inside": { "on": "cell" } },
+  "marks": { "number": { "on": "cell", "at": { "f:2,0": 0, "f:4,1": 3, "f:3,3": 0, "f:4,3": 0 } } },
+  "sets": {
+    "outside": [
+      { "inside cells": 0, "cells": ["f:1,0", "f:1,1", "f:1,2", "f:1,3", "f:1,4", "f:1,5"] },
+      { "inside cells": 3, "cells": ["f:0,2", "f:1,2", "f:2,2", "f:3,2", "f:4,2", "f:5,2"] },
+      { "inside cells": 1, "cells": ["f:3,0", "f:3,1", "f:3,2", "f:3,3", "f:3,4", "f:3,5"] },
+      { "inside cells": 2, "cells": ["f:0,4", "f:1,4", "f:2,4", "f:3,4", "f:4,4", "f:5,4"] },
+      { "inside cells": 6, "cells": ["f:5,0", "f:5,1", "f:5,2", "f:5,3", "f:5,4", "f:5,5"] }
+    ]
+  },
+  "rules": [
+    {
+      "text": "Draw one closed loop along the sides of the cells.",
+      "use": "one loop around cells",
+      "with": { "line": "fence" }
+    },
+    {
+      "text": "Shade the cells inside the loop.",
+      "each": ["s", ["every", "side"]],
+      "must": ["=",
+        ["value", "fence", "s"],
+        ["=", 1, ["count", "c", ["at", "s", "cell"], ["value", "inside", "c"]]]]
+    },
+    {
+      "text": "A number inside the loop says how many sides of its cell the loop uses. A number outside the loop is wrong.",
+      "each": ["c", ["given", "number"]],
+      "must": ["=",
+        ["value", "inside", "c"],
+        ["=",
+          ["value", "number", "c"],
+          ["count", "s", ["at", "c", "side"], ["value", "fence", "s"]]]]
+    },
+    {
+      "text": "A number beside the grid says how many cells of its row or column lie inside.",
+      "use": "count in it",
+      "with": { "number": "inside cells", "group": ["given", "outside"], "star": "inside" }
+    }
+  ],
+  "answer": {
+    "fence": {
+      "e:5,0,N": true, "e:5,0,W": true, "e:6,0,W": true, "e:2,1,N": true, "e:2,1,W": true,
+      "e:3,1,W": true, "e:5,1,W": true, "e:6,1,W": true, "e:2,2,W": true, "e:3,2,W": true,
+      "e:4,2,N": true, "e:4,2,W": true, "e:6,2,W": true, "e:2,3,W": true, "e:3,3,W": true,
+      "e:4,3,N": true, "e:5,3,W": true, "e:6,3,W": true, "e:2,4,W": true, "e:3,4,W": true,
+      "e:5,4,W": true, "e:6,4,W": true, "e:2,5,W": true, "e:3,5,N": true, "e:4,5,N": true,
+      "e:6,5,W": true, "e:2,6,N": true, "e:3,6,N": true, "e:4,6,N": true, "e:5,6,N": true
+    },
+    "inside": {
+      "f:5,0": true, "f:2,1": true, "f:5,1": true, "f:2,2": true, "f:4,2": true, "f:5,2": true,
+      "f:2,3": true, "f:5,3": true, "f:2,4": true, "f:5,4": true, "f:2,5": true, "f:3,5": true,
+      "f:4,5": true, "f:5,5": true
+    }
+  }
+}

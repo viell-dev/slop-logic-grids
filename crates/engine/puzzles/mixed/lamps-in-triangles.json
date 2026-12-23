@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "title": "Lamps in triangles",
+  "grid": { "kind": "triangle", "wide": 6, "high": 6 },
+  "layers": { "wall": { "on": "inner side" }, "lamp": { "on": "cell" } },
+  "marks": { "number": { "on": "cell", "at": { "f:5,2,L": 19, "f:0,5,R": 1, "f:2,5,L": 3 } } },
+  "areas": { "room": { "walls": "wall" } },
+  "known": {
+    "lamp": { "f:3,2,R": true, "f:4,3,R": true },
+    "wall": {
+      "e:2,4,E": true, "e:2,4,N": true, "e:5,4,E": true, "e:5,4,W": true, "e:3,5,E": true,
+      "e:3,5,W": true, "e:4,5,N": true, "e:5,5,E": true
+    }
+  },
+  "rules": [
+    {
+      "text": "Divide the triangle into rooms with one lamp each.",
+      "each": ["g", ["areas", "room"]],
+      "must": ["=", 1, ["count", "x", ["at", "g", "cell"], ["value", "lamp", "x"]]]
+    },
+    {
+      "text": "Lamps never touch, not even at a corner.",
+      "use": "never touch",
+      "with": { "star": "lamp", "touch": "by side or corner" }
+    },
+    {
+      "text": "Rooms of the same size never share a side.",
+      "use": "neighbours differ in size",
+      "with": { "room": "room" }
+    },
+    {
+      "text": "A number says how many cells its room has.",
+      "use": "size of the area",
+      "with": { "clue": "number", "room": "room" }
+    }
+  ],
+  "answer": {
+    "wall": {
+      "e:4,3,E": true, "e:5,3,W": true, "e:2,4,E": true, "e:2,4,N": true, "e:3,4,W": true,
+      "e:4,4,W": true, "e:5,4,E": true, "e:5,4,W": true, "e:1,5,W": true, "e:2,5,W": true,
+      "e:3,5,E": true, "e:3,5,W": true, "e:4,5,N": true, "e:5,5,E": true
+    },
+    "lamp": {
+      "f:3,2,R": true, "f:4,3,R": true, "f:2,4,L": true, "f:0,5,R": true, "f:2,5,R": true,
+      "f:4,5,L": true, "f:5,5,R": true
+    }
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "title": "Three floors",
+  "grid": { "kind": "square", "wide": 3, "high": 3, "levels": 3 },
+  "layers": { "digit": { "on": "cell", "from": 1, "to": 3 }, "lamp": { "on": "cell" } },
+  "sets": {
+    "floor": [
+      {
+        "sum": 6,
+        "cells": [
+          "f:0,0/2", "f:1,0/2", "f:2,0/2", "f:0,1/2", "f:1,1/2", "f:2,1/2", "f:0,2/2", "f:1,2/2",
+          "f:2,2/2"
+        ]
+      }
+    ]
+  },
+  "known": {
+    "lamp": { "f:0,0/0": true, "f:1,2/0": false, "f:1,1/1": false, "f:0,0/2": true },
+    "digit": { "f:0,2/1": 1 }
+  },
+  "rules": [
+    {
+      "text": "The house has three floors, one above the other. No digit from 1 to 3 repeats in a row, in a column, or in cells above each other.",
+      "use": "no repeats",
+      "with": { "digit": "digit" }
+    },
+    {
+      "text": "Every row of a floor has one lamp.",
+      "use": "so many in each",
+      "with": { "star": "lamp", "group": ["lines", "row"] }
+    },
+    {
+      "text": "Every column of a floor has one lamp.",
+      "use": "so many in each",
+      "with": { "star": "lamp", "group": ["lines", "column"] }
+    },
+    {
+      "text": "The digit at a lamp is larger than all of those below it.",
+      "each": ["c", ["where", "x", ["every", "cell"], ["value", "lamp", "x"]]],
+      "must": ["all", "y",
+        ["ray", "c", ["direction", "below"], "cell"],
+        ["<", ["value", "digit", "y"], ["value", "digit", "c"]]]
+    },
+    {
+      "text": "The number of a floor is the sum of the digits at its lamps.",
+      "each": ["g", ["given", "floor"]],
+      "must": ["=",
+        ["value", "sum", "g"],
+        ["sum", "c",
+          ["where", "x", ["at", "g", "cell"], ["value", "lamp", "x"]],
+          ["value", "digit", "c"]]]
+    }
+  ],
+  "answer": {
+    "digit": {
+      "f:0,0/0": 3, "f:1,0/0": 2, "f:2,0/0": 1, "f:0,1/0": 1, "f:1,1/0": 3, "f:2,1/0": 2,
+      "f:0,2/0": 2, "f:1,2/0": 1, "f:2,2/0": 3, "f:0,0/1": 2, "f:1,0/1": 1, "f:2,0/1": 3,
+      "f:0,1/1": 3, "f:1,1/1": 2, "f:2,1/1": 1, "f:0,2/1": 1, "f:1,2/1": 3, "f:2,2/1": 2,
+      "f:0,0/2": 1, "f:1,0/2": 3, "f:2,0/2": 2, "f:0,1/2": 2, "f:1,1/2": 1, "f:2,1/2": 3,
+      "f:0,2/2": 3, "f:1,2/2": 2, "f:2,2/2": 1
+    },
+    "lamp": {
+      "f:0,0/0": true, "f:1,1/0": true, "f:2,2/0": true, "f:2,0/1": true, "f:0,1/1": true,
+      "f:1,2/1": true, "f:0,0/2": true, "f:2,1/2": true, "f:1,2/2": true
+    }
+  }
+}

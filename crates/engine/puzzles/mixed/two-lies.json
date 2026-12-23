@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "title": "Two of them lie",
+  "grid": { "kind": "square", "wide": 7, "high": 7 },
+  "layers": { "star": { "on": "cell" } },
+  "marks": {
+    "number": {
+      "on": "cell",
+      "at": {
+        "f:6,0": 0, "f:0,1": 2, "f:1,2": 2, "f:5,2": 1, "f:1,3": 0, "f:1,5": 2, "f:5,5": 1,
+        "f:2,6": 1
+      }
+    }
+  },
+  "rules": [
+    {
+      "text": "Every row and every column holds one star.",
+      "use": "so many in each",
+      "with": { "star": "star" }
+    },
+    {
+      "text": "Stars never touch, not even at a corner.",
+      "use": "never touch",
+      "with": { "star": "star", "touch": "by side or corner" }
+    },
+    {
+      "text": "A number says how many of the cells around it hold a star.",
+      "name": "number",
+      "claim": true,
+      "each": ["c", ["given", "number"]],
+      "must": ["=",
+        ["value", "number", "c"],
+        ["count", "x", ["at", "c", "cell", "by side or corner"], ["value", "star", "x"]]]
+    },
+    {
+      "text": "Exactly two of the numbers are wrong.",
+      "must": ["=", 2, ["count", "c", ["about", "number"], ["not", ["holds", "number", "c"]]]]
+    },
+    {
+      "text": "No star stands on a number.",
+      "each": ["c", ["given", "number"]],
+      "must": ["not", ["value", "star", "c"]]
+    }
+  ],
+  "answer": {
+    "star": {
+      "f:4,0": true, "f:1,1": true, "f:6,2": true, "f:3,3": true, "f:5,4": true, "f:2,5": true,
+      "f:0,6": true
+    }
+  }
+}

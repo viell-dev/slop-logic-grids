@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "title": "Dancers",
+  "grid": { "kind": "square", "wide": 6, "high": 6 },
+  "layers": {
+    "dancer": { "on": "cell" },
+    "couple": { "on": "inner side", "hidden": true },
+    "total": { "on": "puzzle", "from": 2, "to": 18, "hidden": true }
+  },
+  "marks": {
+    "digit": {
+      "on": "cell",
+      "at": {
+        "f:0,0": 5, "f:1,0": 2, "f:2,0": 2, "f:3,0": 3, "f:4,0": 1, "f:5,0": 3, "f:0,1": 3,
+        "f:1,1": 4, "f:2,1": 2, "f:3,1": 5, "f:4,1": 5, "f:5,1": 3, "f:0,2": 2, "f:1,2": 1,
+        "f:2,2": 2, "f:3,2": 5, "f:4,2": 1, "f:5,2": 5, "f:0,3": 2, "f:1,3": 5, "f:2,3": 5,
+        "f:3,3": 1, "f:4,3": 2, "f:5,3": 5, "f:0,4": 4, "f:1,4": 2, "f:2,4": 4, "f:3,4": 5,
+        "f:4,4": 4, "f:5,4": 3, "f:0,5": 5, "f:1,5": 1, "f:2,5": 3, "f:3,5": 1, "f:4,5": 5,
+        "f:5,5": 2
+      }
+    }
+  },
+  "sets": {
+    "outside": [
+      { "shaded": 0, "cells": ["f:0,1", "f:1,1", "f:2,1", "f:3,1", "f:4,1", "f:5,1"] },
+      { "shaded": 2, "cells": ["f:1,0", "f:1,1", "f:1,2", "f:1,3", "f:1,4", "f:1,5"] },
+      { "shaded": 0, "cells": ["f:0,2", "f:1,2", "f:2,2", "f:3,2", "f:4,2", "f:5,2"] },
+      { "shaded": 3, "cells": ["f:0,3", "f:1,3", "f:2,3", "f:3,3", "f:4,3", "f:5,3"] },
+      { "shaded": 1, "cells": ["f:0,4", "f:1,4", "f:2,4", "f:3,4", "f:4,4", "f:5,4"] },
+      { "shaded": 3, "cells": ["f:4,0", "f:4,1", "f:4,2", "f:4,3", "f:4,4", "f:4,5"] },
+      { "shaded": 2, "cells": ["f:0,5", "f:1,5", "f:2,5", "f:3,5", "f:4,5", "f:5,5"] }
+    ]
+  },
+  "rules": [
+    {
+      "text": "Shade some cells. Shaded cells never share a side.",
+      "use": "never touch",
+      "with": { "star": "dancer" }
+    },
+    {
+      "text": "Every shaded cell dances with one unshaded cell beside it, and nobody dances with two.",
+      "each": ["c", ["every", "cell"]],
+      "must": ["and",
+        ["if",
+          ["value", "dancer", "c"],
+          ["=", 1, ["count", "s", ["at", "c", "inner side"], ["value", "couple", "s"]]]],
+        ["<=", ["count", "s", ["at", "c", "inner side"], ["value", "couple", "s"]], 1],
+        ["all", "s",
+          ["at", "c", "inner side"],
+          ["if",
+            ["value", "couple", "s"],
+            ["some", "x", ["at", "s", "cell"], ["value", "dancer", "x"]]]]]
+    },
+    {
+      "text": "The two digits of every couple add up to the same number.",
+      "each": ["s", ["where", "t", ["every", "inner side"], ["value", "couple", "t"]]],
+      "must": ["=", ["value", "total"], ["sum", "c", ["at", "s", "cell"], ["value", "digit", "c"]]]
+    },
+    {
+      "text": "A number beside the grid says how many cells of its row or column are shaded.",
+      "use": "count in it",
+      "with": { "number": "shaded", "group": ["given", "outside"], "star": "dancer" }
+    }
+  ],
+  "answer": {
+    "dancer": {
+      "f:1,0": true, "f:4,0": true, "f:0,3": true, "f:2,3": true, "f:4,3": true, "f:1,4": true,
+      "f:0,5": true, "f:4,5": true
+    },
+    "couple": {
+      "e:1,1,N": true, "e:4,1,N": true, "e:3,3,W": true, "e:0,4,N": true, "e:2,4,W": true,
+      "e:4,4,N": true, "e:1,5,W": true, "e:4,5,W": true
+    },
+    "total": { "the puzzle": 6 }
+  }
+}

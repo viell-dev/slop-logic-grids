@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "title": "Crowded board",
+  "grid": { "kind": "square", "wide": 5, "high": 5 },
+  "layers": { "digit": { "on": "cell", "from": 1, "to": 5 } },
+  "marks": {
+    "ring": { "on": "corner", "at": { "v:1,2": 13, "v:3,4": 11 } },
+    "wall": { "on": "side", "at": ["e:3,2,W"] },
+    "dot": { "on": "side", "at": ["e:3,2,W"] }
+  },
+  "sets": {
+    "thermometer": [{ "cells": ["f:2,2", "f:3,2", "f:4,2"] }],
+    "cage": [{ "sum": 6, "cells": ["f:1,2", "f:2,2", "f:2,3"] }],
+    "outside": [
+      { "sum": 8, "cells": ["f:2,0", "f:2,1"] },
+      { "sum": 7, "cells": ["f:1,4", "f:1,3"] },
+      { "sum": 6, "cells": ["f:0,3", "f:1,3"] },
+      { "sum": 8, "cells": ["f:4,3", "f:3,3"] }
+    ],
+    "pill": [{ "cells": ["f:3,4", "f:4,4"] }],
+    "sign": [{ "cells": ["f:2,2", "f:3,2"] }]
+  },
+  "known": { "digit": {} },
+  "rules": [
+    {
+      "text": "Every row and every column holds each digit once.",
+      "use": "no repeats",
+      "with": { "digit": "digit" }
+    },
+    {
+      "text": "Digits rise along the thermometer from its bulb.",
+      "use": "in order",
+      "with": { "digit": "digit", "line": ["given", "thermometer"] }
+    },
+    {
+      "text": "The digits in the dashed cage add up to its number.",
+      "use": "add up",
+      "with": { "digit": "digit", "group": ["given", "cage"], "sum": "sum" }
+    },
+    {
+      "text": "A ringed number is the sum of the four cells around it.",
+      "each": ["v", ["given", "ring"]],
+      "must": ["=",
+        ["value", "ring", "v"],
+        ["sum", "x", ["at", "v", "cell"], ["value", "digit", "x"]]]
+    },
+    {
+      "text": "A number beside the grid is the sum of the first two cells seen from there.",
+      "use": "add up",
+      "with": { "digit": "digit", "group": ["given", "outside"], "sum": "sum" }
+    },
+    {
+      "text": "The two digits in the pill follow each other.",
+      "use": "without a gap",
+      "with": { "digit": "digit", "group": ["given", "pill"] }
+    },
+    {
+      "text": "The digits beside a wall differ by two or more.",
+      "each": ["s", ["given", "wall"]],
+      "must": ["<=", 2,
+        ["apart",
+          ["value", "digit", ["first", ["at", "s", "cell"]]],
+          ["value", "digit", ["last", ["at", "s", "cell"]]]]]
+    },
+    {
+      "text": "A sign points to the smaller of its two digits.",
+      "use": "in order",
+      "with": { "digit": "digit", "line": ["given", "sign"] }
+    },
+    {
+      "text": "With a black dot one digit is twice the other.",
+      "use": "so many times",
+      "with": { "digit": "digit", "dot": "dot" }
+    }
+  ],
+  "answer": {
+    "digit": {
+      "f:0,0": 2, "f:0,1": 5, "f:0,2": 1, "f:0,3": 4, "f:0,4": 3, "f:1,0": 1, "f:1,1": 4,
+      "f:1,2": 3, "f:1,3": 2, "f:1,4": 5, "f:2,0": 5, "f:2,1": 3, "f:2,2": 2, "f:2,3": 1,
+      "f:2,4": 4, "f:3,0": 3, "f:3,1": 2, "f:3,2": 4, "f:3,3": 5, "f:3,4": 1, "f:4,0": 4,
+      "f:4,1": 1, "f:4,2": 5, "f:4,3": 3, "f:4,4": 2
+    }
+  }
+}

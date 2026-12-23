@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "title": "Passport",
+  "grid": { "kind": "square", "wide": 6, "high": 6 },
+  "layers": { "loop": { "on": "inner side" } },
+  "marks": {
+    "cross": { "on": "cell", "at": ["f:4,1", "f:0,3", "f:4,3", "f:3,4"] },
+    "corner": { "on": "cell", "at": ["f:2,2", "f:1,4", "f:1,5"] }
+  },
+  "sets": {
+    "region": [
+      { "cells": ["f:0,0"] },
+      { "cells": ["f:0,1", "f:1,1"] },
+      {
+        "cells": [
+          "f:0,2", "f:1,2", "f:2,2", "f:0,3", "f:1,3", "f:2,3", "f:0,4", "f:1,4", "f:2,4", "f:0,5",
+          "f:1,5", "f:2,5", "f:3,5", "f:4,5", "f:5,5"
+        ]
+      },
+      { "cells": ["f:4,0", "f:5,0", "f:5,1"] },
+      { "cells": ["f:1,0", "f:2,0", "f:3,0", "f:2,1", "f:3,1"] },
+      {
+        "cells": [
+          "f:4,1", "f:3,2", "f:4,2", "f:5,2", "f:3,3", "f:4,3", "f:5,3", "f:3,4", "f:4,4", "f:5,4"
+        ]
+      }
+    ]
+  },
+  "rules": [
+    {
+      "text": "Draw one closed loop from cell to cell.",
+      "use": "one loop",
+      "with": { "line": "loop" }
+    },
+    {
+      "text": "It enters every outlined region once and leaves it once.",
+      "each": ["g", ["given", "region"]],
+      "must": ["=", 2,
+        ["count", "s",
+          ["every", "inner side"],
+          ["and",
+            ["value", "loop", "s"],
+            ["=", 1, ["count", "c", ["at", "s", "cell"], ["in", "c", ["at", "g", "cell"]]]]]]]
+    },
+    {
+      "text": "No two regions have the same number of cells on the loop.",
+      "must": ["distinct", "g",
+        ["given", "region"],
+        ["count", "c",
+          ["at", "g", "cell"],
+          ["some", "s", ["at", "c", "inner side"], ["value", "loop", "s"]]]]
+    },
+    {
+      "text": "The loop turns in a cell with a corner sign.",
+      "each": ["c", ["given", "corner"]],
+      "must": ["and",
+        ["some", "s", ["at", "c", "inner side"], ["value", "loop", "s"]],
+        ["not",
+          ["some", "s",
+            ["at", "c", "inner side"],
+            ["and", ["value", "loop", "s"], ["value", "loop", ["opposite", "s", "c"]]]]]]
+    },
+    {
+      "text": "It leaves out a cell with a cross.",
+      "each": ["c", ["given", "cross"]],
+      "must": ["not", ["some", "s", ["at", "c", "inner side"], ["value", "loop", "s"]]]
+    }
+  ],
+  "answer": {
+    "loop": {
+      "e:1,0,W": true, "e:2,0,W": true, "e:4,0,W": true, "e:5,0,W": true, "e:0,1,N": true,
+      "e:1,1,W": true, "e:2,1,N": true, "e:3,1,N": true, "e:3,1,W": true, "e:5,1,N": true,
+      "e:1,2,N": true, "e:2,2,W": true, "e:5,2,N": true, "e:2,3,N": true, "e:5,3,N": true,
+      "e:2,4,N": true, "e:2,4,W": true, "e:5,4,N": true, "e:5,4,W": true, "e:1,5,N": true,
+      "e:2,5,W": true, "e:3,5,W": true, "e:4,5,N": true, "e:4,5,W": true
+    }
+  }
+}
