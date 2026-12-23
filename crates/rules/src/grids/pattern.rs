@@ -17,7 +17,9 @@ pub trait Pattern: Sync {
     /// The name of a place in a file. It's the same as in the drawings of the designer.
     fn spell(&self, spot: Spot, id: Id) -> String;
 
+    /// Clockwise around the cell.
     fn corners(&self, cell: Id) -> Vec<Id>;
+    /// Clockwise as well. Each one begins at the corner with the same position.
     fn sides(&self, cell: Id) -> Vec<Id>;
     fn ends(&self, side: Id) -> [Id; 2];
     /// The cells on both sides of a side, whether or not the puzzle has them.

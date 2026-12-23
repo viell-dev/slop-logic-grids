@@ -243,15 +243,17 @@ fn a_board_of_triangles_has_three_kinds_of_lines() {
     assert_eq!(["up right", "down left"].map(ahead), [top, left]);
 }
 #[test]
-fn a_side_joins_two_corners_of_its_cells() {
+fn sides_and_corners_go_around_a_cell() {
     for grid in grids() {
-        for (side, cells) in grid.at[Spot::Side][Spot::Cell].iter().enumerate() {
-            let ends = &grid.at[Spot::Side][Spot::Corner][side];
-            assert_eq!(ends.len(), 2);
-            for &cell in cells {
-                assert!(grid.at[Spot::Cell][Spot::Side][cell].contains(&side));
-                let corners = &grid.at[Spot::Cell][Spot::Corner][cell];
-                assert!(ends.iter().all(|end| corners.contains(end)));
+        for cell in 0..grid.names[Spot::Cell].len() {
+            let sides = &grid.at[Spot::Cell][Spot::Side][cell];
+            let corners = &grid.at[Spot::Cell][Spot::Corner][cell];
+            assert_eq!(sides.len(), corners.len());
+            for (k, &side) in sides.iter().enumerate() {
+                let ends = [corners[k], corners[(k + 1) % corners.len()]];
+                let joined = grid.at[Spot::Side][Spot::Corner][side].iter().copied();
+                assert_eq!(sorted(joined), sorted(ends));
+                assert!(grid.at[Spot::Side][Spot::Cell][side].contains(&cell));
             }
         }
     }

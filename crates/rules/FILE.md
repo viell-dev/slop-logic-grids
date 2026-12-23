@@ -83,7 +83,8 @@ the first of no places. Nothing holds there, and it has no number.
 
 ### Places
 
-A list of places keeps its order, also when the answer decides which places are in it.
+A list of places keeps its order, also when the answer decides which places are in it. The sides and
+corners at a cell go around it clockwise.
 
 | Piece                                       | Gives                                                                               |
 | ------------------------------------------- | ----------------------------------------------------------------------------------- |

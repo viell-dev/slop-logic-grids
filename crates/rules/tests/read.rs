@@ -418,6 +418,28 @@ fn only_places_on_the_grid_touch() {
     }
 }
 #[test]
+fn nothing_lies_straight_across_a_triangle() {
+    let sides = json!(["at", "c", "side"]);
+    let across = json!(["in", ["opposite", "s", "c"], sides]);
+    let rule = json!({ "each": ["c", ["every", "cell"]], "must": ["all", "s", sides, across] });
+    let say = |kind: &str| {
+        let puzzle = json!({
+            "version": 1,
+            "grid": { "kind": kind, "wide": 2, "high": 2 },
+            "layers": { "x": { "on": "cell" } },
+            "rules": [rule],
+        });
+        let problems = Puzzle::read(&puzzle.to_string()).err().unwrap_or_default();
+        let told = problems
+            .iter()
+            .map(|one| format!("{}: {}", path(one), one.text));
+        told.collect::<Vec<_>>()
+    };
+    assert_eq!(say("square"), [""; 0]);
+    let nothing = "must/3/1: Nothing lies straight across a cell in a grid of kind 'triangle'.";
+    assert_eq!(say("triangle"), [nothing]);
+}
+#[test]
 fn what_another_rule_says_can_depend_on_the_answer() {
     let cells = json!(["every", "cell"]);
     let shaded = json!(["where", "w", cells, ["value", "shade", "w"]]);
@@ -447,6 +469,7 @@ fn an_unfinished_rule_has_gaps() {
         (json!(["=", 1, ["count", "c", null, null]]), "must/2/2"),
         (json!(["=", 1]), "must/2"),
         (json!(["=", 1, ["+"]]), "must/2/1"),
+        (json!(["and"]), "must/1"),
         (json!(["all", null, ["every", "cell"], true]), "must/1"),
         (json!(["value", null, null]), "must/1"),
         (json!(["every", null]), "must/1"),
