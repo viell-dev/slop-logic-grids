@@ -17,10 +17,15 @@ need an owner decision recorded in an issue.
 - A puzzle can use mechanics the application has never seen. The designer draws and never judges. It
   never needs a rule, and it knows no puzzle types. Opening a document must never execute its
   contents.
-- The engine in `packages/` works on rules and never on puzzle types. It reads its own files, and
-  nothing in the app depends on it before Prototype 25. A rule is data. Read the [engine
-  plan](./docs/plans/prototype-24.md) before changing it. A wrong "exactly one" is its worst defect,
-  so every piece of a rule is tested against trying all answers, on squares and on triangles.
+- The engine in `crates/` works on rules and never on puzzle types. It reads its own files, and
+  nothing in the app depends on it before Prototype 25. A rule is data. Read [how the engine is put
+  together](./docs/plans/engine.md) and [what it can say](./docs/plans/prototype-24.md) before
+  changing it. A wrong "exactly one" is its worst defect, so every piece of a rule is tested against
+  trying all answers, on squares and on triangles.
+- The engine can be used without the website. All of it is Rust, in several crates. A thin wrapper
+  crate adds a browser, a command line or C. Don't write a part of it in TypeScript, and don't put
+  anything about browsers into the crates that it wraps.
+- No crate or npm package is published while the project makes prototypes.
 - Every drawing tool follows the same rules on every kind of grid. They live in `document/` and
   `strokes/`, once. A tool file with its own idea of erasing or replacing is a defect.
 - Only `geometry/<kind>.ts` knows the shape of a cell or looks inside the name of one. Every test of
