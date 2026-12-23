@@ -1,3 +1,7 @@
+//! Enforce guarded linear upper bounds (two for equality). Reverse
+//! negative factors so every threshold consumes positive budget. The
+//! guard and minimum contributions of the other terms suffice to prove
+//! a cap. If even the minima exceed the budget, the guard must be false.
 use crate::encode::Cnf;
 use crate::graph::{Number, Read, Step};
 
@@ -155,6 +159,7 @@ impl Linear {
                 why.push(self.guard);
             }
             for (i, t) in self.terms.iter().enumerate() {
+                crate::tick(i);
                 if Some(i) != skip {
                     let n = t.minimum(val, cache);
                     if n > 0 {
@@ -172,6 +177,7 @@ impl Linear {
             });
         } else if active > 0 {
             for (i, t) in self.terms.iter().enumerate() {
+                crate::tick(i);
                 let cap = i128::from(t.minimum(val, cache)) + spare / t.weight;
                 if cap < i128::from(t.width) {
                     let p = -t.bit(cap as i32 + 1);

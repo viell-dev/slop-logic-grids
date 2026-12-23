@@ -1,3 +1,4 @@
+import { pack } from "./pack.ts";
 import type { Conditions } from "./conditions.ts";
 export type * from "./conditions.ts";
 
@@ -34,17 +35,18 @@ export async function loadSolver(wasm: BufferSource | WebAssembly.Module): Promi
         check_time();
         const env = {
           check_time,
-          exhausted() { throw exhausted; },
-          found(ptr: number, n: number) {
+          exhausted(): never { throw exhausted; },
+          found(ptr: number, n: number, values: number, count: number) {
             const data = new Uint8Array(engine.memory.buffer, ptr, n);
-            answers.push(JSON.parse(new TextDecoder().decode(data)));
+            const ints = Array.from(new Int32Array(engine.memory.buffer, values, count));
+            answers.push({ bools: new TextDecoder().decode(data), ints });
           },
         };
         const engine = new WebAssembly.Instance(module, { env }).exports as Engine;
-        const data = new TextEncoder().encode(JSON.stringify(conditions));
+        const data = pack(conditions, check_time, env.exhausted);
         check_time();
         const ptr = engine.reserve(data.length);
-        new Uint8Array(engine.memory.buffer, ptr, data.length).set(data);
+        new Int32Array(engine.memory.buffer, ptr, data.length).set(data);
         engine.search(ptr, data.length);
         check_time();
       } catch (error) {

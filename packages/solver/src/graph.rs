@@ -1,8 +1,14 @@
+//! Connectivity is checked on the vertices still possible. A cut of
+//! false vertices certifies that a second component cannot be selected.
+//! Removing a mandatory bridge gives the same certificate for forcing it.
+//! Loops use this test on the line graph (one vertex per link). Clauses
+//! require at least one link and degree zero or two at every point.
 use crate::{areas::Areas, encode::Cnf};
 
 // Signed, one-based literals. A step says the conjunction of why implies p
 // (zero denotes a conflict). The callback returns -1, 0, 1 for false, open, true.
 pub type Read<'a> = dyn Fn(i32) -> i8 + 'a;
+#[derive(Debug, Clone)]
 pub struct Step {
     pub rule: usize,
     pub p: i32,
@@ -44,7 +50,8 @@ pub struct Rules {
 impl Rules {
     pub fn check(&mut self, val: &Read, out: &mut Vec<Step>) {
         self.minima.fill([-1; 2]);
-        for sum in &self.linear {
+        for (i, sum) in self.linear.iter().enumerate() {
+            crate::tick(i);
             sum.check(val, out, &mut self.minima);
             if out.last().is_some_and(|s| s.p == 0) {
                 return;
@@ -81,7 +88,7 @@ impl Rules {
                         rule,
                         p: -sign * x,
                         why: why.clone(),
-                    })
+                    });
                 }
             }
         }
@@ -136,22 +143,24 @@ impl Connected {
         for (i, &(a, b, p)) in links.iter().enumerate() {
             touch[a].push(i);
             touch[b].push(i);
-            x.push(p)
+            x.push(p);
         }
         c.add(x.clone());
         let mut edges = vec![];
-        for at in touch {
+        for (index, at) in touch.into_iter().enumerate() {
+            crate::tick(index);
             let ps: Vec<_> = at.iter().map(|&i| x[i]).collect();
             for (k, &i) in at.iter().enumerate() {
                 let mut other = ps.clone();
                 other[k] = -x[i];
                 c.add(other);
                 for &j in &at[..k] {
-                    edges.push((i, j))
+                    crate::tick(edges.len());
+                    edges.push((i, j));
                 }
             }
             if ps.len() > 2 {
-                c.count(&ps, "<=", 2, 0)
+                c.count(&ps, "<=", 2, 0);
             }
         }
         Self::new(id, x, edges.into_iter())
@@ -168,7 +177,7 @@ impl Connected {
             for (i, &p) in self.x.iter().enumerate() {
                 let mut ps = vec![-p];
                 ps.extend(self.adj[i].iter().map(|&j| self.x[j]));
-                c.add(ps)
+                c.add(ps);
             }
         }
         if self.x.len() > 512 {
@@ -185,13 +194,13 @@ impl Connected {
                 for &v in &self.adj[u] {
                     if dist[v] == usize::MAX {
                         dist[v] = dist[u] + 1;
-                        queue.push(v)
+                        queue.push(v);
                     }
                 }
             }
             for (v, &q) in self.x.iter().enumerate() {
                 if v < root && dist[v] >= k {
-                    c.add([-p, -q])
+                    c.add([-p, -q]);
                 }
                 if v != root && dist[v] == k - 1 {
                     let mut clause = vec![-p, -q];
@@ -240,7 +249,7 @@ impl Connected {
             g: self,
             values: self.x.iter().map(|&x| val(x)).collect(),
             seen: vec![0; self.x.len()],
-            clock: 0,
+
             bridges: vec![],
         };
         d.visit(root);
@@ -265,21 +274,23 @@ impl Connected {
             let mut why = d.boundary(root, None);
             why.push(self.x[root]);
             for i in outside {
+                crate::tick(out.len());
                 out.push(Step {
                     rule: self.id,
                     p: -self.x[i],
                     why: why.clone(),
-                })
+                });
             }
         }
         for &(bridge, target) in &d.bridges {
+            crate::poll();
             let mut why = d.cut(target, root, Some(bridge));
             why.extend([self.x[root], self.x[target]]);
             out.push(Step {
                 rule: self.id,
                 p: self.x[bridge],
                 why,
-            })
+            });
         }
     }
 }
@@ -288,35 +299,63 @@ struct Walk<'a> {
     g: &'a Connected,
     values: Vec<i8>,
     seen: Vec<usize>,
-    clock: usize,
+
     bridges: Vec<(usize, usize)>,
 }
 impl Walk<'_> {
     // DFS low-link number and a witness in the subtree. The root is
     // already true, so a separating child needs just one true descendant.
-    fn visit(&mut self, u: usize) -> (usize, Option<usize>) {
-        self.clock += 1;
-        self.seen[u] = self.clock;
-        let mut low = self.clock;
-        let mut witness = (self.values[u] > 0).then_some(u);
-        for &v in &self.g.adj[u] {
-            if self.values[v] < 0 {
-                continue;
-            }
-            if self.seen[v] != 0 {
-                low = low.min(self.seen[v]);
-                continue;
-            }
-            let (back, child) = self.visit(v);
-            low = low.min(back);
-            if let Some(t) = child {
-                witness = Some(t);
-                if self.values[u] == 0 && back >= self.seen[u] {
-                    self.bridges.push((u, t))
+    fn visit(&mut self, root: usize) {
+        // Use an explicit stack. Even a path can exceed the Wasm call stack.
+        struct Visit {
+            vertex: usize,
+            next: usize,
+            low: usize,
+            witness: Option<usize>,
+        }
+        let mut clock = 1;
+        self.seen[root] = clock;
+        let mut stack = vec![Visit {
+            vertex: root,
+            next: 0,
+            low: clock,
+            witness: Some(root),
+        }];
+        while let Some(node) = stack.last_mut() {
+            let u = node.vertex;
+            if let Some(&v) = self.g.adj[u].get(node.next) {
+                crate::tick(node.next);
+                node.next += 1;
+                if self.values[v] < 0 {
+                    continue;
+                }
+                if self.seen[v] != 0 {
+                    node.low = node.low.min(self.seen[v]);
+                } else {
+                    clock += 1;
+                    crate::tick(clock);
+                    self.seen[v] = clock;
+                    stack.push(Visit {
+                        vertex: v,
+                        next: 0,
+                        low: clock,
+                        witness: (self.values[v] > 0).then_some(v),
+                    });
+                }
+            } else {
+                let child = stack.pop().unwrap();
+                if let Some(parent) = stack.last_mut() {
+                    let p = parent.vertex;
+                    parent.low = parent.low.min(child.low);
+                    if let Some(t) = child.witness {
+                        parent.witness = Some(t);
+                        if self.values[p] == 0 && child.low >= self.seen[p] {
+                            self.bridges.push((p, t));
+                        }
+                    }
                 }
             }
         }
-        (low, witness)
     }
     // With the bridge removed, one closed boundary suffices as the cut.
     fn cut(&self, a: usize, b: usize, omit: Option<usize>) -> Vec<i32> {
@@ -340,9 +379,9 @@ impl Walk<'_> {
                 }
                 seen[v] = true;
                 if self.values[v] < 0 {
-                    cut.push(-self.g.x[v])
+                    cut.push(-self.g.x[v]);
                 } else {
-                    stack.push(v)
+                    stack.push(v);
                 }
             }
         }
