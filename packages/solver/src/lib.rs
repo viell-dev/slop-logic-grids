@@ -4,9 +4,10 @@ mod faces;
 mod graph;
 mod linear;
 mod model;
-mod schedule;
-use batsat::{BasicSolver, Lit, SolverInterface, Theory, TheoryArg, Var, lbool};
 mod propagate;
+mod schedule;
+
+use batsat::{BasicSolver, Lit, SolverInterface, Theory, TheoryArg, Var, lbool};
 use model::{Condition, Model};
 use propagate::{Rules, Step};
 
