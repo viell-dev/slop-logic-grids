@@ -52,6 +52,8 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
+A change to how the engine works also needs the [long tests](./crates/trials/README.md).
+
 ### Where things are
 
 The [plan](./docs/plans/prototype-22.md#11-code) says what belongs in which folder of

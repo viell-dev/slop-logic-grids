@@ -36,7 +36,8 @@ They live in `crates/`, in one Cargo workspace.
 | `rules`  | Reads a puzzle and says what is wrong with it. Holds the grids, the pieces of rules and what they mean, and the checker           |                      | It needs no solver. That is enough to check a file or to show messages while an author builds a rule   |
 | `engine` | Turns rules into conditions, asks the solver, and lets the checker confirm each answer. Gives the verdict, and compares two rules | `rules` and `solver` | This is what most programs use. It offers what they need from `rules` too, so they depend on one crate |
 | `wasm`   | Wrapper: the engine for a browser                                                                                                 | `engine`             | A browser needs its own way to pass text and to run out of memory                                      |
-| `cli`    | Wrapper: a command that checks and proves files. Also runs the long tests                                                         | `engine`             | It shows that the engine works without a browser, and test machines need it                            |
+| `cli`    | Wrapper: a command that checks and proves files                                                                                   | `engine`             | It shows that the engine works without a browser, and test machines need it                            |
+| `trials` | Tries the engine on puzzles that a program makes up, and measures its speed. Only for tests                                       | `engine`             | The long tests need a program that writes random rules, and nobody who uses the engine should get that |
 
 An `ffi` crate, with functions that C and most other languages can call, has its place next to
 `wasm` and `cli`. It is written when something needs it.

@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "title": "Sizes in two shades 1",
+  "grid": {
+    "kind": "square",
+    "wide": 10,
+    "high": 10
+  },
+  "layers": {
+    "digit": {"on":"cell","from":1,"to":7}
+  },
+  "sets": {
+    "arrow": [
+      {"directions":["down"],"areas":2,"cells":["f:4,5"]},
+      {"directions":["left"],"areas":1,"cells":["f:8,2"]},
+      {"directions":["left"],"areas":3,"cells":["f:6,6"]},
+      {"directions":["up"],"areas":3,"cells":["f:5,5"]},
+      {"directions":["left"],"areas":3,"cells":["f:6,9"]},
+      {"directions":["up"],"areas":2,"cells":["f:7,4"]}
+    ]
+  },
+  "areas": {
+    "area": {"same":["c",["value","digit","c"]]}
+  },
+  "known": {
+    "digit": {"f:3,0":3,"f:8,0":2,"f:2,1":2,"f:3,1":3,"f:4,1":6,"f:5,1":1,"f:5,2":6,"f:1,3":5,"f:2,3":3,"f:7,3":3,"f:0,4":5,"f:1,4":6,"f:3,4":6,"f:8,4":1,"f:0,5":5,"f:2,5":1,"f:4,5":1,"f:6,5":2,"f:7,5":4,"f:8,5":2,"f:9,5":2,"f:1,6":2,"f:2,6":3,"f:8,6":1,"f:1,7":2,"f:2,7":6,"f:3,7":6,"f:5,7":4,"f:7,7":3,"f:1,8":6,"f:3,8":6,"f:6,8":4,"f:8,8":2,"f:9,8":3,"f:2,9":7,"f:4,9":7,"f:5,9":7}
+  },
+  "rules": [
+    {"text":"Every cell holds the size of its area. Areas of one size never touch.","each":["c",["every","cell"]],"must":["=",["value","digit","c"],["count","x",["area","area","c"]]]},
+    {"text":"The odd areas are shaded, and they hang together.","must":["connected","x",["every","cell"],["=",["rest",["value","digit","x"],2],1]]},
+    {"text":"The even areas hang together too.","must":["connected","x",["every","cell"],["not",["=",["rest",["value","digit","x"],2],1]]]},
+    {"text":"A number with an arrow counts the areas of its own shade that it sees that way, each once.","each":["k",["given","arrow"]],"must":["=",["value","areas","k"],["count","x",["where","y",["ray",["first",["at","k","cell"]],["first",["at","k","direction"]],"cell"],["=",["=",["rest",["value","digit","y"],2],1],["=",["rest",["value","digit",["first",["at","k","cell"]]],2],1]]],["not",["some","z",["before","x",["where","y",["ray",["first",["at","k","cell"]],["first",["at","k","direction"]],"cell"],["=",["=",["rest",["value","digit","y"],2],1],["=",["rest",["value","digit",["first",["at","k","cell"]]],2],1]]]],["in","z",["area","area","x"]]]]]]}
+  ]
+}

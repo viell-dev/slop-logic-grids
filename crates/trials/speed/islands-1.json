@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "grid": {
+    "kind": "square",
+    "wide": 20,
+    "high": 20
+  },
+  "title": "Islands",
+  "layers": {
+    "shade": {"on":"cell"}
+  },
+  "marks": {
+    "size": {"on":"cell","at":{"f:1,0":3,"f:7,3":9,"f:8,0":4,"f:18,2":37,"f:12,1":1,"f:4,2":1,"f:0,3":1,"f:2,3":1,"f:9,3":1,"f:11,3":1,"f:13,3":1,"f:1,4":1,"f:3,4":1,"f:5,4":1,"f:6,6":4,"f:9,6":2,"f:11,5":3,"f:1,6":2,"f:4,6":1,"f:14,6":2,"f:12,7":1,"f:0,9":2,"f:2,8":1,"f:4,8":2,"f:8,8":2,"f:10,8":1,"f:14,8":2,"f:16,8":2,"f:6,9":1,"f:12,9":1,"f:2,10":1,"f:10,10":1,"f:0,11":1,"f:4,12":2,"f:6,11":1,"f:8,11":1,"f:12,11":2,"f:15,11":3,"f:17,11":1,"f:19,11":1,"f:2,12":1,"f:10,12":1,"f:1,13":1,"f:6,13":2,"f:8,13":1,"f:15,13":1,"f:17,13":1,"f:19,13":1,"f:4,14":3,"f:10,14":1,"f:12,14":1,"f:14,14":1,"f:16,14":1,"f:1,15":2,"f:7,16":3,"f:9,16":2,"f:18,16":2,"f:4,16":1,"f:11,16":1,"f:14,17":3,"f:16,16":1,"f:3,17":1,"f:1,18":1,"f:5,18":1,"f:7,18":1,"f:9,18":1,"f:11,19":5,"f:15,18":1,"f:17,18":1,"f:19,18":1,"f:2,19":1,"f:4,19":1}}
+  },
+  "areas": {
+    "island": {"of":["c",["not",["value","shade","c"]]]}
+  },
+  "known": {
+    "shade": {"f:14,0":true,"f:16,0":false,"f:2,1":true,"f:5,1":true,"f:8,1":true,"f:14,2":true,"f:16,4":true,"f:16,6":true,"f:17,7":true,"f:18,8":true,"f:13,18":true,"f:13,19":false}
+  },
+  "rules": [
+    {"text":"All shaded cells hang together.","must":["connected","c",["every","cell"],["value","shade","c"]]},
+    {"text":"Four cells around a corner are never all shaded.","each":["v",["every","inner corner"]],"must":["not",["all","c",["at","v","cell"],["value","shade","c"]]]},
+    {"text":"Every island holds one number.","each":["i",["areas","island"]],"must":["=",["count","c",["at","i","cell"],["has","size","c"]],1]},
+    {"text":"The number is the size of its island.","each":["c",["given","size"]],"must":["=",["count","x",["area","island","c"]],["value","size","c"]]}
+  ]
+}

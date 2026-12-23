@@ -1,0 +1,18 @@
+[package]
+name = "logic-grids-trials"
+description = "Tries the engine on puzzles that a program makes up"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "trials"
+path = "src/main.rs"
+
+[dependencies]
+logic-grids-engine = { path = "../engine" }
+serde_json = { version = "1.0.150", features = ["preserve_order"] }
+
+[lints]
+workspace = true
