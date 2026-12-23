@@ -4,9 +4,11 @@
   "license": "MIT",
   "type": "module",
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "packages/*"
   ],
   "scripts": {
+    "build:solver": "npm run build -w @logic-grids/solver",
     "dev": "npm run dev -w @logic-grids/designer",
     "build": "npm run build -w @logic-grids/designer && node scripts/notices.mjs",
     "typecheck": "npm run typecheck -w @logic-grids/designer",

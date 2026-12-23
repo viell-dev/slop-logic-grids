@@ -1,0 +1,14 @@
+{
+  "name": "@logic-grids/solver",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./solver.wasm": "./dist/solver.wasm"
+  },
+  "scripts": {
+    "build": "cargo build --locked --release --target wasm32-unknown-unknown && node build.mjs"
+  }
+}
