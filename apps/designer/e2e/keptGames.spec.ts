@@ -74,6 +74,27 @@ test("when the browser denies a lock, Play warns and leaves the saved answers al
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("a reload finds the puzzle as soon as it shows", async ({ designer, page }) => {
+  await designer.button("Player").click();
+  await expect(page.getByText("Puzzles you open to play will appear here.")).toBeVisible();
+  // Something else keeps the browser's store busy for a while.
+  await page.evaluate(() => new Promise<void>((held, failed) => {
+    const asked = indexedDB.open("logic-grids-puzzles");
+    asked.onerror = () => failed(asked.error);
+    asked.onsuccess = () => {
+      const entries = asked.result.transaction("entries", "readwrite").objectStore("entries");
+      const until = performance.now() + 1000;
+      const hold = () => { if (performance.now() < until) entries.count().onsuccess = hold; };
+      hold();
+      held();
+    };
+  }));
+  await designer.chooseFile(writeDesign(inOrder()));
+  await expect(designer.sheet).toBeVisible();
+  await page.reload();
+  await expect(designer.sheet).toHaveText("");
+});
+
 const trials = ({ page }: Designer) => page.evaluate(() =>
   Object.keys(localStorage).filter((key) => /\/trial(\/view)?$/.test(key)).sort());
 

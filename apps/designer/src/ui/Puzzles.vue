@@ -54,6 +54,8 @@ async function play(read: () => Promise<Design | null>) {
       return;
     }
     const opened = openGame(design, tools, key, held?.key === key || !!pending);
+    // It shows only once it is stored, so that a reload finds it from the start.
+    unlisted.value = await puzzles.keepPuzzle(key, file).then(() => false, () => true);
     // Reload this game, but keep the address free of anything specific to this puzzle or browser.
     history.replaceState({ puzzle: key }, "");
     if (held?.key !== key) {
@@ -61,11 +63,8 @@ async function play(read: () => Promise<Design | null>) {
       held = pending && { key, release: pending };
       pending = undefined;
     }
-    unlisted.value = false;
     game.value = opened;
     choosing.value = false;
-    try { await puzzles.keepPuzzle(key, file); }
-    catch { unlisted.value = true; }
   } catch (error) {
     // Other file errors can quote the answer.
     if (error instanceof VersionError) {
