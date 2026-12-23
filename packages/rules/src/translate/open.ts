@@ -2,8 +2,10 @@ import type { Answer, Layer, Place, Puzzle } from "../form/puzzle.ts";
 import type { Comparison, Mode, Way } from "../walk/mode.ts";
 import { NO, YES, isKnown, type Literal, type Model, type Sum } from "./model.ts";
 
-/** A rule that the solver cannot be asked about yet. */
-export class CannotSay extends Error {}
+/** A rule that the solver cannot be asked about, and why. */
+export class CannotSay extends Error {
+  rule: number | undefined;
+}
 
 /** Where the solver keeps what stands on a place. */
 export type Held = { readonly truth: Literal } | { readonly int: number; readonly there: Literal } | { readonly printed: number | boolean };

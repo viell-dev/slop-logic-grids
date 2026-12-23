@@ -42,6 +42,15 @@ describe.each(Object.keys(ANSWERS))("The puzzle '%s'", (name) => {
   });
 });
 
+describe("A rule that the solver cannot be asked about", () => {
+  it("leaves the verdict open and is named", () => {
+    const file = load("dots-and-shade");
+    const { answers, found, stopped } = verdict(withRule(file, { must: ["not", ["connected", "c", ["every", "cell"], ["has", "digit", "c"]]] }));
+    expect([answers, found]).toEqual(["unknown", []]);
+    expect(stopped).toMatchObject({ rule: file.rules.length, text: expect.stringContaining("hang together") as string });
+  });
+});
+
 describe("Hidden choices", () => {
   const file = load("campers");
   it("do not make two answers out of one", () => {

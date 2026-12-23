@@ -1,6 +1,8 @@
 import type { Solver } from "@logic-grids/solver";
 import { check, view } from "./check/check.ts";
+import type { Problem } from "./form/file.ts";
 import type { Answer, Puzzle } from "./form/puzzle.ts";
+import { CannotSay } from "./translate/open.ts";
 import { translate } from "./translate/translate.ts";
 
 /**
@@ -9,7 +11,9 @@ import { translate } from "./translate/translate.ts";
  */
 export function judge(puzzle: Puzzle, answer: Answer, solver: Solver, limit: { readonly ms: number }): "right" | "wrong" | "unknown" {
   if (![...puzzle.layers.values()].some(({ hidden }) => hidden)) return check(puzzle, answer).length ? "wrong" : "right";
-  const { fixed, read } = translate(puzzle);
+  const translation = attempt(() => translate(puzzle));
+  if ("text" in translation) return "unknown";
+  const { fixed, read } = translation;
   const { answers: [found], stopped } = solver.solve(fixed(answer), limit);
   if (!found) return stopped ? "unknown" : "wrong";
   trusted(puzzle, read(found));
@@ -21,8 +25,8 @@ export interface Verdict {
   readonly answers: "none" | "one" | "more" | "unknown";
   /** Those that were found: two that differ for "more", and none or one for "unknown". */
   readonly found: readonly Answer[];
-  /** Why it is not known. */
-  readonly stopped?: "time" | "memory";
+  /** Why it is not known. A problem names the rule that the solver cannot be asked about. */
+  readonly stopped?: "time" | "memory" | Problem;
   readonly ms: number;
 }
 
@@ -32,7 +36,9 @@ export interface Verdict {
  */
 export function prove(puzzle: Puzzle, solver: Solver, limit: { readonly ms: number }): Verdict {
   const start = performance.now();
-  const { conditions, read } = translate(puzzle);
+  const translation = attempt(() => translate(puzzle));
+  if ("text" in translation) return { answers: "unknown", found: [], stopped: translation, ms: performance.now() - start };
+  const { conditions, read } = translation;
   const outcome = solver.solve(conditions, { ms: Math.max(0, limit.ms - (performance.now() - start)) });
   const found = outcome.answers.map((answer) => trusted(puzzle, read(answer)));
   if (new Set(found.map((answer) => view(puzzle, answer))).size !== found.length) throw new Error("The solver found the same answer twice.");
@@ -40,6 +46,15 @@ export function prove(puzzle: Puzzle, solver: Solver, limit: { readonly ms: numb
   if (found.length > 1) return { answers: "more", found, ms };
   if (outcome.stopped) return { answers: "unknown", found, stopped: outcome.stopped, ms };
   return { answers: found.length ? "one" : "none", found, ms };
+}
+
+function attempt<T>(make: () => T): T | Problem {
+  try {
+    return make();
+  } catch (error) {
+    if (error instanceof CannotSay) return { text: error.message, ...(error.rule !== undefined && { rule: error.rule }) };
+    throw error;
+  }
 }
 
 /**

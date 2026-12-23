@@ -2,7 +2,7 @@ import type { Answer as Found, Condition, Conditions } from "@logic-grids/solver
 import type { Answer, Puzzle } from "../form/puzzle.ts";
 import { Walker } from "../walk/walker.ts";
 import { Model } from "./model.ts";
-import { Open } from "./open.ts";
+import { CannotSay, Open } from "./open.ts";
 import { halve, settle } from "./simplify.ts";
 
 export interface Translation {
@@ -20,7 +20,12 @@ export function translate(puzzle: Puzzle): Translation {
   const walker = new Walker(puzzle, open);
   for (const rule of puzzle.rules) {
     if (rule.claim) continue;
-    for (const { on, holds } of walker.cases(rule)) model.require(-on, holds);
+    try {
+      for (const { on, holds } of walker.cases(rule)) model.require(-on, holds);
+    } catch (error) {
+      if (error instanceof CannotSay) error.rule = rule.index;
+      throw error;
+    }
   }
   const conditions = settle({ ...model.conditions, rules: halve(model.conditions, model.helpers) }, model.distincts);
   return {

@@ -1,8 +1,8 @@
-import { CannotSay, everyAnswer, judge, prove, readPuzzle, translate, view, type Answer, type Puzzle, type PuzzleFile } from "../src/index.ts";
+import { everyAnswer, judge, prove, readPuzzle, translate, view, type Answer, type Puzzle, type PuzzleFile } from "../src/index.ts";
 import { chances, plantedPuzzle, randomPuzzle, type Chances } from "./randomPuzzle.ts";
 import { solver } from "./solver.ts";
 
-export type Outcome = "none" | "one" | "more" | "cannot say";
+export type Outcome = "none" | "one" | "more";
 
 const ENOUGH = { ms: 20_000 };
 const expect = (holds: boolean, text: string) => { if (!holds) throw new Error(text); };
@@ -29,34 +29,29 @@ function compareFile(file: PuzzleFile, by: Chances, most: number): Outcome {
     print(layer, place, by.pick(values as readonly (number | boolean)[]));
   }
   const puzzle = read({ ...file, known });
-  try {
-    const every = everyAnswer(puzzle);
-    const verdict = prove(puzzle, solver, ENOUGH);
-    const right = every.size === 0 ? "none" : every.size === 1 ? "one" : "more";
-    expect(verdict.answers === right, `There ${every.size === 1 ? "is 1 answer" : `are ${every.size} answers`}, but the verdict is '${verdict.answers}'.`);
-    for (const answer of verdict.found) expect(every.has(view(puzzle, answer)), "An answer that was found is none.");
-    // Rules without any answer tell little, so the last one goes until there is one.
-    if (!every.size) return file.rules.length > 1 ? (compareFile({ ...file, rules: file.rules.slice(0, -1) }, by, most), right) : right;
-    boards(puzzle, every, by);
-    if (every.size < 2) return right;
+  const every = everyAnswer(puzzle);
+  const verdict = prove(puzzle, solver, ENOUGH);
+  const right = every.size === 0 ? "none" : every.size === 1 ? "one" : "more";
+  expect(verdict.answers === right, `There ${every.size === 1 ? "is 1 answer" : `are ${every.size} answers`}, but the verdict is '${verdict.answers}'.`);
+  for (const answer of verdict.found) expect(every.has(view(puzzle, answer)), "An answer that was found is none.");
+  // Rules without any answer tell little, so the last one goes until there is one.
+  if (!every.size) return file.rules.length > 1 ? (compareFile({ ...file, rules: file.rules.slice(0, -1) }, by, most), right) : right;
+  boards(puzzle, every, by);
+  if (every.size < 2) return right;
 
-    // With one answer printed in part, others go away, until one is left at some point.
-    const answer = by.pick([...every.values()]);
-    for (const { name, places, hidden } of puzzle.layers.values()) {
-      for (const place of places) {
-        const value = place && answer.get(name)![place.index];
-        if (place && !hidden && value !== null && value !== undefined && by.chance(0.6)) print(name, place.name, value);
-      }
+  // With one answer printed in part, others go away, until one is left at some point.
+  const answer = by.pick([...every.values()]);
+  for (const { name, places, hidden } of puzzle.layers.values()) {
+    for (const place of places) {
+      const value = place && answer.get(name)![place.index];
+      if (place && !hidden && value !== null && value !== undefined && by.chance(0.6)) print(name, place.name, value);
     }
-    const printed = read({ ...file, known });
-    const left = everyAnswer(printed).size;
-    const second = prove(printed, solver, ENOUGH);
-    expect(left > 0 && second.answers === (left === 1 ? "one" : "more"), `With ${JSON.stringify(known)} there are ${left} answers, but the verdict is '${second.answers}'.`);
-    return second.answers as Outcome;
-  } catch (error) {
-    if (error instanceof CannotSay) return "cannot say";
-    throw error;
   }
+  const printed = read({ ...file, known });
+  const left = everyAnswer(printed).size;
+  const second = prove(printed, solver, ENOUGH);
+  expect(left > 0 && second.answers === (left === 1 ? "one" : "more"), `With ${JSON.stringify(known)} there are ${left} answers, but the verdict is '${second.answers}'.`);
+  return second.answers as Outcome;
 }
 
 /** Asks about some right answers, and about boards that differ from them in one place. */

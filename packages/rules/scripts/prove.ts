@@ -11,5 +11,5 @@ const { conditions } = translate(puzzle);
 console.log(`${conditions.bools} yes-or-no, ${conditions.ints.length} numbers, ${conditions.rules.length} conditions`);
 const solver = await loadSolver(readFileSync(new URL(import.meta.resolve("@logic-grids/solver/solver.wasm"))));
 const { answers, found, stopped, ms } = prove(puzzle, solver, { ms: 1000 * Number(seconds) });
-console.log(`${answers}${stopped ? ` (out of ${stopped})` : ""} in ${ms.toFixed(0)} ms`);
+console.log(`${answers}${stopped ? ` (${typeof stopped === "string" ? `out of ${stopped}` : stopped.text})` : ""} in ${ms.toFixed(0)} ms`);
 for (const answer of found) console.log(view(puzzle, answer));
