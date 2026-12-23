@@ -28,8 +28,7 @@ impl Puzzle {
     /// Every problem in the rules, not only the first one. If something else is wrong, only that.
     pub fn read(text: &str) -> Result<Self, Vec<Problem>> {
         let sentence = |text| vec![Problem::from(text)];
-        let file = serde_json::from_str(text)
-            .map_err(|error| sentence(format!("This is not a puzzle. {error}.")))?;
+        let file = read_text(text).map_err(sentence)?;
         let problems = RefCell::new(vec![]);
         let puzzle = read(&file, &problems).map_err(sentence)?;
         let problems = problems.into_inner();
@@ -41,10 +40,16 @@ impl Puzzle {
     }
 }
 
-fn read(file: &Value, problems: &RefCell<Vec<Problem>>) -> Read<Puzzle> {
-    let Value::Object(file) = file else {
-        return Err("This is not a puzzle.".into());
-    };
+pub fn read_text(text: &str) -> Read<Map<String, Value>> {
+    match serde_json::from_str(text) {
+        Ok(Value::Object(file)) => Ok(file),
+        Ok(_) => Err("This is not a puzzle.".into()),
+        Err(error) => Err(format!("This is not a puzzle. {error}.")),
+    }
+}
+
+/// Everything but the areas and rules.
+pub fn read_board(file: &Map<String, Value>) -> Read<Puzzle> {
     if file.get("version") != Some(&Value::from(1)) {
         return Err("This puzzle was written for another version of the engine.".into());
     }
@@ -79,6 +84,11 @@ fn read(file: &Value, problems: &RefCell<Vec<Problem>>) -> Read<Puzzle> {
             "'known' speaks of '{name}', but there is no such layer."
         ));
     }
+    Ok(puzzle)
+}
+
+fn read(file: &Map<String, Value>, problems: &RefCell<Vec<Problem>>) -> Read<Puzzle> {
+    let mut puzzle = read_board(file)?;
     let areas: Vec<_> = names(file.get("areas"), "'areas'")?.collect();
     different_names(&puzzle, areas.iter().map(|&(name, _)| &name[..]))?;
     let spellings = Spellings::default();

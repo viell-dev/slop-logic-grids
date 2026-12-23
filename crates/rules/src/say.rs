@@ -1,0 +1,395 @@
+//! Says a rule in plain words that are made from its pieces, so that an author can compare them with
+//! their own. It also works while the rule is unfinished, so it goes by the file and not by what
+//! was read from it.
+mod phrase;
+mod words;
+
+pub use phrase::{GAP, Many, Noun, Number, One, Phrase, ReadAt, Said, Truth, has, with_article};
+pub use words::Words;
+pub(crate) use words::words;
+
+use crate::form::{Kind, Layer, Problem, Puzzle, Slot, Takes, Thing, read_board, read_text, whole};
+use crate::pieces::Piece;
+use phrase::plural;
+use serde_json::{Map, Value};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use words::Name;
+
+/// A word for places, and what kind of places these are.
+type Word = (Noun, Option<Kind>);
+
+/// Deeper than any rule that can be read.
+const DEEPEST: usize = 50;
+
+/// A sentence for each thing in the list of rules, and some for each of the areas.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Sentences {
+    pub areas: Vec<(String, String)>,
+    pub rules: Vec<String>,
+}
+
+impl Sentences {
+    /// Takes the text of a file. Its rules can be unfinished.
+    ///
+    /// # Errors
+    /// If anything apart from the areas and rules can't be read.
+    pub fn read(text: &str) -> Result<Self, Problem> {
+        let file = read_text(text)?;
+        let board = read_board(&file)?;
+        Ok(sentences(&board, &file))
+    }
+}
+
+fn sentences(board: &Puzzle, file: &Map<String, Value>) -> Sentences {
+    let rules = file.get("rules").and_then(Value::as_array);
+    let areas = file.get("areas").and_then(Value::as_object);
+    let teller = || Teller {
+        board,
+        rules: rules.map_or(&[], |rules| &rules[..]),
+        names: RefCell::default(),
+        about: RefCell::default(),
+    };
+    let areas = areas.into_iter().flatten().map(|(name, areas)| {
+        let words = teller().areas(name, areas);
+        (name.clone(), words)
+    });
+    let rules = rules.into_iter().flatten();
+    Sentences {
+        areas: areas.collect(),
+        rules: rules.map(|rule| teller().rule(rule)).collect(),
+    }
+}
+
+/// `The digit is 3.`
+fn sentence(text: &str) -> String {
+    let start = text.find(|letter| letter != '(').unwrap_or_default();
+    let (brackets, text) = text.split_at(start);
+    let mut letters = text.chars();
+    let first = letters.next().map(char::to_uppercase);
+    let first = first.into_iter().flatten().collect::<String>();
+    format!("{brackets}{first}{}.", letters.as_str())
+}
+
+type Scope<'a> = Vec<(&'a str, usize)>;
+
+struct Teller<'a> {
+    board: &'a Puzzle,
+    rules: &'a [Value],
+    names: RefCell<Vec<Name>>,
+    /// What other rules speak about.
+    about: RefCell<HashMap<usize, Option<Word>>>,
+}
+
+impl<'a> Teller<'a> {
+    fn finish(&self, words: &Words) -> String {
+        words.finish(&self.names.borrow())
+    }
+
+    fn rule(&self, rule: &'a Value) -> String {
+        let mut scope = Scope::new();
+        let each = rule.get("each").map(|each| {
+            let among = self.tree(&each[1], &scope, 1).into_many();
+            let name = self.new_name(&each[0], &among, &mut scope);
+            (name, among)
+        });
+        let must = self.tree(&rule["must"], &scope, 1).into_truth();
+        let said = match each {
+            None => must,
+            Some((name, among)) => must.over(Some(name), &among, true),
+        };
+        sentence(&self.finish(&said.yes.words))
+    }
+
+    fn areas(&self, name: &str, areas: &'a Value) -> String {
+        let named = |key: &str, noun: &str, spot: Kind| {
+            let named = areas.get(key)?;
+            let mut scope = Scope::new();
+            let among = Many::new(Noun::of(noun), Some(spot));
+            let name = self.new_name(&named[0], &among, &mut scope);
+            Some((name, among, self.tree(&named[1], &scope, 1)))
+        };
+        // What neighbours need, and when they are in one of these areas.
+        let [need, when] = if let Some(walls) = areas.get("walls") {
+            let wall = with_article(walls.as_str().unwrap_or(GAP));
+            [words![" without ", wall, " between them"], words![""]]
+        } else if let Some((.., same)) = named("same", "cell", Kind::CELL) {
+            let this = |what| words![" if this is the same for both: ", what];
+            match same {
+                Said::Truth(truth) => [words![""], this(words!["whether ", &truth.yes.words])],
+                same => match same.into_number() {
+                    Number {
+                        read: Some(read), ..
+                    } => [words![" with the same ", &read.noun.one[..]], words![""]],
+                    number => [words![""], this(number.is.words)],
+                },
+            }
+        } else if let Some((.., join)) = named("join", "side between them", Kind::SIDE) {
+            [words![""], words![" if ", &join.into_truth().yes.words]]
+        } else if areas.get("of").is_some() {
+            [words![""], words![""]]
+        } else {
+            [words![" ", GAP], words![""]]
+        };
+        let together = words!["neighbours", need, " are in the same ", name, when];
+        let mut said = sentence(&self.finish(&together));
+        if let Some((cell, cells, of)) = named("of", "cell", Kind::CELL) {
+            let cells = cells.for_which(Some(cell), &of.into_truth());
+            let only = words!["only ", cells.bare(), " are in ", &plural(name)[..]];
+            said = format!("{} {said}", sentence(&self.finish(&only)));
+        }
+        said
+    }
+
+    /// Gives a name to one of these places.
+    fn new_name(&self, name: &'a Value, among: &Many, scope: &mut Scope<'a>) -> usize {
+        // A list that is chosen by a condition has a name for each of its places already.
+        let index = among.name.unwrap_or_else(|| self.fresh_name(among, scope));
+        if let Some(name) = name.as_str() {
+            scope.push((name, index));
+        }
+        index
+    }
+    fn fresh_name(&self, among: &Many, scope: &Scope<'a>) -> usize {
+        let mut names = self.names.borrow_mut();
+        let noun = if among.noun == Noun::missing() {
+            "place".into()
+        } else {
+            among.noun.one.clone()
+        };
+        names.push(Name {
+            noun,
+            kind: among.kind,
+            around: scope.iter().map(|&(_, name)| name).collect(),
+        });
+        names.len() - 1
+    }
+
+    fn tree(&self, tree: &'a Value, scope: &Scope<'a>, depth: usize) -> Said {
+        match tree {
+            Value::Number(_) => match whole(tree) {
+                Some(number) => Said::Number(Number::fixed(number.into())),
+                None => Said::Nothing,
+            },
+            Value::Bool(truth) => {
+                let [yes, no] = if *truth {
+                    ["always", "never"]
+                } else {
+                    ["never", "always"]
+                };
+                Said::Truth(Truth::new(yes, false).or_no(no))
+            }
+            Value::String(name) => {
+                let known = scope.iter().find(|(known, _)| known == name);
+                known.map_or(Said::Nothing, |&(_, name)| self.named(name))
+            }
+            Value::Array(list) if depth < DEEPEST => {
+                let piece = list.first().and_then(Value::as_str).and_then(Piece::called);
+                piece.map_or(Said::Nothing, |piece| {
+                    piece.say(&self.parts(piece, &list[1..], scope, depth))
+                })
+            }
+            _ => Said::Nothing,
+        }
+    }
+    fn named(&self, name: usize) -> Said {
+        let names = self.names.borrow();
+        let Name { noun, kind, .. } = &names[name];
+        Said::One(One {
+            name: Some(name),
+            ..One::new(Words::name(name), false, Noun::of(noun), *kind)
+        })
+    }
+}
+
+/// The parts of a piece, as they are said. Each piece asks for what it takes there.
+pub struct Parts<'a> {
+    board: &'a Puzzle,
+    parts: Vec<Part<'a>>,
+}
+
+enum Part<'a> {
+    Tree(Said),
+    New(usize),
+    /// A fixed word, or the name of something in the puzzle.
+    Word(&'a str),
+    Rule {
+        name: &'a str,
+        about: Option<Word>,
+    },
+    Missing,
+    LeftOut,
+}
+
+impl<'a> Teller<'a> {
+    fn parts(
+        &self,
+        piece: Piece,
+        given: &'a [Value],
+        scope: &Scope<'a>,
+        depth: usize,
+    ) -> Parts<'a> {
+        let takes = piece.takes();
+        let last = takes.len() - 1;
+        let count = if takes[last].many {
+            given.len().max(1)
+        } else {
+            takes.len()
+        };
+        let slots: Vec<_> = (0..count)
+            .map(|k| (&takes[k.min(last)], given.get(k)))
+            .collect();
+        let tree = |tree: Option<&'a Value>, scope: &Scope<'a>| {
+            tree.map_or(Said::Nothing, |tree| self.tree(tree, scope, depth + 1))
+        };
+        // The places come first, because a new name takes its word from them.
+        let outside = slots
+            .iter()
+            .map(|(slot, given)| slot.outside.then(|| tree(*given, scope)));
+        let outside: Vec<_> = outside.collect();
+        let mut inside = scope.clone();
+        let is_new = |(slot, _): &&(&Slot, _)| matches!(slot.is, Takes::New { .. });
+        let is_step = slots.iter().filter(is_new).count() > 1;
+        let mut names = vec![];
+        for (slot, given) in &slots {
+            names.push(if let Takes::New { from } = slot.is {
+                let among = outside[from].clone().unwrap_or(Said::Nothing).into_many();
+                // A step can lead away from the places where it begins.
+                let among = if is_step { among.anywhere() } else { among };
+                Some(self.new_name(given.unwrap_or(&Value::Null), &among, &mut inside))
+            } else {
+                None
+            });
+        }
+        let parts = slots.iter().zip(outside).zip(names);
+        let parts = parts.map(|((&(slot, given), outside), name)| {
+            if let Some(said) = outside {
+                return Part::Tree(said);
+            }
+            if let Some(name) = name {
+                return Part::New(name);
+            }
+            match (slot.is, given) {
+                (_, None) if slot.optional => Part::LeftOut,
+                (Takes::Name([Thing::Rule]), Some(Value::String(name))) => Part::Rule {
+                    name,
+                    about: self.about(name, depth),
+                },
+                (Takes::Word(..) | Takes::Name(_), Some(Value::String(word))) => Part::Word(word),
+                (Takes::Word(..) | Takes::Name(_), _) => Part::Missing,
+                _ => Part::Tree(tree(given, &inside)),
+            }
+        });
+        Parts {
+            board: self.board,
+            parts: parts.collect(),
+        }
+    }
+
+    /// The word for what another rule speaks about.
+    fn about(&self, rule: &str, depth: usize) -> Option<Word> {
+        let index = self.rules.iter().position(|one| one["name"] == rule)?;
+        if let Some(known) = self.about.borrow().get(&index) {
+            return known.clone();
+        }
+        // Rules that ask about each other in a circle find nothing here.
+        self.about.borrow_mut().insert(index, None);
+        let each = self.rules[index].get("each")?;
+        let many = self.tree(&each[1], &Scope::new(), depth + 1).into_many();
+        let about = Some((many.noun, many.kind));
+        self.about.borrow_mut().insert(index, about.clone());
+        about
+    }
+}
+
+/// What a value can be read from.
+pub enum Source<'a> {
+    Layer(&'a Layer),
+    Mark,
+    Field,
+    Unknown,
+}
+
+impl Parts<'_> {
+    fn tree(&self, k: usize) -> Said {
+        match self.parts.get(k) {
+            Some(Part::Tree(said)) => said.clone(),
+            _ => Said::Nothing,
+        }
+    }
+    pub fn number(&self, k: usize) -> Number {
+        self.tree(k).into_number()
+    }
+    pub fn truth(&self, k: usize) -> Truth {
+        self.tree(k).into_truth()
+    }
+    pub fn one(&self, k: usize) -> One {
+        self.tree(k).into_one()
+    }
+    pub fn many(&self, k: usize) -> Many {
+        self.tree(k).into_many()
+    }
+    pub fn is_truth(&self, k: usize) -> bool {
+        matches!(self.tree(k), Said::Truth(_))
+    }
+    /// How many parts there are, for a piece that takes any number of them.
+    pub fn count(&self) -> usize {
+        self.parts.len()
+    }
+    pub fn is_left_out(&self, k: usize) -> bool {
+        matches!(self.parts.get(k), Some(Part::LeftOut))
+    }
+    pub fn name(&self, k: usize) -> Option<usize> {
+        match self.parts.get(k) {
+            Some(Part::New(name)) => Some(*name),
+            _ => None,
+        }
+    }
+    /// A fixed word, or the name of something in the puzzle.
+    pub fn word(&self, k: usize) -> &str {
+        match self.parts.get(k) {
+            Some(Part::Word(word) | Part::Rule { name: word, .. }) => word,
+            _ => GAP,
+        }
+    }
+    /// What the rule at this part speaks about.
+    pub fn about(&self, k: usize) -> Many {
+        match self.parts.get(k) {
+            Some(Part::Rule {
+                about: Some((noun, kind)),
+                ..
+            }) => Many::new(noun.clone(), *kind),
+            _ => Many::new(Noun::of("place"), None),
+        }
+    }
+    /// What kind of place a mark lies on, or a set consists of.
+    pub fn kind_given(&self, k: usize) -> Option<Kind> {
+        let name = self.word(k);
+        let mark = self.board.marks.iter().find(|mark| mark.name == name);
+        mark.map(|mark| Kind::Spot(mark.on)).or_else(|| {
+            let set = self.board.sets.iter().position(|set| set.name == name);
+            set.map(Kind::Item)
+        })
+    }
+    pub fn source(&self, k: usize) -> Source<'_> {
+        let name = self.word(k);
+        let layer = self.board.layers.iter().find(|one| one.name == name);
+        if let Some(layer) = layer {
+            Source::Layer(layer)
+        } else if self.board.marks.iter().any(|one| one.name == name) {
+            Source::Mark
+        } else if self
+            .board
+            .sets
+            .iter()
+            .any(|set| set.fields.iter().any(|field| field == name))
+        {
+            Source::Field
+        } else {
+            Source::Unknown
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

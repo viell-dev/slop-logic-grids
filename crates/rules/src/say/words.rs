@@ -1,0 +1,139 @@
+use crate::form::Kind;
+use std::collections::{BTreeSet, HashMap};
+
+/// Text that also speaks about places by name. What it calls them is decided at the end, when it is
+/// clear which other ones it could be mistaken for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Words(Vec<Token>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Token {
+    Text(String),
+    /// `the cell` or `cell A`.
+    Name(usize),
+    /// Follows the word for a place that gets this name: nothing or ` A`.
+    New(usize),
+}
+
+impl From<&str> for Words {
+    fn from(text: &str) -> Self {
+        Self(vec![Token::Text(text.into())])
+    }
+}
+impl From<String> for Words {
+    fn from(text: String) -> Self {
+        Self(vec![Token::Text(text)])
+    }
+}
+impl From<&Words> for Words {
+    fn from(words: &Words) -> Self {
+        words.clone()
+    }
+}
+
+/// Puts words one after the other.
+macro_rules! words {
+    ($($part:expr),+ $(,)?) => {{
+        let mut words = $crate::say::Words::default();
+        $(words.add($part);)+
+        words
+    }};
+}
+pub(crate) use words;
+
+/// A place that a rule gives a name to.
+pub struct Name {
+    pub kind: Option<Kind>,
+    /// The word for such a place.
+    pub noun: String,
+    /// The names that are known where this one is new.
+    pub around: Vec<usize>,
+}
+
+impl Words {
+    pub fn name(name: usize) -> Self {
+        Self(vec![Token::Name(name)])
+    }
+    pub fn new_name(name: Option<usize>) -> Self {
+        Self(name.map(Token::New).into_iter().collect())
+    }
+    pub fn add(&mut self, more: impl Into<Self>) {
+        self.0.extend(more.into().0);
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// What follows a name, if the name comes first and nowhere else.
+    pub fn after(&self, name: usize) -> Option<Self> {
+        let (first, rest) = self.0.split_first()?;
+        let only = *first == Token::Name(name) && !rest.contains(first);
+        only.then(|| Self(rest.to_vec()))
+    }
+    /// Whether it begins like `has no star` or `is not one of them`.
+    pub fn is_no(&self) -> bool {
+        let is_no = |text: &String| {
+            [" has no ", " is not "]
+                .iter()
+                .any(|no| text.starts_with(no))
+        };
+        matches!(self.0.first(), Some(Token::Text(text)) if is_no(text))
+    }
+    /// Puts other words in place of those that it begins with.
+    pub fn instead(&self, start: &str, other: &str) -> Option<Self> {
+        let (Token::Text(first), rest) = self.0.split_first()? else {
+            return None;
+        };
+        let first = first.strip_prefix(start)?;
+        let mut words = Self::from(format!("{other}{first}"));
+        words.0.extend(rest.iter().cloned());
+        Some(words)
+    }
+
+    /// Two places with the same word get letters if both are known at once.
+    pub fn finish(&self, names: &[Name]) -> String {
+        let used: BTreeSet<_> = self
+            .0
+            .iter()
+            .filter_map(|token| match token {
+                Token::Name(name) => Some(*name),
+                _ => None,
+            })
+            .collect();
+        let clash = |&a: &usize, &b: &usize| {
+            names[a].noun == names[b].noun
+                && (names[a].around.contains(&b) || names[b].around.contains(&a))
+        };
+        let needs_letter = |name: &usize| used.iter().any(|other| clash(name, other));
+        let mut letters = HashMap::new();
+        for token in &self.0 {
+            let (Token::Name(name) | Token::New(name)) = token else {
+                continue;
+            };
+            if used.contains(name) && needs_letter(name) && !letters.contains_key(name) {
+                letters.insert(*name, letter(letters.len()));
+            }
+        }
+        let say = |token: &Token| match token {
+            Token::Text(text) => text.clone(),
+            Token::Name(name) => match (letters.get(name), &names[*name].noun) {
+                (Some(letter), noun) => format!("{noun} {letter}"),
+                (None, noun) => format!("the {noun}"),
+            },
+            Token::New(name) => match letters.get(name) {
+                Some(letter) => format!(" {letter}"),
+                None => String::new(),
+            },
+        };
+        self.0.iter().map(say).collect()
+    }
+}
+
+/// `A` to `Z`, and then `A2`.
+fn letter(k: usize) -> String {
+    let letter = char::from(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[k % 26]);
+    match k / 26 {
+        0 => letter.into(),
+        round => format!("{letter}{}", round + 1),
+    }
+}

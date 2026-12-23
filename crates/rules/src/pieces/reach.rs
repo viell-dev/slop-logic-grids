@@ -2,6 +2,7 @@
 use super::Meaning;
 use super::touching::{TOUCH, fits, touching};
 use crate::form::{Given, Kind, Place, Slot, Sort};
+use crate::say::{GAP, Number, Parts, Said, Words, words};
 use crate::walk::{Ask, Member, Mode, Result, Step, Value, ValueOf, Way, bind};
 
 type Gives = std::result::Result<Sort, String>;
@@ -54,8 +55,10 @@ impl Meaning for Reach {
     fn name(self) -> &'static str {
         "reach"
     }
-    fn say(self) -> &'static str {
-        "everything reached from {2} by steps from {0} to {1}{4: } where {3}"
+    fn say(self, of: &Parts) -> Said {
+        let from = of.many(2);
+        let tail = words![" reached from ", from.any(), " by ", steps(of, 3, 4)];
+        Said::Many(from.anywhere().with_tail(tail, true))
     }
     fn gives(self, given: &Given) -> Gives {
         fits(given.kind(2), given.word(4)).map(|()| Sort::Places(given.kind(2)))
@@ -94,8 +97,16 @@ impl Meaning for Steps {
     fn name(self) -> &'static str {
         "steps"
     }
-    fn say(self) -> &'static str {
-        "the fewest steps from {2} to {4}, going from {0} to {1}{5: } where {3}"
+    fn say(self, of: &Parts) -> Said {
+        let words = words![
+            "the fewest steps from ",
+            of.many(2).any(),
+            " to ",
+            of.one(4).is.tight(),
+            ", with ",
+            steps(of, 3, 5),
+        ];
+        Said::Number(Number::new(words, true))
     }
     fn gives(self, given: &Given) -> Gives {
         if given.kind(2) != given.kind(4) {
@@ -124,4 +135,15 @@ impl Meaning for Steps {
         let to = ask.place(4)?;
         Ok(Value::Number(far[to.index].clone()))
     }
+}
+
+/// What one step is like.
+fn steps(of: &Parts, holds: usize, how: usize) -> Words {
+    let name = |k: usize| of.name(k).map_or_else(|| GAP.into(), Words::name);
+    let mut steps = words!["steps from ", name(0), " to ", name(1), " where "];
+    steps.add(&of.truth(holds).yes.words);
+    if !of.is_left_out(how) {
+        steps.add(words![", touching ", of.word(how)]);
+    }
+    steps
 }
