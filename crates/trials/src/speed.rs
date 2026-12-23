@@ -1,9 +1,10 @@
-//! Proves the puzzles of the speed list, each in its three states, and prints how long that takes.
+//! The puzzles of the speed list, each in its three states: proves them and prints how long that
+//! takes, or prints them for something else that does.
 use crate::boards::read;
 use crate::{Outcome, within};
-use logic_grids_engine::prove;
+use logic_grids_engine::{json, prove};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 fn load(path: &Path) -> Value {
@@ -47,6 +48,19 @@ fn states(file: &Value, state: &Value) -> [(Outcome, Value); 3] {
     ]
 }
 
+/// The puzzles with `only` in their name.
+fn list(only: &str) -> impl Iterator<Item = (String, [(Outcome, Value); 3])> {
+    let folder = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/speed"));
+    let Value::Object(all) = load(&folder.join("states.json")) else {
+        panic!("it names every puzzle");
+    };
+    let own = all.into_iter().filter(move |(id, _)| id.contains(only));
+    own.map(move |(id, state)| {
+        let file = load(&folder.join(format!("{id}.json")));
+        (id, states(&file, &state))
+    })
+}
+
 /// Runs the puzzles with `only` in their name, one after another. Gives the number of wrong
 /// verdicts.
 ///
@@ -54,13 +68,9 @@ fn states(file: &Value, state: &Value) -> [(Outcome, Value); 3] {
 /// When the list can't be read.
 #[must_use]
 pub fn run(seconds: u64, only: &str) -> usize {
-    let folder = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/speed"));
-    let all = load(&folder.join("states.json"));
     let (mut wrong, mut slow, mut count) = (0, 0, 0);
-    let ids = all.as_object().expect("it names every puzzle");
-    for (id, state) in ids.iter().filter(|(id, _)| id.contains(only)) {
-        let file = load(&folder.join(format!("{id}.json")));
-        let told = states(&file, state).map(|(right, file)| {
+    for (id, states) in list(only) {
+        let told = states.map(|(right, file)| {
             let puzzle = read(&file);
             let start = Instant::now();
             let outcome = Outcome::from(&prove(&puzzle, &within(seconds)));
@@ -84,4 +94,46 @@ pub fn run(seconds: u64, only: &str) -> usize {
         json!({ "all": count, "without a verdict": slow, "wrong": wrong })
     );
     wrong
+}
+
+/// Every puzzle below a folder, in the same order each time.
+fn puzzles(folder: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(folder).expect("the folder can be read");
+    let mut paths: Vec<_> = entries
+        .map(|entry| entry.expect("the folder can be read").path())
+        .collect();
+    paths.sort();
+    let below = paths.into_iter().flat_map(|path| {
+        if path.is_dir() {
+            puzzles(&path)
+        } else if path.extension().is_some_and(|kind| kind == "json") {
+            vec![path]
+        } else {
+            vec![]
+        }
+    });
+    below.collect()
+}
+
+/// Prints the puzzles of the list, and those that come with the engine, for a comparison with
+/// another build. Every line has a name, the puzzle, and what this build says about it.
+///
+/// # Panics
+/// When one of them can't be read.
+pub fn print_all() {
+    let tell = |name: &str, puzzle: &Value| {
+        let said = json::prove(&puzzle.to_string(), &|| false);
+        let name = json!(name);
+        println!("{{\"name\":{name},\"puzzle\":{puzzle},\"said\":{said}}}");
+    };
+    for (id, states) in list("") {
+        for (right, puzzle) in states {
+            tell(&format!("speed/{id} {right:?}"), &puzzle);
+        }
+    }
+    let engine = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/puzzles"));
+    for path in puzzles(engine) {
+        let name = path.strip_prefix(engine).expect("it lies in there");
+        tell(&format!("puzzles/{}", name.display()), &load(&path));
+    }
 }

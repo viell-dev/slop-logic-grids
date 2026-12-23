@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "npm run build && tsc --noEmit -p . && vitest run --dir tests",
-    "test:browser": "npm run build && playwright test -c browser/playwright.config.ts"
+    "test:browser": "npm run build && playwright test -c browser/playwright.config.ts",
+    "speed": "playwright test -c speed/playwright.config.ts"
   }
 }

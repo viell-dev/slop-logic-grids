@@ -56,5 +56,6 @@ A new piece has to come up in `writer.rs`. A test fails until it does.
 
 ## Another build
 
-`trials lines` prints puzzles with what the engine says about each. The [package for
+`trials lines` prints random puzzles with what the engine says about each. `trials list` prints the
+speed list and the puzzles in `crates/engine/puzzles/` in the same way. The [package for
 browsers](../../packages/engine/README.md#building) compares that with the WebAssembly build.
