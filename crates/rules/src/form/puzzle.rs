@@ -12,7 +12,7 @@ pub struct Place {
 }
 
 /// What stands on a place.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Entry {
     Truth(bool),
     Number(i32),
@@ -208,7 +208,7 @@ impl Puzzle {
 }
 
 /// What a solution holds, or a part of it. By the position of the layer and the number of the place.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Answer(pub Vec<Vec<Option<Entry>>>);
 
 impl Answer {
