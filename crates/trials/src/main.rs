@@ -10,7 +10,8 @@ const USAGE: &str = "Usage:
   trials every [seconds] [first seed]            compares with trying every answer
   trials judge [seconds] [first seed] [solver]   compares with a solver of MiniZinc
   trials speed [seconds for each] [part of a name]
-  trials lines [count] [first seed]              prints puzzles with what the engine says";
+  trials lines [count] [first seed]              prints random puzzles with what the engine says
+  trials list                                    prints those that are kept in files, the same way";
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -40,6 +41,10 @@ fn main() -> ExitCode {
         Some(&"speed") => speed::run(amount, args.get(2).unwrap_or(&"")),
         Some(&"lines") => {
             print_lines(amount, first);
+            0
+        }
+        Some(&"list") => {
+            speed::print_all();
             0
         }
         _ => {

@@ -43,5 +43,14 @@ target/release/trials speed
 The clock runs from the puzzle in memory to the verdict, with the translation, the solver and the
 checker on one thread. The limit is 10 seconds each. `trials speed 60 loop` gives 60 seconds, and
 only takes the puzzles with `loop` in their name. Compare only runs on the same computer, with
-nothing else running. The goal is a verdict within the limit for at least 95% of them in a browser,
-where everything is slower, and never a wrong one.
+nothing else running.
+
+The goal is a verdict within the limit for at least 95% of them in a browser, where everything is
+slower, and never a wrong one. There the clock also runs while the file is read, and on the way to
+the worker and back:
+
+```sh
+target/release/trials list > list.jsonl
+npm run build -w @logic-grids/engine
+LIST="$PWD/list.jsonl" npm run speed -w @logic-grids/engine
+```

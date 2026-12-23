@@ -4,5 +4,5 @@
     "erasableSyntaxOnly": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "tests", "browser"]
+  "include": ["src", "tests", "browser", "speed"]
 }

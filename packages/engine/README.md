@@ -34,4 +34,8 @@ with the ordinary build. To compare more, for example before a new version of Ru
 
 ```sh
 target/release/trials lines 20000 1000 | node packages/engine/tests/same.ts
+target/release/trials list | node packages/engine/tests/same.ts
 ```
+
+The second line takes the larger puzzles that are kept in this repository. [The speed
+list](../../crates/trials/speed/README.md#measuring) says how to measure them in a browser.
