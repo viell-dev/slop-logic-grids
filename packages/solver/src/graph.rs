@@ -145,7 +145,6 @@ impl Connected {
             g: self,
             values: self.literals.iter().map(|&x| val(x)).collect(),
             seen: vec![0; self.literals.len()],
-
             bridges: vec![],
         };
         d.visit(root);
@@ -167,7 +166,7 @@ impl Connected {
             outside.push(i);
         }
         if !outside.is_empty() {
-            let mut why = d.boundary(root, None);
+            let mut why = d.boundary(root, None, usize::MAX);
             why.push(self.literals[root]);
             for i in outside {
                 crate::tick(out.len());
@@ -178,8 +177,10 @@ impl Connected {
                 });
             }
         }
-        for &(bridge, target) in &d.bridges {
-            crate::poll();
+        for (i, &(bridge, target)) in d.bridges.iter().enumerate() {
+            if i % 32 == 0 {
+                crate::poll();
+            }
             let mut why = d.cut(target, root, Some(bridge));
             why.extend([self.literals[root], self.literals[target]]);
             out.push(Step {
@@ -195,7 +196,6 @@ struct Walk<'a> {
     g: &'a Connected,
     values: Vec<i8>,
     seen: Vec<usize>,
-
     bridges: Vec<(usize, usize)>,
 }
 impl Walk<'_> {
@@ -203,80 +203,89 @@ impl Walk<'_> {
     // already true, so a separating child needs just one true descendant.
     fn visit(&mut self, root: usize) {
         // Use an explicit stack. Even a path can exceed the Wasm call stack.
-        struct Visit {
+        struct Visit<'a> {
             vertex: usize,
-            next: usize,
+            neighbors: std::slice::Iter<'a, usize>,
             low: usize,
             witness: Option<usize>,
         }
+        let enter = |vertex: usize, low| Visit {
+            vertex,
+            low,
+            neighbors: self.g.adj[vertex].iter(),
+            witness: (self.values[vertex] > 0).then_some(vertex),
+        };
         let mut clock = 1;
         self.seen[root] = clock;
-        let mut stack = vec![Visit {
-            vertex: root,
-            next: 0,
-            low: clock,
-            witness: Some(root),
-        }];
-        while let Some(node) = stack.last_mut() {
-            let u = node.vertex;
-            if let Some(&v) = self.g.adj[u].get(node.next) {
-                crate::tick(node.next);
-                node.next += 1;
+        let mut current = enter(root, clock);
+        let mut edges = 0usize;
+        let mut stack = Vec::with_capacity(self.values.len().min(2048));
+        'walk: loop {
+            while let Some(&v) = current.neighbors.next() {
+                edges = edges.wrapping_add(1);
+                crate::tick(edges);
                 if self.values[v] < 0 {
                     continue;
                 }
-                if self.seen[v] != 0 {
-                    node.low = node.low.min(self.seen[v]);
-                } else {
-                    clock += 1;
-                    crate::tick(clock);
-                    self.seen[v] = clock;
-                    stack.push(Visit {
-                        vertex: v,
-                        next: 0,
-                        low: clock,
-                        witness: (self.values[v] > 0).then_some(v),
-                    });
+                let seen = self.seen[v];
+                if seen != 0 {
+                    current.low = current.low.min(seen);
+                    continue;
                 }
-            } else {
-                let child = stack.pop().unwrap();
-                if let Some(parent) = stack.last_mut() {
-                    let p = parent.vertex;
-                    parent.low = parent.low.min(child.low);
-                    if let Some(t) = child.witness {
-                        parent.witness = Some(t);
-                        if self.values[p] == 0 && child.low >= self.seen[p] {
-                            self.bridges.push((p, t));
-                        }
-                    }
+                clock += 1;
+                self.seen[v] = clock;
+                stack.push(current);
+                current = enter(v, clock);
+                continue 'walk;
+            }
+            let Some(mut parent) = stack.pop() else {
+                break;
+            };
+            parent.low = parent.low.min(current.low);
+            if let Some(t) = current.witness {
+                parent.witness = Some(t);
+                let u = parent.vertex;
+                if self.values[u] == 0 && current.low >= self.seen[u] {
+                    self.bridges.push((u, t));
                 }
             }
+            current = parent;
         }
     }
     // With the bridge removed, one closed boundary suffices as the cut.
     fn cut(&self, a: usize, b: usize, omit: Option<usize>) -> Vec<i32> {
-        let left = self.boundary(a, omit);
-        let right = self.boundary(b, omit);
+        let left = self.boundary(a, omit, usize::MAX);
+        if left.is_empty() {
+            return left;
+        }
+        let right = self.boundary(b, omit, left.len());
         if left.len() <= right.len() {
             left
         } else {
             right
         }
     }
-    fn boundary(&self, start: usize, omit: Option<usize>) -> Vec<i32> {
+    fn boundary(&self, start: usize, omit: Option<usize>, limit: usize) -> Vec<i32> {
         let mut seen = vec![false; self.values.len()];
         let mut stack = vec![start];
         seen[start] = true;
         let mut cut = vec![];
+        let mut edges = 0usize;
         while let Some(u) = stack.pop() {
-            for (j, &v) in self.g.adj[u].iter().enumerate() {
-                crate::tick(j);
+            for &v in &self.g.adj[u] {
+                edges = edges.wrapping_add(1);
+                crate::tick(edges);
                 if seen[v] || Some(v) == omit {
                     continue;
                 }
                 seen[v] = true;
                 if self.values[v] < 0 {
                     cut.push(-self.g.literals[v]);
+                    // A tie picks the first boundary, so stop as soon
+                    // as this side cannot improve the explanation.
+                    if cut.len() == limit {
+                        return cut;
+                    }
                 } else {
                     stack.push(v);
                 }
