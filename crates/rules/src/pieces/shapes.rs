@@ -2,6 +2,7 @@
 use super::Meaning;
 use crate::form::{Given, Kind, Place, Slot, Sort, Words};
 use crate::grids::{Grid, How, Move};
+use crate::say::{GAP, Noun, One, Parts, Said, Truth, words};
 use crate::walk::{Ask, Comparison, Member, Mode, Result, Term, Value, ValueOf};
 use std::collections::{HashMap, HashSet};
 
@@ -14,8 +15,26 @@ impl Meaning for Opposite {
     fn name(self) -> &'static str {
         "opposite"
     }
-    fn say(self) -> &'static str {
-        "what lies opposite to {0} across {1}"
+    fn say(self, of: &Parts) -> Said {
+        let (from, around) = (of.one(0), of.one(1));
+        let kind_noun = match from.kind {
+            Some(Kind::Spot(spot)) => spot.word(),
+            _ => GAP,
+        };
+        let words = words![
+            "the ",
+            kind_noun,
+            " opposite to ",
+            from.is.tight(),
+            " across ",
+            &around.is.words
+        ];
+        Said::One(One::new(
+            words,
+            around.is.loose,
+            Noun::of(kind_noun),
+            from.kind,
+        ))
     }
     fn gives(self, given: &Given) -> Gives {
         let (Kind::Spot(_), Kind::Spot(around)) = (given.kind(0), given.kind(1)) else {
@@ -63,8 +82,17 @@ impl Meaning for SameShape {
     fn name(self) -> &'static str {
         "same shape"
     }
-    fn say(self) -> &'static str {
-        "{0} and {1} have the same shape when {2}"
+    fn say(self, of: &Parts) -> Said {
+        let [one, other] = [0, 1].map(|k| of.many(k).tight());
+        let how = match of.word(2) {
+            "moved" => String::new(),
+            how => format!(" when {how}"),
+        };
+        let say = |have: &str| words![&one, " and ", &other, have, &how[..]];
+        Said::Truth(
+            Truth::new(say(" have the same shape"), false)
+                .or_no(say(" do not have the same shape")),
+        )
     }
     fn gives(self, given: &Given) -> Gives {
         match (0..2).find(|&k| given.kind(k) != Kind::CELL) {

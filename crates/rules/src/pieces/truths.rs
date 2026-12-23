@@ -3,6 +3,9 @@ use super::Meaning;
 use super::numbers::{WITH_VALUES, over, read_where};
 use super::touching::{TOUCH, fits, touching};
 use crate::form::{Given, Kind, Named, Place, Slot, Sort, Thing};
+use crate::say::{
+    Many, Number, Parts, Phrase, Said, Truth, Words as SayWords, has, with_article, words,
+};
 use crate::walk::{Ask, Comparison, Mode, Read, Result, Value, ValueOf, Way, WebLink, bind};
 use std::collections::HashMap;
 
@@ -22,15 +25,47 @@ impl Meaning for Compare {
             Comparison::AtLeast => ">=",
         }
     }
-    fn say(self) -> &'static str {
-        match self.0 {
-            Comparison::Equal => "{0} is {1}",
-            Comparison::Unequal => "{0} is not {1}",
-            Comparison::Less => "{0} is less than {1}",
-            Comparison::AtMost => "{0} is at most {1}",
-            Comparison::More => "{0} is more than {1}",
-            Comparison::AtLeast => "{0} is at least {1}",
+    fn say(self, of: &Parts) -> Said {
+        if of.is_truth(0) && of.is_truth(1) {
+            let [one, other] = [0, 1].map(|k| of.truth(k).yes.tight());
+            let same = words![&one, " exactly when ", &other];
+            let words = match self.0 {
+                Comparison::Equal => Some(same),
+                Comparison::Unequal => {
+                    Some(words!["either ", one, " or ", other, ", but not both"])
+                }
+                _ => None,
+            };
+            if let Some(words) = words {
+                return Said::Truth(Truth::new(words, true));
+            }
         }
+        let (mut one, mut other) = (of.number(0), of.number(1));
+        let mut how = self.0;
+        // "The digit is more than 3" instead of "3 is less than the digit". Whatever ends in a part
+        // of its own comes last as well.
+        let ends_openly = |one: &Number, other: &Number| one.is.loose && !other.is.loose;
+        if other.fixed.is_none() && (one.fixed.is_some() || ends_openly(&one, &other)) {
+            std::mem::swap(&mut one, &mut other);
+            how = how.swapped();
+        }
+        let say = |how| match (&one.count, other.fixed) {
+            (Some(among), Some(count)) => there_are(among, how, count),
+            (_, Some(_)) if how == Comparison::Equal && one.is.loose => {
+                words![&other.is.words, " is ", &one.is.words]
+            }
+            _ => words![
+                one.is.tight(),
+                is(how, other.fixed.is_some()),
+                &other.is.words
+            ],
+        };
+        let truth = Truth::new(say(how), one.is.loose || other.is.loose);
+        Said::Truth(if one.sure && other.sure {
+            truth.or_no(say(how.opposite()))
+        } else {
+            truth
+        })
     }
     fn gives(self, given: &Given) -> Gives {
         let truths = [0, 1].iter().all(|&k| given.sort(k) == Some(Sort::Truth));
@@ -75,11 +110,30 @@ impl Meaning for Join {
             Self::Or => "or",
         }
     }
-    fn say(self) -> &'static str {
-        match self {
-            Self::And => "{0} and {1}",
-            Self::Or => "{0} or {1}",
-        }
+    fn say(self, of: &Parts) -> Said {
+        let [link, opposite] = match self {
+            Self::And => [", and ", ", or "],
+            Self::Or => [", or ", ", and "],
+        };
+        let all: Vec<_> = (0..of.count()).map(|k| of.truth(k)).collect();
+        let [one] = &all[..] else {
+            let join = |link: &str, all: Vec<&Phrase>| {
+                let mut words = all[0].tight();
+                for one in &all[1..] {
+                    words.add(link);
+                    words.add(one.tight());
+                }
+                words
+            };
+            let truth = Truth::new(join(link, all.iter().map(|one| &one.yes).collect()), true);
+            // "Neither of them" is "not the one, and not the other".
+            let no: Option<Vec<_>> = all.iter().map(|one| one.no.as_ref()).collect();
+            return Said::Truth(match no {
+                Some(no) => truth.or_no(join(opposite, no)),
+                None => truth,
+            });
+        };
+        Said::Truth(one.clone())
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Truth)
@@ -109,8 +163,8 @@ impl Meaning for Not {
     fn name(self) -> &'static str {
         "not"
     }
-    fn say(self) -> &'static str {
-        "not: {0}"
+    fn say(self, of: &Parts) -> Said {
+        Said::Truth(of.truth(0).opposite())
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Truth)
@@ -129,8 +183,10 @@ impl Meaning for If {
     fn name(self) -> &'static str {
         "if"
     }
-    fn say(self) -> &'static str {
-        "if {0} then {1}"
+    fn say(self, of: &Parts) -> Said {
+        let (one, other) = (of.truth(0), of.truth(1));
+        let words = words!["if ", &one.yes.words, ", then ", &other.yes.words];
+        Said::Truth(Truth::new(words, true))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Truth)
@@ -159,11 +215,9 @@ impl Meaning for All {
             Self::Some => "some",
         }
     }
-    fn say(self) -> &'static str {
-        match self {
-            Self::All => "for every {0} in {1}: {2}",
-            Self::Some => "for at least one {0} in {1}: {2}",
-        }
+    fn say(self, of: &Parts) -> Said {
+        let all = matches!(self, Self::All);
+        Said::Truth(of.truth(2).over(of.name(0), &of.many(1), all))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Truth)
@@ -205,8 +259,16 @@ impl Meaning for Distinct {
     fn name(self) -> &'static str {
         "distinct"
     }
-    fn say(self) -> &'static str {
-        "{2} differs for all {0} in {1}"
+    fn say(self, of: &Parts) -> Said {
+        let number = of.number(2);
+        let over = number.over(of.name(0), &of.many(1));
+        let words = match (over.loose, number.sure) {
+            (false, true) => words![&over.words, " are all different"],
+            (false, false) => words![&over.words, " are all different, and none is missing"],
+            (true, true) => words!["there are no repeats among ", &over.words],
+            (true, false) => words!["nothing repeats and nothing is missing among ", &over.words],
+        };
+        Said::Truth(Truth::new(words, over.loose || !number.sure))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Truth)
@@ -230,8 +292,26 @@ impl Meaning for Connected {
     fn name(self) -> &'static str {
         "connected"
     }
-    fn say(self) -> &'static str {
-        "all {0} in {1}{2: where } hang together{3: }"
+    fn say(self, of: &Parts) -> Said {
+        let mut among = of.many(1);
+        if !of.is_left_out(2) {
+            among = among.for_which(of.name(0), &of.truth(2));
+        }
+        let how = if of.is_left_out(3) {
+            String::new()
+        } else {
+            format!(", touching {}", of.word(3))
+        };
+        let (cells, how) = (among.the(), &how[..]);
+        Said::Truth(if among.loose {
+            let comma = if how.is_empty() { "" } else { "," };
+            let say = |pieces: &str| words![pieces, how, comma, " formed by ", &cells];
+            Truth::new(say("one piece is"), true).or_no(say("more than one piece is"))
+        } else {
+            let say = |are: &str| words![&cells, are, how];
+            Truth::new(say(" are in one piece"), !how.is_empty())
+                .or_no(say(" are not in one piece"))
+        })
     }
     fn gives(self, given: &Given) -> Gives {
         fits(given.kind(1), given.word(3)).map(|()| Sort::Truth)
@@ -293,8 +373,9 @@ impl Meaning for Has {
     fn name(self) -> &'static str {
         "has"
     }
-    fn say(self) -> &'static str {
-        "{1} has a {0}"
+    fn say(self, of: &Parts) -> Said {
+        let word = of.word(0);
+        Said::Truth(has(&of.one(1), &with_article(word), word))
     }
     fn gives(self, given: &Given) -> Gives {
         read_where(given)?;
@@ -331,8 +412,14 @@ impl Meaning for In {
     fn name(self) -> &'static str {
         "in"
     }
-    fn say(self) -> &'static str {
-        "{0} is one of {1}"
+    fn say(self, of: &Parts) -> Said {
+        let (one, among) = (of.one(0).is.tight(), of.many(1));
+        let [is, not] = match among.only {
+            Some(_) => [" is ", " is not "],
+            None => [" is one of ", " is not one of "],
+        };
+        let say = |is: &str| words![&one, is, among.the()];
+        Said::Truth(Truth::new(say(is), among.loose).or_no(say(not)))
     }
     fn gives(self, given: &Given) -> Gives {
         given.same_kind(0, 1).map(|()| Sort::Truth)
@@ -360,8 +447,17 @@ impl Meaning for Holds {
     fn name(self) -> &'static str {
         "holds"
     }
-    fn say(self) -> &'static str {
-        "'{0}' holds{1: for }"
+    fn say(self, of: &Parts) -> Said {
+        let (rule, at) = (
+            of.word(0),
+            if of.is_left_out(1) {
+                words![""]
+            } else {
+                words![" for ", of.one(1).is.tight()]
+            },
+        );
+        let say = |holds: &str| words!["'", rule, holds, &at];
+        Said::Truth(Truth::new(say("' holds"), false).or_no(say("' does not hold")))
     }
     fn gives(self, given: &Given) -> Gives {
         let name = given.other().name;
@@ -399,5 +495,39 @@ impl Meaning for Holds {
             &inside,
             Way::Asked,
         )?))
+    }
+}
+
+fn is(how: Comparison, with_fixed: bool) -> &'static str {
+    match how {
+        Comparison::Equal if with_fixed => " is ",
+        Comparison::Equal => " equals ",
+        Comparison::Unequal if with_fixed => " is not ",
+        Comparison::Unequal => " differs from ",
+        Comparison::Less => " is less than ",
+        Comparison::AtMost => " is at most ",
+        Comparison::More => " is more than ",
+        Comparison::AtLeast => " is at least ",
+    }
+}
+/// `there are at most 2 cells with a star`
+fn there_are(among: &Many, how: Comparison, count: i64) -> SayWords {
+    let how = match how {
+        Comparison::Equal if count == 0 => return words!["there is no ", among.each(None)],
+        Comparison::Equal => "exactly ",
+        Comparison::Unequal if count == 0 => {
+            return words!["there is at least 1 ", among.each(None)];
+        }
+        Comparison::Unequal => "not exactly ",
+        Comparison::Less => "fewer than ",
+        Comparison::AtMost => "at most ",
+        Comparison::More => "more than ",
+        Comparison::AtLeast => "at least ",
+    };
+    let count_words = count.to_string();
+    if count == 1 {
+        words!["there is ", how, count_words, " ", among.each(None)]
+    } else {
+        words!["there are ", how, count_words, " ", among.bare()]
     }
 }

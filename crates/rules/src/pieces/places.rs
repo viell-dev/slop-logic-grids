@@ -2,6 +2,7 @@
 use super::Meaning;
 use crate::form::{Given, Kind, Named, Node, Place, Puzzle, Slot, Sort, Thing, Words};
 use crate::grids::Spot;
+use crate::say::{GAP, Many, Noun, One, Parts, Said, words};
 use crate::walk::{Ask, Member, Mode, Result, Value, ValueOf, Walker, Way, bind};
 
 type Gives = std::result::Result<Sort, String>;
@@ -21,7 +22,7 @@ const KIND: Slot = Slot::word(
 const ONLY_BY_CORNER: &str = "only by corner";
 
 /// The kind that such a word means, and whether only the inner ones are meant.
-fn read_kind(word: Option<&str>) -> (Kind, bool) {
+pub fn read_kind(word: Option<&str>) -> (Kind, bool) {
     let word = word.unwrap_or_default();
     let inner = word.strip_prefix("inner ");
     let spot = Spot::called(inner.unwrap_or(word));
@@ -49,8 +50,9 @@ impl Meaning for Every {
     fn name(self) -> &'static str {
         "every"
     }
-    fn say(self) -> &'static str {
-        "every {0}"
+    fn say(self, of: &Parts) -> Said {
+        let (kind, _) = read_kind(Some(of.word(0)));
+        Said::Many(Many::new(Noun::of(of.word(0)), Some(kind)))
     }
     fn gives(self, given: &Given) -> Gives {
         Ok(Sort::Places(read_kind(given.word(0)).0))
@@ -76,8 +78,12 @@ impl Meaning for Lines {
     fn name(self) -> &'static str {
         "lines"
     }
-    fn say(self) -> &'static str {
-        "every line ({0})"
+    fn say(self, of: &Parts) -> Said {
+        let noun = match of.word(0) {
+            "any" => "line",
+            family => family,
+        };
+        Said::Many(Many::new(Noun::of(noun), Some(Kind::Line)))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Places(Kind::Line))
@@ -102,8 +108,8 @@ impl Meaning for GivenAll {
     fn name(self) -> &'static str {
         "given"
     }
-    fn say(self) -> &'static str {
-        "every {0}"
+    fn say(self, of: &Parts) -> Said {
+        Said::Many(Many::new(Noun::of(of.word(0)), of.kind_given(0)))
     }
     fn gives(self, given: &Given) -> Gives {
         Ok(Sort::Places(match given.named(0) {
@@ -160,8 +166,26 @@ impl Meaning for At {
     fn name(self) -> &'static str {
         "at"
     }
-    fn say(self) -> &'static str {
-        "the {1}s at {0}{2:, }"
+    fn say(self, of: &Parts) -> Said {
+        let from = of.one(0);
+        let (what, _) = read_kind(Some(of.word(1)));
+        let lie = match (from.kind, what) {
+            (Some(Kind::Spot(Spot::Cell)), Kind::Spot(Spot::Cell)) => {
+                match (of.is_left_out(2), of.word(2)) {
+                    (true, _) => " next to ",
+                    (_, ONLY_BY_CORNER) => " touching only a corner of ",
+                    (_, GAP) => " touching ___ of ",
+                    _ => " touching a side or corner of ",
+                }
+            }
+            (Some(Kind::Line | Kind::Item(_) | Kind::Area(_)), _) => " in ",
+            (Some(Kind::Spot(Spot::Side)), Kind::Spot(Spot::Side)) => " meeting ",
+            (Some(Kind::Spot(Spot::Side)), Kind::Spot(Spot::Corner)) => " at the ends of ",
+            (Some(Kind::Spot(Spot::Corner)), Kind::Spot(Spot::Corner)) => " next to ",
+            _ => " at ",
+        };
+        let many = Many::new(Noun::of(of.word(1)), Some(what));
+        Said::Many(many.with_tail(words![lie, &from.is.words], from.is.loose))
     }
     fn gives(self, given: &Given) -> Gives {
         let (from, puzzle) = (given.kind(0), given.puzzle);
@@ -225,8 +249,8 @@ impl Meaning for Where {
     fn name(self) -> &'static str {
         "where"
     }
-    fn say(self) -> &'static str {
-        "those {0} of {1} where {2}"
+    fn say(self, of: &Parts) -> Said {
+        Said::Many(of.many(1).for_which(of.name(0), &of.truth(2)))
     }
     fn gives(self, given: &Given) -> Gives {
         Ok(Sort::Places(given.kind(1)))
@@ -282,8 +306,8 @@ impl Meaning for AreasAll {
     fn name(self) -> &'static str {
         "areas"
     }
-    fn say(self) -> &'static str {
-        "every {0}"
+    fn say(self, of: &Parts) -> Said {
+        Said::Many(Many::new(Noun::of(of.word(0)), Some(Kind::Area(0))))
     }
     fn gives(self, given: &Given) -> Gives {
         match given.named(0) {
@@ -323,8 +347,11 @@ impl Meaning for AreaOf {
     fn name(self) -> &'static str {
         "area"
     }
-    fn say(self) -> &'static str {
-        "the cells of the {0} of {1}"
+    fn say(self, of: &Parts) -> Said {
+        let cell = of.one(1);
+        let tail = words![" in the ", of.word(0), " of ", &cell.is.words];
+        let cells = Many::new(Noun::of("cell"), Some(Kind::CELL));
+        Said::Many(cells.with_tail(tail, cell.is.loose))
     }
     fn gives(self, given: &Given) -> Gives {
         match given.named(0) {
@@ -350,8 +377,9 @@ impl Meaning for About {
     fn name(self) -> &'static str {
         "about"
     }
-    fn say(self) -> &'static str {
-        "everything that '{0}' speaks about"
+    fn say(self, of: &Parts) -> Said {
+        let tail = words![" that '", of.word(0), "' is about"];
+        Said::Many(of.about(0).with_tail(tail, false))
     }
     fn gives(self, given: &Given) -> Gives {
         let other = given.other();
@@ -385,11 +413,19 @@ impl Meaning for End {
             Self::Last => "last",
         }
     }
-    fn say(self) -> &'static str {
-        match self {
-            Self::First => "the first of {0}",
-            Self::Last => "the last of {0}",
-        }
+    fn say(self, of: &Parts) -> Said {
+        let which = match self {
+            Self::First => "the first ",
+            Self::Last => "the last ",
+        };
+        let among = of.many(0);
+        let (noun, kind) = (among.noun.clone(), among.kind);
+        Said::One(One::new(
+            words![which, among.each(None)],
+            among.loose,
+            noun,
+            kind,
+        ))
     }
     fn gives(self, given: &Given) -> Gives {
         if given.is_open(0) {

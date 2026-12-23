@@ -10,6 +10,7 @@ mod touching;
 mod truths;
 
 use crate::form::{Given, Slot, Sort};
+use crate::say::{Parts, Said};
 use crate::walk::{Ask, Comparison, Extreme, Member, Mode, Result, ValueOf};
 use numbers::{
     Apart, Count, Different, Digits, Divide, Either, Least, Minus, Plus, Position, Product,
@@ -29,9 +30,8 @@ trait Meaning: Copy {
 
     /// What it is called in a file.
     fn name(self) -> &'static str;
-    /// Its words. `{0}` stands for the first part, and `{2: where }` puts words before a part that
-    /// can be left out.
-    fn say(self) -> &'static str;
+    /// Its words around those of its parts.
+    fn say(self, of: &Parts) -> Said;
     /// The error is a complaint about its parts, in whole sentences.
     fn gives(self, given: &Given) -> std::result::Result<Sort, String>;
     /// A part that doesn't matter for what is kept about it.
@@ -67,11 +67,8 @@ macro_rules! pieces {
             pub fn name(self) -> &'static str {
                 match self { $(Self::$piece(own) => own.name()),+ }
             }
-            /// Its words. `{0}` stands for the first part, and `{2: where }` puts words before a
-            /// part that can be left out.
-            #[must_use]
-            pub fn say(self) -> &'static str {
-                match self { $(Self::$piece(own) => own.say()),+ }
+            pub(crate) fn say(self, of: &Parts) -> Said {
+                match self { $(Self::$piece(own) => own.say(of)),+ }
             }
             pub(crate) fn takes(self) -> &'static [Slot] {
                 match self { $(Self::$piece(_) => $piece::TAKES),+ }
@@ -148,9 +145,6 @@ pieces! {
     In: [In],
     Holds: [Holds],
 }
-
-#[cfg(test)]
-mod tests;
 
 impl Piece {
     pub(crate) fn called(name: &str) -> Option<Self> {

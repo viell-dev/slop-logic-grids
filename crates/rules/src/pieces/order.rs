@@ -1,7 +1,9 @@
 //! Pieces about what comes first in a list of places, such as the cells of a line.
 use super::Meaning;
+use super::places::read_kind;
 use crate::form::{Given, Kind, Place, Slot, Sort, Words};
 use crate::grids::Spot;
+use crate::say::{Many, Noun, One, Parts, Said, words};
 use crate::walk::{Ask, Member, Mode, Result, Value, ValueOf, Way, bind};
 
 type Gives = std::result::Result<Sort, String>;
@@ -19,11 +21,12 @@ impl Meaning for Beside {
             Self::After => "after",
         }
     }
-    fn say(self) -> &'static str {
-        match self {
-            Self::Before => "what comes before {0} in {1}",
-            Self::After => "what comes after {0} in {1}",
-        }
+    fn say(self, of: &Parts) -> Said {
+        let lies = match self {
+            Self::Before => " before ",
+            Self::After => " after ",
+        };
+        Said::Many(of.many(1).that(&words![lies, of.one(0).is.tight()]))
     }
     fn gives(self, given: &Given) -> Gives {
         given.same_kind(0, 1).map(|()| Sort::Places(given.kind(1)))
@@ -58,8 +61,18 @@ impl Meaning for While {
     fn name(self) -> &'static str {
         "while"
     }
-    fn say(self) -> &'static str {
-        "{0} from the start of {1}, as long as {2}"
+    fn say(self, of: &Parts) -> Said {
+        let (among, holds) = (of.many(1), of.truth(2));
+        let among = Many {
+            name: of.name(0),
+            ..among
+        };
+        let tail = words![
+            &among.tail,
+            ", from the first one on, as long as ",
+            &holds.yes.words
+        ];
+        Said::Many(among.with_tail(tail, true))
     }
     fn gives(self, given: &Given) -> Gives {
         Ok(Sort::Places(given.kind(1)))
@@ -100,8 +113,12 @@ impl Meaning for Look {
     fn name(self) -> &'static str {
         "direction"
     }
-    fn say(self) -> &'static str {
-        "{0}"
+    fn say(self, of: &Parts) -> Said {
+        let noun = Noun::of("direction");
+        Said::One(One {
+            fixed: true,
+            ..One::new(of.word(0), false, noun, Some(Kind::Direction))
+        })
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Place(Kind::Direction))
@@ -128,8 +145,16 @@ impl Meaning for Ray {
     fn name(self) -> &'static str {
         "ray"
     }
-    fn say(self) -> &'static str {
-        "every {2} from {0} on, looking {1}"
+    fn say(self, of: &Parts) -> Said {
+        let (from, to) = (of.one(0), of.one(1));
+        let to = if to.fixed {
+            to.is.words
+        } else {
+            words!["in ", to.is.tight()]
+        };
+        let (kind, _) = read_kind(Some(of.word(2)));
+        let tail = words![" passed when looking ", to, " from ", from.is.tight()];
+        Said::Many(Many::new(Noun::of(of.word(2)), Some(kind)).with_tail(tail, false))
     }
     fn gives(self, given: &Given) -> Gives {
         if given.kind(0) != Kind::CELL {

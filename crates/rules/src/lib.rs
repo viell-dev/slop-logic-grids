@@ -10,6 +10,7 @@ mod check;
 mod form;
 mod grids;
 mod pieces;
+mod say;
 #[expect(
     clippy::missing_errors_doc,
     reason = "whatever goes wrong here is a `Halt`, which says why"
@@ -24,6 +25,7 @@ pub use form::{
 };
 pub use grids::{At, Grid, How, Spot};
 pub use pieces::Piece;
+pub use say::Sentences;
 pub use walk::{
     Ask, Asked, Case, Comparison, Count, Counted, ELSEWHERE, Extreme, Halt, Member, Mode,
     Part as AskedPart, Read, Reads, Result, Step, Term, Value, ValueOf, Walker, Way, WebLink, bind,

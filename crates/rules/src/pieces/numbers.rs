@@ -1,6 +1,7 @@
 //! Pieces that give a number.
 use super::Meaning;
 use crate::form::{Given, Kind, Named, Place, Slot, Sort, Thing};
+use crate::say::{Noun, Number, Parts, ReadAt, Said, Source, Truth, has, with_article, words};
 use crate::walk::{
     Ask, Comparison, Counted, Extreme, Member, Mode, Read, Result, Term, Value, ValueOf, Way, bind,
 };
@@ -79,8 +80,43 @@ impl Meaning for Reading {
     fn name(self) -> &'static str {
         "value"
     }
-    fn say(self) -> &'static str {
-        "the {0}{1: of }"
+    fn say(self, of: &Parts) -> Said {
+        let word = of.word(0);
+        let source = of.source(0);
+        let is_truth = matches!(source, Source::Layer(layer) if layer.values.is_none());
+        if of.is_left_out(1) {
+            return if is_truth {
+                let yes = words!["there is ", with_article(word)];
+                Said::Truth(Truth::new(yes, false).or_no(words!["there is no ", word]))
+            } else {
+                Said::Number(Number::new(words!["the ", word], false))
+            };
+        }
+        let at = of.one(1);
+        if is_truth {
+            return Said::Truth(has(&at, word, word));
+        }
+        // A mark is the word for its places as well: "the number on the clue".
+        let (noun, link) = match source {
+            Source::Mark if at.name.is_some() && at.noun.one == word => ("number", " on "),
+            Source::Mark => (word, " at "),
+            Source::Field => (word, " written on "),
+            _ => (word, " of "),
+        };
+        let sure = match source {
+            Source::Layer(layer) => !layer.empty && layer.lies.iter().all(|&lies| lies),
+            _ => false,
+        };
+        let words = words!["the ", noun, link, &at.is.words];
+        let number = Number {
+            read: at.name.map(|name| ReadAt {
+                noun: Noun::of(noun),
+                link,
+                name,
+            }),
+            ..Number::new(words, at.is.loose)
+        };
+        Said::Number(number.sure(sure && at.name.is_some()))
     }
     fn gives(self, given: &Given) -> Gives {
         read_where(given)?;
@@ -133,8 +169,12 @@ impl Meaning for Count {
     fn name(self) -> &'static str {
         "count"
     }
-    fn say(self) -> &'static str {
-        "the number of {0} in {1}{2: where }"
+    fn say(self, of: &Parts) -> Said {
+        let mut among = of.many(1);
+        if !of.is_left_out(2) {
+            among = among.for_which(of.name(0), &of.truth(2));
+        }
+        Said::Number(Number::count(among))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -180,8 +220,11 @@ impl Meaning for Sum {
     fn name(self) -> &'static str {
         "sum"
     }
-    fn say(self) -> &'static str {
-        "the sum of {2} over {0} in {1}"
+    fn say(self, of: &Parts) -> Said {
+        let number = of.number(2);
+        let over = number.over(of.name(0), &of.many(1));
+        let words = words!["the sum of ", &over.words];
+        Said::Number(Number::new(words, over.loose).sure(number.sure))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -201,8 +244,12 @@ impl Meaning for Product {
     fn name(self) -> &'static str {
         "product"
     }
-    fn say(self) -> &'static str {
-        "the product of {2} over {0} in {1}"
+    fn say(self, of: &Parts) -> Said {
+        let over = of.number(2).over(of.name(0), &of.many(1));
+        Said::Number(Number::new(
+            words!["the product of ", &over.words],
+            over.loose,
+        ))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -231,8 +278,10 @@ impl Meaning for Different {
     fn name(self) -> &'static str {
         "different"
     }
-    fn say(self) -> &'static str {
-        "how many different {2} there are over {0} in {1}"
+    fn say(self, of: &Parts) -> Said {
+        let over = of.number(2).over(of.name(0), &of.many(1));
+        let words = words!["the number of different values among ", &over.words];
+        Said::Number(Number::new(words, over.loose))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -251,8 +300,10 @@ impl Meaning for Digits {
     fn name(self) -> &'static str {
         "digits"
     }
-    fn say(self) -> &'static str {
-        "{2} over {0} in {1}, read as one number"
+    fn say(self, of: &Parts) -> Said {
+        let over = of.number(2).over(of.name(0), &of.many(1));
+        let words = words!["the number that is written with ", &over.words];
+        Said::Number(Number::new(words, over.loose))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -292,11 +343,13 @@ impl Meaning for Least {
             Extreme::Most => "most",
         }
     }
-    fn say(self) -> &'static str {
-        match self.0 {
-            Extreme::Least => "the smallest {2} over {0} in {1}",
-            Extreme::Most => "the largest {2} over {0} in {1}",
-        }
+    fn say(self, of: &Parts) -> Said {
+        let over = of.number(2).over(of.name(0), &of.many(1));
+        let which = match self.0 {
+            Extreme::Least => "the smallest of ",
+            Extreme::Most => "the largest of ",
+        };
+        Said::Number(Number::new(words![which, &over.words], over.loose))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -315,8 +368,18 @@ impl Meaning for Plus {
     fn name(self) -> &'static str {
         "+"
     }
-    fn say(self) -> &'static str {
-        "{0} plus {1}"
+    fn say(self, of: &Parts) -> Said {
+        let all: Vec<_> = (0..of.count()).map(|k| of.number(k)).collect();
+        let sure = all.iter().all(|one| one.sure);
+        let [one] = &all[..] else {
+            let mut words = all[0].part();
+            for one in &all[1..] {
+                words.add(" plus ");
+                words.add(one.part());
+            }
+            return Said::Number(Number::joined(words, sure));
+        };
+        Said::Number(one.clone())
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -338,8 +401,10 @@ impl Meaning for Minus {
     fn name(self) -> &'static str {
         "-"
     }
-    fn say(self) -> &'static str {
-        "{0} minus {1}"
+    fn say(self, of: &Parts) -> Said {
+        let [one, other] = [0, 1].map(|k| of.number(k));
+        let words = words![one.part(), " minus ", other.part()];
+        Said::Number(Number::joined(words, one.sure && other.sure))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -370,8 +435,10 @@ impl Meaning for Times {
     fn name(self) -> &'static str {
         "*"
     }
-    fn say(self) -> &'static str {
-        "{0} times {1}"
+    fn say(self, of: &Parts) -> Said {
+        let [one, other] = [0, 1].map(|k| of.number(k));
+        let words = words![one.part(), " times ", other.part()];
+        Said::Number(Number::joined(words, one.sure && other.sure))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -391,8 +458,10 @@ impl Meaning for Apart {
     fn name(self) -> &'static str {
         "apart"
     }
-    fn say(self) -> &'static str {
-        "how far {0} and {1} are apart"
+    fn say(self, of: &Parts) -> Said {
+        let [one, other] = [0, 1].map(|k| of.number(k));
+        let words = words!["the difference between ", one.part(), " and ", other.part()];
+        Said::Number(Number::new(words, false).sure(one.sure && other.sure))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -425,11 +494,13 @@ impl Meaning for Divide {
             Self::Rest => "rest",
         }
     }
-    fn say(self) -> &'static str {
-        match self {
-            Self::Whole => "how often {1} goes into {0}",
-            Self::Rest => "the rest of {0} divided by {1}",
-        }
+    fn say(self, of: &Parts) -> Said {
+        let [one, by] = [0, 1].map(|k| of.number(k));
+        let words = match self {
+            Self::Whole => words!["how often ", by.part(), " goes into ", one.part()],
+            Self::Rest => words!["the remainder of ", one.part(), " divided by ", by.part()],
+        };
+        Said::Number(Number::new(words, false).sure(one.sure && by.sure))
     }
     fn gives(self, given: &Given) -> Gives {
         if given.is_open(1) {
@@ -458,8 +529,15 @@ impl Meaning for Either {
     fn name(self) -> &'static str {
         "either"
     }
-    fn say(self) -> &'static str {
-        "{1} if {0}, otherwise {2}"
+    fn say(self, of: &Parts) -> Said {
+        let words = words![
+            of.number(1).is.tight(),
+            " if ",
+            &of.truth(0).yes.words,
+            ", otherwise ",
+            &of.number(2).is.words,
+        ];
+        Said::Number(Number::new(words, true))
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -482,8 +560,15 @@ impl Meaning for Position {
     fn name(self) -> &'static str {
         "position"
     }
-    fn say(self) -> &'static str {
-        "the position of {0} in {1}"
+    fn say(self, of: &Parts) -> Said {
+        let among = of.many(1);
+        let words = words![
+            "the position of ",
+            of.one(0).is.tight(),
+            " among ",
+            among.the()
+        ];
+        Said::Number(Number::new(words, among.loose))
     }
     fn gives(self, given: &Given) -> Gives {
         given.same_kind(0, 1).map(|()| Sort::Number)
