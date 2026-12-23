@@ -525,7 +525,7 @@ fn a_layer_has_different_whole_numbers_or_none() {
     for numbers in [
         json!({ "values": [3, -1] }),
         json!({ "from": 3, "to": 3 }),
-        json!({ "from": 0, "to": 999 }),
+        json!({ "from": 1, "to": 1_000 }),
     ] {
         assert_eq!(say(numbers), [""; 0]);
     }
