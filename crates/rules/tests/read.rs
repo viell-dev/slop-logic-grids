@@ -120,6 +120,32 @@ fn what_does_not_exist_is_named() {
             "must/2: 1000001 is not a whole number up to a million.",
         ),
         (json!({}), "must: {} is not a piece of a rule."),
+        (
+            json!(["=", 1, ["value", "digit"]]),
+            "must/2: 'digit' lies on cells. Say on which one.",
+        ),
+        (
+            json!([
+                "all",
+                "s",
+                ["given", "dot"],
+                ["=", 1, ["value", "dot", "s"]]
+            ]),
+            "must/3/2: 'dot' is a mark without a number. Use 'has' to ask whether it is there.",
+        ),
+        (
+            json!(["all", "c", ["every", "cell"], ["has", "shade", "c"]]),
+            "must/3: 'shade' is a yes or no already. Use 'value'.",
+        ),
+        (
+            json!([
+                "all",
+                "s",
+                ["given", "dot"],
+                ["in", "s", ["at", "s", "side", "by side or corner"]]
+            ]),
+            "must/3/2: 'by side or corner' only goes with the cells at a cell.",
+        ),
     ] {
         assert_eq!(must(&tree), [text]);
     }
@@ -178,6 +204,13 @@ fn a_rule_cannot_ask_about_itself() {
         { "name": "b", "must": ["not", ["holds", "a"]] },
     ]);
     assert_eq!(texts(around), [itself; 2]);
+    // The first one only asks about those that go in circles.
+    let beside = json!([
+        { "must": ["holds", "a"] },
+        { "name": "a", "must": ["holds", "b"] },
+        { "name": "b", "must": ["not", ["holds", "a"]] },
+    ]);
+    assert_eq!(texts(beside), [itself; 2]);
 }
 #[test]
 fn a_rule_can_ask_about_a_later_one_also_for_its_own_places() {
@@ -234,8 +267,10 @@ fn a_chain_of_rules_has_an_end() {
         };
         problems(&json!({ "rules": (0..length).map(rule).collect::<Vec<_>>() }))
     };
-    assert_eq!(chain(5), []);
     let long = "Too many rules ask about each other in a chain here.";
+    // Every one of them asks at the depth of 2, and together they can be 60 deep.
+    assert_eq!(chain(31), []);
+    assert_eq!(chain(32)[0].text, long);
     assert_eq!(chain(2_000)[0].text, long);
 }
 
@@ -301,7 +336,36 @@ fn areas_come_from_walls_a_value_or_what_joins_two_cells() {
     ] {
         assert_eq!(areas(&room), [text]);
     }
-    assert_eq!(areas(&json!({ "same": "digit" })).len(), 1);
+    for (room, text) in [
+        (
+            json!({ "same": "digit" }),
+            "same: 'same' needs a new name for a cell, and what is the same for it.",
+        ),
+        (
+            json!({ "join": ["s"] }),
+            "join: 'join' needs a new name for a side, and what has to hold for it.",
+        ),
+    ] {
+        assert_eq!(areas(&room), [text]);
+    }
+}
+#[test]
+fn walls_are_a_yes_or_no_on_inner_sides() {
+    for layer in [
+        json!({ "on": "side" }),
+        json!({ "on": "inner corner" }),
+        json!({ "on": "inner side", "from": 0, "to": 1 }),
+    ] {
+        let change =
+            json!({ "layers": { "fence": layer }, "areas": { "room": { "walls": "fence" } } });
+        let found = problems(&change);
+        assert_eq!(found.len(), 1, "{layer}");
+        assert!(
+            found[0]
+                .text
+                .starts_with("'fence' cannot be the walls of areas.")
+        );
+    }
 }
 #[test]
 fn areas_depend_neither_on_rules_nor_on_other_areas() {
@@ -335,12 +399,54 @@ fn an_area_has_cells_and_nothing_else() {
 }
 
 #[test]
+fn only_places_on_the_grid_touch() {
+    for (places, what) in [
+        (json!(["every", "direction"]), "directions"),
+        (json!(["lines", "row"]), "lines"),
+        (json!(["given", "cage"]), "items"),
+        (json!(["areas", "room"]), "areas"),
+    ] {
+        let found = problems(&json!({
+            "areas": { "room": { "walls": "wall" } },
+            "rules": [{ "must": ["connected", "x", places] }],
+        }));
+        let text = format!("Only cells, sides and corners touch each other, not {what}.");
+        assert_eq!(
+            found.iter().map(|one| &one.text).collect::<Vec<_>>(),
+            [&text]
+        );
+    }
+}
+#[test]
+fn what_another_rule_says_can_depend_on_the_answer() {
+    let cells = json!(["every", "cell"]);
+    let shaded = json!(["where", "w", cells, ["value", "shade", "w"]]);
+    let say = |must: Value| {
+        let found = problems(&json!({ "rules": [
+            { "name": "all", "claim": true, "each": ["c", cells], "must": true },
+            { "name": "shaded", "claim": true, "each": ["c", shaded], "must": true },
+            { "name": "yes", "claim": true, "must": true },
+            { "must": must },
+        ] }));
+        found.into_iter().map(|one| one.text).collect::<Vec<_>>()
+    };
+    let first = |rule: &str| json!(["value", "shade", ["first", ["about", rule]]]);
+    assert_eq!(say(first("all")), [""; 0]);
+    assert!(say(first("shaded"))[0].starts_with("Which one is first depends on the answer here."));
+    // Even if the other rule turns out to hold in any case.
+    let by = json!(["=", 1, ["whole", 5, ["either", ["holds", "yes"], 1, 2]]]);
+    assert!(say(by)[0].starts_with("What it is divided by has to be printed or fixed"));
+}
+
+#[test]
 fn an_unfinished_rule_has_gaps() {
     for (tree, at) in [
         (json!(null), "must"),
         (json!(["not", null]), "must/1"),
         (json!(["not"]), "must/1"),
         (json!(["=", 1, ["count", "c", null, null]]), "must/2/2"),
+        (json!(["=", 1]), "must/2"),
+        (json!(["=", 1, ["+"]]), "must/2/1"),
         (json!(["all", null, ["every", "cell"], true]), "must/1"),
         (json!(["value", null, null]), "must/1"),
         (json!(["every", null]), "must/1"),
@@ -351,12 +457,110 @@ fn an_unfinished_rule_has_gaps() {
         assert!(found.iter().all(|one| one.gap), "{tree}: {found:?}");
         assert!(found.iter().any(|one| path(one) == at), "{tree}: {found:?}");
     }
+    let each = json!({ "each": [null, ["every", "cell"]], "must": true });
+    let found = problems(&json!({ "rules": [each] }));
+    assert_eq!((path(&found[0]), found[0].gap), ("each/0".into(), true));
     // Without its places, the rest is still read.
     let found = problems(&json!({ "rules": [
         { "each": ["c", null], "must": ["and", ["value", "shade", "c"], null] },
     ] }));
     let found: Vec<_> = found.iter().map(|one| (path(one), one.gap)).collect();
     assert_eq!(found, [("each/1".into(), true), ("must/2".into(), true)]);
+}
+
+/// What is said about a puzzle with this layer, and with the rule that all its numbers are 1.
+fn layer(layer: &Value, known: &Value, places: &Value) -> Vec<String> {
+    let rule = json!({ "each": ["p", places], "must": ["=", 1, ["value", "x", "p"]] });
+    let change = json!({ "layers": { "x": layer }, "known": { "x": known }, "rules": [rule] });
+    problems(&change).into_iter().map(|one| one.text).collect()
+}
+#[test]
+fn a_layer_can_lie_on_whatever_is_given() {
+    for (on, place, places) in [
+        (json!("cell"), "f:1,0", json!(["every", "cell"])),
+        (
+            json!("inner side"),
+            "e:1,0,W",
+            json!(["every", "inner side"]),
+        ),
+        (
+            json!({ "given": "clue" }),
+            "f:0,0",
+            json!(["given", "clue"]),
+        ),
+        (
+            json!({ "given": "dot" }),
+            "e:1,0,W",
+            json!(["given", "dot"]),
+        ),
+        (
+            json!({ "given": "cage" }),
+            "cage 1",
+            json!(["given", "cage"]),
+        ),
+    ] {
+        let digits = json!({ "on": on, "from": 0, "to": 3 });
+        assert_eq!(
+            layer(&digits, &json!({ place: 1 }), &places),
+            [""; 0],
+            "{on}"
+        );
+        let nowhere = ["'known' holds 'cage 2' for 'x', but 'x' does not lie there."];
+        assert_eq!(layer(&digits, &json!({ "cage 2": 1 }), &places), nowhere);
+    }
+    let cells = json!(["every", "cell"]);
+    for on in [json!("inner cell"), json!({ "given": "cog" }), json!(3)] {
+        let digits = json!({ "on": on, "from": 0, "to": 3 });
+        assert!(layer(&digits, &json!({}), &cells)[0].starts_with("The layer 'x' has to lie on"));
+    }
+}
+#[test]
+fn a_layer_has_different_whole_numbers_or_none() {
+    let cells = json!(["every", "cell"]);
+    let say = |numbers: Value| {
+        let mut digits = numbers;
+        digits["on"] = "cell".into();
+        layer(&digits, &json!({ "f:0,0": 3 }), &cells)
+    };
+    for numbers in [
+        json!({ "values": [3, -1] }),
+        json!({ "from": 3, "to": 3 }),
+        json!({ "from": 0, "to": 999 }),
+    ] {
+        assert_eq!(say(numbers), [""; 0]);
+    }
+    for numbers in [
+        json!({ "values": [1, 2] }),
+        json!({ "from": 4, "to": 5 }),
+        json!({}),
+    ] {
+        let cannot = "'known' says 3 for 'x' on 'f:0,0', which it cannot be.";
+        assert_eq!(say(numbers), [cannot]);
+    }
+    for values in [json!([]), json!([1, 1]), json!(["a"]), json!(3)] {
+        let different = "The values of the layer 'x' have to be different whole numbers.";
+        assert_eq!(say(json!({ "values": values })), [different]);
+    }
+    for numbers in [
+        json!({ "from": 0 }),
+        json!({ "to": 3 }),
+        json!({ "from": 3, "to": 2 }),
+        json!({ "from": 0, "to": 1_000 }),
+    ] {
+        let range = "The layer 'x' needs whole numbers 'from' and 'to', at most 1000 of them.";
+        assert_eq!(say(numbers), [range]);
+    }
+}
+#[test]
+fn an_item_can_hold_places_of_several_kinds() {
+    let item = json!({ "sides": ["e:1,0,W"], "corners": ["v:0,0"], "directions": ["up"] });
+    for kind in ["side", "corner", "direction", "cell"] {
+        let has = json!(["some", "x", ["at", "g", kind], true]);
+        let rule = json!({ "each": ["g", ["given", "group"]], "must": has });
+        let found = problems(&json!({ "sets": { "group": [item] }, "rules": [rule] }));
+        let expected = usize::from(kind == "cell");
+        assert_eq!(found.len(), expected, "{kind}");
+    }
 }
 
 #[test]
@@ -368,6 +572,9 @@ fn a_file_that_is_no_puzzle() {
         json!({ "grid": { "kind": "square", "wide": 1_000_000, "high": 1_000_000 } }),
         json!({ "grid": { "kind": "square", "wide": i64::MAX, "high": 1 } }),
         json!({ "grid": { "kind": "square", "cells": [[0, 0, 1_000_000]] } }),
+        json!({ "grid": { "kind": "square", "cells": [[0, 0, 1], [0, 1, 2]] } }),
+        json!({ "grid": { "kind": "square", "cells": [[0, 2, 1]] } }),
+        json!({ "grid": { "kind": "square", "wide": 101, "high": 100 } }),
         json!({ "layers": {} }),
         json!({ "sets": { "cage": [{ "sum": "x" }] } }),
         json!({ "marks": { "dot": { "on": "cell", "at": ["f:9,9"] } } }),
@@ -405,6 +612,9 @@ fn numbers_and_grids_have_a_largest_size() {
             "rules": [],
         })
     };
+    let mut full = cells(1);
+    full["grid"] = json!({ "kind": "square", "wide": 100, "high": 100 });
+    assert!(Puzzle::read(&full.to_string()).is_ok());
     assert!(Puzzle::read(&cells(9_999).to_string()).is_ok());
     assert!(Puzzle::read(&cells(10_000).to_string()).is_err());
 }

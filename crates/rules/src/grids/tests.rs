@@ -207,6 +207,55 @@ fn a_board_of_squares_has_rows_and_columns() {
         ]
     );
 }
+/// Drawn from the picture of the smallest large triangle: one on top, and three below it.
+#[test]
+fn a_board_of_triangles_has_three_kinds_of_lines() {
+    let pattern = &triangle::Triangle;
+    let grid = grid(pattern, &pattern.board(2, 2));
+    let [top, left, middle, right] = ["f:1,0,R", "f:0,1,R", "f:1,1,L", "f:1,1,R"];
+    let cells = |line: &Line| {
+        let cells = line
+            .cells
+            .iter()
+            .map(|&cell| grid.names[Spot::Cell][cell].clone());
+        cells.collect::<Vec<_>>()
+    };
+    let family = |name: &str| {
+        let lines = grid.lines.iter().filter(|line| line.family == name);
+        lines.map(cells).collect::<Vec<_>>()
+    };
+    assert_eq!(family("row"), [vec![top], vec![left, middle, right]]);
+    assert_eq!(
+        family("falling strip"),
+        [vec![left], vec![top, middle, right]]
+    );
+    assert_eq!(
+        family("rising strip"),
+        [vec![left, middle, top], vec![right]]
+    );
+    let ahead = |name: &str| {
+        let direction = grid.directions.iter().find(|one| one.name == name).unwrap();
+        let next = direction.next[grid.find(Spot::Cell, middle).unwrap()].unwrap();
+        grid.names[Spot::Cell][next].clone()
+    };
+    assert_eq!(["right", "left"].map(ahead), [right, left]);
+    assert_eq!(["down right", "up left"].map(ahead), [right, top]);
+    assert_eq!(["up right", "down left"].map(ahead), [top, left]);
+}
+#[test]
+fn a_side_joins_two_corners_of_its_cells() {
+    for grid in grids() {
+        for (side, cells) in grid.at[Spot::Side][Spot::Cell].iter().enumerate() {
+            let ends = &grid.at[Spot::Side][Spot::Corner][side];
+            assert_eq!(ends.len(), 2);
+            for &cell in cells {
+                assert!(grid.at[Spot::Cell][Spot::Side][cell].contains(&side));
+                let corners = &grid.at[Spot::Cell][Spot::Corner][cell];
+                assert!(ends.iter().all(|end| corners.contains(end)));
+            }
+        }
+    }
+}
 #[test]
 fn a_board_of_triangles_is_a_large_one_or_its_lowest_rows() {
     let pattern = &triangle::Triangle;

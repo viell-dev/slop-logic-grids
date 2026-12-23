@@ -102,10 +102,6 @@ impl<'a> RulesReader<'a> {
 
     fn read_draft(&self, file: &'a Value) -> Draft<'a> {
         let report = self.report(self.drafts.len());
-        let failed = || Draft {
-            failed: Cell::new(true),
-            ..Draft::default()
-        };
         let read = || -> Option<Draft> {
             let Value::Object(file) = file else {
                 return report.fail("A rule needs something that must hold.", &[]);
@@ -149,7 +145,7 @@ impl<'a> RulesReader<'a> {
                 places: RefCell::default(),
             })
         };
-        read().unwrap_or_else(failed)
+        read().unwrap_or_default()
     }
 
     fn read_must(&self, rule: usize) -> Option<Node> {
