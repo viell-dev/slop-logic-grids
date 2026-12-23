@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "title": "Rosettes",
+  "grid": { "kind": "triangle", "wide": 4, "high": 4 },
+  "layers": {
+    "digit": { "on": "cell", "from": 1, "to": 6 }
+  },
+  "marks": {
+    "total": { "on": "corner", "at": { "v:3,1": 12, "v:0,4": 1, "v:2,4": 13, "v:4,3": 13 } }
+  },
+  "rules": [
+    {
+      "text": "The six triangles around a corner hold 1 to 6.",
+      "each": ["v", ["every", "inner corner"]],
+      "must": ["distinct", "c", ["at", "v", "cell"], ["value", "digit", "c"]]
+    },
+    {
+      "text": "Two triangles that share a side are at least 2 apart.",
+      "each": ["s", ["every", "inner side"]],
+      "must": [">=",
+        ["-",
+          ["most", "c", ["at", "s", "cell"], ["value", "digit", "c"]],
+          ["least", "c", ["at", "s", "cell"], ["value", "digit", "c"]]],
+        2]
+    },
+    {
+      "text": "A number at a corner is the sum of all triangles that touch it.",
+      "each": ["v", ["given", "total"]],
+      "must": ["=", ["value", "total", "v"], ["sum", "c", ["at", "v", "cell"], ["value", "digit", "c"]]]
+    }
+  ]
+}

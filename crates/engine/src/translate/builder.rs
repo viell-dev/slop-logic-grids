@@ -25,6 +25,7 @@ const MOST_CONDITIONS: usize = 2_000_000;
 pub struct Sum {
     pub k: i64,
     pub terms: Rc<Terms>,
+    /// The least and the greatest value it can have. Without terms, both are `k`.
     pub low: i64,
     pub high: i64,
     pub there: Literal,

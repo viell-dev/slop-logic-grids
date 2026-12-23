@@ -26,3 +26,7 @@ lto = true
 
 [profile.release.package."*"]
 overflow-checks = false
+
+# Trying every answer takes minutes otherwise.
+[profile.test]
+opt-level = 2

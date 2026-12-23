@@ -449,8 +449,8 @@ impl Mode for Open<'_> {
         let split = |whole: Sum| {
             let rest = model.add(&[(1, number.given()), (-by, whole.clone())])?;
             let rest = Sum {
-                low: 0,
-                high: by - 1,
+                low: rest.low.max(0),
+                high: rest.high.min(by - 1),
                 there: number.there,
                 ..rest
             };
