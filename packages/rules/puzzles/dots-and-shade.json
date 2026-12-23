@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "title": "Dots and shade",
+  "grid": { "kind": "square", "wide": 4, "high": 4 },
+  "layers": {
+    "digit": { "on": "cell", "from": 1, "to": 3, "empty": true }
+  },
+  "marks": {
+    "dot": { "on": "side", "at": ["e:0,1,N", "e:3,2,W"] }
+  },
+  "known": { "digit": { "f:1,0": 2 } },
+  "rules": [
+    {
+      "text": "Every row and every column has one shaded cell.",
+      "each": ["l", ["lines", "any"]],
+      "must": ["=", 1, ["count", "c", ["at", "l", "cell"], ["not", ["has", "digit", "c"]]]]
+    },
+    {
+      "text": "The other cells hold 1, 2 and 3, each once in every row and column.",
+      "each": ["l", ["lines", "any"]],
+      "must": ["distinct", "c", ["where", "d", ["at", "l", "cell"], ["has", "digit", "d"]], ["value", "digit", "c"]]
+    },
+    {
+      "text": "All unshaded cells are connected through their sides.",
+      "must": ["connected", "c", ["every", "cell"], ["has", "digit", "c"]]
+    },
+    {
+      "text": "A dot lies between two digits. Their sum is three times their difference.",
+      "each": ["s", ["given", "dot"]],
+      "must": ["=",
+        ["sum", "x", ["at", "s", "cell"], ["value", "digit", "x"]],
+        ["*", 3, ["-",
+          ["most", "x", ["at", "s", "cell"], ["value", "digit", "x"]],
+          ["least", "x", ["at", "s", "cell"], ["value", "digit", "x"]]]]]
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "title": "Campers",
+  "grid": { "kind": "square", "wide": 5, "high": 5 },
+  "layers": {
+    "tent": { "on": "cell" },
+    "path": { "on": "inner side", "hidden": true }
+  },
+  "marks": {
+    "tree": { "on": "cell", "at": ["f:4,0", "f:0,1", "f:2,3", "f:0,4", "f:4,4"] }
+  },
+  "sets": {
+    "sign": [
+      { "tents": 2, "cells": ["f:0,0", "f:1,0", "f:2,0", "f:3,0", "f:4,0"] },
+      { "tents": 0, "cells": ["f:0,1", "f:1,1", "f:2,1", "f:3,1", "f:4,1"] },
+      { "tents": 0, "cells": ["f:0,2", "f:1,2", "f:2,2", "f:3,2", "f:4,2"] },
+      { "tents": 1, "cells": ["f:0,4", "f:1,4", "f:2,4", "f:3,4", "f:4,4"] },
+      { "tents": 1, "cells": ["f:0,0", "f:0,1", "f:0,2", "f:0,3", "f:0,4"] },
+      { "tents": 0, "cells": ["f:1,0", "f:1,1", "f:1,2", "f:1,3", "f:1,4"] },
+      { "tents": 1, "cells": ["f:2,0", "f:2,1", "f:2,2", "f:2,3", "f:2,4"] }
+    ]
+  },
+  "rules": [
+    {
+      "text": "No tent stands on a tree.",
+      "each": ["t", ["given", "tree"]],
+      "must": ["not", ["value", "tent", "t"]]
+    },
+    {
+      "text": "Tents do not touch each other, not even at a corner.",
+      "each": ["c", ["where", "d", ["every", "cell"], ["value", "tent", "d"]]],
+      "must": ["not", ["some", "x", ["at", "c", "cell", "by side or corner"], ["value", "tent", "x"]]]
+    },
+    {
+      "text": "Every tree has a tent of its own beside it, and every tent has a tree of its own.",
+      "each": ["c", ["every", "cell"]],
+      "must": ["=",
+        ["count", "s", ["at", "c", "inner side"], ["value", "path", "s"]],
+        ["+", ["has", "tree", "c"], ["value", "tent", "c"]]]
+    },
+    {
+      "text": "The path between them leads from the tree to the tent.",
+      "each": ["s", ["where", "p", ["every", "inner side"], ["value", "path", "p"]]],
+      "must": ["=", 1, ["count", "c", ["at", "s", "cell"], ["has", "tree", "c"]]]
+    },
+    {
+      "name": "right sign",
+      "text": "A sign tells how many tents stand in its row or column.",
+      "claim": true,
+      "each": ["s", ["given", "sign"]],
+      "must": ["=", ["value", "tents", "s"], ["count", "c", ["at", "s", "cell"], ["value", "tent", "c"]]]
+    },
+    {
+      "text": "Exactly one sign is wrong.",
+      "must": ["=", 1, ["count", "s", ["given", "sign"], ["not", ["holds", "right sign", "s"]]]]
+    }
+  ]
+}

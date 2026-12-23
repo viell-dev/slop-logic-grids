@@ -1,5 +1,5 @@
 import type { Condition, Conditions } from "@logic-grids/solver";
-import type { Distinct, Halves, Literal } from "./model";
+import type { Distinct, Halves, Literal } from "./model.ts";
 
 /**
  * Leaves out the half of a helper's meaning that nothing leans on. A condition leans on "when the helper is true, …"

@@ -1,6 +1,6 @@
-import type { Grid } from "../grids/grid";
-import type { Node } from "./piece";
-import type { PlaceKind, PlaceSort } from "./sort";
+import type { Grid } from "../grids/grid.ts";
+import type { Node } from "./piece.ts";
+import type { PlaceKind, PlaceSort } from "./sort.ts";
 
 /** One place. Two uses of a place are the same object, so they can be compared and kept in a map. */
 export interface Place {

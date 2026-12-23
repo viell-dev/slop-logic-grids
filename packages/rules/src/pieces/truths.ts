@@ -1,8 +1,8 @@
-import type { Piece } from "../form/piece";
-import { TRUTH, describe, sameKind } from "../form/sort";
-import type { Comparison } from "../walk/mode";
-import { bind, has, name, tree, word } from "../walk/walker";
-import { among, fieldOwners, isField, many, named, newName, number, optional, place, placeSort, sortOf, truth, value } from "./slots";
+import type { Piece } from "../form/piece.ts";
+import { TRUTH, describe, sameKind } from "../form/sort.ts";
+import type { Comparison } from "../walk/mode.ts";
+import { bind, has, name, tree, word } from "../walk/walker.ts";
+import { among, isField, many, named, newName, notHere, number, optional, place, placeSort, sortOf, truth, value } from "./slots.ts";
 
 const COMPARISONS: Readonly<Record<Comparison, string>> = {
   "=": "is", "!=": "is not", "<": "is less than", "<=": "is at most", ">": "is more than", ">=": "is at least",
@@ -119,7 +119,7 @@ export const TRUTHS: readonly Piece[] = [
       if (isField(of, at, puzzle)) return TRUTH;
       const layer = puzzle.layers.get(of as string);
       const on = (layer ?? puzzle.marks.get(of as string))?.on;
-      if (!on) return `'${of as string}' is written on ${fieldOwners(of as string, puzzle)}, not on ${describe(placeSort(at))}.`;
+      if (!on) return notHere(of as string, at, puzzle);
       if (!sameKind(placeSort(at), on)) return `'${of as string}' lies on ${describe({ ...on, is: "places" })}, not on ${describe(placeSort(at))}.`;
       return layer?.values === null ? `'${of as string}' is a yes or no already. Use 'value'.` : TRUTH;
     },

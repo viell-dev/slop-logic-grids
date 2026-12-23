@@ -1,6 +1,6 @@
-import type { Kind } from "./kind";
-import { square } from "./square";
-import { triangle } from "./triangle";
+import type { Kind } from "./kind.ts";
+import { square } from "./square.ts";
+import { triangle } from "./triangle.ts";
 
 /** Every kind of grid. Adding one takes its own file and one entry here. */
 export const KINDS: Readonly<Record<string, Kind>> = { square, triangle };

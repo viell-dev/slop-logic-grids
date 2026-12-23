@@ -1,4 +1,4 @@
-import type { Kind } from "./kind";
+import type { Kind } from "./kind.ts";
 
 const read = (name: string): [number, number] => {
   const [q, r] = name.slice(2).split(",");

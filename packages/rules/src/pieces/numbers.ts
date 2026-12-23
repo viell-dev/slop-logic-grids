@@ -1,8 +1,8 @@
-import type { Piece } from "../form/piece";
-import type { Place } from "../form/puzzle";
-import { NUMBER, TRUTH, describe, sameKind } from "../form/sort";
-import { has, name, tree, word } from "../walk/walker";
-import { among, fieldOwners, isField, many, named, newName, number, optional, place, placeSort, truth } from "./slots";
+import type { Piece } from "../form/piece.ts";
+import type { Place } from "../form/puzzle.ts";
+import { NUMBER, TRUTH, describe, sameKind } from "../form/sort.ts";
+import { has, name, tree, word } from "../walk/walker.ts";
+import { among, isField, many, named, newName, notHere, number, optional, place, placeSort, truth } from "./slots.ts";
 
 /** Goes through places and gives a number for each. */
 const over = [newName(1), among, number];
@@ -16,7 +16,7 @@ export const NUMBERS: readonly Piece[] = [
       const layer = puzzle.layers.get(of as string);
       const mark = puzzle.marks.get(of as string);
       const on = (layer ?? mark)?.on;
-      if (!on) return `'${of as string}' is written on ${fieldOwners(of as string, puzzle)}, not on ${at === undefined ? "the puzzle" : describe(placeSort(at))}.`;
+      if (!on) return notHere(of as string, at, puzzle);
       if (at === undefined) {
         if (on.kind !== "puzzle") return `'${of as string}' lies on ${describe({ ...on, is: "places" })}. Say on which one.`;
       } else if (!sameKind(placeSort(at), on)) return `'${of as string}' lies on ${describe({ ...on, is: "places" })}, not on ${describe(placeSort(at))}.`;

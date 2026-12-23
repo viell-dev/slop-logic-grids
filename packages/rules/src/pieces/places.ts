@@ -1,9 +1,9 @@
-import type { Piece } from "../form/piece";
-import type { Place, Puzzle } from "../form/puzzle";
-import type { PlaceKind } from "../form/sort";
-import { SPOTS, type Spot } from "../grids/grid";
-import { bind, name, tree, word as wordAt } from "../walk/walker";
-import { among, named, newName, optional, place, placeSort, truth, word } from "./slots";
+import type { Piece } from "../form/piece.ts";
+import type { Place, Puzzle } from "../form/puzzle.ts";
+import type { PlaceKind } from "../form/sort.ts";
+import { SPOTS, type Spot } from "../grids/grid.ts";
+import { bind, name, tree, word as wordAt } from "../walk/walker.ts";
+import { among, named, newName, optional, place, placeSort, truth, word } from "./slots.ts";
 
 /** `inner` leaves out the sides and corners on the rim. */
 const KINDS = [...SPOTS, "inner side", "inner corner"];

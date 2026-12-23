@@ -1,7 +1,7 @@
 import type { Solver } from "@logic-grids/solver";
-import { check, view } from "./check/check";
-import type { Answer, Puzzle } from "./form/puzzle";
-import { translate } from "./translate/translate";
+import { check, view } from "./check/check.ts";
+import type { Answer, Puzzle } from "./form/puzzle.ts";
+import { translate } from "./translate/translate.ts";
 
 export interface Verdict {
   /** How many answers there are, as far as a player can tell them apart. */

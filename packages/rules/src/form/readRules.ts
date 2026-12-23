@@ -1,8 +1,8 @@
-import { PIECES } from "../pieces/index";
-import type { Problem } from "./file";
-import type { Named, Node, Part, Slot } from "./piece";
-import type { Puzzle, Rule } from "./puzzle";
-import { NUMBER, TRUTH, describe, sameKind, type Sort } from "./sort";
+import { PIECES } from "../pieces/index.ts";
+import type { Problem } from "./file.ts";
+import type { Named, Node, Part, Slot } from "./piece.ts";
+import type { Puzzle, Rule } from "./puzzle.ts";
+import { NUMBER, TRUTH, describe, sameKind, type Sort } from "./sort.ts";
 
 type Path = readonly (string | number)[];
 type Things = Omit<Puzzle, "rules">;
@@ -63,7 +63,15 @@ class Reader {
   /** Which rules a rule asks about. */
   private readonly asks = new Map<number, { to: string; path: Path }[]>();
 
-  constructor(private readonly puzzle: Puzzle, private readonly drafts: readonly Draft[], private readonly problems: Problem[]) {}
+  private readonly puzzle: Puzzle;
+  private readonly drafts: readonly Draft[];
+  private readonly problems: Problem[];
+
+  constructor(puzzle: Puzzle, drafts: readonly Draft[], problems: Problem[]) {
+    this.puzzle = puzzle;
+    this.drafts = drafts;
+    this.problems = problems;
+  }
 
   at(rule: number): this { this.rule = rule; return this; }
   private fail(text: string, path: Path): null { this.problems.push({ text, rule: this.rule, path }); return null; }
@@ -138,7 +146,9 @@ class Reader {
       const words = slot.words(this.puzzle);
       return typeof tree === "string" && words.includes(tree) ? tree : this.fail(`${quote(tree)} is not a ${slot.what} here. There are: ${words.join(", ")}.`, path);
     }
-    return typeof tree === "string" && slot.of.some((what) => this.names(what).includes(tree)) ? tree : this.fail(`The puzzle has no ${slot.of.filter((what) => what !== "field").join(" or ")} called ${quote(tree)}.`, path);
+    // A set without items does not tell yet which numbers belong to them. The piece looks at that later.
+    const later = slot.of.includes("field") && [...this.puzzle.sets.values()].some((set) => !set.items.length);
+    return typeof tree === "string" && (later || slot.of.some((what) => this.names(what).includes(tree))) ? tree : this.fail(`The puzzle has no ${slot.of.filter((what) => what !== "field").join(" or ")} called ${quote(tree)}.`, path);
   }
 
   private names(what: Named): readonly string[] {

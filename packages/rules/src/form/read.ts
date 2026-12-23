@@ -1,8 +1,8 @@
-import { KINDS, SPOTS, makeGrid, type Grid, type Spot, type Stretch } from "../grids/grid";
-import type { Problem } from "./file";
-import type { Layer, Mark, Place, PlaceSet, Puzzle } from "./puzzle";
-import { readRules } from "./readRules";
-import type { PlaceSort } from "./sort";
+import { KINDS, SPOTS, makeGrid, type Grid, type Spot, type Stretch } from "../grids/grid.ts";
+import type { Problem } from "./file.ts";
+import type { Layer, Mark, Place, PlaceSet, Puzzle } from "./puzzle.ts";
+import { readRules } from "./readRules.ts";
+import type { PlaceSort } from "./sort.ts";
 
 export type Read = { readonly puzzle: Puzzle; readonly problems: readonly [] } | { readonly puzzle: null; readonly problems: readonly Problem[] };
 

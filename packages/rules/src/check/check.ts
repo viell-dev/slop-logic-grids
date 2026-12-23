@@ -1,6 +1,6 @@
-import type { Answer, Layer, Place, Puzzle } from "../form/puzzle";
-import { Walker } from "../walk/walker";
-import { Plain } from "./plain";
+import type { Answer, Layer, Place, Puzzle } from "../form/puzzle.ts";
+import { Walker } from "../walk/walker.ts";
+import { Plain } from "./plain.ts";
 
 /** A rule that an answer breaks, or a layer that is not filled in as it has to be, with the places where. */
 export interface Broken {

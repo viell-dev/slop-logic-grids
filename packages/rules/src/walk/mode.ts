@@ -1,4 +1,4 @@
-import type { Layer, Place } from "../form/puzzle";
+import type { Layer, Place } from "../form/puzzle.ts";
 
 export type Comparison = "=" | "!=" | "<" | "<=" | ">" | ">=";
 /** 1 where a truth is required, -1 where its opposite is, 0 where it is only read. */

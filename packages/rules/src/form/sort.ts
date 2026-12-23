@@ -1,4 +1,4 @@
-import type { Spot } from "../grids/grid";
+import type { Spot } from "../grids/grid.ts";
 
 export type PlaceKind = Spot | "direction" | "line" | "item" | "puzzle";
 

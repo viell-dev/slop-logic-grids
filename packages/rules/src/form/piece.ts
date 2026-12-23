@@ -1,6 +1,6 @@
-import type { Env, Value, Walker, Way } from "../walk/walker";
-import type { Puzzle } from "./puzzle";
-import type { Sort } from "./sort";
+import type { Env, Value, Walker, Way } from "../walk/walker.ts";
+import type { Puzzle } from "./puzzle.ts";
+import type { Sort } from "./sort.ts";
 
 /** One part that a piece takes. */
 export type Slot = (

@@ -1,5 +1,5 @@
-import type { Answer, Layer, Place } from "../form/puzzle";
-import type { Comparison, Mode } from "../walk/mode";
+import type { Answer, Layer, Place } from "../form/puzzle.ts";
+import type { Comparison, Mode } from "../walk/mode.ts";
 
 const COMPARE: Readonly<Record<Comparison, (a: number, b: number) => boolean>> = {
   "=": (a, b) => a === b, "!=": (a, b) => a !== b, "<": (a, b) => a < b, "<=": (a, b) => a <= b, ">": (a, b) => a > b, ">=": (a, b) => a >= b,
@@ -8,7 +8,9 @@ const COMPARE: Readonly<Record<Comparison, (a: number, b: number) => boolean>> =
 /** The checker: a yes or no is just that, a number is a number, and a missing one is null. */
 export class Plain implements Mode<boolean, number | null> {
   /** `answer` holds the hidden layers too. */
-  constructor(private readonly answer: Answer) {}
+  private readonly answer: Answer;
+
+  constructor(answer: Answer) { this.answer = answer; }
 
   truth(value: boolean): boolean { return value; }
   known(truth: boolean): boolean { return truth; }

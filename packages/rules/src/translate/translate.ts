@@ -1,9 +1,9 @@
 import type { Answer as Found, Conditions } from "@logic-grids/solver";
-import type { Answer, Puzzle } from "../form/puzzle";
-import { Walker } from "../walk/walker";
-import { Model } from "./model";
-import { Open } from "./open";
-import { halve, settle } from "./simplify";
+import type { Answer, Puzzle } from "../form/puzzle.ts";
+import { Walker } from "../walk/walker.ts";
+import { Model } from "./model.ts";
+import { Open } from "./open.ts";
+import { halve, settle } from "./simplify.ts";
 
 export interface Translation {
   readonly conditions: Conditions;

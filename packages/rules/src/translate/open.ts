@@ -1,6 +1,6 @@
-import type { Layer, Place, Puzzle } from "../form/puzzle";
-import type { Comparison, Mode, Way } from "../walk/mode";
-import { NO, YES, isKnown, type Literal, type Model, type Sum } from "./model";
+import type { Layer, Place, Puzzle } from "../form/puzzle.ts";
+import type { Comparison, Mode, Way } from "../walk/mode.ts";
+import { NO, YES, isKnown, type Literal, type Model, type Sum } from "./model.ts";
 
 /** A rule that the solver cannot be asked about yet. */
 export class CannotSay extends Error {}
@@ -15,7 +15,10 @@ const FEW_VALUES = 40;
 export class Open implements Mode<Literal, Sum> {
   private readonly held = new Map<string, readonly (Held | undefined)[]>();
 
-  constructor(puzzle: Puzzle, readonly model: Model) {
+  readonly model: Model;
+
+  constructor(puzzle: Puzzle, model: Model) {
+    this.model = model;
     for (const layer of puzzle.layers.values()) this.held.set(layer.name, layer.places.map((place) => place && this.hold(layer, place)));
   }
 

@@ -1,8 +1,8 @@
-import type { Node, PieceNode } from "../form/piece";
-import type { Place, Puzzle, Rule } from "../form/puzzle";
-import type { Mode, Way } from "./mode";
+import type { Node, PieceNode } from "../form/piece.ts";
+import type { Place, Puzzle, Rule } from "../form/puzzle.ts";
+import type { Mode, Way } from "./mode.ts";
 
-export type { Way } from "./mode";
+export type { Way } from "./mode.ts";
 
 /** A place with the truth that it is among those we speak of. */
 export interface Member<T> { readonly place: Place; readonly on: T }
@@ -19,7 +19,13 @@ export interface Case<T> { readonly place: Place | null; readonly on: T; readonl
 
 /** Works out what the trees of a puzzle mean, in one mode. */
 export class Walker<T, N> {
-  constructor(readonly puzzle: Puzzle, readonly mode: Mode<T, N>) {}
+  readonly puzzle: Puzzle;
+  readonly mode: Mode<T, N>;
+
+  constructor(puzzle: Puzzle, mode: Mode<T, N>) {
+    this.puzzle = puzzle;
+    this.mode = mode;
+  }
 
   value(node: Node, env: Env<T, N>, way: Way): Value<T, N> {
     switch (node.is) {
