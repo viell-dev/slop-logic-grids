@@ -141,6 +141,8 @@ fn the_caller_can_stop_it() {
     assert_eq!(stop_after(u32::MAX), None);
     let times = asked.get();
     assert!(times > 3);
+    // Asking can be slow, so it doesn't ask before every one of its many steps.
+    assert!(times < 100, "{times}");
     for most in 0..times {
         assert_eq!(stop_after(most), Some(Halt::Stopped));
         assert_eq!(asked.get(), most + 1);
