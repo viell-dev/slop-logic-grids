@@ -200,3 +200,60 @@ fn what_is_printed_is_part_of_every_answer() {
     let broken = json!([{ "layer": "digit", "places": ["f:0,0"] }]);
     assert_eq!(told, json!({ "verdict": "wrong", "broken": broken }));
 }
+
+fn compare(question: &str) -> Value {
+    let digit = |cell: &str| json!(["value", "digit", cell]);
+    let first = |piece: &str| json!([piece, ["every", "cell"]]);
+    let [a, b] = ["first", "last"].map(|which| json!(["value", "digit", first(which)]));
+    let rules = json!([
+        { "must": ["<", a, b] },
+        { "must": ["distinct", "c", ["every", "cell"], digit("c")] },
+        { "must": [">", b, a], "claim": true },
+    ]);
+    // What is printed makes no difference.
+    let known = json!({ "digit": { "f:0,0": 1 } });
+    let file = pair(&json!({ "rules": rules, "known": known }));
+    json::compare(&file, question, &|| false)
+}
+#[test]
+fn a_comparison_comes_with_what_tells_the_rules_apart() {
+    let same = json!({ "verdict": "same", "one": null, "other": null });
+    assert_eq!(compare(r#"{ "one": [0], "other": [2] }"#), same);
+    assert_eq!(
+        compare(r#"{ "one": [1], "other": [2], "granted": [0] }"#),
+        same
+    );
+    let different = json!({
+        "verdict": "different", "one": { "digit": { "f:0,0": 2, "f:1,0": 1 } }, "other": null,
+    });
+    assert_eq!(compare(r#"{ "one": [1], "other": [0] }"#), different);
+}
+#[test]
+fn a_question_has_to_name_rules_of_the_puzzle() {
+    let first = |question: &str| compare(question)["problems"][0]["text"].clone();
+    for (question, name) in [
+        ("{}", "one"),
+        (r#"{ "one": [0] }"#, "other"),
+        (r#"{ "one": [0], "other": [3] }"#, "other"),
+        (r#"{ "one": [0], "other": 1 }"#, "other"),
+        (
+            r#"{ "one": [0], "other": [1], "granted": ["1"] }"#,
+            "granted",
+        ),
+    ] {
+        let text = format!("'{name}' has to be a list of positions in the rules of the puzzle.");
+        assert_eq!(first(question), text);
+    }
+    assert!(
+        first("[")
+            .as_str()
+            .unwrap()
+            .starts_with("This is not a question about rules.")
+    );
+}
+#[test]
+fn a_comparison_that_was_stopped_says_so() {
+    let question = r#"{ "one": [0], "other": [1] }"#;
+    let told = json::compare(&pair(&json!({})), question, &|| true);
+    assert_eq!(told, json!({ "verdict": "stopped" }));
+}

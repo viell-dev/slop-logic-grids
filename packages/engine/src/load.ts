@@ -1,4 +1,4 @@
-import type { Answer, Check, Problems, Proof } from "./said.ts";
+import type { Answer, Check, Comparison, Problems, Proof, Question } from "./said.ts";
 
 export type Limit = {
   /** Milliseconds. */
@@ -14,6 +14,8 @@ export type Engine = {
   check(puzzle: string, answer: Answer, limit: Limit): Check | Problems;
   /** Tells how many answers a puzzle has. */
   prove(puzzle: string, limit: Limit): Proof | Problems;
+  /** Tells whether two rules mean the same. What is printed of the solution makes no difference. */
+  compare(puzzle: string, question: Question, limit: Limit): Comparison | Problems;
 };
 
 type Exports = {
@@ -22,6 +24,7 @@ type Exports = {
   read(at: number, size: number): void;
   check(at: number, size: number, answer: number, answerSize: number): void;
   prove(at: number, size: number): void;
+  compare(at: number, size: number, question: number, questionSize: number): void;
 };
 
 const MEGABYTE = 2 ** 20;
@@ -74,5 +77,6 @@ export async function loadEngine(wasm: BufferSource | WebAssembly.Module): Promi
     read: (puzzle) => call("read", [puzzle], { ms: Infinity }),
     check: (puzzle, answer, limit) => call("check", [puzzle, JSON.stringify(answer)], limit),
     prove: (puzzle, limit) => call("prove", [puzzle], limit),
+    compare: (puzzle, question, limit) => call("compare", [puzzle, JSON.stringify(question)], limit),
   };
 }

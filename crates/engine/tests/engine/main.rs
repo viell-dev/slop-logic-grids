@@ -2,6 +2,7 @@
 mod areas;
 #[path = "../../../rules/tests/cases/mod.rs"]
 mod cases;
+mod compare;
 mod json;
 mod mixed;
 mod order;

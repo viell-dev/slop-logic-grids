@@ -78,6 +78,15 @@ unsafe extern "C" fn check(file: *mut u8, size: usize, answer: *mut u8, answer_s
     });
 }
 /// # Safety
+/// Each text is in a room of just this size, and is used once.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn compare(file: *mut u8, size: usize, question: *mut u8, question_size: usize) {
+    say(|stop| {
+        let [file, question] = unsafe { [text(file, size), text(question, question_size)] };
+        json::compare(&file, &question, stop).to_string()
+    });
+}
+/// # Safety
 /// The text is in a room of just this size, and is used once.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn prove(file: *mut u8, size: usize) {

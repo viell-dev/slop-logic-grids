@@ -42,6 +42,12 @@ fn it_reads_proves_and_checks() {
     assert_eq!((code, &told["verdict"]), (0, &json!("wrong")));
 }
 #[test]
+fn it_compares_rules() {
+    let question = file("question.json", &json!({ "one": [0], "other": [0] }));
+    let same = json!({ "verdict": "same", "one": null, "other": null });
+    assert_eq!(said(&["compare", CAMPERS, &question]), (0, same));
+}
+#[test]
 fn without_an_answer_it_ends_with_1() {
     let (code, told) = said(&["prove", CAMPERS, "--seconds", "0"]);
     assert_eq!((code, &told["verdict"]), (1, &json!("stopped")));

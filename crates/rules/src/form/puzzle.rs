@@ -146,6 +146,26 @@ impl Puzzle {
         &self.rules
     }
 
+    /// The rules that have to hold, by their position. Claims don't have to.
+    #[must_use]
+    pub fn required(&self) -> Vec<usize> {
+        let rules = self.rules.iter().enumerate();
+        rules
+            .filter(|(_, rule)| !rule.claim)
+            .map(|(k, _)| k)
+            .collect()
+    }
+
+    /// The same puzzle, with nothing printed of its solution. A comparison of two rules should not
+    /// depend on that.
+    #[must_use]
+    pub fn unprinted(mut self) -> Self {
+        for layer in &mut self.layers {
+            layer.known.fill(None);
+        }
+        self
+    }
+
     /// What a place is called in the file, or in a message when the file has no name for it.
     #[must_use]
     pub fn name(&self, Place { kind, index }: Place) -> String {

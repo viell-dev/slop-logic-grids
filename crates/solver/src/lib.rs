@@ -71,9 +71,21 @@ pub struct Outcome {
 /// # Errors
 /// When the model names something that it doesn't have.
 pub fn solve(model: &Model, stop: &dyn Fn() -> bool) -> Result<Outcome, Invalid> {
+    find(model, 2, stop)
+}
+
+/// The same, but it is done with the first answer.
+///
+/// # Errors
+/// When the model names something that it doesn't have.
+pub fn solve_one(model: &Model, stop: &dyn Fn() -> bool) -> Result<Outcome, Invalid> {
+    find(model, 1, stop)
+}
+
+fn find(model: &Model, most: usize, stop: &dyn Fn() -> bool) -> Result<Outcome, Invalid> {
     model.check()?;
     let mut answers = vec![];
-    let done = search(model, &Watch::new(stop, STEPS), |answer| {
+    let done = search(model, most, &Watch::new(stop, STEPS), |answer| {
         answers.push(answer);
     });
     Ok(Outcome {
@@ -172,8 +184,14 @@ impl Theory for Adapter<'_> {
     }
 }
 
-/// Hands over up to two answers of a checked model. A search that was stopped proves nothing.
-fn search(model: &Model, watch: &Watch, mut found: impl FnMut(Answer)) -> Result<(), Stopped> {
+/// Hands over so many answers of a checked model, or all that there are. A search that was stopped
+/// proves nothing.
+fn search(
+    model: &Model,
+    most: usize,
+    watch: &Watch,
+    mut found: impl FnMut(Answer),
+) -> Result<(), Stopped> {
     let (cnf, rules) = encode::compile(model, watch)?;
     let mut sat = Solver::new(SolverOpts::default(), Stopper(watch));
     for i in 1..=cnf.n {
@@ -199,7 +217,7 @@ fn search(model: &Model, watch: &Watch, mut found: impl FnMut(Answer)) -> Result
         steps: vec![],
         watch,
     };
-    for attempt in 0..2 {
+    for attempt in 1..=most {
         th.schedule.reset();
         let res = sat.solve_limited_th(&mut th, &[]);
         watch.check()?;
@@ -217,7 +235,7 @@ fn search(model: &Model, watch: &Watch, mut found: impl FnMut(Answer)) -> Result
                 .map(|i| (i.low + i.bits.partition_point(|&b| on(b)) as i64) as i32)
                 .collect(),
         });
-        if attempt == 0 {
+        if attempt < most {
             let mut block = model
                 .show
                 .iter()

@@ -1,4 +1,4 @@
-//! Checks and proves puzzles from the command line. The answer is a line of JSON.
+//! Checks, proves and compares from the command line. The answer is a line of JSON.
 use logic_grids_engine::json;
 use std::fs::read_to_string;
 use std::process::ExitCode;
@@ -6,9 +6,10 @@ use std::time::{Duration, Instant};
 
 const USAGE: &str = "\
 Usage:
-  logic-grids read <puzzle>             Tells what is wrong with a file
-  logic-grids prove <puzzle>            Tells how many answers a puzzle has
-  logic-grids check <puzzle> <answer>   Tells whether an answer is right
+  logic-grids read <puzzle>                 Tells what is wrong with a file
+  logic-grids prove <puzzle>                Tells how many answers a puzzle has
+  logic-grids check <puzzle> <answer>       Tells whether an answer is right
+  logic-grids compare <puzzle> <question>   Tells whether two rules mean the same
 
   --seconds <number>   Stop after so long. Without it, a proof can take forever
 
@@ -47,6 +48,7 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<bool, String> {
         ["read", puzzle] => json::read(&open(puzzle)?),
         ["prove", puzzle] => json::prove(&open(puzzle)?, &stop),
         ["check", puzzle, answer] => json::check(&open(puzzle)?, &open(answer)?, &stop),
+        ["compare", puzzle, question] => json::compare(&open(puzzle)?, &open(question)?, &stop),
         _ => return Err(USAGE.into()),
     };
     println!("{said}");

@@ -9,7 +9,7 @@ mod tests;
 mod webs;
 
 use builder::{Builder, NO, YES};
-use logic_grids_rules::{Answer, Entry, Halted, Links, Puzzle, Result, Walker, Watch};
+use logic_grids_rules::{Answer, Entry, Halted, Links, Mode, Puzzle, Result, Walker, Watch, Way};
 use logic_grids_solver::{Condition, Literal, Model};
 use open::{Held, Open};
 
@@ -31,6 +31,21 @@ pub fn translate<'a>(
     short: bool,
     stop: &dyn Fn() -> bool,
 ) -> std::result::Result<Translation<'a>, Halted> {
+    translate_rules(puzzle, &puzzle.required(), None, short, stop)
+}
+
+/// The same for only some of the rules, by their position. With `broken`, at least one of those must
+/// not hold.
+///
+/// # Errors
+/// When `stop` says so, or a rule can't be said.
+pub fn translate_rules<'a>(
+    puzzle: &'a Puzzle,
+    hold: &[usize],
+    broken: Option<&[usize]>,
+    short: bool,
+    stop: &dyn Fn() -> bool,
+) -> std::result::Result<Translation<'a>, Halted> {
     let watch = Watch::new(stop);
     let open = Open::new(puzzle, Builder::new(&watch), short);
     let open = open.map_err(|why| Halted { why, rule: None })?;
@@ -42,17 +57,29 @@ pub fn translate<'a>(
             exact.map_err(|why| Halted { why, rule: None })?;
         }
     }
-    for (k, rule) in puzzle.rules().iter().enumerate() {
-        if rule.claim {
-            continue;
-        }
+    for &k in hold {
         let require = || -> Result<()> {
-            for case in walker.cases(rule)? {
+            for case in walker.cases(&puzzle.rules()[k], Way::Required)? {
                 open.require(&case.on, &case.holds)?;
             }
             Ok(())
         };
         require().map_err(|why| Halted { why, rule: Some(k) })?;
+    }
+    if let Some(broken) = broken {
+        let mut breaks = vec![];
+        for &k in broken {
+            let mut look = || -> Result<()> {
+                for case in walker.cases(&puzzle.rules()[k], Way::Refused)? {
+                    breaks.push(open.and(&[case.on, open.not(case.holds)])?);
+                }
+                Ok(())
+            };
+            look().map_err(|why| Halted { why, rule: Some(k) })?;
+        }
+        let any = open.or(&breaks);
+        any.and_then(|any| open.require(&open.truth(true), &any))
+            .map_err(|why| Halted { why, rule: None })?;
     }
     drop(walker);
     let Open { model, held, .. } = open;

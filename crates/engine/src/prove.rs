@@ -1,7 +1,7 @@
 //! Asks the solver, and lets the checker confirm what it says.
 use crate::translate::translate;
 use logic_grids_rules::{Answer, Halt, Halted, Puzzle, check};
-use logic_grids_solver::{Model, Outcome, solve};
+use logic_grids_solver::{Invalid, Model, Outcome, solve, solve_one};
 
 /// How many answers a puzzle has. Answers that differ only in what the player doesn't see are one
 /// answer.
@@ -30,7 +30,7 @@ pub enum Judgement {
     Unknown(Halted),
 }
 
-const STOPPED: Halted = Halted {
+pub const STOPPED: Halted = Halted {
     why: Halt::Stopped,
     rule: None,
 };
@@ -86,7 +86,7 @@ pub fn judge(puzzle: &Puzzle, answer: &Answer, stop: &dyn Fn() -> bool) -> Judge
         Ok(translation) => translation,
         Err(why) => return Judgement::Unknown(why),
     };
-    let Outcome { answers, stopped } = ask(&translation.fixed(answer), stop);
+    let Outcome { answers, stopped } = ask_one(&translation.fixed(answer), stop);
     match answers.first() {
         Some(found) => match confirmed(puzzle, translation.read(found), stop) {
             Ok(_) => Judgement::Right,
@@ -98,7 +98,13 @@ pub fn judge(puzzle: &Puzzle, answer: &Answer, stop: &dyn Fn() -> bool) -> Judge
 }
 
 fn ask(model: &Model, stop: &dyn Fn() -> bool) -> Outcome {
-    solve(model, stop).unwrap_or_else(|invalid| panic!("the solver was asked nonsense: {invalid}"))
+    makes_sense(solve(model, stop))
+}
+pub fn ask_one(model: &Model, stop: &dyn Fn() -> bool) -> Outcome {
+    makes_sense(solve_one(model, stop))
+}
+fn makes_sense(outcome: Result<Outcome, Invalid>) -> Outcome {
+    outcome.unwrap_or_else(|invalid| panic!("the solver was asked nonsense: {invalid}"))
 }
 
 /// An answer that the solver found, seen by the checker, which knows nothing of the conditions. If

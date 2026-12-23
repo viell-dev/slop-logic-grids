@@ -30,6 +30,19 @@ export type Proof = ({ verdict: "none" | "one" | "more" } | Unknown) & { answers
 /** What a wrong answer breaks, and where. A rule about the whole puzzle names no places. */
 export type Broken = ({ rule: number } | { layer: string } | { areas: string }) & { places: string[] };
 
+/** Rules by their position in the file. */
+export type Question = {
+  one: number[];
+  other: number[];
+  /** Rules that hold in any case. All that are not named are left out. */
+  granted?: number[];
+};
+/**
+ * Whether two rules mean the same. `one` is an answer that obeys only the first of them, and `null` when it is proven
+ * that there is none. It is missing when nobody could tell. `other` is the same for the second one.
+ */
+export type Comparison = ({ verdict: "same" | "different" } | Unknown) & { one?: Answer | null; other?: Answer | null };
+
 export type Check =
   | { verdict: "right" }
   /** When there are hidden choices, nobody can say what is broken. */

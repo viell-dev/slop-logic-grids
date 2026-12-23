@@ -10,12 +10,13 @@ const puzzle = (name: string) => readFileSync(at(`../../../crates/engine/puzzles
 const campers = puzzle("campers");
 const long = { ms: 60_000 };
 
-test("the three calls answer", () => {
+test("the four calls answer", () => {
   expect(engine.read(campers)).toEqual({ problems: [] });
   const proof = engine.prove(campers, long) as Proof;
   expect(proof.verdict).toBe("one");
   expect(engine.check(campers, proof.answers[0]!, long)).toEqual({ verdict: "right" });
   expect(engine.check(campers, { tent: {} }, long)).toEqual({ verdict: "wrong" });
+  expect(engine.compare(campers, { one: [0], other: [0] }, long)).toEqual({ verdict: "same", one: null, other: null });
   // Letters outside of ASCII take more than one byte.
   expect(engine.check(campers, { "Zelt ⛺": {} }, long)).toEqual({
     problems: [{ text: "The answer speaks of 'Zelt ⛺', but there is no such layer." }],

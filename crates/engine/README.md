@@ -1,7 +1,8 @@
 # Engine
 
-Proves how many answers a puzzle has: none, exactly one, or more. When it can't tell, it says why.
-[How the engine is put together](../../docs/plans/engine.md) says where it fits.
+Proves how many answers a puzzle has: none, exactly one, or more. Also tells whether two rules mean
+the same. When it can't tell, it says why. [How the engine is put
+together](../../docs/plans/engine.md) says where it fits.
 
 ```rust
 use logic_grids_engine::rules::Puzzle;
@@ -22,20 +23,42 @@ the player never sees. The crates [`rules`](../rules/README.md) and [`solver`](.
 come with this one, as modules. Three small puzzles in [`puzzles/`](./puzzles/) show what a file
 looks like. Test the crate with `cargo test -p logic-grids-engine`.
 
+## Two rules in other words
+
+`compare` tells whether two rules, or two groups of rules, mean the same in a puzzle. It looks for
+an answer that obeys one and breaks the other, in both directions.
+
+- **It leaves out all other rules**, unless they are `granted`. Otherwise nothing could ever tell
+  two rules apart in a puzzle with only one answer.
+- **What is printed of the solution counts**, and can hide a difference. `Puzzle::unprinted` takes
+  it away. The JSON call always does.
+- **It is only about this grid and these marks.** Two rules can be the same on one board and not on
+  another.
+- **A hidden layer counts like any other.** Two rules are only the same if they agree on every
+  hidden choice.
+- When only one direction has an example, the other wording is the stricter one: whoever obeys it
+  obeys both.
+- A rule compared with none at all tells whether it says anything that the `granted` rules don't.
+
 ## As JSON
 
 The module `json` offers the same with text in and JSON out. The [command](../cli/README.md) and the
 [WebAssembly](../wasm/README.md) build pass on what it says.
 
-| Call    | Says                                                                                       |
-| ------- | ------------------------------------------------------------------------------------------ |
-| `read`  | `{"problems": []}` if the file can be used                                                 |
-| `prove` | A `verdict`: `none`, `one` or `more`. `answers` holds what was found, up to two            |
-| `check` | A `verdict`: `right` or `wrong`. `broken` lists the rules that are broken, with the places |
+| Call      | Says                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------ |
+| `read`    | `{"problems": []}` if the file can be used                                                 |
+| `prove`   | A `verdict`: `none`, `one` or `more`. `answers` holds what was found, up to two            |
+| `check`   | A `verdict`: `right` or `wrong`. `broken` lists the rules that are broken, with the places |
+| `compare` | A `verdict`: `same` or `different`. `one` and `other` hold what tells the rules apart      |
 
 - An answer is written like `known` in [the file](../rules/FILE.md):
   `{"digit": {"f:0,0": 3}, "shade": {"f:0,0": true}}`. `check` also takes one without the hidden
   layers and without what is printed. With hidden layers it can't say what is broken.
+- `compare` takes a question with the positions of the rules:
+  `{"one": [2], "other": [3, 4], "granted": [0]}`. `granted` can be left out. In what it says, `one`
+  is an answer that obeys only the first wording. It is `null` if it is proven that there is none,
+  and missing if nobody could tell. `other` is the same for the second wording.
 - Every call can say `problems` instead, if the file or the answer doesn't fit. Each has a `text`.
   In a rule it also has the position of the `rule` and the `path` to the piece. A piece that is
   still missing has `gap`.
@@ -59,6 +82,7 @@ answer, which only tests can find.
 | Module                  | Holds                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------------ |
 | `prove.rs`              | The verdict, and judging a single answer                                                   |
+| `compare.rs`            | Whether two rules mean the same                                                            |
 | `translate/open.rs`     | The mode in which a yes or no and a number stand for something that the solver has to find |
 | `translate/builder.rs`  | The conditions made so far, and helper values. The same thing is never said twice          |
 | `translate/pairs.rs`    | Rules about one or two places. They become lists of the pairs that are forbidden           |

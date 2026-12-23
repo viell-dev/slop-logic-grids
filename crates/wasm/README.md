@@ -7,12 +7,13 @@ here.
 Text crosses as UTF-8. The other side calls `room` with the size of a text, writes the text there,
 and passes the place and the size to a call. Each room is used once.
 
-| The engine offers | What it does                                                        |
-| ----------------- | ------------------------------------------------------------------- |
-| `room`            | Makes room for a text                                               |
-| `read`            | Says what is wrong with a puzzle                                    |
-| `check`           | Says whether an answer is right. Takes a puzzle, and then an answer |
-| `prove`           | Says how many answers a puzzle has                                  |
+| The engine offers | What it does                                                              |
+| ----------------- | ------------------------------------------------------------------------- |
+| `room`            | Makes room for a text                                                     |
+| `read`            | Says what is wrong with a puzzle                                          |
+| `check`           | Says whether an answer is right. Takes a puzzle, and then an answer       |
+| `prove`           | Says how many answers a puzzle has                                        |
+| `compare`         | Says whether two rules mean the same. Takes a puzzle, and then a question |
 
 | It needs from `env` | What for                                                                               |
 | ------------------- | -------------------------------------------------------------------------------------- |

@@ -425,13 +425,9 @@ impl<'a, M: Mode> Walker<'a, M> {
         Ok(Value::Places(cells.collect::<Result<_>>()?))
     }
 
-    /// The places that a rule speaks about, with what it says of each.
-    pub fn cases(&self, rule: &Rule) -> Result<Vec<Case<M::Truth>>> {
-        let way = if rule.claim {
-            Way::Asked
-        } else {
-            Way::Required
-        };
+    /// The places that a rule speaks about, with what it says of each. `way` tells what is done
+    /// with that.
+    pub fn cases(&self, rule: &Rule, way: Way) -> Result<Vec<Case<M::Truth>>> {
         let Some(each) = &rule.each else {
             return Ok(vec![Case {
                 place: None,

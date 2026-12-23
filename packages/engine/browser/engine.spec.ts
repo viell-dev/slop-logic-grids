@@ -26,6 +26,15 @@ for (const name of ["campers", "dots-and-shade", "rosettes"]) {
   });
 }
 
+test("compares two rules", async ({ page }) => {
+  const told = await page.evaluate(
+    (file) => window.engine.compare(file, { one: [0], other: [0, 1] }, { ms: 20_000 }),
+    read("engine/puzzles/campers"),
+  );
+  // Whoever obeys both of them also obeys the first.
+  expect(told).toMatchObject({ verdict: "different", one: { tent: {} }, other: null });
+});
+
 test("the page keeps working during a proof", async ({ page }) => {
   const { proof, longest } = await page.evaluate(async (file) => {
     let last = performance.now();
