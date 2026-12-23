@@ -10,14 +10,15 @@
   "scripts": {
     "build:solver": "npm run build -w @logic-grids/solver",
     "test:solver": "npm test -w @logic-grids/solver",
+    "test:rules": "npm test -w @logic-grids/rules",
     "dev": "npm run dev -w @logic-grids/designer",
     "build": "npm run build -w @logic-grids/designer && node scripts/notices.mjs",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck -w @logic-grids/designer",
+    "test": "npm run test -w @logic-grids/designer",
     "test:e2e": "playwright test",
     "speed": "playwright test -c apps/designer/speed/playwright.config.ts",
-    "format:md": "mdrefine format --write \"*.md\" \"docs/**/*.md\" \"packages/solver/*.md\"",
-    "check:md": "mdrefine format --check \"*.md\" \"docs/**/*.md\" \"packages/solver/*.md\""
+    "format:md": "mdrefine format --write \"*.md\" \"docs/**/*.md\" \"packages/*/*.md\" \"packages/*/speed/*.md\"",
+    "check:md": "mdrefine format --check \"*.md\" \"docs/**/*.md\" \"packages/*/*.md\" \"packages/*/speed/*.md\""
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

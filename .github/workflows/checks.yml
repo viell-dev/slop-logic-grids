@@ -33,7 +33,6 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: npm ci --ignore-scripts
-      - run: jq -e '.private == true' packages/solver/package.json
       - run: cargo fmt --check
         working-directory: packages/solver
       - run: cargo clippy --locked --all-targets -- -D warnings
@@ -54,7 +53,7 @@ jobs:
           node-version-file: .nvmrc
       - name: Check that every npm package is private
         run: |
-          jq -se 'all(.[]; .private == true)' package.json apps/*/package.json
+          jq -se 'all(.[]; .private == true)' package.json apps/*/package.json packages/*/package.json
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run build
@@ -66,6 +65,22 @@ jobs:
           name: logic-grids-designer-static
           path: apps/designer/dist/
           if-no-files-found: error
+
+  rules:
+    name: Rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts
+      - run: npm run build:solver
+      - run: npm run test:rules
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: npm run test:browser -w @logic-grids/rules
 
   firefox:
     name: Firefox

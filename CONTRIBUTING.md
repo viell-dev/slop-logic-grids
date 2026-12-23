@@ -37,10 +37,20 @@ npm exec -- playwright install firefox
 npm run test:e2e -- --project=firefox layouts.spec.ts keptGames.spec.ts openToPlay.spec.ts notes.spec.ts player-proof.spec.ts painting.spec.ts
 ```
 
-Run `npm run format:md` to format the Markdown files in the root, in `docs/` and in
-`packages/solver/`. Review the resulting diff.
+Run `npm run format:md` to format the Markdown files. Review the resulting diff.
 
-### Solver
+### The rules engine
+
+The engine in `packages/` proves how many answers a puzzle has. Nothing in the app uses it yet. [The
+rules package](./packages/rules/README.md) needs the solver below to be built first.
+
+```sh
+npm run build:solver
+npm run test:rules
+npm run test:browser -w @logic-grids/rules
+```
+
+### The solver
 
 The designer and root `npm test` need only Node.js. For the [solver](./packages/solver/README.md)
 install rustup as well. The toolchain file in the package selects Rust and the WebAssembly target.
