@@ -1,3 +1,8 @@
+//! Areas and totals share the same bounds. A tree of open edges certifies
+//! membership. A fence of walls and incompatible targets limits growth.
+//! Size counts each member as one. For totals, include every possible
+//! negative addition in the lower bound and every positive one in the
+//! upper bound, even if they could not all be chosen together.
 use crate::encode::Cnf;
 use crate::graph::{Number, Read, Step};
 type Edge = (usize, usize, i32);
@@ -33,6 +38,10 @@ impl Areas {
                     continue;
                 }
                 let (x, y) = (&ints[i], &ints[j]);
+                if x.high() < y.low || y.high() < x.low {
+                    c.add([w]);
+                    continue;
+                }
                 for k in x.low.min(y.low) + 1..=x.high().max(y.high()) {
                     let (p, q) = (x.ge(k, c.yes), y.ge(k, c.yes));
                     c.add([w, -p, q]);
@@ -68,7 +77,7 @@ impl Areas {
                     if val(w) < 0 && labels[v] == usize::MAX {
                         labels[v] = count;
                         cells.push(v);
-                        tree.push(-w)
+                        tree.push(-w);
                     }
                 }
                 i += 1;
@@ -117,6 +126,7 @@ impl Areas {
             sums.push((lo, hi));
         }
         for (index, g) in groups.iter().enumerate() {
+            crate::tick(index);
             let mut lower = i64::MIN;
             let mut upper = i64::MAX;
             let mut low_lit = yes;
@@ -127,11 +137,11 @@ impl Areas {
                 let (a, b) = x.range(val);
                 if a > lower {
                     lower = a;
-                    low_lit = x.ge(a, yes)
+                    low_lit = x.ge(a, yes);
                 }
                 if b < upper {
                     upper = b;
-                    high_lit = -x.ge(b + 1, yes)
+                    high_lit = -x.ge(b + 1, yes);
                 }
             }
             if lower == i64::MIN {
@@ -152,10 +162,10 @@ impl Areas {
                 if let Some(x) = amount(v) {
                     let (a, b) = bounds(v);
                     if a > x.low {
-                        why_lo.push(x.ge(a, yes))
+                        why_lo.push(x.ge(a, yes));
                     }
                     if b < x.high() {
-                        why_hi.push(-x.ge(b + 1, yes))
+                        why_hi.push(-x.ge(b + 1, yes));
                     }
                 }
             }
@@ -170,11 +180,12 @@ impl Areas {
                 todo.clear();
                 todo.extend(&g.cells);
                 for &v in &todo {
-                    seen[v] = true
+                    seen[v] = true;
                 }
 
                 let mut i = 0;
                 while i < todo.len() {
+                    crate::tick(i);
                     if !signed && hi >= enough {
                         return (lo, i64::MAX);
                     }
@@ -207,10 +218,10 @@ impl Areas {
                         hi += b.max(0);
                         if let Some(x) = amount(u) {
                             if x.low < 0 && a > x.low {
-                                fence.push(x.ge(a, yes))
+                                fence.push(x.ge(a, yes));
                             }
                             if x.high() > 0 && b < x.high() {
-                                fence.push(-x.ge(b + 1, yes))
+                                fence.push(-x.ge(b + 1, yes));
                             }
                         }
                         todo.push(u);
@@ -227,7 +238,7 @@ impl Areas {
                 .unwrap();
             let (lo, hi) = flood(upper.max(lower + delta), &mut fence);
             if signed {
-                why_lo.extend(&fence)
+                why_lo.extend(&fence);
             }
             why_hi.extend_from_slice(&fence);
             for &v in &g.cells {
@@ -235,10 +246,10 @@ impl Areas {
                     let x = &ints[i];
                     let (a, b) = x.range(val);
                     if a < lo {
-                        out.push(step(x.ge(lo, yes), why_lo.clone()))
+                        out.push(step(x.ge(lo, yes), why_lo.clone()));
                     }
                     if b > hi {
-                        out.push(step(-x.ge(hi + 1, yes), why_hi.clone()))
+                        out.push(step(-x.ge(hi + 1, yes), why_hi.clone()));
                     }
                 }
                 if let Some(x) = amount(v) {
@@ -246,12 +257,12 @@ impl Areas {
                     if a + upper - lo < b {
                         let mut why = why_lo.clone();
                         why.push(high_lit);
-                        out.push(step(-x.ge(a + upper - lo + 1, yes), why))
+                        out.push(step(-x.ge(a + upper - lo + 1, yes), why));
                     }
                     if hi != i64::MAX && b + lower - hi > a {
                         let mut why = why_hi.clone();
                         why.push(low_lit);
-                        out.push(step(x.ge(b + lower - hi, yes), why))
+                        out.push(step(x.ge(b + lower - hi, yes), why));
                     }
                 }
             }
@@ -282,7 +293,7 @@ impl Areas {
                         }
                         for &(u, w) in &self.adj[v] {
                             if fixed[u] != index && val(w) > 0 {
-                                why.push(w)
+                                why.push(w);
                             }
                         }
                     }
@@ -303,10 +314,10 @@ impl Areas {
                             why.extend(&groups[j].tree);
                             for &t in &groups[j].cells {
                                 if let Some(x) = amount(t) {
-                                    why.push(x.ge(x.range(val).0, yes))
+                                    why.push(x.ge(x.range(val).0, yes));
                                 }
                             }
-                            out.push(step(w, why))
+                            out.push(step(w, why));
                         }
                     }
                 }

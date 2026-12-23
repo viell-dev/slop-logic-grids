@@ -13,6 +13,10 @@ const LONGEST: usize = 12;
 /// The faces of a drawing without crossings, each as its places in order.
 pub fn faces(adj: &[Vec<usize>]) -> Option<Vec<Vec<usize>>> {
     let places = adj.len();
+    // Optional strengthening only. Avoid quadratic work on dense graphs.
+    if places > 8192 || adj.iter().any(|row| row.len() > 12) {
+        return None;
+    }
     let mut near: Vec<BTreeSet<usize>> = adj
         .iter()
         .enumerate()
@@ -39,6 +43,7 @@ pub fn faces(adj: &[Vec<usize>]) -> Option<Vec<Vec<usize>>> {
     let mut from = vec![usize::MAX; places];
     for &v in &live {
         for (i, &a) in near[v].iter().enumerate() {
+            crate::poll();
             // The shortest ways from one neighbour to the others, not through `v`.
             from.fill(usize::MAX);
             from[a] = a;

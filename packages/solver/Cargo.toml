@@ -10,10 +10,17 @@ crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 batsat = "0.6.0"
-serde_json = "1"
 
 [profile.release]
+overflow-checks = true
 panic = "abort"
 strip = true
 codegen-units = 1
 lto = true
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Array indices and signed literal numbers have checked bounds at the Wasm boundary.
+cast_sign_loss = "allow"
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"

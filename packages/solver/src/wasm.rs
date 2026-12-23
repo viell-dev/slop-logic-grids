@@ -6,7 +6,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 unsafe extern "C" {
     fn check_time();
     fn exhausted() -> !;
-    fn found(ptr: *const u8, len: usize);
+    fn found(ptr: *const u8, len: usize, ints: *const i32, n: usize);
 }
 
 pub fn poll() {
@@ -21,6 +21,17 @@ struct Heap;
 // A failed allocation alone signals a memory stop. Panics still trap.
 unsafe impl GlobalAlloc for Heap {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        // Also cover allocations inside the SAT dependency, including
+        // a long chain of propagations between two search callbacks.
+        thread_local! { static REMAINING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+        REMAINING.with(|budget| {
+            if budget.get() <= layout.size() {
+                poll();
+                budget.set(1024 * 1024);
+            } else {
+                budget.set(budget.get() - layout.size());
+            }
+        });
         let p = unsafe { System.alloc(layout) };
         if p.is_null() {
             unsafe { exhausted() }
@@ -34,18 +45,17 @@ unsafe impl GlobalAlloc for Heap {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn reserve(n: usize) -> *mut u8 {
-    vec![0u8; n].leak().as_mut_ptr()
+pub extern "C" fn reserve(n: usize) -> *mut i32 {
+    vec![0i32; n].leak().as_mut_ptr()
 }
 
 /// # Safety
 /// The host must pass the filled buffer returned by reserve with its original length.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn search(ptr: *const u8, n: usize) {
-    let bytes = unsafe { std::slice::from_raw_parts(ptr, n) };
-    let model = serde_json::from_slice(bytes).unwrap();
-    super::solve(&model, |answer| {
-        let data = answer.to_string();
-        unsafe { found(data.as_ptr(), data.len()) }
+pub unsafe extern "C" fn search(ptr: *const i32, n: usize) {
+    let words = unsafe { std::slice::from_raw_parts(ptr, n) };
+    let model = crate::model::Reader(words).model();
+    super::solve(&model, |bits, ints| unsafe {
+        found(bits.as_ptr(), bits.len(), ints.as_ptr(), ints.len())
     });
 }
