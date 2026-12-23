@@ -22,10 +22,6 @@ A browser, a server, a command line and a program in another language can all ru
 code. A part in TypeScript would tie each of them to JavaScript. TypeScript is only for what the
 website needs to call the engine: loading it, its types, and the worker around it.
 
-The first version of the rules was written in TypeScript
-([#267](https://github.com/viell-dev/slop-logic-grids/pull/267), never merged). It helps with
-testing the Rust version, and is then deleted.
-
 ## The crates
 
 They live in `crates/`, in one Cargo workspace.
