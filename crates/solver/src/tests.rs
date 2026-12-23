@@ -65,7 +65,7 @@ impl Random {
             let links: Vec<_> = (0..self.pick(6))
                 .map(|_| (self.pick(4) as usize, self.pick(4) as usize, self.literal()))
                 .collect();
-            let condition = match self.pick(14) {
+            let condition = match self.pick(16) {
                 0 => Or(ps),
                 1 => Count(
                     (0..self.pick(16)).map(|_| self.literal()).collect(),
@@ -119,6 +119,19 @@ impl Random {
                         sizes: vec![None; 4],
                     });
                     self.shapes(links)
+                }
+                13 | 14 => {
+                    conditions.push(Areas {
+                        walls: links.clone(),
+                        sizes: vec![None; 4],
+                    });
+                    Together {
+                        walls: links,
+                        pairs: (0..self.pick(4))
+                            .map(|_| (self.pick(4) as usize, self.pick(4) as usize, self.literal()))
+                            .collect(),
+                        places: 4,
+                    }
                 }
                 _ => Sum(
                     (0..12).map(|_| (1, self.literal())).collect(),
@@ -356,6 +369,15 @@ impl Assignment {
                     })
                 })
             }
+            Together {
+                walls,
+                pairs,
+                places,
+            } => {
+                let g = parts(*places, walls);
+                walls.iter().all(|&(a, b, p)| !self.on(p) || g[a] != g[b])
+                    && pairs.iter().all(|&(a, b, p)| self.on(p) == (g[a] == g[b]))
+            }
             Shapes { walls, looks, same } => {
                 let g = parts(looks[0].len(), walls);
                 let area = |place: usize, look: &[Option<Spot>]| -> Vec<Spot> {
@@ -425,7 +447,7 @@ fn shown(m: &Model, answers: &[Answer]) -> HashSet<Vec<bool>> {
     found
 }
 
-fn check(m: &Model, counts: &mut [usize; 6]) {
+fn check(m: &Model, counts: &mut [usize; 7]) {
     let outcome = solve(m, &|| false).unwrap();
     assert!(!outcome.stopped);
     let found = shown(m, &outcome.answers);
@@ -438,6 +460,7 @@ fn check(m: &Model, counts: &mut [usize; 6]) {
             Areas { .. } => 3,
             Totals { .. } => 4,
             Shapes { .. } => 5,
+            Together { .. } => 6,
             _ => unreachable!(),
         }] += 1;
     }
@@ -477,7 +500,7 @@ fn check(m: &Model, counts: &mut [usize; 6]) {
 #[test]
 fn enumeration_and_reasons() {
     let mut rng = Random(0xfaca_de12);
-    let mut counts = [0; 6];
+    let mut counts = [0; 7];
     for _ in 0..1500 {
         check(&rng.model(), &mut counts);
     }
@@ -500,7 +523,7 @@ fn compiled_counts_and_digit_subsets() {
                 Sum([(1, 1), (2, 2)].repeat(6), vec![], exactly(target)),
             ],
         };
-        check(&model, &mut [0; 6]);
+        check(&model, &mut [0; 7]);
         let digits = Model {
             bools: 2,
             show: vec![1, 2],
@@ -512,7 +535,7 @@ fn compiled_counts_and_digit_subsets() {
                 Sum(vec![], vec![(1, 0), (1, 1), (1, 2)], exactly(target)),
             ],
         };
-        check(&digits, &mut [0; 6]);
+        check(&digits, &mut [0; 7]);
     }
 }
 
@@ -543,7 +566,7 @@ fn connected_colours_on_squares_and_triangles() {
                     show: (1..=6).collect(),
                     conditions,
                 },
-                &mut [0; 6],
+                &mut [0; 7],
             );
         }
     }
@@ -572,7 +595,7 @@ fn negative_neighbor_can_reduce_a_total() {
             totals(vec![1, 0], vec![None, Some(2)]),
         ],
     };
-    check(&model, &mut [0; 6]);
+    check(&model, &mut [0; 7]);
 }
 
 #[test]
@@ -655,6 +678,7 @@ fn the_largest_numbers_stay_exact() {
     assert_eq!(solve(&model, &|| false).unwrap().answers.len(), 1);
 }
 
+#[expect(clippy::too_many_lines, reason = "one case for every mistake")]
 #[test]
 fn refuses_what_does_not_exist() {
     let wrong = |condition: Condition| {
@@ -720,6 +744,16 @@ fn refuses_what_does_not_exist() {
             walls: vec![],
             amounts: vec![1],
             totals: vec![None],
+        },
+        Together {
+            walls: vec![(0, 1, 1)],
+            pairs: vec![],
+            places: 1,
+        },
+        Together {
+            walls: vec![],
+            pairs: vec![(0, 1, 3)],
+            places: 2,
         },
         shapes(vec![], vec![]),
         shapes(vec![vec![spot(0)], vec![]], vec![]),

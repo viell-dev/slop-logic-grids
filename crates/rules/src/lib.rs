@@ -25,7 +25,8 @@ pub use form::{
 pub use grids::{Grid, How, Spot};
 pub use pieces::Piece;
 pub use walk::{
-    Ask, Case, Comparison, Count, Counted, Extreme, Halt, Member, Mode, Read, Reads, Result, Step,
-    Term, Value, ValueOf, Walker, Way, WebLink, bind, firsts,
+    Ask, Asked, Case, Comparison, Count, Counted, ELSEWHERE, Extreme, Halt, Member, Mode,
+    Part as AskedPart, Read, Reads, Result, Step, Term, Value, ValueOf, Walker, Way, WebLink, bind,
+    firsts,
 };
 pub use watch::Watch;

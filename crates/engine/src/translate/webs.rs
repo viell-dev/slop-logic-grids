@@ -4,7 +4,7 @@ use super::builder::{Builder, Kept, NO, Sum, SumKey, YES};
 use super::shapes::{Shapes, looks};
 use logic_grids_rules::{Grid, How, Result, Step, WebLink, firsts};
 use logic_grids_solver::{Condition, Integer, Link, Literal, Op};
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 
 /// Places that may hang together.
@@ -13,8 +13,11 @@ pub struct Web {
     pub links: Vec<WebLink<Literal>>,
     /// Two linked places are in one part only when their own link is joined.
     exact: bool,
+    /// Up to how many other places are asked about one by one to add something up in a part.
+    few: usize,
     parts: OnceCell<Parts>,
-    labels: OnceCell<Labels>,
+    /// Whether a place is the first of its part. Every place that isn't on is a part of its own.
+    heads: OnceCell<Vec<Literal>>,
 }
 
 /// What the solver knows about the parts of a web.
@@ -30,25 +33,23 @@ struct Parts {
     far: Vec<usize>,
     /// The positions of the conditions that add something up over every part, by what is added.
     totals: Kept<Vec<(usize, SumKey)>, usize>,
+    /// Whether two places are in the same part, for those that somebody asked about.
+    pairs: Kept<(usize, usize), Literal>,
+    /// The position of the condition for these pairs.
+    together: Cell<Option<usize>>,
     /// By what counts as the same shape, and the cells that belong to none.
     shapes: Kept<(How, Vec<usize>), Rc<Shapes>>,
 }
 
-struct Labels {
-    /// Whether a place is the first of its part. Every place that isn't on is a part of its own.
-    heads: Vec<Literal>,
-    /// The position of the first place in the part of every place.
-    firsts: Vec<Sum>,
-}
-
 impl Web {
-    pub fn new(on: Vec<Literal>, links: Vec<WebLink<Literal>>, exact: bool) -> Self {
+    pub fn new(on: Vec<Literal>, links: Vec<WebLink<Literal>>, exact: bool, few: usize) -> Self {
         Self {
             on,
             links,
             exact,
+            few,
             parts: OnceCell::new(),
-            labels: OnceCell::new(),
+            heads: OnceCell::new(),
         }
     }
 
@@ -91,6 +92,8 @@ impl Web {
             points,
             far,
             totals: Kept::default(),
+            pairs: Kept::default(),
+            together: Cell::new(None),
             shapes: Kept::default(),
         })
     }
@@ -134,7 +137,20 @@ impl Web {
         }
         let alike = far.iter().filter(|&&one| one == far[at]).count();
         let is_one = |(_, sum): &(usize, Sum)| sum.is_known() && sum.k == 1;
-        let condition = if self.exact && own.len() == alike && own.iter().all(is_one) {
+        let is_size = self.exact && own.len() == alike && own.iter().all(is_one);
+        if !is_size && own.iter().filter(|(place, _)| *place != at).count() <= self.few {
+            let own = own.iter().map(|(place, sum)| {
+                // A place that isn't on still has a part of its own.
+                let there = if *place == at {
+                    YES
+                } else {
+                    self.together(model, at, *place)?
+                };
+                Ok((1, model.only(there, sum)?))
+            });
+            return model.add(&own.collect::<Result<Vec<_>>>()?);
+        }
+        let condition = if is_size {
             parts.areas
         } else {
             let key = own.iter().map(|(place, sum)| (*place, sum.key())).collect();
@@ -169,14 +185,14 @@ impl Web {
         })
     }
 
-    fn labels(&self, model: &Builder) -> Result<&Labels> {
-        if let Some(labels) = self.labels.get() {
-            return Ok(labels);
+    fn heads(&self, model: &Builder) -> Result<&[Literal]> {
+        if let Some(heads) = self.heads.get() {
+            return Ok(heads);
         }
-        let labels = self.make_labels(model)?;
-        Ok(self.labels.get_or_init(|| labels))
+        let heads = self.make_heads(model)?;
+        Ok(self.heads.get_or_init(|| heads))
     }
-    fn make_labels(&self, model: &Builder) -> Result<Labels> {
+    fn make_heads(&self, model: &Builder) -> Result<Vec<Literal>> {
         let far = &self.parts(model)?.far;
         // How many places before each one can be in one part with it.
         let mut seen = vec![0i64; far.len()];
@@ -185,8 +201,7 @@ impl Web {
             ranks.push(seen[one]);
             seen[one] += 1;
         }
-        // One place of every part is its head, and everyone adds up to the rank of the same head.
-        // Nobody comes before it.
+        // One place of every part is its head. Nobody comes before it.
         let heads: Vec<_> = far
             .iter()
             .enumerate()
@@ -205,17 +220,12 @@ impl Web {
             .enumerate()
             .map(rank)
             .collect::<Result<Vec<_>>>()?;
-        let first = |place: usize| {
-            if self.on[place] == NO {
-                return Ok(Sum::known(0));
-            }
+        for place in (0..far.len()).filter(|&place| self.on[place] != NO) {
             model.compare(&self.total(model, &ones, place)?, Op::Equal, 1, None)?;
-            let label = self.total(model, &ranked, place)?;
-            model.compare(&label, Op::AtMost, ranks[place], None)?;
-            Ok(label)
-        };
-        let firsts = (0..far.len()).map(first).collect::<Result<_>>()?;
-        Ok(Labels { heads, firsts })
+            let first = self.total(model, &ranked, place)?;
+            model.compare(&first, Op::AtMost, ranks[place], None)?;
+        }
+        Ok(heads)
     }
 
     pub fn together(&self, model: &Builder, a: usize, b: usize) -> Result<Literal> {
@@ -231,15 +241,38 @@ impl Web {
         {
             return model.and(&[self.on[a], self.on[b], link.joined]);
         }
-        let firsts = &self.labels(model)?.firsts;
-        let apart = model.add(&[(1, firsts[a].clone()), (-1, firsts[b].clone())])?;
-        model.and(&[self.on[a], self.on[b], model.equals(&apart, 0)?])
+        // A place that isn't on is a part of its own.
+        self.pair(model, a.min(b), a.max(b))
+    }
+    fn pair(&self, model: &Builder, a: usize, b: usize) -> Result<Literal> {
+        let parts = self.parts(model)?;
+        parts.pairs.or_make((a, b), || {
+            let known = parts.together.get();
+            let position = known.map_or_else(
+                || {
+                    model.say(Condition::Together {
+                        walls: parts.walls.clone(),
+                        pairs: vec![],
+                        places: parts.points,
+                    })
+                },
+                Ok,
+            )?;
+            parts.together.set(Some(position));
+            let lit = model.bool();
+            let mut conditions = model.conditions.borrow_mut();
+            let Condition::Together { pairs, .. } = &mut conditions[position] else {
+                unreachable!("this is where pairs are asked about");
+            };
+            pairs.push((a, b, lit));
+            Ok(lit)
+        })
     }
     pub fn first(&self, model: &Builder, place: usize) -> Result<Literal> {
         if self.on[place] == NO {
             return Ok(NO);
         }
-        model.and(&[self.on[place], self.labels(model)?.heads[place]])
+        model.and(&[self.on[place], self.heads(model)?[place]])
     }
 }
 

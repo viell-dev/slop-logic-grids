@@ -67,6 +67,10 @@ impl Schedule {
             }
             rule += 1;
         }
+        for together in &rules.together {
+            together.inputs(|p| watch(p, rule, None));
+            rule += 1;
+        }
         let mut list = 0;
         for areas in &rules.areas {
             areas.inputs(&rules.ints, |p, input| watch(p, rule, Some((list, input))));

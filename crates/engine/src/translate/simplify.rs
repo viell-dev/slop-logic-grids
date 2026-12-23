@@ -99,6 +99,10 @@ fn leans_on(condition: &Condition) -> Vec<Literal> {
         | Condition::Totals { walls: links, .. } => {
             links.iter().flat_map(|&(_, _, lit)| both(lit)).collect()
         }
+        Condition::Together { walls, pairs, .. } => {
+            let lits = walls.iter().chain(pairs).map(|&(_, _, lit)| lit);
+            lits.flat_map(both).collect()
+        }
         Condition::Shapes { walls, same, .. } => {
             let walls = walls.iter().map(|&(_, _, lit)| lit);
             let lits = walls.chain(same.iter().map(|&(_, _, lit)| lit));

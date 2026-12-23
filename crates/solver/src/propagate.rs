@@ -1,7 +1,7 @@
 //! Deductions from a snapshot of the SAT trail. Check in a fixed order
 //! so that changing the set of inputs does not reorder unrelated reasons.
 use crate::watch::{Stopped, Watch};
-use crate::{areas::Areas, graph::Connected, schedule::Due, shapes::Shapes};
+use crate::{areas::Areas, graph::Connected, schedule::Due, shapes::Shapes, together::Together};
 
 // Signed, one-based literals. A step says the conjunction of why implies p
 // (zero denotes a conflict). The callback returns -1, 0, 1 for false, open, true.
@@ -41,6 +41,7 @@ pub struct Rules {
     pub sums: Vec<(usize, Vec<i32>, i64)>,
     pub ints: Vec<Number>,
     pub connected: Vec<Connected>,
+    pub together: Vec<Together>,
     pub areas: Vec<Areas>,
     pub shapes: Vec<Shapes>,
     pub yes: i32,
@@ -57,6 +58,7 @@ impl Rules {
         let (linear, other) = due.active.split_at(self.linear.len());
         let (sums, other) = other.split_at(self.sums.len());
         let (connected, other) = other.split_at(self.connected.len());
+        let (together, other) = other.split_at(self.together.len());
         let (areas, shapes) = other.split_at(self.areas.len());
         self.minima.fill([-1; 2]);
         for (i, sum) in self.linear.iter().enumerate() {
@@ -114,6 +116,11 @@ impl Rules {
             g.check(val, out, watch)?;
             if out.last().is_some_and(|s| s.p == 0) {
                 return Ok(());
+            }
+        }
+        for (one, &run) in self.together.iter().zip(together) {
+            if run {
+                one.check(val, out, watch)?;
             }
         }
         let (inputs, other_inputs) = due.inputs.split_at_mut(self.areas.len());

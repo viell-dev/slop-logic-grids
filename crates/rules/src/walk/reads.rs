@@ -1,4 +1,5 @@
 //! Finds out which places of the solution something depends on.
+use super::apart::ELSEWHERE;
 use super::mode::{Comparison, Counted, Extreme, Halt, Mode, Read, Result, Step, Term, Way};
 use super::web::WebLink;
 use crate::check::{Plain, PlainWeb};
@@ -20,6 +21,8 @@ pub struct Reads<'a> {
     most: usize,
     /// The layer and the place of all that was read, in order.
     found: RefCell<Vec<(usize, usize)>>,
+    /// The cells that somebody asked whether they are in the area [`ELSEWHERE`].
+    elsewhere: RefCell<Vec<usize>>,
 }
 
 impl<'a> Reads<'a> {
@@ -29,11 +32,17 @@ impl<'a> Reads<'a> {
             plain: printed,
             most,
             found: RefCell::default(),
+            elsewhere: RefCell::default(),
         }
     }
     #[must_use]
     pub fn found(self) -> Vec<(usize, usize)> {
         self.found.into_inner()
+    }
+    /// The cells that were asked for in an area that has none of them, since the last time.
+    #[must_use]
+    pub fn not_elsewhere(&self) -> Vec<usize> {
+        self.elsewhere.take()
     }
 
     /// The numbers that count, if all of them are certain.
@@ -219,6 +228,13 @@ impl Mode for Reads<'_> {
         self.plain.web(&on, links, exact).map(Some)
     }
     fn together(&self, web: &Option<PlainWeb>, a: usize, b: usize) -> Result<Option<bool>> {
+        if a == ELSEWHERE {
+            let mut elsewhere = self.elsewhere.borrow_mut();
+            if !elsewhere.contains(&b) {
+                elsewhere.push(b);
+            }
+            return Ok(Some(false));
+        }
         web.as_ref()
             .map(|web| self.plain.together(web, a, b))
             .transpose()

@@ -140,6 +140,12 @@ impl<'a, M: Mode> Walker<'a, M> {
         self.once(node, env, way, || piece.mean(&ask))
     }
 
+    /// Forgets everything but what hangs together.
+    pub fn forget(&self) {
+        self.values.borrow_mut().clear();
+        self.distances.borrow_mut().clear();
+    }
+
     fn key(node: &Node, env: &[Place], way: Way) -> Option<Key> {
         let Is::Piece {
             spelled: Some(spelled),
@@ -277,10 +283,8 @@ impl<'a, M: Mode> Walker<'a, M> {
         mut of: impl FnMut(&Member<M::Truth>, &[Place]) -> Result<R>,
     ) -> Result<Vec<R>> {
         let mut members = None;
-        if M::LOOSE
-            && let (Is::Piece { piece, .. }, Sort::Places(Kind::Area(_)), Some(asked)) =
-                (&node.is, node.sort, asked)
-            && self.asks_only_for_cells(asked, name)
+        if let (Is::Piece { piece, .. }, Some(asked)) = (&node.is, asked)
+            && self.goes_by_cells(node, name, asked)
         {
             members = piece.loose(&Ask {
                 walker: self,
@@ -297,6 +301,18 @@ impl<'a, M: Mode> Walker<'a, M> {
             .collect()
     }
 
+    /// Whether areas under a name are taken by their cells, and not only by the first ones.
+    pub(super) fn goes_by_cells(&self, areas: &Node, name: usize, asked: &Node) -> bool {
+        let Is::Piece { piece, .. } = &areas.is else {
+            return false;
+        };
+        let all = match piece {
+            Piece::AreasAll(_) => true,
+            Piece::Where(_) => self.goes_by_cells(areas.tree(1), areas.new_name(0), areas.tree(2)),
+            _ => false,
+        };
+        M::LOOSE && all && self.asks_only_for_cells(asked, name)
+    }
     /// Whether a tree uses the area with this name only for the cells in it.
     fn asks_only_for_cells(&self, node: &Node, name: usize) -> bool {
         let is_name = |node: &Node| matches!(node.is, Is::Name(own) if own == name);
@@ -382,6 +398,22 @@ impl<'a, M: Mode> Walker<'a, M> {
         let web = mode.web(&on, links, exact)?;
         Ok(AreaWeb { on, web })
     }
+    /// If a tree gives the cells in the area of one cell: the areas by their number, and that cell.
+    pub fn area_meant(&self, node: &Node, env: &[Place]) -> Result<Option<(usize, usize)>> {
+        let Is::Piece { piece, .. } = &node.is else {
+            return Ok(None);
+        };
+        if self.is_nowhere(node, env)? {
+            return Ok(None);
+        }
+        piece.area(&Ask {
+            walker: self,
+            mode: self.mode,
+            node,
+            env,
+            way: Way::Asked,
+        })
+    }
     /// The cells in the area of a cell.
     pub fn area(&self, areas: usize, cell: usize) -> Result<ValueOf<M>> {
         let AreaWeb { web, .. } = &*self.web(areas)?;
@@ -407,11 +439,12 @@ impl<'a, M: Mode> Walker<'a, M> {
                 holds: self.truth(&rule.must, &[], way)?,
             }]);
         };
+        let asked = self.asked(&rule.must, (each, 0), &[], way, true)?;
         self.each(each, 0, &[], Some(&rule.must), |member, env| {
             Ok(Case {
                 place: Some(member.place),
                 on: member.on.clone(),
-                holds: self.truth(&rule.must, env, way)?,
+                holds: asked.truth(self, env)?,
             })
         })
     }

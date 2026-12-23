@@ -27,6 +27,7 @@ mod parts;
 mod propagate;
 mod schedule;
 mod shapes;
+mod together;
 mod watch;
 
 pub use model::{Comparison, Condition, Integer, Invalid, Link, Literal, Model, Op, Other, Spot};

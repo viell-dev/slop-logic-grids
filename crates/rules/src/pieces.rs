@@ -19,7 +19,8 @@ use order::{Beside, Look, Ray, While};
 use places::{About, AreaOf, AreasAll, At, End, Every, GivenAll, Lines, Where};
 use reach::{Reach, Steps};
 use shapes::{Opposite, SameShape};
-use truths::{All, Compare, Connected, Distinct, Has, Holds, If, In, Join, Not};
+pub use truths::{All, Join};
+use truths::{Compare, Connected, Distinct, Has, Holds, If, In, Not};
 
 /// What a piece is made of. The parts of a node are what the piece takes. The reader has made sure
 /// of that before it asks for the meaning.
@@ -39,6 +40,10 @@ trait Meaning: Copy {
     }
 
     fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>>;
+    /// If it gives the cells in the area of one cell: the areas by their number, and that cell.
+    fn area<M: Mode>(self, _: &Ask<M>) -> Result<Option<(usize, usize)>> {
+        Ok(None)
+    }
     /// Areas once for each of their cells, if it makes no difference that the same area comes
     /// several times.
     fn loose<M: Mode>(self, _: &Ask<M>) -> Result<Option<Vec<Member<M::Truth>>>> {
@@ -79,6 +84,9 @@ macro_rules! pieces {
             }
             pub(crate) fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
                 match self { $(Self::$piece(own) => own.mean(ask)),+ }
+            }
+            pub(crate) fn area<M: Mode>(self, ask: &Ask<M>) -> Result<Option<(usize, usize)>> {
+                match self { $(Self::$piece(own) => own.area(ask)),+ }
             }
             pub(crate) fn loose<M: Mode>(
                 self,

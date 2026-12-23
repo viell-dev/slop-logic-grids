@@ -2,7 +2,9 @@
 //! work are kept. Two wordings of one rule give the same list of pairs then, and so the same
 //! conditions.
 use super::builder::{Builder, Kept, NO, YES};
-use logic_grids_rules::{Answer, Entry, Halt, Node, Place, Plain, Puzzle, Reads, Result};
+use logic_grids_rules::{
+    Answer, AskedPart, Entry, Halt, Node, Place, Plain, Puzzle, Reads, Result,
+};
 use logic_grids_rules::{Walker, Way};
 use logic_grids_solver::{Condition, Literal};
 use std::cell::RefCell;
@@ -104,6 +106,25 @@ impl<'a> Pairs<'a> {
             answer.0[layer][index] = None;
         }
         self.say(model, &table).map(Some)
+    }
+
+    /// For everything that is asked about all areas: the cells, if it is as wanted for every area
+    /// that has none of them.
+    pub fn enough<T>(
+        &self,
+        model: &Builder,
+        asked: &[AskedPart<T>],
+    ) -> Result<Vec<Option<Vec<usize>>>> {
+        let answer = self.answer.borrow();
+        let reads = Reads::new(Plain::new(&answer, model.watch), usize::MAX);
+        let walker = Walker::new(self.puzzle, &reads);
+        let enough = asked.iter().map(|part| {
+            walker.forget();
+            let certain = walker.truth(part.node, &part.env, Way::Asked)?;
+            let cells = reads.not_elsewhere();
+            Ok((certain == Some(part.want)).then_some(cells))
+        });
+        enough.collect()
     }
 
     /// A literal that is true for exactly the pairs that work.
