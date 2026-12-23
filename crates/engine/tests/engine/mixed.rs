@@ -82,6 +82,22 @@ fn row(rule: &Value) -> usize {
     agree(&puzzle(("square", 4, 1), &rest))
 }
 #[test]
+fn a_number_that_is_one_or_another() {
+    let own = |cell: &str| json!(["value", "number", [cell, cells()]]);
+    let after = json!(["+", own("last"), 1]);
+    let is_one = json!(["=", 1, own("first")]);
+    for (then, other, ways) in [
+        // The first cell is a 1 and the last a 2, or it is anything else and the last a 1.
+        (own("last"), after.clone(), 1 + 3),
+        (after, own("last"), 1 + 3),
+    ] {
+        // The cells between them hold one of three numbers, or none.
+        let rule = json!(["=", 2, ["either", is_one, then, other]]);
+        assert_eq!(row(&rule), ways * 16, "{rule}");
+    }
+}
+
+#[test]
 fn numbers_that_are_all_different() {
     let own = json!(["value", "number", "c"]);
     let position = json!(["position", "c", cells()]);

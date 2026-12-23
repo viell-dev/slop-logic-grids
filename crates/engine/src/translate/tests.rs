@@ -1,5 +1,5 @@
 //! Tries the conditions on every value that their parts can have.
-use super::builder::{Builder, Sum, YES};
+use super::builder::{Builder, NO, Sum, YES};
 use super::simplify::{finish, settle};
 use logic_grids_rules::{Halt, Result, Watch};
 use logic_grids_solver::{Comparison, Condition, Integer, Literal, Op, solve};
@@ -186,6 +186,19 @@ impl Built {
             (-lit, values.iter().map(|value| !value).collect())
         }
     }
+    /// Compares every sum with some number.
+    fn probe(&mut self, model: &Builder, random: &mut Random) -> Result<()> {
+        for (sum, values) in &self.sums {
+            let inside = |value| (sum.low..=sum.high).contains(value);
+            assert!(values.iter().all(inside), "{sum:?} {values:?}");
+            let to = random.one(values);
+            let at_most = values.iter().map(|&value| value <= to).collect();
+            self.truths.push((model.at_most(sum, to)?, at_most));
+            let equals = values.iter().map(|&value| value == to).collect();
+            self.truths.push((model.equals(sum, to)?, equals));
+        }
+        Ok(())
+    }
     /// Builds one more of what is there already.
     fn grow(&mut self, model: &Builder, random: &mut Random) -> Result<()> {
         let choices = self.truths[0].1.len();
@@ -282,10 +295,17 @@ fn the_builder_says_what_was_meant() {
         for _ in 0..8 {
             built.grow(&model, &mut random).unwrap();
         }
-        for (sum, values) in &built.sums {
-            let inside = |value| (sum.low..=sum.high).contains(value);
-            assert!(values.iter().all(inside), "{round}: {sum:?} {values:?}");
-        }
+        // What nobody looks at is left out, so sometimes everything is looked at.
+        let shown = if random.chance() {
+            built.probe(&model, &mut random).unwrap();
+            built.truths.clone()
+        } else {
+            vec![]
+        };
+        model
+            .show
+            .borrow_mut()
+            .extend(shown.iter().map(|one| one.0.abs()));
         let asked = random.some(2, |random| built.truth(random));
         for (lit, _) in &asked {
             model.require(&[*lit]).unwrap();
@@ -298,10 +318,74 @@ fn the_builder_says_what_was_meant() {
             let right = asked.iter().all(|(_, values)| values[k]);
             let found = solve(&model, &|| false).unwrap().answers;
             assert_eq!(found.len(), usize::from(right), "{round}: {:?}", choices[k]);
+            for (lit, values) in found.iter().flat_map(|_| &shown) {
+                assert_eq!(found[0].holds(*lit), values[k], "{round}: {lit}");
+            }
             seen.insert(right);
         }
     }
     assert_eq!(seen.len(), 2);
+}
+
+/// "It holds wherever these do" can be missed, but it is never wrong.
+#[test]
+fn what_follows_from_helpers_follows() {
+    let watch = Watch::new(&|| false);
+    let model = Builder::new(&watch);
+    let [a, b, c] = [(); 3].map(|()| model.bool());
+    let both = model.and(&[a, b]).unwrap();
+    let all = model.and(&[a, b, c]).unwrap();
+    let some = model.or(&[a, -c]).unwrap();
+    for (from, to, follows) in [
+        (vec![both], a, true),
+        (vec![all], b, true),
+        (vec![all], both, true),
+        (vec![all], some, false),
+        (vec![a], a, true),
+        (vec![a], both, false),
+        (vec![b, all], c, true),
+        (vec![-some], -a, true),
+        (vec![-some], c, true),
+        (vec![-some], -c, false),
+        (vec![some], a, false),
+        (vec![-both], -a, false),
+        (vec![], YES, true),
+        (vec![], NO, false),
+        (vec![NO], b, true),
+        (vec![both, a], -b, false),
+    ] {
+        assert_eq!(model.implies(&from, to), follows, "{from:?} to {to}");
+    }
+
+    let mut random = Random(3);
+    let mut found = 0;
+    for round in 0..300 {
+        let model = Builder::new(&watch);
+        let choices = every_choice(&[(0, 1); 3]);
+        let truths = (0..3).map(|at| {
+            let values = choices.iter().map(|one| one[at] == 1);
+            (model.bool(), values.collect())
+        });
+        let sums = vec![(Sum::known(0), vec![0; choices.len()])];
+        let mut built = Built {
+            truths: truths.collect(),
+            sums,
+        };
+        for _ in 0..8 {
+            built.grow(&model, &mut random).unwrap();
+        }
+        for _ in 0..50 {
+            let from = random.some(2, |random| built.truth(random));
+            let (lit, to) = built.truth(&mut random);
+            let lits: Vec<_> = from.iter().map(|one| one.0).collect();
+            if model.implies(&lits, lit) {
+                let wrong = |&k: &usize| from.iter().all(|one| one.1[k]) && !to[k];
+                assert_eq!((0..choices.len()).find(wrong), None, "{round}");
+                found += 1;
+            }
+        }
+    }
+    assert!(found > 1000, "{found}");
 }
 
 #[test]
@@ -344,14 +428,21 @@ fn numbers_that_are_too_large_are_refused() {
             );
         }
     }
+    // It can lie far away on one side only.
+    for (low, high) in [(0, 1), (-1, 0)] {
+        let one = model.fresh(low, high).unwrap();
+        for times in [1_000_000_001, -1_000_000_001] {
+            assert!(refused(model.add(&[(times, one.clone())])), "{times}");
+        }
+    }
     // Every number is small, but there are too many of them.
-    let enough = (0..2000).find_map(|_| model.fresh(100_000, 200_000).err());
+    let model = Builder::new(&watch);
+    model.int(0, (1 << 27) - 1).unwrap();
+    model.int(5, 6).unwrap();
     assert_eq!(
-        text(enough.unwrap()),
+        text(model.int(5, 6).unwrap_err()),
         "The numbers in the rules could have more values together than can be looked at."
     );
-    let mut many = (0..1000).map(|_| Builder::new(&watch).fresh(100_000, 200_000));
-    assert!(!many.any(refused));
 
     let conditions = (0..=2_000_000).find_map(|_| model.say(Condition::Or(vec![YES])).err());
     assert_eq!(
