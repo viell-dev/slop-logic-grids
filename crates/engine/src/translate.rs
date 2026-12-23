@@ -4,6 +4,8 @@ mod open;
 mod pairs;
 mod shapes;
 mod simplify;
+#[cfg(test)]
+mod tests;
 mod webs;
 
 use builder::{Builder, NO, YES};
@@ -54,18 +56,8 @@ pub fn translate<'a>(
     }
     drop(walker);
     let Open { model, held, .. } = open;
-    let (all, show) = (model.conditions.into_inner(), model.show.into_inner());
-    let mut ints = model.ints.into_inner();
-    let needed = simplify::needed(&all, &show, &model.helpers.into_inner());
-    let conditions = simplify::settle(all, &needed, &mut ints, &model.distincts.into_inner());
-    let model = Model {
-        bools: model.bools.get(),
-        ints,
-        show,
-        conditions,
-    };
     Ok(Translation {
-        model,
+        model: simplify::finish(model),
         puzzle,
         held,
     })

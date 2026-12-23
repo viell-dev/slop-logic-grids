@@ -2,6 +2,7 @@
 #[path = "../../../rules/tests/cases/mod.rs"]
 mod cases;
 mod json;
+mod mixed;
 mod order;
 mod pieces;
 mod prove;
@@ -63,4 +64,18 @@ fn count(file: &Value) -> usize {
         Verdict::Unknown { why, .. } => panic!("{why:?}"),
     }
     every.len()
+}
+/// The same, but every way to fill in the board is also held against the conditions, right or not.
+fn agree(file: &Value) -> usize {
+    let puzzle = read(file);
+    let said = conditions(&puzzle);
+    let right = every_answer(&puzzle, &|| false).unwrap();
+    let mut free = file.clone();
+    free["rules"] = json!([]);
+    free["areas"] = json!({});
+    for answer in every_answer(&read(&free), &|| false).unwrap().keys() {
+        let is_right = right.contains_key(answer);
+        assert_eq!(fit(&said, answer), is_right, "{answer:?} in {file}");
+    }
+    count(file)
 }
