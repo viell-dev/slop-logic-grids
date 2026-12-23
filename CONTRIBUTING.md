@@ -37,8 +37,8 @@ npm exec -- playwright install firefox
 npm run test:e2e -- --project=firefox layouts.spec.ts keptGames.spec.ts openToPlay.spec.ts notes.spec.ts player-proof.spec.ts painting.spec.ts
 ```
 
-Run `npm run format:md` to format the Markdown files in the root, in `docs/` and in `crates/`.
-Review the resulting diff.
+Run `npm run format:md` to format the Markdown files in the root, `docs/`, `crates/` and
+`packages/`. Review the resulting diff.
 
 ### Engine
 
@@ -52,7 +52,13 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-A change to how the engine works also needs the [long tests](./crates/trials/README.md).
+A change to how the engine works also needs the [long tests](./crates/trials/README.md). The engine
+as [WebAssembly](./packages/engine/README.md) has tests in Node.js and in two browsers:
+
+```sh
+npm exec -- playwright install chromium firefox
+npm run test:engine
+```
 
 ### Where things are
 
