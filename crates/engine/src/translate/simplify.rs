@@ -1,8 +1,22 @@
 //! Leaves out and shortens conditions before the solver sees them.
-use super::builder::{Distinct, Halves, small};
+use super::builder::{Builder, Distinct, Halves, small};
 use indexmap::IndexMap;
-use logic_grids_solver::{Comparison, Condition, Integer, Literal, Op};
+use logic_grids_solver::{Comparison, Condition, Integer, Literal, Model, Op};
 use std::collections::{HashMap, HashSet};
+
+/// Gives the solver what it needs of everything that was taken down.
+pub fn finish(builder: Builder) -> Model {
+    let (all, show) = (builder.conditions.into_inner(), builder.show.into_inner());
+    let mut ints = builder.ints.into_inner();
+    let needed = needed(&all, &show, &builder.helpers.into_inner());
+    let conditions = settle(all, &needed, &mut ints, &builder.distincts.into_inner());
+    Model {
+        bools: builder.bools.get(),
+        ints,
+        show,
+        conditions,
+    }
+}
 
 /// The positions of the conditions that something leans on. The others are halves of a helper's
 /// meaning, and can be left out.
@@ -10,7 +24,7 @@ use std::collections::{HashMap, HashSet};
 /// A condition leans on "when the helper is true, …" where a true helper helps to satisfy it, and
 /// on the other half where a false one does. What the player sees stays the same, because a helper
 /// can always be given the value that a left-out half asks for.
-pub fn needed(
+fn needed(
     conditions: &[Condition],
     show: &[Literal],
     helpers: &HashMap<Literal, Halves>,

@@ -1,8 +1,7 @@
 //! Order, sight, paths and shapes. All numbers of answers were counted by hand, and trying every
 //! answer has to give the same.
-use super::{conditions, count, fit, puzzle, read, verdict};
+use super::{agree, count, puzzle, verdict};
 use logic_grids_engine::Verdict;
-use logic_grids_engine::rules::every_answer;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -254,16 +253,7 @@ fn shapes_can_be_told_apart_by_what_is_known() {
                     "areas": { "area": areas },
                     "rules": [{ "must": rule }],
                 });
-                let mut file = puzzle((kind, 3, 2), &rest);
-                seen.insert(count(&file));
-                let with_rule = read(&file);
-                let conditions = conditions(&with_rule);
-                let right = every_answer(&with_rule, &|| false).unwrap();
-                file["rules"] = json!([]);
-                for answer in every_answer(&read(&file), &|| false).unwrap().keys() {
-                    let is_right = right.contains_key(answer);
-                    assert_eq!(fit(&conditions, answer), is_right, "{rule} in {areas}");
-                }
+                seen.insert(agree(&puzzle((kind, 3, 2), &rest)));
             }
         }
     }

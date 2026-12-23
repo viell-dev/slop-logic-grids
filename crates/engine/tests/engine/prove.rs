@@ -4,6 +4,7 @@ use logic_grids_engine::rules::{Answer, Entry, Halt, Puzzle, Spot, check};
 use logic_grids_engine::solver::Model;
 use logic_grids_engine::{Judgement, Verdict, judge, prove, translate};
 use serde_json::{Value, json};
+use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 fn load(name: &str) -> Value {
@@ -79,6 +80,48 @@ fn nothing_is_said_about_a_puzzle_when_the_caller_stops() {
             panic!("{name} can't be known: {verdict:?}");
         };
         assert_eq!(why.why, Halt::Stopped);
+    }
+}
+
+/// What comes out when the caller stops at the first question whether to go on, at the second, and
+/// so on, until there are no more questions.
+fn stopped_at_each<T>(work: impl Fn(&dyn Fn() -> bool) -> T) -> Vec<T> {
+    let mut all = vec![];
+    for last in 1.. {
+        let asked = Cell::new(0);
+        let stop = || {
+            asked.set(asked.get() + 1);
+            asked.get() >= last
+        };
+        all.push(work(&stop));
+        if asked.get() < last {
+            break;
+        }
+    }
+    all
+}
+#[test]
+fn stopping_never_changes_what_is_said() {
+    let mut contradicts = load("campers");
+    rules(&mut contradicts).push(json!({ "must": ["=", 1, 2] }));
+    let mut open = load("campers");
+    rules(&mut open).pop();
+    for file in [load("campers"), contradicts, open] {
+        let puzzle = read(&file);
+        let right = prove(&puzzle, &within(60));
+        let all = stopped_at_each(|stop| prove(&puzzle, stop));
+        let (whole, early) = all.split_last().unwrap();
+        assert_eq!(*whole, right);
+        assert!(early.len() > 3, "it asks now and then");
+        for verdict in early {
+            let Verdict::Unknown { why, found } = verdict else {
+                panic!("it can't know that yet: {verdict:?}");
+            };
+            assert_eq!(why.why, Halt::Stopped);
+            if let (Verdict::One(right), Some(found)) = (&right, found) {
+                assert_eq!(right.seen(&puzzle), found.seen(&puzzle));
+            }
+        }
     }
 }
 
@@ -265,9 +308,28 @@ fn an_answer_can_be_judged_without_its_hidden_choices() {
     assert!(matches!(stopped, Judgement::Unknown(why) if why.why == Halt::Stopped));
     let mut wrong = made.clone();
     wrong.0[0][7] = Some(Entry::Truth(true));
-    assert_eq!(judge(&puzzle, &wrong, &within(60)), Judgement::Wrong);
+    let judged = stopped_at_each(|stop| judge(&puzzle, &wrong, stop));
+    let (whole, early) = judged.split_last().unwrap();
+    assert_eq!(*whole, Judgement::Wrong);
+    let unknown = |one: &Judgement| matches!(one, Judgement::Unknown(_));
+    assert!(early.len() > 1 && early.iter().all(unknown));
     wrong.0[0][7] = None;
     assert_eq!(judge(&puzzle, &wrong, &within(60)), Judgement::Wrong);
+}
+#[test]
+fn what_is_printed_belongs_to_an_answer() {
+    let mut file = load("campers");
+    file["known"] = json!({ "tent": { "f:0,0": true } });
+    // Without its rules, nothing else is wrong with any answer.
+    let campers = read(&file);
+    let Verdict::One(mut made) = prove(&campers, &within(60)) else {
+        panic!("this has one answer");
+    };
+    rules(&mut file).clear();
+    let puzzle = read(&file);
+    assert_eq!(judge(&puzzle, &made, &within(60)), Judgement::Right);
+    made.0[0][0] = Some(Entry::Truth(false));
+    assert_eq!(judge(&puzzle, &made, &within(60)), Judgement::Wrong);
 }
 #[test]
 fn an_answer_without_hidden_choices_is_only_checked() {
