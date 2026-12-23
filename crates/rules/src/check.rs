@@ -7,7 +7,7 @@ use crate::form::{Answer, Areas, Entry, Layer, Links, Place, Puzzle};
 use crate::grids::Spot;
 use crate::walk::{Halt, Mode, Read, Result, Walker};
 use crate::watch::Watch;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// What an answer breaks, with the places where.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,7 +123,7 @@ fn stray_walls(walker: &Walker<Plain>, k: usize, areas: &Areas) -> Result<Vec<Pl
 ///
 /// # Errors
 /// When `stop` says so, or a rule gives numbers that are too large to work with.
-pub fn every_answer(puzzle: &Puzzle, stop: &dyn Fn() -> bool) -> Result<HashMap<Answer, Answer>> {
+pub fn every_answer(puzzle: &Puzzle, stop: &dyn Fn() -> bool) -> Result<BTreeMap<Answer, Answer>> {
     let watch = Watch::new(stop);
     let mut answer = Answer::printed(puzzle);
     let mut open = vec![];
@@ -139,7 +139,7 @@ pub fn every_answer(puzzle: &Puzzle, stop: &dyn Fn() -> bool) -> Result<HashMap<
     for (k, index, options, _) in &open {
         answer.0[*k][*index] = options[0];
     }
-    let mut found = HashMap::new();
+    let mut found = BTreeMap::new();
     loop {
         if obeys(puzzle, &answer, &watch)? {
             found
