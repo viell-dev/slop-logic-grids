@@ -14,9 +14,13 @@ older documents and discussions. Where they contradict themselves or do not work
 what fits their principles, change them in the same pull request and say so there. Changes to scope
 need an owner decision recorded in an issue.
 
-- A puzzle can use mechanics the application has never seen. The designer draws and never judges: no
-  puzzle types, no rules it understands, no solver. Opening a document must never execute its
+- A puzzle can use mechanics the application has never seen. The designer draws and never judges. It
+  never needs a rule, and it knows no puzzle types. Opening a document must never execute its
   contents.
+- The engine in `packages/` works on rules and never on puzzle types. It reads its own files, and
+  nothing in the app depends on it before Prototype 25. A rule is data. Read the [engine
+  plan](./docs/plans/prototype-24.md) before changing it. A wrong "exactly one" is its worst defect,
+  so every piece of a rule is tested against trying all answers, on squares and on triangles.
 - Every drawing tool follows the same rules on every kind of grid. They live in `document/` and
   `strokes/`, once. A tool file with its own idea of erasing or replacing is a defect.
 - Only `geometry/<kind>.ts` knows the shape of a cell or looks inside the name of one. Every test of
