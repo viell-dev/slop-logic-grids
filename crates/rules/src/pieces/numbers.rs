@@ -1,8 +1,8 @@
 //! Pieces that give a number.
 use super::Meaning;
-use crate::form::{Given, Kind, Named, Node, Place, Slot, Sort, Thing};
+use crate::form::{Given, Kind, Named, Place, Slot, Sort, Thing};
 use crate::walk::{
-    Comparison, Counted, Extreme, Mode, Read, Result, Term, Value, ValueOf, Walker, Way,
+    Ask, Comparison, Counted, Extreme, Mode, Read, Result, Term, Value, ValueOf, Way,
 };
 
 type Gives = std::result::Result<Sort, String>;
@@ -15,25 +15,14 @@ const OVER: &[Slot] = &[Slot::new_name(1), Slot::AMONG, Slot::NUMBER];
 
 /// The numbers of a piece that goes through places. It can make no difference to it that a place
 /// comes several times.
-pub fn over<M: Mode>(
-    walker: &Walker<M>,
-    node: &Node,
-    env: &[Place],
-    can_repeat: bool,
-) -> Result<Vec<Counted<M::Truth, M::Number>>> {
-    let number = node.tree(2);
-    walker.each(
-        node.tree(1),
-        node.new_name(0),
-        env,
-        can_repeat.then_some(number),
-        |member, inside| {
-            Ok(Counted {
-                on: member.on.clone(),
-                is: walker.number(number, inside)?,
-            })
-        },
-    )
+pub fn over<M: Mode>(ask: &Ask<M>, can_repeat: bool) -> Result<Vec<Counted<M::Truth, M::Number>>> {
+    let number = ask.node.tree(2);
+    ask.each(can_repeat.then_some(number), |member, inside| {
+        Ok(Counted {
+            on: member.on.clone(),
+            is: ask.walker.number(number, inside)?,
+        })
+    })
 }
 
 /// Complains when what the first part names has no value at the place of the second one.
@@ -106,14 +95,15 @@ impl Meaning for Reading {
             _ => Ok(Sort::Number),
         }
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let (mode, puzzle) = (walker.mode, walker.puzzle);
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask {
+            walker,
+            mode,
+            node,
+            env,
+            ..
+        } = ask;
+        let puzzle = walker.puzzle;
         let whole = Place {
             kind: Kind::Puzzle,
             index: 0,
@@ -149,28 +139,18 @@ impl Meaning for Count {
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let mode = walker.mode;
-        let list = walker.each(
-            node.tree(1),
-            node.new_name(0),
-            env,
-            None,
-            |member, inside| {
-                let on = member.on.clone();
-                let on = match node.maybe(2) {
-                    None => on,
-                    Some(says) => mode.and(&[on, walker.truth(says, inside, Way::Asked)?])?,
-                };
-                Ok(once(on, mode.number(Some(1))))
-            },
-        )?;
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask {
+            walker, mode, node, ..
+        } = ask;
+        let list = ask.each(None, |member, inside| {
+            let on = member.on.clone();
+            let on = match node.maybe(2) {
+                None => on,
+                Some(says) => mode.and(&[on, walker.truth(says, inside, Way::Asked)?])?,
+            };
+            Ok(once(on, mode.number(Some(1))))
+        })?;
         Ok(Value::Number(mode.total(&list)?))
     }
 }
@@ -192,16 +172,11 @@ impl Meaning for Sum {
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let list = over(walker, node, env, false)?.into_iter();
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let mode = ask.mode;
+        let list = over(ask, false)?.into_iter();
         let list: Vec<_> = list.map(|one| once(one.on, one.is)).collect();
-        Ok(Value::Number(walker.mode.total(&list)?))
+        Ok(Value::Number(mode.total(&list)?))
     }
 }
 
@@ -218,25 +193,15 @@ impl Meaning for Product {
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let mode = walker.mode;
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask {
+            walker, mode, node, ..
+        } = ask;
         let number = node.tree(2);
-        let list = walker.each(
-            node.tree(1),
-            node.new_name(0),
-            env,
-            None,
-            |member, inside| {
-                let is = walker.number(number, inside)?;
-                mode.either(member.on.clone(), is, mode.number(Some(1)))
-            },
-        )?;
+        let list = ask.each(None, |member, inside| {
+            let is = walker.number(number, inside)?;
+            mode.either(member.on.clone(), is, mode.number(Some(1)))
+        })?;
         let mut all = mode.number(Some(1));
         for one in &list {
             all = mode.times(&all, one)?;
@@ -258,15 +223,10 @@ impl Meaning for Different {
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let list = over(walker, node, env, true)?;
-        Ok(Value::Number(walker.mode.different(&list)?))
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let mode = ask.mode;
+        let list = over(ask, true)?;
+        Ok(Value::Number(mode.different(&list)?))
     }
 }
 
@@ -283,16 +243,10 @@ impl Meaning for Digits {
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let mode = walker.mode;
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let mode = ask.mode;
         let mut all = mode.number(Some(0));
-        for Counted { on, is } in over(walker, node, env, false)? {
+        for Counted { on, is } in over(ask, false)? {
             let is_digit = mode.and(&[
                 mode.compare(Comparison::AtLeast, &is, &mode.number(Some(0)))?,
                 mode.compare(Comparison::AtMost, &is, &mode.number(Some(9)))?,
@@ -333,15 +287,10 @@ impl Meaning for Least {
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let list = over(walker, node, env, true)?;
-        Ok(Value::Number(walker.mode.extreme(self.0, &list)?))
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let mode = ask.mode;
+        let list = over(ask, true)?;
+        Ok(Value::Number(mode.extreme(self.0, &list)?))
     }
 }
 
@@ -358,16 +307,10 @@ impl Meaning for Plus {
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let mode = walker.mode;
-        let parts = 0..node.parts().len();
-        let list = parts.map(|k| Ok(once(mode.truth(true), walker.number(node.tree(k), env)?)));
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let mode = ask.mode;
+        let parts = 0..ask.node.parts().len();
+        let list = parts.map(|k| Ok(once(mode.truth(true), ask.number(k)?)));
         Ok(Value::Number(
             mode.total(&list.collect::<Result<Vec<_>>>()?)?,
         ))
@@ -387,16 +330,11 @@ impl Meaning for Minus {
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let from = walker.number(node.tree(0), env)?;
-        let away = walker.number(node.tree(1), env)?;
-        Ok(Value::Number(minus(walker.mode, &from, &away)?))
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let mode = ask.mode;
+        let from = ask.number(0)?;
+        let away = ask.number(1)?;
+        Ok(Value::Number(minus(mode, &from, &away)?))
     }
 }
 fn minus<M: Mode>(mode: &M, from: &M::Number, away: &M::Number) -> Result<M::Number> {
@@ -424,16 +362,11 @@ impl Meaning for Times {
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let first = walker.number(node.tree(0), env)?;
-        let second = walker.number(node.tree(1), env)?;
-        Ok(Value::Number(walker.mode.times(&first, &second)?))
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let mode = ask.mode;
+        let first = ask.number(0)?;
+        let second = ask.number(1)?;
+        Ok(Value::Number(mode.times(&first, &second)?))
     }
 }
 
@@ -450,16 +383,10 @@ impl Meaning for Apart {
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let mode = walker.mode;
-        let first = walker.number(node.tree(0), env)?;
-        let second = walker.number(node.tree(1), env)?;
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let mode = ask.mode;
+        let first = ask.number(0)?;
+        let second = ask.number(1)?;
         let both = [(&first, &second), (&second, &first)].map(|(from, away)| {
             Ok(Counted {
                 on: mode.truth(true),
@@ -496,19 +423,13 @@ impl Meaning for Divide {
         }
         Ok(Sort::Number)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let mode = walker.mode;
-        let by = mode.printed(&walker.number(node.tree(1), env)?);
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let mode = ask.mode;
+        let by = mode.printed(&ask.number(1)?);
         let Some(by) = by.filter(|&by| by >= 1) else {
             return Ok(Value::Number(mode.number(None)));
         };
-        let (whole, rest) = mode.divide(&walker.number(node.tree(0), env)?, by)?;
+        let (whole, rest) = mode.divide(&ask.number(0)?, by)?;
         Ok(Value::Number(match self {
             Self::Whole => whole,
             Self::Rest => rest,
@@ -529,20 +450,13 @@ impl Meaning for Either {
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let mode = walker.mode;
-        let when = walker.truth(node.tree(0), env, Way::Asked)?;
-        let number = |k: usize| walker.number(node.tree(k), env);
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let mode = ask.mode;
+        let when = ask.truth(0, Way::Asked)?;
         Ok(Value::Number(match mode.known(&when) {
-            Some(true) => number(1)?,
-            Some(false) => number(2)?,
-            None => mode.either(when, number(1)?, number(2)?)?,
+            Some(true) => ask.number(1)?,
+            Some(false) => ask.number(2)?,
+            None => mode.either(when, ask.number(1)?, ask.number(2)?)?,
         }))
     }
 }
@@ -560,16 +474,10 @@ impl Meaning for Position {
     fn gives(self, given: &Given) -> Gives {
         given.same_kind(0, 1).map(|()| Sort::Number)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let mode = walker.mode;
-        let at = walker.place(node.tree(0), env)?;
-        let list = walker.places(node.tree(1), env)?;
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let mode = ask.mode;
+        let at = ask.place(0)?;
+        let list = ask.places(1)?;
         let Some(k) = list.iter().position(|member| member.place == at) else {
             return Ok(Value::Number(mode.number(None)));
         };

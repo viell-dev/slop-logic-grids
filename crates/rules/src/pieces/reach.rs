@@ -1,8 +1,8 @@
 //! Pieces that go from place to place by steps that the rule describes.
 use super::Meaning;
 use super::touching::{TOUCH, fits, touching};
-use crate::form::{Given, Kind, Node, Place, Slot, Sort};
-use crate::walk::{Member, Mode, Result, Step, Value, ValueOf, Walker, Way, bind};
+use crate::form::{Given, Kind, Place, Slot, Sort};
+use crate::walk::{Ask, Member, Mode, Result, Step, Value, ValueOf, Way, bind};
 
 type Gives = std::result::Result<Sort, String>;
 
@@ -13,18 +13,20 @@ struct GoingOn<T> {
     steps: Vec<Step<T>>,
 }
 
-fn going_on<M: Mode>(
-    walker: &Walker<M>,
-    node: &Node,
-    env: &[Place],
-    how: Option<&str>,
-) -> Result<GoingOn<M::Truth>> {
-    let (mode, puzzle) = (walker.mode, walker.puzzle);
+fn going_on<M: Mode>(ask: &Ask<M>, how: Option<&str>) -> Result<GoingOn<M::Truth>> {
+    let &Ask {
+        walker,
+        mode,
+        node,
+        env,
+        ..
+    } = ask;
+    let puzzle = walker.puzzle;
     let Some(kind @ Kind::Spot(spot)) = node.tree(2).sort.kind() else {
         unreachable!("the reader has made sure that these places touch each other");
     };
     let mut start = vec![mode.truth(false); puzzle.count(kind)];
-    for Member { place, on } in walker.places(node.tree(2), env)? {
+    for Member { place, on } in ask.places(2)? {
         start[place.index] = mode.or(&[start[place.index].clone(), on])?;
     }
     let mut steps = vec![];
@@ -58,16 +60,17 @@ impl Meaning for Reach {
     fn gives(self, given: &Given) -> Gives {
         fits(given.kind(2), given.word(4)).map(|()| Sort::Places(given.kind(2)))
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask {
+            walker,
+            mode,
+            node,
+            env,
+            ..
+        } = ask;
         walker.once(node, env, Way::Asked, || {
-            let GoingOn { kind, start, steps } = going_on(walker, node, env, node.word(4))?;
-            let reached = walker.mode.reached(&start, &steps)?.into_iter().enumerate();
+            let GoingOn { kind, start, steps } = going_on(ask, node.word(4))?;
+            let reached = mode.reached(&start, &steps)?.into_iter().enumerate();
             let member = |(index, on)| Member {
                 place: Place { kind, index },
                 on,
@@ -106,18 +109,19 @@ impl Meaning for Steps {
     fn leaves_out(self) -> Option<usize> {
         Some(4)
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask {
+            walker,
+            mode,
+            node,
+            env,
+            ..
+        } = ask;
         let far = walker.distances_once(node, env, || {
-            let GoingOn { start, steps, .. } = going_on(walker, node, env, node.word(5))?;
-            walker.mode.distances(&start, &steps)
+            let GoingOn { start, steps, .. } = going_on(ask, node.word(5))?;
+            mode.distances(&start, &steps)
         })?;
-        let to = walker.place(node.tree(4), env)?;
+        let to = ask.place(4)?;
         Ok(Value::Number(far[to.index].clone()))
     }
 }

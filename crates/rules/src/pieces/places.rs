@@ -2,7 +2,7 @@
 use super::Meaning;
 use crate::form::{Given, Kind, Named, Node, Place, Puzzle, Slot, Sort, Thing, Words};
 use crate::grids::Spot;
-use crate::walk::{Member, Mode, Result, Value, ValueOf, Walker, Way, bind};
+use crate::walk::{Ask, Member, Mode, Result, Value, ValueOf, Walker, Way, bind};
 
 type Gives = std::result::Result<Sort, String>;
 
@@ -55,13 +55,8 @@ impl Meaning for Every {
     fn gives(self, given: &Given) -> Gives {
         Ok(Sort::Places(read_kind(given.word(0)).0))
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        _: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask { walker, node, .. } = ask;
         let puzzle = walker.puzzle;
         let (kind, inner) = read_kind(node.word(0));
         let all = puzzle
@@ -87,13 +82,8 @@ impl Meaning for Lines {
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Places(Kind::Line))
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        _: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask { walker, node, .. } = ask;
         let family = node.word(0).filter(|&word| word != "any");
         let of = |line: &Place| walker.puzzle.grid.lines[line.index].family;
         let all = walker.puzzle.every(Kind::Line);
@@ -122,13 +112,8 @@ impl Meaning for GivenAll {
             _ => unreachable!("this part names a mark or a set"),
         }))
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        _: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask { walker, node, .. } = ask;
         let puzzle = walker.puzzle;
         Ok(match node.named(0) {
             Named::Mark(mark) => {
@@ -195,15 +180,10 @@ impl Meaning for At {
             _ => Ok(Sort::Places(what)),
         }
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask { walker, node, .. } = ask;
         let puzzle = walker.puzzle;
-        let from = walker.place(node.tree(0), env)?;
+        let from = ask.place(0)?;
         if let Kind::Area(areas) = from.kind {
             return walker.area(areas, from.index);
         }
@@ -238,48 +218,38 @@ impl Meaning for Where {
     fn gives(self, given: &Given) -> Gives {
         Ok(Sort::Places(given.kind(1)))
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let members = walker
-            .places(node.tree(1), env)?
-            .into_iter()
-            .map(|Member { place, on }| {
-                let holds = walker.truth(
-                    node.tree(2),
-                    &bind(env, node.new_name(0), place),
-                    Way::Asked,
-                )?;
-                let on = walker.mode.and(&[on, holds])?;
-                Ok(Member { place, on })
-            });
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask {
+            walker,
+            mode,
+            node,
+            env,
+            ..
+        } = ask;
+        let members = ask.places(1)?.into_iter().map(|Member { place, on }| {
+            let holds = walker.truth(
+                node.tree(2),
+                &bind(env, node.new_name(0), place),
+                Way::Asked,
+            )?;
+            let on = mode.and(&[on, holds])?;
+            Ok(Member { place, on })
+        });
         Ok(Value::Places(members.collect::<Result<_>>()?))
     }
-    fn loose<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-    ) -> Result<Option<Vec<Member<M::Truth>>>> {
+    fn loose<M: Mode>(self, ask: &Ask<M>) -> Result<Option<Vec<Member<M::Truth>>>> {
+        let &Ask {
+            walker, mode, node, ..
+        } = ask;
         let says = node.tree(2);
-        let members = walker.each(
-            node.tree(1),
-            node.new_name(0),
-            env,
-            Some(says),
-            |member, inside| {
-                let holds = walker.truth(says, inside, Way::Asked)?;
-                let on = walker.mode.and(&[member.on.clone(), holds])?;
-                Ok(Member {
-                    place: member.place,
-                    on,
-                })
-            },
-        );
+        let members = ask.each(Some(says), |member, inside| {
+            let holds = walker.truth(says, inside, Way::Asked)?;
+            let on = mode.and(&[member.on.clone(), holds])?;
+            Ok(Member {
+                place: member.place,
+                on,
+            })
+        });
         members.map(Some)
     }
 }
@@ -308,27 +278,20 @@ impl Meaning for AreasAll {
             _ => unreachable!("this part names areas"),
         }
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        _: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask {
+            walker, mode, node, ..
+        } = ask;
         let areas = areas(node);
         let web = walker.web(areas)?;
         let members = walker.puzzle.every(Kind::Area(areas)).map(|place| {
-            let on = walker.mode.first(&web.web, place.index)?;
+            let on = mode.first(&web.web, place.index)?;
             Ok(Member { place, on })
         });
         Ok(Value::Places(members.collect::<Result<_>>()?))
     }
-    fn loose<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        _: &[Place],
-    ) -> Result<Option<Vec<Member<M::Truth>>>> {
+    fn loose<M: Mode>(self, ask: &Ask<M>) -> Result<Option<Vec<Member<M::Truth>>>> {
+        let &Ask { walker, node, .. } = ask;
         let areas = areas(node);
         let web = walker.web(areas)?;
         let members = walker.puzzle.every(Kind::Area(areas)).map(|place| Member {
@@ -359,14 +322,9 @@ impl Meaning for AreaOf {
             _ => Ok(Sort::Places(Kind::CELL)),
         }
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let at = walker.place(node.tree(1), env)?;
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask { walker, node, .. } = ask;
+        let at = ask.place(1)?;
         walker.area(areas(node), at.index)
     }
 }
@@ -388,13 +346,8 @@ impl Meaning for About {
             format!("'{name}' speaks about the whole puzzle, not about places in it.")
         })
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        _: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask { walker, node, .. } = ask;
         let each = walker.rule(node, 0).each.as_ref();
         walker.value(
             each.expect("this rule speaks about places"),
@@ -433,14 +386,8 @@ impl Meaning for End {
         }
         Ok(Sort::Place(given.kind(0)))
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let list = walker.places(node.tree(0), env)?;
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let list = ask.places(0)?;
         let one = match self {
             Self::First => list.first(),
             Self::Last => list.last(),

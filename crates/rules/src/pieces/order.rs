@@ -1,8 +1,8 @@
 //! Pieces about what comes first in a list of places, such as the cells of a line.
 use super::Meaning;
-use crate::form::{Given, Kind, Node, Place, Slot, Sort, Words};
+use crate::form::{Given, Kind, Place, Slot, Sort, Words};
 use crate::grids::Spot;
-use crate::walk::{Member, Mode, Result, Value, ValueOf, Walker, Way, bind};
+use crate::walk::{Ask, Member, Mode, Result, Value, ValueOf, Way, bind};
 
 type Gives = std::result::Result<Sort, String>;
 
@@ -28,15 +28,10 @@ impl Meaning for Beside {
     fn gives(self, given: &Given) -> Gives {
         given.same_kind(0, 1).map(|()| Sort::Places(given.kind(1)))
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let at = walker.place(node.tree(0), env)?;
-        let list = walker.places(node.tree(1), env)?;
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let mode = ask.mode;
+        let at = ask.place(0)?;
+        let list = ask.places(1)?;
         // Nothing comes before or after a place that isn't in the list itself.
         let Some(k) = list.iter().position(|member| member.place == at) else {
             return Ok(Value::Places([].into()));
@@ -46,7 +41,7 @@ impl Meaning for Beside {
             Self::After => &list[k + 1..],
         };
         let members = part.iter().map(|member| {
-            let on = walker.mode.and(&[list[k].on.clone(), member.on.clone()])?;
+            let on = mode.and(&[list[k].on.clone(), member.on.clone()])?;
             Ok(Member {
                 place: member.place,
                 on,
@@ -69,17 +64,17 @@ impl Meaning for While {
     fn gives(self, given: &Given) -> Gives {
         Ok(Sort::Places(given.kind(1)))
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let mode = walker.mode;
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask {
+            walker,
+            mode,
+            node,
+            env,
+            ..
+        } = ask;
         let mut members = vec![];
         let mut going = mode.truth(true);
-        for Member { place, on } in walker.places(node.tree(1), env)? {
+        for Member { place, on } in ask.places(1)? {
             let inside = bind(env, node.new_name(0), place);
             let left_out = mode.not(on.clone());
             let holds = walker.truth(node.tree(2), &inside, Way::Asked)?;
@@ -111,13 +106,8 @@ impl Meaning for Look {
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Place(Kind::Direction))
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        _: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask { walker, node, .. } = ask;
         let mut all = walker.puzzle.grid.directions.iter();
         let index = all.position(|one| Some(one.name) == node.word(0));
         Ok(Value::Place(index.map(|index| Place {
@@ -156,18 +146,15 @@ impl Meaning for Ray {
         }
         Ok(Sort::Places(seen(given.word(2))))
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask {
+            walker, mode, node, ..
+        } = ask;
         let grid = &walker.puzzle.grid;
         let kind = seen(node.word(2));
-        let next = &grid.directions[walker.place(node.tree(1), env)?.index].next;
+        let next = &grid.directions[ask.place(1)?.index].next;
         let sides = &grid.at[Spot::Cell][Spot::Side];
-        let mut from = walker.place(node.tree(0), env)?.index;
+        let mut from = ask.place(0)?.index;
         let mut members = vec![];
         while let Some(to) = next[from] {
             let crossed = sides[from].iter().find(|&side| sides[to].contains(side));
@@ -178,7 +165,7 @@ impl Meaning for Ray {
             };
             members.extend(index.map(|index| Member {
                 place: Place { kind, index },
-                on: walker.mode.truth(true),
+                on: mode.truth(true),
             }));
             from = to;
         }

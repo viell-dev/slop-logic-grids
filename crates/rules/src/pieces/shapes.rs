@@ -1,8 +1,8 @@
 //! Pieces about how places lie to each other on the grid.
 use super::Meaning;
-use crate::form::{Given, Kind, Node, Place, Slot, Sort, Words};
+use crate::form::{Given, Kind, Place, Slot, Sort, Words};
 use crate::grids::{Grid, How, Move};
-use crate::walk::{Comparison, Member, Mode, Result, Term, Value, ValueOf, Walker, Way};
+use crate::walk::{Ask, Comparison, Member, Mode, Result, Term, Value, ValueOf};
 use std::collections::{HashMap, HashSet};
 
 type Gives = std::result::Result<Sort, String>;
@@ -34,15 +34,10 @@ impl Meaning for Opposite {
         }
         Ok(Sort::Place(given.kind(0)))
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let from = walker.place(node.tree(0), env)?;
-        let around = walker.place(node.tree(1), env)?;
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let walker = ask.walker;
+        let from = ask.place(0)?;
+        let around = ask.place(1)?;
         let (Kind::Spot(spot), Kind::Spot(middle)) = (from.kind, around.kind) else {
             unreachable!("the reader has made sure that something lies opposite here");
         };
@@ -80,17 +75,14 @@ impl Meaning for SameShape {
             None => Ok(Sort::Truth),
         }
     }
-    fn mean<M: Mode>(
-        self,
-        walker: &Walker<M>,
-        node: &Node,
-        env: &[Place],
-        _: Way,
-    ) -> Result<ValueOf<M>> {
-        let (mode, grid) = (walker.mode, &walker.puzzle.grid);
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let &Ask {
+            walker, mode, node, ..
+        } = ask;
+        let grid = &walker.puzzle.grid;
         let how = How::called(node.word(2).unwrap_or_default());
-        let first = Group::new(mode, walker.places(node.tree(0), env)?)?;
-        let second = Group::new(mode, walker.places(node.tree(1), env)?)?;
+        let first = Group::new(mode, ask.places(0)?)?;
+        let second = Group::new(mode, ask.places(1)?)?;
         let swap = second.cells.len() < first.cells.len();
         let (few, many) = if swap {
             (second, first)
