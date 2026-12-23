@@ -320,9 +320,9 @@ impl<F: Fn(i32) -> i8> Components<'_, F> {
     }
 
     // Flood through unfixed walls. A cell whose target cannot
-    // match ours is minimum barrier, even if its own walls are undecided.
-    // Once the upper bound can neither reduce minimum target nor
-    // raise minimum member's amount, positive additions need no more work.
+    // match ours is a barrier, even if its own walls are undecided. Once
+    // the upper bound can neither reduce a target nor raise a member's
+    // amount, positive additions need no more work.
     fn flood(
         &self,
         index: usize,
