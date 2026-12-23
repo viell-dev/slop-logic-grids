@@ -402,24 +402,24 @@ impl Meaning for Holds {
         "'{0}' holds{1: for }"
     }
     fn gives(self, given: &Given) -> Gives {
-        let at = given.sort(1);
-        let Some(about) = given.about else {
-            return match at {
+        let name = given.other().name;
+        let Some(about) = given.other().about else {
+            return match given.sort(1) {
                 None => Ok(Sort::Truth),
-                Some(_) => {
-                    Err("This rule speaks about the whole puzzle, not about one place.".into())
-                }
+                Some(_) => Err(format!(
+                    "'{name}' speaks about the whole puzzle, not about one place."
+                )),
             };
         };
         let places = about.describe(given.puzzle);
-        match at {
+        match given.sort(1) {
             None => Err(format!(
-                "This rule speaks about {places}. Say for which one."
+                "'{name}' speaks about {places}. Say for which one."
             )),
             Some(at) if at.kind() == about.kind() => Ok(Sort::Truth),
             Some(at) => {
                 let at = at.describe(given.puzzle);
-                Err(format!("This rule speaks about {places}, not about {at}."))
+                Err(format!("'{name}' speaks about {places}, not about {at}."))
             }
         }
     }

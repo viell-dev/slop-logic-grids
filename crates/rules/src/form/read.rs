@@ -78,7 +78,8 @@ fn read(file: &Value, problems: &RefCell<Vec<Problem>>) -> Read<Puzzle> {
         return Err("The puzzle has no layers, so there is nothing to enter.".into());
     }
     let lost = |name: &&String| puzzle.layers.iter().all(|layer| layer.name != **name);
-    if let Some(name) = known.into_keys().find(lost) {
+    let mut known = names(file.get("known"), "'known'")?.map(|(name, _)| name);
+    if let Some(name) = known.find(lost) {
         return Err(format!(
             "'known' speaks of '{name}', but there is no such layer."
         ));

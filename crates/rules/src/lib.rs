@@ -3,8 +3,7 @@
 //! [`Puzzle::read`] takes the text of a file. It gives a puzzle whose rules fit together, or every
 //! problem in it, with the way to the piece where it is. [`check`] tells what an answer breaks.
 //!
-//! A rule is a tree of pieces. What each piece means is written once, in [`pieces`], for any
-//! [`Mode`]. The checker is one mode. The `engine` crate adds another one, which turns rules into
+//! A rule is a tree of pieces. What each [`Piece`] means is written once, for any [`Mode`]. The checker is one mode. The `engine` crate adds another one, which turns rules into
 //! conditions for a solver.
 mod check;
 mod form;

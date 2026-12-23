@@ -302,3 +302,6 @@ fn lines(pattern: &dyn Pattern, cells: &[Id]) -> (Vec<Line>, Vec<Direction>) {
     }
     (lines, directions)
 }
+
+#[cfg(test)]
+mod tests;

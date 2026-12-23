@@ -382,8 +382,11 @@ impl Meaning for About {
         "everything that '{0}' speaks about"
     }
     fn gives(self, given: &Given) -> Gives {
-        let whole = "This rule speaks about the whole puzzle, not about places in it.";
-        given.about.ok_or_else(|| whole.into())
+        let other = given.other();
+        other.about.ok_or_else(|| {
+            let name = other.name;
+            format!("'{name}' speaks about the whole puzzle, not about places in it.")
+        })
     }
     fn mean<M: Mode>(
         self,

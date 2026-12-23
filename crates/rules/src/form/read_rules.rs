@@ -9,8 +9,9 @@ use super::tree::Node;
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
 
-/// So many rules can ask about each other in a chain. Whoever works them out goes as deep as that.
-const LONGEST_CHAIN: usize = 10;
+/// Rules that ask about each other in a chain can do so this deep, all together. Whoever works them
+/// out goes as deep as that, and then into the last one.
+const DEEPEST_CHAIN: usize = 60;
 
 /// A rule on its way from the file.
 #[derive(Default)]
@@ -86,7 +87,7 @@ struct RulesReader<'a> {
     drafts: Vec<Draft<'a>>,
     /// Which rules every rule asks about, and where.
     asks: RefCell<Vec<Vec<Asks>>>,
-    /// How many rules are being read because another one asked for them.
+    /// How deep the rules lie in each other that are being read because another one asked for them.
     chain: Cell<usize>,
 }
 
@@ -217,17 +218,17 @@ impl<'a> RulesReader<'a> {
         let asks = self.asks.borrow();
         // A rule comes off when all those that it asks about have. What is left goes in circles.
         let mut waits: Vec<usize> = asks.iter().map(Vec::len).collect();
-        let mut long = vec![1; asks.len()];
+        let mut deep = vec![0; asks.len()];
         let mut asked_by = vec![vec![]; asks.len()];
         for (rule, asks) in asks.iter().enumerate() {
-            for &(to, _) in asks {
-                asked_by[to].push(rule);
+            for (to, path) in asks {
+                asked_by[*to].push((rule, path.len()));
             }
         }
         let mut free: Vec<usize> = (0..asks.len()).filter(|&rule| waits[rule] == 0).collect();
         while let Some(rule) = free.pop() {
-            for &by in &asked_by[rule] {
-                long[by] = long[by].max(long[rule] + 1);
+            for &(by, depth) in &asked_by[rule] {
+                deep[by] = deep[by].max(deep[rule] + depth);
                 waits[by] -= 1;
                 if waits[by] == 0 {
                     free.push(by);
@@ -242,7 +243,8 @@ impl<'a> RulesReader<'a> {
                 self.report(rule)
                     .fail::<()>("This rule asks about itself.", path);
             }
-            if waits[rule] == 0 && long[rule] == LONGEST_CHAIN + 1 {
+            let too_deep = |rule: usize| waits[rule] == 0 && deep[rule] > DEEPEST_CHAIN;
+            if too_deep(rule) && !own.iter().any(|&(to, _)| too_deep(to)) {
                 self.report(rule).fail::<()>(TOO_LONG, path);
             }
         }
@@ -285,13 +287,14 @@ impl Others for Asking<'_> {
     fn ask(&self, asked: usize, path: &[Step]) -> Asked {
         let rules = self.rules;
         rules.asks.borrow_mut()[self.rule].push((asked, path.to_vec()));
-        if rules.chain.get() == LONGEST_CHAIN {
+        let chain = rules.chain.get();
+        if chain + path.len() > DEEPEST_CHAIN {
             rules.report(self.rule).fail::<()>(TOO_LONG, path);
             return Asked::Unreadable;
         }
-        rules.chain.set(rules.chain.get() + 1);
+        rules.chain.set(chain + path.len());
         rules.read_each(asked);
-        rules.chain.set(rules.chain.get() - 1);
+        rules.chain.set(chain);
         let draft = &rules.drafts[asked];
         match &*draft.places.borrow() {
             Places::BeingRead => Asked::Unreadable,
