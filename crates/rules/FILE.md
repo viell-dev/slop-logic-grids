@@ -33,13 +33,16 @@ rule is unfinished.
 | `rules`  | A list of rules                                                                                   |
 
 Anything else at the top, such as a `title`, is ignored. Layers, marks, sets and areas have names,
-and no two of them share one. Places have the names that the designer gives them, such as `f:1,0`
-for a cell, `e:1,0,W` for a side and `v:1,0` for a corner.
+and no two of them share one. Places have [names](#names-of-places), such as `f:1,0` for a cell,
+`e:1,0,W` for a side and `v:1,0` for a corner.
 
 ## What is on the board
 
-**A grid** is `square` or `triangle`. It is a board of the usual form with `wide` and `high`, or a
-list `cells` of stretches `[line, first, last]`. `cut` names cells that are missing from it.
+**A grid** is `square`, `triangle` or `hexagon`. It is a board of the usual form with `wide` and
+`high`, or a list `cells` of stretches `[line, first, last]`. The usual form of triangles is one
+large triangle, or its lowest rows. That of hexagons is a large hexagon with `wide` cells in its
+middle row. With `levels`, there are so many of these boards, each right below the one before. `cut`
+names cells that are missing.
 
 **A layer** says where it lies with `on`: on every `cell`, `side`, `corner`, `inner side` or
 `inner corner`, once for the whole `puzzle`, or on each of some marks or items, as
@@ -60,6 +63,34 @@ that the rules need and nobody enters, such as which tent belongs to which tree.
 - `join`: the two cells of a side for which something holds, as `["s", tree]`.
 
 `of` says which cells lie in areas at all, as `["c", tree]`. All of them do without it.
+
+### Names of places
+
+| Place  | `square`             | `triangle`                      | `hexagon`                         | Between two levels |
+| ------ | -------------------- | ------------------------------- | --------------------------------- | ------------------ |
+| Cell   | `f:1,0`              | `f:1,0,L`, `f:1,0,R`            | `f:1,0`                           |                    |
+| Side   | `e:1,0,N`, `e:1,0,W` | `e:1,0,N`, `e:1,0,W`, `e:1,0,E` | `e:1,0,W`, `e:1,0,NW`, `e:1,0,NE` | `e:1,0,U/1`        |
+| Corner | `v:1,0`              | `v:1,0`                         | `v:1,0,N`, `v:1,0,S`              |                    |
+
+Squares and triangles are named as [in the designer](../../docs/plans/drawing-model.md#2-places).
+
+- **Squares** count columns, then rows. `N` is the side above a cell, and `W` the one to its left.
+- **Hexagons** stand on a corner. They count steps to the right, then steps down to the right. A
+  cell names its left side `W` and the upper two `NW` and `NE`. `N` is its top corner, and `S` its
+  bottom one. The other sides and corners have their names from its neighbours.
+- **On several levels** a name ends with the level, as `f:1,0/2`. The top one is 0. The side to the
+  cell above is `U`, so `e:1,0,U/2` lies between `f:1,0/1` and `f:1,0/2`. It has no corners.
+
+Cells form lines, and there is a direction for each way along them:
+
+| Grid                     | Lines                                  | Directions                                                        |
+| ------------------------ | -------------------------------------- | ----------------------------------------------------------------- |
+| `square`                 | `row`, `column`                        | `right`, `left`, `down`, `up`                                     |
+| `triangle`, `hexagon`    | `row`, `falling strip`, `rising strip` | `right`, `left`, `down right`, `up left`, `up right`, `down left` |
+| With more than one level | `pillar` as well                       | `below` and `above` as well                                       |
+
+Cells on two levels touch only when one is right above the other. Shapes are turned and flipped
+within their levels, so a pillar never has the same shape as a row.
 
 ## Rules
 
@@ -84,7 +115,7 @@ the first of no places. Nothing holds there, and it has no number.
 ### Places
 
 A list of places keeps its order, also when the answer decides which places are in it. The sides and
-corners at a cell go around it clockwise.
+corners at a cell go around it clockwise. The sides to the cells above and below come last.
 
 | Piece                                       | Gives                                                                               |
 | ------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -105,8 +136,9 @@ corners at a cell go around it clockwise.
 | `["reach", "a", "b", places, holds, how]`   | Everything reached from some places by steps from `a` to `b`                        |
 | `["opposite", place, around]`               | What lies straight across a cell, side or corner                                    |
 
-A line runs straight on through a cell when it takes two opposite sides. Across a triangle nothing
-lies opposite, and a rule that asks for it gets a message.
+A line runs straight on through a cell when it takes two opposite sides. Nothing lies opposite
+across a triangle, or across a corner where three hexagons meet. Hexagons also never touch only by a
+corner. A rule that asks for any of this gets a message.
 
 There is no piece for a run of equal cells. It begins at a cell that differs from the one before it,
 and goes on while the cells are the same.

@@ -1,5 +1,5 @@
 //! What is wrong with a file, and where.
-use logic_grids_rules::{Piece, Problem, Puzzle};
+use logic_grids_rules::{Piece, Problem, Puzzle, Spot};
 use serde_json::{Value, json};
 
 fn board() -> Value {
@@ -436,8 +436,51 @@ fn nothing_lies_straight_across_a_triangle() {
         told.collect::<Vec<_>>()
     };
     assert_eq!(say("square"), [""; 0]);
+    assert_eq!(say("hexagon"), [""; 0]);
     let nothing = "must/3/1: Nothing lies straight across a cell in a grid of kind 'triangle'.";
     assert_eq!(say("triangle"), [nothing]);
+}
+#[test]
+fn hexagons_have_nothing_only_by_a_corner() {
+    let found = |kind: &str, how: &str| {
+        let near = json!(["at", "c", "cell", how]);
+        let apart = json!(["all", "d", near, ["not", ["value", "x", "d"]]]);
+        let puzzle = json!({
+            "version": 1,
+            "grid": { "kind": kind, "wide": 3, "high": 3 },
+            "layers": { "x": { "on": "cell" } },
+            "rules": [{ "each": ["c", ["every", "cell"]], "must": apart }],
+        });
+        let problems = Puzzle::read(&puzzle.to_string()).err().unwrap_or_default();
+        let text = problems.into_iter().map(|one| one.text);
+        text.collect::<Vec<_>>()
+    };
+    assert_eq!(found("hexagon", "by side or corner"), [""; 0]);
+    assert_eq!(found("triangle", "only by corner"), [""; 0]);
+    assert_eq!(
+        found("hexagon", "only by corner"),
+        ["No two cells touch only by a corner in a grid of kind 'hexagon'."]
+    );
+}
+#[test]
+fn only_a_grid_with_levels_has_pillars() {
+    let found = |levels: i32| {
+        let puzzle = json!({
+            "version": 1,
+            "grid": { "kind": "hexagon", "wide": 2, "high": 2, "levels": levels, "cut": ["f:0,0/1"] },
+            "layers": { "digit": { "on": "cell", "from": 1, "to": 3 } },
+            "rules": [{
+                "each": ["p", ["lines", "pillar"]],
+                "must": ["distinct", "c", ["at", "p", "cell"], ["value", "digit", "c"]],
+            }],
+        });
+        Puzzle::read(&puzzle.to_string()).map(|puzzle| puzzle.grid().names[Spot::Cell].clone())
+    };
+    assert_eq!(
+        found(2).unwrap(),
+        ["f:0,0/0", "f:1,0/0", "f:0,1/0", "f:1,0/1", "f:0,1/1"]
+    );
+    assert_eq!(found(1).unwrap_err().len(), 1);
 }
 #[test]
 fn what_another_rule_says_can_depend_on_the_answer() {
@@ -591,7 +634,10 @@ fn a_file_that_is_no_puzzle() {
     for change in [
         json!({ "version": 2 }),
         json!({ "grid": null }),
-        json!({ "grid": { "kind": "hexagon", "wide": 2, "high": 2 } }),
+        json!({ "grid": { "kind": "octagon", "wide": 2, "high": 2 } }),
+        json!({ "grid": { "kind": "square", "wide": 2, "high": 2, "levels": 0 } }),
+        json!({ "grid": { "kind": "square", "wide": 2, "high": 2, "levels": "two" } }),
+        json!({ "grid": { "kind": "square", "wide": 50, "high": 50, "levels": 5 } }),
         json!({ "grid": { "kind": "square", "wide": 1_000_000, "high": 1_000_000 } }),
         json!({ "grid": { "kind": "square", "wide": i64::MAX, "high": 1 } }),
         json!({ "grid": { "kind": "square", "cells": [[0, 0, 1_000_000]] } }),

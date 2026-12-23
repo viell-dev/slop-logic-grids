@@ -177,6 +177,12 @@ impl Meaning for At {
             Some(how) if (from, what) != (Kind::CELL, Kind::CELL) => {
                 Err(format!("'{how}' only goes with the cells at a cell."))
             }
+            Some(ONLY_BY_CORNER) if !puzzle.grid.has_only_by_corner => {
+                let pattern = puzzle.grid.pattern.name();
+                Err(format!(
+                    "No two cells touch only by a corner in a grid of kind '{pattern}'."
+                ))
+            }
             _ => Ok(Sort::Places(what)),
         }
     }

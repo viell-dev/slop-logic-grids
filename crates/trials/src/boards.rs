@@ -6,24 +6,31 @@ use logic_grids_engine::rules::{
 };
 use serde_json::{Value, json};
 
-/// A kind of grid, and how wide and high it is.
-pub type Size = (&'static str, i32, i32);
+/// A kind of grid, how wide and high it is, and how many levels it has.
+pub type Size = (&'static str, i32, i32, i32);
 
 /// Small enough to try every answer.
-pub const TINY: [Size; 5] = [
-    ("square", 2, 2),
-    ("square", 3, 1),
-    ("square", 3, 2),
-    ("triangle", 2, 2),
-    ("triangle", 3, 1),
+pub const TINY: [Size; 9] = [
+    ("square", 2, 2, 1),
+    ("square", 3, 1, 1),
+    ("square", 3, 2, 1),
+    ("triangle", 2, 2, 1),
+    ("triangle", 3, 1, 1),
+    ("hexagon", 2, 2, 1),
+    ("hexagon", 2, 3, 1),
+    ("square", 2, 1, 2),
+    ("hexagon", 2, 1, 2),
 ];
 /// Too large for that.
-pub const ORDINARY: [Size; 5] = [
-    ("square", 5, 5),
-    ("square", 6, 6),
-    ("square", 8, 8),
-    ("triangle", 5, 5),
-    ("triangle", 7, 7),
+pub const ORDINARY: [Size; 8] = [
+    ("square", 5, 5, 1),
+    ("square", 6, 6, 1),
+    ("square", 8, 8, 1),
+    ("triangle", 5, 5, 1),
+    ("triangle", 7, 7, 1),
+    ("hexagon", 5, 5, 1),
+    ("hexagon", 7, 7, 1),
+    ("square", 3, 3, 3),
 ];
 
 /// A mistake in a file that a program made up is a mistake in that program.
@@ -42,7 +49,7 @@ fn with_rules(board: &Value, rules: &[Value]) -> Value {
 
 /// A board with a few layers, and what is printed on it.
 fn random_board(by: &mut Chances, sizes: &[Size]) -> Value {
-    let &(kind, wide, high) = by.pick(sizes);
+    let &(kind, wide, high, levels) = by.pick(sizes);
     let mut layers = json!({});
     if by.percent(75) {
         layers["digit"] = if by.percent(15) {
@@ -71,7 +78,7 @@ fn random_board(by: &mut Chances, sizes: &[Size]) -> Value {
     }
     let mut board = json!({
         "version": 1,
-        "grid": { "kind": kind, "wide": wide, "high": high },
+        "grid": { "kind": kind, "wide": wide, "high": high, "levels": levels },
         "layers": layers,
         "rules": [],
     });

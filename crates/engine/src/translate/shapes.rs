@@ -2,7 +2,7 @@
 //! another takes too many conditions on all but the smallest boards.
 use super::builder::{Builder, Kept, NO, Sum, YES};
 use super::webs::Web;
-use logic_grids_rules::{Grid, How, Result};
+use logic_grids_rules::{At, Grid, How, Result};
 use logic_grids_solver::{Condition, Link, Literal, Op, Other, Spot};
 use std::rc::Rc;
 
@@ -140,13 +140,19 @@ impl Shapes {
 /// Where every cell lies after each turn, with one number for its position.
 pub fn looks(grid: &Grid, how: How) -> Vec<Vec<Spot>> {
     let turned = grid.turned(how);
-    let across = turned.iter().flatten().map(|(at, _)| i64::from(at[1]));
-    let (low, high) = across.fold((0, 0), |(low, high), at| (low.min(at), high.max(at)));
     // No two positions get the same number, not even after a shift.
-    let line = 2 * (high - low) + 1;
-    let spot = |&([first, second], kind): &([i32; 2], usize)| Spot {
-        kind,
-        at: i64::from(first) * line + i64::from(second),
+    let room = |k: usize| {
+        let all = turned.iter().flatten().map(|(at, _)| i64::from(at[k]));
+        let (low, high) = all.fold((0, 0), |(low, high), at| (low.min(at), high.max(at)));
+        2 * (high - low) + 1
+    };
+    let [line, levels] = [room(1), room(2)];
+    let spot = |&(at, kind): &(At, usize)| {
+        let [x, y, level] = at.map(i64::from);
+        Spot {
+            kind,
+            at: (x * line + y) * levels + level,
+        }
     };
     turned
         .iter()

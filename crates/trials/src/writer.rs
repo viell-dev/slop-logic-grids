@@ -180,7 +180,11 @@ impl<'a> Writer<'a> {
         ]);
         let from_cell = scope.names(&[Of::Cell]).contains(&from);
         if from_cell && of == Of::Cell && self.by.percent(40) {
-            let how = self.one_of(&["by side or corner", "only by corner"]);
+            let how = if self.board.grid().has_only_by_corner {
+                self.one_of(&["by side or corner", "only by corner"])
+            } else {
+                "by side or corner"
+            };
             return (json!(["at", from, to, how]), of);
         }
         (json!(["at", from, to]), of)

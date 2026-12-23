@@ -22,7 +22,7 @@ pub use form::{
     Answer, Areas, Entry, Is, Kind, Layer, Links, Named, Node, Part, Place, Problem, Puzzle, Rule,
     Sort, Step as PathStep,
 };
-pub use grids::{Grid, How, Spot};
+pub use grids::{At, Grid, How, Spot};
 pub use pieces::Piece;
 pub use walk::{
     Ask, Asked, Case, Comparison, Count, Counted, ELSEWHERE, Extreme, Halt, Member, Mode,

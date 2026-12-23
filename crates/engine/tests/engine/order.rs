@@ -185,32 +185,45 @@ fn a_path_has_an_order() {
 
 /// Areas between walls that the player draws.
 fn divisions(grid: (&str, i32, i32), marks: &Value, rules: &Value) -> usize {
+    piled_divisions(1, grid, marks, rules)
+}
+fn piled_divisions(
+    levels: i32,
+    (kind, wide, high): (&str, i32, i32),
+    marks: &Value,
+    rules: &Value,
+) -> usize {
+    let grid = json!({ "kind": kind, "wide": wide, "high": high, "levels": levels });
     let rest = json!({
+        "grid": grid,
         "layers": { "wall": { "on": "inner side" } },
         "areas": { "area": { "walls": "wall" } },
         "marks": marks,
         "rules": rules,
     });
-    count(&puzzle(grid, &rest))
+    count(&puzzle((kind, wide, high), &rest))
 }
 #[test]
 fn all_areas_can_have_the_same_shape() {
     // Two by two squares stay whole, or fall into two halves in two ways, or into four cells. Three
     // by two have three ways to make dominoes, and three to make halves of three cells. Two of those
     // halves are turned around.
-    for (grid, moved, turned) in [
-        (("square", 2, 2), 4, 4),
-        (("square", 3, 2), 4, 8),
+    for (levels, grid, moved, turned) in [
+        (1, ("square", 2, 2), 4, 4),
+        (1, ("square", 3, 2), 4, 8),
         // The triangle in the middle points the other way.
-        (("triangle", 2, 2), 1, 2),
+        (1, ("triangle", 2, 2), 1, 2),
+        (1, ("hexagon", 2, 2), 2, 2),
+        // Nothing turns over, so that what lay on another level comes to lie beside it.
+        (2, ("square", 3, 1), 4, 4),
     ] {
         let ways = ["moved", "turned", "turned or flipped"].map(|how| {
             let same = json!(["same shape", ["at", "a", "cell"], ["at", "b", "cell"], how]);
             let areas = json!(["areas", "area"]);
             let rule = json!({ "each": ["a", areas], "must": ["all", "b", areas, same] });
-            divisions(grid, &json!({}), &json!([rule]))
+            piled_divisions(levels, grid, &json!({}), &json!([rule]))
         });
-        assert_eq!(ways, [moved, turned, turned], "{grid:?}");
+        assert_eq!(ways, [moved, turned, turned], "{levels} {grid:?}");
     }
 }
 /// The solver compares the shapes of areas itself. So every kind of area comes up here, and only some

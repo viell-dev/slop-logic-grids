@@ -52,10 +52,12 @@ fn one_loop_along_the_sides() {
     let sides = json!(["every", "side"]);
     // Every loop goes around some cells. A figure 8 is a loop only when the author lets it touch
     // itself.
-    let boards: [(Grid, usize, usize); 3] = [
+    let boards: [(Grid, usize, usize); 4] = [
         (("square", 2, 2), 13, 2),
         (("square", 3, 1), 6, 0),
         (("triangle", 2, 2), 11, 4),
+        // Three cells around a corner. Only three sides meet anywhere.
+        (("hexagon", 2, 2), 7, 0),
     ];
     for (grid, loops, crossed) in boards {
         for piece in in_one_piece(&sides, "at a corner") {
@@ -77,10 +79,11 @@ fn one_loop_along_the_sides() {
 }
 #[test]
 fn one_path_from_cell_to_cell() {
-    let boards: [(Grid, usize); 3] = [
+    let boards: [(Grid, usize); 4] = [
         (("square", 2, 2), 12),
         (("square", 3, 1), 3),
         (("triangle", 2, 2), 6),
+        (("hexagon", 2, 2), 6),
     ];
     let cells = json!(["every", "cell"]);
     let meet = meet("c", "inner side");
@@ -94,6 +97,28 @@ fn one_path_from_cell_to_cell() {
             let found = answers(&board(grid, "inner side", &json!({}), &rules));
             assert_eq!(found.len(), paths, "{grid:?}");
         }
+    }
+}
+
+/// Two by two by two cells. A line goes from one level to the other as it goes from cell to cell.
+#[test]
+fn one_loop_through_a_block_of_two_levels() {
+    let block = json!({ "grid": { "kind": "square", "wide": 2, "high": 2, "levels": 2 } });
+    let meet = meet("c", "side");
+    for piece in in_one_piece(&json!(["every", "inner side"]), "at a cell") {
+        let loops = |meet: Value| {
+            let rules = json!([
+                { "must": ["some", "s", ["every", "inner side"], drawn("s")] },
+                { "each": ["c", ["every", "cell"]], "must": meet },
+                piece,
+            ]);
+            answers(&board(("", 0, 0), "inner side", &block, &rules)).len()
+        };
+        // Six go through every cell. Six more go around a face of the block, and sixteen leave out
+        // two cells.
+        assert_eq!(loops(json!(["=", meet, 2])), 6);
+        let two_or_none = json!(["or", ["=", meet, 0], ["=", meet, 2]]);
+        assert_eq!(loops(two_or_none), 28);
     }
 }
 
