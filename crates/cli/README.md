@@ -1,0 +1,18 @@
+# Command line
+
+Checks and proves puzzles without a browser. A [puzzle and its rules](../rules/FILE.md) are one
+file.
+
+```sh
+cargo build --release -p logic-grids-cli
+target/release/logic-grids read crates/engine/puzzles/campers.json
+target/release/logic-grids prove crates/engine/puzzles/campers.json --seconds 10
+target/release/logic-grids check crates/engine/puzzles/campers.json answer.json
+```
+
+It prints one line of [JSON](../engine/README.md#as-json), and ends with 0 if there is an answer to
+the question. It ends with 1 if the file has problems or nobody can tell, and with 2 if the question
+made no sense. A mistake in the engine ends it with 101 and a message.
+
+Without `--seconds` a proof can take forever. The command doesn't limit its memory, because the
+system can do that better, for example with `ulimit` or a container.
