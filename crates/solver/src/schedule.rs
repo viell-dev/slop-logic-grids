@@ -67,13 +67,14 @@ impl Schedule {
             }
             rule += 1;
         }
-        for shapes in &rules.shapes {
-            shapes.inputs(|p| watch(p, rule, None));
-            rule += 1;
+        let mut list = 0;
+        for areas in &rules.areas {
+            areas.inputs(&rules.ints, |p, input| watch(p, rule, Some((list, input))));
+            (rule, list) = (rule + 1, list + 1);
         }
-        for (k, areas) in rules.areas.iter().enumerate() {
-            areas.inputs(&rules.ints, |p, input| watch(p, rule, Some((k, input))));
-            rule += 1;
+        for shapes in &rules.shapes {
+            shapes.inputs(|(input, p)| watch(p, rule, Some((list, input))));
+            (rule, list) = (rule + 1, list + 1);
         }
         Self {
             owner,
@@ -82,7 +83,7 @@ impl Schedule {
             guesses: vec![],
             due: Due {
                 active: vec![true; rule],
-                inputs: vec![vec![]; rules.areas.len()],
+                inputs: vec![vec![]; list],
             },
         }
     }

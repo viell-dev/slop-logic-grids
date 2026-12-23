@@ -57,7 +57,7 @@ impl Rules {
         let (linear, other) = due.active.split_at(self.linear.len());
         let (sums, other) = other.split_at(self.sums.len());
         let (connected, other) = other.split_at(self.connected.len());
-        let (shapes, areas) = other.split_at(self.shapes.len());
+        let (areas, shapes) = other.split_at(self.areas.len());
         self.minima.fill([-1; 2]);
         for (i, sum) in self.linear.iter().enumerate() {
             if !linear[i] {
@@ -116,7 +116,8 @@ impl Rules {
                 return Ok(());
             }
         }
-        let areas = self.areas.iter_mut().zip(areas).zip(&mut due.inputs);
+        let (inputs, other_inputs) = due.inputs.split_at_mut(self.areas.len());
+        let areas = self.areas.iter_mut().zip(areas).zip(inputs);
         for ((a, &run), inputs) in areas {
             if !run {
                 continue;
@@ -126,9 +127,10 @@ impl Rules {
                 return Ok(());
             }
         }
-        for (one, &run) in self.shapes.iter_mut().zip(shapes) {
+        let shapes = self.shapes.iter_mut().zip(shapes).zip(other_inputs);
+        for ((one, &run), inputs) in shapes {
             if run {
-                one.check(val, out, watch)?;
+                one.check(val, inputs, out, watch)?;
             }
         }
         Ok(())
