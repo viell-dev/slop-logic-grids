@@ -3,7 +3,7 @@ use super::{Build, put};
 use crate::form::{Kind, Layer, Links, Problem, Slot, Step, Takes, step};
 use crate::grids::Spot;
 use crate::pieces::Piece;
-use crate::say::{Hole, Rule, Teller, at, numbered};
+use crate::say::{Hole, Rule, Teller, at, numbered, slot_at};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -165,6 +165,38 @@ impl Gap<'_> {
         let mut new = fresh_names(&self.put(self.old));
         let one = new.next().unwrap_or_default();
         let mut phrases = vec![];
+        let likely = self.likely_names();
+        let mut cells = likely
+            .iter()
+            .filter(|name| self.hole.kind(name) == Some(Kind::CELL));
+        if let Some(cell) = cells.next() {
+            // What a symbol is called says more than the layer that it is a number of.
+            for layer in puzzle.layers.iter().filter(|layer| layer.on == Kind::CELL) {
+                for (number, symbol) in numbered(layer.names.as_deref().unwrap_or_default()) {
+                    phrases.push(Fill {
+                        with: json!(["=", ["value", layer.name, cell], number]),
+                        text: format!("{} is {symbol}", self.called(cell)),
+                        of: Of::Thing,
+                        help: "It holds this one of the symbols or colours.",
+                    });
+                }
+            }
+            if let Some(other) = cells.next() {
+                for areas in &puzzle.areas {
+                    let area = &areas.name;
+                    phrases.push(Fill {
+                        with: json!(["in", cell, ["area", area, other]]),
+                        text: format!(
+                            "{} is in the same {area} as {}",
+                            self.called(cell),
+                            self.called(other)
+                        ),
+                        of: Of::Thing,
+                        help: "Both cells lie in one area.",
+                    });
+                }
+            }
+        }
         for (word, rest) in [("odd", 1), ("even", 0)] {
             phrases.push(Fill {
                 with: json!(["=", ["rest", null, 2], rest]),
@@ -194,10 +226,7 @@ impl Gap<'_> {
                 let sides = json!(["at", name, at]);
                 let on = json!(["value", layer.name, one]);
                 let passes = json!(["some", one, sides, on]);
-                let blocks = self.build.show(&self.put(&passes));
-                let place = step(&step(self.path, 2), 1);
-                let place = blocks.find(&place).map(|block| blocks.text(block, None));
-                let (line, place) = (&layer.name, place.unwrap_or_default());
+                let (line, place) = (&layer.name, self.called(name));
                 phrases.push(Fill {
                     with: passes,
                     text: format!("the {line} passes through {place}"),
@@ -216,6 +245,12 @@ impl Gap<'_> {
         phrases
     }
 
+    /// What the blocks call a place that is known here: `the cell` or `cell B`.
+    fn called(&self, name: &str) -> String {
+        let blocks = self.build.show(&self.put(&json!(["in", name, null])));
+        let block = blocks.find(&step(self.path, 1));
+        block.map_or_default(|block| blocks.text(block, None))
+    }
     fn put(&self, with: &Value) -> Value {
         put(self.rule, self.path, with.clone())
     }
@@ -320,23 +355,35 @@ impl Gap<'_> {
                 one.kept = Some(k);
             }
         }
+        let parts = self.old.as_array().map_or(&[][..], |old| &old[1..]);
         for (k, slot) in slots() {
             if !one.with[k].is_null() {
                 continue;
             }
-            // The innermost place is the one that the author was just speaking of.
-            for name in self.hole.names().rev() {
-                let name = Value::from(name);
-                let likely = match slot.is {
-                    Takes::Place => name,
+            // The places that it was about so far. A piece that was put into another has its own.
+            let same = parts.iter().filter(|part| {
+                let is = self.is(part);
+                one.kept.is_none()
+                    && match slot.is {
+                        Takes::Place => is == "place",
+                        Takes::Places => is == "places",
+                        _ => false,
+                    }
+            });
+            let names = self
+                .likely_names()
+                .into_iter()
+                .filter_map(|name| match slot.is {
+                    Takes::Place => Some(name.into()),
                     // Among which places one is, only the author knows.
-                    Takes::Places if !matches!(piece, Piece::In(_)) => json!(["at", name, "cell"]),
-                    _ => continue,
-                };
-                if one.with.contains(&likely) {
-                    continue;
-                }
-                if fill(&mut one, k, likely) {
+                    Takes::Places if !matches!(piece, Piece::In(_)) => {
+                        Some(json!(["at", name, "cell"]))
+                    }
+                    _ => None,
+                });
+            let likely = same.cloned().chain(names).collect::<Vec<_>>();
+            for part in likely {
+                if !one.with.contains(&part) && fill(&mut one, k, part) {
                     break;
                 }
             }
@@ -345,6 +392,42 @@ impl Gap<'_> {
             return None;
         };
         Some(Try { with, ..one })
+    }
+
+    /// The names of the places that could be meant, the likeliest first. The innermost one is what the
+    /// author was just speaking of. But nobody compares a place with itself.
+    fn likely_names(&self) -> Vec<&str> {
+        let (beside, others): (Vec<_>, Vec<_>) = {
+            let known = self.names_beside();
+            let names = self.hole.names().rev();
+            names.partition(|name| known.contains(name))
+        };
+        [others, beside].concat()
+    }
+    /// The places that the other side of a comparison or a calculation is about.
+    fn names_beside(&self) -> HashSet<&str> {
+        let mut path = self.path;
+        while let Some((Step::At(k), around)) = path.split_last() {
+            let slot = slot_at(self.rule, path);
+            // Conditions one after the other are rather about the same place.
+            if slot.is_none_or(|slot| matches!(slot.is, Takes::Truth)) {
+                break;
+            }
+            let parts = at(self.rule, around).as_array().into_iter().flatten();
+            let mut used = HashSet::new();
+            for (at, part) in parts.enumerate().skip(1) {
+                if at != *k {
+                    strings_in(part, &mut used);
+                }
+            }
+            let names = self.hole.names().filter(|&name| used.contains(name));
+            let names: HashSet<_> = names.collect();
+            if !names.is_empty() {
+                return names;
+            }
+            path = around;
+        }
+        HashSet::new()
     }
 
     /// Whether it gives a number where one is needed, and so on. This is quick, and leaves out most.
@@ -379,20 +462,21 @@ impl Gap<'_> {
     }
 }
 
+fn strings_in(tree: &Value, found: &mut HashSet<String>) {
+    match tree {
+        Value::String(name) => {
+            found.insert(name.clone());
+        }
+        Value::Array(list) => list.iter().for_each(|part| strings_in(part, found)),
+        Value::Object(parts) => parts.values().for_each(|part| strings_in(part, found)),
+        _ => {}
+    }
+}
+
 /// Names that nothing in a rule has yet.
 fn fresh_names(rule: &Value) -> impl Iterator<Item = String> + use<> {
-    fn collect(tree: &Value, used: &mut HashSet<String>) {
-        match tree {
-            Value::String(name) => {
-                used.insert(name.clone());
-            }
-            Value::Array(list) => list.iter().for_each(|part| collect(part, used)),
-            Value::Object(parts) => parts.values().for_each(|part| collect(part, used)),
-            _ => {}
-        }
-    }
     let mut used = HashSet::new();
-    collect(rule, &mut used);
+    strings_in(rule, &mut used);
     let rounds = (1..).flat_map(|round: usize| {
         let end = if round == 1 {
             String::new()
