@@ -377,27 +377,27 @@ fn read_set(puzzle: &Puzzle, name: &str, file: &Value) -> Read<Set> {
     Ok(set)
 }
 
-/// The kind of the places that a layer lies on, and whether it lies on each of them.
-fn read_on(puzzle: &Puzzle, name: &str, on: &Value) -> Read<(Kind, Vec<bool>)> {
-    let everywhere = |kind| (kind, vec![true; puzzle.count(kind)]);
+/// The kind of the places that a layer lies on, whether it lies on each of them, and the mark that
+/// says so.
+fn read_on(puzzle: &Puzzle, name: &str, on: &Value) -> Read<(Kind, Vec<bool>, Option<usize>)> {
+    let everywhere = |kind| (kind, vec![true; puzzle.count(kind)], None);
     let found = match on {
         Value::String(on) if on == "puzzle" => Some(everywhere(Kind::Puzzle)),
         Value::String(on) => match on.strip_prefix("inner ") {
             None => Spot::called(on).map(|spot| everywhere(Kind::Spot(spot))),
             Some(on) => Spot::called(on)
                 .filter(|&spot| spot != Spot::Cell)
-                .map(|spot| (Kind::Spot(spot), puzzle.grid.inner[spot].clone())),
+                .map(|spot| (Kind::Spot(spot), puzzle.grid.inner[spot].clone(), None)),
         },
         _ => {
             let given = &on["given"];
-            let mark = puzzle.marks.iter().find(|mark| given == &mark.name);
+            let mark = puzzle.marks.iter().position(|mark| given == &mark.name);
             let set = puzzle.sets.iter().position(|set| given == &set.name);
-            mark.map(|mark| {
+            mark.map(|k| {
+                let mark = &puzzle.marks[k];
                 let places = 0..puzzle.count(Kind::Spot(mark.on));
-                (
-                    Kind::Spot(mark.on),
-                    places.map(|i| mark.at.contains_key(&i)).collect(),
-                )
+                let lies = places.map(|i| mark.at.contains_key(&i)).collect();
+                (Kind::Spot(mark.on), lies, Some(k))
             })
             .or_else(|| set.map(|set| everywhere(Kind::Item(set))))
         }
@@ -415,7 +415,7 @@ fn read_layer(puzzle: &Puzzle, name: &str, file: &Value, known: Option<&Value>) 
     };
     let parts = ["on", "from", "to", "values", "names", "empty", "hidden"];
     only(file, &parts, &format!("The layer '{name}'"))?;
-    let (on, lies) = read_on(puzzle, name, file.get("on").unwrap_or(&Value::Null))?;
+    let (on, lies, mark) = read_on(puzzle, name, file.get("on").unwrap_or(&Value::Null))?;
     let names = read_value_names(name, file)?;
     let values = match &names {
         Some(names) => (1..).zip(names).map(|(number, _)| Some(number)).collect(),
@@ -432,6 +432,7 @@ fn read_layer(puzzle: &Puzzle, name: &str, file: &Value, known: Option<&Value>) 
         name: name.into(),
         index: puzzle.layers.len(),
         on,
+        mark,
         known: vec![None; lies.len()],
         lies,
         values,

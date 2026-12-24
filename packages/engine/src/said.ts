@@ -19,6 +19,20 @@ export type Problem = {
   gap?: true;
 };
 export type Problems = { problems: Problem[] };
+/** Something that could be a slip, though nothing is wrong. */
+export type Note = {
+  /** Whole sentences for the author. */
+  text: string;
+  /** The position of a rule that leaves out some places as they lack a number, or of a claim that changes nothing. */
+  rule?: number;
+  places?: string[];
+  /** The name of what no rule speaks about. */
+  about?: string;
+  /** Only this number on it is never read. That of a mark has the same name as the mark. */
+  number?: string;
+};
+/** There are only notes when there are no problems. */
+export type Notes = Problems & { notes?: Note[] };
 
 /** One sentence for every rule, and one or two for all areas of a name. Whatever is missing is `___`. */
 export type Sentences = {

@@ -60,7 +60,7 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
 
 | Call      | Says                                                                                      |
 | --------- | ----------------------------------------------------------------------------------------- |
-| `read`    | `{"problems": []}` if the file can be used                                                |
+| `read`    | `problems`, which is empty if the file can be used, and then also `notes`                 |
 | `say`     | `rules` lists a plain sentence for every rule. `areas` has some for the areas, by name    |
 | `offer`   | `offers` lists the ready-made rules that can be about something in the puzzle             |
 | `prove`   | A `verdict`: `none`, `one` or `more`. `answers` holds what was found, up to two           |
@@ -98,6 +98,11 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
   `{"one": [2], "other": [3, 4], "granted": [0]}`. `granted` can be left out. In what it says, `one`
   is an answer that obeys only the first wording. It is `null` if it is proven that there is none,
   and missing if nobody could tell. `other` is the same for the second wording.
+- `notes` are about what could be a slip, though nothing is wrong. Each has a `text`. With a `rule`
+  and `places` it tells that the rule leaves these out, because they lack a number that others have.
+  With `about` it names a layer, mark, set or areas that no rule speaks about. If only the number on
+  it is never read, there is the name of the `number` too, which for a mark is that of the mark.
+  With only a `rule` it is about a claim that changes nothing.
 - Every call can say `problems` instead, if the file or the answer doesn't fit. Each has a `text`.
   In a rule it also has the position of the `rule` and the `path` to the piece. A piece that is
   still missing has `gap`.

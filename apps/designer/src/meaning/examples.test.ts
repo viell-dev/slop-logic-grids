@@ -75,7 +75,7 @@ describe.runIf(withEngine)("Our own puzzles", () => {
     for (const [use, about] of rules) expect(take(document, use, about && idOf(document, about)), use).toBeLessThan(3);
     const { puzzle, entered: { layers } } = meaningOf(document);
     const file = puzzle.file(document.meaning.rules);
-    expect(engine.read(file)).toEqual({ problems: [] });
+    expect(engine.read(file).problems).toEqual([]);
     expect(engine.check(file, puzzle.answer(), { ms: 20_000 })).toEqual({ verdict: "right" });
     const proof = engine.prove(file, { ms: 20_000 });
     if ("problems" in proof) throw new Error(JSON.stringify(proof.problems));

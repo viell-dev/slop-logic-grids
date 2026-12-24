@@ -4,16 +4,43 @@ use crate::clash::Blame;
 use crate::compare::{Difference, Found, Wordings};
 use crate::prove::{Judgement, Verdict, judge};
 use logic_grids_rules::{
-    About, Answer, Broken, Draft, Elsewhere, Fit, Halt, Halted, Layer, Offer, PathStep, Phrased,
-    Place, Problem, Puzzle, Sentence, Sentences, SoFar, What, check as find_broken, check_draft,
+    About, Answer, Broken, Draft, Elsewhere, Fit, Halt, Halted, Layer, Note, Offer, PathStep,
+    Phrased, Place, Problem, Puzzle, Sentence, Sentences, SoFar, What, check as find_broken,
+    check_draft,
 };
 use serde_json::{Map, Value, json};
 
-/// Tells what is wrong with the file of a puzzle.
+/// Tells what is wrong with the file of a puzzle, or what could be a slip.
 #[must_use]
 pub fn read(file: &str) -> Value {
-    let problems = Puzzle::read(file).err().unwrap_or_default();
-    told(&problems)
+    match Puzzle::read(file) {
+        Ok(puzzle) => {
+            let notes: Vec<_> = puzzle
+                .notes()
+                .iter()
+                .map(|one| note(&puzzle, one))
+                .collect();
+            with(told(&[]), "notes", notes)
+        }
+        Err(problems) => told(&problems),
+    }
+}
+fn note(puzzle: &Puzzle, note: &Note) -> Value {
+    let mut told = json!({ "text": note.to_string() });
+    match note {
+        Note::LeftOut { rule, places, .. } => {
+            let places: Vec<_> = places.iter().map(|&place| puzzle.name(place)).collect();
+            told["rule"] = json!(rule);
+            told["places"] = json!(places);
+        }
+        Note::Unasked { rule } => told["rule"] = json!(rule),
+        Note::Unused { name } => told["about"] = json!(name),
+        Note::Unread { name, number } => {
+            told["about"] = json!(name);
+            told["number"] = json!(number);
+        }
+    }
+    told
 }
 
 /// Says the rules in plain words, also those that are unfinished.

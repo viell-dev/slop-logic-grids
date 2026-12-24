@@ -1,4 +1,4 @@
-import type { About, Check, Clash, Comparison, Draft, Offers, Problems, Proof, Question, Sentences } from "./said.ts";
+import type { About, Check, Clash, Comparison, Draft, Notes, Offers, Problems, Proof, Question, Sentences } from "./said.ts";
 
 export type Limit = {
   /** Milliseconds. */
@@ -8,8 +8,8 @@ export type Limit = {
 };
 /** Puzzles go in as the text of their file. */
 export type Engine = {
-  /** Tells what is wrong with a file. The list is empty if it can be used. */
-  read(puzzle: string): Problems;
+  /** Tells what is wrong with a file, and what could be a slip. The list of problems is empty if it can be used. */
+  read(puzzle: string): Notes;
   /** Says the rules in plain words, also those that are unfinished. */
   say(puzzle: string): Sentences | Problems;
   /**

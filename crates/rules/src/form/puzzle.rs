@@ -25,6 +25,8 @@ pub struct Layer {
     /// Its position among the layers.
     pub index: usize,
     pub on: Kind,
+    /// The marks that it lies on, by position, if it only lies on those.
+    pub mark: Option<usize>,
     /// By the number of the place: whether the layer lies there, and what is printed.
     pub lies: Vec<bool>,
     pub known: Vec<Option<Entry>>,
