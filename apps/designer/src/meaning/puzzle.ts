@@ -59,7 +59,7 @@ export class Puzzle {
       layers[name] = { on: some ? { given: some } : on, ...(names ? { names } : numbers && { values: numbers }), ...(empty && { empty }) };
       this.layers.push(name);
     }
-    const sights = new Sights(document, entered);
+    const sights = new Sights(document, entered, drawn);
     for (const one of drawn) {
       const name = this.name(`@${one.id}`, one.word);
       const sight = sights.of(one);

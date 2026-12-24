@@ -14,6 +14,7 @@ import { compareKeys } from "../document/writeFile";
 import { toSheet } from "../geometry/fields";
 import { readPlace, type Cell, type Place, type Point } from "../geometry/names";
 import { add, centreOf, pointOf, scale, subtract } from "../geometry/shape";
+import { followLooks } from "../meaning/follow";
 import { bodiesOf, boxAround } from "../sheet/bodies";
 import { marksAt, marksIn, type Hits } from "../sheet/hits";
 import { borderLines } from "../sheet/borderShapes";
@@ -357,7 +358,10 @@ export class Selecting {
    */
   restyle(patch: Partial<Settings[DrawingToolId]>, only?: MarkKind): number {
     const { document, drawing } = this;
-    this.change ??= { draft: document.begin(drawing), before: this.own, marks: placedOf(document, drawing, this.own), patch: {} };
+    if (!this.change) {
+      this.change = { draft: document.begin(drawing), before: this.own, marks: placedOf(document, drawing, this.own), patch: {} };
+      followLooks(document, this.change.draft);
+    }
     const { draft, marks } = this.change;
     this.change.patch = { ...this.change.patch, ...patch };
     const all = this.change.patch;
@@ -381,6 +385,7 @@ export class Selecting {
     });
     if (!count) return 0;
     const draft = document.begin(drawing);
+    followLooks(document, draft);
     this.own = restyled(document, draft, drawing, marks);
     this.keep(draft, before);
     return count;

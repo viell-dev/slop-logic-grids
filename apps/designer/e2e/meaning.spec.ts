@@ -259,7 +259,7 @@ test.describe("with the engine", () => {
     await open(designer, puzzle(undefined, "split-colour-picture"));
     await expect(panel(page).locator(".enters").getByRole("img")).toHaveCount(4);
     await expect(row(page, "Clue")).toContainText("69");
-    await expect(panel(page)).toContainText("Each is about the cells of its line.");
+    await expect(panel(page)).toContainText("Each is about all cells of its line.");
     await row(page, "Clue").click();
     const first = offers(page, "Clue").getByRole("listitem").first();
     await expect(first).toContainText("Fits all 69, and");
@@ -370,6 +370,23 @@ test.describe("with the engine", () => {
     await page.screenshot({ path: info.outputPath("empty.png") });
     await designer.button("Play").click();
     await expect(page.getByRole("toolbar").or(page.getByRole("complementary")).getByText("Shade").first()).toBeVisible();
+  });
+
+  test("the author can say what a mark is about", async ({ designer, page }, info) => {
+    await open(designer, puzzle(undefined, "crowded-board"));
+    await expect(panel(page)).toContainText("Each is about all cells of its line.");
+    await row(page, "Clue").filter({ hasText: "beside the grid" }).click();
+    // No sum of a whole line is as small as these numbers.
+    await expect(offers(page, "Clue").getByRole("listitem")).not.toHaveCount(0);
+    await expect(offers(page, "Clue")).not.toContainText("add up to its number");
+    await panel(page).getByLabel("What Clue is about").selectOption("the first 2 cells");
+    await expect(offers(page, "Clue").getByRole("listitem").first()).toContainText("Fits all 4");
+    await page.screenshot({ path: info.outputPath("about.png") });
+    await add(page, offers(page, "Clue"), "The digits in a clue add up to its number.");
+    await expect(panel(page)).toContainText("Each is about the first 2 cells of its line.");
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+z");
+    await expect(panel(page)).toContainText("Each is about all cells of its line.");
   });
 
   /** Fourteen cells in a row, thirteen numbers, and a cage around any two cells. Nobody finds out quickly that this can't be. */

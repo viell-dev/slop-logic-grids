@@ -6,9 +6,10 @@ import { toSheet } from "../geometry/fields";
 import { plural } from "../geometry/kinds";
 import { gridOf, type Cell } from "../geometry/names";
 import { outlinesOf } from "../geometry/outline";
-import { addRule, beginWith, changeMeaning, ENTRIES, fillIn, removeRule, setNumbers, type Entry } from "../meaning/edits";
+import { addRule, beginWith, changeMeaning, ENTRIES, fillIn, removeRule, setNumbers, setSubject, type Entry } from "../meaning/edits";
 import { MOST_NUMBERS } from "../document/readFile";
 import { cellsAt, layerWords, type Layer } from "../meaning/entered";
+import type { Subject } from "../meaning/sight";
 import { toolName } from "../play/proposal";
 import { HIGHLIGHT } from "../sheet/overlay";
 import { marksAt } from "../sheet/hits";
@@ -127,17 +128,28 @@ const upper = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const thumbs = computed(() => new Map(rows.value.map(({ id, group: { using, text } }) => [id, thumbOf(using, text && [...text].length <= 2 ? text : undefined)])));
 const nameOf = ({ id, word }: Row) => upper(reading.value.puzzle?.word(id) ?? word);
 const countOf = ({ keys, parts }: Row) => parts?.length ?? keys.length;
-/** How rules read some marks, where that isn't plain. */
-function sightWords({ id, keys }: Row): string {
-  const { way, lost } = reading.value.puzzle?.sights.get(id) ?? { way: "place", lost: 0 };
+/** How rules read some marks, where that isn't plain: a sentence around what each is about, which the author can choose in an open line. */
+interface Told { before: string; subject?: Subject; subjects: readonly Subject[]; after: string }
+const listed = computed(() => rows.value.map((row) => ({ row, told: sightWords(row) })));
+function sightWords({ id, keys, sort: { kind } }: Row): Told | null {
+  const sight = reading.value.puzzle?.sights.get(id);
+  if (!sight) return null;
+  const { way, lost, subject, subjects, alike } = sight;
   const some = lost === keys.length ? (lost === 1 ? "It" : "They") : `${lost} of them`;
-  const words = {
-    place: "", cells: "", parts: "",
-    points: "Each is about the two cells beside it.", along: "Each is about the cells of its line.", after: "Each is about the cells that follow it.",
-  }[way];
-  if (!lost) return words;
-  return `${lost === keys.length ? "" : words} ${some} ${lost === 1 ? "tells" : "tell"} a rule nothing, ${way === "place" || way === "cells" ? `as ${lost === 1 ? "it lies" : "they lie"} beside the grid` : "as it isn't clear which cells are meant"}.`.trim();
+  const why = way === "place" || way === "cells" ? `as ${lost === 1 ? "it lies" : "they lie"} beside the grid` : "as it isn't clear which cells are meant";
+  const missing = lost ? `${some} ${lost === 1 ? "tells" : "tell"} a rule nothing, ${why}.` : "";
+  const isPlain = subject === (kind === "border" ? "region" : "self") && opened.value !== id;
+  if (subject !== undefined && !isPlain) return { before: kind === "border" ? "They are" : "Each is about", subject, subjects, after: `${way === "along" ? " of its line" : ""}. ${missing}` };
+  const words = way === "points" ? "Each is about the two cells beside it." : way === "after" ? "Each is about the cells that follow it."
+    : alike && opened.value === id ? "Each begins where you began to draw it." : "";
+  return words || missing ? { before: lost === keys.length ? missing : `${words} ${missing}`, subjects: [], after: "" } : null;
 }
+function subjectWords({ sort: { kind } }: Row, subject: Subject): string {
+  if (kind === "border") return subject === "self" ? "single walls" : "walls around regions";
+  if (typeof subject === "number") return subject === 1 ? "the first cell" : `the first ${subject} cells`;
+  return { line: "all cells", self: "the cell that it stands in", region: "the region around it" }[subject];
+}
+const choose = (row: Row, { subjects }: Told, event: Event) => setSubject(props.document, row, subjects[(event.target as HTMLSelectElement).selectedIndex]!, subjects[0]!);
 /** The names of the answer tools, as End and Play have them, with what Write offers. */
 const tools = computed(() => {
   const { proposal } = reading.value;
@@ -192,7 +204,7 @@ const toggle = (about: string) => ruling.open(opened.value === about ? null : ab
 function add({ rule }: Choice) {
   ruling.open(null);
   point(null);
-  addRule(props.document, rule, rows.value);
+  addRule(props.document, rule, rows.value, reading.value.puzzle!.sights);
 }
 function remove({ index }: Line) {
   point(null);
@@ -300,7 +312,7 @@ defineExpose({ fit, zoom, escape });
           <h3 class="eyebrow">What you drew</h3>
           <p v-if="!rows.length" class="why">Nothing in Start needs a rule.</p>
           <ul v-else>
-            <li v-for="row in rows" :id="`drawn-${row.id}`" :key="row.id">
+            <li v-for="{ row, told } in listed" :id="`drawn-${row.id}`" :key="row.id">
               <component
                 :is="startEngine && entered ? 'button' : 'div'"
                 class="row"
@@ -313,7 +325,12 @@ defineExpose({ fit, zoom, escape });
               >
                 <svg class="thumb" :viewBox="thumbs.get(row.id)!.box" aria-hidden="true"><Shapes :shapes="thumbs.get(row.id)!.shapes" /></svg><b>{{ countOf(row) }}</b><span>{{ nameOf(row) }}</span><small>{{ row.group.what }}</small>
               </component>
-              <p v-if="sightWords(row)" class="why">{{ sightWords(row) }}</p>
+              <p v-if="told" class="why">
+                {{ told.before }}
+                <select v-if="told.subject !== undefined && opened === row.id" :aria-label="`What ${nameOf(row)} is about`" @change="choose(row, told, $event)">
+                  <option v-for="subject in told.subjects" :key="subject" :selected="subject === told.subject">{{ subjectWords(row, subject) }}</option>
+                </select><template v-else-if="told.subject !== undefined">{{ subjectWords(row, told.subject) }}</template>{{ told.after }}
+              </p>
               <RuleList v-if="startEngine && entered" :lines="linesOf(row.id)" :open="opened === row.id" :choices="choices" :about="nameOf(row)" :single="countOf(row) === 1" v-on="changes(row)" />
             </li>
           </ul>

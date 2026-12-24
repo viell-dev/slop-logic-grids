@@ -1,10 +1,11 @@
 /** Changes of what the puzzle means. Each is one step that undo takes back, and belongs to neither drawing. */
 import { choiceKey } from "../document/choices";
-import { placeOf, type Answers, type Ink, type MeantRule, type Meaning, type PaintChoice, type Tree } from "../document/design";
+import { placeOf, type Answers, type Ink, type MeantRule, type Meaning, type PaintChoice, type Sort, type Tree } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { fillsPlace, paintOf } from "../document/texts";
 import { asChoice } from "../play/brushes";
 import { marksOfRule, type Drawn } from "./drawn";
+import type { Sight, Subject } from "./sight";
 
 export function changeMeaning(document: DesignDocument, change: (meaning: Meaning) => Meaning): void {
   document.edit((draft) => draft.set("meaning", "all", tidy(change(document.meaning))), null);
@@ -74,19 +75,28 @@ function paintsOfClues(document: DesignDocument): PaintChoice[] {
   return paints.size ? [...paints.values()] : [{ paint: DARK }];
 }
 
-/** Leaves out the sorts of marks that no rule speaks about. A design without any meaning says nothing about it. */
+/** Leaves out the sorts of marks that nothing is said about. A design without any meaning says nothing about it. */
 function tidy(meaning: Meaning): Meaning | undefined {
   const spoken = new Set(meaning.rules.flatMap((rule) => marksOfRule(rule.with)));
-  const marks = Object.fromEntries(Object.entries(meaning.marks).filter(([id]) => spoken.has(id)));
-  return meaning.rules.length || meaning.numbers || meaning.empty ? { ...meaning, marks } : undefined;
+  const marks = Object.fromEntries(Object.entries(meaning.marks).filter(([id, { about }]) => spoken.has(id) || about !== undefined));
+  return meaning.rules.length || Object.keys(marks).length || meaning.numbers || meaning.empty ? { ...meaning, marks } : undefined;
 }
 
-export const addRule = (document: DesignDocument, rule: MeantRule, drawn: readonly Drawn[]): void =>
+export const addRule = (document: DesignDocument, rule: MeantRule, drawn: readonly Drawn[], sights: ReadonlyMap<string, Sight>): void =>
   changeMeaning(document, (meaning) => ({
     ...meaning,
-    marks: { ...meaning.marks, ...Object.fromEntries(drawn.map(({ id, sort }) => [id, sort])) },
+    marks: { ...meaning.marks, ...Object.fromEntries(drawn.map(({ id, sort }) => [id, withSubject(sort, sights.get(id)?.subjects)])) },
     rules: [...meaning.rules, rule],
   }));
+
+/** What a number is usually about depends on where the others stand. For a rule it stays, whatever is drawn later. */
+const withSubject = (sort: Sort, [subject]: readonly Subject[] = []): Sort =>
+  (sort.kind === "text" && sort.about === undefined && subject !== undefined && subject !== "line" ? { ...sort, about: subject } : sort);
+
+/** Says what each of some marks is about. What is usual needs no word. */
+export function setSubject(document: DesignDocument, { id, sort: { about: _, ...sort } }: Drawn, subject: Subject, usual: Subject): void {
+  changeMeaning(document, (meaning) => ({ ...meaning, marks: { ...meaning.marks, [id]: { ...sort, ...(subject !== usual && subject !== "line" && { about: subject }) } } }));
+}
 
 export const removeRule = (document: DesignDocument, index: number): void =>
   changeMeaning(document, (meaning) => ({ ...meaning, rules: meaning.rules.filter((_, i) => i !== index) }));

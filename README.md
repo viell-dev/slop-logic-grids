@@ -157,13 +157,26 @@ player reads them. The program can't read those. On the right you tell it what y
 Some marks are about more than the place where they stand:
 
 - **Cages and lines** are about the cells that they cover, and a number inside of a cage belongs to
-  it. A thermometer begins at its bulb.
+  it. A line begins at its bulb or ring and ends at its arrow. If both ends look the same, it begins
+  where you began to draw it.
 - **Signs on a side,** such as `<` or an arrow, are about the two cells beside them, and point to
   one of the two.
 - **Heavy lines of the grid,** and borders that divide it, are about the parts between them.
 - **Clues beside the grid** are about the cells of their line, seen from there. Several on one line
   can be its runs, in order. The paint of a clue says which colour it counts.
 - **A number in half of a dark cell** is about the cells that follow, up to the next dark one.
+- **A number in a cell** is about its region if there is one in the first cell of each region, and
+  otherwise about the cell.
+
+If the program takes your marks for something else, open their line and choose what they are about:
+
+- clues beside the grid: all cells of their line, or only the first ones
+- numbers in cells: the cell, or the region around it
+- borders that divide the grid: walls around regions, or single walls
+
+Marks that look the same have the same meaning. If some mean something else, give them another look,
+as the player has to tell them apart too. A rule stays with its marks when all of them get another
+look, for example another colour.
 
 Try it with `one-of-each.json`, `dots-and-cages.json`, `four-elements.json`, `edge-loop.json` or
 `split-colour-picture.json` from [the examples](./apps/designer/examples/). Several grids are one
