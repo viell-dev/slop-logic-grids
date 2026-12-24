@@ -119,6 +119,6 @@ test("help shows typed rules beside what they become", async ({ designer, page }
   const help = page.getByRole("region", { name: "Help" });
   await help.getByRole("button", { name: "Rules" }).click();
   // With the engine it begins with how marks get rules.
-  await expect(help.getByRole("heading", { level: 3 })).toHaveCount(process.env.VITE_ENGINE === "off" ? 6 : 13);
+  await expect(help.getByRole("heading", { level: 3 }).first()).toContainText(process.env.VITE_ENGINE === "off" ? "Two stars make bold" : "The words on the left");
   await expect(help.locator("strong").first()).toHaveText("Cage:");
 });

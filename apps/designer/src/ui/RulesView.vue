@@ -501,7 +501,8 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
 
   .prove { flex: none; border-top: 1px solid var(--line); border-bottom: 0; background: var(--deep); }
   .prove > button { padding-block: 0.5rem; }
-  .clash { max-height: 9rem; overflow-y: auto; }
+  /* With large letters, these rules leave room for the lists above them. */
+  .clash { max-height: min(9rem, 16vh); overflow-y: auto; }
   .clash button { justify-content: flex-start; width: 100%; padding: 0.25rem 0.5rem; border: 0; border-left: 2px solid #ff9a8d; border-radius: 0; text-align: left; }
   .found { display: flex; gap: 0.25rem; }
   .found button { flex: 1; }
