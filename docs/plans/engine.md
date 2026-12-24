@@ -38,8 +38,8 @@ They live in `crates/`, in one Cargo workspace.
 An `ffi` crate, with functions that C and most other languages can call, has its place next to
 `wasm` and `cli`. It is written when something needs it.
 
-In `packages/`, [`engine`](../../packages/engine/README.md) is the npm package that the website will
-use. It builds the WebAssembly file, and holds its types and the worker.
+In `packages/`, [`engine`](../../packages/engine/README.md) is the npm package that the website
+uses. It builds the WebAssembly file, and holds its types and the worker.
 
 **Something becomes its own crate** when somebody could use it without the rest, or when it brings
 something that the others shouldn't have to carry, such as a dependency or `unsafe` code. Otherwise

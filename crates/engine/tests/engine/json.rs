@@ -63,17 +63,80 @@ fn a_file_that_makes_no_sense_has_one_problem_without_a_place() {
 fn rules_are_said_in_words() {
     let file = json!({
         "areas": { "zone": { "of": ["c", ["has", "digit", "c"]] } },
-        "rules": [{ "must": ["=", 1, ["count", "z", ["areas", "zone"]]] }, { "must": ["not", null] }],
+        "rules": [{ "must": ["not", null] }, { "use": "no repeats nearby", "with": { "digit": "digit" } }],
     });
     let told = json::say(&pair(&file));
-    assert_eq!(told.as_object().unwrap().len(), 2, "{told}");
+    assert_eq!(told.as_object().unwrap().len(), 3, "{told}");
     assert!(told["areas"]["zone"].is_string(), "{told}");
-    let rules = told["rules"].as_array().unwrap();
-    assert!(
-        rules.len() == 2 && rules.iter().all(Value::is_string),
-        "{told}"
+    assert_eq!(
+        told["rules"],
+        json!([
+            "It is not so that ___.",
+            "Two cells that touch by side or corner never have the same digit."
+        ])
+    );
+    let touch = json!({
+        "blank": "touch",
+        "text": "by side or corner",
+        "choices": ["by side or corner", "by side"],
+    });
+    let digit = json!({ "blank": "digit", "text": "digit" });
+    assert_eq!(
+        told["parts"],
+        json!([
+            ["It is not so that ___."],
+            [
+                "Two cells that touch ",
+                touch,
+                " never have the same ",
+                digit,
+                "."
+            ]
+        ])
     );
     assert_eq!(json::say("{"), json::read("{"));
+}
+#[test]
+fn rules_are_offered() {
+    let file = pair(&json!({
+        "marks": { "dot": { "on": "side", "at": [] } },
+        "rules": [{ "must": null }],
+    }));
+    let told = json::offer(&file, &json!({ "about": "dot" }).to_string());
+    assert_eq!(told.as_object().unwrap().len(), 1, "{told}");
+    assert_eq!(
+        told["offers"][1],
+        json!({
+            "use": "so many times",
+            "with": { "where": "where", "dot": "dot", "digit": "digit", "times": 2 },
+            "parts": [
+                { "blank": "where", "text": "Where", "choices": ["where", "exactly where"] },
+                " there is a ",
+                { "blank": "dot", "text": "dot" },
+                " between two cells, one ",
+                { "blank": "digit", "text": "digit" },
+                " is ",
+                { "blank": "times", "text": "2", "number": true },
+                " times the other",
+                "."
+            ],
+        })
+    );
+    let everywhere = json::offer(&file, "{}");
+    assert_eq!(everywhere["offers"][0]["use"], "no repeats");
+
+    assert_eq!(json::offer("{", "{}"), json::read("{"));
+    let text = |question| json::offer(&file, question)["problems"][0]["text"].clone();
+    assert_eq!(
+        text(r#"{ "about": "dots" }"#),
+        "There are no marks, sets or areas called 'dots'."
+    );
+    let error = text("{");
+    let error = error.as_str().unwrap();
+    assert!(
+        error.starts_with("This is not a question about a puzzle."),
+        "{error}"
+    );
 }
 #[test]
 fn a_verdict_comes_with_its_answers() {

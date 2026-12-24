@@ -19,7 +19,35 @@ export type Problem = {
 export type Problems = { problems: Problem[] };
 
 /** One sentence for every rule, and one or two for all areas of a name. Whatever is missing is `___`. */
-export type Sentences = { areas: Record<string, string>; rules: string[] };
+export type Sentences = {
+  areas: Record<string, string>;
+  rules: string[];
+  /** The sentence of every rule again, piece by piece. */
+  parts: Phrased[][];
+};
+/** A text, or what stands in a blank of a ready-made rule. */
+export type Phrased = string | {
+  /** The name of the blank. */
+  blank: string;
+  text: string;
+  /** Everything that can go in there, if there are only some choices. */
+  choices?: string[];
+  /** Any number can go in there. */
+  number?: true;
+};
+
+/** A part of a rule: a number, yes or no, a name, or a list that begins with the name of a piece. */
+export type Tree = number | boolean | string | null | Tree[];
+/** What the rules should be about. */
+export type About = {
+  /** The name of a mark, a set or areas. Without one, it is what the player enters. */
+  about?: string;
+  /** Whether the order of the cells in an item means something, as on a line. */
+  ordered?: boolean;
+};
+/** A ready-made rule as a file uses it, and its sentence. Blanks that nothing is usual for are left out. */
+export type Offer = { use: string; with: Record<string, Tree>; parts: Phrased[] };
+export type Offers = { offers: Offer[] };
 
 /** Nobody can tell. That is never a verdict. */
 export type Unknown =

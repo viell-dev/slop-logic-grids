@@ -3,8 +3,8 @@
 use crate::compare::{Difference, Found, Wordings};
 use crate::prove::{Judgement, Verdict, judge};
 use logic_grids_rules::{
-    Answer, Broken, Halt, Halted, Layer, PathStep, Place, Problem, Puzzle, Sentences, What,
-    check as find_broken,
+    About, Answer, Broken, Halt, Halted, Layer, Offer, PathStep, Phrased, Place, Problem, Puzzle,
+    Sentence, Sentences, What, check as find_broken,
 };
 use serde_json::{Map, Value, json};
 
@@ -24,7 +24,52 @@ pub fn say(file: &str) -> Value {
                 .into_iter()
                 .map(|(name, text)| (name, text.into()))
                 .collect();
-            json!({ "areas": areas, "rules": rules })
+            let texts: Vec<_> = rules.iter().map(ToString::to_string).collect();
+            let parts: Vec<_> = rules.iter().map(parts).collect();
+            json!({ "areas": areas, "rules": texts, "parts": parts })
+        }
+        Err(problem) => told(&[problem]),
+    }
+}
+
+/// A sentence piece by piece. A piece is a text, or what stands in a blank of a ready-made rule.
+fn parts(sentence: &Sentence) -> Value {
+    let part = |Phrased { text, blank }: &Phrased| {
+        let Some(filling) = blank else {
+            return Value::from(&text[..]);
+        };
+        let mut part = json!({ "blank": filling.blank, "text": text });
+        if !filling.choices.is_empty() {
+            part["choices"] = json!(filling.choices);
+        }
+        if filling.number {
+            part["number"] = true.into();
+        }
+        part
+    };
+    sentence.0.iter().map(part).collect()
+}
+
+/// Lists the ready-made rules that can be about something in the puzzle. `question` names it, as
+/// `{"about": "cage"}`. With `"ordered": true`, the order of the cells in an item means something.
+/// `{}` asks for rules that need nothing but the grid, areas, and what the player enters.
+#[must_use]
+pub fn offer(file: &str, question: &str) -> Value {
+    let ask = || -> Result<_, Problem> {
+        let question: Value = serde_json::from_str(question)
+            .map_err(|error| format!("This is not a question about a puzzle. {error}."))?;
+        let about = About {
+            name: question["about"].as_str(),
+            ordered: question["ordered"] == true,
+        };
+        Offer::all(file, about)
+    };
+    match ask() {
+        Ok(offers) => {
+            let offers = offers.iter().map(|Offer { name, with, says }| {
+                json!({ "use": name, "with": with, "parts": parts(says) })
+            });
+            json!({ "offers": offers.collect::<Vec<_>>() })
         }
         Err(problem) => told(&[problem]),
     }

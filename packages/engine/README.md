@@ -11,9 +11,10 @@ if ("problems" in proof) console.log(proof.problems);
 else if (proof.verdict === "one") console.log("The only answer:", proof.answers[0]);
 ```
 
-- `read` tells what is wrong with a file, and `say` puts its rules into plain words. `check` tells
-  whether an answer is right, `prove` how many answers there are, and `compare` whether two rules
-  mean the same. `src/said.ts` describes what they say. A puzzle goes in as the text of its
+- `read` tells what is wrong with a file, and `say` puts its rules into plain words. `offer` lists
+  the ready-made rules that can be about something in the puzzle. `check` tells whether an answer is
+  right, `prove` how many answers there are, and `compare` whether two rules mean the same.
+  `src/said.ts` describes what they say. A puzzle goes in as the text of its
   [file](../../crates/rules/FILE.md).
 - `startEngine` runs it in a worker, so the page keeps working. It takes one call after another. An
   `AbortSignal` as the last argument ends a call at once.

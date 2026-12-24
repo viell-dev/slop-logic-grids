@@ -9,6 +9,7 @@
 mod check;
 mod form;
 mod grids;
+mod offer;
 mod pieces;
 mod ready;
 mod say;
@@ -25,8 +26,9 @@ pub use form::{
     Sort, Step as PathStep,
 };
 pub use grids::{At, Grid, How, Spot};
+pub use offer::{About, Offer};
 pub use pieces::Piece;
-pub use say::Sentences;
+pub use say::{Filling, Phrased, Sentence, Sentences};
 pub use walk::{
     Ask, Asked, Case, Comparison, Count, Counted, ELSEWHERE, Extreme, Halt, Member, Mode,
     Part as AskedPart, Read, Reads, Result, Step, Term, Value, ValueOf, Walker, Way, WebLink, bind,

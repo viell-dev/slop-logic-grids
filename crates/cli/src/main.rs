@@ -8,6 +8,7 @@ const USAGE: &str = "\
 Usage:
   logic-grids read <puzzle>                 Tells what is wrong with a file
   logic-grids say <puzzle>                  Says its rules in plain words
+  logic-grids offer <puzzle> <question>     Lists ready-made rules that can be about something
   logic-grids prove <puzzle>                Tells how many answers a puzzle has
   logic-grids check <puzzle> <answer>       Tells whether an answer is right
   logic-grids compare <puzzle> <question>   Tells whether two rules mean the same
@@ -48,6 +49,7 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<bool, String> {
     let said = match words[..] {
         ["read", puzzle] => json::read(&open(puzzle)?),
         ["say", puzzle] => json::say(&open(puzzle)?),
+        ["offer", puzzle, question] => json::offer(&open(puzzle)?, &open(question)?),
         ["prove", puzzle] => json::prove(&open(puzzle)?, &stop),
         ["check", puzzle, answer] => json::check(&open(puzzle)?, &open(answer)?, &stop),
         ["compare", puzzle, question] => json::compare(&open(puzzle)?, &open(question)?, &stop),

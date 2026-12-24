@@ -36,7 +36,7 @@ fn path(problem: &Problem) -> String {
 }
 fn say(rule: &Value) -> String {
     let read = Sentences::read(&board(&json!([rule])));
-    read.unwrap().rules.remove(0)
+    read.unwrap().rules.remove(0).to_string()
 }
 
 #[test]
@@ -101,7 +101,7 @@ fn other_rules_can_ask_about_it() {
     assert!(Puzzle::read(&board(&rules)).is_ok());
     let said = Sentences::read(&board(&rules)).unwrap().rules;
     assert_eq!(
-        said[1],
+        said[1].to_string(),
         "There is exactly 1 cage that 'sums' is about where 'sums' does not hold for the cage."
     );
 }

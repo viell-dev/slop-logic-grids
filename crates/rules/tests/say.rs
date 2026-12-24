@@ -28,7 +28,7 @@ fn board(rest: &Value) -> Value {
 }
 fn say(rule: &Value) -> String {
     let read = Sentences::read(&board(&json!({ "rules": [rule] })).to_string());
-    read.unwrap().rules.remove(0)
+    read.unwrap().rules.remove(0).to_string()
 }
 /// A rule about the whole puzzle.
 fn must(tree: &Value) -> String {
@@ -261,8 +261,9 @@ fn rules_can_speak_about_each_other() {
         { "name": "b", "each": ["x", ["about", "a"]], "must": ["holds", "a", "x"] },
     ] }));
     let read = Sentences::read(&file.to_string()).unwrap();
+    let said: Vec<_> = read.rules.iter().map(ToString::to_string).collect();
     assert_eq!(
-        read.rules,
+        said,
         [
             "For every cage, the goal written on the cage is 3.",
             "There is exactly 1 cage that 'goal' is about where 'goal' does not hold for the cage.",

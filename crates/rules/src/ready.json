@@ -12,7 +12,7 @@
     "says": "Two cells that touch {touch} never have the same {digit}",
     "blanks": {
       "digit": { "is": "a layer of numbers on the cells" },
-      "touch": { "is": "a way to touch", "usual": "by side or corner" }
+      "touch": { "is": "how they touch", "usual": "by side or corner", "choices": { "by side or corner": "by side or corner", "by side": "by side" } }
     },
     "each": ["$x", ["every", "cell"]],
     "must": ["not", ["some", "$y", ["at", "$x", "cell", "{touch}"], ["=", ["value", "{digit}", "$x"], ["value", "{digit}", "$y"]]]]
@@ -177,7 +177,7 @@
     "says": "Two cells with {star} never touch {touch}",
     "blanks": {
       "star": { "is": "a layer of yes or no on the cells" },
-      "touch": { "is": "a way to touch", "usual": "by side" }
+      "touch": { "is": "how they touch", "usual": "by side", "choices": { "by side": "by side", "by side or corner": "by side or corner" } }
     },
     "each": ["$x", ["every", "cell"]],
     "must": ["not", ["and", ["value", "{star}", "$x"], ["some", "$y", ["at", "$x", "cell", "{touch}"], ["value", "{star}", "$y"]]]]
@@ -203,7 +203,7 @@
     "says": "The number on a {clue} is how many cells that touch it {touch} have {star}",
     "blanks": {
       "clue": { "is": "a mark with numbers on the cells" },
-      "touch": { "is": "a way to touch", "usual": "by side or corner" },
+      "touch": { "is": "how they touch", "usual": "by side or corner", "choices": { "by side or corner": "by side or corner", "by side": "by side" } },
       "star": { "is": "a layer of yes or no on the cells" }
     },
     "each": ["$c", ["given", "{clue}"]],
