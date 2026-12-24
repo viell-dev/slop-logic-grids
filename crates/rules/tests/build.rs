@@ -161,6 +161,51 @@ fn a_block_shows_all_parts_of_its_piece() {
 }
 
 /// Whatever a rule can be made of has to be within reach.
+
+#[test]
+fn a_block_tells_what_it_is() {
+    let is = |must: Value, at: Value| {
+        let blocks = build(json!([cells(&must)]), 0).unwrap().blocks();
+        let block = blocks.find(&path(&at)).unwrap();
+        (block.is, block.extra)
+    };
+    let digit = json!(["value", "digit", null]);
+    let gap = json!(null);
+    for (must, at, what) in [
+        (gap.clone(), json!(["must"]), "truth"),
+        (json!(["not", null]), json!(["must", 1]), "truth"),
+        (json!(["=", null, 3]), json!(["must", 1]), "value"),
+        (json!(["=", digit, 3]), json!(["must", 1, 2]), "place"),
+        (json!(["=", digit, 3]), json!(["must", 1]), "number"),
+        (
+            json!(["=", ["*", null, 1], 3]),
+            json!(["must", 1, 1]),
+            "number",
+        ),
+        (
+            json!(["all", "$x", null, true]),
+            json!(["must", 2]),
+            "places",
+        ),
+    ] {
+        assert_eq!(is(must, at), (what, false));
+    }
+    // Of two parts that a piece needs, none can be taken out.
+    let (two, three) = (json!(["and", true, null]), json!(["and", true, null, null]));
+    for k in 1..=3 {
+        let part = |must: &Value| is(must.clone(), json!(["must", k])).1;
+        assert_eq!((part(&two), part(&three)), (k == 3, true));
+    }
+}
+#[test]
+fn a_rule_that_is_far_too_deep_can_be_taken_out() {
+    let mut must = json!(true);
+    for _ in 0..100 {
+        must = json!(["not", must]);
+    }
+    assert!(text(&json!({ "must": must })).ends_with("it is not so that 'not'"));
+}
+
 #[test]
 fn every_piece_is_offered_or_can_be_exchanged_for_one_that_is() {
     let number = json!(["=", null, 1]);
@@ -180,7 +225,11 @@ fn every_piece_is_offered_or_can_be_exchanged_for_one_that_is() {
         let fills = build(rules, 0).unwrap().fills(&path(&at)).unwrap();
         for fill in &fills.all {
             names.extend(fill.with[0].as_str().map(str::to_owned));
-            assert_eq!(fill.help.is_empty(), fill.of == Of::Name, "{fill:?}");
+            let is_told = fill.help.contains(' ') && fill.help.ends_with('.');
+            assert!(
+                is_told || (fill.of == Of::Name && fill.help.is_empty()),
+                "{fill:?}"
+            );
         }
     }
     for piece in Piece::ALL {
@@ -303,6 +352,86 @@ fn a_few_words_can_stand_for_several_pieces() {
     assert_eq!(phrase("cell", "the fence passes through the cell"), None);
 }
 
+/// Both are the first thing that authors look for, and take several blocks.
+#[test]
+fn a_cell_can_be_said_to_hold_a_symbol_or_to_be_in_the_same_area() {
+    let mut file = board();
+    file["layers"]["sky"] = json!({ "on": "cell", "names": ["sun", "moon"] });
+    let near = json!(["at", "$a", "cell"]);
+    file["rules"] = json!([cells(&json!(["all", "$b", near, null]))]);
+    let build = Build::read(&file.to_string(), 0).unwrap();
+    let fills = build.fills(&path(&json!(["must", 3]))).unwrap();
+    for (text, with) in [
+        ("cell B is moon", json!(["=", ["value", "sky", "$b"], 2])),
+        (
+            "cell B is in the same patch as cell A",
+            json!(["in", "$b", ["area", "patch", "$a"]]),
+        ),
+    ] {
+        let found = fills.all.iter().find(|fill| fill.text == text);
+        assert_eq!(
+            found.unwrap_or_else(|| panic!("{text}: {fills:?}")).with,
+            with
+        );
+    }
+}
+
+#[test]
+fn a_place_is_not_compared_with_itself() {
+    let near = json!(["at", "$a", "cell"]);
+    let inside = |tree: Value| cells(&json!(["all", "$b", near, tree]));
+    let digit = |of: Value| json!(["value", "digit", of]);
+    let comes = |rule: &Value, at: Value, wanted: &str| {
+        let fits = fills(rule, &at);
+        let found = fits.all.into_iter().find(|fill| fill.with[0] == wanted);
+        found.unwrap().with
+    };
+    let must = |tail: &[usize]| {
+        json!(
+            [
+                &[json!("must"), json!(3)][..],
+                &tail.iter().map(|k| json!(k)).collect::<Vec<_>>()
+            ]
+            .concat()
+        )
+    };
+    let equal = inside(json!(["=", digit(json!("$b")), null]));
+    assert_eq!(comes(&equal, must(&[2]), "value"), digit(json!("$a")));
+    let area = inside(json!(["in", "$b", null]));
+    assert_eq!(
+        comes(&area, must(&[2]), "area"),
+        json!(["area", "patch", "$a"])
+    );
+    // Also where something else stands around it.
+    let sum = inside(json!(["=", digit(json!("$a")), ["+", null, 1]]));
+    assert_eq!(comes(&sum, must(&[2, 1]), "value"), digit(json!("$b")));
+    // Conditions one after the other are rather about the same one.
+    let both = inside(json!(["and", ["value", "shade", "$b"], null]));
+    assert_eq!(
+        comes(&both, must(&[2]), "value"),
+        json!(["value", "shade", "$b"])
+    );
+}
+
+#[test]
+fn only_the_inside_of_a_piece_knows_its_name() {
+    let rule = cells(&json!([
+        "=",
+        ["sum", "$b", null, ["value", "digit", null]],
+        1
+    ]));
+    let names = |at: Value| fills(&rule, &at).all.into_iter().map(|fill| fill.with);
+    let is_known = |at: Value| names(at).any(|with| with == "$b");
+    assert!(is_known(json!(["must", 1, 3, 2])));
+    assert!(!is_known(json!(["must", 1, 2])));
+    assert_eq!(
+        names(json!(["must", 1, 2]))
+            .filter(|with| with == "$a")
+            .count(),
+        1
+    );
+}
+
 #[test]
 fn words_can_be_exchanged_for_those_that_fit() {
     let choices = |rule: Value, at: Value| {
@@ -381,6 +510,18 @@ fn what_stood_there_stays_if_it_can() {
         ["value", "shade", "$b"]
     ]));
     assert_eq!(texts(&fills(&all, &json!(["must"])), Of::Part), [""; 0]);
+    // The places stay, whatever is said about them now.
+    let left = json!(["ray", "$a", ["direction", "left"], "cell"]);
+    let position = cells(&json!(["=", ["position", "$a", left], 1]));
+    let fits = fills(&position, &json!(["must", 1]));
+    let count = fits.all.iter().find(|one| one.with[0] == "count").unwrap();
+    assert_eq!(count.with, json!(["count", "$b", left]));
+    let digit = |of: &str| json!(["value", "digit", of]);
+    let near = json!(["at", "$a", "cell"]);
+    let outer = cells(&json!(["all", "$b", near, ["=", digit("$a"), null]]));
+    let fits = fills(&outer, &json!(["must", 3, 1]));
+    let clue = fits.all.iter().find(|one| one.with[1] == "clue").unwrap();
+    assert_eq!(clue.with, json!(["value", "clue", "$a"]));
     // New names are not those that are there already.
     let some = fills(&all, &json!(["must"]));
     let some = some.all.iter().find(|one| one.with[0] == "some").unwrap();
