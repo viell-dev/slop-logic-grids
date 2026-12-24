@@ -228,6 +228,26 @@ fn all_areas_can_have_the_same_shape() {
 }
 /// The solver compares the shapes of areas itself. So every kind of area comes up here, and only some
 /// of its cells may count.
+/// Three cells down is not one to the side and three up, also when there are many rows.
+#[test]
+fn shapes_can_be_told_apart_on_a_high_board() {
+    let area = json!(["area", "area", ["first", ["every", "cell"]]]);
+    let dotted = json!(["where", "x", area, ["has", "dot", "x"]]);
+    let bank = json!(["at", ["first", ["given", "bank"]], "cell"]);
+    let ways = |bank_holds: Value| {
+        let rest = json!({
+            "layers": { "shade": { "on": "cell" } },
+            "marks": { "dot": { "on": "cell", "at": ["f:0,0", "f:0,3"] } },
+            "sets": { "bank": [{ "cells": bank_holds }] },
+            "areas": { "area": { "same": ["c", ["value", "shade", "c"]] } },
+            "rules": [{ "must": ["same shape", dotted, bank, "moved"] }],
+        });
+        agree(&puzzle(("square", 2, 4), &rest))
+    };
+    assert!(ways(json!(["f:1,0", "f:1,3"])) > 0);
+    assert_eq!(ways(json!(["f:0,3", "f:1,0"])), 0);
+}
+
 #[test]
 fn shapes_can_be_told_apart_by_what_is_known() {
     let alike = |a: Value, b: Value| json!(["same shape", a, b, "turned or flipped"]);
