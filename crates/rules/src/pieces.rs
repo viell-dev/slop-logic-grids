@@ -19,7 +19,7 @@ use numbers::{
 use order::{Beside, Look, Ray, While};
 use places::{About, AreaOf, AreasAll, At, End, Every, GivenAll, Lines, Where};
 use reach::{Reach, Steps};
-use shapes::{Opposite, SameShape};
+use shapes::{Opposite, SameShape, ShapeOn};
 pub use truths::{All, Join};
 use truths::{Compare, Connected, Distinct, Has, Holds, If, In, Not};
 
@@ -158,6 +158,7 @@ pieces! {
     Has: [Has],
     Connected: [Connected],
     SameShape: [SameShape],
+    ShapeOn: [ShapeOn],
     Holds: [Holds],
 }
 

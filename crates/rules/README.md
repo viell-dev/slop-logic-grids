@@ -67,7 +67,9 @@ player enters. It goes by what a thing is, and fills in what is usual.
 - **Many rules fit by chance.** Around four dots, no digit repeats, because it never does side by
   side. So it also tries how the rule goes with the same marks in other places. What is obeyed at
   the dots and hardly anywhere else comes first, then what the answer doesn't tell, and then what it
-  breaks. A rule whose number was made to fit has explained one place fewer.
+  breaks. A rule whose number was made to fit has explained one place fewer, and an unusual choice
+  has to explain more than the usual one: one shape that is only turned doesn't say yet that none
+  may be flipped.
 - **Where a thing can't lie elsewhere,** as with areas or the whole puzzle, it mixes up the answer
   instead.
 - **It is a guess about what the author means.** A mark that is there only once goes with many

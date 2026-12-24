@@ -24,7 +24,7 @@ export const ENGINE_WORDS: ReadonlySet<string> = new Set([
 /** What marks can't be called either, as nobody could tell what a sentence means then. */
 const OTHER_WORDS: ReadonlySet<string> = new Set(["puzzle", "where", "line", "area"]);
 
-type Mark = { on: string; at: Place[] | Record<Place, number> };
+type Mark = { on: string; at: Place[] | Record<Place, number>; shape?: [line: number, first: number, last: number][] };
 type Item = { cells: Place[] } & Record<string, unknown>;
 
 /** What each layer holds, in the order of what is entered. */
@@ -105,10 +105,13 @@ export class Puzzle {
     });
   }
 
-  private markOf({ on, places }: Sight): Mark {
+  private markOf({ on, places, shape }: Sight): Mark {
     const found = [...places!].map(([place, number]) => [this.plane.name(place), number] as const);
     const isNumbered = found.length > 0 && found.every(([, number]) => number !== null);
-    return { on, at: isNumbered ? Object.fromEntries(found) as Record<Place, number> : found.map(([place]) => place) };
+    return {
+      on, at: isNumbered ? Object.fromEntries(found) as Record<Place, number> : found.map(([place]) => place),
+      ...(shape && { shape: shape.map(([x, y]) => [y, x, x]) }),
+    };
   }
 
   /**

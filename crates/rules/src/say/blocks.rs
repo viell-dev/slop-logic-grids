@@ -565,6 +565,10 @@ impl<'a> Teller<'a> {
             match thing {
                 Thing::Layer => layers.iter().map(|one| &one.name[..]).collect(),
                 Thing::Mark => marks.iter().map(|one| &one.name[..]).collect(),
+                Thing::Shape => {
+                    let shapes = marks.iter().filter(|one| one.shape.is_some());
+                    shapes.map(|one| &one.name[..]).collect()
+                }
                 Thing::Set => sets.iter().map(|one| &one.name[..]).collect(),
                 Thing::Field => sets
                     .iter()

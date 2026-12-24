@@ -45,6 +45,8 @@ pub enum Words {
 pub enum Thing {
     Layer,
     Mark,
+    /// A mark that shows a shape.
+    Shape,
     Set,
     Field,
     Areas,
@@ -138,6 +140,7 @@ impl Thing {
         let word = |thing: &Self| match thing {
             Self::Layer => Some("layer"),
             Self::Mark => Some("mark"),
+            Self::Shape => Some("mark with a shape"),
             Self::Set => Some("set"),
             Self::Areas => Some("areas"),
             Self::Rule => Some("rule"),

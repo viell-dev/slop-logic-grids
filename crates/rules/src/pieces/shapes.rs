@@ -1,6 +1,6 @@
 //! Pieces about how places lie to each other on the grid.
 use super::Meaning;
-use crate::form::{Given, Gives, Kind, Place, Slot, Sort, Words, wrong};
+use crate::form::{Given, Gives, Kind, Named, Place, Slot, Sort, Thing, Words, wrong};
 use crate::grids::{Grid, How, Move};
 use crate::say::{Frame, GAP, Noun, One, Parts, Said, Truth, words};
 use crate::walk::{Ask, Comparison, Member, Mode, Result, Term, Value, ValueOf};
@@ -75,23 +75,35 @@ impl Meaning for Opposite {
     }
 }
 
+const HOW: Slot = Slot::word("way to compare shapes", Words::These(How::WORDS));
+/// The way that this part says, for a sentence.
+fn how_words(of: &Parts, k: usize) -> String {
+    match of.word(k) {
+        "moved" => String::new(),
+        how => format!(" when {how}"),
+    }
+}
+/// Complains when the first parts aren't all groups of cells.
+fn only_cells(given: &Given, parts: usize) -> Gives {
+    match (0..parts).find(|&k| given.kind(k) != Kind::CELL) {
+        Some(other) => wrong(format!(
+            "Only groups of cells have a shape, not {}.",
+            given.describe(other)
+        )),
+        None => Ok(Sort::Truth),
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SameShape;
 impl Meaning for SameShape {
-    const TAKES: &'static [Slot] = &[
-        Slot::PLACES,
-        Slot::PLACES,
-        Slot::word("way to compare shapes", Words::These(How::WORDS)),
-    ];
+    const TAKES: &'static [Slot] = &[Slot::PLACES, Slot::PLACES, HOW];
     fn name(self) -> &'static str {
         "same shape"
     }
     fn say(self, of: &Parts) -> Said {
         let [one, other] = [0, 1].map(|k| of.many(k).tight());
-        let how = match of.word(2) {
-            "moved" => String::new(),
-            how => format!(" when {how}"),
-        };
+        let how = how_words(of, 2);
         let say = |have: &str| words![&one, " and ", &other, have, &how[..]];
         Said::Truth(
             Truth::new(say(" have the same shape"), false)
@@ -105,50 +117,95 @@ impl Meaning for SameShape {
         "Whether two groups of cells look the same."
     }
     fn gives(self, given: &Given) -> Gives {
-        match (0..2).find(|&k| given.kind(k) != Kind::CELL) {
-            Some(other) => wrong(format!(
-                "Only groups of cells have a shape, not {}.",
-                given.describe(other)
-            )),
-            None => Ok(Sort::Truth),
-        }
+        only_cells(given, 2)
+    }
+    fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
+        let how = How::called(ask.node.word(2).unwrap_or_default());
+        let groups = [ask.places(0)?, ask.places(1)?];
+        Ok(Value::Truth(alike(ask, how, groups)?))
+    }
+}
+
+/// Whether a group of cells has the shape that is drawn on a mark.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShapeOn;
+impl Meaning for ShapeOn {
+    const TAKES: &'static [Slot] = &[Slot::PLACES, Slot::named(&[Thing::Shape]), HOW];
+    fn name(self) -> &'static str {
+        "shape on"
+    }
+    fn say(self, of: &Parts) -> Said {
+        let group = of.many(0).tight();
+        let how = how_words(of, 2);
+        let say = |have: &str| words![&group, have, " the shape on a ", of.word(1), &how[..]];
+        Said::Truth(Truth::new(say(" have"), false).or_no(say(" do not have")))
+    }
+    fn block(self, _: &Parts) -> Frame {
+        "{0} have the shape on {a 1} when {2}".into()
+    }
+    fn help(self) -> &'static str {
+        "Whether a group of cells looks like the shape that is drawn on a mark."
+    }
+    fn gives(self, given: &Given) -> Gives {
+        only_cells(given, 1)
     }
     fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
         let &Ask {
             walker, mode, node, ..
         } = ask;
-        let grid = &walker.puzzle.grid;
         let how = How::called(node.word(2).unwrap_or_default());
-        let [first, second] = [ask.places(0)?, ask.places(1)?];
-        if let Some(truth) = mode.same_shape(grid, how, [&first, &second])? {
-            return Ok(Value::Truth(truth));
-        }
-        let first = Group::new(mode, first)?;
-        let second = Group::new(mode, second)?;
-        let swap = second.cells.len() < first.cells.len();
-        let (few, many) = if swap {
-            (second, first)
-        } else {
-            (first, second)
+        let Named::Mark(mark) = node.named(1) else {
+            unreachable!("this part names a mark");
         };
-        // Every cell of the group with fewer candidates has to land on a cell of the other one,
-        // which has as many cells.
-        let on: Vec<_> = few.cells.iter().map(|(_, on)| on.clone()).collect();
-        let mut ways = vec![mode.not(mode.or(&on)?)];
-        for one in moves_between(mode, grid, how, &few, &many)? {
-            let lands = few.cells.iter().map(|(cell, on)| {
-                let there = grid.land(one, *cell).and_then(|cell| many.on(cell));
-                mode.or(&[
-                    mode.not(on.clone()),
-                    there.unwrap_or_else(|| mode.truth(false)),
-                ])
-            });
-            ways.push(mode.and(&lands.collect::<Result<Vec<_>>>()?)?);
-        }
-        let size = few.size(mode)?;
-        let as_many = mode.compare(Comparison::Equal, &size, &many.size(mode)?)?;
-        Ok(Value::Truth(mode.and(&[as_many, mode.or(&ways)?])?))
+        let shape = walker.puzzle.marks[*mark].shape.as_deref();
+        // It doesn't matter which cells have the shape. If none do, no group ever has it.
+        let Some(cells) = shape.and_then(|shape| walker.puzzle.grid.lay(how, shape)) else {
+            return Ok(Value::Truth(mode.truth(false)));
+        };
+        let cells = cells.into_iter().map(|index| Member {
+            place: Place {
+                kind: Kind::CELL,
+                index,
+            },
+            on: mode.truth(true),
+        });
+        let groups = [ask.places(0)?, cells.collect()];
+        Ok(Value::Truth(alike(ask, how, groups)?))
     }
+}
+
+/// Whether two groups of cells have the same shape.
+fn alike<M: Mode>(ask: &Ask<M>, how: How, groups: [Vec<Member<M::Truth>>; 2]) -> Result<M::Truth> {
+    let (grid, mode) = (&ask.walker.puzzle.grid, ask.mode);
+    let [first, second] = groups;
+    if let Some(truth) = mode.same_shape(grid, how, [&first, &second])? {
+        return Ok(truth);
+    }
+    let first = Group::new(mode, first)?;
+    let second = Group::new(mode, second)?;
+    let swap = second.cells.len() < first.cells.len();
+    let (few, many) = if swap {
+        (second, first)
+    } else {
+        (first, second)
+    };
+    // Every cell of the group with fewer candidates has to land on a cell of the other one, which
+    // has as many cells.
+    let on: Vec<_> = few.cells.iter().map(|(_, on)| on.clone()).collect();
+    let mut ways = vec![mode.not(mode.or(&on)?)];
+    for one in moves_between(mode, grid, how, &few, &many)? {
+        let lands = few.cells.iter().map(|(cell, on)| {
+            let there = grid.land(one, *cell).and_then(|cell| many.on(cell));
+            mode.or(&[
+                mode.not(on.clone()),
+                there.unwrap_or_else(|| mode.truth(false)),
+            ])
+        });
+        ways.push(mode.and(&lands.collect::<Result<Vec<_>>>()?)?);
+    }
+    let size = few.size(mode)?;
+    let as_many = mode.compare(Comparison::Equal, &size, &many.size(mode)?)?;
+    mode.and(&[as_many, mode.or(&ways)?])
 }
 
 /// Cells that may belong to a shape, each of them once.

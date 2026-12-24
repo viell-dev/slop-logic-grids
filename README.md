@@ -166,6 +166,7 @@ Some marks are about more than the place where they stand:
 - **Heavy lines of the grid,** and borders that divide it, are about the parts between them.
 - **Clues beside the grid** are about the cells of their line, seen from there. Several on one line
   can be its runs, in order. The paint of a clue says which colour it counts.
+- **A small block of cells** as a symbol shows a shape, which the area around it can have.
 - **A number in half of a dark cell** is about the cells that follow, up to the next dark one.
 - **A number in a cell** is about its region if there is one in the first cell of each region, and
   otherwise about the cell.
@@ -175,6 +176,7 @@ If the program takes your marks for something else, open their line and choose w
 - clues beside the grid: all cells of their line, or only the first ones
 - numbers in cells: the cell, or the region around it
 - borders that divide the grid: walls around regions, or single walls
+- borders in another look than the walls that the player draws: they can be walls of the answer too
 
 Marks that look the same have the same meaning. If some mean something else, give them another look,
 as the player has to tell them apart too. A rule stays with its marks when all of them get another

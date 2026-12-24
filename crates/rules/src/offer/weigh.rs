@@ -133,8 +133,7 @@ impl<'a> Scales<'a> {
                 weights.push((Rank::Untold, nothing));
                 continue;
             };
-            let numbers = tries[rule].numbers;
-            let rank = rank(&count, elsewhere.as_ref().or(mixed.as_ref()), numbers);
+            let rank = rank(&count, elsewhere.as_ref().or(mixed.as_ref()), &tries[rule]);
             let name = |place: &Place| self.puzzle.name(*place);
             let fit = Fit {
                 obeyed: count.obeyed,
@@ -290,9 +289,13 @@ impl Rank {
     }
 }
 
+/// How much more an unusual choice has to explain, as a logarithm like the rank. So one shape that is
+/// only turned doesn't say yet that no shape may be flipped.
+const UNUSUAL: f64 = 1.0;
+
 /// `others` tells how common it is that the rule is obeyed at a place. Numbers that were tried until
 /// they fit explain as many places.
-fn rank(count: &Count, others: Option<&Count>, numbers: usize) -> Rank {
+fn rank(count: &Count, others: Option<&Count>, one: &Try) -> Rank {
     let float = |number: usize| f64::from(u32::try_from(number).unwrap_or(u32::MAX));
     let (obeyed, told) = others.map_or((0, 0), |others| (others.obeyed, others.told()));
     let common = (float(obeyed) + 0.5) / (float(told) + 1.0);
@@ -301,7 +304,8 @@ fn rank(count: &Count, others: Option<&Count>, numbers: usize) -> Rank {
     } else if count.told() == 0 {
         Rank::Untold
     } else {
-        Rank::Obeyed(float(count.obeyed.saturating_sub(numbers)) * common.ln())
+        let chance = float(count.obeyed.saturating_sub(one.numbers)) * common.ln();
+        Rank::Obeyed(chance + UNUSUAL * float(one.unusual))
     }
 }
 
@@ -332,6 +336,7 @@ fn other_places(grid: &Grid, mark: &Mark, random: &mut Random) -> Mark {
         name: mark.name.clone(),
         places,
         at,
+        shape: mark.shape.clone(),
         ..*mark
     }
 }

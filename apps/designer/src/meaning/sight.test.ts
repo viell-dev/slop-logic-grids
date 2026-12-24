@@ -67,6 +67,23 @@ describe("What a rule finds with", () => {
     expect(sightOf(square(3), { "symbol|g1/e:1,0,W": sign(0, "diamond") })).toMatchObject({ way: "place", on: "side", places: [["e:1,0,W", null]] });
   });
 
+  it("a small block of cells: its shape as it is turned, if that is the same for all of them", () => {
+    const block = (turn?: number): SymbolMark => ({ look: { shape: { cells: [[0, 0], [1, 0], [2, 0], [0, 1]] }, ink: "auto", size: 0.7 }, ...(turn && { turn }) });
+    const shapeOf = (size: Size, start: Record<Key, Mark>, end: Record<Key, Mark> = LATIN) => {
+      const { drawn: [one], puzzle } = meaningOf(documentOf(size, start, end));
+      const { marks } = JSON.parse(puzzle.file([])) as { marks: Record<string, { shape?: number[][] }> };
+      return marks[puzzle.word(one!.id)]!.shape;
+    };
+    // The engine counts the line first, and then the cells along it.
+    expect(shapeOf(square(3), { "symbol|g1/f:0,0": block() })).toEqual([[0, 0, 0], [0, 1, 1], [0, 2, 2], [1, 0, 0]]);
+    expect(shapeOf(square(3), { "symbol|g1/f:0,0": block(90), "symbol|g1/f:2,1": block(90) })).toEqual([[0, 0, 0], [1, 0, 0], [2, 0, 0], [0, -1, -1]]);
+    expect(shapeOf(square(3), { "symbol|g1/f:0,0": block(90), "symbol|g1/f:2,1": block() })).toBeUndefined();
+    expect(shapeOf(square(3), { "symbol|g1/f:0,0": block(45) })).toBeUndefined();
+    const triangle: Size = { kind: "triangle", side: 3 };
+    const [cell] = documentOf(triangle, {}).fields.list[0]!.cells;
+    expect(shapeOf(triangle, { [`symbol|${cell}`]: block() }, { [`text|${cell}`]: digit("1") })).toBeUndefined();
+  });
+
   it("the heavier lines of a grid: the boxes between them", () => {
     const document = example("four-elements");
     const { drawn } = meaningOf(document);

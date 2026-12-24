@@ -152,6 +152,11 @@ impl Shelf<'_> {
             {
                 thing(mark.name[..].into())
             }
+            ("a mark with a shape on the cells", Thing::Mark(mark))
+                if mark.on == Spot::Cell && mark.shape.is_some() =>
+            {
+                thing(mark.name[..].into())
+            }
             ("a mark on the cells, or a layer of numbers", Thing::Mark(mark))
                 if mark.on == Spot::Cell =>
             {

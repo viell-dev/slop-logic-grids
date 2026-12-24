@@ -420,6 +420,29 @@
     "each": ["$c", ["given", "{clue}"]],
     "must": ["=", ["value", "{clue}", "$c"], ["count", "$x", ["area", "{room}", "$c"]]]
   },
+  "shape of the area": {
+    "says": "Every {clue} shows the shape of its {room}, which may be {how}",
+    "blanks": {
+      "clue": { "is": "a mark with a shape on the cells" },
+      "room": { "is": "areas" },
+      "how": { "is": "how the shape may lie", "usual": "turned or flipped", "choices": { "turned or flipped": "turned or flipped", "turned": "turned", "moved": "moved" } }
+    },
+    "each": ["$c", ["given", "{clue}"]],
+    "must": ["shape on", ["area", "{room}", "$c"], "{clue}", "{how}"]
+  },
+  "shapes on both sides": {
+    "says": "Every {dot} lies between two {many room} that {have}, however they are {how}",
+    "blanks": {
+      "dot": { "is": "a mark on the sides" },
+      "room": { "is": "areas" },
+      "have": { "is": "what it says about them", "usual": "have the same shape", "choices": { "have the same shape": true, "have different shapes": false } },
+      "how": { "is": "what doesn't change a shape", "usual": "turned or flipped", "choices": { "turned or flipped": "turned or flipped", "turned": "turned", "moved": "moved" } }
+    },
+    "each": ["$s", ["given", "{dot}"]],
+    "must": ["and", ["not", ["in", ["first", ["at", "$s", "cell"]], ["area", "{room}", ["last", ["at", "$s", "cell"]]]]],
+      ["=", "{have}", ["same shape",
+        ["area", "{room}", ["first", ["at", "$s", "cell"]]], ["area", "{room}", ["last", ["at", "$s", "cell"]]], "{how}"]]]
+  },
   "rectangles": {
     "says": "Every {room} is a rectangle",
     "grid": "square",

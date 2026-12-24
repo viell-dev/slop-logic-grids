@@ -56,7 +56,7 @@ enum Want {
     Truth,
 }
 
-/// Writes rules for a board. The board has the marks `dot` and `clue`, the set `group` with a
+/// Writes rules for a board. The board has the marks `dot`, `clue` and `tile`, the set `group` with a
 /// `size`, and any layers. How deep a tree may still go is told by `deep`.
 pub struct Writer<'a> {
     pub by: Chances,
@@ -466,12 +466,12 @@ impl<'a> Writer<'a> {
             }
             10 => {
                 let how = self.one_of(&["moved", "turned", "turned or flipped"]);
-                json!([
-                    "same shape",
-                    self.group(scope, less),
-                    self.group(scope, less),
-                    how
-                ])
+                let group = self.group(scope, less);
+                if self.by.percent(40) {
+                    json!(["shape on", group, "tile", how])
+                } else {
+                    json!(["same shape", group, self.group(scope, less), how])
+                }
             }
             _ => {
                 let how = self.one_of(&["=", "=", "!=", "<", "<=", ">", ">="]);

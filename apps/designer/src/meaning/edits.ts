@@ -1,6 +1,6 @@
 /** Changes of what the puzzle means. Each is one step that undo takes back, and belongs to neither drawing. */
-import { choiceKey } from "../document/choices";
-import { placeOf, type Answers, type Ink, type MeantRule, type Meaning, type PaintChoice, type Sort, type Tree } from "../document/design";
+import { choiceKey, lockKey, withLocks } from "../document/choices";
+import { placeOf, type Answers, type BorderLook, type Ink, type Lock, type MeantRule, type Meaning, type PaintChoice, type Sort, type Tree } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { fillsPlace, paintOf } from "../document/texts";
 import { asChoice } from "../play/brushes";
@@ -50,6 +50,15 @@ export function beginWith(document: DesignDocument, entry?: Entry): void {
     draft.set("play", "settings", entry || Object.keys(play).length ? { ...play, ...(entry && { answers }) } : undefined);
     draft.set("meaning", "all", tidy(meaning));
   }, null);
+}
+
+/** Makes printed walls a part of the answer, though those in End look different. The areas end at them, and the player can't remove them. */
+export function countAsWalls(document: DesignDocument, { sort: { look } }: Drawn): void {
+  const { play } = document;
+  const { Divide } = play.answers ?? {};
+  const given: Lock = { look: look as BorderLook, role: "given" };
+  const others = Divide?.locks?.filter((lock) => lockKey({ ...lock, role: "given" }) !== lockKey(given)) ?? [];
+  document.edit((draft) => draft.set("play", "settings", { ...play, answers: { ...play.answers, Divide: withLocks(Divide, [...others, given]) } }), null);
 }
 
 /** How many cells the longest line has, but at most 9, as a line often holds each number once. */

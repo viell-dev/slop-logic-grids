@@ -1,7 +1,7 @@
 //! A puzzle whose rules fit together.
 use super::sort::Kind;
 use super::tree::Node;
-use crate::grids::{Grid, Spot};
+use crate::grids::{At, Grid, Spot};
 use std::collections::HashMap;
 
 /// One place, by its kind and its number among those.
@@ -68,6 +68,8 @@ pub struct Mark {
     /// The number at each of them, if the mark has numbers.
     pub at: HashMap<usize, Option<i32>>,
     pub numbered: bool,
+    /// What it shows, as the corners of each cell. That needn't be anywhere on the grid.
+    pub shape: Option<Vec<Vec<At>>>,
 }
 
 /// Printed groups of places, such as cages.

@@ -6,7 +6,7 @@ import { toSheet } from "../geometry/fields";
 import { plural } from "../geometry/kinds";
 import { gridOf, type Cell } from "../geometry/names";
 import { outlinesOf } from "../geometry/outline";
-import { addRule, beginWith, changeMeaning, ENTRIES, fillIn, removeRule, setNumbers, setSubject, type Entry } from "../meaning/edits";
+import { addRule, beginWith, changeMeaning, countAsWalls, ENTRIES, fillIn, removeRule, setNumbers, setSubject, type Entry } from "../meaning/edits";
 import { MOST_NUMBERS } from "../document/readFile";
 import { marksOfRule } from "../meaning/drawn";
 import { cellsAt, layerWords, type Layer } from "../meaning/entered";
@@ -221,6 +221,15 @@ const odd = computed(() => {
 const pointAtOdd = () => { pointed.value = { rows: [], wrong: odd.value.map((cell) => [cell]) }; };
 const mayBeEmpty = (event: Event) => changeMeaning(props.document, ({ empty: _, ...meaning }) => ({ ...meaning, ...((event.target as HTMLInputElement).checked && { empty: true as const }) }));
 
+/** Printed walls in another look than those in End can be walls of the answer too. */
+const canBeWalls = ({ id, sort: { kind, on }, keys }: Row) =>
+  opened.value === id && kind === "border" && on !== "heavy" && !!keys.length && !!entered.value?.layers.some(({ area }) => area !== undefined);
+function makeWalls(row: Row) {
+  ruling.open(null);
+  point(null);
+  countAsWalls(props.document, row);
+}
+
 /** Puts End on the sheet, or one of the answers that the engine found. */
 function look(at: number | null) {
   answer.value = at;
@@ -396,6 +405,9 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
                   <option v-for="subject in told.subjects" :key="subject" :selected="subject === told.subject">{{ subjectWords(row, subject) }}</option>
                 </select><template v-else-if="told.subject !== undefined">{{ subjectWords(row, told.subject) }}</template>{{ told.after }}
               </p>
+              <button v-if="canBeWalls(row)" type="button" class="quiet small" title="The areas end at them, and the player can't remove them" @click="makeWalls(row)">
+                {{ countOf(row) === 1 ? "It is a wall" : "They are walls" }} of the answer
+              </button>
               <RuleList v-if="startEngine && entered" :lines="linesOf(row.id)" :open="opened === row.id" :choices="choices" :about="nameOf(row)" :single="countOf(row) === 1" :own="own" :editing="editing" v-on="changes(row)" />
             </li>
           </ul>

@@ -1,6 +1,6 @@
 /** What the Rules view works out, without the view. The word for some marks is their kind, or `dot` and `cage`. */
 import type { Offer } from "@logic-grids/engine";
-import type { AreaMark, Design, FillMark, Ink, Key, LineMark, Mark, Paint, SymbolMark, TextMark } from "../document/design";
+import type { AreaMark, Design, FillMark, Ink, Key, LineMark, Mark, Paint, SymbolMark, TextMark, Tree } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign, type Size } from "../document/newDesign";
 import { drawnIn, printedIn } from "../meaning/drawn";
@@ -54,11 +54,11 @@ export function mean(document: DesignDocument, id: string, subject: Subject): vo
   const [usual] = puzzle.sights.get(id)!.subjects;
   setSubject(document, drawn.find((one) => one.id === id)!, subject, usual!);
 }
-/** Takes up an offer, as a click on it does. Returns where it stood in the list, from 0 on. */
-export function take(document: DesignDocument, use: string, id?: string): number {
+/** Takes up an offer, as a click on it does: the first one with these `blanks`. Returns where it stood in the list, from 0 on. */
+export function take(document: DesignDocument, use: string, id?: string, blanks: Record<string, Tree> = {}): number {
   const { drawn, puzzle } = meaningOf(document);
   const offers = offersFor(puzzle, id);
-  const at = offers.findIndex((one) => one.use === use);
+  const at = offers.findIndex((one) => one.use === use && Object.entries(blanks).every(([blank, value]) => one.with[blank] === value));
   const offer = offers[at];
   if (!offer) throw new Error(`${use} is not offered`);
   const choices = new Set(offer.parts.flatMap((part) => (typeof part === "object" && part.choices ? [part.blank] : [])));

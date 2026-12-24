@@ -5,7 +5,7 @@ use super::read_areas::read_areas;
 use super::read_rules::read_rules;
 use super::sort::Kind;
 use super::spell::Spellings;
-use crate::grids::{Grid, PATTERNS, Pattern, Pile, Spot, Stretch};
+use crate::grids::{At, Grid, PATTERNS, Pattern, Pile, Spot, Stretch};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -224,8 +224,7 @@ fn read_grid(file: Option<&Value>) -> Read<Grid> {
             .ok_or("'levels' says how many levels the grid has. That is a whole number from 1.")?,
     };
     let stretches = read_stretches(pattern, file)?;
-    let long = |[_, first, last]: &Stretch| i64::from(last - first) + 1;
-    if stretches.iter().map(long).sum::<i64>() * i64::from(levels) > MOST_CELLS {
+    if stretches.iter().map(length).sum::<i64>() * i64::from(levels) > MOST_CELLS {
         return Err(format!("A grid can have up to {MOST_CELLS} cells."));
     }
     let cut: Option<Vec<&str>> = match file.get("cut") {
@@ -258,14 +257,45 @@ fn read_grid(file: Option<&Value>) -> Read<Grid> {
     Ok(Grid::new(pile, cells))
 }
 
+/// A list of `[line, first, last]`.
+fn stretches(cells: &[Value]) -> Option<Vec<Stretch>> {
+    let stretch = |one: &Value| -> Option<Stretch> {
+        let numbers: Option<Vec<_>> = one.as_array()?.iter().map(whole).collect();
+        let stretch: Stretch = numbers?.try_into().ok()?;
+        (stretch[1] <= stretch[2]).then_some(stretch)
+    };
+    cells.iter().map(stretch).collect()
+}
+fn length([_, first, last]: &Stretch) -> i64 {
+    i64::from(last - first) + 1
+}
+
+/// The corners of every cell in the shape that a mark shows.
+fn read_shape(puzzle: &Puzzle, name: &str, file: &Value) -> Read<Vec<Vec<At>>> {
+    let all = file.as_array().and_then(|cells| stretches(cells));
+    let all = all.filter(|all| {
+        let count: i64 = all.iter().map(length).sum();
+        (1..=MOST_CELLS).contains(&count)
+    });
+    let all = all.ok_or_else(|| {
+        format!("The shape of the mark '{name}' is written as a list of [line, first, last].")
+    })?;
+    let pile = Pile {
+        pattern: puzzle.grid.pattern,
+        levels: 1,
+    };
+    let cells: HashSet<_> = pile.cells(&all).collect();
+    let mut shape: Vec<_> = cells
+        .into_iter()
+        .map(|cell| pile.outline(Spot::Cell, cell))
+        .collect();
+    shape.sort_unstable();
+    Ok(shape)
+}
+
 fn read_stretches(pattern: &dyn Pattern, file: &Map<String, Value>) -> Read<Vec<Stretch>> {
     if let Some(Value::Array(cells)) = file.get("cells") {
-        let stretch = |one: &Value| -> Option<Stretch> {
-            let numbers: Option<Vec<_>> = one.as_array()?.iter().map(whole).collect();
-            let stretch: Stretch = numbers?.try_into().ok()?;
-            (stretch[1] <= stretch[2]).then_some(stretch)
-        };
-        let all: Option<Vec<_>> = cells.iter().map(stretch).collect();
+        let all = stretches(cells);
         return all.ok_or("The cells of a grid are written as [line, first, last].".into());
     }
     let size = |key| file.get(key).and_then(whole).filter(|&size| size >= 1);
@@ -310,10 +340,14 @@ fn read_mark(puzzle: &Puzzle, name: &str, file: &Value) -> Read<Mark> {
         places: vec![],
         at: HashMap::new(),
         numbered: !file["at"].is_array(),
+        shape: file
+            .get("shape")
+            .map(|_| read_shape(puzzle, name, &file["shape"]))
+            .transpose()?,
     };
     let what = format!("The mark '{name}'");
     if let Value::Object(file) = file {
-        only(file, &["on", "at"], &what)?;
+        only(file, &["on", "at", "shape"], &what)?;
     }
     let mut add = |place: &Value, number: Option<i32>| {
         let index = find(puzzle, on, place, &what)?;
