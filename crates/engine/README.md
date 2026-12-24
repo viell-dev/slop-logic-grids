@@ -55,7 +55,9 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
 
 - An answer is written like `known` in [the file](../rules/FILE.md):
   `{"digit": {"f:0,0": 3}, "shade": {"f:0,0": true}}`. `check` also takes one without the hidden
-  layers and without what is printed. With hidden layers it can't say what is broken.
+  layers and without what is printed. Where it leaves out a yes or no, that is a no. If a number is
+  missing that has to be there, `broken` names the `layer` with the `places`. With hidden layers it
+  can't say what is broken.
 - `say` also works for unfinished rules. What is missing, or doesn't fit, is written as `___`.
 - `compare` takes a question with the positions of the rules:
   `{"one": [2], "other": [3, 4], "granted": [0]}`. `granted` can be left out. In what it says, `one`
@@ -95,7 +97,8 @@ answer, which only tests can find.
 ## What makes a rule fast or slow
 
 - A rule in other words often becomes the same conditions, so the author's choice of words matters
-  little. A test compares some.
+  little. A test compares some. But a rule that follows from the others can help a slow proof, such
+  as "every piece has four cells" when the shapes already say so.
 - Areas are fast when a rule asks for their size, for a sum over them, or whether things are in one
   piece. To compare two particular cells, every area has to be named by its first cell, which is
   slower.

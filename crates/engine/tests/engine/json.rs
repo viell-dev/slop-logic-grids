@@ -128,18 +128,39 @@ fn a_wrong_answer_says_what_it_breaks() {
     let walls = json!({
         "grid": { "kind": "square", "wide": 2, "high": 2 },
         "marks": {},
-        "layers": { "shade": { "on": "cell" }, "wall": { "on": "inner side" } },
+        "layers": {
+            "digit": { "on": "cell", "from": 1, "to": 2 },
+            "wall": { "on": "inner side" },
+        },
         "areas": { "zone": { "walls": "wall" } },
         "rules": [],
     });
-    let shade = json!({ "f:0,0": true, "f:0,1": true, "f:1,0": false });
-    let wall = json!({ "e:1,0,W": true, "e:1,1,W": false, "e:0,1,N": false, "e:1,1,N": false });
-    let told = check(&walls, &json!({ "shade": shade, "wall": wall }));
+    let digit = json!({ "f:0,0": 1, "f:0,1": 1, "f:1,0": 2 });
+    let told = check(
+        &walls,
+        &json!({ "digit": digit, "wall": { "e:1,0,W": true } }),
+    );
     let broken = json!([
-        { "layer": "shade", "places": ["f:1,1"] },
+        { "layer": "digit", "places": ["f:1,1"] },
         { "areas": "zone", "places": ["e:1,0,W"] },
     ]);
     assert_eq!(told, json!({ "verdict": "wrong", "broken": broken }));
+}
+#[test]
+fn a_yes_or_no_that_is_left_out_is_a_no() {
+    let shaded = json!(["count", "c", ["every", "cell"], ["value", "shade", "c"]]);
+    let rule = json!([{ "must": ["=", 1, shaded] }]);
+    let one = |hidden: bool| json!({ "layers": { "shade": { "on": "cell", "hidden": hidden } }, "rules": rule });
+    let right = json!({ "verdict": "right" });
+    let shade = json!({ "shade": { "f:0,0": true } });
+    assert_eq!(check(&one(false), &shade), right);
+    let broken = json!([{ "rule": 0, "places": [] }]);
+    let wrong = json!({ "verdict": "wrong", "broken": broken });
+    for nothing in [json!({}), json!({ "shade": {} })] {
+        assert_eq!(check(&one(false), &nothing), wrong);
+    }
+    // Nobody has to name what is hidden.
+    assert_eq!(check(&one(true), &json!({})), right);
 }
 #[test]
 fn an_answer_does_not_have_to_name_hidden_choices() {
