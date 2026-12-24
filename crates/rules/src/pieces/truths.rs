@@ -91,7 +91,7 @@ impl Meaning for Compare {
     fn help(self) -> &'static str {
         match self.0 {
             Comparison::Equal => {
-                "Compares two numbers. The word in between can also say more, less or not."
+                "Compares two numbers. The word in between can also say more, less or not. Between two conditions it says that one holds exactly when the other does."
             }
             _ => "",
         }

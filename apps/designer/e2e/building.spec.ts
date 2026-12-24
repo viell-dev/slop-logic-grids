@@ -58,7 +58,7 @@ test("a rule is built with the keyboard alone, while End tests it", async ({ des
 test("a puzzle whose rule nobody has made ready gets its verdict", async ({ designer, page }, info) => {
   await open(designer, puzzle(undefined, "fireflies"));
   await panel(page).getByRole("button", { name: "Add a rule" }).click();
-  await add(page, offers(page, "everywhere"), "In every line, the number of cells with firefly is 1.");
+  await add(page, offers(page, "everywhere"), "In every row or column, the number of cells with firefly is 1.");
   await panel(page).getByRole("button", { name: "Add a rule" }).click();
   await own(page).click();
   // A cell is yellow exactly where a firefly is beside it.
@@ -197,7 +197,7 @@ test("a rule that nothing was put into isn't kept, and parts are taken out one b
 test("the sentence of a rule goes into the text for the player", async ({ designer, page }) => {
   await open(designer, puzzle(bare));
   await panel(page).getByRole("button", { name: "Add a rule" }).click();
-  await add(page, offers(page, "everywhere"), "No digit repeats in a line.");
+  await add(page, offers(page, "everywhere"), "No digit repeats in a row or column.");
   await rulesFor(page, "everywhere").getByRole("button", { name: "Put this sentence into the text for the player" }).click();
-  await expect(page.getByRole("complementary", { name: "Rules for the player" })).toContainText("No digit repeats in a line.");
+  await expect(page.getByRole("complementary", { name: "Rules for the player" })).toContainText("No digit repeats in a row or column.");
 });

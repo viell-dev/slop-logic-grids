@@ -51,7 +51,7 @@ fn what_was_filled_in_is_part_of_the_sentence() {
         (
             "no repeats",
             json!({ "digit": "digit" }),
-            "No digit repeats in a line.",
+            "No digit repeats in a row or column.",
         ),
         (
             "no repeats",

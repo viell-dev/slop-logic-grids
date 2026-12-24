@@ -11,6 +11,7 @@ pub use words::Words;
 pub(crate) use words::words;
 
 use crate::form::{Kind, Layer, Problem, Puzzle, Slot, Takes, Thing, read_board, read_text, whole};
+use crate::grids::Grid;
 use crate::pieces::Piece;
 use crate::ready::Filled;
 use phrase::plural;
@@ -475,6 +476,9 @@ impl Parts<'_> {
             Some(Part::New(name)) => Some(*name),
             _ => None,
         }
+    }
+    pub fn grid(&self) -> &Grid {
+        &self.board.grid
     }
     /// A fixed word, or the name of something in the puzzle.
     pub fn word(&self, k: usize) -> &str {

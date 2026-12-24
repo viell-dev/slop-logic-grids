@@ -72,7 +72,7 @@ fn only_rules_that_can_be_about_it_are_offered() {
             "even or odd, count around, cells in sight, passes, turns or not, turns beside, \
             count the sides, size of the area, one in each",
         ),
-        ("total", "add up around"),
+        ("total", "add up around, count beside"),
         (
             "arrow",
             "no repeats, all the same, as often as, first is the sum, in order, points to, \
@@ -155,7 +155,7 @@ fn rules_about_the_answer_need_no_thing() {
     let everywhere = offers(&board(), About::default());
     let said: BTreeSet<_> = everywhere.iter().map(|one| one.says.to_string()).collect();
     for text in [
-        "No digit repeats in a line.",
+        "No digit repeats in a row or column.",
         "No digit repeats in a room.",
         "Two cells with star never touch by side.",
         "The line is one loop from cell to cell.",
