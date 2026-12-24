@@ -226,8 +226,6 @@ fn all_areas_can_have_the_same_shape() {
         assert_eq!(ways, [moved, turned, turned], "{levels} {grid:?}");
     }
 }
-/// The solver compares the shapes of areas itself. So every kind of area comes up here, and only some
-/// of its cells may count.
 /// Three cells down is not one to the side and three up, also when there are many rows.
 #[test]
 fn shapes_can_be_told_apart_on_a_high_board() {
@@ -248,6 +246,28 @@ fn shapes_can_be_told_apart_on_a_high_board() {
     assert_eq!(ways(json!(["f:0,3", "f:1,0"])), 0);
 }
 
+/// An area of one cell isn't the same as none.
+#[test]
+fn an_area_that_is_not_there_has_no_shape() {
+    let own = |cell: &str| json!(["area", "area", [cell, ["every", "cell"]]]);
+    let ways = |a: &str, b: &str| {
+        let rest = json!({
+            "layers": { "shade": { "on": "cell" } },
+            "marks": { "dot": { "on": "cell", "at": ["f:0,0"] } },
+            // The first cell is always in one, and the last cell may be in none.
+            "areas": { "area": { "of": ["c", ["or", ["has", "dot", "c"], ["value", "shade", "c"]]] } },
+            "rules": [{ "must": ["same shape", own(a), own(b), "moved"] }],
+        });
+        agree(&puzzle(("square", 3, 1), &rest))
+    };
+    // The last cell is in one area with the others or has one of its own, like the first. Whether the
+    // first is shaded makes no difference.
+    assert_eq!(ways("first", "last"), 4);
+    assert_eq!(ways("last", "first"), 4);
+}
+
+/// The solver compares the shapes of areas itself. So every kind of area comes up here, and only some
+/// of its cells may count.
 #[test]
 fn shapes_can_be_told_apart_by_what_is_known() {
     let alike = |a: Value, b: Value| json!(["same shape", a, b, "turned or flipped"]);
@@ -286,6 +306,12 @@ fn shapes_can_be_told_apart_by_what_is_known() {
         alike(dotted("first"), dotted("last")),
         alike(dotted("first"), nowhere.clone()),
         alike(own("last"), nowhere),
+        // Only the second of them has all of its cells, or it comes from other areas.
+        alike(dotted("first"), own("last")),
+        alike(
+            own("first"),
+            json!(["area", "other", ["last", ["every", "cell"]]]),
+        ),
     ];
     let rules: Vec<_> = rules
         .into_iter()
