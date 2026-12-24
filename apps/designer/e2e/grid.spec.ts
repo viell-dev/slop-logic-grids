@@ -202,7 +202,8 @@ test("Paper gives the clue blocks of the grid trays, and their lines, frame and 
   };
   const boxes = { lines: "solid", frame: "thin", paper: "#ffffff" };
   const others = { "g2.rows": boxes, "g2.up": boxes, "g2.down": boxes };
-  expect(await looks()).toEqual({ "g1.top": boxes, "g1.left": boxes, ...others });
+  // The file may still be opening.
+  await expect.poll(looks).toEqual({ "g1.top": boxes, "g1.left": boxes, ...others });
   await panel.getByRole("button", { name: "Paper", exact: true }).click();
   const trays = { lines: "none", frame: "none", paper: "#e9e3d3" };
   expect(await looks()).toEqual({ "g1.top": trays, "g1.left": trays, ...others });
