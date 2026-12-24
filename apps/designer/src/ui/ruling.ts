@@ -1,7 +1,7 @@
 /** What the Rules view shows: what was drawn, the rules, what End makes of them, and the verdict. */
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import type { Broken, Clash, Fit, Limit, Note, Offers, Phrased, Problem, Problems, Proof } from "@logic-grids/engine";
-import type { Key, MeantRule } from "../document/design";
+import type { Key, MeantRule, ReadyRule } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { same } from "../document/same";
 import { plural } from "../geometry/kinds";
@@ -41,7 +41,7 @@ export type State =
 /** `note` tells what the rule leaves out. */
 export interface Line { index: number; parts: readonly Phrased[]; state: State; note?: { words: string; spots: Spot[] } }
 /** A ready-made rule that could be added. */
-export interface Choice { rule: MeantRule; parts: readonly Phrased[]; state: State }
+export interface Choice { rule: ReadyRule; parts: readonly Phrased[]; state: State }
 export interface Verdict {
   is: "one" | "more" | "none" | "unknown";
   title: string;
@@ -59,6 +59,10 @@ export interface Verdict {
 export interface Silent { things: string[]; numbers: string[] }
 
 const WAITING: State = { is: "waiting" };
+const WORDS = { waiting: "…", open: "End doesn't tell yet", untold: "Couldn't check End in time" } as const;
+export const stateWords = (state: State): string => ("words" in state ? state.words : WORDS[state.is]);
+
+export type Ruling = ReturnType<typeof useRuling>;
 
 export function useRuling(document: DesignDocument, revision: () => number, toolsets: () => readonly Toolset[]) {
   const reading = computed(() => {
@@ -79,7 +83,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   const unread = computed(() => ("why" in reading.value.entered ? reading.value.entered : null));
   const entered = computed(() => ("why" in reading.value.entered ? null : reading.value.entered));
   /** The rules about some marks, or without a name those about none. A rule about several stands with the first of them. */
-  const linesOf = (id?: string): Line[] => lines.value.filter(({ index }) => marksOfRule(reading.value.rules[index]?.with ?? {})[0] === id);
+  const linesOf = (id?: string): Line[] => lines.value.filter(({ index }) => marksOfRule(reading.value.rules[index] ?? { must: null })[0] === id);
   const silent = shallowRef<Silent>({ things: [], numbers: [] });
 
   /** What the engine can't do anything with, whatever the rules are, or why the engine itself doesn't answer. */
@@ -230,8 +234,8 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     if (unread.value) return "Rules need to know what the player enters.";
     if (entered.value?.layers.some(({ misprinted }) => misprinted.length)) return "Start has something printed that the player couldn't enter.";
     if (!reading.value.rules.length) return "There are no rules yet.";
-    const unsound = lines.value.filter(({ state }) => state.is === "unfinished" || state.is === "wrong").length;
-    return unsound ? `${unsound === 1 ? "A rule isn't" : `${unsound} rules aren't`} finished yet.` : "";
+    const unsound = lines.value.flatMap(({ state }) => (state.is === "unfinished" || state.is === "wrong" ? [state.words] : []));
+    return !unsound.length ? "" : unsound.length > 1 ? `${unsound.length} rules aren't finished yet.` : `A rule isn't finished yet. ${unsound[0]}`;
   });
 
   async function prove(minutes = MINUTES[0]!): Promise<void> {

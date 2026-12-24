@@ -1,21 +1,27 @@
-/** Our own puzzles get their rules as an author would give them: with ready-made ones that the engine offers and fills in. */
+/**
+ * Our own puzzles get their rules as an author would give them: with ready-made ones that the engine offers and fills in,
+ * and with those that have to be built. That each of these can be built from what fits is tested with the engine.
+ */
 import { describe, expect, it } from "vitest";
 import type { DesignDocument } from "../document/document";
 import { readFileSync } from "node:fs";
 import type { Proof } from "@logic-grids/engine";
-import type { About, Meaning, Play } from "../document/design";
+import type { About, Meaning, OwnRule, Play, Tree } from "../document/design";
 import { engine, withEngine } from "../testing/engine";
 import { mean, meaningOf, take } from "../testing/meaning";
 import { example } from "../testing/pictures";
-import { beginWith, setNumbers, type Entry } from "./edits";
+import { addRule, beginWith, setNumbers, type Entry } from "./edits";
 
 /** The name of a rule, and the mark that it is about. Without one it is about the answer. */
 type Added = [use: string, about?: string];
 /** What some marks are about, where it isn't what usually is meant. */
 type Meant = [about: string, subject: About];
-interface Given { rules: Added[]; play?: Play; meant?: Meant[] }
+interface Given { rules: (Added | OwnRule)[]; play?: Play; meant?: Meant[] }
 /** For a puzzle whose End is still empty, what the author says that the player enters. */
 interface Begun { entry: Entry; numbers?: Meaning["numbers"]; rules: Added[] }
+
+/** A cell is shaded exactly where this holds for it. */
+const shadedWhere = (holds: Tree): OwnRule => ({ each: ["$a", ["every", "cell"]], must: ["=", ["value", "@Shade", "$a"], holds] });
 
 const PUZZLES: Record<string, Given> = {
   "binary-strip": { rules: [["as often as"], ["never three alike"]] },
@@ -26,6 +32,7 @@ const PUZZLES: Record<string, Given> = {
   ] },
   "diagonal-sums": { rules: [["add up", "text part"], ["no repeats", "text part"]] },
   "edge-loop": { rules: [["one loop around cells"], ["count the sides", "text"], ["never uses", "symbol side"]] },
+  fireflies: { rules: [["so many in each"], shadedWhere(["some", "$b", ["at", "$a", "cell"], ["value", "@Write", "$b"]])] },
   "four-elements": { rules: [["no repeats"], ["no repeats", "border heavy"]] },
   "gutter-inequalities": { rules: [["no repeats"], ["points to", "symbol"]] },
   "one-star-per-region": { rules: [["so many in each"], ["so many in each", "area"], ["never touch"]] },
@@ -38,6 +45,10 @@ const PUZZLES: Record<string, Given> = {
   "seven-by-seven-loop": { rules: [["one loop around cells"], ["count the sides", "text"]] },
   skyline: { rules: [["no repeats"], ["visible from the start", "text clue"]] },
   "split-colour-picture": { rules: [["coloured runs", "text clue"]] },
+  "shaded-latin-board": { rules: [
+    ["no repeats"],
+    shadedWhere(["or", ["=", ["value", "@Write", "$a"], 2], ["=", ["value", "@Write", "$a"], 4]]),
+  ] },
   "shaded-latin-square": { rules: [["no repeats"], ["even or odd", "fill #cdc7ba"], ["even or odd", "fill #2f9c95"]] },
   "three-axis-picture": { rules: [["coloured runs", "text clue"]] },
   "three-axis-with-zero": { rules: [["coloured runs", "text clue"]] },
@@ -72,7 +83,10 @@ describe.runIf(withEngine)("Our own puzzles", () => {
     if (play) document.edit((draft) => draft.set("play", "settings", play));
     for (const [about, subject] of meant) mean(document, idOf(document, about), subject);
     // Whoever takes one of the first three gets the rule that was meant.
-    for (const [use, about] of rules) expect(take(document, use, about && idOf(document, about)), use).toBeLessThan(3);
+    for (const rule of rules) {
+      if (Array.isArray(rule)) expect(take(document, rule[0], rule[1] && idOf(document, rule[1])), rule[0]).toBeLessThan(3);
+      else addRule(document, rule, meaningOf(document).drawn, meaningOf(document).puzzle.sights);
+    }
     const { puzzle, entered: { layers } } = meaningOf(document);
     const file = puzzle.file(document.meaning.rules);
     expect(engine.read(file).problems).toEqual([]);

@@ -1,5 +1,5 @@
 /** What is drawn in Start, sorted into the kinds of marks that the rules have to explain. */
-import { kindOf, placeOf, type AreaMark, type BorderLook, type Key, type Mark, type Sort, type TextLook, type TextMark, type Tree } from "../document/design";
+import { kindOf, placeOf, type AreaMark, type BorderLook, type Key, type Mark, type MeantRule, type Sort, type TextLook, type TextMark, type Tree } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { fillsPlace } from "../document/texts";
 import { compareKeys } from "../document/writeFile";
@@ -77,7 +77,7 @@ export function drawnIn(document: DesignDocument, printed: ReadonlySet<Key>): Dr
   const ids = new Map(known.map(([id, sort]) => [sort, id]));
   let last = Math.max(0, ...known.map(([id]) => Number(id.slice(1))));
   const place = ({ kind, on }: Sort) => (on === "heavy" ? 0 : ORDER.indexOf(kind));
-  const spoken = new Set(meaning.rules.flatMap((rule) => marksOfRule(rule.with)));
+  const spoken = new Set(meaning.rules.flatMap(marksOfRule));
   const all = [...found].filter(([sort, keys]) => keys.length || sort.on === "heavy" || spoken.has(ids.get(sort)!)).sort(([a, x], [b, y]) => place(a) - place(b) || y.length - x.length);
   return all.map(([sort, keys]) => {
     const parts = sort.on === "heavy" ? boxes : sort.kind === "border" && sort.about !== "self" ? partsBetween(document, keys) : undefined;
@@ -174,7 +174,8 @@ function labelsIn(document: DesignDocument, printed: ReadonlySet<Key>): Map<Key,
 export const markLike = ({ kind, look }: Sort): [Key, Mark] => [`${kind}|@0,0`, { look, text: "", runs: [], cells: [] } as unknown as Mark];
 
 /** The sorts of marks that a rule speaks about, by their names. */
-export function marksOfRule(tree: Tree | Record<string, Tree>): string[] {
-  if (typeof tree === "string") return tree.startsWith("@m") ? [tree.slice(1)] : [];
-  return typeof tree === "object" && tree !== null ? [...new Set(Object.values(tree).flatMap(marksOfRule))] : [];
+export function marksOfRule(rule: MeantRule): string[] {
+  const marksOf = (tree: Tree): string[] =>
+    (Array.isArray(tree) ? tree.flatMap(marksOf) : typeof tree === "string" && tree.startsWith("@m") ? [tree.slice(1)] : []);
+  return [...new Set(marksOf("use" in rule ? Object.values(rule.with) : [rule.each ?? null, rule.must]))];
 }

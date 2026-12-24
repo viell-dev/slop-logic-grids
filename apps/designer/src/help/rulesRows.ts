@@ -10,6 +10,8 @@ export interface RulesRow {
 export const MEANING_HELP: readonly { caption: string; text: string }[] = [
   { caption: "End says what the player enters.", text: "The numbers are read from there. You can also set them yourself, also for a puzzle that you haven't solved yet." },
   { caption: "Click a mark to give it a rule.", text: "Its line opens on the right with the rules that can be about such marks. All marks that look the same get the rule together." },
+  { caption: "Build a rule that isn't there.", text: "It is a sentence of blocks with gaps. Type what you look for, and Enter puts it into the gap. Only what fits is listed. The pencil beside a ready-made rule takes that apart into its blocks." },
+  { caption: "A click fills a gap too.", text: "Click a mark on the sheet for what is about such marks. A word with a dotted line can be exchanged, for example “is” for “is at least”. Delete takes a block out." },
   { caption: "End tests every rule at once.", text: "Where it breaks one, the cells have a red outline." },
   { caption: "Prove looks for a second answer.", text: "It says whether the puzzle has exactly one answer, more than one, or none. After any change it has to be proven again." },
   { caption: "The result shows where to look.", text: "Two answers can be put on the sheet, with an outline around what differs. If there is none, a few rules are named that can't hold together." },

@@ -16,7 +16,8 @@ it](./crates/cli/README.md) and [how well it works](./docs/trials/rules-engine/R
 
 **[Prototype 25](./docs/plans/prototype-25.md) is being made.** It puts the engine into the
 designer. In [Rules](#rules-that-the-program-can-check) you say what your marks mean, and **Prove**
-tells you whether the puzzle has exactly one solution. So far there are only ready-made rules.
+tells you whether the puzzle has exactly one solution. Choose ready-made rules, or [build your
+own](#build-your-own-rule).
 
 ![A number puzzle in the designer with a thermometer, three dashed cages, black dots, inequality signs and a ringed number, and the settings for lines beside it](./docs/images/designer.png)
 
@@ -197,6 +198,31 @@ how well it fits:
 - If there is only one mark of a kind, many rules fit it by chance.
 
 It is only a guess. The program can't know what you mean, so read the sentence before you choose.
+
+#### Build your own rule
+
+If no ready-made rule says what you mean, press **Build your own rule** below them. A panel opens
+under the puzzle. The pencil beside a rule opens it too, and takes a ready-made rule apart.
+
+- **A rule is a sentence of blocks with gaps,** such as "for every cage, \_\_\_ is \_\_\_". Click a
+  gap to fill it, or a block to put something else there. The list on the right has only what fits.
+- **Type what you look for,** for example "sum", or a number. Enter puts it in and goes on to the
+  next gap. The arrow keys go through the list, with an explanation below it.
+- **Click a mark on the sheet** to put it in. If several things can be said about such marks, only
+  those are listed.
+- **A word with a dotted line can be exchanged,** such as "is" for "is at least".
+- **Delete takes a block out.** Press it again to take out what is around the gap.
+
+Below the blocks stands the whole rule in words, with what End says about it. Read whether that is
+what you mean. Every change counts at once, and Ctrl+Z takes it back. **Done** or Esc closes the
+panel, and so does Enter when nothing is missing. A rule with gaps is kept as it is, and **Prove**
+tells you what is missing.
+
+The **T** beside a rule puts its sentence into the text for the player, where you can change it.
+
+In `fireflies.json` a cell is yellow exactly where a firefly is next to it. No ready-made rule says
+that, but blocks do. The rule is then "For every cell, the cell has shade exactly when at least one
+cell next to the cell has firefly."
 
 #### What to do with the result
 

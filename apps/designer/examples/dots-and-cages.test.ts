@@ -28,5 +28,5 @@ it.runIf(withEngine)("has rules with which the engine finds the same, and someth
   expect(verdict).toBe("one");
   expect(new Map([...puzzle.values(answers[0]!)[0]!].sort())).toEqual(new Map([...entered.layers[0]!.end].sort()));
   for (const rule of rules) expect(prove(rules.filter((other) => other !== rule)).verdict).toBe("more");
-  expect(prove(rules.map((rule) => ("times" in rule.with ? { ...rule, with: { ...rule.with, times: 3 } } : rule))).verdict).toBe("none");
+  expect(prove(rules.map((rule) => ("use" in rule && "times" in rule.with ? { ...rule, with: { ...rule.with, times: 3 } } : rule))).verdict).toBe("none");
 });

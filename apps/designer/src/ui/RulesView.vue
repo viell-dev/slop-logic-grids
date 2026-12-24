@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import type { Key } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import { toSheet } from "../geometry/fields";
@@ -23,6 +23,8 @@ import { UNIT } from "../sheet/units";
 import { fromPixel } from "../sheet/view";
 import type { Toolset } from "../tools/readyMade";
 import AnswerSample from "./AnswerSample.vue";
+import BuildPanel from "./BuildPanel.vue";
+import { useBuilding, type Option } from "./building";
 import Icon from "./Icon.vue";
 import RuleList from "./RuleList.vue";
 import RulesPanel from "./RulesPanel.vue";
@@ -38,11 +40,13 @@ import { startEngine } from "#engine";
  * A website that is built without the engine only lists the marks. `revision` tells when the design has changed.
  */
 const props = defineProps<{ document: DesignDocument; revision: number; rules: string; toolsets: readonly Toolset[] }>();
-defineEmits<{ write: [rules: string]; done: []; read: [kind: "fills" | "borders", divide: boolean] }>();
+const emit = defineEmits<{ write: [rules: string]; done: []; read: [kind: "fills" | "borders", divide: boolean] }>();
 const zoomed = defineModel<number>("zoom", { required: true });
 
 const ruling = useRuling(props.document, () => props.revision, () => props.toolsets);
 const { reading, rows, entered, unread, linesOf, silent, trouble, lines, verdict, answer, onSheet, proving, opened, choices, hindrance } = ruling;
+const building = useBuilding(props.document, ruling);
+const editing = building.index;
 
 // ---- The sheet ---------------------------------------------------------------------------------------------------------
 
@@ -89,6 +93,7 @@ function openAt(at: readonly [number, number]) {
   const { under } = marksAt(props.document, sceneOf(props.document, shown.value), "start", fromPixel(view.value, [...at]), REACH / (UNIT * view.value.zoom));
   const row = under.map((key) => rows.value.find((one) => keysOf(one).includes(key))).find((one) => one !== undefined);
   if (!row) return;
+  if (editing.value !== null) return building.aim(row.id);
   if (startEngine && !unread.value) ruling.open(row.id);
   document.getElementById(`drawn-${row.id}`)?.scrollIntoView({ block: "nearest" });
 }
@@ -96,14 +101,23 @@ function openAt(at: readonly [number, number]) {
 // ---- What lights up ----------------------------------------------------------------------------------------------------
 
 /** What the pointer or the keyboard is on in the panel, as marks, and as cells where something is wrong. */
-const pointed = shallowRef<{ row: Row | null; wrong: Cell[][] } | null>(null);
+const pointed = shallowRef<{ rows: Row[]; wrong: Cell[][] } | null>(null);
 const point = (row: Row | null, wrong: readonly Spot[] | null = null) => {
-  pointed.value = row || wrong ? { row, wrong: wrong?.map(({ cells }) => cells) ?? [] } : null;
+  pointed.value = row || wrong ? { rows: row ? [row] : [], wrong: wrong?.map(({ cells }) => cells) ?? [] } : null;
 };
-/** A line that is open stays lit. Otherwise everything shows where End breaks a rule, or what the verdict is about. */
-const lit = computed(() => (pointed.value ? pointed.value.row : rows.value.find(({ id }) => id === opened.value) ?? null));
-const broken = computed(() => pointed.value?.wrong ?? (opened.value || verdict.value?.cells.length ? [] : lines.value.flatMap(({ state }) => ("spots" in state ? state.spots.map(({ cells }) => cells) : []))));
-const marked = computed(() => (pointed.value || opened.value ? [] : verdict.value?.cells ?? []));
+const rowsOf = (ids: readonly string[]) => rows.value.filter(({ id }) => ids.includes(id));
+/** The rule on the workbench, as the list on the right has it. */
+const edited = computed(() => lines.value.find(({ index }) => index === editing.value));
+/** The marks of a line that is open, or of the rule that is being built, stay lit. */
+const lit = computed(() => pointed.value?.rows ?? rowsOf(building.rule.value ? marksOfRule(building.rule.value) : [opened.value ?? ""]));
+/** Otherwise everything shows where End breaks a rule, or what the verdict is about. */
+const broken = computed(() => {
+  if (pointed.value) return pointed.value.wrong;
+  if (editing.value === null && (opened.value || verdict.value?.cells.length)) return [];
+  const told = editing.value === null ? lines.value : edited.value ? [edited.value] : [];
+  return told.flatMap(({ state }) => ("spots" in state ? state.spots.map(({ cells }) => cells) : []));
+});
+const marked = computed(() => (pointed.value || opened.value || editing.value !== null ? [] : verdict.value?.cells ?? []));
 
 const around = (cells: readonly Cell[]) => {
   const field = cells.length ? props.document.fields.get(gridOf(cells[0]!)!) : undefined;
@@ -111,10 +125,13 @@ const around = (cells: readonly Cell[]) => {
 };
 const covers = computed(() => {
   void props.revision;
-  const keys = lit.value ? keysOf(lit.value) : [];
+  const keys = lit.value.flatMap(keysOf);
   return {
     // The heavier lines of a grid are no marks, so the boxes between them light up.
-    lit: keys.length ? coveredBy(sceneOf(props.document, shown.value), "start", keys) : (lit.value?.parts ?? []).flatMap(around),
+    lit: [
+      ...(keys.length ? coveredBy(sceneOf(props.document, shown.value), "start", keys) : []),
+      ...lit.value.flatMap((row) => (row.keys.length ? [] : row.parts ?? [])).flatMap(around),
+    ],
     marked: around(marked.value),
     broken: broken.value.flatMap(around),
   };
@@ -201,7 +218,7 @@ const odd = computed(() => {
   const { grids, layers } = entered.value!;
   return [...new Set(layers.flatMap((layer) => [...layer.misprinted, ...layer.odd]).flatMap((place) => cellsAt(grids, place)))];
 });
-const pointAtOdd = () => { pointed.value = { row: null, wrong: odd.value.map((cell) => [cell]) }; };
+const pointAtOdd = () => { pointed.value = { rows: [], wrong: odd.value.map((cell) => [cell]) }; };
 const mayBeEmpty = (event: Event) => changeMeaning(props.document, ({ empty: _, ...meaning }) => ({ ...meaning, ...((event.target as HTMLInputElement).checked && { empty: true as const }) }));
 
 /** Puts End on the sheet, or one of the answers that the engine found. */
@@ -217,31 +234,64 @@ function add({ rule }: Choice) {
 }
 function remove({ index }: Line) {
   point(null);
+  if (index === editing.value) building.close();
   removeRule(props.document, index);
 }
+const textOf = ({ parts }: Line) => parts.map((part) => (typeof part === "string" ? part : part.text)).join("");
+/** Puts the sentence of a rule on a line of its own at the end of the text for the player. */
+function quote(line: Line) {
+  emit("write", [props.rules, textOf(line)].filter((text) => text.trim()).join("\n"));
+  emit("done");
+}
+
+// ---- The workbench -----------------------------------------------------------------------------------------------------
+
+/** The puzzle has less room while a rule is built, and all of it stays in sight. */
+watch(() => editing.value !== null, () => void nextTick(fit));
+function build(row: Row | null) {
+  ruling.open(null);
+  point(null);
+  building.begin(row?.id);
+}
+function edit({ index }: Line) {
+  ruling.open(null);
+  point(null);
+  building.open(index);
+}
+/** The keyboard goes on at the line of the rule. */
+async function finish() {
+  const index = editing.value;
+  building.close();
+  point(null);
+  await nextTick();
+  document.querySelector<HTMLElement>(`[data-rule="${index}"] button[data-edit]`)?.focus();
+}
+const pointAt = (option: Option | null) => { pointed.value = option?.marks.length ? { rows: rowsOf(option.marks), wrong: [] } : null; };
+const own = computed(() => new Set(reading.value.rules.flatMap((rule, index) => ("use" in rule ? [] : [index]))));
 
 /** What a list of rules asks for. `row` are the marks that it is about. */
 const changes = (row: Row | null) => ({
   fill: ({ index }: Line, blank: string, value: string | number) => fillIn(props.document, index, blank, value),
-  remove, add, point: (wrong: Spot[] | null) => point(wrong && row, wrong),
+  remove, add, edit, quote, build: () => build(row), point: (wrong: Spot[] | null) => point(wrong && row, wrong),
 });
 /** The rules that can't hold together, with their sentences. A click opens the marks that one is about. */
 const clash = computed(() => (verdict.value?.clash ?? []).map(({ index, spots }) => ({
-  index, spots, words: lines.value[index]!.parts.map((part) => (typeof part === "string" ? part : part.text)).join(""),
+  index, spots, words: textOf(lines.value[index]!),
 })));
-const openRule = (index: number) => ruling.open(marksOfRule(reading.value.rules[index]!.with)[0] ?? "");
+const openRule = (index: number) => ruling.open(marksOfRule(reading.value.rules[index]!)[0] ?? "");
 
 /** The first Esc closes what is open in the view, and tells so. */
 function escape(): boolean {
+  if (editing.value !== null) return void finish(), true;
   if (opened.value === null) return false;
   ruling.open(null);
   return true;
 }
-defineExpose({ fit, zoom, escape });
+defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== null) });
 </script>
 
 <template>
-  <div class="rules-view" :class="{ bare: !startEngine }">
+  <div class="rules-view" :class="{ building: editing !== null }">
     <aside class="panel for-player" aria-label="Rules for the player">
       <h2 class="hidden">Rules for the player</h2>
       <RulesPanel :rules="rules" @write="$emit('write', $event)" @done="$emit('done')" />
@@ -262,6 +312,7 @@ defineExpose({ fit, zoom, escape });
         @contextmenu.prevent
       />
       <button type="button" class="answer" :aria-pressed="visible" @click="visible = !visible">{{ visible ? "Hide the answer" : "Show the answer" }}</button>
+      <BuildPanel v-if="editing !== null" :building="building" :line="edited" @done="finish" @point="pointAt" />
     </div>
 
     <aside class="panel meaning" aria-label="What it means">
@@ -318,7 +369,7 @@ defineExpose({ fit, zoom, escape });
 
         <section v-if="startEngine && entered" class="everywhere-rules">
           <h3 class="eyebrow">Everywhere</h3>
-          <RuleList :lines="linesOf()" :open="opened === ''" :choices="choices" about="everywhere" v-on="changes(null)" />
+          <RuleList :lines="linesOf()" :open="opened === ''" :choices="choices" about="everywhere" :own="own" :editing="editing" v-on="changes(null)" />
           <button type="button" class="add" :aria-expanded="opened === ''" @click="toggle('')"><Icon name="plus" />Add a rule</button>
         </section>
 
@@ -345,7 +396,7 @@ defineExpose({ fit, zoom, escape });
                   <option v-for="subject in told.subjects" :key="subject" :selected="subject === told.subject">{{ subjectWords(row, subject) }}</option>
                 </select><template v-else-if="told.subject !== undefined">{{ subjectWords(row, told.subject) }}</template>{{ told.after }}
               </p>
-              <RuleList v-if="startEngine && entered" :lines="linesOf(row.id)" :open="opened === row.id" :choices="choices" :about="nameOf(row)" :single="countOf(row) === 1" v-on="changes(row)" />
+              <RuleList v-if="startEngine && entered" :lines="linesOf(row.id)" :open="opened === row.id" :choices="choices" :about="nameOf(row)" :single="countOf(row) === 1" :own="own" :editing="editing" v-on="changes(row)" />
             </li>
           </ul>
           <p v-if="!startEngine && reading.rules.length" class="why">
@@ -390,8 +441,8 @@ defineExpose({ fit, zoom, escape });
   > .for-player { border-right: 1px solid var(--line); border-left: 0; }
   .rules textarea { min-height: 16rem; max-height: none; }
 
-  .stage { position: relative; min-width: 0; min-height: 0; }
-  .drawn-puzzle { position: absolute; inset: 0; overflow: hidden; background: var(--sheet); contain: strict; cursor: grab; touch-action: none; user-select: none; }
+  .stage { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+  .drawn-puzzle { overflow: hidden; background: var(--sheet); contain: strict; cursor: grab; touch-action: none; user-select: none; }
   .drawn-puzzle.dragged { cursor: grabbing; }
   .answer { position: absolute; top: 0; left: 50%; translate: -50%; border-radius: 0 0 0.375rem 0.375rem; background: #17403e; white-space: nowrap; }
   .answer:hover { background: #23615d; }
@@ -417,7 +468,9 @@ defineExpose({ fit, zoom, escape });
 
   .rule-lines > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.125rem 0.25rem; padding: 0.375rem 0.25rem 0.375rem 0.5rem; border-left: 2px solid var(--edge); }
   .rule-lines > li:hover { background: var(--raised); }
-  .rule-lines .only-icon { align-self: start; padding: 0.0625rem; color: var(--quiet); }
+  .rule-lines > .editing { border-color: var(--start); background: var(--raised); }
+  .rule-lines .does { display: flex; align-self: start; }
+  .rule-lines .only-icon { padding: 0.0625rem; color: var(--quiet); }
   .rule-lines .icon { width: 0.875rem; height: 0.875rem; }
   .drawn .rule-lines { margin-left: 1.125rem; }
   .sentence { line-height: 1.6; overflow-wrap: anywhere; }
@@ -431,7 +484,8 @@ defineExpose({ fit, zoom, escape });
   .choices summary:hover { color: var(--text); }
   .looks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
   .looks svg { width: 1.375rem; height: 1.375rem; }
-  .choices button { display: grid; place-content: start; gap: 0.125rem; width: 100%; padding: 0.375rem 0.5rem; border-color: var(--line); background: var(--deep); text-align: left; }
+  .choices .own { display: flex; align-items: center; gap: 0.375rem; border-style: dashed; border-color: var(--edge); background: none; }
+  .choices button:not(.own) { display: grid; place-content: start; gap: 0.125rem; width: 100%; padding: 0.375rem 0.5rem; border-color: var(--line); background: var(--deep); text-align: left; }
 
   .prove { flex: none; border-top: 1px solid var(--line); border-bottom: 0; background: var(--deep); }
   .prove > button { padding-block: 0.5rem; }
@@ -445,6 +499,11 @@ defineExpose({ fit, zoom, escape });
   .verdict strong { font-size: 1rem; }
   .verdict.one { border-color: #5fc27e; }
   .verdict:is(.more, .none) { border-color: #ff9a8d; }
+}
+/* A narrow window has no room for the text of the player beside the blocks. */
+@media (max-width: 60rem) {
+  .rules-view.building { grid-template-columns: minmax(0, 1fr) clamp(17.5rem, 26vw, 24rem); }
+  .rules-view.building > .for-player { display: none; }
 }
 @media (max-width: 79rem) {
   .with-help .rules-view { grid-column: 1 / 4; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }

@@ -204,6 +204,14 @@ function readMeaning(value: unknown, looks: Source): Meaning {
   };
   const rules = list.map((value): MeantRule => {
     const rule = asObject(value, "A rule for the engine");
+    if (rule.use === undefined) {
+      const each = optional(rule, "each", (places) => {
+        const tree = readTree(places, 0);
+        if (!Array.isArray(tree) || tree.length !== 2 || typeof tree[0] !== "string") throw new Error("A rule has a name for each of its places.");
+        return tree as [string, Tree];
+      });
+      return { ...each, must: readTree(field(rule, "must"), 0) };
+    }
     const blanks = Object.entries(asObject(field(rule, "with"), "What a rule is filled in with"));
     return {
       use: readString(field(rule, "use"), "The name of a rule"),

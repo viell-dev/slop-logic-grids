@@ -1,0 +1,54 @@
+/** What the tests of the Rules view share: a puzzle that has rules, and the parts of the panel beside it. */
+import { readFileSync } from "node:fs";
+import type { Locator, Page } from "@playwright/test";
+import type { Point } from "../src/geometry/names";
+import { expect, type Designer } from "./designer";
+
+export const withEngine = process.env.VITE_ENGINE !== "off";
+export type File = {
+  version: number;
+  grids: Record<string, { cells: number[][] }>;
+  looks: Record<string, object>;
+  start: Record<string, { look: string; text?: string; cells?: string[] }>;
+  end: Record<string, { look: string; text?: string }>;
+  meaning?: { marks: object; rules: { use: string; with: Record<string, unknown> }[]; numbers?: object };
+  play?: object;
+};
+/** Without a name five by five with three cages, two dots, three rules and one answer. */
+export const puzzle = (change: (file: File) => void = () => {}, name = "dots-and-cages"): string => {
+  const file = JSON.parse(readFileSync(new URL(`../examples/${name}.json`, import.meta.url), "utf8")) as File;
+  change(file);
+  return JSON.stringify(file);
+};
+export const bare = (file: File) => {
+  delete file.meaning;
+  file.version = 6;
+};
+
+export const panel = (page: Page) => page.getByRole("complementary", { name: "What it means" });
+export const row = (page: Page, name: string) => panel(page).locator("button.row", { hasText: name });
+export const rulesFor = (page: Page, name: string) => panel(page).getByRole("list", { name: `Rules for ${name}` }).getByRole("listitem");
+export const offers = (page: Page, name: string) => panel(page).getByRole("list", { name: `Ready-made rules for ${name}` });
+export const prove = (page: Page) => panel(page).getByRole("button", { name: "Prove", exact: true });
+export const verdict = (page: Page) => panel(page).getByRole("status");
+/** How many outlines there are on the sheet of the view, around marks or cells that are lit, and around those that are wrong. */
+export const outlines = (page: Page, layer: "selection" | "overlay") => page.getByRole("region", { name: "Puzzle" }).locator(`[data-layer="${layer}"] > g`);
+
+export async function open(designer: Designer, text: string): Promise<void> {
+  await designer.load(text);
+  await expect(designer.message()).toContainText("puzzle.json");
+  await designer.button("Rules").click();
+  await expect(panel(designer.page)).toBeVisible();
+}
+export async function clickAt(page: Page, [x, y]: Point): Promise<void> {
+  const place = await page.getByRole("region", { name: "Puzzle" }).evaluate((host, [x, y]) => {
+    const { a, e, f } = new DOMMatrix(getComputedStyle(host.querySelector(".world")!).transform);
+    const { left, top } = host.getBoundingClientRect();
+    return [left + e + x * 56 * a, top + f + y * 56 * a] as const;
+  }, [x, y] as const);
+  await page.mouse.click(...place);
+}
+export const add = async (page: Page, list: Locator, sentence: string | RegExp) => {
+  await list.getByRole("button", { name: sentence }).click();
+  await expect(list).toBeHidden();
+};

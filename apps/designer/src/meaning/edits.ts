@@ -77,17 +77,20 @@ function paintsOfClues(document: DesignDocument): PaintChoice[] {
 
 /** Leaves out the sorts of marks that nothing is said about. A design without any meaning says nothing about it. */
 function tidy(meaning: Meaning): Meaning | undefined {
-  const spoken = new Set(meaning.rules.flatMap((rule) => marksOfRule(rule.with)));
+  const spoken = new Set(meaning.rules.flatMap(marksOfRule));
   const marks = Object.fromEntries(Object.entries(meaning.marks).filter(([id, { about }]) => spoken.has(id) || about !== undefined));
   return meaning.rules.length || Object.keys(marks).length || meaning.numbers || meaning.empty ? { ...meaning, marks } : undefined;
 }
 
-export const addRule = (document: DesignDocument, rule: MeantRule, drawn: readonly Drawn[], sights: ReadonlyMap<string, Sight>): void =>
+/** Puts a rule in the place of another one, or adds it. */
+export const setRule = (document: DesignDocument, index: number, rule: MeantRule, drawn: readonly Drawn[], sights: ReadonlyMap<string, Sight>): void =>
   changeMeaning(document, (meaning) => ({
     ...meaning,
     marks: { ...meaning.marks, ...Object.fromEntries(drawn.map(({ id, sort }) => [id, withSubject(sort, sights.get(id)?.subjects)])) },
-    rules: [...meaning.rules, rule],
+    rules: meaning.rules.toSpliced(index, 1, rule),
   }));
+export const addRule = (document: DesignDocument, rule: MeantRule, drawn: readonly Drawn[], sights: ReadonlyMap<string, Sight>): void =>
+  setRule(document, document.meaning.rules.length, rule, drawn, sights);
 
 /** What a number is usually about depends on where the others stand. For a rule it stays, whatever is drawn later. */
 const withSubject = (sort: Sort, [subject]: readonly Subject[] = []): Sort =>
@@ -104,5 +107,5 @@ export const removeRule = (document: DesignDocument, index: number): void =>
 export const fillIn = (document: DesignDocument, index: number, blank: string, value: Tree): void =>
   changeMeaning(document, (meaning) => ({
     ...meaning,
-    rules: meaning.rules.map((rule, i) => (i === index ? { ...rule, with: { ...rule.with, [blank]: value } } : rule)),
+    rules: meaning.rules.map((rule, i) => (i === index && "use" in rule ? { ...rule, with: { ...rule.with, [blank]: value } } : rule)),
   }));

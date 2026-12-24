@@ -32,6 +32,15 @@ export const RULES_HINTS: readonly Hint[] = [
   { keys: ["Ctrl", "Wheel"], does: "zoom" },
 ];
 
+/** What it says while a rule is built there. */
+export const BUILD_HINTS: readonly Hint[] = [
+  { keys: ["Esc"], does: "finish the rule" },
+  { keys: ["Arrows"], does: "go through what fits" },
+  { keys: ["Enter"], does: "put it in" },
+  { keys: ["Del"], does: "take a block out" },
+  { keys: ["Click"], does: "put a mark in" },
+];
+
 /** The tools on the rail, in order. Those of later slices join here. */
 export const TOOLS: readonly ToolEntry[] = [
   {

@@ -31,7 +31,7 @@ import SelectedPanel from "./SelectedPanel.vue";
 import { Shapes } from "./Shapes";
 import { altGr, altName, mac, numberKey, shortcutLetter } from "./shortcuts";
 import { Studio } from "./studio";
-import { LABEL_HINTS, LOOK_HINTS, PAGE_HINTS, RULES_HINTS, textHints, TOOLS, WORDS_HINTS } from "./toolList";
+import { BUILD_HINTS, LABEL_HINTS, LOOK_HINTS, PAGE_HINTS, RULES_HINTS, textHints, TOOLS, WORDS_HINTS } from "./toolList";
 import ToolsetColumn from "./ToolsetColumn.vue";
 
 /** Where designs are kept, and the one that the designer goes on with. */
@@ -81,7 +81,8 @@ const DRAWINGS = [
 
 const tool = computed(() => TOOLS.find((entry) => entry.id === state.tool)!);
 const hints = computed(() => {
-  if (instead.value) return instead.value === "rules" ? RULES_HINTS : PAGE_HINTS;
+  if (instead.value === "rules") return rulesView.value?.isBuilding ? BUILD_HINTS : RULES_HINTS;
+  if (instead.value) return PAGE_HINTS;
   if (state.looking) return LOOK_HINTS;
   if (state.tool === "area" && state.caret) return LABEL_HINTS;
   if (state.tool === "select" && state.caret) return WORDS_HINTS;
@@ -389,7 +390,8 @@ function onOtherKey(event: KeyboardEvent, key: string, run: (action: () => unkno
     if (key === "o") return run(askOpen);
     if (key === "e") return run(switchExport);
     if (key === "0") return run(fit);
-    if (takesText(event.target)) return;
+    // A search that is still empty has nothing of its own to undo.
+    if (takesText(event.target) && !(event.target as HTMLElement).matches('[type="search"]:placeholder-shown')) return;
     if (key === "z") return run(() => (event.shiftKey ? studio.redo() : studio.undo()));
     return key === "y" ? run(() => studio.redo()) : undefined;
   }
