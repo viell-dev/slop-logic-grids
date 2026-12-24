@@ -244,7 +244,7 @@ describe.runIf(withEngine)("A drawing with rules", () => {
 
 /** A grid where every cell takes a 1 or a 2. */
 const onesAndTwos = (grid: Field): Entered => ({
-  grid, layers: [{ tool: "Write", word: "digit", on: "cell", places: [...grid.cells], numbers: [1, 2], empty: false, printed: new Map(), end: new Map(), misprinted: [], odd: [], open: [] }],
+  grids: [grid], layers: [{ tool: "Write", word: "digit", on: "cell", places: [...grid.cells], numbers: [1, 2], empty: false, printed: new Map(), end: new Map(), misprinted: [], odd: [], open: [] }],
 });
 
 /** Every line of the engine is asked for its cells by breaking a rule there, on boards that also have holes. */

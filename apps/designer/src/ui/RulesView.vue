@@ -182,8 +182,8 @@ function setRange(end: "from" | "to", event: Event) {
 const begin = (event?: Event) => beginWith(props.document, event && (event.target as HTMLSelectElement).value as Entry);
 /** The cells with something that the player couldn't enter. */
 const odd = computed(() => {
-  const { grid, layers } = entered.value!;
-  return [...new Set(layers.flatMap((layer) => [...layer.misprinted, ...layer.odd]).flatMap((place) => cellsAt(grid, place)))];
+  const { grids, layers } = entered.value!;
+  return [...new Set(layers.flatMap((layer) => [...layer.misprinted, ...layer.odd]).flatMap((place) => cellsAt(grids, place)))];
 });
 const pointAtOdd = () => { pointed.value = { row: null, wrong: odd.value.map((cell) => [cell]) }; };
 const mayBeEmpty = (event: Event) => changeMeaning(props.document, ({ empty: _, ...meaning }) => ({ ...meaning, ...((event.target as HTMLInputElement).checked && { empty: true as const }) }));
