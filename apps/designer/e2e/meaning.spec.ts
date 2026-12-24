@@ -1,5 +1,6 @@
 /** The Rules view: from what was drawn to a verdict. The website without the engine lists the marks and says no more. */
 import type { Page } from "@playwright/test";
+import type { Point } from "../src/geometry/names";
 import { expect, test } from "./designer";
 import { add, bare, clickAt, offers, open, outlines, panel, prove, puzzle, row, rulesFor, verdict, withEngine, type File } from "./rulesView";
 
@@ -508,6 +509,71 @@ test.describe("with the engine", () => {
     await panel(page).getByRole("button", { name: /^Stop/ }).click();
     await expect(prove(page)).toBeEnabled();
     await expect(verdict(page)).toBeHidden();
+  });
+
+  test("every change takes the verdict away, and only a proof brings it back", async ({ designer, page }) => {
+    await open(designer, puzzle(({ meaning }) => meaning!.rules.push({ use: "no repeats nearby", with: { digit: "@Write", touch: "by side" } })));
+    const remove = (name: string) => rulesFor(page, name).first().getByRole("button", { name: "Remove this rule" }).click();
+    const highest = async (number: string) => {
+      await panel(page).getByLabel("Highest number").fill(number);
+      await page.keyboard.press("Enter");
+    };
+    const draw = async (view: "Start" | "End", tool: string, at: Point) => {
+      await designer.button(view).click();
+      await designer.tool(tool).click();
+      await designer.drag([at, at], "right");
+      await designer.button("Rules").click();
+    };
+    const undo = () => page.keyboard.press("Control+z");
+    const changes: [what: string, does: () => Promise<unknown>][] = [
+      ["other numbers", () => highest("6")],
+      ["undo", undo],
+      ["another word in a rule", () => rulesFor(page, "everywhere").getByRole("combobox").selectOption("by side or corner")],
+      ["undo", undo],
+      ["redo", () => page.keyboard.press("Control+y")],
+      ["undo", undo],
+      ["another number in a rule", async () => {
+        await rulesFor(page, "Black dot").getByRole("spinbutton").fill("3");
+        await page.keyboard.press("Enter");
+      }],
+      ["undo", undo],
+      ["a rule less", () => remove("Cage")],
+      ["a rule more", async () => {
+        await row(page, "Cage").click();
+        await add(page, offers(page, "Cage"), "add up to its number");
+      }],
+      ["a mark less in Start", () => draw("Start", "Symbol", [4, 4.5])],
+      ["undo", undo],
+      ["a digit less in End", () => draw("End", "Text", [0.5, 0.5])],
+      ["undo", undo],
+    ];
+    for (const [what, does] of changes) {
+      await prove(page).click();
+      await expect(verdict(page), `before ${what}`).toBeVisible();
+      await does();
+      await expect(verdict(page), what).toBeHidden();
+      await expect(prove(page), what).toBeEnabled();
+    }
+    // What the player reads is nothing that the program proves anything about.
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("Exactly one answer");
+    await rulesFor(page, "Cage").getByRole("button", { name: "Put this sentence into the text for the player" }).click();
+    await expect(page.getByRole("complementary", { name: "Rules for the player" })).toContainText("add up to its number");
+    await expect(verdict(page)).toContainText("Exactly one answer");
+  });
+
+  test("a change ends the proof that is running", async ({ designer, page }) => {
+    await open(designer, slow);
+    const stop = panel(page).getByRole("button", { name: /^Stop/ });
+    await prove(page).click();
+    await expect(stop).toBeVisible();
+    await panel(page).getByLabel("Highest number").fill("14");
+    await page.keyboard.press("Enter");
+    await expect(stop).toBeHidden();
+    await expect(verdict(page)).toBeHidden();
+    // Now there are enough numbers, which shows at once.
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("More than one answer");
   });
 
   test("a proof that takes too long is no verdict", async ({ designer, page }) => {
