@@ -158,7 +158,8 @@ impl Blocks {
     /// Takes a rule with its own `each` and `must`, which can be unfinished.
     pub fn of(puzzle: &Puzzle, rules: &[Value], rule: &Value) -> Self {
         let rules: Vec<_> = rules.iter().map(Rule::read).collect();
-        let blocker = Blocker::new(puzzle, &rules);
+        let teller = Teller::new(puzzle, &rules);
+        let blocker = Blocker::new(&teller);
         let root = blocker.root(rule);
         Self {
             root,
@@ -231,8 +232,21 @@ impl Blocks {
     }
 }
 
-struct Blocker<'a> {
-    teller: Teller<'a>,
+/// The names in a rule, in the order in which its blocks show them. `outer` is the one that the rule
+/// is said for.
+pub fn in_order<'a>(teller: &Teller<'a>, rule: &'a Value, outer: Option<usize>) -> Vec<usize> {
+    let blocker = Blocker {
+        outer,
+        ..Blocker::new(teller)
+    };
+    blocker.root(rule);
+    blocker.shown.into_inner()
+}
+
+struct Blocker<'t, 'a> {
+    teller: &'t Teller<'a>,
+    /// The name of each place that the rule is said for, if it has one already.
+    outer: Option<usize>,
     /// The names that the blocks show, in this order.
     shown: RefCell<Vec<usize>>,
 }
@@ -255,10 +269,11 @@ impl Form {
     }
 }
 
-impl<'a> Blocker<'a> {
-    fn new(puzzle: &'a Puzzle, rules: &'a [Rule<'a>]) -> Self {
+impl<'t, 'a> Blocker<'t, 'a> {
+    fn new(teller: &'t Teller<'a>) -> Self {
         Self {
-            teller: Teller::new(puzzle, rules),
+            teller,
+            outer: None,
             shown: RefCell::default(),
         }
     }
@@ -295,7 +310,12 @@ impl<'a> Blocker<'a> {
             let among = self.teller.tree(&each[1], &scope, 1).into_many();
             let path = vec!["each".into(), 1.into()];
             let places = block(&each[1], &Slot::PLACES, &scope, path);
-            let name = self.teller.new_name(&each[0], &among, &mut scope);
+            let name = if let Some(name) = self.outer {
+                scope.extend(each[0].as_str().map(|word| (word, name)));
+                name
+            } else {
+                self.teller.new_name(&each[0], &among, &mut scope)
+            };
             let new = self.new_name(name, How::One);
             Shows::Parts {
                 parts: vec![text("for every "), new, text(" among "), places],
