@@ -338,9 +338,14 @@ impl TreeReader<'_> {
                 if let Some(named) = found {
                     return Some(Part::Named(named));
                 }
+                let numbers = if things.contains(&Thing::Field) && self.report.filled.is_none() {
+                    ", and no item has a number of that name"
+                } else {
+                    ""
+                };
                 let (things, tree) = (Thing::list(things), quote(tree));
-                self.report
-                    .fail(format!("The puzzle has no {things} called {tree}."), path)
+                let text = format!("The puzzle has no {things} called {tree}{numbers}.");
+                self.report.fail(text, path)
             }
             _ => self.read(tree, slot, scope, path).map(Part::Tree),
         }

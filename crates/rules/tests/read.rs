@@ -66,7 +66,7 @@ fn one_kind_of_place_is_never_taken_for_another() {
         (
             &cages,
             json!(["=", 1, ["value", "total", "g"]]),
-            "must/2/1: The puzzle has no layer or mark called 'total'.",
+            "must/2/1: The puzzle has no layer or mark called 'total', and no item has a number of that name.",
         ),
     ] {
         assert_eq!(told(&json!({ "each": each, "must": must })), [text]);

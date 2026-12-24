@@ -20,6 +20,7 @@ fn board(rules: &Value) -> String {
         "sets": {
             "cage": [{ "cells": ["f:0,0", "f:1,0"], "goal": 4 }],
             "arrow": [{ "cells": ["f:0,1", "f:1,1"], "length": 4 }],
+            "unit": [{ "cells": ["f:0,1", "f:1,1"], "size": 4 }],
         },
         "rules": rules,
     });
@@ -71,6 +72,11 @@ fn what_was_filled_in_is_part_of_the_sentence() {
             "add up",
             json!({ "digit": "digit", "group": ["given", "arrow"], "sum": "length" }),
             "The digits in an arrow add up to its length.",
+        ),
+        (
+            "add up",
+            json!({ "digit": "digit", "group": ["given", "unit"], "sum": "size" }),
+            "The digits in a unit add up to its size.",
         ),
         (
             "in order",
