@@ -143,8 +143,8 @@ Press **Rules** beside Start, End and Play. On the left are the rules in your ow
 player reads them. The program can't read those. On the right you tell it what your marks mean.
 
 1. **The player enters** says what goes into the grid: numbers, letters, paint, symbols, a line or
-   walls. It comes from End. You can change which numbers there are, and set them before there is an
-   End.
+   walls. It comes from End. You can change which numbers there are. As long as End is empty, you
+   choose here what goes into the grid, and Play has the tool for it.
 2. **Everywhere** holds rules for the whole grid, such as no repeats in rows and columns.
 3. **What you drew** lists your marks, sorted by how they look. Click a line, or a mark on the
    sheet, to see the rules that such marks can have. All marks of that line get the rule together.

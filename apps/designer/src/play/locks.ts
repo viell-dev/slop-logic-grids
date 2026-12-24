@@ -2,8 +2,10 @@
 import { cellRule, lockKey } from "../document/choices";
 import { placeOf, type AnswerKind, type Key, type Lock, type Role } from "../document/design";
 import type { DesignDocument } from "../document/document";
+import { SHEET } from "../document/inks";
 import { fillsPlace, paintOf } from "../document/texts";
 import { gridOf, type Cell } from "../geometry/names";
+import { contrast, inkOn } from "../sheet/contrast";
 
 export interface LookGroup {
   look: Lock["look"];
@@ -42,7 +44,10 @@ export class StartRules {
     return fixed;
   }
 
-  /** Suggest a stop only if distinct fills account for all blanks. Never split one look by grid or position. */
+  /**
+   * Suggest a stop only if distinct fills account for all blanks. Never split one look by grid or position. As long as
+   * nothing is written, dark cells are stops for texts.
+   */
   stops(kind: AnswerKind, grids: string[], occupied?: Pick<Set<Cell>, "has">): Set<Cell> {
     const skip = new Set<Cell>();
     const enabled = new Set(grids);
@@ -69,9 +74,9 @@ export class StartRules {
       }
     }
     for (const [group, keys] of fills) {
-      const fixed = group.override ? group.override === "skip" : keys.every((key) => {
+      const fixed = group.override ? group.override === "skip" : !occupied ? kind === "Write" && isDark(group.look) : keys.every((key) => {
         const cell = placeOf(key);
-        return complete.has(gridOf(cell)!) && !occupied?.has(cell);
+        return complete.has(gridOf(cell)!) && !occupied.has(cell);
       });
       const list = fixed ? group.fixed : group.free;
       for (const key of keys) {
@@ -82,3 +87,6 @@ export class StartRules {
     return skip;
   }
 }
+
+/** Whether what is written on the sheet could hardly be read on it. */
+const isDark = (look: Lock["look"]): boolean => "paint" in look && typeof look.paint === "string" && look.paint !== "auto" && contrast(look.paint, inkOn(SHEET)) < 2;

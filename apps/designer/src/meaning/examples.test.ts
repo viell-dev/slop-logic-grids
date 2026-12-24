@@ -1,14 +1,19 @@
 /** Our own puzzles get their rules as an author would give them: with ready-made ones that the engine offers and fills in. */
 import { describe, expect, it } from "vitest";
 import type { DesignDocument } from "../document/document";
-import type { Play } from "../document/design";
+import { readFileSync } from "node:fs";
+import type { Proof } from "@logic-grids/engine";
+import type { Meaning, Play } from "../document/design";
 import { engine, withEngine } from "../testing/engine";
 import { meaningOf, take } from "../testing/meaning";
 import { example } from "../testing/pictures";
+import { beginWith, setNumbers, type Entry } from "./edits";
 
 /** The name of a rule, and the mark that it is about. Without one it is about the answer. */
 type Added = [use: string, about?: string];
 interface Given { rules: Added[]; play?: Play }
+/** For a puzzle whose End is still empty, what the author says that the player enters. */
+interface Begun { entry: Entry; numbers?: Meaning["numbers"]; rules: Added[] }
 
 const PUZZLES: Record<string, Given> = {
   "binary-strip": { rules: [["as often as"], ["never three alike"]] },
@@ -32,6 +37,17 @@ const PUZZLES: Record<string, Given> = {
   "two-cage-styles": { rules: [["no repeats"], ["add up", "area dashes"], ["multiply", "area #c8452f"]] },
   "up-and-away": { rules: [["coloured runs", "text clue"]] },
 };
+
+const WITHOUT_END: Record<string, Begun> = {
+  "coloured-picture": { entry: "paint", rules: [["coloured runs", "text clue"]] },
+  "nine-boxes": { entry: "numbers", rules: [["no repeats"], ["no repeats", "border heavy"]] },
+  "split-sums": { entry: "numbers", numbers: { from: 1, to: 9 }, rules: [["add up", "text part"], ["no repeats", "text part"]] },
+};
+/** The answer of a puzzle that is kept with the engine, which knows its rules in the words of its own file. */
+function answerOf(name: string): Record<string, number> {
+  const { answer } = JSON.parse(readFileSync(new URL(`../../../../crates/engine/puzzles/examples/${name}.json`, import.meta.url), "utf8")) as { answer: Record<string, Record<string, number>> };
+  return Object.values(answer)[0]!;
+}
 
 /** The marks that a few words describe: their kind, and the colour or the place where that isn't enough. */
 function idOf(document: DesignDocument, words: string): string {
@@ -57,5 +73,19 @@ describe.runIf(withEngine)("Our own puzzles", () => {
     expect(proof.verdict).toBe("one");
     const found = puzzle.values(proof.answers[0]!).map((values) => new Map([...values].filter(([, value]) => value !== false)));
     expect(found.map((values) => [...values].sort())).toEqual(layers.map(({ printed, end }) => [...printed, ...end].filter(([, value]) => value !== false).sort()));
+  }, 60_000);
+
+  it.each(Object.entries(WITHOUT_END))("%s has one answer before End holds it", (name, { entry, numbers, rules }) => {
+    const document = example(name);
+    beginWith(document, entry);
+    if (numbers) setNumbers(document, numbers, true);
+    for (const [use, about] of rules) take(document, use, about && idOf(document, about));
+    const { puzzle } = meaningOf(document);
+    const file = puzzle.file(document.meaning.rules);
+    expect(engine.check(file, puzzle.answer(), { ms: 20_000 })).toMatchObject({ verdict: "open" });
+    const proof = engine.prove(file, { ms: 20_000 }) as Proof;
+    expect(proof.verdict).toBe("one");
+    const found = [...puzzle.values(proof.answers[0]!)[0]!].map(([cell, value]) => [cell.slice("g1/".length), value]);
+    expect(Object.fromEntries(found)).toEqual(answerOf(name));
   }, 60_000);
 });

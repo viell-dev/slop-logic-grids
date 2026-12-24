@@ -1,6 +1,9 @@
 /** Changes of what the puzzle means. Each is one step that undo takes back, and belongs to neither drawing. */
-import type { MeantRule, Meaning, Tree } from "../document/design";
+import { choiceKey } from "../document/choices";
+import { placeOf, type Answers, type Ink, type MeantRule, type Meaning, type PaintChoice, type Tree } from "../document/design";
 import type { DesignDocument } from "../document/document";
+import { fillsPlace, paintOf } from "../document/texts";
+import { asChoice } from "../play/brushes";
 import { marksOfRule, type Drawn } from "./drawn";
 
 export function changeMeaning(document: DesignDocument, change: (meaning: Meaning) => Meaning): void {
@@ -22,6 +25,53 @@ export function setNumbers(document: DesignDocument, numbers: Meaning["numbers"]
     const Write = { ...write, choices: [...new Set(texts.join(""))].sort().join(""), ...(numbers.to > 9 && { long: true }) };
     draft.set("play", "settings", { ...play, answers: { ...play.answers, Write } });
   }, null);
+}
+
+const DARK: Ink = "#1a2030";
+const LINE = { ink: "#2f6fbf", width: 0.14, dash: "solid" } as const;
+/** What the player can enter into a puzzle whose End is empty, in words. */
+export const ENTRIES = {
+  numbers: "numbers", paint: "paint in cells", stars: "stars in cells", line: "a line from cell to cell", loop: "a line along sides", walls: "walls between areas",
+};
+export type Entry = keyof typeof ENTRIES;
+
+/** Says what the player enters while End is empty, and gives Play the tool for it. Without an entry, that is open again. */
+export function beginWith(document: DesignDocument, entry?: Entry): void {
+  if (entry === "numbers") return setNumbers(document, { from: 1, to: longestLine(document) }, true);
+  const answers: Answers = entry === "paint" ? { Shade: { choices: paintsOfClues(document) } }
+    : entry === "stars" ? { Place: { choices: [{ look: { shape: "star", ink: "auto", size: 0.6 } }] } }
+    : entry === "line" ? { Connect: { choices: [{ ...LINE, ends: ["none", "none"] }] } }
+    : entry === "loop" ? { Trace: { choices: [LINE] } }
+    : entry === "walls" ? { Divide: { added: true } } : {};
+  const { fills: _, borders: __, answers: ___, ...play } = document.play;
+  const { numbers: ____, ...meaning } = document.meaning;
+  document.edit((draft) => {
+    draft.set("play", "settings", entry || Object.keys(play).length ? { ...play, ...(entry && { answers }) } : undefined);
+    draft.set("meaning", "all", tidy(meaning));
+  }, null);
+}
+
+/** How many cells the longest line has, but at most 9, as a line often holds each number once. */
+function longestLine({ fields }: DesignDocument): number {
+  const { cells, lattice } = fields.list.find(({ block }) => !block)!;
+  const lines = new Map<number, number>();
+  for (const cell of cells) {
+    const lane = lattice.lane(cell, lattice.axes[0]!);
+    lines.set(lane, (lines.get(lane) ?? 0) + 1);
+  }
+  return Math.min(9, Math.max(...lines.values()));
+}
+
+/** The paints that the clues beside the grid count, or else a dark one. */
+function paintsOfClues(document: DesignDocument): PaintChoice[] {
+  const paints = new Map<string, PaintChoice>();
+  for (const [key, mark] of document.marks("start")) {
+    const field = document.fields.of(placeOf(key));
+    if (!field?.block || !("text" in mark) || !fillsPlace(key, mark)) continue;
+    const choice = asChoice(field, placeOf(key), paintOf(mark)) as PaintChoice;
+    paints.set(choiceKey(choice), choice);
+  }
+  return paints.size ? [...paints.values()] : [{ paint: DARK }];
 }
 
 /** Leaves out the sorts of marks that no rule speaks about. A design without any meaning says nothing about it. */

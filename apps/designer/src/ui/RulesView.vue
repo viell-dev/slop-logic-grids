@@ -6,7 +6,7 @@ import { toSheet } from "../geometry/fields";
 import { plural } from "../geometry/kinds";
 import { gridOf, type Cell } from "../geometry/names";
 import { outlinesOf } from "../geometry/outline";
-import { addRule, changeMeaning, fillIn, removeRule, setNumbers } from "../meaning/edits";
+import { addRule, beginWith, changeMeaning, ENTRIES, fillIn, removeRule, setNumbers, type Entry } from "../meaning/edits";
 import { MOST_NUMBERS } from "../document/readFile";
 import { cellsAt, layerWords, type Layer } from "../meaning/entered";
 import { toolName } from "../play/proposal";
@@ -178,16 +178,8 @@ function setRange(end: "from" | "to", event: Event) {
   if (possible) setNumbers(props.document, next, keypad.value);
   else input.value = String(range.value![end]);
 }
-/** As many numbers as the longest line has cells, but at most 9. */
-function begin() {
-  const [grid] = props.document.fields.list.filter(({ block }) => !block);
-  const lanes = new Map<number, number>();
-  for (const cell of grid!.cells) {
-    const lane = grid!.lattice.lane(cell, grid!.lattice.axes[0]!);
-    lanes.set(lane, (lanes.get(lane) ?? 0) + 1);
-  }
-  setNumbers(props.document, { from: 1, to: Math.min(9, Math.max(...lanes.values())) }, true);
-}
+/** As long as End is empty, the author says here what goes into it. */
+const begin = (event?: Event) => beginWith(props.document, event && (event.target as HTMLSelectElement).value as Entry);
 /** The cells with something that the player couldn't enter. */
 const odd = computed(() => {
   const { grid, layers } = entered.value!;
@@ -281,11 +273,18 @@ defineExpose({ fit, zoom, escape });
                 {{ counted(odd.length, "cell") }} {{ odd.length === 1 ? "has" : "have" }} something else.
               </button>
             </p>
+            <button v-if="!reading.proposal.total" type="button" class="quiet small" @click="begin()">Something else</button>
           </template>
           <template v-else>
             <p v-for="tool in tools" :key="tool">{{ tool }}</p>
             <p v-if="unread && (startEngine || !tools.length)" class="why">{{ startEngine ? unread.why : "Nothing yet. This is read from End." }}</p>
-            <button v-if="startEngine && unread?.nothing" type="button" class="quiet" @click="begin">The player enters numbers</button>
+            <label v-if="startEngine && unread?.nothing" class="reading">
+              The player enters
+              <select @change="begin">
+                <option value="" selected disabled>…</option>
+                <option v-for="(words, entry) in ENTRIES" :key="entry" :value="entry">{{ words }}</option>
+              </select>
+            </label>
           </template>
         </section>
 
@@ -360,7 +359,7 @@ defineExpose({ fit, zoom, escape });
   .meaning ul { display: grid; gap: 0.25rem; list-style: none; }
   .meaning :is(input[type="number"], select) { padding: 0.0625rem 0.25rem; border: 1px solid var(--edge); border-radius: 0.1875rem; background: var(--deep); color: var(--text); font: inherit; }
   .meaning input[type="number"] { width: 3.5rem; }
-  .small { padding: 0.0625rem 0.375rem; font-size: 0.75rem; }
+  .small { justify-self: start; padding: 0.0625rem 0.375rem; font-size: 0.75rem; }
   .warn button { padding: 0; color: #ffcf85; text-align: left; }
   .trouble { padding: 0.75rem 0.875rem; border-bottom: 1px solid var(--line); color: #ff9a8d; }
 
