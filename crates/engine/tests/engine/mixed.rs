@@ -98,6 +98,28 @@ fn a_number_that_is_one_or_another() {
 }
 
 #[test]
+fn two_limits_for_the_same_difference() {
+    let [first, last] = ["first", "last"].map(|cell| json!(["value", "number", [cell, cells()]]));
+    let ahead = json!(["<", ["+", first, 1], last]);
+    let rule = json!(["and", ["<=", first, last], ["not", ahead]]);
+    // The last number is the same or one more, and the two cells between them hold anything.
+    assert_eq!(row(&rule), 5 * 16);
+}
+#[test]
+fn the_least_and_the_most_of_printed_numbers() {
+    for (which, value) in [("least", 1), ("most", 3)] {
+        let printed = json!([which, "x", ["given", "clue"], ["value", "clue", "x"]]);
+        let rest = json!({
+            "layers": { "number": { "on": "cell", "from": 1, "to": 3 } },
+            "marks": { "clue": { "on": "cell", "at": { "f:0,0": 2, "f:1,0": value, "f:0,1": 2 } } },
+            "rules": [{ "must": ["=", printed, ["value", "number", ["first", cells()]]] }],
+            "known": { "number": { "f:0,0": value } },
+        });
+        assert_eq!(agree(&puzzle(("square", 2, 2), &rest)), 27, "{which}");
+    }
+}
+
+#[test]
 fn numbers_that_are_all_different() {
     let own = json!(["value", "number", "c"]);
     let position = json!(["position", "c", cells()]);
