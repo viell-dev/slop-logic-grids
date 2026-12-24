@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vu
 import type { Key } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import { toSheet } from "../geometry/fields";
+import { plural } from "../geometry/kinds";
 import { gridOf, type Cell } from "../geometry/names";
 import { outlinesOf } from "../geometry/outline";
 import { addRule, changeMeaning, fillIn, removeRule, setNumbers } from "../meaning/edits";
@@ -18,6 +19,7 @@ import { Sheet } from "../sheet/sheet";
 import { UNIT } from "../sheet/units";
 import { fromPixel } from "../sheet/view";
 import type { Toolset } from "../tools/readyMade";
+import AnswerSample from "./AnswerSample.vue";
 import Icon from "./Icon.vue";
 import RuleList from "./RuleList.vue";
 import RulesPanel from "./RulesPanel.vue";
@@ -88,16 +90,13 @@ function openAt(at: readonly [number, number]) {
 // ---- What lights up ----------------------------------------------------------------------------------------------------
 
 /** What the pointer or the keyboard is on in the panel, as marks, and as cells where something is wrong. */
-const pointed = shallowRef<{ keys: Key[]; wrong: Cell[][] } | null>(null);
+const pointed = shallowRef<{ row: Row | null; wrong: Cell[][] } | null>(null);
 const point = (row: Row | null, state: State | null = null) => {
-  pointed.value = row || state ? { keys: row ? keysOf(row) : [], wrong: state ? spotsOf(state) : [] } : null;
+  pointed.value = row || state ? { row, wrong: state ? spotsOf(state) : [] } : null;
 };
 const spotsOf = (state: State): Cell[][] => (state.is === "broken" ? state.spots.map(({ cells }) => cells) : []);
 /** A line that is open stays lit. Otherwise everything shows where End breaks a rule. */
-const lit = computed(() => {
-  const open = rows.value.find(({ id }) => id === opened.value);
-  return pointed.value?.keys ?? (open ? keysOf(open) : []);
-});
+const lit = computed(() => (pointed.value ? pointed.value.row : rows.value.find(({ id }) => id === opened.value) ?? null));
 const broken = computed(() => pointed.value?.wrong ?? (opened.value ? [] : lines.value.flatMap(({ state }) => spotsOf(state))));
 const marked = computed(() => (pointed.value || opened.value ? [] : verdict.value?.cells ?? []));
 
@@ -107,8 +106,10 @@ const around = (cells: readonly Cell[]) => {
 };
 const covers = computed(() => {
   void props.revision;
+  const keys = lit.value ? keysOf(lit.value) : [];
   return {
-    lit: lit.value.length ? coveredBy(sceneOf(props.document, shown.value), "start", lit.value) : [],
+    // The heavier lines of a grid are no marks, so the boxes between them light up.
+    lit: keys.length ? coveredBy(sceneOf(props.document, shown.value), "start", keys) : (lit.value?.parts ?? []).flatMap(around),
     marked: around(marked.value),
     broken: broken.value.flatMap(around),
   };
@@ -125,7 +126,18 @@ watch([covers, scale], outline);
 const upper = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const thumbs = computed(() => new Map(rows.value.map(({ id, group: { using, text } }) => [id, thumbOf(using, text && [...text].length <= 2 ? text : undefined)])));
 const nameOf = ({ id, word }: Row) => upper(reading.value.puzzle?.word(id) ?? word);
-const outside = ({ id }: Row) => reading.value.puzzle?.outside.get(id);
+const countOf = ({ keys, parts }: Row) => parts?.length ?? keys.length;
+/** How rules read some marks, where that isn't plain. */
+function sightWords({ id, keys }: Row): string {
+  const { way, lost } = reading.value.puzzle?.sights.get(id) ?? { way: "place", lost: 0 };
+  const some = lost === keys.length ? (lost === 1 ? "It" : "They") : `${lost} of them`;
+  const words = {
+    place: "", cells: "", parts: "",
+    points: "Each is about the two cells beside it.", along: "Each is about the cells of its line.", after: "Each is about the cells that follow it.",
+  }[way];
+  if (!lost) return words;
+  return `${lost === keys.length ? "" : words} ${some} ${lost === 1 ? "tells" : "tell"} a rule nothing, ${way === "place" || way === "cells" ? `as ${lost === 1 ? "it lies" : "they lie"} beside the grid` : "as it isn't clear which cells are meant"}.`.trim();
+}
 /** The names of the answer tools, as End and Play have them, with what Write offers. */
 const tools = computed(() => {
   const { proposal } = reading.value;
@@ -181,7 +193,7 @@ const odd = computed(() => {
   const { grid, layers } = entered.value!;
   return [...new Set(layers.flatMap((layer) => [...layer.misprinted, ...layer.odd]).flatMap((place) => cellsAt(grid, place)))];
 });
-const pointAtOdd = () => { pointed.value = { keys: [], wrong: odd.value.map((cell) => [cell]) }; };
+const pointAtOdd = () => { pointed.value = { row: null, wrong: odd.value.map((cell) => [cell]) }; };
 const mayBeEmpty = (event: Event) => changeMeaning(props.document, ({ empty: _, ...meaning }) => ({ ...meaning, ...((event.target as HTMLInputElement).checked && { empty: true as const }) }));
 
 const toggle = (about: string) => ruling.open(opened.value === about ? null : about);
@@ -255,6 +267,9 @@ defineExpose({ fit, zoom, escape });
                 <input type="number" step="1" min="0" aria-label="Lowest number" :value="range.from" @change="setRange('from', $event)" /> to
                 <input type="number" step="1" min="0" aria-label="Highest number" :value="range.to" @change="setRange('to', $event)" />
               </p>
+              <p v-else-if="layer.looks" class="looks">
+                {{ plural(upper(layer.word), 2) }}: <AnswerSample v-for="(choice, i) in layer.looks" :key="i" :choice="choice" />
+              </p>
               <p v-else>{{ layerWords(layer) }}</p>
               <label v-if="isWritten(layer)" class="check"><input type="checkbox" :checked="layer.empty" @change="mayBeEmpty" /><span>Cells may stay empty</span></label>
               <p v-else-if="layer.empty" class="why">Some places stay empty.</p>
@@ -297,9 +312,9 @@ defineExpose({ fit, zoom, escape });
                 @focus="point(row)"
                 @blur="point(null)"
               >
-                <svg class="thumb" :viewBox="thumbs.get(row.id)!.box" aria-hidden="true"><Shapes :shapes="thumbs.get(row.id)!.shapes" /></svg><b>{{ row.keys.length }}</b><span>{{ nameOf(row) }}</span><small>{{ row.group.what }}</small>
+                <svg class="thumb" :viewBox="thumbs.get(row.id)!.box" aria-hidden="true"><Shapes :shapes="thumbs.get(row.id)!.shapes" /></svg><b>{{ countOf(row) }}</b><span>{{ nameOf(row) }}</span><small>{{ row.group.what }}</small>
               </component>
-              <p v-if="outside(row)" class="why">{{ outside(row) }} of them {{ outside(row) === 1 ? "lies" : "lie" }} beside the grid, where rules can't see them yet.</p>
+              <p v-if="sightWords(row)" class="why">{{ sightWords(row) }}</p>
               <RuleList v-if="startEngine && entered" :lines="linesOf(row.id)" :open="opened === row.id" :choices="choices" :about="nameOf(row)" v-on="changes(row)" />
             </li>
           </ul>
@@ -368,7 +383,9 @@ defineExpose({ fit, zoom, escape });
   .state:is(.broken, .wrong) { color: #ff9a8d; }
   .state.unfinished { color: #ffcf85; }
   .choices { margin: 0.25rem 0 0.25rem 0.5rem; }
-  .choices button { display: grid; justify-items: start; gap: 0.125rem; width: 100%; padding: 0.375rem 0.5rem; border-color: var(--line); background: var(--deep); text-align: left; }
+  .looks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+  .looks svg { width: 1.375rem; height: 1.375rem; }
+  .choices button { display: grid; place-content: start; gap: 0.125rem; width: 100%; padding: 0.375rem 0.5rem; border-color: var(--line); background: var(--deep); text-align: left; }
 
   .prove { flex: none; border-top: 1px solid var(--line); border-bottom: 0; background: var(--deep); }
   .prove > button { padding-block: 0.5rem; }

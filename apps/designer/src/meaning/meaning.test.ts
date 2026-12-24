@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Check, Proof } from "@logic-grids/engine";
-import type { AreaMark, BorderMark, Design, FillMark, Ink, Key, LineMark, Mark, MeantRule, Play, SymbolMark, TextMark } from "../document/design";
+import type { BorderMark, Key, LineMark, Mark, MeantRule, Play, SymbolMark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign, type Size } from "../document/newDesign";
 import { readDesign } from "../document/readFile";
@@ -9,7 +9,7 @@ import type { Field } from "../geometry/fields";
 import type { Cell, Place } from "../geometry/names";
 import { sidesOf } from "../geometry/shape";
 import { engine, withEngine } from "../testing/engine";
-import { entriesOf, meaningOf as read, offersFor, take } from "../testing/meaning";
+import { cage, digit, documentOf, dot, entriesOf, fill, line, meaningOf as read, offersFor, rows, square, take, text } from "../testing/meaning";
 import type { Drawn } from "./drawn";
 import { changeMeaning, fillIn, removeRule } from "./edits";
 import { layerWords, numberWords, type Entered, type Layer, type Value } from "./entered";
@@ -18,22 +18,6 @@ import { Puzzle } from "./puzzle";
 const LONG = { ms: 20_000 };
 /** The parts of a file for the engine that a drawing decides. */
 interface File { layers: Record<string, object>; known: Record<string, Record<Place, Value>>; areas: object }
-const text = (words: string, look: object = {}): TextMark => ({ look: { ink: "auto", size: 0.6, weight: 400, face: "sans", ...look }, text: words });
-const digit = (words: string) => text(words, { ink: "#2f6fbf" });
-const fill = (paint: Ink): FillMark => ({ look: { paint } });
-const dot = (ink: Ink = "auto"): SymbolMark => ({ look: { shape: "dot", ink, size: 0.24 } });
-const cage = (...cells: string[]): AreaMark => ({ look: { outline: "dashes", ink: "auto", width: 0.04 }, cells: cells.map((cell) => `g1/f:${cell}`) });
-const line = (stops: string[], ends: [LineMark["look"]["ends"][0], LineMark["look"]["ends"][1]] = ["none", "none"]): LineMark =>
-  ({ look: { ink: "auto", width: 0.1, dash: "solid", ends }, runs: [stops.map((stop) => `g1/f:${stop}`)] });
-
-function documentOf(size: Size, start: Record<Key, Mark>, end: Record<Key, Mark> = {}): DesignDocument {
-  return new DesignDocument({ ...newDesign(size), start: new Map(Object.entries(start)), end: new Map(Object.entries(end)) } as Design);
-}
-const square = (size: number): Size => ({ kind: "square", columns: size, rows: size });
-/** The digits of an answer, row by row. */
-const rows = (...lines: string[]): Record<Key, Mark> =>
-  Object.fromEntries(lines.flatMap((digits, y) => [...digits].flatMap((one, x) => (one === "." ? [] : [[`text|g1/f:${x},${y}`, digit(one)]]))));
-
 const wrong = (document: DesignDocument) => {
   const entered = entriesOf(document);
   return "why" in entered ? entered : null;

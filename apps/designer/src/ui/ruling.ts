@@ -9,10 +9,11 @@ import type { Cell, Place } from "../geometry/names";
 import { drawnIn, markLike, marksOfRule, printedIn, type Drawn } from "../meaning/drawn";
 import { cellsAt, enteredIn, untoldIn, type Layer, type Value } from "../meaning/entered";
 import { Puzzle, type Spot, type Values } from "../meaning/puzzle";
+import { wordFor } from "../meaning/sorts";
 import { propose } from "../play/proposal";
 import type { Toolset } from "../tools/readyMade";
 import { groupOf, type Group } from "./adds";
-import { choiceWords } from "./words";
+import { choiceWords, toolWords } from "./words";
 import { startEngine } from "#engine";
 
 /** Checking is quick, so this only ends a search that would never do. */
@@ -52,7 +53,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     const rows = drawnIn(document, printedIn(proposal)).map((drawn): Row => {
       const [key, mark] = drawn.keys.length ? [drawn.keys[0]!, marks.get(drawn.keys[0]!)!] : markLike(drawn.sort);
       const group = groupOf(document, drawn.sort, drawn.keys.length ? drawn.keys : [key], mark, toolsets());
-      return { ...drawn, group: { ...group, keys: drawn.keys }, word: group.name.charAt(0).toLowerCase() + group.name.slice(1) };
+      return { ...drawn, group: { ...group, keys: drawn.keys }, word: wordFor(drawn, group.using.tool === "text" ? toolWords(group.using) : group.name) };
     });
     const entered = enteredIn(document, proposal, choiceWords);
     const puzzle = "why" in entered ? null : new Puzzle(document, entered, rows);
@@ -65,7 +66,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   const linesOf = (id?: string): Line[] => lines.value.filter(({ index }) => marksOfRule(reading.value.rules[index]?.with ?? {})[0] === id);
   const silent = computed(() => {
     const spoken = new Set(reading.value.rules.flatMap((rule) => marksOfRule(rule.with)));
-    return rows.value.filter(({ id }) => !spoken.has(id));
+    return rows.value.filter(({ id }) => !spoken.has(id) && !reading.value.puzzle?.sights.get(id)?.idle);
   });
 
   /** What the engine can't do anything with, whatever the rules are, or why the engine itself doesn't answer. */

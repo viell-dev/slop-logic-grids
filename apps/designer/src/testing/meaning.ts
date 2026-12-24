@@ -1,15 +1,34 @@
 /** What the Rules view works out, without the view. The word for some marks is their kind, or `dot` and `cage`. */
 import type { Offer } from "@logic-grids/engine";
-import type { DesignDocument } from "../document/document";
+import type { AreaMark, Design, FillMark, Ink, Key, LineMark, Mark, Paint, SymbolMark, TextMark } from "../document/design";
+import { DesignDocument } from "../document/document";
+import { newDesign, type Size } from "../document/newDesign";
 import { drawnIn, printedIn } from "../meaning/drawn";
 import { addRule } from "../meaning/edits";
 import { enteredIn, type Entered, type Unread } from "../meaning/entered";
 import { Puzzle } from "../meaning/puzzle";
 import { propose } from "../play/proposal";
+import { wordFor } from "../meaning/sorts";
 import { choiceWords } from "../ui/words";
 import { engine } from "./engine";
 
 const WORDS: Partial<Record<string, string>> = { symbol: "dot", area: "cage" };
+
+export const text = (words: string, look: object = {}): TextMark => ({ look: { ink: "auto", size: 0.6, weight: 400, face: "sans", ...look }, text: words });
+export const digit = (words: string) => text(words, { ink: "#2f6fbf" });
+export const fill = (paint: Paint): FillMark => ({ look: { paint } });
+export const dot = (ink: Ink = "auto"): SymbolMark => ({ look: { shape: "dot", ink, size: 0.24 } });
+export const cage = (...cells: string[]): AreaMark => ({ look: { outline: "dashes", ink: "auto", width: 0.04 }, cells: cells.map((cell) => `g1/f:${cell}`) });
+export const line = (stops: string[], ends: [LineMark["look"]["ends"][0], LineMark["look"]["ends"][1]] = ["none", "none"]): LineMark =>
+  ({ look: { ink: "auto", width: 0.1, dash: "solid", ends }, runs: [stops.map((stop) => `g1/f:${stop}`)] });
+
+export function documentOf(size: Size, start: Record<Key, Mark>, end: Record<Key, Mark> = {}): DesignDocument {
+  return new DesignDocument({ ...newDesign(size), start: new Map(Object.entries(start)), end: new Map(Object.entries(end)) } as Design);
+}
+export const square = (size: number): Size => ({ kind: "square", columns: size, rows: size });
+/** The digits of an answer, row by row. */
+export const rows = (...lines: string[]): Record<Key, Mark> =>
+  Object.fromEntries(lines.flatMap((digits, y) => [...digits].flatMap((one, x) => (one === "." ? [] : [[`text|g1/f:${x},${y}`, digit(one)]]))));
 
 export function entriesOf(document: DesignDocument): Entered | Unread {
   return enteredIn(document, propose(document), choiceWords);
@@ -20,7 +39,7 @@ export function meaningOf(document: DesignDocument) {
   const drawn = drawnIn(document, printedIn(proposal));
   const entered = enteredIn(document, proposal, choiceWords);
   if ("why" in entered) throw new Error(entered.why);
-  return { drawn, entered, puzzle: new Puzzle(document, entered, drawn.map((one) => ({ ...one, word: WORDS[one.sort.kind] ?? one.sort.kind }))) };
+  return { drawn, entered, puzzle: new Puzzle(document, entered, drawn.map((one) => ({ ...one, word: wordFor(one, WORDS[one.sort.kind] ?? one.sort.kind) }))) };
 }
 
 export function offersFor(puzzle: Puzzle, id?: string): Offer[] {

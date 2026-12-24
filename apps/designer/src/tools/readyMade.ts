@@ -62,7 +62,7 @@ export const NUMBER_GRIDS: Toolset = {
     line("Arrow", { ends: ["ring", "arrow"] }),
     symbol("White dot", { open: true }),
     symbol("Black dot", { ink: BLACK }),
-    symbol("Greater than", { shape: "chevron", size: 0.3 }),
+    symbol("Inequality sign", { shape: "chevron", size: 0.3 }),
     text("Ringed number", { size: 0.35, lands: "auto", single: false, backing: "ring" }),
     fill("Dark cell", BLACK),
   ],

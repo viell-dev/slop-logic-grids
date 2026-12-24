@@ -154,9 +154,20 @@ player reads them. The program can't read those. On the right you tell it what y
    After a minute without a result it stops and says so. When you change the drawing or a rule, the
    result goes away.
 
-Try it with `dots-and-cages.json`, `edge-loop.json` or `rectangle-division.json` from [the
-examples](./apps/designer/examples/). For now it works for one grid and the marks that stand in it.
-Drawing, sharing and playing never need these rules, and the player doesn't see them.
+Some marks are about more than the place where they stand:
+
+- **Cages and lines** are about the cells that they cover, and a number inside of a cage belongs to
+  it. A thermometer begins at its bulb.
+- **Signs on a side,** such as `<` or an arrow, are about the two cells beside them, and point to
+  one of the two.
+- **Heavy lines of the grid,** and borders that divide it, are about the parts between them.
+- **Clues beside the grid** are about the cells of their line, seen from there. Several on one line
+  can be its runs, in order. The paint of a clue says which colour it counts.
+- **A number in half of a dark cell** is about the cells that follow, up to the next dark one.
+
+Try it with `dots-and-cages.json`, `four-elements.json`, `edge-loop.json` or
+`split-colour-picture.json` from [the examples](./apps/designer/examples/). For now it works for one
+grid. Drawing, sharing and playing never need these rules, and the player doesn't see them.
 
 ## Play
 

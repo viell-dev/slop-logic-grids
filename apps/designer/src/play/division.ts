@@ -5,6 +5,7 @@ import { slicesAt } from "../document/fills";
 import { piecesOf } from "../document/pieces";
 import type { Field, Fields } from "../geometry/fields";
 import { halfName, readPlace, spokeName, type Cell, type Place } from "../geometry/names";
+import { patchesOf } from "../geometry/patches";
 import { across, sidesOf } from "../geometry/shape";
 import { asChoice, choiceKey } from "./brushes";
 import { lookKey, onGrid, parts } from "./paths";
@@ -106,25 +107,7 @@ export function extraDivision(
 function countAreas({ cells, lattice }: Field, borders: Set<Place>): number {
   // The common case needs only a walk on whole cells. A single blocked half still leaves the other half open.
   if (![...borders].some((part) => readPlace(part)?.kind === "spoke")) {
-    const seen = new Set<Cell>();
-    let count = 0;
-    for (const cell of cells) {
-      if (seen.has(cell)) continue;
-      count++;
-      const todo = [cell];
-      seen.add(cell);
-      while (todo.length) {
-        const from = todo.pop()!;
-        for (const side of sidesOf(lattice, from)) {
-          const other = across(lattice, from, side);
-          if (!other || !cells.has(other) || seen.has(other)) continue;
-          if (borders.size && parts(side).every((part) => borders.has(part))) continue;
-          seen.add(other);
-          todo.push(other);
-        }
-      }
-    }
-    return count;
+    return patchesOf({ cells, lattice }, (side) => !!borders.size && parts(side).every((part) => borders.has(part))).length;
   }
   return joinPieces(lattice, cells, borders).count;
 }

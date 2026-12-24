@@ -157,11 +157,15 @@ export function omitMarks(play: Play, keys: readonly Key[], omit: boolean): Play
   return withLeftOut(play, [...leftOut]);
 }
 
-/** What a mark stands on. A line and an area lie on many places, so they have none of these. */
-export const GROUNDS = ["cell", "part", "side", "half", "corner", "spot", "spoke", "clue", "free"] as const;
+/** What a mark stands on. A line and an area lie on many places, so they have none of these. `heavy` are the heavier lines of a grid itself. */
+export const GROUNDS = ["cell", "part", "side", "half", "corner", "spot", "spoke", "clue", "free", "heavy"] as const;
 export type Ground = typeof GROUNDS[number];
-/** All marks of one kind and look on one sort of place. Rules speak about these, so a mark that is drawn later belongs to them. */
-export interface Sort { kind: MarkKind; look: Look; on?: Ground }
+/**
+ * All marks of one kind and look on one sort of place. Rules speak about these, so a mark that is drawn later belongs to
+ * them. `text` is what all of them say, or what the texts of all areas say. It has a `#` where each has its own number, and
+ * is missing if there is nothing but a number.
+ */
+export interface Sort { kind: MarkKind; look: Look; on?: Ground; text?: string }
 
 /**
  * A part of a rule as the engine has it: a list that begins with the name of a piece, or a value. `@m1` stands for a sort
