@@ -169,6 +169,14 @@ pub fn names<'a>(value: Option<&'a Value>, what: &str) -> Read<Names<'a>> {
     }
 }
 
+/// A misspelled part would be left out without a word.
+fn only(file: &Map<String, Value>, parts: &[&str], what: &str) -> Read<()> {
+    match file.keys().find(|key| !parts.contains(&&key[..])) {
+        None => Ok(()),
+        Some(key) => Err(format!("{what} has no '{key}'.")),
+    }
+}
+
 fn yes_or_no(file: &Map<String, Value>, key: &str, layer: &str) -> Read<bool> {
     match file.get(key) {
         None => Ok(false),
@@ -181,6 +189,8 @@ fn read_grid(file: Option<&Value>) -> Read<Grid> {
     let Some(Value::Object(file)) = file else {
         return Err("The puzzle has no grid.".into());
     };
+    let parts = ["kind", "wide", "high", "cells", "levels", "cut"];
+    only(file, &parts, "A grid")?;
     let kind = file.get("kind");
     let pattern = PATTERNS
         .into_iter()
@@ -288,6 +298,9 @@ fn read_mark(puzzle: &Puzzle, name: &str, file: &Value) -> Read<Mark> {
         numbered: !file["at"].is_array(),
     };
     let what = format!("The mark '{name}'");
+    if let Value::Object(file) = file {
+        only(file, &["on", "at"], &what)?;
+    }
     let mut add = |place: &Value, number: Option<i32>| {
         let index = find(puzzle, on, place, &what)?;
         mark.places.push(index);
@@ -397,6 +410,8 @@ fn read_layer(puzzle: &Puzzle, name: &str, file: &Value, known: Option<&Value>) 
     let Value::Object(file) = file else {
         return Err(format!("The layer '{name}' has to say where it lies."));
     };
+    let parts = ["on", "from", "to", "values", "empty", "hidden"];
+    only(file, &parts, &format!("The layer '{name}'"))?;
     let (on, lies) = read_on(puzzle, name, file.get("on").unwrap_or(&Value::Null))?;
     let values = read_values(name, file)?;
     let empty = yes_or_no(file, "empty", name)?;

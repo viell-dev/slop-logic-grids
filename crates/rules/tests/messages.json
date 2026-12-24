@@ -20,6 +20,21 @@
     "text": "'levels' says how many levels the grid has. That is a whole number from 1."
   },
   {
+    "file": { "grid": { "kind": "square", "wide": 3, "height": 3 } },
+    "at": "",
+    "text": "A grid has no 'height'."
+  },
+  {
+    "file": { "marks": { "dot": { "on": "cell", "places": ["f:0,0"] } } },
+    "at": "",
+    "text": "The mark 'dot' has no 'places'."
+  },
+  {
+    "file": { "layers": { "digit": { "on": "cell", "from": 1, "to": 3, "hiden": true } } },
+    "at": "",
+    "text": "The layer 'digit' has no 'hiden'."
+  },
+  {
     "file": { "grid": { "kind": "square", "wide": 101, "high": 100 } },
     "at": "",
     "text": "A grid can have up to 10000 cells."
@@ -222,7 +237,7 @@
   {
     "file": { "rules": [{ "each": ["g", ["given", "cage"]], "must": ["=", 1, ["value", "total", "g"]] }] },
     "at": "rules/0/must/2/1",
-    "text": "The puzzle has no layer or mark called 'total'."
+    "text": "The puzzle has no layer or mark called 'total', and no item has a number of that name."
   },
   {
     "file": { "rules": [{ "each": ["c", ["every", "cell"]], "must": ["=", 1, ["value", "sum", "c"]] }] },
