@@ -91,6 +91,14 @@ describe("marks taken away and put down", () => {
     });
   });
 
+  it("take the whole of a line with ends that one like it lands on", () => {
+    const document = sheet();
+    const arrow = (row: number, ink: LineLook["ink"]) => line([[0, 1, 2, 3].map((x) => `g1/f:${x},${row}`)], { ink, ends: ["ring", "arrow"] });
+    write(document, { "line|#1": arrow(0, "#c8452f"), "line|#2": arrow(1, "#22335c") });
+    move(document, ["line|#1"], "g1/f:0,0", "g1/f:0,1");
+    expect(marksOf(document)).toEqual({ "line|#1": arrow(1, "#c8452f") });
+  });
+
   it("carry the clues of a cut cell along, and land on the piece or the cell that is there", () => {
     const cut = { "border|g1/r:1,1,0": border("#111111"), "border|g1/r:1,1,4": border("#111111") };
     const document = sheet();

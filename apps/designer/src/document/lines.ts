@@ -180,20 +180,21 @@ export const lineKeys = (marks: ReadonlyMap<Key, unknown>): Key[] => [...marks.k
 
 /**
  * Writes what is left of a line once a stretch has gone. The first piece keeps the line's number, and the others get new
- * ones, so undo and the order of drawing stay as they were for the rest.
+ * ones, so undo and the order of drawing stay as they were for the rest. Gives the names of all the pieces.
  */
-export function writeWithout(draft: Draft, drawing: Drawing, key: Key, a: Place, b: Place, number: () => number, keepEnds = false): void {
+export function writeWithout(draft: Draft, drawing: Drawing, key: Key, a: Place, b: Place, number: () => number, keepEnds = false): Key[] {
   const line = draft.get(drawing, key) as LineMark | undefined;
-  if (!line) return;
+  if (!line) return [];
   const [kept, ...others] = withoutStretch(line, a, b, keepEnds);
-  if (kept === line) return;
+  if (kept === line) return [key];
   draft.set(drawing, key, kept);
-  if (!others.length) return;
   const pieces = [key];
+  if (!others.length) return pieces;
   for (const other of others) {
     const piece = `line|#${number()}`;
     draft.set(drawing, piece, other);
     pieces.push(piece);
   }
   followMarks(draft, drawing, pieces.map((piece) => [key, piece]));
+  return pieces;
 }

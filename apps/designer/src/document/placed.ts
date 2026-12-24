@@ -135,10 +135,14 @@ function makeRoom(document: DesignDocument, draft: Draft, drawing: Drawing, { ke
     for (const other of lineKeys(document.marks(drawing))) if (same(other)) draft.set(drawing, other, undefined);
     return;
   }
+  // What is left of a line once a stretch has gone may have lost an end. It is of the same sort all the same.
+  const alike = new Set(lineKeys(document.marks(drawing)).filter(same));
   for (const run of line.runs) {
     for (const [i, stop] of run.slice(1).entries()) {
-      const others = lineKeys(document.marks(drawing)).filter((other) => same(other) && runsThrough(draft.get(drawing, other) as LineMark, run[i]!, stop));
-      for (const other of others) writeWithout(draft, drawing, other, run[i]!, stop, () => document.nextNumber());
+      const others = lineKeys(document.marks(drawing)).filter((other) => alike.has(other) && runsThrough(draft.get(drawing, other) as LineMark, run[i]!, stop));
+      for (const other of others) {
+        for (const piece of writeWithout(draft, drawing, other, run[i]!, stop, () => document.nextNumber())) alike.add(piece);
+      }
     }
   }
 }
