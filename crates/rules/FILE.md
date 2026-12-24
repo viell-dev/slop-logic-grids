@@ -53,7 +53,9 @@ names cells that are missing.
 place may stay without a number. `"hidden": true` is for something that the rules need and nobody
 enters, such as which tent belongs to which tree. Answers that differ only there count as one.
 
-**A mark** lies `on` a cell, side or corner. `at` lists the places, or gives a number for each.
+**A mark** lies `on` a cell, side or corner. `at` lists the places, or gives a number for each. A
+mark can also show a `shape`, as a list of stretches like the `cells` of a grid. Only the form of
+these cells matters, so they needn't be on the board.
 
 **A set** is a list of items. An item has its places in order as `cells`, `sides`, `corners` or
 `directions`, or several of these, and any numbers under names of their own, such as `"sum": 12`, or
@@ -194,6 +196,7 @@ of its own, with a rule about neighbours, of which one is a step further than th
 | `["in", place, places]`                       | A place is one of those                                                         |
 | `["connected", "x", places, holds, how]`      | The places for which something holds are in one piece, or there are none        |
 | `["same shape", places, places, how]`         | Two groups of cells look the same when `moved`, `turned` or `turned or flipped` |
+| `["shape on", places, mark, how]`             | A group of cells looks like the shape on that mark, in the same three ways      |
 | `["holds", rule, place]`                      | Another rule holds for that place, or at all if it is about the whole puzzle    |
 
 There is no piece for a loop. It is a line in one piece where two sides or none meet at every

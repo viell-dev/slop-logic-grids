@@ -12,8 +12,8 @@ import { mean, meaningOf, take } from "../testing/meaning";
 import { example } from "../testing/pictures";
 import { addRule, beginWith, setNumbers, type Entry } from "./edits";
 
-/** The name of a rule, and the mark that it is about. Without one it is about the answer. */
-type Added = [use: string, about?: string];
+/** The name of a rule, and the mark that it is about. Without one it is about the answer. Then which of several offers is meant. */
+type Added = [use: string, about?: string, blanks?: Record<string, Tree>];
 /** What some marks are about, where it isn't what usually is meant. */
 type Meant = [about: string, subject: About];
 interface Given { rules: (Added | OwnRule)[]; play?: Play; meant?: Meant[] }
@@ -35,11 +35,17 @@ const PUZZLES: Record<string, Given> = {
   fireflies: { rules: [["so many in each"], shadedWhere(["some", "$b", ["at", "$a", "cell"], ["value", "@Write", "$b"]])] },
   "four-elements": { rules: [["no repeats"], ["no repeats", "border heavy"]] },
   "gutter-inequalities": { rules: [["no repeats"], ["points to", "symbol"]] },
-  "one-star-per-region": { rules: [["so many in each"], ["so many in each", "area"], ["never touch"]] },
+  "one-star-per-region": { rules: [["so many in each"], ["so many in each", "area"], ["never touch", undefined, { touch: "by side or corner" }]] },
   "pearl-loop": { rules: [
     ["one loop"],
     ["turns or not", "symbol open"], ["turns beside", "symbol open"],
     ["turns or not", "symbol"], ["turns beside", "symbol"],
+  ] },
+  // Each block shape is a sort of its own. No piece holds two of them, as their shapes differ.
+  "perforated-window": { play: { borders: "divide", answers: { Divide: { locks: [{ look: { ink: "auto", width: 0.12, dash: "solid" }, role: "given" }] } } }, rules: [
+    ["every size", undefined, { size: 4 }],
+    ["shape of the area", "symbol [1,3],[2,3]"], ["shape of the area", "symbol [2,2],[1,3]"], ["shape of the area", "symbol [1,3],[1,4]"],
+    ["shapes on both sides", "symbol open", { have: "have different shapes" }], ["shapes on both sides", "symbol diamond !open"],
   ] },
   "rectangle-division": { rules: [["rectangles"], ["one in each", "text"], ["size of the area", "text"]] },
   "seven-by-seven-loop": { rules: [["one loop around cells"], ["count the sides", "text"]] },
@@ -68,11 +74,11 @@ function answerOf(name: string): Record<string, number> {
   return Object.values(answer)[0]!;
 }
 
-/** The marks that a few words describe: their kind, and the colour or the place where that isn't enough. */
+/** The marks that a few words describe: their kind, and the colour or the place where that isn't enough. `!open` are filled. */
 function idOf(document: DesignDocument, words: string): string {
   const [kind, ...more] = words.split(" ");
   const all = meaningOf(document).drawn.filter(({ sort }) => sort.kind === kind);
-  const found = all.find(({ sort }) => more.every((word) => JSON.stringify(sort).includes(word)));
+  const found = all.find(({ sort }) => more.every((word) => JSON.stringify(sort).includes(word.replace("!", "")) !== word.startsWith("!")));
   if (!found) throw new Error(`${words}: ${JSON.stringify(all.map(({ sort }) => sort))}`);
   return found.id;
 }
@@ -84,7 +90,7 @@ describe.runIf(withEngine)("Our own puzzles", () => {
     for (const [about, subject] of meant) mean(document, idOf(document, about), subject);
     // Whoever takes one of the first three gets the rule that was meant.
     for (const rule of rules) {
-      if (Array.isArray(rule)) expect(take(document, rule[0], rule[1] && idOf(document, rule[1])), rule[0]).toBeLessThan(3);
+      if (Array.isArray(rule)) expect(take(document, rule[0], rule[1] && idOf(document, rule[1]), rule[2]), rule[0]).toBeLessThan(3);
       else addRule(document, rule, meaningOf(document).drawn, meaningOf(document).puzzle.sights);
     }
     const { puzzle, entered: { layers } } = meaningOf(document);

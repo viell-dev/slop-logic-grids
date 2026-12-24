@@ -192,6 +192,32 @@ test.describe("with the engine", () => {
     await expect(panel(page)).toContainText("Line: along the sides of cells");
   });
 
+  test("printed walls can be a part of the answer, and a block of cells shows the shape of its area", async ({ designer, page }, info) => {
+    await open(designer, puzzle(undefined, "perforated-window"));
+    await panel(page).getByLabel("The borders in End are").selectOption({ label: "walls between areas" });
+    await expect(panel(page)).not.toContainText("are printed.");
+    await row(page, "Border").click();
+    await page.screenshot({ path: info.outputPath("walls.png") });
+    await panel(page).getByRole("button", { name: "They are walls of the answer" }).click();
+    await expect(panel(page)).toContainText("4 are printed.");
+    await expect(row(page, "Border")).toHaveCount(0);
+
+    await panel(page).getByRole("button", { name: "Add a rule" }).click();
+    await add(page, offers(page, "everywhere"), "The number of cells in every area is 4.");
+    const lines = panel(page).locator(".drawn .row");
+    await expect(lines).toHaveCount(5);
+    // The first rule for each is the right one.
+    for (const line of await lines.all()) {
+      await line.click();
+      const list = panel(page).locator(".drawn .choices");
+      await list.getByRole("button").first().click();
+      await expect(list).toBeHidden();
+    }
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("It is the one in End.");
+    await page.screenshot({ path: info.outputPath("proof.png") });
+  });
+
   test("the heavy lines of a grid make boxes that a rule can be about", async ({ designer, page }, info) => {
     await open(designer, puzzle(undefined, "four-elements"));
     await panel(page).getByRole("button", { name: "Add a rule" }).click();

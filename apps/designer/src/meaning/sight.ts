@@ -22,6 +22,8 @@ import { cellsAt, type Entered } from "./entered";
 export type Way = "place" | "cells" | "parts" | "region" | "points" | "along" | "after";
 /** What a mark is about, with the whole `line` that it stands beside. */
 export type Subject = About | "line";
+/** A shape of square cells, by the column and the row of each. */
+export type Block = readonly (readonly [x: number, y: number])[];
 /** What one of them is about, with its numbers. One that is missing says as much as null. */
 export interface Item { keys: Key[]; cells: Cell[]; numbers: Record<string, number | null> }
 export interface Sight {
@@ -33,6 +35,8 @@ export interface Sight {
   /** The places of marks with their numbers, where each stands on something. */
   places?: ReadonlyMap<Place, number | null>;
   on: "cell" | "side" | "corner";
+  /** The cells of the shape that all of them show, if they lie on squares like its own. */
+  shape?: Block;
   /** What each of the others is about. */
   items?: Item[];
   /** Whether the cells of each have an order. */
@@ -158,7 +162,19 @@ export class Sights {
       else if (!places.has(place)) places.set(place, "text" in mark ? readText(mark.text).number : null);
     }
     const isScenery = (kind === "fill" || ground === "spoke") && on === "cell" && [...places.keys()].every((cell) => !this.filled.has(cell));
-    return { way: "place", on, places, ordered: false, lost, idle: ground === "free" || isScenery };
+    const shape = this.blockOn(keys);
+    return { way: "place", on, places, ...(shape && { shape }), ordered: false, lost, idle: ground === "free" || isScenery };
+  }
+
+  /** The shape that some marks show. Marks that are turned in different ways show no single one. */
+  private blockOn(keys: readonly Key[]): Block | undefined {
+    const marks = keys.map((key) => this.mark(key) as SymbolMark);
+    const [first] = marks;
+    const look = first?.look.shape;
+    const turn = (first?.turn ?? 0) / 90;
+    const isSquare = this.entered.grids.every(({ grid }) => grid.kind === "square");
+    if (typeof look !== "object" || !("cells" in look) || !isSquare || turn % 1 || !marks.every((mark) => mark.turn === first!.turn)) return undefined;
+    return Array.from({ length: turn }).reduce<Block>((cells) => cells.map(([x, y]) => [-y, x]), look.cells);
   }
 
   // ---- Marks about some cells --------------------------------------------------------------------------------------------

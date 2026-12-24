@@ -20,7 +20,10 @@ fn the_words_of_a_piece_show_all_its_parts() {
         "version": 1,
         "grid": { "kind": "square", "wide": 2, "high": 2 },
         "layers": { "digit": { "on": "cell", "from": 1, "to": 3 } },
-        "marks": { "dot": { "on": "cell", "at": [] } },
+        "marks": {
+            "dot": { "on": "cell", "at": [] },
+            "bend": { "on": "cell", "at": [], "shape": [[0, 0, 1], [1, 0, 0]] },
+        },
         "sets": { "cage": [{ "cells": ["f:0,0"], "goal": 4 }] },
     });
     let board = read_board(file.as_object().unwrap()).unwrap();
@@ -38,6 +41,7 @@ fn the_words_of_a_piece_show_all_its_parts() {
         Takes::Name(things) => json!(match things[0] {
             Thing::Layer => "digit",
             Thing::Mark => "dot",
+            Thing::Shape => "bend",
             Thing::Set => "cage",
             Thing::Field => "goal",
             Thing::Areas => "room",

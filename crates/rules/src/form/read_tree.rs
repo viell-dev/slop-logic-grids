@@ -389,6 +389,10 @@ impl TreeReader<'_> {
                 .iter()
                 .position(|one| one.name == name)
                 .map(Named::Mark),
+            Thing::Shape => marks
+                .iter()
+                .position(|one| one.name == name && one.shape.is_some())
+                .map(Named::Mark),
             Thing::Set => sets.iter().position(|one| one.name == name).map(Named::Set),
             Thing::Areas => areas
                 .iter()

@@ -118,6 +118,7 @@ fn a_block_shows_all_parts_of_its_piece() {
         ]),
         json!(["in", ["opposite", cell, cell], ["given", "clue"]]),
         json!(["same shape", cells, cells, "turned"]),
+        json!(["shape on", cells, "clue", "turned"]),
         json!(["has", "digit", cell]),
         json!([
             "=",

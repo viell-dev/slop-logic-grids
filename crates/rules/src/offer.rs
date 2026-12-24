@@ -101,6 +101,8 @@ struct Try {
     filled: Filled,
     /// Those with other choices have another number here.
     choice: usize,
+    /// How many of its choices are not the usual ones.
+    unusual: usize,
     /// How many of its numbers were tried.
     numbers: usize,
 }
@@ -166,6 +168,7 @@ fn tries(board: &Puzzle, filled: &Filled) -> Vec<Try> {
         way: 0,
         filled: filled.clone(),
         choice: 0,
+        unusual: 0,
         numbers: 0,
     }];
     for Blank {
@@ -195,6 +198,8 @@ fn tries(board: &Puzzle, filled: &Filled) -> Vec<Try> {
                     one.numbers += 1;
                 } else {
                     one.choice = one.choice * list.len() + k;
+                    // The first choice is the usual one.
+                    one.unusual += usize::from(k > 0);
                 }
                 one
             })

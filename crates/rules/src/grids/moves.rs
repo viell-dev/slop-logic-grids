@@ -41,8 +41,12 @@ pub struct Moves {
     /// Every way to turn or flip the pattern, with all its cells after that. The first one changes
     /// nothing.
     tables: Vec<Vec<Told>>,
+    /// The same ways, as what becomes of a corner.
+    ways: Vec<Table>,
     /// Those that only turn it.
     turns: Vec<usize>,
+    /// How the corners of a cell lie from the first one, with the number of the form.
+    forms: HashMap<Vec<At>, usize>,
     cells: HashMap<Told, usize>,
 }
 
@@ -56,6 +60,13 @@ fn minus(a: At, b: At) -> At {
 }
 fn plus(a: At, b: At) -> At {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+/// The first corner of a cell after a turn, and how the others lie from there.
+fn turned(table: Table, corners: &[At]) -> (At, Vec<At>) {
+    let mut at: Vec<At> = corners.iter().map(|&at| apply(table, at)).collect();
+    at.sort_unstable();
+    let first = at[0];
+    (first, at.into_iter().map(|one| minus(one, first)).collect())
 }
 
 /// Every table that these make together, beginning with the one that changes nothing.
@@ -81,16 +92,13 @@ impl Moves {
     pub fn new(pattern: &dyn Pattern, corners: &[Vec<At>]) -> Self {
         let mut forms: HashMap<Vec<At>, usize> = HashMap::new();
         let mut told = |table: Table, corners: &Vec<At>| -> Told {
-            let mut at: Vec<At> = corners.iter().map(|&at| apply(table, at)).collect();
-            at.sort_unstable();
-            let first = at[0];
             let next = forms.len();
-            let form = at.iter().map(|&one| minus(one, first)).collect();
+            let (first, form) = turned(table, corners);
             (first, *forms.entry(form).or_insert(next))
         };
-        let all = together(&[pattern.turn(), pattern.flip()]);
-        let position = |turn: Table| all.iter().position(|&one| one == turn);
-        let tables: Vec<Vec<Told>> = all
+        let ways = together(&[pattern.turn(), pattern.flip()]);
+        let position = |turn: Table| ways.iter().position(|&one| one == turn);
+        let tables: Vec<Vec<Told>> = ways
             .iter()
             .map(|&table| corners.iter().map(|own| told(table, own)).collect())
             .collect();
@@ -105,6 +113,8 @@ impl Moves {
                 .map(|(i, &told)| (told, i))
                 .collect(),
             tables,
+            forms,
+            ways,
         }
     }
 
@@ -135,5 +145,22 @@ impl Moves {
     pub fn land(&self, Move { table, step }: Move, cell: usize) -> Option<usize> {
         let (first, form) = self.tables[table][cell];
         self.cells.get(&(plus(first, step), form)).copied()
+    }
+
+    /// Some cells with a shape that is given by the corners of each of its cells, if there are any.
+    pub fn lay(&self, how: How, shape: &[Vec<At>]) -> Option<Vec<usize>> {
+        self.tables(how).into_iter().find_map(|table| {
+            let cell = |corners: &Vec<At>| -> Option<Told> {
+                let (first, form) = turned(self.ways[table], corners);
+                Some((first, *self.forms.get(&form)?))
+            };
+            let told: Vec<Told> = shape.iter().map(cell).collect::<Option<_>>()?;
+            let (start, own) = *told.first()?;
+            let here = self.tables[0].iter().filter(|&&(_, form)| form == own);
+            here.map(|&(goal, _)| minus(goal, start)).find_map(|step| {
+                let land = |&(first, form): &Told| self.cells.get(&(plus(first, step), form));
+                told.iter().map(|one| land(one).copied()).collect()
+            })
+        })
     }
 }

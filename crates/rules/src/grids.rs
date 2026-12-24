@@ -263,6 +263,11 @@ impl Grid {
             .collect();
         self.by_outline[spot].get(&there).copied()
     }
+    /// Cells of the grid that have a certain shape, if it lies anywhere. The shape is given by the
+    /// [outlines](Pile::outline) of its cells.
+    pub fn lay(&self, how: How, shape: &[Vec<At>]) -> Option<Vec<usize>> {
+        self.moving().lay(how, shape)
+    }
     /// Where a cell comes to lie. The grid may end before that.
     pub fn land(&self, by: Move, cell: usize) -> Option<usize> {
         self.moving().land(by, cell)

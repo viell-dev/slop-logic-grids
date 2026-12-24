@@ -158,6 +158,10 @@ fn what_does_not_fit_is_refused() {
             "not sides",
         ),
         (
+            json!(["shape on", ["every", "side"], "clue", "moved"]),
+            "not sides",
+        ),
+        (
             json!(["in", ["opposite", row, first()], ["lines", "row"]]),
             "not a line",
         ),

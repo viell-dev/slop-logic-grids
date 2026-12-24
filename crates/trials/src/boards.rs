@@ -92,9 +92,19 @@ fn random_board(by: &mut Chances, sizes: &[Size]) -> Value {
     board["marks"] = json!({
         "dot": { "on": "side", "at": by.some(&names[Spot::Side], 30) },
         "clue": { "on": "cell", "at": clues },
+        "tile": { "on": "cell", "at": [], "shape": random_shape(by) },
     });
     board["sets"] = json!({ "group": groups });
     board
+}
+/// Up to six cells, which may lie apart.
+fn random_shape(by: &mut Chances) -> Vec<[usize; 3]> {
+    let lines = 0..1 + by.below(2);
+    let stretch = |line| {
+        let first = by.below(3);
+        [line, first, first + by.below(3)]
+    };
+    lines.map(stretch).collect()
 }
 /// Adds areas to every other board.
 fn add_areas(board: &mut Value, writer: &mut Writer) {

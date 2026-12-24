@@ -9,7 +9,7 @@
 //!
 //! The digit of the middle cell below is missing. A dot lies between the two upper cells on the left,
 //! and one between the two on the right. A clue 3 is printed in the first cell, and a clue 0 in the
-//! last. A fence runs between the two rows. The shades make three patches, the dots join the upper
+//! last. The clue shows an L of three cells, and the dot four in a row. A fence runs between the two rows. The shades make three patches, the dots join the upper
 //! row into one string, and four plots have a digit each.
 use logic_grids_rules::{Answer, Entry, Puzzle, Spot};
 use serde_json::{Value, json};
@@ -26,8 +26,12 @@ pub fn board() -> Value {
             "total": { "on": "puzzle", "from": 0, "to": 20 },
         },
         "marks": {
-            "dot": { "on": "side", "at": ["e:1,0,W", "e:2,0,W"] },
-            "clue": { "on": "cell", "at": { "f:0,0": 3, "f:2,1": 0 } },
+            "dot": { "on": "side", "at": ["e:1,0,W", "e:2,0,W"], "shape": [[0, 0, 3]] },
+            "clue": {
+                "on": "cell",
+                "at": { "f:0,0": 3, "f:2,1": 0 },
+                "shape": [[5, 5, 6], [6, 5, 5]],
+            },
         },
         "areas": {
             "patch": { "same": ["c", ["value", "shade", "c"]] },
@@ -352,6 +356,12 @@ pub fn truths() -> Vec<(Value, bool)> {
         (json!(["same shape", mirrored(), letter(), "turned"]), false),
         (json!(["same shape", mirrored(), letter(), "turned or flipped"]), true),
         (json!(["same shape", letter(), letter(), "moved"]), true),
+        // The patch of the last cell is that L, turned. Four cells in a row don't fit on the board.
+        (json!(["shape on", ["area", "patch", last()], "clue", "turned"]), true),
+        (json!(["shape on", ["area", "patch", last()], "clue", "moved"]), false),
+        (json!(["shape on", ["area", "patch", first()], "clue", "turned or flipped"]), false),
+        (json!(["shape on", ["where", "w", cells(), false], "clue", "moved"]), false),
+        (json!(["shape on", ["where", "w", cells(), ["<", digit("w"), 2]], "dot", "turned"]), false),
         (json!(["in", ["opposite", first(), ["first", look_for(json!(["first", look(first(), "right")]), "down", "side")]], last()]), true),
         (json!(["in", ["opposite", ["first", ["given", "dot"]], ["first", look(first(), "right")]], ["last", ["given", "dot"]]]), true),
         (json!(["in", ["opposite", ["first", ["given", "dot"]], first()], ["every", "inner side"]]), false),

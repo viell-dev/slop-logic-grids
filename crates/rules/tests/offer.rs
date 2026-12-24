@@ -20,6 +20,7 @@ fn board() -> Value {
             "dot": { "on": "side", "at": ["e:1,0,W"] },
             "clue": { "on": "cell", "at": { "f:0,0": 3 } },
             "circle": { "on": "cell", "at": ["f:1,1"] },
+            "tile": { "on": "cell", "at": ["f:1,1"], "shape": [[0, 0, 1]] },
             "corner": { "on": "corner", "at": ["v:1,1"] },
             "total": { "on": "corner", "at": { "v:1,1": 9 } },
         },
@@ -56,11 +57,15 @@ fn only_rules_that_can_be_about_it_are_offered() {
     for (thing, rules) in [
         (
             "dot",
-            "differ by, at least apart, so many times, two add up, never uses",
+            "differ by, at least apart, so many times, two add up, never uses, shapes on both sides",
         ),
         (
             "circle",
             "even or odd, passes, turns or not, turns beside, one in each",
+        ),
+        (
+            "tile",
+            "even or odd, passes, turns or not, turns beside, shape of the area, one in each",
         ),
         (
             "clue",
@@ -103,6 +108,7 @@ fn an_offer_is_filled_in() {
             "Where there is a dot between two cells, their digits add up to ___.",
             "The line never uses a side with a dot.",
             "The fence never uses a side with a dot.",
+            "Every dot lies between two rooms that have the same shape, however they are turned or flipped.",
         ]
     );
     assert_eq!(
@@ -159,7 +165,9 @@ fn rules_about_the_answer_need_no_thing() {
         assert!(said.contains(text), "{text} in {said:?}");
     }
     let is_printed = |text: &&String| {
-        let others = ["dot", "clue", "circle", "cage", "arrow", "secret", "wall"];
+        let others = [
+            "dot", "clue", "circle", "tile", "cage", "arrow", "secret", "wall",
+        ];
         others.iter().any(|name| text.contains(name))
     };
     assert_eq!(said.iter().find(is_printed), None);
@@ -177,6 +185,7 @@ fn every_ready_made_rule_can_be_offered() {
         "dot",
         "clue",
         "circle",
+        "tile",
         "total",
         "cage",
         "arrow",

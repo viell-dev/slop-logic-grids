@@ -576,6 +576,65 @@
       "same": [{ "each": ["g", ["areas", "room"]], "must": ["all", "c", ["at", "g", "cell"], ["if", ["has", "clue", "c"], ["=", ["value", "clue", "c"], ["count", "x", ["at", "g", "cell"]]]]] }]
     }
   ],
+  "shape of the area": [
+    {
+      "grids": [["square", 3, 3], ["square", 4, 4]],
+      "layers": { "star": { "on": "cell" } },
+      "marks": { "block": { "on": "cell", "at": ["f:0,0", "f:2,1"], "shape": [[7, 4, 5], [8, 4, 4]] } },
+      "sets": { "print": [{ "cells": ["f:0,0", "f:1,0", "f:0,1"] }] },
+      "areas": { "room": { "same": ["c", ["value", "star", "c"]] } },
+      "with": { "clue": "block", "room": "room" },
+      "same": [{ "each": ["c", ["given", "block"]], "must": ["same shape", ["at", ["first", ["given", "print"]], "cell"], ["area", "room", "c"], "turned or flipped"] }]
+    },
+    {
+      "grids": [["square", 3, 3], ["square", 4, 4]],
+      "layers": { "star": { "on": "cell" } },
+      "marks": { "block": { "on": "cell", "at": ["f:0,0", "f:2,1"], "shape": [[7, 4, 5], [8, 4, 4]] } },
+      "sets": { "print": [{ "cells": ["f:0,0", "f:1,0", "f:0,1"] }] },
+      "areas": { "room": { "same": ["c", ["value", "star", "c"]] } },
+      "with": { "clue": "block", "room": "room", "how": "turned" },
+      "same": [{ "each": ["c", ["given", "block"]], "must": ["same shape", ["at", ["first", ["given", "print"]], "cell"], ["area", "room", "c"], "turned"] }]
+    },
+    {
+      "grids": [["square", 3, 3], ["square", 4, 4]],
+      "layers": { "star": { "on": "cell" } },
+      "marks": { "block": { "on": "cell", "at": ["f:0,0"], "shape": [[7, 4, 5], [8, 4, 4]] } },
+      "sets": { "print": [{ "cells": ["f:0,0", "f:1,0", "f:0,1"] }] },
+      "areas": { "room": { "same": ["c", ["value", "star", "c"]] } },
+      "with": { "clue": "block", "room": "room", "how": "moved" },
+      "same": [{ "each": ["c", ["given", "block"]], "must": ["same shape", ["at", ["first", ["given", "print"]], "cell"], ["area", "room", "c"], "moved"] }]
+    }
+  ],
+  "shapes on both sides": [
+    {
+      "grids": [["square", 3, 3], ["square", 4, 4]],
+      "layers": { "star": { "on": "cell" } },
+      "marks": { "dot": { "on": "side", "at": ["e:1,0,W", "e:1,1,N"] } },
+      "areas": { "room": { "same": ["c", ["value", "star", "c"]] } },
+      "with": { "dot": "dot", "room": "room" },
+      "same": [{ "each": ["s", ["given", "dot"]], "must": ["and",
+        ["=", 2, ["count", "g", ["areas", "room"], ["some", "c", ["at", "s", "cell"], ["in", "c", ["at", "g", "cell"]]]]],
+        ["all", "x", ["at", "s", "cell"], ["all", "y", ["at", "s", "cell"], ["same shape", ["area", "room", "y"], ["area", "room", "x"], "turned or flipped"]]]] }]
+    },
+    {
+      "grids": [["square", 3, 3], ["square", 4, 4]],
+      "layers": { "star": { "on": "cell" } },
+      "marks": { "dot": { "on": "side", "at": ["e:1,0,W", "e:1,1,N"] } },
+      "areas": { "room": { "same": ["c", ["value", "star", "c"]] } },
+      "with": { "dot": "dot", "room": "room", "how": "turned" },
+      "same": [{ "each": ["s", ["given", "dot"]], "must": ["and",
+        ["=", 2, ["count", "g", ["areas", "room"], ["some", "c", ["at", "s", "cell"], ["in", "c", ["at", "g", "cell"]]]]],
+        ["all", "x", ["at", "s", "cell"], ["all", "y", ["at", "s", "cell"], ["same shape", ["area", "room", "y"], ["area", "room", "x"], "turned"]]]] }]
+    },
+    {
+      "grids": [["square", 3, 3], ["square", 4, 4]],
+      "layers": { "star": { "on": "cell" } },
+      "marks": { "dot": { "on": "side", "at": ["e:1,0,W", "e:1,1,N"] } },
+      "areas": { "room": { "same": ["c", ["value", "star", "c"]] } },
+      "with": { "dot": "dot", "room": "room", "have": "have different shapes", "how": "moved" },
+      "same": [{ "each": ["s", ["given", "dot"]], "must": ["some", "x", ["at", "s", "cell"], ["some", "y", ["at", "s", "cell"], ["not", ["same shape", ["area", "room", "y"], ["area", "room", "x"], "moved"]]]] }]
+    }
+  ],
   "rectangles": [
     {
       "grids": [["square", 3, 3], ["square", 4, 4]],

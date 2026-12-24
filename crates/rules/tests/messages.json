@@ -150,6 +150,16 @@
     "text": "The mark 'dot' needs a whole number on 'f:0,0'."
   },
   {
+    "file": { "marks": { "tile": { "on": "cell", "at": [], "shape": [] } } },
+    "at": "",
+    "text": "The shape of the mark 'tile' is written as a list of [line, first, last]."
+  },
+  {
+    "file": { "marks": { "tile": { "on": "cell", "at": [], "shape": [[0, 1, 1000000]] } } },
+    "at": "",
+    "text": "The shape of the mark 'tile' is written as a list of [line, first, last]."
+  },
+  {
     "file": { "sets": { "cage": 3 } },
     "at": "",
     "text": "The set 'cage' has to be a list."
@@ -318,6 +328,11 @@
     "file": { "rules": [{ "must": ["same shape", ["every", "side"], ["every", "cell"], "moved"] }] },
     "at": "rules/0/must",
     "text": "Only groups of cells have a shape, not sides."
+  },
+  {
+    "file": { "marks": { "dot": { "on": "cell", "at": [] } }, "rules": [{ "must": ["shape on", ["every", "cell"], "dot", "moved"] }] },
+    "at": "rules/0/must/2",
+    "text": "The puzzle has no mark with a shape called 'dot'."
   },
   {
     "file": { "rules": [{ "must": ["connected", "s", ["every", "inner side"], ["value", "wall", "s"]] }] },

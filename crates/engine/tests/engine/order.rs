@@ -226,6 +226,71 @@ fn all_areas_can_have_the_same_shape() {
         assert_eq!(ways, [moved, turned, turned], "{levels} {grid:?}");
     }
 }
+#[test]
+fn an_area_can_have_the_shape_on_a_mark() {
+    let ways = |grid: (&str, i32, i32), shape: &Value| {
+        ["moved", "turned", "turned or flipped"].map(|how| {
+            let count = |must: &Value| {
+                let rest = json!({
+                    "layers": { "wall": { "on": "inner side" } },
+                    "areas": { "area": { "walls": "wall" } },
+                    "marks": { "tile": { "on": "cell", "at": [], "shape": shape } },
+                    "rules": [{ "each": ["a", ["areas", "area"]], "must": must }],
+                });
+                agree(&puzzle(grid, &rest))
+            };
+            let is_so = json!(["shape on", ["at", "a", "cell"], "tile", how]);
+            [count(&is_so), count(&json!(["not", is_so]))]
+        })
+    };
+    // How many divisions have only areas with the shape, and how many have none of them. For squares,
+    // another program has counted them.
+    for (grid, shape, expected) in [
+        // A domino.
+        (
+            ("square", 3, 2),
+            json!([[7, 7, 8]]),
+            [[0, 48], [3, 31], [3, 31]],
+        ),
+        // An L of three cells, and one of four that is another one when it is turned over.
+        (
+            ("square", 3, 2),
+            json!([[0, 0, 1], [1, 0, 0]]),
+            [[0, 68], [2, 52], [2, 52]],
+        ),
+        (
+            ("square", 4, 2),
+            json!([[0, 0, 2], [1, 0, 0]]),
+            [[0, 444], [1, 433], [2, 410]],
+        ),
+        // Four in a row need a larger board.
+        (("square", 3, 2), json!([[0, 0, 3]]), [[0, 74]; 3]),
+        // One triangle that points down, like the one in the middle, or up, like those around it.
+        (
+            ("triangle", 2, 2),
+            json!([[0, 0, 0]]),
+            [[0, 7], [1, 1], [1, 1]],
+        ),
+        (
+            ("triangle", 2, 2),
+            json!([[0, 1, 1]]),
+            [[0, 1], [1, 1], [1, 1]],
+        ),
+        // Three hexagons at a corner. There are two ways for them to lie.
+        (
+            ("hexagon", 2, 2),
+            json!([[0, 0, 1], [1, 0, 0]]),
+            [[1, 4]; 3],
+        ),
+        (
+            ("hexagon", 2, 2),
+            json!([[0, 1, 1], [1, 0, 1]]),
+            [[0, 5], [1, 4], [1, 4]],
+        ),
+    ] {
+        assert_eq!(ways(grid, &shape), expected, "{grid:?} {shape}");
+    }
+}
 /// Three cells down is not one to the side and three up, also when there are many rows.
 #[test]
 fn shapes_can_be_told_apart_on_a_high_board() {

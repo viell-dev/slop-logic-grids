@@ -11,7 +11,7 @@ import { sidesOf } from "../geometry/shape";
 import { engine, withEngine } from "../testing/engine";
 import { cage, digit, documentOf, dot, entriesOf, fill, line, meaningOf as read, offersFor, rows, square, take, text } from "../testing/meaning";
 import type { Drawn } from "./drawn";
-import { changeMeaning, fillIn, removeRule } from "./edits";
+import { changeMeaning, countAsWalls, fillIn, removeRule } from "./edits";
 import { layerWords, numberWords, type Entered, type Layer, type Value } from "./entered";
 import { Puzzle } from "./puzzle";
 
@@ -150,6 +150,21 @@ describe("What the player enters", () => {
     expect(areas.words).toEqual(["Walls that divide the grid into rooms"]);
     expect(areas.file).toMatchObject({ layers: { wall: { on: "inner side" } }, areas: { room: { walls: "wall" } }, known: { wall: { "e:1,0,W": true } } });
     expect(areas.answer).toEqual({ wall: { "e:1,1,W": true, "e:1,2,W": true } });
+  });
+
+  it("can go on from printed walls that look different, if the author says so", () => {
+    const wall = (ink: BorderMark["look"]["ink"]): BorderMark => ({ look: { ink, width: 0.1, dash: "solid" } });
+    const document = documentOf(square(3), { "border|g1/e:1,0,W": wall("#c8452f") }, { "border|g1/e:0,1,N": wall("#223355"), "border|g1/e:1,1,N": wall("#223355"), "border|g1/e:2,1,N": wall("#223355") });
+    const locks = [{ look: wall("#c8452f").look, role: "scenery" as const }];
+    document.edit((draft) => draft.set("play", "settings", { borders: "divide", answers: { Divide: { name: "Room", locks } } }));
+    const printed = () => [...read(document).entered.layers[0]!.printed.keys()];
+    const { drawn } = read(document);
+    expect([drawn.map(({ sort, keys }) => [sort.kind, keys.length]), printed()]).toEqual([[["border", 1]], []]);
+    countAsWalls(document, drawn[0]!);
+    expect([read(document).drawn, printed()]).toEqual([[], ["g1/e:1,0,W"]]);
+    expect(document.play).toEqual({ borders: "divide", answers: { Divide: { name: "Room", locks: [{ look: wall("#c8452f").look, role: "given" }] } } });
+    document.undo();
+    expect(printed()).toEqual([]);
   });
 
   it("can be several things at once", () => {
