@@ -20,7 +20,7 @@ function caretAt(place: string, state: "empty" | "waits" | "written" | "held", m
   const text: TextMark = { look: LOOK, text: "12", ...(target.key ? { at: place } : {}), ...mark };
   if (state !== "empty") document.edit((draft) => draft.set("start", target.key ?? `text|${place}`, text));
   const caret = { field: document.fields.get("g1")!, target, heading, held: state === "held" };
-  return caretPicture(document, "start", caret, state === "waits", LOOK.size);
+  return caretPicture(document, "start", caret, state === "waits", LOOK);
 }
 
 const pathOf = (shape: Shape): string => String(shape.attributes.d);
@@ -76,7 +76,14 @@ describe("the caret of Text", () => {
     const wide = (mark: Partial<TextMark>) => Math.max(...pointsOf(caretAt(PLACES.corner, "waits", mark).shapes[0]!).map(([x]) => x));
     expect(wide({ look: { ...LOOK, backing: "ring" } })).toBeGreaterThan(wide({}));
     const turns = (place: string) => caretAt(place, "waits", { turn: 90 }).shapes.map((shape) => shape.attributes.transform);
-    expect(turns(PLACES.corner)).toEqual(["rotate(90 56 56)", "rotate(90 56 56)", "rotate(90 56 56)"]);
-    expect(turns(PLACES.cell)).toEqual([undefined, undefined, "rotate(90 84 84)"]);
+    // The outline goes round the middle of the text, and the bar round its own, which then lies below that.
+    expect(turns(PLACES.corner).slice(0, 2)).toEqual(["rotate(90 56 56)", "rotate(90 56 56)"]);
+    expect(turns(PLACES.cell).slice(0, 2)).toEqual([undefined, undefined]);
+    for (const [place, middle] of [[PLACES.corner, 1], [PLACES.cell, 1.5]] as const) {
+      const { shapes, bar } = caretAt(place, "waits", { turn: 90 });
+      expect(bar.at[0], place).toBeCloseTo(middle);
+      expect(bar.at[1], place).toBeGreaterThan(middle);
+      expect(shapes[2]!.attributes.transform, place).toMatch(/^rotate\(90 /);
+    }
   });
 });

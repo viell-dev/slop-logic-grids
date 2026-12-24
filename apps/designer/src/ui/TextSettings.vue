@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import type { Ink, TextLook } from "../document/design";
 import { isPainted, WHITE } from "../document/inks";
 import { LIMITS, slider } from "../tools/limits";
@@ -8,7 +9,7 @@ import ColourLine from "./ColourLine.vue";
 import PaintSettings from "./PaintSettings.vue";
 
 /** `placed`: the settings are those of texts that are there, and say nothing about where the next one goes. */
-defineProps<{ look: TextSettings; own: readonly Ink[]; placed?: boolean }>();
+const props = defineProps<{ look: TextSettings; own: readonly Ink[]; placed?: boolean }>();
 defineEmits<{ change: [look: Partial<TextSettings>]; turn: [back: boolean] }>();
 
 const LANDS: readonly { lands: Lands; name: string; title: string }[] = [
@@ -18,6 +19,7 @@ const LANDS: readonly { lands: Lands; name: string; title: string }[] = [
   { lands: "corner", name: "Corner", title: "The nearest corner" },
   { lands: "spot", name: "Spot", title: "A small spot inside the cell, toward a corner or a side" },
   { lands: "piece", name: "Piece", title: "A piece of a cell that borders cut" },
+  { lands: "free", name: "Free", title: "Anywhere on the sheet, also beside the grid. Alt and a click do the same" },
 ];
 const FACES: readonly { face: TextLook["face"]; name: string }[] = [
   { face: "sans", name: "Sans" },
@@ -32,11 +34,13 @@ const BACKINGS: readonly { backing: TextLook["backing"]; name: string; title: st
   { backing: "box", name: "Box", title: "A box behind the text" },
   { backing: "place", name: "Place", title: "The whole place is filled behind the text" },
 ];
+/** On a side and a corner a text always shrinks. */
+const canRunOn = computed(() => props.placed || (props.look.lands !== "side" && props.look.lands !== "corner"));
 </script>
 
 <template>
   <label v-if="!placed" class="check">
-    <input type="checkbox" :checked="look.single" @change="$emit('change', { single: ($event.target as HTMLInputElement).checked })" />
+    <input type="checkbox" :checked="look.single" @change="$emit('change', { single: ($event.target as HTMLInputElement).checked, runsOn: undefined })" />
     <span>One character per place</span>
   </label>
   <label v-if="!placed" class="check" title="Each character moves the caret on. A drag out of a place sets the way">
@@ -60,6 +64,13 @@ const BACKINGS: readonly { backing: TextLook["backing"]; name: string; title: st
       @input="$emit('change', { size: Number(($event.target as HTMLInputElement).value) })"
     />
   </label>
+  <fieldset v-if="canRunOn" class="segments">
+    <legend>Long texts</legend>
+    <label title="A text wraps and gets smaller until it fits into its cell"><input type="radio" name="long" :checked="!look.runsOn" @change="$emit('change', { runsOn: undefined })" /><span>Shrink</span></label>
+    <label title="A text keeps its size and one line. It begins at the edge of its cell and goes on over the next ones, the way it is turned">
+      <input type="radio" name="long" :checked="look.runsOn" @change="$emit('change', { runsOn: true, ...(!placed && { single: false }) })" /><span>Run on</span>
+    </label>
+  </fieldset>
   <fieldset class="segments three">
     <legend>Face</legend>
     <label v-for="{ face, name } in FACES" :key="face">

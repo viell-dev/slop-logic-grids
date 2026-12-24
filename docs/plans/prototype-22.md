@@ -237,18 +237,18 @@ section, this section counts. These differences are known and meant:
 
 ## 6. The tools
 
-| Tool     | Lands on                                 | Click                                         | Drag                                          | With Shift                                         | With Alt                                                |
-| -------- | ---------------------------------------- | --------------------------------------------- | --------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------- |
-| Select V | Any mark                                 | Takes the top mark                            | Moves the mark it starts on, or draws a box   | Click adds or removes. Drag always draws a box     | Click takes the mark below. Drag moves without snapping |
-| Text T   | Cell, side, corner, spot, piece, or Auto | Puts the caret there                          | With Continue, sets the way typing goes       | Spots in a cell                                    | A free text on the sheet                                |
-| Symbol S | Cell, side, corner, spot, piece, or Auto | Places, replaces or erases one                | Stamps every place passed                     | Spots in a cell                                    | Free                                                    |
-| Fill F   | Cells and pieces                         | Fills, replaces or clears one                 | Paints every cell passed                      | The piece of the cell under the pointer            | –                                                       |
-| Border B | Sides                                    | –                                             | Traces from corner to corner                  | May also walk through the middle of a cell         | –                                                       |
-| Line L   | Cells, corners, or the middles of sides  | –                                             | Traces through places, diagonals included     | May stop on cells, corners and middles in one line | One straight piece from press to release                |
-| Area A   | Cells                                    | A one-cell area, or takes the cell out of one | Draws an area, grows one, or takes cells out  | –                                                  | –                                                       |
-| Eraser E | Any mark                                 | Erases the top mark                           | Erases what it passes over, piece by piece    | –                                                  | –                                                       |
-| Grid G   | Grids                                    | Cuts or restores a cell                       | Shapes the grid, see [section 7](#7-the-grid) | –                                                  | Moves a grid without snapping                           |
-| Hand H   | The sheet                                | –                                             | Pans                                          | –                                                  | –                                                       |
+| Tool     | Lands on                                       | Click                                         | Drag                                          | With Shift                                         | With Alt                                                |
+| -------- | ---------------------------------------------- | --------------------------------------------- | --------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------- |
+| Select V | Any mark                                       | Takes the top mark                            | Moves the mark it starts on, or draws a box   | Click adds or removes. Drag always draws a box     | Click takes the mark below. Drag moves without snapping |
+| Text T   | Cell, side, corner, spot, piece, free, or Auto | Puts the caret there                          | With Continue, sets the way typing goes       | Spots in a cell                                    | A free text on the sheet                                |
+| Symbol S | Cell, side, corner, spot, piece, free, or Auto | Places, replaces or erases one                | Stamps every place passed                     | Spots in a cell                                    | Free                                                    |
+| Fill F   | Cells and pieces                               | Fills, replaces or clears one                 | Paints every cell passed                      | The piece of the cell under the pointer            | –                                                       |
+| Border B | Sides                                          | –                                             | Traces from corner to corner                  | May also walk through the middle of a cell         | –                                                       |
+| Line L   | Cells, corners, or the middles of sides        | –                                             | Traces through places, diagonals included     | May stop on cells, corners and middles in one line | One straight piece from press to release                |
+| Area A   | Cells                                          | A one-cell area, or takes the cell out of one | Draws an area, grows one, or takes cells out  | –                                                  | –                                                       |
+| Eraser E | Any mark                                       | Erases the top mark                           | Erases what it passes over, piece by piece    | –                                                  | –                                                       |
+| Grid G   | Grids                                          | Cuts or restores a cell                       | Shapes the grid, see [section 7](#7-the-grid) | –                                                  | Moves a grid without snapping                           |
+| Hand H   | The sheet                                      | –                                             | Pans                                          | –                                                  | –                                                       |
 
 A box in Select can start on a fill, on an area or on the paint of a clue, as these cover so much
 that it could otherwise start nowhere. Only a drag that starts on something smaller, or on a mark
@@ -335,13 +335,18 @@ stays there until a key or another click moves it or the typing ends. This is th
 - Texts on a side or a corner stand in a row, along the side or from left to right, and shrink
   together when the row is longer than 0.9 of the side. The printed lines and borders there stop
   short of them, so no line runs through a clue.
-- Settings: one character per place, continue in the next place, lands on, size, weight, face (Sans,
-  Book, Mono), backing (None, Halo, Disc, Ring, Box, Place), the backing's paint, turn, ink. A
+- **Long texts** shrink into their cell, or they **run on**, as the names along the rows and columns
+  of a logic grid do. A text that runs on keeps its size, begins at the edge of its cell and goes on
+  over the next ones, upwards if it is turned by -90°. The owner asked for this in Prototype 25
+  ([#323](https://github.com/viell-dev/slop-logic-grids/issues/323)).
+- Settings: one character per place, continue in the next place, lands on, size, long texts, weight,
+  face (Sans, Book, Mono), backing (None, Halo, Disc, Ring, Box, Place), the backing's paint, turn,
+  ink. **Lands on** has **Free** as well, which does what Alt does, for Text and for Symbol. A
   number in a ring is one mark. A halo is an edge of paper around the letters, or a dark one around
   ink too light to show on paper.
 - Any Unicode text. Characters that also exist as a colour emoji, such as arrows, are drawn as plain
   text in the chosen ink unless the author typed the emoji form. Long text wraps, then shrinks to
-  fit.
+  fit, unless it runs on.
 - While the caret shows, every character is text and never a shortcut, Space included, so the middle
   button pans meanwhile. A click on a control, such as another colour for the next clue, changes
   nothing about that. Only a control that was reached with Tab keeps its keys. Enter in a field of
@@ -621,7 +626,7 @@ never code**, so it can never do something the rail cannot.
 | Number grids    | Given digit, answer digit, small number, wall, cage, thermometer, arrow, white dot, black dot, greater than, ringed number, dark cell |
 | Picture clues   | Three colours as cell and as clue, ruled out, half cell, half clue, wall                                                              |
 | Loops and walls | Wall, loop, cross, white pearl, black pearl, area number, dashed guide, shaded cell                                                   |
-| Words           | Letter, block, cut block, clue text, bent arrow, highlight                                                                            |
+| Words           | Letter, block, cut block, clue text, bent arrow, highlight, long label                                                                |
 
 Slice 5 brought **Number grids** and **Picture clues**, the two that its trial needed. The other
 three came with the proof puzzles, as the trial showed that the toolsets get used. The designer

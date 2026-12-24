@@ -10,6 +10,11 @@ export const dot = (a: Point, b: Point): number => a[0] * b[0] + a[1] * b[1];
 export const cross = (a: Point, b: Point): number => a[0] * b[1] - a[1] * b[0];
 export const distance = (a: Point, b: Point): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const middle = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+/** Turns points clockwise around a middle, as they are seen on the sheet. */
+export const turnedAround = ([x, y]: Point, degrees: number) => ([a, b]: Point): Point => {
+  const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+  return [x + (a - x) * c - (b - y) * s, y + (a - x) * s + (b - y) * c];
+};
 
 export function mean(points: readonly Point[]): Point {
   const sum = points.reduce(add, [0, 0]);

@@ -20,8 +20,12 @@ const BETWEEN_ROWS = `0 ${0.5 * UNIT} ${COLUMNS * UNIT} ${UNIT}`;
 /** The first row shows whole, for a mark that fills a cell, so that a split or a pattern shows as it will in a cell. */
 const FIRST_ROW = `0 0 ${COLUMNS * UNIT} ${UNIT}`;
 
-/** Whether the mark fills its cell, a paint or a text with a backing of the whole place, so that the sample shows a whole one. */
-const fillsCell = (tool: DrawingToolId, mark: Mark) => tool === "fill" || (tool === "text" && (mark as TextMark).look.backing === "place");
+/**
+ * Whether the mark needs a whole cell to show in: a paint, a text with a backing of the whole place, or one that begins at
+ * the edge of its cell and runs on.
+ */
+const needsCell = (tool: DrawingToolId, mark: Mark) =>
+  tool === "fill" || (tool === "text" && ((mark as TextMark).look.backing === "place" || (mark as TextMark).look.runsOn === true));
 
 /** The side between the two rows in the middle, where both show. */
 const middleSide = (lattice: Lattice) => {
@@ -31,9 +35,9 @@ const middleSide = (lattice: Lattice) => {
 
 /** Where the sample puts the next mark: on keys, or for a line, which has a number for a key, along stops. */
 const KEYS: Record<DrawingToolId, (lattice: Lattice, mark: Mark) => Key[]> = {
-  // A text stands on the side in the middle, where both rows show. A backing of the whole place needs a cell.
+  // A text stands on the side in the middle, where both rows show, or in a cell. One that runs on has more room from the second.
   text(lattice, mark) {
-    if (fillsCell("text", mark)) return [keyOf("text", lattice.cell(0, 2))];
+    if (needsCell("text", mark)) return [keyOf("text", lattice.cell(0, (mark as TextMark).look.runsOn ? 1 : 2))];
     return [keyOf("text", middleSide(lattice))];
   },
   // A symbol stands on the side as well, where it shows how it meets the line.
@@ -67,12 +71,14 @@ export function sampleOf(tool: DrawingToolId, mark: Mark): { shapes: Shape[]; bo
     : tool === "area" ? ({ ...mark, cells: areaCells(lattice) } as AreaMark) : mark;
   document.edit((draft) => { for (const key of KEYS[tool](lattice, placed)) draft.set("start", key, placed); });
   // An area shows whole, over both rows.
-  const box = tool === "area" ? `0 0 ${COLUMNS * UNIT} ${2 * UNIT}` : fillsCell(tool, mark) ? FIRST_ROW : BETWEEN_ROWS;
+  const box = tool === "area" ? `0 0 ${COLUMNS * UNIT} ${2 * UNIT}` : needsCell(tool, mark) ? FIRST_ROW : BETWEEN_ROWS;
   return { shapes: pictureOf(document), box };
 }
 
+const runsOn = (using: Using): boolean => using.tool === "text" && using.settings.runsOn === true;
+
 /** The next mark of a tool with these settings. A text says what it is given. */
-export function nextMark(using: Using, text = "7"): Mark {
+export function nextMark(using: Using, text = runsOn(using) ? "Long label" : "7"): Mark {
   switch (using.tool) {
     case "fill": return fillMark(using.settings, SQUARE);
     case "text": return textMark(using.settings, text);
@@ -83,12 +89,18 @@ export function nextMark(using: Using, text = "7"): Mark {
   }
 }
 
+function thumbText(using: Using): string {
+  if (runsOn(using)) return "Abc";
+  if (using.tool !== "text" || !using.settings.single) return "12";
+  return using.settings.continues ? "A" : "5";
+}
+
 /**
  * A small picture of a ready-made tool: its next mark on one cell, on the side between two halves of cells, or over two
- * by two cells for a mark that runs from cell to cell. A text can say what it is given, and a tool that writes one
- * character after the other shows a letter.
+ * by two cells for a mark that runs from cell to cell. A text can say what it is given. A tool that writes one character
+ * after the other shows a letter, and one whose texts run on shows several.
  */
-export function thumbOf(using: Using, text = using.tool !== "text" || !using.settings.single ? "12" : using.settings.continues ? "A" : "5"): { shapes: Shape[]; box: string } {
+export function thumbOf(using: Using, text = thumbText(using)): { shapes: Shape[]; box: string } {
   const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }, { dots: false, lines: "dotted", frame: "none", paper: "#f4efe3" }));
   const { lattice } = document.fields.list[0]!;
   const mark = nextMark(using, text);

@@ -1,6 +1,6 @@
 /** Symbol: what shares a place with a symbol, how it aims and turns, how it is saved, and how it opens the line beneath it. */
 import { describe, expect, it } from "vitest";
-import type { BorderLook, Mark, SymbolLook, SymbolMark } from "../document/design";
+import { placeOf, type BorderLook, type Mark, type SymbolLook, type SymbolMark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
 import { readDesign } from "../document/readFile";
@@ -162,15 +162,25 @@ describe("aiming and turning", () => {
   });
 });
 
-it("places one free symbol with Alt, its size measured on the sheet", () => {
+it("places one free symbol with Alt or with Free, its size measured on the sheet", () => {
   const { press, document, field } = sheet();
   press({ shape: "star" }, [1.5, 4.25], { alt: true }, [2.5, 4.25]);
-  const marks = [...document.marks("start")];
-  expect(marks).toHaveLength(1);
-  const [key, mark] = marks[0]! as [string, SymbolMark];
-  expect(key).toMatch(/^symbol\|#\d+$/);
-  expect(readPlace(mark.at!)?.kind).toBe("free");
-  expect(mark.look.size).toBeCloseTo(0.3 * field.unit, 9);
+  press({ shape: "star", lands: "free" }, [1.2, 1.3], {}, [2.5, 4.25]);
+  const marks = [...document.marks("start")] as [string, SymbolMark][];
+  expect(marks).toHaveLength(2);
+  for (const [key, mark] of marks) {
+    expect(key).toMatch(/^symbol\|#\d+$/);
+    expect(readPlace(mark.at!)?.kind).toBe("free");
+    expect(mark.look.size).toBeCloseTo(0.3 * field.unit, 9);
+  }
+  // With Free, Shift still lands on a spot, and the right button erases as it does with Auto.
+  press({ shape: "star", lands: "free" }, [1.3, 1.3], { shift: true });
+  const [spot] = [...document.marks("start").keys()].filter((key) => !key.includes("|#"));
+  expect(readPlace(placeOf(spot!))?.kind).toBe("spot");
+  press({}, [2.5, 2.5]);
+  expect(document.marks("start").size).toBe(4);
+  press({ lands: "free" }, [2.5, 2.5], { erase: true });
+  expect(document.marks("start").size).toBe(3);
 });
 
 it("saves a turn below the shape's repeat, and leaves out a line that is interrupted, which is what a symbol does", () => {

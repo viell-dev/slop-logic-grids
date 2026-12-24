@@ -104,8 +104,8 @@ export function lookOf(fields: Fields, key: Key, mark: Mark): Partial<Settings[D
     case "fill": return isSplit(settings.paint) ? settings : { paint: settings.paint };
     case "border": return settings;
     case "text": {
-      const { ink, size, weight, face, backing, backingPaint, facing } = settings;
-      return { ink, size, weight, face, backing, backingPaint, ...(facing === undefined ? {} : { facing }) } as Partial<Settings["text"]>;
+      const { ink, size, weight, face, backing, backingPaint, runsOn, facing } = settings;
+      return { ink, size, weight, face, backing, backingPaint, runsOn, ...(facing === undefined ? {} : { facing }) } as Partial<Settings["text"]>;
     }
     case "symbol": {
       const { shape, ink, size, open, line } = settings;

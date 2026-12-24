@@ -535,6 +535,7 @@ export function readLook(kind: MarkKind, value: unknown, looks: Source): Look {
         face: readChoice(field(look, "face"), name, ["sans", "book", "mono"]),
         ...optional(look, "backing", (backing) => readChoice(backing, name, ["halo", "disc", "ring", "box", "place"])),
         ...optional(look, "backingPaint", (paint) => readPaint(paint, name)),
+        ...on("runsOn"),
       } satisfies TextLook;
     case "symbol":
       return {

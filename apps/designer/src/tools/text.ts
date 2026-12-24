@@ -8,7 +8,7 @@ import { freeName, readPlace, type Place, type Point } from "../geometry/names";
 import { outlineOf, pointOf } from "../geometry/shape";
 import { Stroke } from "../strokes/stroke";
 import { Walk } from "../strokes/walk";
-import { arrowPlace, landingPlaces, type Lands } from "./places";
+import { arrowPlace, landingPlaces, landsFree, type Lands } from "./places";
 import type { DrawingTool, Ground } from "./tool";
 
 /**
@@ -24,8 +24,11 @@ export interface TextSettings extends TextLook {
   facing?: number;
 }
 
-export const textLook = ({ ink, size, weight, face, backing, backingPaint }: TextSettings): TextLook =>
-  ({ ink, size, weight, face, ...(backing ? { backing, ...(backingPaint !== undefined && backing !== "halo" && backing !== "ring" ? { backingPaint } : {}) } : {}) });
+export const textLook = ({ ink, size, weight, face, backing, backingPaint, runsOn }: TextSettings): TextLook => ({
+  ink, size, weight, face,
+  ...(backing ? { backing, ...(backingPaint !== undefined && backing !== "halo" && backing !== "ring" ? { backingPaint } : {}) } : {}),
+  ...(runsOn ? { runsOn } : {}),
+});
 
 /**
  * The next text with these settings. A backing of two colours is split on the outline of the text's cell, or of a
@@ -68,7 +71,7 @@ export function textTool(settings: TextSettings): TextTool {
   return {
     divides,
     aim(ground, at, keys) {
-      if (keys.alt) return freeName(toSheet(ground.field, at));
+      if (landsFree(settings.lands, keys)) return freeName(toSheet(ground.field, at));
       const cell = ground.field.lattice.nearest(at);
       return cell && landingPlaces(ground.field.lattice, divides(ground), settings.lands, keys.shift).at(cell, at);
     },

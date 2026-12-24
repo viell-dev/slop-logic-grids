@@ -92,6 +92,7 @@ export const WORDS: Toolset = {
     text("Clue text", { size: 0.2, single: false }),
     symbol("Bent arrow", { shape: { character: "↳" }, size: 0.3, lands: "auto" }),
     line("Highlight", { ink: TEAL_WASH, width: 0.6, apart: true }),
+    text("Long label", { size: 0.4, single: false, runsOn: true }),
   ],
 };
 

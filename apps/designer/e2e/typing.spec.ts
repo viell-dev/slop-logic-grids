@@ -373,3 +373,43 @@ test("Ctrl and a click right after typing on a side start a second text there", 
   await page.keyboard.type("5");
   await expectTexts(designer, { "e:3,1,W": "1", "e:3,1,W~1": "5" });
 });
+
+test("a long text runs on over the next cells, also upwards, and Free lands beside the grid", async ({ designer, page }) => {
+  await designer.create("Squares", { Columns: 5, Rows: 5 });
+  await chooseText(designer, page);
+  const single = page.getByLabel("One character per place");
+  await page.getByRole("group", { name: "Long texts" }).getByRole("radio", { name: "Run on" }).check();
+  await expect(single).not.toBeChecked();
+  await designer.drag([[0.5, 1.5]]);
+  await page.keyboard.type("Alexander Samson");
+  await page.keyboard.press("Enter");
+  // Its letters begin at the edge of the first cell, and it goes on over more than three others.
+  const word = designer.sheet.locator("[data-key='text|g1/f:0,1']");
+  await expect(word).toHaveText("Alexander Samson");
+  const [left] = await designer.at([0, 1]);
+  const [right] = await designer.at([4, 1]);
+  const box = (await word.boundingBox())!;
+  expect(box.x).toBeGreaterThan(left);
+  expect(box.x).toBeLessThan(left + (right - left) / 16);
+  expect(box.x + box.width).toBeGreaterThan(right);
+
+  await page.getByRole("slider", { name: "Turn" }).fill("-90");
+  await page.getByRole("group", { name: "Lands on" }).getByRole("radio", { name: "Free" }).check();
+  await designer.drag([[-1.5, 4.5]]);
+  await page.keyboard.type("Going up");
+  await page.keyboard.press("Enter");
+  const upwards = designer.sheet.locator("[data-key^='text|#']");
+  await expect(upwards).toHaveText("Going up");
+  const up = (await upwards.boundingBox())!;
+  const [, bottom] = await designer.at([-1.5, 4.5]);
+  expect(Math.abs(up.y + up.height - bottom)).toBeLessThan(4);
+  expect(up.height).toBeGreaterThan(2 * up.width);
+
+  // Select takes it by its far end, where it lies on another cell.
+  await page.keyboard.press("v");
+  await designer.drag([[3.5, 1.5]]);
+  await page.getByRole("group", { name: "Long texts" }).getByRole("radio", { name: "Shrink" }).check();
+  await expect.poll(async () => (await word.boundingBox())!.width).toBeLessThan((right - left) / 4);
+  const { looks, start } = JSON.parse((await designer.save()).text) as { looks: Record<string, { runsOn?: true }>; start: Record<string, { look: string; text: string }> };
+  expect(Object.values(start).map(({ look, text }) => [text, looks[look]!.runsOn])).toEqual([["Going up", true], ["Alexander Samson", undefined]]);
+});

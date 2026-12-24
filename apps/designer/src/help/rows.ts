@@ -593,6 +593,14 @@ const text: Row[] = [
     frames: [{ move: 0, point: 0 }, { move: 0, key: 2 }, { move: 0, key: 4 }],
   },
   {
+    caption: "Run on goes on over the next cells.",
+    says: "Long texts is set to Run on. A click on the first cell puts the caret at its left edge. The name Samson is typed there, keeps its size and one line, and ends in the third cell.",
+    grid: { kind: "square", columns: 4, rows: 2 },
+    look: { ...LONGER, size: 0.55, lands: "cell", runsOn: true },
+    moves: [{ way: [[0.5, 0.5]], button: "left" }, { way: [[1.6, 1.6]], button: "none", typed: ["S", "a", "m", "s", "o", "n", "Enter"] }],
+    frames: [{ move: 0, point: 0 }, { move: 1, key: 2 }, { move: 1, key: 6 }],
+  },
+  {
     caption: "Alt and a click place a free text.",
     says: "With Alt held, a click below the grid puts the caret there. Typing H and i writes Hi, and Enter ends it.",
     grid: { kind: "square", columns: 3, rows: 2 },

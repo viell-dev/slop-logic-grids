@@ -10,7 +10,7 @@ import { DRAWING, type DrawingToolId, type Using } from "./toolbox";
 
 export const LONGEST_NAME = 40;
 
-const LANDS = ["auto", "cell", "side", "corner", "spot", "piece"] as const;
+const LANDS = ["auto", "cell", "side", "corner", "spot", "piece", "free"] as const;
 
 /** A name as it is kept: without spaces around it, and not longer than the list has room for. */
 export const tidy = (name: string, longest = LONGEST_NAME): string => [...name.trim().replace(/\s+/g, " ")].slice(0, longest).join("").trim();

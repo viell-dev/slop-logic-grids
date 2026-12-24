@@ -36,7 +36,7 @@ describe("ready-made tools", () => {
     [LOOPS_AND_WALLS, [
       "Wall:border", "Loop:line", "Cross:symbol", "White pearl:symbol", "Black pearl:symbol", "Area number:text", "Dashed guide:border", "Shaded cell:fill",
     ]],
-    [WORDS, ["Letter:text", "Block:fill", "Cut block:fill", "Clue text:text", "Bent arrow:symbol", "Highlight:line"]],
+    [WORDS, ["Letter:text", "Block:fill", "Cut block:fill", "Clue text:text", "Bent arrow:symbol", "Highlight:line", "Long label:text"]],
   ])("give $name the tools of the plan", ({ tools }, expected) => {
     expect(tools.map(({ name, tool }) => `${name}:${tool}`)).toEqual(expected);
   });

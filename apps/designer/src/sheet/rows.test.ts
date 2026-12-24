@@ -117,7 +117,7 @@ describe("marks that share a place", () => {
     const field = document.fields.get("g1")!;
     const side = sidesOf(field.lattice, cell)[0]!;
     write(document, { [`symbol|${side}`]: symbol(), [`text|${side}`]: text("1") });
-    const { bar } = caretPicture(document, "start", { field, target: { place: side, key: `text|${side}` }, heading: null }, true, 0.4);
+    const { bar } = caretPicture(document, "start", { field, target: { place: side, key: `text|${side}` }, heading: null }, true, { size: 0.4 });
     const [x] = middle(bodyOf(document, `text|${side}`));
     expect(bar.at[0]).toBeGreaterThan(x);
     expect(bar.at[0] - x).toBeLessThan(0.3);

@@ -134,6 +134,17 @@ describe("writing", () => {
     expect(readDesign(pill.replace('"ring"', '"none"')).end.get("line|#1")).not.toHaveProperty("over");
   });
 
+  it("keeps that a text runs on, in a version that older prototypes refuse", () => {
+    const design = newDesign({ kind: "square", columns: 4, rows: 1 });
+    const text = { look: { ink: "auto", size: 0.4, weight: 400, face: "sans" }, text: "Alexander Samson" } as TextMark;
+    const long: TextMark = { ...text, look: { ...text.look, runsOn: true } };
+    const written = (mark: TextMark) => writeDesign({ ...design, start: new Map([["text|g1/f:0,0", mark]]) });
+    expect(JSON.parse(written(text)).version).toBe(6);
+    expect(JSON.parse(written(long)).version).toBe(VERSION);
+    expect(readDesign(written(long)).start.get("text|g1/f:0,0")).toEqual(long);
+    expect(() => readDesign(written(long).replace('"runsOn": true', '"runsOn": 1'))).toThrow(/runsOn/);
+  });
+
   it("goes on counting in End", () => {
     const end = new Map([["line|#1", line([["g1/f:0,0", "g1/f:1,0"]])]]);
     const written = readDesign(writeDesign(withMarks([["line|#7", line([["g1/f:2,0", "g1/f:1,0"]])]], { end })));
@@ -166,7 +177,7 @@ describe("writing", () => {
       design.grids.set("g1", { ...(design.grids.get("g1") as Grid), unit });
       const document = new DesignDocument(design);
       const typing = new Typing(document, { ink: "auto", size, weight: 400, face: "sans", lands: "auto", turn: 0, single: true, continues: false });
-      typing.click(document.fields.list[0]!, freeName([1, 1]), { alt: true, ctrl: false });
+      typing.click(document.fields.list[0]!, freeName([1, 1]), { ctrl: false });
       typing.show("3");
       typing.write();
       typing.end();
