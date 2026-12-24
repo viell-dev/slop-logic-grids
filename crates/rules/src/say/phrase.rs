@@ -429,8 +429,10 @@ pub fn with_article(word: &str) -> String {
     format!("{article} {word}")
 }
 
+/// The way it is spoken: `an unused`, but `a used` and `a unit`.
 pub fn starts_with_vowel(word: &str) -> bool {
-    word.starts_with(['a', 'e', 'i', 'o', 'u'])
+    let is_spoken = !word.starts_with("us") && !word.starts_with("uni");
+    word.starts_with(['a', 'e', 'i', 'o', 'u']) && is_spoken
 }
 
 /// Whether there is something at a place.

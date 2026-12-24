@@ -11,6 +11,8 @@ says what goes into the blanks:
   number. Such a tree can't use the names from inside of the rule.
 - **A blank can be left out** if something is usual there. Of several choices, the first one is
   usual.
+- **Clues can be left out.** Where a rule reads a number that is written on items, an item without
+  that number has no clue, and the rule says nothing about it.
 - **Everything else works as for other rules.** It can have a `text`, a `name` or a `claim`, and
   others can ask where it holds.
 - **They are made of the same pieces** as any other rule. If none of them fits, write your own.

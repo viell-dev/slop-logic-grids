@@ -132,7 +132,7 @@ impl Words {
 }
 
 impl Thing {
-    /// `layer or mark`. The numbers of items are not mentioned, because nobody calls them anything.
+    /// `layer or mark`. The numbers of items are left out, because nobody calls them anything.
     pub fn list(things: &[Self]) -> String {
         let word = |thing: &Self| match thing {
             Self::Layer => Some("layer"),

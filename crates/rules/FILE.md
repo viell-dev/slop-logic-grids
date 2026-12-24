@@ -32,9 +32,10 @@ rule is unfinished.
 | `known`  | What is printed of the solution already, by layer and place                                       |
 | `rules`  | A list of rules                                                                                   |
 
-Anything else at the top, such as a `title`, is ignored. Layers, marks, sets and areas have names,
-and no two of them share one. Places have [names](#names-of-places), such as `f:1,0` for a cell,
-`e:1,0,W` for a side and `v:1,0` for a corner.
+Anything else at the top, such as a `title`, is ignored. Further down, it gets a message. Layers,
+marks, sets and areas have names, and no two of them share one. Places have
+[names](#names-of-places), such as `f:1,0` for a cell, `e:1,0,W` for a side and `v:1,0` for a
+corner.
 
 ## What is on the board
 
@@ -48,12 +49,15 @@ names cells that are missing.
 `inner corner`, once for the whole `puzzle`, or on each of some marks or items, as
 `{ "given": "dot" }`. It holds yes or no, unless it says which numbers: `from` and `to`, or a list
 `values`. With `"empty": true` a place may stay without a number. `"hidden": true` is for something
-that the rules need and nobody enters, such as which tent belongs to which tree.
+that the rules need and nobody enters, such as which tent belongs to which tree. Answers that differ
+only there count as one.
 
 **A mark** lies `on` a cell, side or corner. `at` lists the places, or gives a number for each.
 
 **A set** is a list of items. An item has its places in order as `cells`, `sides`, `corners` or
-`directions`, and any numbers under names of their own, such as `"sum": 12`.
+`directions`, or several of these, and any numbers under names of their own, such as `"sum": 12`. A
+rule of your own that reads a number has to leave out the items without it, as with
+`["where", "x", ["given", "cage"], ["has", "sum", "x"]]`.
 
 **Areas** say which neighbours belong together, with at most one of these:
 
@@ -78,6 +82,7 @@ Squares and triangles are named as [in the designer](../../docs/plans/drawing-mo
 - **Hexagons** stand on a corner. They count steps to the right, then steps down to the right. A
   cell names its left side `W` and the upper two `NW` and `NE`. `N` is its top corner, and `S` its
   bottom one. The other sides and corners have their names from its neighbours.
+- **Items** are called like their set, with their position in it, as `cage 1`.
 - **On several levels** a name ends with the level, as `f:1,0/2`. The top one is 0. The side to the
   cell above is `U`, so `e:1,0,U/2` lies between `f:1,0/1` and `f:1,0/2`. It has no corners.
 
@@ -117,8 +122,10 @@ the first of no places. Nothing holds there, and it has no number.
 
 ### Places
 
-A list of places keeps its order, also when the answer decides which places are in it. The sides and
-corners at a cell go around it clockwise. The sides to the cells above and below come last.
+A list of places keeps its order, also when the answer decides which places are in it. The cells of
+a board come row by row, each from left to right. The sides and corners at a cell go around it
+clockwise. On squares they begin with the upper side and the upper left corner. The sides to the
+cells above and below come last.
 
 | Piece                                       | Gives                                                                               |
 | ------------------------------------------- | ----------------------------------------------------------------------------------- |
