@@ -17,7 +17,7 @@ it](./crates/cli/README.md) and [how well it works](./docs/trials/rules-engine/R
 **[Prototype 25](./docs/plans/prototype-25.md) is being made.** It puts the engine into the
 designer. In [Rules](#rules-that-the-program-can-check) you say what your marks mean, and **Prove**
 tells you whether the puzzle has exactly one solution. Choose ready-made rules, or [build your
-own](#build-your-own-rule).
+own](#build-your-own-rule). Read [how newcomers got on with it](./docs/trials/rules-view/README.md).
 
 ![A number puzzle in the designer with a thermometer, three dashed cages, black dots, inequality signs and a ringed number, and the settings for lines beside it](./docs/images/designer.png)
 

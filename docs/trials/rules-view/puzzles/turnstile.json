@@ -1,0 +1,41 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "657185c6-c1b5-4349-944a-fb7aeb654ff6",
+  "title": "Turnstile",
+  "rules": "Write a digit from 1 to 4 in every empty cell. Keep any printed digits.\n\n1. Digits do not repeat in any row or column.\n2. Each purple corner touches four cells. Multiply the digits on each of the two diagonals through it. The purple number is the difference between the two products, without a minus sign.\n3. The digits strictly increase along each lavender line, starting from its bulb.",
+  "colours": ["#653c94", "#f2e7fb", "#b2a1cf"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "#b2a1cf", "width": 0.19, "dash": "solid", "ends": ["bulb", "none"] },
+    "l2": { "ink": "#653c94", "size": 0.31, "weight": 700, "face": "sans", "backing": "disc", "backingPaint": "#f2e7fb" },
+    "l3": { "ink": "auto", "size": 0.61, "weight": 700, "face": "sans" }
+  },
+  "tools": {},
+  "start": {
+    "line|#1": { "look": "l1", "runs": [["g1/f:3,1", "g1/f:3,2", "g1/f:3,3"]] },
+    "line|#2": { "look": "l1", "runs": [["g1/f:0,2", "g1/f:0,3", "g1/f:1,3"]] },
+    "line|#3": { "look": "l1", "runs": [["g1/f:1,1", "g1/f:2,1", "g1/f:2,0"]] },
+    "text|g1/v:2,1": { "look": "l2", "text": "5" }
+  },
+  "end": {},
+  "play": { "answers": { "Write": { "grids": ["g1"], "on": ["cell"], "choices": "1234", "long": false, "locks": [{ "role": "given", "look": "l3" }] } } },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "line", "look": "l1" },
+      "m2": { "kind": "text", "look": "l2", "on": "corner" }
+    },
+    "rules": [
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["lines", "any"] } },
+      { "use": "in order", "with": { "digit": "@Write", "line": ["given", "@m1"], "rise": "rise" } },
+      { "each": ["$a", ["given", "@m2"]], "must": ["=", ["value", "@m2", "$a"], ["apart", ["*", ["value", "@Write", ["first", ["at", "$a", "cell"]]], ["value", "@Write", ["opposite", ["first", ["at", "$a", "cell"]], "$a"]]], ["*", ["value", "@Write", ["last", ["at", "$a", "cell"]]], ["value", "@Write", ["opposite", ["last", ["at", "$a", "cell"]], "$a"]]]]] }
+    ]
+  }
+}

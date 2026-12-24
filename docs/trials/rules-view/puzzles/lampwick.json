@@ -1,0 +1,82 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "df6280f5-bb8f-47df-b9de-42a17dd6eedf",
+  "title": "Lampwick",
+  "rules": "Write a digit from 1 to 4 in every empty cell. Keep any printed digits.\n\n1. Digits do not repeat in any row, column or heavy 2×2 box.\n2. Read inwards from each outside clue. Multiply the first digit by the number of steps to reach the 4. If the first cell is already 4, there are zero steps. The clue gives that product.\n3. The two digits beside a hollow dot are both odd.",
+  "colours": ["#222b3c", "#245bb2"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "heavyEvery": 2, "frame": "heavy" }
+    },
+    "Left": {
+      "kind": "clues", "name": "Left", "of": "g1", "axis": "x", "end": "start",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    },
+    "Top": {
+      "kind": "clues", "name": "Top", "of": "g1", "axis": "y", "end": "start",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    },
+    "Right": {
+      "kind": "clues", "name": "Right", "of": "g1", "axis": "x", "end": "end",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    },
+    "Bottom": {
+      "kind": "clues", "name": "Bottom", "of": "g1", "axis": "y", "end": "end",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    }
+  },
+  "looks": {
+    "l1": { "shape": "dot", "ink": "#222b3c", "size": 0.24, "open": true },
+    "l2": { "ink": "#222b3c", "size": 0.51, "weight": 700, "face": "sans" },
+    "l3": { "ink": "#245bb2", "size": 0.61, "weight": 400, "face": "sans" },
+    "l4": { "ink": "auto", "size": 0.61, "weight": 700, "face": "sans" },
+    "l5": { "ink": "auto", "width": 0.065, "dash": "solid" }
+  },
+  "tools": {},
+  "start": {
+    "symbol|g1/e:2,1,N": { "look": "l1" },
+    "text|Left/f:1;0": { "look": "l2", "text": "0" },
+    "text|Right/f:3;0": { "look": "l2", "text": "6" },
+    "text|Top/f:2;0": { "look": "l2", "text": "6" }
+  },
+  "end": {
+    "text|g1/f:0,0": { "look": "l3", "text": "2" },
+    "text|g1/f:0,1": { "look": "l3", "text": "4" },
+    "text|g1/f:0,2": { "look": "l3", "text": "3" },
+    "text|g1/f:0,3": { "look": "l3", "text": "1" },
+    "text|g1/f:1,0": { "look": "l3", "text": "1" },
+    "text|g1/f:1,1": { "look": "l3", "text": "3" },
+    "text|g1/f:1,2": { "look": "l3", "text": "2" },
+    "text|g1/f:1,3": { "look": "l3", "text": "4" },
+    "text|g1/f:2,0": { "look": "l3", "text": "3" },
+    "text|g1/f:2,1": { "look": "l3", "text": "1" },
+    "text|g1/f:2,2": { "look": "l3", "text": "4" },
+    "text|g1/f:2,3": { "look": "l3", "text": "2" },
+    "text|g1/f:3,0": { "look": "l3", "text": "4" },
+    "text|g1/f:3,1": { "look": "l3", "text": "2" },
+    "text|g1/f:3,2": { "look": "l3", "text": "1" },
+    "text|g1/f:3,3": { "look": "l3", "text": "3" }
+  },
+  "play": { "answers": { "Write": { "grids": ["g1"], "on": ["cell"], "choices": "1234", "long": false, "locks": [{ "role": "given", "look": "l4" }] } } },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "border", "look": "l5", "on": "heavy" },
+      "m2": { "kind": "symbol", "look": "l1", "on": "side" },
+      "m3": { "kind": "text", "look": "l2", "on": "clue" }
+    },
+    "rules": [
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["lines", "any"] } },
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["given", "@m1"] } },
+      { "each": ["$a", ["given", "@m2"]], "must": ["all", "$b", ["at", "$a", "cell"], ["=", ["rest", ["value", "@Write", "$b"], 2], 1]] },
+      { "each": ["$a", ["given", "@m3"]], "must": ["all", "$b", ["at", "$a", "cell"], ["if", ["=", ["value", "@Write", "$b"], 4], ["=", ["value", "number", "$a"], ["*", ["value", "@Write", ["first", ["at", "$a", "cell"]]], ["-", ["position", "$b", ["at", "$a", "cell"]], 1]]]]] }
+    ]
+  }
+}

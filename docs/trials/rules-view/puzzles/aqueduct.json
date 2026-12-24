@@ -1,0 +1,83 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "e2d819f3-84df-4e0d-8a41-e321fc2e431b",
+  "title": "Aqueduct",
+  "rules": "Shade any number of cells teal or orange, with at most one colour in a cell. Leave the rest unshaded.\n\n1. A boxed number is computed from its side-neighbours only. Each teal neighbour above or below contributes 2. Each orange neighbour to the left or right contributes 1. All other neighbours contribute zero.\n2. A blue number gives the number of teal cells in that row or column.\n3. A rust number gives the number of orange cells in that row or column.",
+  "colours": ["#222b3c", "#245bb2", "#a74b29", "#f29269", "#78d2c2"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    },
+    "Top": {
+      "kind": "clues", "name": "Top", "of": "g1", "axis": "y", "end": "start",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    },
+    "Right": {
+      "kind": "clues", "name": "Right", "of": "g1", "axis": "x", "end": "end",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    },
+    "Bottom": {
+      "kind": "clues", "name": "Bottom", "of": "g1", "axis": "y", "end": "end",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    },
+    "Left": {
+      "kind": "clues", "name": "Left", "of": "g1", "axis": "x", "end": "start",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "#a74b29", "size": 0.51, "weight": 700, "face": "sans" },
+    "l2": { "ink": "#245bb2", "size": 0.51, "weight": 700, "face": "sans" },
+    "l3": { "ink": "#222b3c", "size": 0.4, "weight": 700, "face": "sans", "backing": "box" },
+    "l4": { "paint": "#f29269" },
+    "l5": { "paint": "#78d2c2" }
+  },
+  "tools": {},
+  "start": {
+    "text|Bottom/f:1;0": { "look": "l1", "text": "2" },
+    "text|Top/f:2;0": { "look": "l2", "text": "1" },
+    "text|Top/f:3;0": { "look": "l2", "text": "4" },
+    "text|g1/f:0,1": { "look": "l3", "text": "3" },
+    "text|g1/f:0,2": { "look": "l3", "text": "5" },
+    "text|g1/f:1,0": { "look": "l3", "text": "2" },
+    "text|g1/f:1,1": { "look": "l3", "text": "1" },
+    "text|g1/f:1,2": { "look": "l3", "text": "1" }
+  },
+  "end": {
+    "fill|g1/f:0,0": { "look": "l4" },
+    "fill|g1/f:0,1": { "look": "l5" },
+    "fill|g1/f:0,2": { "look": "l5" },
+    "fill|g1/f:0,3": { "look": "l5" },
+    "fill|g1/f:1,1": { "look": "l4" },
+    "fill|g1/f:1,2": { "look": "l4" },
+    "fill|g1/f:2,0": { "look": "l4" },
+    "fill|g1/f:2,1": { "look": "l4" },
+    "fill|g1/f:2,2": { "look": "l4" },
+    "fill|g1/f:2,3": { "look": "l5" },
+    "fill|g1/f:3,0": { "look": "l5" },
+    "fill|g1/f:3,1": { "look": "l5" },
+    "fill|g1/f:3,2": { "look": "l5" },
+    "fill|g1/f:3,3": { "look": "l5" }
+  },
+  "play": { "answers": { "Shade": { "grids": ["g1"], "on": ["cell"], "choices": [{ "look": "l5" }, { "look": "l4" }] } } },
+  "meaning": {
+    "marks": {
+      "m2": { "kind": "text", "look": "l2", "on": "clue" },
+      "m4": { "kind": "text", "look": "l1", "on": "clue" },
+      "m5": { "kind": "text", "look": "l3", "on": "cell" }
+    },
+    "rules": [
+      { "each": ["$a", ["given", "@m2"]], "must": ["=", ["value", "number", "$a"], ["count", "$b", ["at", "$a", "cell"], ["=", ["value", "@Shade", "$b"], 2]]] },
+      { "each": ["$a", ["given", "@m4"]], "must": ["=", ["value", "number", "$a"], ["count", "$b", ["at", "$a", "cell"], ["=", ["value", "@Shade", "$b"], 1]]] },
+      { "each": ["$a", ["given", "@m5"]], "must": ["=", ["value", "@m5", "$a"], ["+", ["*", 2, ["count", "$b", ["at", "$a", "cell"], ["and", ["all", "$c", ["lines", "column"], ["=", ["in", "$b", ["at", "$c", "cell"]], ["in", "$a", ["at", "$c", "cell"]]]], ["=", ["value", "@Shade", "$b"], 2]]]], ["count", "$d", ["at", "$a", "cell"], ["and", ["all", "$e", ["lines", "row"], ["=", ["in", "$d", ["at", "$e", "cell"]], ["in", "$a", ["at", "$e", "cell"]]]], ["=", ["value", "@Shade", "$d"], 1]]]]] }
+    ]
+  }
+}
