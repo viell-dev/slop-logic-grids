@@ -1,5 +1,5 @@
 /** Making clue blocks: what they are called, the names they get in the design, and what a new one is like. */
-import { wayWords } from "../geometry/arrows";
+import { wayWords, type Whereabouts } from "../geometry/arrows";
 import type { ClueSide } from "../geometry/clues";
 import { KINDS, lineWords, type KindName } from "../geometry/kinds";
 import { scale } from "../geometry/shape";
@@ -11,7 +11,7 @@ export const CLUES = { slots: 100, slot: { least: 0.5, most: 10, step: 0.1 }, ga
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 
 /** Where the lines of one direction end, as seen from the middle of the grid: `top`, `lower right` and so on. */
-function whereabouts(kind: KindName, { axis, end }: ClueSide): string {
+export function whereabouts(kind: KindName, { axis, end }: ClueSide): Whereabouts {
   const heading = KINDS[kind].lattice("").heading(axis);
   return wayWords(scale(heading, end === "start" ? -1 : 1));
 }

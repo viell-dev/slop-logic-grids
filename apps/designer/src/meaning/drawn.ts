@@ -3,13 +3,14 @@ import { kindOf, placeOf, type AreaMark, type BorderLook, type Key, type Mark, t
 import type { DesignDocument } from "../document/document";
 import { fillsPlace } from "../document/texts";
 import { compareKeys } from "../document/writeFile";
+import type { Whereabouts } from "../geometry/arrows";
 import { gridOf, readPlace, type Cell, type Side } from "../geometry/names";
 import { patchesOf } from "../geometry/patches";
 import type { Proposal } from "../play/proposal";
 import { heavyBetween } from "../sheet/gridShapes";
 import { placeOfMark } from "../sheet/markShapes";
 import { areaKeys, labelPlaces } from "../tools/area";
-import { groundOf, Sorts } from "./sorts";
+import { groundOf, sideOf, Sorts } from "./sorts";
 
 export interface Drawn {
   /** What rules call these marks. A sort that no rule speaks about yet has the name that it would get. */
@@ -19,6 +20,8 @@ export interface Drawn {
   keys: Key[];
   /** The text that belongs to an area, by the key of the area. */
   labels: ReadonlyMap<Key, Key>;
+  /** The sides of the grid where these clues stand, if there are several. */
+  sides?: Whereabouts[];
   /** For borders, and for the heavier lines of a grid: the parts that they divide a grid into, if they do and are meant to. */
   parts?: Cell[][];
 }
@@ -66,9 +69,10 @@ export function drawnIn(document: DesignDocument, printed: ReadonlySet<Key>): Dr
     byLook.get(look)!.push({ key, text });
   }
   for (const [{ kind, look, on }, members] of byLook) {
+    const areApart = on === "clue" && sorts.areApart(kind, look);
     const isWords = new Set(members.map(({ text }) => text)).size > MOST_TEXTS;
     for (const { key, text } of members) {
-      const sort = sorts.of(kind, look, on, isWords && !sorts.knows(kind, look, on, text) ? undefined : text);
+      const sort = sorts.of(kind, look, on, isWords && !sorts.knows(kind, look, on, text) ? undefined : text, areApart ? sideOf(document, key, marks.get(key)!) : undefined);
       const keys = found.get(sort);
       if (keys) keys.push(key);
       else found.set(sort, [key]);
@@ -81,7 +85,8 @@ export function drawnIn(document: DesignDocument, printed: ReadonlySet<Key>): Dr
   const all = [...found].filter(([sort, keys]) => keys.length || sort.on === "heavy" || spoken.has(ids.get(sort)!)).sort(([a, x], [b, y]) => place(a) - place(b) || y.length - x.length);
   return all.map(([sort, keys]) => {
     const parts = sort.on === "heavy" ? boxes : sort.kind === "border" && sort.about !== "self" ? partsBetween(document, keys) : undefined;
-    return { id: ids.get(sort) ?? `m${++last}`, sort, keys, labels, ...(parts && { parts }) };
+    const sides = sort.on === "clue" ? [...new Set(keys.map((key) => sideOf(document, key, marks.get(key)!)!))] : [];
+    return { id: ids.get(sort) ?? `m${++last}`, sort, keys, labels, ...(sides.length > 1 && { sides }), ...(parts && { parts }) };
   });
 }
 
@@ -176,6 +181,6 @@ export const markLike = ({ kind, look }: Sort): [Key, Mark] => [`${kind}|@0,0`, 
 /** The sorts of marks that a rule speaks about, by their names. */
 export function marksOfRule(rule: MeantRule): string[] {
   const marksOf = (tree: Tree): string[] =>
-    (Array.isArray(tree) ? tree.flatMap(marksOf) : typeof tree === "string" && tree.startsWith("@m") ? [tree.slice(1)] : []);
+    (Array.isArray(tree) ? tree.flatMap(marksOf) : typeof tree === "string" ? /^@(m\d+)/.exec(tree)?.slice(1) ?? [] : []);
   return [...new Set(marksOf("use" in rule ? Object.values(rule.with) : [rule.each ?? null, rule.must]))];
 }

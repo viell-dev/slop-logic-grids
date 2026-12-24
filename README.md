@@ -167,7 +167,9 @@ Some marks are about more than the place where they stand:
   one of the two.
 - **Heavy lines of the grid,** and borders that divide it, are about the parts between them.
 - **Clues beside the grid** are about the cells of their line, seen from there. Several on one line
-  can be its runs, in order. The paint of a clue says which colour it counts.
+  can be its runs, in order, and so can several numbers in one clue, such as `3 1`. The paint of a
+  clue says which colour it counts. A line without a clue means nothing until you give it a rule,
+  for example that it stays empty.
 - **A small block of cells** as a symbol shows a shape, which the area around it can have.
 - **A number in half of a dark cell** is about the cells that follow, up to the next dark one.
 - **A number in a cell** is about its region if there is one in the first cell of each region, and
@@ -176,6 +178,7 @@ Some marks are about more than the place where they stand:
 If the program takes your marks for something else, open their line and choose what they are about:
 
 - clues beside the grid: all cells of their line, or only the first ones
+- clues that look the same at the left and at the top: they can mean different things
 - numbers in cells: the cell, or the region around it
 - borders that divide the grid: walls around regions, or single walls
 - borders in another look than the walls that the player draws: they can be walls of the answer too
@@ -210,8 +213,8 @@ under the puzzle. The pencil beside a rule opens it too, and takes a ready-made 
 
 - **A rule is a sentence of blocks with gaps,** such as "for every cage, \_\_\_ is \_\_\_". Click a
   gap to fill it, or a block to put something else there. The list on the right has only what fits.
-- **Type what you look for,** for example "sum", or a number. Enter puts it in and goes on to the
-  next gap. The arrow keys go through the list, with an explanation below it.
+- **Type what you look for,** for example "sum", "odd" or "line ends", or a number. Enter puts it in
+  and goes on to the next gap. The arrow keys go through the list, with an explanation below it.
 - **Click a mark on the sheet** to put it in. If several things can be said about such marks, only
   those are listed.
 - **A word with a dotted line can be exchanged,** such as "is" for "is at least".

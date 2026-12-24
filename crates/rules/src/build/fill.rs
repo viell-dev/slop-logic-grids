@@ -1,6 +1,7 @@
 //! What fits into a gap of a rule.
 use super::{Build, put};
-use crate::form::{Problem, Slot, Step, Takes, step};
+use crate::form::{Kind, Layer, Links, Problem, Slot, Step, Takes, step};
+use crate::grids::Spot;
 use crate::pieces::Piece;
 use crate::say::{Hole, Rule, Teller, at, numbered};
 use serde_json::{Value, json};
@@ -140,6 +141,7 @@ impl Gap<'_> {
                 }
             }
         }
+        all.extend(self.phrases());
         all.sort_by_key(|fill| fill.of);
         let mut known: Vec<Value> = vec![];
         all.retain(|fill| {
@@ -151,6 +153,67 @@ impl Gap<'_> {
             all,
             number: symbols.is_empty() && self.fits(&1.into()),
         }
+    }
+
+    /// What authors say in a few words and rules in several pieces. Its own words don't stand on the
+    /// block, which shows the pieces.
+    fn phrases(&self) -> Vec<Fill> {
+        if !matches!(self.hole.slot.is, Takes::Truth) {
+            return vec![];
+        }
+        let puzzle = &self.build.puzzle;
+        let mut new = fresh_names(&self.put(self.old));
+        let one = new.next().unwrap_or_default();
+        let mut phrases = vec![];
+        for (word, rest) in [("odd", 1), ("even", 0)] {
+            phrases.push(Fill {
+                with: json!(["=", ["rest", null, 2], rest]),
+                text: format!("___ is {word}"),
+                of: Of::Piece,
+                help: "What is left of the number when it is divided by 2 tells that.",
+            });
+        }
+        let is_wall = |layer: &Layer| {
+            let mut areas = puzzle.areas.iter();
+            areas.any(|areas| matches!(areas.links, Links::Walls(walls) if walls == layer.index))
+        };
+        let lines = puzzle.layers.iter().filter(|layer| {
+            layer.on == Kind::SIDE && layer.values.is_none() && !layer.hidden && !is_wall(layer)
+        });
+        for layer in lines {
+            // One that never lies on the edge goes from cell to cell, and any other along the sides.
+            let (kind, at) = if layer.lies.iter().all(|&lies| lies) {
+                (Kind::Spot(Spot::Corner), "side")
+            } else {
+                (Kind::CELL, "inner side")
+            };
+            for name in self.hole.names().rev() {
+                if self.hole.kind(name) != Some(kind) {
+                    continue;
+                }
+                let sides = json!(["at", name, at]);
+                let on = json!(["value", layer.name, one]);
+                let passes = json!(["some", one, sides, on]);
+                let blocks = self.build.show(&self.put(&passes));
+                let place = step(&step(self.path, 2), 1);
+                let place = blocks.find(&place).map(|block| blocks.text(block, None));
+                let (line, place) = (&layer.name, place.unwrap_or_default());
+                phrases.push(Fill {
+                    with: passes,
+                    text: format!("the {line} passes through {place}"),
+                    of: Of::Thing,
+                    help: "It is on at least one of the sides there.",
+                });
+                phrases.push(Fill {
+                    with: json!(["=", ["count", one, sides, on], 1]),
+                    text: format!("the {line} ends at {place}"),
+                    of: Of::Thing,
+                    help: "It is on exactly one of the sides there.",
+                });
+            }
+        }
+        phrases.retain(|fill| fill.with != *self.old && self.fits(&fill.with));
+        phrases
     }
 
     fn put(&self, with: &Value) -> Value {
@@ -266,7 +329,8 @@ impl Gap<'_> {
                 let name = Value::from(name);
                 let likely = match slot.is {
                     Takes::Place => name,
-                    Takes::Places => json!(["at", name, "cell"]),
+                    // Among which places one is, only the author knows.
+                    Takes::Places if !matches!(piece, Piece::In(_)) => json!(["at", name, "cell"]),
                     _ => continue,
                 };
                 if one.with.contains(&likely) {

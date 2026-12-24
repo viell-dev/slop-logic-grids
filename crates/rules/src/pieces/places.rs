@@ -500,7 +500,9 @@ impl Meaning for End {
     }
     fn help(self) -> &'static str {
         match self {
-            Self::First => "The first place of a list.",
+            Self::First => {
+                "The first place of a list. Around a corner, the cells go clockwise, on squares from the upper left one."
+            }
             Self::Last => "The last place of a list.",
         }
     }

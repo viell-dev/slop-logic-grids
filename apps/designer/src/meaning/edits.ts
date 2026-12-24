@@ -2,9 +2,11 @@
 import { choiceKey, lockKey, withLocks } from "../document/choices";
 import { placeOf, type Answers, type BorderLook, type Ink, type Lock, type MeantRule, type Meaning, type PaintChoice, type Sort, type Tree } from "../document/design";
 import type { DesignDocument } from "../document/document";
+import { same } from "../document/same";
 import { fillsPlace, paintOf } from "../document/texts";
 import { asChoice } from "../play/brushes";
 import { marksOfRule, type Drawn } from "./drawn";
+import { changed, translation } from "./puzzle";
 import type { Sight, Subject } from "./sight";
 
 export function changeMeaning(document: DesignDocument, change: (meaning: Meaning) => Meaning): void {
@@ -87,7 +89,7 @@ function paintsOfClues(document: DesignDocument): PaintChoice[] {
 /** Leaves out the sorts of marks that nothing is said about. A design without any meaning says nothing about it. */
 function tidy(meaning: Meaning): Meaning | undefined {
   const spoken = new Set(meaning.rules.flatMap(marksOfRule));
-  const marks = Object.fromEntries(Object.entries(meaning.marks).filter(([id, { about }]) => spoken.has(id) || about !== undefined));
+  const marks = Object.fromEntries(Object.entries(meaning.marks).filter(([id, { about, side }]) => spoken.has(id) || about !== undefined || side !== undefined));
   return meaning.rules.length || Object.keys(marks).length || meaning.numbers || meaning.empty ? { ...meaning, marks } : undefined;
 }
 
@@ -108,6 +110,35 @@ const withSubject = (sort: Sort, [subject]: readonly Subject[] = []): Sort =>
 /** Says what each of some marks is about. What is usual needs no word. */
 export function setSubject(document: DesignDocument, { id, sort: { about: _, ...sort } }: Drawn, subject: Subject, usual: Subject): void {
   changeMeaning(document, (meaning) => ({ ...meaning, marks: { ...meaning.marks, [id]: { ...sort, ...(subject !== usual && subject !== "line" && { about: subject }) } } }));
+}
+
+/** A rule about other marks, wherever it speaks about some of these. */
+const aboutOthers = (rule: MeantRule, from: string, to: string): MeantRule =>
+  changed(rule, translation((word) => word.replace(new RegExp(`^@${from}(?= |$)`), `@${to}`)));
+
+/** Makes the clues at each side a sort of their own. Until the author changes them, all of them keep the rules that they have. */
+export function tellApart(document: DesignDocument, { id, sort, sides = [] }: Drawn, drawn: readonly Drawn[]): void {
+  const last = Math.max(...drawn.map((one) => Number(one.id.slice(1))));
+  const ids = sides.map((_, i) => (i ? `m${last + i}` : id));
+  changeMeaning(document, (meaning) => ({
+    ...meaning,
+    marks: { ...meaning.marks, ...Object.fromEntries(sides.map((side, i) => [ids[i]!, { ...sort, side }])) },
+    rules: meaning.rules.flatMap((rule) => (marksOfRule(rule).includes(id) ? ids.map((other) => aboutOthers(rule, id, other)) : [rule])),
+  }));
+}
+
+/** Makes one sort of the clues at all sides again, with all of their rules. */
+export function bringTogether(document: DesignDocument, { sort: { side: _, ...sort } }: Drawn): void {
+  changeMeaning(document, (meaning) => {
+    const apart = Object.entries(meaning.marks).filter(([, one]) => one.side !== undefined && one.kind === sort.kind && same(one.look, sort.look)).map(([id]) => id);
+    const [first] = apart;
+    const rules = meaning.rules.map((rule) => apart.reduce((now, id) => aboutOthers(now, id, first!), rule));
+    return {
+      ...meaning,
+      marks: { ...Object.fromEntries(Object.entries(meaning.marks).filter(([id]) => !apart.includes(id))), [first!]: sort },
+      rules: rules.filter((rule, i) => rules.findIndex((other) => same(rule, other)) === i),
+    };
+  });
 }
 
 export const removeRule = (document: DesignDocument, index: number): void =>

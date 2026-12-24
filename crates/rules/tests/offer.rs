@@ -29,7 +29,7 @@ fn board() -> Value {
             "arrow": [{ "cells": ["f:0,1", "f:1,1"] }],
             "gate": [{ "sides": ["e:1,0,W"] }],
             "run": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number": 2, "run number": 1, "number of runs": 1 }],
-            "coloured run": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number": 2, "run number": 1, "number of runs": 1, "kind": 1 }],
+            "coloured run": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number": 2, "run number": 1, "number of runs": 1, "clue colour": 1 }],
         },
         "areas": { "room": { "walls": "wall" } },
         // These are not looked at.
@@ -61,22 +61,22 @@ fn only_rules_that_can_be_about_it_are_offered() {
         ),
         (
             "circle",
-            "even or odd, passes, turns or not, turns beside, one in each",
+            "even or odd, passes, ends at, turns or not, turns beside, one in each",
         ),
         (
             "tile",
-            "even or odd, passes, turns or not, turns beside, shape of the area, one in each",
+            "even or odd, passes, ends at, turns or not, turns beside, shape of the area, one in each",
         ),
         (
             "clue",
-            "even or odd, count around, cells in sight, passes, turns or not, turns beside, \
+            "even or odd, count around, cells in sight, passes, ends at, turns or not, turns beside, \
             count the sides, size of the area, one in each",
         ),
         ("total", "add up around, count beside"),
         (
             "arrow",
             "no repeats, all the same, as often as, first is the sum, in order, points to, \
-            far apart, between the ends, same both ways, without a gap, so many in each",
+            far apart, between the ends, same both ways, without a gap, so many in each, none in it",
         ),
         (
             "room",
@@ -143,7 +143,7 @@ fn the_order_of_cells_only_matters_if_it_means_something() {
     assert_eq!(
         names(&offered).join(", "),
         "no repeats, add up, multiply, all the same, as often as, without a gap, count in it, \
-            so many in each"
+            so many in each, count the visits"
     );
     let more = offers(&board(), about("cage"));
     let more = names(&more);
@@ -240,10 +240,7 @@ fn without_an_offer_it_says_why() {
     // Unfinished areas are no reason to offer nothing.
     let mut unfinished = board();
     unfinished["areas"]["room"] = json!({});
-    assert_eq!(
-        offers(&unfinished, about("cage")).len(),
-        offers(&board(), about("cage")).len()
-    );
+    assert!(names(&offers(&unfinished, about("cage"))).contains(&"add up"));
 }
 
 /// Every row is a Latin square's, moved along by one.

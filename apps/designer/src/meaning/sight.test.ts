@@ -16,11 +16,12 @@ const sightsOf = (document: DesignDocument) => {
   const { drawn, puzzle } = meaningOf(document);
   const short = (place: string) => place.slice(place.indexOf("/") + 1);
   return drawn.map((one) => {
-    const { places, items, ...sight } = puzzle.sights.get(one.id)!;
+    const { places, items, bare, ...sight } = puzzle.sights.get(one.id)!;
     return {
       ...sight, word: puzzle.word(one.id),
       ...(places && { places: [...places].map(([place, number]) => [short(place), number]) }),
       ...(items && { items: items.map(({ cells, numbers }) => [cells.map(short).join(" "), numbers]) }),
+      ...(bare && { bare: bare.map((cells) => cells.map(short).join(" ")) }),
     };
   });
 };
@@ -207,11 +208,12 @@ describe("What a rule finds with clues", () => {
     const [found, more] = withBlocks({ "start/f:0;0": text("3"), "end/f:0;0": text("2"), "end/f:2;0": text("0") });
     expect(more).toBeUndefined();
     expect(found).toMatchObject({ way: "along", word: "clue", ordered: true, lost: 0 });
-    // A line without a clue tells nothing.
+    // Nobody has to say anything about a line without a clue.
+    expect(found).not.toHaveProperty("bare");
     expect(found!.items).toEqual([
-      ["f:0,0 f:1,0 f:2,0", { number: 3, "run number": 1, "number of runs": 1, kind: null }],
-      ["f:2,0 f:1,0 f:0,0", { number: 2, "run number": 1, "number of runs": 1, kind: null }],
-      ["f:2,2 f:1,2 f:0,2", { number: 0, "run number": 0, "number of runs": 0, kind: null }],
+      ["f:0,0 f:1,0 f:2,0", { number: 3, "run number": 1, "number of runs": 1, "clue colour": null }],
+      ["f:2,0 f:1,0 f:0,0", { number: 2, "run number": 1, "number of runs": 1, "clue colour": null }],
+      ["f:2,2 f:1,2 f:0,2", { number: 0, "run number": 0, "number of runs": 0, "clue colour": null }],
     ]);
   });
 
@@ -224,13 +226,25 @@ describe("What a rule finds with clues", () => {
     expect(sightsOf(document)[0]).toMatchObject({ way: "along", subject: 2, items: [["f:0,0 f:1,0", { number: 3 }], ["f:2,0 f:1,0", { number: 2 }]] });
   });
 
-  it("several on a line: their order from the outside, and that a line without any has no run", () => {
-    const items = withBlocks({ "end/f:0;0": text("2"), "end/f:0;1": text("1"), "end/f:1;0": text("?") })[0]!.items!;
-    expect(items.map(([cells, numbers]) => [cells, ...Object.values(numbers as object)])).toEqual([
+  it("several on a line: their order from the outside, what isn't a number, and the lines without any", () => {
+    const [found] = withBlocks({ "end/f:0;0": text("2"), "end/f:0;1": text("1"), "end/f:1;0": text("?") });
+    expect(found!.items!.map(([cells, numbers]) => [cells, ...Object.values(numbers as object)])).toEqual([
       ["f:2,0 f:1,0 f:0,0", 1, 1, 2, null], ["f:2,0 f:1,0 f:0,0", 2, 2, 2, null],
       ["f:2,1 f:1,1 f:0,1", null, 1, 1, null],
-      ["f:2,2 f:1,2 f:0,2", null, 0, 0, null],
     ]);
+    expect(found).toMatchObject({ bare: ["f:2,2 f:1,2 f:0,2"], unread: ["?"] });
+  });
+
+  it("several numbers in one text: a clue for each, as they are read", () => {
+    const [found] = withBlocks({ "start/f:0;0": text("3·1"), "end/f:1;0": text("2 1"), "end/f:2;0": text("12") });
+    expect(found!.items!.map(([cells, numbers]) => [cells, ...Object.values(numbers as object)])).toEqual([
+      ["f:0,0 f:1,0 f:2,0", 3, 1, 2, null], ["f:0,0 f:1,0 f:2,0", 1, 2, 2, null],
+      ["f:2,1 f:1,1 f:0,1", 1, 1, 2, null], ["f:2,1 f:1,1 f:0,1", 2, 2, 2, null],
+      ["f:2,2 f:1,2 f:0,2", 12, 1, 1, null],
+    ]);
+    expect(found).toMatchObject({ joined: "3·1", lost: 0 });
+    // Each end of a line can have clues of its own.
+    expect(found).not.toHaveProperty("bare");
   });
 
   it("painted ones: the paint that they count, whatever it is", () => {
@@ -239,13 +253,14 @@ describe("What a rule finds with clues", () => {
     const found = withBlocks({ "start/f:0;1": clue("1", "#c8452f"), "start/f:0;0": clue("", "#22335c"), "start/f:1;0": text("0") }, end);
     // All of them are of one sort, also the 0 without a paint.
     expect(found).toHaveLength(1);
-    expect(found[0]!.items!.map(([, numbers]) => Object.values(numbers as object))).toEqual([[1, 1, 2, 1], [1, 2, 2, 2], [0, 0, 0, null], [null, 0, 0, null]]);
+    expect(found[0]!.items!.map(([, numbers]) => Object.values(numbers as object))).toEqual([[1, 1, 2, 1], [1, 2, 2, 2], [0, 0, 0, null]]);
+    expect(found[0]!.bare).toEqual(["f:0,2 f:1,2 f:2,2"]);
   });
 
   it("two looks: each has its own, and both count", () => {
     const found = withBlocks({ "start/f:0;1": digit("1"), "start/f:0;0": text("2") });
-    expect(found.map(({ word, items }) => [word, items!.map(([, numbers]) => Object.values(numbers as object).slice(0, 3))])).toEqual([
-      ["clue", [[2, 2, 2], [null, 0, 0], [null, 0, 0]]], ["clue (2)", [[1, 1, 2], [null, 0, 0], [null, 0, 0]]],
+    expect(found.map(({ word, items, bare }) => [word, items!.map(([, numbers]) => Object.values(numbers as object).slice(0, 3)), bare!.length])).toEqual([
+      ["clue", [[2, 2, 2]], 2], ["clue (2)", [[1, 1, 2]], 2],
     ]);
   });
 });

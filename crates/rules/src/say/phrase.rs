@@ -301,6 +301,12 @@ pub fn plural(word: &str) -> String {
         let (last, first) = words.split_last().expect("there are at least two");
         return format!("{} and {last}", first.join(", "));
     }
+    // `clues in a ring` for `clue in a ring`.
+    let tails = [" (", " in ", " on ", " with ", " without ", " of "];
+    if let Some(at) = tails.iter().filter_map(|tail| word.find(tail)).min() {
+        let (thing, tail) = word.split_at(at);
+        return plural(thing) + tail;
+    }
     let ends = |ends: &[&str]| ends.iter().any(|end| word.ends_with(end));
     if let Some(start) = word.strip_suffix('y')
         && !ends(&["ay", "ey", "oy", "uy"])

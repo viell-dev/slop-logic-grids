@@ -338,8 +338,26 @@
     "must": ["and", ["=", ["value", "number of runs", "$g"], ["count", "$x", ["at", "$g", "cell"], ["and", ["has", "{colour}", "$x"], ["not", ["=", ["value", "{colour}", "$x"], ["value", "{colour}", ["last", ["before", "$x", ["at", "$g", "cell"]]]]]]]]],
       ["or", ["=", 0, ["value", "number of runs", "$g"]], ["some", "$x", ["at", "$g", "cell"], ["and", ["and", ["has", "{colour}", "$x"], ["not", ["=", ["value", "{colour}", "$x"], ["value", "{colour}", ["last", ["before", "$x", ["at", "$g", "cell"]]]]]]],
         ["=", ["value", "run number", "$g"], ["+", 1, ["count", "$y", ["before", "$x", ["at", "$g", "cell"]], ["and", ["has", "{colour}", "$y"], ["not", ["=", ["value", "{colour}", "$y"], ["value", "{colour}", ["last", ["before", "$y", ["at", "$g", "cell"]]]]]]]]]],
-        ["or", ["not", ["has", "kind", "$g"]], ["=", ["value", "kind", "$g"], ["value", "{colour}", "$x"]]],
+        ["or", ["not", ["has", "clue colour", "$g"]], ["=", ["value", "clue colour", "$g"], ["value", "{colour}", "$x"]]],
         ["or", ["not", ["has", "number", "$g"]], ["=", ["value", "number", "$g"], ["+", 1, ["count", "$y", ["while", "$z", ["after", "$x", ["at", "$g", "cell"]], ["=", ["value", "{colour}", "$z"], ["value", "{colour}", "$x"]]]]]]]]]]]
+  },
+  "none in it": {
+    "says": "No cell of a {group} has {star}",
+    "blanks": {
+      "group": { "is": "items without a number" },
+      "star": { "is": "a layer of yes or no on the cells" }
+    },
+    "each": ["$g", "{group}"],
+    "must": ["not", ["some", "$x", ["at", "$g", "cell"], ["value", "{star}", "$x"]]]
+  },
+  "nothing in it": {
+    "says": "No cell of a {group} has a {colour}",
+    "blanks": {
+      "group": { "is": "items without a number" },
+      "colour": { "is": "a layer that can leave cells empty" }
+    },
+    "each": ["$g", "{group}"],
+    "must": ["not", ["some", "$x", ["at", "$g", "cell"], ["has", "{colour}", "$x"]]]
   },
   "one loop": {
     "says": "The {line} is one loop from cell to cell",
@@ -379,6 +397,15 @@
     "each": ["$c", "{place}"],
     "must": ["{passes}", ["count", "$s", ["at", "$c", "inner side"], ["value", "{line}", "$s"]], 0]
   },
+  "ends at": {
+    "says": "The {line} ends at every {place}",
+    "blanks": {
+      "line": { "is": "a layer of yes or no on the inner sides" },
+      "place": { "is": "cells" }
+    },
+    "each": ["$c", "{place}"],
+    "must": ["=", 1, ["count", "$s", ["at", "$c", "inner side"], ["value", "{line}", "$s"]]]
+  },
   "turns or not": {
     "says": "The {line} {turns} every {place}",
     "blanks": {
@@ -401,6 +428,16 @@
     "each": ["$c", "{place}"],
     "must": ["=", "{turns}", ["some", "$x", ["where", "$y", ["at", "$c", "cell"], ["some", "$s", ["at", "$c", "inner side"], ["and", ["value", "{line}", "$s"], ["in", "$y", ["at", "$s", "cell"]]]]],
       ["not", ["some", "$s", ["at", "$x", "inner side"], ["and", ["value", "{line}", "$s"], ["value", "{line}", ["opposite", "$s", "$x"]]]]]]]
+  },
+  "count the visits": {
+    "says": "The {number} of a {group} is how many of its cells the {line} passes through",
+    "blanks": {
+      "number": { "is": "a number that is written on the items" },
+      "group": { "is": "items that have cells" },
+      "line": { "is": "a layer of yes or no on the inner sides" }
+    },
+    "each": ["$g", ["where", "$h", "{group}", ["has", "{number}", "$h"]]],
+    "must": ["=", ["value", "{number}", "$g"], ["count", "$x", ["at", "$g", "cell"], ["some", "$s", ["at", "$x", "inner side"], ["value", "{line}", "$s"]]]]
   },
   "never uses": {
     "says": "The {line} never uses a side with a {cross}",

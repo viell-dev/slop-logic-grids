@@ -1,5 +1,5 @@
 /** Turns a drawing into the file of a puzzle for the engine, and what the engine says back into marks and cells. */
-import type { Answer, Draft } from "@logic-grids/engine";
+import type { Answer, Draft, Offer } from "@logic-grids/engine";
 import type { Key, MeantRule, OwnRule, ReadyRule, Tree } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { gridOf, type Cell, type Place } from "../geometry/names";
@@ -15,7 +15,7 @@ export interface Spot { cells: Cell[]; keys: Key[] }
 
 /** The words of the engine. Nothing can be called by them, so that a word in a rule stands for one thing. */
 export const ENGINE_WORDS: ReadonlySet<string> = new Set([
-  "number", "run number", "number of runs", "kind",
+  "number", "run number", "number of runs", "clue colour",
   "cell", "side", "corner", "inner side", "inner corner", "direction",
   "any", "row", "column", "falling strip", "rising strip", "pillar",
   "right", "left", "up", "down", "up right", "up left", "down right", "down left", "above", "below",
@@ -74,6 +74,10 @@ export class Puzzle {
       this.sights.set(one.id, sight);
       if (sight.items) sets[name] = this.itemsOf(sight.items, name);
       else marks[name] = this.markOf(sight);
+      const bare = `@${one.id} bare`;
+      if (!sight.bare && !JSON.stringify(document.meaning.rules).includes(`"${bare}"`)) continue;
+      const lines = this.name(bare, `line without ${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`);
+      sets[lines] = this.itemsOf((sight.bare ?? []).map((cells) => ({ keys: [], cells, numbers: {} })), lines);
     }
     this.board = {
       version: 1,
@@ -139,7 +143,7 @@ export class Puzzle {
   /** The text of the file with some rules, as they are in the design. */
   file(rules: readonly MeantRule[]): string {
     const change = translation((word) => (word.startsWith("@") ? this.names.get(word) ?? null : word));
-    return JSON.stringify({ ...this.board, rules: rules.map((rule) => ("use" in rule ? filled(rule, change) : own(rule, change))) });
+    return JSON.stringify({ ...this.board, rules: rules.map((rule) => changed(rule, change)) });
   }
   /** What the engine says as the design keeps it. Marks can get another name later, and a rule still speaks about them. */
   private readonly kept = translation((word) => this.refs.get(word) ?? word);
@@ -153,15 +157,23 @@ export class Puzzle {
   meant(name: string): { id: string } | { layer: Layer } | null {
     const ref = this.refs.get(name)?.slice(1);
     if (ref === undefined) return null;
-    if (this.sights.has(ref)) return { id: ref };
+    const id = ref.split(" ")[0]!;
+    if (this.sights.has(id)) return { id };
     const layer = this.entered.layers.find(({ tool }) => tool === ref);
     return layer ? { layer } : null;
   }
   /** What the sentences call some marks. Of several sorts with one name, all but the first have a number. */
   word(id: string): string { return this.names.get(`@${id}`)!; }
-  /** What to ask for rules about some marks, or without them about what the player enters. */
-  about(id?: string): { about?: string; ordered?: boolean } {
-    return id === undefined ? {} : { about: this.names.get(`@${id}`)!, ordered: this.sights.get(id)!.ordered };
+  /** What to ask for rules about some marks, or without them about what the player enters. The second question is about the lines without a clue. */
+  about(id?: string): { about?: string; ordered?: boolean }[] {
+    if (id === undefined) return [{}];
+    const bare = this.names.get(`@${id} bare`);
+    return [{ about: this.names.get(`@${id}`)!, ordered: this.sights.get(id)!.ordered }, ...(bare === undefined ? [] : [{ about: bare }])];
+  }
+  /** The answers to these questions in one list. About the lines without a clue, it only matters whether they stay empty. */
+  offered([all = [], bare = []]: Offer[][]): Offer[] {
+    const stay = bare.filter(({ use }) => use === "none in it" || use === "nothing in it");
+    return [...all.slice(0, 1), ...stay, ...all.slice(1)];
   }
 
   /**
@@ -189,7 +201,7 @@ export class Puzzle {
 }
 
 /** A part of a rule with other names. What a list begins with is the name of a piece or a new one, and stays. */
-function translation(name: (word: string) => string | null) {
+export function translation(name: (word: string) => string | null) {
   const change = (tree: Tree): Tree => {
     if (typeof tree === "string") return name(tree);
     return Array.isArray(tree) ? tree.map((part, i) => (i || typeof part !== "string" ? change(part) : part)) : tree;
@@ -200,3 +212,4 @@ const filled = ({ use, with: blanks }: ReadyRule, change: (tree: Tree, blank?: s
   ({ use, with: Object.fromEntries(Object.entries(blanks).map(([blank, tree]) => [blank, change(tree, blank)])) });
 const own = ({ each, must }: OwnRule, change: (tree: Tree) => Tree): OwnRule =>
   ({ ...(each && { each: change(each) as OwnRule["each"] }), must: change(must) });
+export const changed = (rule: MeantRule, change: (tree: Tree) => Tree): MeantRule => ("use" in rule ? filled(rule, change) : own(rule, change));

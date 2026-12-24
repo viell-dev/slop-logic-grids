@@ -57,6 +57,24 @@ export function paintWords(paint: Paint): string {
   return STANDARD.find((entry) => entry.ink === paint)?.name.toLowerCase() ?? paint;
 }
 
+/** Colours by their hue in degrees, each up to where the next one begins. */
+const HUES: readonly [until: number, name: string][] = [
+  [14, "red"], [44, "orange"], [68, "yellow"], [160, "green"], [195, "teal"], [250, "blue"], [290, "purple"], [340, "pink"], [360, "red"],
+];
+/** What people would call a colour: `dark blue`. */
+function inkWords(ink: string): string {
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(ink.slice(at, at + 2), 16) / 255) as [number, number, number];
+  const [most, least] = [Math.max(r, g, b), Math.min(r, g, b)];
+  const [light, range] = [(most + least) / 2, most - least];
+  const shade = light < 0.35 ? "dark " : light > 0.75 ? "light " : "";
+  if (range < 0.12) return light < 0.15 ? "black" : light > 0.95 ? "white" : `${shade}grey`;
+  const sixth = most === r ? (g - b) / range : most === g ? 2 + (b - r) / range : 4 + (r - g) / range;
+  const [, name] = HUES.find(([until]) => ((sixth + 6) % 6) * 60 <= until)!;
+  return name === "orange" && light < 0.45 ? `${light < 0.25 ? "dark " : ""}brown` : shade + name;
+}
+/** Nobody reads the code of a colour in a sentence. */
+export const plainColours = (words: string): string => words.replace(/#[0-9a-f]{6}(?:[0-9a-f]{2})?/g, inkWords);
+
 const PATTERNS = { hatch: "hatch", cross: "cross-hatch", dots: "dots" } as const;
 
 const SOLID = { solid: "", dashed: "dashed ", dotted: "dotted ", blank: "blank " } as const;

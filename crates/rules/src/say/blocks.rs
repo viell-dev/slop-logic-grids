@@ -2,7 +2,7 @@
 use super::phrase::{Said, plural, with_article};
 use super::words::{Name, letter};
 use super::{Rule, Scope, Teller};
-use crate::form::{Puzzle, Slot, Step, Takes, Thing, quote, step, whole};
+use crate::form::{Kind, Puzzle, Slot, Step, Takes, Thing, quote, step, whole};
 use crate::grids::Grid;
 use crate::pieces::Piece;
 use serde_json::Value;
@@ -106,6 +106,11 @@ pub struct Hole {
 impl Hole {
     pub fn names(&self) -> impl DoubleEndedIterator<Item = &str> {
         self.names.iter().map(|(name, _)| &name[..])
+    }
+    /// What kind of place one of these stands for, if that is known.
+    pub fn kind(&self, name: &str) -> Option<Kind> {
+        let mut names = self.names.iter().rev();
+        names.find(|(one, _)| one == name)?.1.kind
     }
 
     /// What something would be there, as [`Block::is`].

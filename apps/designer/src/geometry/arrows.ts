@@ -60,8 +60,10 @@ export function cellTowards(lattice: Lattice, cell: Cell, way: Point): Cell | nu
   return towards(centreOf(lattice, cell), way, touching.map((other) => [other, centreOf(lattice, other)] as const));
 }
 
-/** Which way something lies from a middle: `top`, `upper right`, `right` and so on. */
-export function wayWords([x, y]: Point): string {
+/** Which way something lies from a middle, clockwise. */
+export const WHEREABOUTS = ["right", "lower right", "bottom", "lower left", "left", "upper left", "top", "upper right"] as const;
+export type Whereabouts = typeof WHEREABOUTS[number];
+export function wayWords([x, y]: Point): Whereabouts {
   const eighth = Math.round(Math.atan2(y, x) / (Math.PI / 4));
-  return ["right", "lower right", "bottom", "lower left", "left", "upper left", "top", "upper right"][(eighth + 8) % 8]!;
+  return WHEREABOUTS[(eighth + 8) % 8]!;
 }

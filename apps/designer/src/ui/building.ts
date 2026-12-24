@@ -73,6 +73,8 @@ function nextGap(blocks: Built["blocks"], { path }: Selected): Selected {
 
 /** The options with all of these words. What is only like them, or explains itself with them, comes in when there is nothing better. */
 function like(options: readonly Option[], wanted: string): Option[] {
+  // Someone who types a number means that number, and no text on a clue that has it somewhere.
+  if (NUMBER.test(wanted)) return options.filter(({ text }) => text.split(/[\s()]+/).includes(wanted));
   const words = wanted.split(/\s+/);
   const has = (told: (option: Option) => string) => options.filter((option) => words.every((word) => told(option).toLowerCase().includes(word)));
   const begins = has(({ text }) => ` ${text}`).filter(({ text }) => words.every((word) => ` ${text.toLowerCase()}`.includes(` ${word}`)));

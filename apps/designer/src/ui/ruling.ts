@@ -14,7 +14,7 @@ import { wordFor } from "../meaning/sorts";
 import { propose } from "../play/proposal";
 import type { Toolset } from "../tools/readyMade";
 import { groupOf, type Group } from "./adds";
-import { choiceWords, toolWords } from "./words";
+import { choiceWords, plainColours, toolWords } from "./words";
 import { startEngine } from "#engine";
 
 /** Checking is quick, so this only ends a search that would never do. */
@@ -34,8 +34,8 @@ const MOST_TOLD = 9;
 export interface Row extends Drawn { group: Group; word: string }
 /** What End says about a rule. */
 export type State =
-  | { is: "waiting" | "open" | "untold" }
-  | { is: "obeyed" | "unfinished" | "wrong"; words: string }
+  | { is: "waiting" | "untold" }
+  | { is: "open" | "obeyed" | "unfinished" | "wrong"; words: string }
   /** `nearly` when it fits most of the marks, as a slip in End would make it. */
   | { is: "broken"; words: string; spots: Spot[]; nearly?: boolean }
   /** No answer can obey it, whatever End says. */
@@ -61,7 +61,7 @@ export interface Verdict {
 export interface Silent { things: string[]; numbers: string[] }
 
 const WAITING: State = { is: "waiting" };
-const WORDS = { waiting: "…", open: "End doesn't tell yet", untold: "Couldn't check End in time" } as const;
+const WORDS = { waiting: "…", untold: "Couldn't check End in time" } as const;
 export const stateWords = (state: State): string => ("words" in state ? state.words : WORDS[state.is]);
 
 /** A sentence without its blanks. */
@@ -78,9 +78,9 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     const rows = drawnIn(document, printedIn(proposal)).map((drawn): Row => {
       const [key, mark] = drawn.keys.length ? [drawn.keys[0]!, marks.get(drawn.keys[0]!)!] : markLike(drawn.sort);
       const group = groupOf(document, drawn.sort, drawn.keys.length ? drawn.keys : [key], mark, toolsets());
-      return { ...drawn, group: { ...group, keys: drawn.keys }, word: wordFor(drawn, group.using.tool === "text" ? toolWords(group.using) : group.name) };
+      return { ...drawn, group: { ...group, keys: drawn.keys }, word: plainColours(wordFor(drawn, group.using.tool === "text" ? toolWords(group.using) : group.name)) };
     });
-    const entered = enteredIn(document, proposal, choiceWords);
+    const entered = enteredIn(document, proposal, (choice) => plainColours(choiceWords(choice)));
     const puzzle = "why" in entered ? null : new Puzzle(document, entered, rows);
     return { proposal, rows, entered, puzzle, rules: document.meaning.rules };
   });
@@ -155,7 +155,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     for (const [n, i] of sound.entries()) {
       const found = broken.find((one): one is Broken & { rule: number } => "rule" in one && one.rule === n);
       states[i] = isUnknown ? { is: "untold" } : found ? brokenAt(puzzle, rules[i]!, found.places)
-        : open.includes(n) ? { is: "open" } : { is: "obeyed", words: "✓ End obeys it" };
+        : open.includes(n) ? openIn(puzzle) : { is: "obeyed", words: "✓ End obeys it" };
     }
     return states;
   }
@@ -190,7 +190,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
         return;
       }
       lines.value = said.parts.map((parts, index) => ({ index, parts, state: WAITING }));
-      silent.value = silentIn(notes, puzzle);
+      silent.value = silentIn(notes, puzzle, rules);
       const states = await judge(rules, problems, signal);
       const leftOut = new Map(notes.map(({ rule, places = [], text }) => [rule, { words: text, spots: places.map((place) => puzzle.spot(place)) }]));
       lines.value = said.parts.map((parts, index) => ({ index, parts, state: states[index]!, note: leftOut.get(index) }));
@@ -245,10 +245,12 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     const { puzzle, rules } = reading.value;
     const about = opened.value;
     if (!puzzle || !checker || about === null) return;
-    const question = { ...puzzle.about(about || undefined), answer: puzzle.answer() };
-    const told: Offers | Problems = await checker.offer(puzzle.file([]), question, CHECK, signal);
-    if ("problems" in told) throw new Error(told.problems.map(({ text }) => text).join(" "));
-    const found = told.offers.map((offer): Choice => {
+    const lists = await Promise.all(puzzle.about(about || undefined).map(async (question) => {
+      const told: Offers | Problems = await checker.offer(puzzle.file([]), { ...question, answer: puzzle.answer() }, CHECK, signal);
+      if ("problems" in told) throw new Error(told.problems.map(({ text }) => text).join(" "));
+      return told.offers;
+    }));
+    const found = puzzle.offered(lists).map((offer): Choice => {
       const words = new Set(offer.parts.flatMap((part) => (typeof part === "object" && part.choices ? [part.blank] : [])));
       return { rule: puzzle.keep(offer, words), parts: offer.parts, state: offer.fit ? fitOf(puzzle, offer, offer.fit) : { is: "untold" } };
     });
@@ -308,6 +310,10 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
 
 const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/** Whether nothing at all is known about the answer besides what Start has. */
+const isBlank = ({ entered: { layers } }: Puzzle): boolean => layers.every((layer) => layer.open.length + layer.printed.size === layer.places.length);
+const openIn = (puzzle: Puzzle): State => ({ is: "open", words: isBlank(puzzle) ? "End is still empty, so it can't tell" : "End doesn't tell yet" });
+
 /** What End has in the places that break a rule. */
 function brokenAt(puzzle: Puzzle, rule: MeantRule, places: readonly string[]): State & { is: "broken" } {
   const spoken = puzzle.layersOf(rule).filter(({ on, numbers }) => on === "cell" && numbers);
@@ -335,7 +341,7 @@ function fitOf(puzzle: Puzzle, rule: MeantRule, { obeyed, broken, open, places, 
     const nearly = obeyed >= 2 * broken && places.length === broken;
     return nearly ? { ...state, words: `Fits ${obeyed} of ${all}`, nearly } : state;
   }
-  if (!all) return { is: "open" };
+  if (!all) return openIn(puzzle);
   if (!elsewhere) return { is: "obeyed", words: `✓ Fits End${open ? " so far" : ""}` };
   const others = elsewhere.obeyed + elsewhere.broken;
   const there = !elsewhere.obeyed ? "no other place" : !elsewhere.broken ? "every other place too" : `${elsewhere.obeyed} of ${others} other places`;
@@ -344,17 +350,21 @@ function fitOf(puzzle: Puzzle, rule: MeantRule, { obeyed, broken, open, places, 
 }
 
 /** What no rule speaks about. Marks that only help the player to count need none. */
-function silentIn(notes: readonly Note[], puzzle: Puzzle): Silent {
+function silentIn(notes: readonly Note[], puzzle: Puzzle, rules: readonly MeantRule[]): Silent {
   const silent: Silent = { things: [], numbers: [] };
+  /** Whether the clues are runs, as a player then asks what a line without a clue is. */
+  const areRuns = (id: string) => rules.some((rule) => "use" in rule && RUNS.has(rule.use) && marksOfRule(rule).includes(id));
   for (const { about, number } of notes) {
     const meant = about === undefined ? null : puzzle.meant(about);
-    if (!meant || ("id" in meant && puzzle.sights.get(meant.id)!.idle)) continue;
-    const word = "id" in meant ? puzzle.word(meant.id) : meant.layer.area ?? meant.layer.word;
+    if (!meant || ("id" in meant && (puzzle.sights.get(meant.id)!.idle || (about !== puzzle.word(meant.id) && !areRuns(meant.id))))) continue;
+    const word = "id" in meant ? about! : meant.layer.area ?? meant.layer.word;
     if (number === undefined) silent.things.push(word);
     else if (number === "number" || number === about) silent.numbers.push(word);
   }
   return silent;
 }
+
+const RUNS: ReadonlySet<string> = new Set(["runs", "coloured runs"]);
 
 /** Some cells in words. */
 const cellsOf = (count: number): string => `${count} ${plural("cell", count)}`;
@@ -376,8 +386,7 @@ function verdictOn(proof: Proof, puzzle: Puzzle, minutes: number): Verdict {
       const odd = layers.flatMap((layer) => layer.odd).flatMap((place) => cellsAt(grids, place));
       const apart = [...new Set([...differing(one!, mine, (place) => !open.has(place)), ...odd])];
       const empty = new Set([...open].flatMap((place) => cellsAt(grids, place))).size;
-      const isBlank = !odd.length && layers.every((layer) => layer.open.length + layer.printed.size === layer.places.length);
-      const words = isBlank ? "End is still empty." : apart.length ? `But End has something else in ${cellsOf(apart.length)}.`
+      const words = !odd.length && isBlank(puzzle) ? "End is still empty." : apart.length ? `But End has something else in ${cellsOf(apart.length)}.`
         : !empty ? "It is the one in End." : `End agrees with it so far. ${cellsOf(empty)} of it ${empty === 1 ? "is" : "are"} still empty.`;
       return { ...verdict, is: "one", title: "Exactly one answer", words, cells: apart, answers: apart.length || empty ? [{ name: "The answer", values: one! }] : [] };
     }

@@ -46,6 +46,8 @@ fn every_ready_made_rule_is_recognised_in_other_words() {
         ("no repeats nearby", "no repeats"),
         // A sign has two cells.
         ("points to", "in order"),
+        // None are so many too.
+        ("none in it", "so many in each"),
     ];
     assert_eq!(others, expected);
 }

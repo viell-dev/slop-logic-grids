@@ -239,7 +239,7 @@ test.describe("with the engine", () => {
     await open(designer, puzzle(undefined, "split-colour-picture"));
     await expect(panel(page).locator(".enters").getByRole("img")).toHaveCount(4);
     await expect(row(page, "Clue")).toContainText("69");
-    await expect(panel(page)).toContainText("Each is about all cells of its line.");
+    await expect(panel(page)).toContainText("Each is about all cells of its line, seen from there.");
     await row(page, "Clue").click();
     const first = offers(page, "Clue").getByRole("listitem").first();
     await expect(first).toContainText("Fits all 69, and");
@@ -248,6 +248,36 @@ test.describe("with the engine", () => {
     await prove(page).click();
     await expect(verdict(page)).toContainText("It is the one in End.");
     // Heavy lines that help to count need no rule.
+    await expect(panel(page)).not.toContainText("No rule speaks about");
+  });
+
+  test("clues that look the same can mean something else at each side", async ({ designer, page }, info) => {
+    await open(designer, puzzle(undefined, "skyline"));
+    await row(page, "Clue").click();
+    await add(page, offers(page, "Clue"), "The number of a clue is how many of its digits are larger than all before them.");
+    await row(page, "Clue").click();
+    await panel(page).getByRole("button", { name: "mean different things" }).click();
+    const [left, top] = [row(page, "Left clue"), row(page, "Top clue")];
+    await expect(rulesFor(page, "Top clue")).toHaveText(/The number of a top clue is how many of its digits/);
+    await expect(rulesFor(page, "Left clue")).toHaveText(/The number of a left clue is how many of its digits/);
+    if ((await left.getAttribute("aria-expanded")) !== "true") await left.click();
+    await page.screenshot({ path: info.outputPath("sides.png") });
+    await panel(page).getByRole("button", { name: "All sides mean the same" }).click();
+    await expect(top).toHaveCount(0);
+    await expect(rulesFor(page, "Clue")).toHaveCount(1);
+  });
+
+  test("what a line without a clue means is a rule of its own", async ({ designer, page }, info) => {
+    await open(designer, puzzle((file) => {
+      delete file.start["text|g1.left/f:1;0"];
+    }, "coloured-picture"));
+    await panel(page).getByLabel("The player enters").selectOption("paint in cells");
+    await row(page, "Clue").click();
+    await add(page, offers(page, "Clue"), "Every clue is the length of a run of its colour, in order along its line.");
+    await expect(panel(page)).toContainText("No rule speaks about: line without a clue.");
+    await row(page, "Clue").click();
+    await page.screenshot({ path: info.outputPath("without.png") });
+    await add(page, offers(page, "Clue"), "No cell of a line without a clue has a colour.");
     await expect(panel(page)).not.toContainText("No rule speaks about");
   });
 
@@ -343,7 +373,7 @@ test.describe("with the engine", () => {
     // They are the colours of the clues.
     await expect(panel(page).locator(".enters").getByRole("img")).toHaveCount(2);
     await row(page, "Clue").click();
-    await expect(offers(page, "Clue").getByRole("listitem").first()).toContainText("End doesn't tell yet");
+    await expect(offers(page, "Clue").getByRole("listitem").first()).toContainText("End is still empty, so it can't tell");
     await add(page, offers(page, "Clue"), "Every clue is the length of a run of its colour, in order along its line.");
     await prove(page).click();
     await expect(verdict(page)).toContainText("Exactly one answer");
@@ -354,7 +384,7 @@ test.describe("with the engine", () => {
 
   test("the author can say what a mark is about", async ({ designer, page }, info) => {
     await open(designer, puzzle(undefined, "crowded-board"));
-    await expect(panel(page)).toContainText("Each is about all cells of its line.");
+    await expect(panel(page)).toContainText("Each is about all cells of its line, seen from there.");
     await row(page, "Clue").filter({ hasText: "beside the grid" }).click();
     // No sum of a whole line is as small as these numbers.
     await expect(offers(page, "Clue").getByRole("listitem")).not.toHaveCount(0);
@@ -363,10 +393,10 @@ test.describe("with the engine", () => {
     await expect(offers(page, "Clue").getByRole("listitem").first()).toContainText("Fits all 4");
     await page.screenshot({ path: info.outputPath("about.png") });
     await add(page, offers(page, "Clue"), "The digits in a clue add up to its number.");
-    await expect(panel(page)).toContainText("Each is about the first 2 cells of its line.");
+    await expect(panel(page)).toContainText("Each is about the first 2 cells of its line, seen from there.");
     await page.keyboard.press("Control+z");
     await page.keyboard.press("Control+z");
-    await expect(panel(page)).toContainText("Each is about all cells of its line.");
+    await expect(panel(page)).toContainText("Each is about all cells of its line, seen from there.");
   });
 
   /** The marks of End on the sheet, or those of an answer that is there in its place. */
@@ -458,7 +488,7 @@ test.describe("with the engine", () => {
       withoutEnd(file);
     }));
     await expect(rulesFor(page, "Black dot")).toContainText(["No answer can obey this rule."]);
-    await expect(rulesFor(page, "Cage")).toContainText(["End doesn't tell yet"]);
+    await expect(rulesFor(page, "Cage")).toContainText(["End is still empty, so it can't tell"]);
     await rulesFor(page, "Black dot").hover();
     await expect(outlines(page, "overlay")).toHaveCount(1);
     await page.screenshot({ path: info.outputPath("hopeless.png") });

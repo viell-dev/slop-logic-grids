@@ -6,7 +6,7 @@ import { toSheet } from "../geometry/fields";
 import { plural } from "../geometry/kinds";
 import { gridOf, type Cell } from "../geometry/names";
 import { outlinesOf } from "../geometry/outline";
-import { addRule, beginWith, changeMeaning, countAsWalls, ENTRIES, fillIn, removeRule, setNumbers, setSubject, type Entry } from "../meaning/edits";
+import { addRule, beginWith, bringTogether, changeMeaning, countAsWalls, ENTRIES, fillIn, removeRule, setNumbers, setSubject, tellApart, type Entry } from "../meaning/edits";
 import { MOST_NUMBERS } from "../document/readFile";
 import { marksOfRule } from "../meaning/drawn";
 import { cellsAt, layerWords, type Layer } from "../meaning/entered";
@@ -155,16 +155,24 @@ const listed = computed(() => rows.value.map((row) => ({ row, told: sightWords(r
 function sightWords({ id, keys, sort: { kind } }: Row): Told | null {
   const sight = reading.value.puzzle?.sights.get(id);
   if (!sight) return null;
-  const { way, lost, subject, subjects, alike } = sight;
+  const { way, lost, subject, subjects, alike, joined, unread } = sight;
   const some = lost === keys.length ? (lost === 1 ? "It" : "They") : `${lost} of them`;
   const why = way === "place" || way === "cells" ? `as ${lost === 1 ? "it lies" : "they lie"} beside the grid` : "as it isn't clear which cells are meant";
-  const missing = lost ? `${some} ${lost === 1 ? "tells" : "tell"} a rule nothing, ${why}.` : "";
+  const missing = [
+    lost ? `${some} ${lost === 1 ? "tells" : "tell"} a rule nothing, ${why}.` : "",
+    joined ? `“${joined}” is read as several clues, one for each number.` : "",
+    unread ? `${quoted(unread)} ${unread.length === 1 ? "isn't a number" : "aren't numbers"}, so to a rule ${unread.length === 1 ? "it is a clue" : "they are clues"} without one.` : "",
+  ].filter(Boolean).join(" ");
   const isPlain = subject === (kind === "border" ? "region" : "self") && opened.value !== id;
-  if (subject !== undefined && !isPlain) return { before: kind === "border" ? "They are" : "Each is about", subject, subjects, after: `${way === "along" ? " of its line" : ""}. ${missing}` };
+  if (subject !== undefined && !isPlain) return { before: kind === "border" ? "They are" : "Each is about", subject, subjects, after: `${way === "along" ? " of its line, seen from there" : ""}. ${missing}` };
   const words = way === "points" ? "Each is about the two cells beside it." : way === "after" ? "Each is about the cells that follow it."
     : alike && opened.value === id ? "Each begins where you began to draw it." : "";
   return words || missing ? { before: lost === keys.length ? missing : `${words} ${missing}`, subjects: [], after: "" } : null;
 }
+const inList = (words: readonly string[]) => upper(new Intl.ListFormat("en").format(words));
+/** A few texts of clues, and how many more there are. */
+const quoted = (texts: string[]) =>
+  new Intl.ListFormat("en").format([...texts.slice(0, 3).map((text) => `“${text}”`), ...(texts.length > 3 ? [`${texts.length - 3} more`] : [])]);
 function subjectWords({ sort: { kind } }: Row, subject: Subject): string {
   if (kind === "border") return subject === "self" ? "single walls" : "walls around regions";
   if (typeof subject === "number") return subject === 1 ? "the first cell" : `the first ${subject} cells`;
@@ -407,6 +415,10 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
               <button v-if="canBeWalls(row)" type="button" class="quiet small" title="The areas end at them, and the player can't remove them" @click="makeWalls(row)">
                 {{ countOf(row) === 1 ? "It is a wall" : "They are walls" }} of the answer
               </button>
+              <template v-if="opened === row.id">
+                <button v-if="row.sides" type="button" class="quiet small" @click="tellApart(document, row, rows)">{{ inList(row.sides) }} mean different things</button>
+                <button v-else-if="row.sort.side" type="button" class="quiet small" @click="bringTogether(document, row)">All sides mean the same</button>
+              </template>
               <RuleList v-if="startEngine && entered" :lines="linesOf(row.id)" :open="opened === row.id" :choices="choices" :about="nameOf(row)" :single="countOf(row) === 1" :own="own" :editing="editing" v-on="changes(row)" />
             </li>
           </ul>
@@ -484,6 +496,7 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
   .rule-lines .only-icon { padding: 0.0625rem; color: var(--quiet); }
   .rule-lines .icon { width: 0.875rem; height: 0.875rem; }
   .drawn .rule-lines { margin-left: 1.125rem; }
+  .drawn li > .small { margin: 0.25rem 0 0.125rem 0.375rem; }
   .sentence { line-height: 1.6; overflow-wrap: anywhere; }
   .state { grid-column: 1 / -1; color: var(--quiet); }
   .state.obeyed { color: #7fd69a; }
