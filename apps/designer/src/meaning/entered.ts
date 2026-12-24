@@ -6,7 +6,7 @@ import { stretchesOf, stretchName } from "../document/lines";
 import { MOST_NUMBERS } from "../document/readFile";
 import type { Field } from "../geometry/fields";
 import { plural } from "../geometry/kinds";
-import { readPlace, type Cell, type Place, type Side } from "../geometry/names";
+import { gridOf, readPlace, type Cell, type Place, type Side } from "../geometry/names";
 import { across, sidesOf } from "../geometry/shape";
 import { asChoice, tileChoice, type Brush, type Choice } from "../play/brushes";
 import { lookKey, type Pen, type PathLook } from "../play/paths";
@@ -48,7 +48,8 @@ export interface Layer {
   open: Place[];
 }
 
-export interface Entered { grid: Field; layers: Layer[] }
+/** The grids are of one kind. A rule about lines or neighbours holds in each of them. */
+export interface Entered { grids: Field[]; layers: Layer[] }
 
 /** Why rules can't speak about the answer. `nothing` is no mistake, as End can still be empty. */
 export interface Unread { why: string; nothing?: true }
@@ -60,7 +61,7 @@ export type Words = (choice: Choice | BorderLook | LineLook) => string;
 interface Found { place: Place; value: Value | null; printed: boolean }
 type Tool = Write | Brush | Pen | NonNullable<Proposal["division"]>;
 /** What the tools have in common for the functions that read them. */
-interface Reading { document: DesignDocument; proposal: Proposal; grid: Field; words: Words }
+interface Reading { document: DesignDocument; proposal: Proposal; grids: Field[]; words: Words }
 
 export function enteredIn(document: DesignDocument, proposal: Proposal, words: Words): Entered | Unread {
   const { write, brushes, pens, division } = proposal;
@@ -73,22 +74,23 @@ export function enteredIn(document: DesignDocument, proposal: Proposal, words: W
     return proposal.missing.size ? { why: "End holds something that belongs to no answer tool. The panel of End says what." }
       : { why: "This is read from End, which is still empty. You can also say it here.", nothing: true };
   }
-  const grids = new Set(tools.flatMap(([, tool]) => tool.grids));
-  const [grid] = [...grids].map((id) => document.fields.get(id)!);
-  if (!grid || [...grids].some((id) => document.fields.get(id)!.block)) return { why: "The player enters something into clues. Rules can only speak about the cells of a grid." };
-  if (grids.size > 1) return { why: `The player enters something on ${grids.size} grids. Rules can only speak about one.` };
+  const used = new Set(tools.flatMap(([, tool]) => tool.grids));
+  const grids = document.fields.list.filter(({ id }) => used.has(id));
+  if (!grids.length || grids.some(({ block }) => block)) return { why: "The player enters something into clues. Rules can only speak about the cells of a grid." };
+  if (new Set(grids.map(({ grid }) => grid.kind)).size > 1) return { why: "The player enters something on grids of different kinds. Rules can only speak about one kind at a time." };
 
-  const reading = { document, proposal, grid, words };
+  const reading = { document, proposal, grids, words };
   const layers: Layer[] = [];
   for (const [kind, tool] of tools.sort(([a], [b]) => ANSWERS.indexOf(a) - ANSWERS.indexOf(b))) {
-    const layer = kind === "Write" ? writtenBy(tool as Write, reading)
+    const layer = tool.grids.length < used.size ? "It goes into only some of the grids."
+      : kind === "Write" ? writtenBy(tool as Write, reading)
       : kind === "Divide" ? dividedBy(tool as NonNullable<Proposal["division"]>, reading)
       : "lands" in tool ? placedBy(tool, reading) : drawnBy(tool as Pen, reading);
     if (typeof layer === "string") return { why: `${toolName(proposal, kind)}: ${layer} Rules can't speak about that yet.` };
     // An empty End doesn't say that a place stays empty.
     layers.push(proposal.total ? layer : { ...layer, open: layer.places.filter((place) => !layer.printed.has(place)) });
   }
-  return { grid, layers };
+  return { grids, layers };
 }
 
 /** The word of the author for what a tool enters, if they gave it a name. */
@@ -121,9 +123,9 @@ const asNumber = (text: string): number | null => (/^(0|[1-9]\d{0,5})$/.test(tex
 const range = (from: number, to: number): number[] => Array.from({ length: Math.min(to - from, MOST_NUMBERS) + 1 }, (_, i) => from + i);
 
 function writtenBy(write: Write, reading: Reading): Layer | string {
-  const { grid, proposal: { answer }, document: { meaning, play } } = reading;
+  const { grids, proposal: { answer }, document: { meaning, play } } = reading;
   const settings = play.answers?.Write;
-  const places = [...grid.cells].filter((cell) => !write.skip.has(cell));
+  const places = placesOn(grids, "cell").filter((cell) => !write.skip.has(cell));
   const texts = places.flatMap((cell) => answer.get(cell) ?? []);
   const chosen = settings?.choices === undefined || write.long ? null : write.choices;
   const asFound = (valueOf: (text: string) => Value | null) => places.flatMap((place): Found[] => {
@@ -179,7 +181,7 @@ function layerFor(tool: AnswerKind, word: string, on: Ground, places: Place[], {
 }
 
 function placedBy(brush: Brush, reading: Reading): Layer | string {
-  const { document, proposal, grid, words } = reading;
+  const { document, proposal, grids, words } = reading;
   const { name, choices, lands, skip } = brush;
   const [on, ...more] = lands;
   if (more.length || (on !== "cell" && on !== "side" && on !== "corner")) {
@@ -196,12 +198,12 @@ function placedBy(brush: Brush, reading: Reading): Layer | string {
     const choice = asChoice(field, place, mark);
     return positions.get(keyOf(choice)) ?? positions.get(keyOf(tileChoice(field, place, choice, choices) ?? choice)) ?? null;
   };
-  const valueOf = (place: Place, mark: Mark) => numberOf(grid, place, mark as FillMark | SymbolMark);
+  const valueOf = (place: Place, mark: Mark) => numberOf(document.fields.of(place)!, place, mark as FillMark | SymbolMark);
   const found = [
     ...[...brush.given].flatMap(([place, marks]) => marks.map((mark): Found => ({ place, value: valueOf(place, mark), printed: true }))),
     ...(proposal.placed.get(name) ?? []).map(({ place, mark }): Found => ({ place, value: valueOf(place, mark), printed: false })),
   ];
-  const all = placesOn(grid, on);
+  const all = placesOn(grids, on);
   if (names.length < 2) {
     // The player can't have it in a cell that is left out.
     const never = on === "cell" ? [...skip].map((place): Found => ({ place, value: false, printed: true })) : [];
@@ -233,7 +235,7 @@ function sidesFrom(parts: Iterable<Place>): Set<Side> | null {
 }
 
 function drawnBy(pen: Pen, reading: Reading): Layer | string {
-  const { document, proposal, grid, words } = reading;
+  const { document, proposal, grids, words } = reading;
   const settings = document.play.answers;
   const anyLook = pen.name === "Trace" ? settings?.Trace?.anyLook !== false : !!settings?.Connect?.anyLook;
   const keyOf = (look: PathLook): string => (anyLook ? "" : lookKey(look));
@@ -252,11 +254,11 @@ function drawnBy(pen: Pen, reading: Reading): Layer | string {
       if (readPlace(place)?.kind !== "side") return "It also draws half a side, or cuts through cells.";
       found.push({ place, value: valueOf(mark), printed: false });
     }
-    return layerFor("Trace", word, "side", placesOn(grid, "side"), several, found);
+    return layerFor("Trace", word, "side", placesOn(grids, "side"), several, found);
   }
   if (pen.directed) return "The direction of a line counts.";
   if (pen.choices.some(({ apart }) => apart)) return "Each line counts on its own.";
-  const between = sidesByStretch(grid);
+  const between = sidesByStretch(grids);
   const add = (stretches: Iterable<string>, mark: Mark, printed: boolean): boolean => [...stretches].every((stretch) => {
     const place = between.get(stretch);
     if (place !== undefined) found.push({ place, value: valueOf(mark), printed });
@@ -265,31 +267,31 @@ function drawnBy(pen: Pen, reading: Reading): Layer | string {
   const given = [...pen.given].every(([stretch, marks]) => marks.every((mark) => add([stretch], mark, true)));
   if (!given || !drawn.every(({ mark }) => "runs" in mark && add(stretchesOf(mark), mark, false))) return "It also goes through corners.";
   // It never enters a cell that is left out.
-  for (const cell of pen.skip ?? []) for (const side of sidesOf(grid.lattice, cell)) found.push({ place: side, value: false, printed: true });
-  const inner = placesOn(grid, "inner side");
+  for (const cell of pen.skip ?? []) for (const side of sidesOf(document.fields.of(cell)!.lattice, cell)) found.push({ place: side, value: false, printed: true });
+  const inner = placesOn(grids, "inner side");
   const known = new Set(inner);
   return layerFor("Connect", word, "inner side", inner, several, found.filter(({ place }) => known.has(place)));
 }
 
 function dividedBy(division: NonNullable<Proposal["division"]>, reading: Reading): Layer | string {
-  const { grid } = reading;
   const [given, expected] = [sidesFrom(division.given), sidesFrom(division.expected)];
   if (!given || !expected) return "It also draws half a side, or cuts through cells.";
   const found = [...expected].map((place): Found => ({ place, value: true, printed: given.has(place) }));
-  const layer = layerOf({ tool: "Divide", word: "wall", area: wordOf(reading, "Divide", "area"), on: "inner side", places: placesOn(grid, "inner side"), empty: false }, found);
+  const layer = layerOf({ tool: "Divide", word: "wall", area: wordOf(reading, "Divide", "area"), on: "inner side", places: placesOn(reading.grids, "inner side"), empty: false }, found);
   return { ...layer, open: [...division.gaps] };
 }
 
-function sidesByStretch({ cells, lattice }: Field): Map<string, Side> {
+function sidesByStretch(grids: readonly Field[]): Map<string, Side> {
   const sides = new Map<string, Side>();
-  for (const cell of cells) for (const side of sidesOf(lattice, cell)) {
+  for (const { cells, lattice } of grids) for (const cell of cells) for (const side of sidesOf(lattice, cell)) {
     const other = across(lattice, cell, side);
     if (other && cells.has(other)) sides.set(stretchName(cell, other), side);
   }
   return sides;
 }
 
-function placesOn({ cells, lattice }: Field, on: Ground): Place[] {
+const placesOn = (grids: readonly Field[], on: Ground): Place[] => grids.flatMap((grid) => placesIn(grid, on));
+function placesIn({ cells, lattice }: Field, on: Ground): Place[] {
   if (on === "cell") return [...cells];
   if (on === "corner") return [...new Set([...cells].flatMap((cell) => lattice.corners(cell)))];
   const sides = [...new Set([...cells].flatMap((cell) => sidesOf(lattice, cell)))];
@@ -300,7 +302,10 @@ function placesOn({ cells, lattice }: Field, on: Ground): Place[] {
 }
 
 /** The cells that a place belongs to. */
-export function cellsAt({ cells, lattice }: Field, place: Place): Cell[] {
+export function cellsAt(grids: readonly Field[], place: Place): Cell[] {
+  const grid = grids.find(({ id }) => id === gridOf(place));
+  if (!grid) return [];
+  const { cells, lattice } = grid;
   const kind = readPlace(place)?.kind;
   const around = kind === "cell" ? [place] : kind === "side" ? lattice.beside(place) : kind === "corner" ? lattice.cells(place) : [];
   return around.filter((cell) => cells.has(cell));

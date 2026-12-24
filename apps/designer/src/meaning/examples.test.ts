@@ -35,6 +35,7 @@ const PUZZLES: Record<string, Given> = {
   "three-axis-picture": { rules: [["coloured runs", "text clue"]] },
   "three-axis-with-zero": { rules: [["coloured runs", "text clue"]] },
   "two-cage-styles": { rules: [["no repeats"], ["add up", "area dashes"], ["multiply", "area #c8452f"]] },
+  "two-grids": { rules: [["no repeats"], ["all the same", "line"]] },
   "up-and-away": { rules: [["coloured runs", "text clue"]] },
 };
 

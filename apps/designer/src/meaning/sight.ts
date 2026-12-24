@@ -7,7 +7,7 @@ import { gridOf, readPlace, type Cell, type Place } from "../geometry/names";
 import { across, centreOf, dot, sidesOf, slicesFrom, slicesOf, subtract } from "../geometry/shape";
 import { placeOfMark } from "../sheet/markShapes";
 import { POINTING, readText, type Drawn } from "./drawn";
-import type { Entered } from "./entered";
+import { cellsAt, type Entered } from "./entered";
 
 /**
  * How a rule reads some marks:
@@ -50,9 +50,9 @@ export class Sights {
   private readonly filled: ReadonlySet<Cell>;
 
   constructor(private readonly document: DesignDocument, private readonly entered: Entered) {
-    const { grid, layers } = entered;
+    const { grids, layers } = entered;
     const inCells = layers.filter(({ on }) => on === "cell");
-    this.filled = inCells.length ? new Set(inCells.flatMap(({ places }) => places)) : grid.cells;
+    this.filled = new Set(inCells.length ? inCells.flatMap(({ places }) => places) : grids.flatMap(({ cells }) => [...cells]));
   }
 
   of(drawn: Drawn): Sight {
@@ -60,7 +60,7 @@ export class Sights {
     const { sort: { kind, on }, keys } = drawn;
     if (way === "place") return this.placed(drawn);
     const items = way === "cells" ? this.covering(drawn)
-      : way === "parts" ? drawn.parts!.filter(([cell]) => gridOf(cell!) === this.entered.grid.id).map((cells): Item => ({ keys: [], cells, numbers: {} }))
+      : way === "parts" ? drawn.parts!.filter(([cell]) => this.onGrid(cell!)).map((cells): Item => ({ keys: [], cells, numbers: {} }))
       : way === "points" ? keys.flatMap((key) => this.pointed(key))
       : way === "along" ? this.beside(keys)
       : keys.flatMap((key) => this.following(key));
@@ -88,14 +88,7 @@ export class Sights {
 
   // ---- Marks on places ---------------------------------------------------------------------------------------------------
 
-  private onGrid(place: Place): boolean {
-    const { grid } = this.entered;
-    if (gridOf(place) !== grid.id) return false;
-    const read = readPlace(place);
-    if (read?.kind === "cell") return grid.cells.has(place);
-    const beside = read?.kind === "side" ? grid.lattice.beside(place) : read?.kind === "corner" ? grid.lattice.cells(place) : [];
-    return beside.some((cell) => grid.cells.has(cell));
-  }
+  private onGrid(place: Place): boolean { return cellsAt(this.entered.grids, place).length > 0; }
 
   private placed({ sort: { kind, on: ground }, keys }: Drawn): Sight {
     const on = ground === "side" || ground === "half" ? "side" : ground === "corner" ? "corner" : "cell";
@@ -127,11 +120,11 @@ export class Sights {
 
   /** The two cells at a sign, the one that it points to last. */
   private pointed(key: Key): Item[] {
-    const { grid: { lattice, cells } } = this.entered;
     const mark = this.mark(key);
-    const beside = this.onGrid(placeOfMark(key, mark)) ? lattice.beside(placeOfMark(key, mark)) : [];
-    if (beside.length !== 2 || !beside.every((cell) => cells.has(cell))) return [];
+    const beside = cellsAt(this.entered.grids, placeOfMark(key, mark));
+    if (beside.length !== 2) return [];
     const [a, b] = beside as [Cell, Cell];
+    const { lattice } = this.document.fields.of(a)!;
     const [x, y] = subtract(centreOf(lattice, b), centreOf(lattice, a));
     const angle = (facing(mark)! * Math.PI) / 180;
     const ahead = dot([Math.sin(angle), -Math.cos(angle)], [x, y]) / Math.hypot(x, y);
@@ -144,13 +137,12 @@ export class Sights {
    * many there are. If the clues of a line are its runs, a line without any clue has no run.
    */
   private beside(keys: readonly Key[]): Item[] {
-    const { document, entered: { grid, layers } } = this;
-    const { cells, lattice } = grid;
+    const { document, entered: { grids, layers } } = this;
     const wanted = new Set(keys);
     const colours = layers.find(({ numberOf }) => numberOf);
     const items: Item[] = [];
     let runs = false;
-    for (const block of grid.blocks) {
+    for (const { block, cells, lattice } of grids.flatMap((grid) => grid.blocks.map((block) => ({ ...grid, block })))) {
       const { axis, end } = block.block!;
       const clues = [...document.marks("start")].filter((entry): entry is [Key, TextMark] => "text" in entry[1] && gridOf(placeOfMark(...entry)) === block.id);
       if (!clues.some(([key]) => wanted.has(key))) continue;
@@ -184,10 +176,10 @@ export class Sights {
 
   /** The cells that follow a number in half a cell. It looks to the right or down if it can, as one reads. */
   private following(key: Key): Item[] {
-    const { grid: { cells, lattice } } = this.entered;
     const mark = this.mark(key) as TextMark;
     const read = readPlace(placeOfMark(key, mark));
-    if (read?.kind !== "part" || !cells.has(read.cell)) return [];
+    if (read?.kind !== "part" || !this.onGrid(read.cell)) return [];
+    const { lattice } = this.document.fields.of(read.cell)!;
     const slices = new Set(slicesFrom(read.first, read.last, slicesOf(lattice, read.cell)));
     const sides = sidesOf(lattice, read.cell).filter((_, i) => slices.has(2 * i) && slices.has(2 * i + 1));
     const next = new Set(sides.map((side) => across(lattice, read.cell, side)));

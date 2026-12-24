@@ -16,8 +16,7 @@ it](./crates/cli/README.md) and [how well it works](./docs/trials/rules-engine/R
 
 **[Prototype 25](./docs/plans/prototype-25.md) is being made.** It puts the engine into the
 designer. In [Rules](#rules-that-the-program-can-check) you say what your marks mean, and **Prove**
-tells you whether the puzzle has exactly one solution. So far this works for one grid, with
-ready-made rules.
+tells you whether the puzzle has exactly one solution. So far there are only ready-made rules.
 
 ![A number puzzle in the designer with a thermometer, three dashed cages, black dots, inequality signs and a ringed number, and the settings for lines beside it](./docs/images/designer.png)
 
@@ -167,8 +166,10 @@ Some marks are about more than the place where they stand:
 - **A number in half of a dark cell** is about the cells that follow, up to the next dark one.
 
 Try it with `one-of-each.json`, `dots-and-cages.json`, `four-elements.json`, `edge-loop.json` or
-`split-colour-picture.json` from [the examples](./apps/designer/examples/). For now it works for one
-grid. Drawing, sharing and playing never need these rules, and the player doesn't see them.
+`split-colour-picture.json` from [the examples](./apps/designer/examples/). Several grids are one
+puzzle, as in `two-grids.json`: a rule holds in all of them, but a row ends with its grid. All of
+them need the same kind of cells. Drawing, sharing and playing never need these rules, and the
+player doesn't see them.
 
 #### Which rules come first
 

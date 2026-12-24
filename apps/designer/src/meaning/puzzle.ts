@@ -2,10 +2,11 @@
 import type { Answer, Draft } from "@logic-grids/engine";
 import type { Key, MeantRule, Tree } from "../document/design";
 import type { DesignDocument } from "../document/document";
-import type { Cell, Place } from "../geometry/names";
+import { gridOf, type Cell, type Place } from "../geometry/names";
 import { patchesOf } from "../geometry/patches";
 import type { Drawn } from "./drawn";
 import { cellsAt, type Entered, type Layer, type Value } from "./entered";
+import { Plane } from "./plane";
 import { Sights, type Sight } from "./sight";
 
 /** Some marks with the word for one of them, as it stands in the sentence of a rule. */
@@ -28,6 +29,8 @@ const LINES: Record<string, Record<string, string>> = {
 };
 
 export class Puzzle {
+  /** Where the grids lie for the engine. */
+  private readonly plane: Plane;
   /** Everything but the rules. */
   private readonly board: Record<string, unknown>;
   /** The names in the file by those in the design, and the other way round. */
@@ -40,7 +43,9 @@ export class Puzzle {
   private readonly layers: string[] = [];
 
   constructor(document: DesignDocument, readonly entered: Entered, drawn: readonly Named[]) {
-    const { grid } = entered;
+    this.plane = new Plane(entered.grids);
+    const short = (place: Place) => this.plane.name(place);
+    const cells = entered.grids.reduce((sum, grid) => sum + grid.cells.size, 0);
     const marks: Record<string, Mark> = {};
     const sets: Record<string, Item[]> = {};
     const layers: Record<string, unknown> = {};
@@ -49,7 +54,7 @@ export class Puzzle {
       // Rules speak about the areas of the player, and never about their walls.
       const name = this.name(`@${tool}${area === undefined ? "" : " walls"}`, word);
       if (area !== undefined) areas[this.name(`@${tool}`, area)] = { walls: name };
-      const some = on === "cell" && places.length < grid.cells.size ? this.name(`@${tool} cells`, `${word} cell`) : null;
+      const some = on === "cell" && places.length < cells ? this.name(`@${tool} cells`, `${word} cell`) : null;
       if (some) marks[some] = { on, at: places.map(short) };
       layers[name] = { on: some ? { given: some } : on, ...(names ? { names } : numbers && { values: numbers }), ...(empty && { empty }) };
       this.layers.push(name);
@@ -60,11 +65,11 @@ export class Puzzle {
       const sight = sights.of(one);
       this.sights.set(one.id, sight);
       if (sight.items) sets[name] = this.itemsOf(sight.items, name);
-      else marks[name] = markOf(sight);
+      else marks[name] = this.markOf(sight);
     }
     this.board = {
       version: 1,
-      grid: { kind: grid.grid.kind, cells: grid.grid.cells },
+      grid: { kind: entered.grids[0]!.grid.kind, cells: this.plane.cells },
       layers,
       marks,
       sets,
@@ -87,11 +92,15 @@ export class Puzzle {
     const told = [...new Set(items.flatMap(({ numbers }) => Object.keys(numbers).filter((field) => numbers[field] !== null)))];
     return items.map(({ cells, keys, numbers }, i) => {
       this.items.set(`${name} ${i + 1}`, { cells, keys });
-      return { cells: cells.map(short), ...Object.fromEntries(told.map((field) => [field, numbers[field] ?? null])) };
+      return { cells: cells.map((cell) => this.plane.name(cell)), ...Object.fromEntries(told.map((field) => [field, numbers[field] ?? null])) };
     });
   }
 
-  private long(place: Place): Place { return `${this.entered.grid.id}/${place}`; }
+  private markOf({ on, places }: Sight): Mark {
+    const found = [...places!].map(([place, number]) => [this.plane.name(place), number] as const);
+    const isNumbered = found.length > 0 && found.every(([, number]) => number !== null);
+    return { on, at: isNumbered ? Object.fromEntries(found) as Record<Place, number> : found.map(([place]) => place) };
+  }
 
   /**
    * An answer as the engine has it, by the names of the layers. Without values it is the one in End, where nothing is known
@@ -102,12 +111,12 @@ export class Puzzle {
       [...end, ...[...open, ...odd, ...misprinted].map((place): [Place, null] => [place, null])];
     return Object.fromEntries(this.layers.map((name, i) => {
       const placed = [...(values?.[i] ?? inEnd(this.entered.layers[i]!))];
-      return [name, Object.fromEntries(placed.map(([place, value]) => [short(place), value]))];
+      return [name, Object.fromEntries(placed.map(([place, value]) => [this.plane.name(place), value]))];
     }));
   }
   /** What an answer from the engine holds. */
   values(answer: Answer): Values {
-    return this.layers.map((name) => new Map(Object.entries(answer[name] ?? {}).map(([place, value]) => [this.long(place), value])));
+    return this.layers.map((name) => new Map(Object.entries(answer[name] ?? {}).map(([place, value]) => [this.plane.place(place), value])));
   }
   /** What the player enters that a rule speaks about. */
   layersOf({ with: blanks }: MeantRule): Layer[] {
@@ -137,34 +146,22 @@ export class Puzzle {
   spot(name: string): Spot {
     const item = this.items.get(name);
     if (item) return item;
-    const { lattice, cells, grid } = this.entered.grid;
+    const { grids } = this.entered;
     const area = / of (f:\S+)$/.exec(name);
-    if (area) return { cells: this.areaOf(this.long(area[1]!)), keys: [] };
+    if (area) return { cells: this.areaOf(this.plane.place(area[1]!)), keys: [] };
     const line = /^(.+) (\d+)$/.exec(name);
-    const axis = line && LINES[grid.kind]?.[line[1]!];
-    if (axis) {
-      const lanes = [...new Set([...cells].map((cell) => lattice.lane(cell, axis)))].sort((a, b) => a - b);
-      return { cells: [...cells].filter((cell) => lattice.lane(cell, axis) === lanes[Number(line[2]) - 1]), keys: [] };
-    }
-    return { cells: cellsAt(this.entered.grid, this.long(name)), keys: [] };
+    const axis = line && LINES[grids[0]!.grid.kind]?.[line[1]!];
+    return { cells: axis ? this.plane.line(axis, Number(line[2])) : cellsAt(grids, this.plane.place(name)), keys: [] };
   }
 
   /** The cells that no wall of Start or End divides from this one. */
   private areaOf(cell: Cell): Cell[] {
-    const { grid, layers } = this.entered;
+    const { grids, layers } = this.entered;
+    const grid = grids.find(({ id }) => id === gridOf(cell))!;
     const walls = layers.find(({ area }) => area !== undefined);
     return patchesOf(grid, (side) => !!walls?.printed.get(side) || !!walls?.end.get(side)).find((cells) => cells.includes(cell)) ?? [];
   }
 }
-
-function markOf({ on, places }: Sight): Mark {
-  const found = [...places!].map(([place, number]) => [short(place), number] as const);
-  const isNumbered = found.length > 0 && found.every(([, number]) => number !== null);
-  return { on, at: isNumbered ? Object.fromEntries(found) as Record<Place, number> : found.map(([place]) => place) };
-}
-
-/** Without the grid, as there is only one. */
-const short = (place: Place): Place => place.slice(place.indexOf("/") + 1);
 
 /** The rule with other names in its blanks. What a list begins with is the name of a piece, and stays. */
 function translated({ use, with: blanks }: MeantRule, name: (word: string) => string | null, choices?: ReadonlySet<string>): MeantRule {

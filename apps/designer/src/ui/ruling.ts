@@ -251,20 +251,20 @@ function fitOf(puzzle: Puzzle, rule: MeantRule, { obeyed, broken, open, places, 
 const cellsOf = (count: number): string => `${count} ${plural("cell", count)}`;
 
 function verdictOn(proof: Proof, puzzle: Puzzle): Verdict {
-  const { grid, layers } = puzzle.entered;
+  const { grids, layers } = puzzle.entered;
   const [one, other] = proof.answers.map((answer) => puzzle.values(answer));
   /** The cells with a place where two answers differ, out of those that count. */
   const differing = (a: Values, b: Values, counts: (place: Place) => boolean = () => true): Cell[] => {
     const places = layers.flatMap((_, i) => [...new Set([...a[i]!.keys(), ...b[i]!.keys()])]
       .filter((place) => counts(place) && (a[i]!.get(place) ?? false) !== (b[i]!.get(place) ?? false)));
-    return [...new Set(places.flatMap((place) => cellsAt(grid, place)))];
+    return [...new Set(places.flatMap((place) => cellsAt(grids, place)))];
   };
   switch (proof.verdict) {
     case "one": {
       const mine = layers.map(({ printed, end }): ReadonlyMap<Place, Value> => new Map([...printed, ...end]));
       const open = new Set(layers.flatMap((layer) => layer.open));
       const apart = differing(one!, mine, (place) => !open.has(place));
-      const empty = new Set([...open].flatMap((place) => cellsAt(grid, place))).size;
+      const empty = new Set([...open].flatMap((place) => cellsAt(grids, place))).size;
       const isBlank = layers.every((layer) => layer.open.length + layer.printed.size === layer.places.length);
       const words = isBlank ? "End is still empty." : apart.length ? `But End has something else in ${cellsOf(apart.length)}.`
         : !empty ? "It is the one in End." : `End agrees with it so far. ${cellsOf(empty)} of it ${empty === 1 ? "is" : "are"} still empty.`;
