@@ -138,6 +138,22 @@ describe("what replaces what", () => {
     expect(lines()).toEqual([line([row(0, 1)]), line([row(1, 2)], RED.ink), line([row(2, 3)])]);
   });
 
+  it.each([[ARROW, 0, 3], [ARROW, 3, 0], [THERMOMETER, 0, 3], [THERMOMETER, 3, 0]])("takes all of a line with ends that it runs along, either way", (look, from, to) => {
+    for (const next of [look, { ...look, ink: RED.ink }]) {
+      const { drag, lines } = sheet();
+      drag(look, [at(0, 0), at(3, 0)]);
+      drag(next, [at(from, 0), at(to, 0)]);
+      expect(lines()).toEqual(next === look ? [] : [line([from ? row(3, 2, 1, 0) : row(0, 1, 2, 3)], RED.ink, look.ends)]);
+    }
+  });
+
+  it("brings an arrow back whole when the drag along it backs up", () => {
+    const { drag, lines } = sheet();
+    drag(ARROW, [at(0, 0), at(3, 0)]);
+    drag(ARROW, [at(0, 0), at(3, 0), at(0, 0)]);
+    expect(lines()).toEqual([line([row(0, 1, 2, 3)], NAVY, ["ring", "arrow"])]);
+  });
+
   it("lets a thermometer and a route through the same cells live together", () => {
     const { drag, lines } = sheet();
     drag(THIN, [at(0, 0), at(3, 0)]);

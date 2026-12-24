@@ -138,7 +138,10 @@ export class ErasePress {
     const { document, drawing, draft } = this;
     // A line that is cut has another name after that, and a paint of which a piece is left.
     if (stretch || place !== undefined || !["fill", "area"].includes(kindOf(key))) this.along.changed();
-    if (stretch) return writeWithout(draft, drawing, key, ...stretch, () => document.nextNumber());
+    if (stretch) {
+      writeWithout(draft, drawing, key, ...stretch, () => document.nextNumber());
+      return;
+    }
     if (place !== undefined) {
       const { lattice } = document.fields.of(place)!;
       writePaint(draft, drawing, lattice, setFill((one) => draft.get(drawing, one), lattice, place, undefined));

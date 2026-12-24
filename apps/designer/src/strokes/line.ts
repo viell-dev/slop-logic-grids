@@ -17,6 +17,11 @@ export function lineWriter(
   const number = () => document.nextNumber();
   const lines = () => lineKeys(document.marks(drawing));
   const get = (key: Key) => draft.get(drawing, key) as LineMark;
+  /**
+   * The lines that were of the same sort when the drag began, and what it leaves of them. A piece that has lost an end of
+   * its line would be of another sort by itself, and a drag along a whole arrow takes all of it.
+   */
+  const alike = new Set(lines().filter((key) => sameSort("line", get(key), mark, get(key).runs[0]![0]!)));
   /** The line this drag began, which a drag that keeps apart compares with the others at its end. */
   let begun: Key | null = null;
   const plan = (a: Place, b: Place): Plan => {
@@ -52,8 +57,8 @@ export function lineWriter(
     // The stretch is taken from the other lines of the same sort, unless Ctrl keeps both or every drag keeps apart.
     const takes = decided.does === "erase" || !(keys.ctrl || mark.look.apart);
     for (const key of through) {
-      if (takes && key !== (decided.does === "draw" ? decided.key : null) && sameSort("line", get(key), mark, a)) {
-        writeWithout(draft, drawing, key, a, b, number, !!play);
+      if (takes && key !== (decided.does === "draw" ? decided.key : null) && (alike.has(key) || sameSort("line", get(key), mark, a))) {
+        for (const piece of writeWithout(draft, drawing, key, a, b, number, !!play)) alike.add(piece);
       }
     }
     if (decided.does !== "draw") return;
