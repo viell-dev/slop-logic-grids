@@ -7,11 +7,12 @@ import { LIMIT, readPlace, type Place, type Point, type Spelled } from "../geome
 import { isPlace, slicesOf } from "../geometry/shape";
 import {
   ANSWERS, GROUNDS, MARK_KINDS, PLACES, ROLES, keyOf, type Answers, type AreaLook, type BorderLook, type ClueBlock, type Design, type FillLook, type Grid, type GridEntry, type Ink,
-  type DrawingChoice, type DrawingKind, type Key, type LineLook, type Look, type Mark, type MarkKind, type MeantRule, type Meaning, type Paint, type Sort, type Tree, type SymbolLook, type TextLook,
+  type DrawingChoice, type DrawingKind, type Key, type LineLook, type LineMark, type Look, type Mark, type MarkKind, type MeantRule, type Meaning, type Over, type Paint, type Sort, type Tree, type SymbolLook, type TextLook,
 } from "./design";
 import { slicesAt } from "./fills";
 import { visibleCharacters } from "./characters";
 import { cellRule, different, lockKey, paintChoice } from "./choices";
+import { covers } from "./lines";
 import { storedTurn } from "./symbols";
 import { asObject, field, readChoice, readList, readNumber, readString } from "./jsonFields";
 import { FORMAT, VERSION } from "./writeFile";
@@ -456,7 +457,7 @@ function readMark(key: Key, entry: Source, shelf: Shelf): Mark {
         if (!stops.has(run[0]!)) throw new Error(`A branch of "${key}" does not begin on it.`);
         for (const stop of run) stops.add(stop);
       }
-      return { ...base, runs } as Mark;
+      return { ...base, runs, ...((base.look as LineLook).ends.some(covers) ? readOver(entry, `"${key}"`) : {}) } as Mark;
     }
     case "area": {
       const cells = places(field(entry, "cells"));
@@ -560,6 +561,10 @@ export function readLook(kind: MarkKind, value: unknown, looks: Source): Look {
       } satisfies AreaLook;
   }
 }
+
+/** How many stops a bulb or a ring covers. One is what each covers without saying so. */
+export const readOver = (source: Source, name: string): Pick<LineMark, "over"> =>
+  optional(source, "over", (value) => readWhole(value, `${name}: the cells under its end`, 2, 3) as Over);
 
 /** Interrupting the line beneath is what a symbol does without saying so, which keeps one way to store it. */
 function lineOf(look: Source, name: string): Pick<SymbolLook, "line"> {

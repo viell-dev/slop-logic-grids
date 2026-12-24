@@ -30,6 +30,7 @@ says what goes into the blanks:
 | `all the same`           | The **digit**s in a **group** are all the same.                                               | `digit`: a layer of numbers or names on the cells<br>`group`: places that have cells                                                                                                                 |
 | `never three alike`      | Three cells next to each other in a line never have the same **digit**.                       | `digit`: a layer of numbers or names on the cells                                                                                                                                                    |
 | `as often as`            | In every **group**, **digit** **one** is there as often as **other**.                         | `group`: places that have cells, usually `["lines","any"]`<br>`digit`: a layer of numbers on the cells<br>`one`: a number, usually `0`<br>`other`: a number, usually `1`                             |
+| `start is the sum`       | The number at the start of a **line** is the sum of the **digit**s after it.                  | `digit`: a layer of numbers on the cells<br>`line`: lines that begin with several cells                                                                                                              |
 | `first is the sum`       | The first **digit** on a **line** is the sum of the others.                                   | `digit`: a layer of numbers on the cells<br>`line`: items that have cells in order                                                                                                                   |
 | `in order`               | The **digit**s along a **line** **rise**.                                                     | `digit`: a layer of numbers on the cells<br>`line`: items that have cells in order<br>`rise`: what they do: `rise` or `never fall`                                                                   |
 | `points to`              | Every **sign** points to the **smaller** of its two **digit**s.                               | `sign`: items of two cells in order<br>`smaller`: which one: `smaller` or `larger`<br>`digit`: a layer of numbers on the cells                                                                       |
@@ -44,6 +45,19 @@ says what goes into the blanks:
 | `even or odd`            | Every **place** has an **even** **digit**.                                                    | `place`: cells<br>`even`: which numbers: `even` or `odd`<br>`digit`: a layer of numbers on the cells                                                                                                 |
 | `visible from the start` | The **number** of a **line** is how many of its **digit**s are larger than all before them.   | `number`: a number that is written on the items<br>`line`: items that have cells in order<br>`digit`: a layer of numbers on the cells                                                                |
 | `sum between`            | The **sum** of a **line** is the sum of its **digit**s between the **one** and the **other**. | `sum`: a number that is written on the items<br>`line`: items that have cells in order<br>`digit`: a layer of numbers on the cells<br>`one`: a number, usually `1`<br>`other`: a number, usually `9` |
+
+**Lines that begin with several cells** are items of a set, such as arrows with room for two digits
+in their ring. `cells` are those of the line in order, and `number of start cells` is how many of
+the first ones hold the number together. Its digits are read as they stand on the page, from left to
+right and from the top down, whichever way the line goes. This is an arrow for "12" in the first two
+cells of a row, and one for a single digit:
+
+```json
+[
+  { "cells": ["f:0,0", "f:1,0", "f:2,0", "f:3,0"], "number of start cells": 2 },
+  { "cells": ["f:0,2", "f:1,2", "f:2,2"], "number of start cells": 1 }
+]
+```
 
 ## Shading
 

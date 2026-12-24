@@ -15,7 +15,7 @@ export interface Spot { cells: Cell[]; keys: Key[] }
 
 /** The words of the engine. Nothing can be called by them, so that a word in a rule stands for one thing. */
 export const ENGINE_WORDS: ReadonlySet<string> = new Set([
-  "number", "run number", "number of runs", "clue colour",
+  "number", "run number", "number of runs", "clue colour", "number of start cells",
   "cell", "side", "corner", "inner side", "inner corner", "direction",
   "any", "row", "column", "falling strip", "rising strip", "pillar",
   "right", "left", "up", "down", "up right", "up left", "down right", "down left", "above", "below",

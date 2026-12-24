@@ -461,6 +461,13 @@ One drag is one line, however many corners it has. Width, dash, ink, and an end 
 bulb, ring, arrow or bar. A line that returns to its start closes. Erasing a stretch in the middle
 leaves two lines, and the cut sides have no bulb or arrow.
 
+A bulb or a ring covers one, two or three cells, for a number of several digits, and becomes a pill
+over more than one. The arrow of such a line leaves the rim of the pill, and all of it is one line,
+drawn in one drag. The owner asked for this in Prototype 25
+([#322](https://github.com/viell-dev/slop-logic-grids/issues/322)). How much it covers is a setting
+of the tool and of a line that is selected. A line that covers another number of cells replaces one
+that it runs along, as another ink does.
+
 **Runs through** picks the stops: the centres of cells, the corners, or the middles of sides. On
 **Auto** the press decides: near a corner the line runs through corners, near a side through
 middles, and otherwise through centres. Cells that touch at a corner are joined, so a line goes

@@ -2,7 +2,7 @@
 import { keyOf, type AreaLook, type AreaMark, type BorderLook, type BorderMark, type FillMark, type LineLook, type LineMark, type Paint, type SymbolLook, type SymbolMark, type TextMark } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import { fillAt } from "../document/fills";
-import { isOnLine, lineKeys } from "../document/lines";
+import { covers, isOnLine, lineKeys } from "../document/lines";
 import { STANDARD } from "../document/inks";
 import { fillsPlace, paintOf } from "../document/texts";
 import type { Field } from "../geometry/fields";
@@ -119,9 +119,9 @@ export function shapeWords({ shape, open }: SymbolLook): string {
 /** A border's look: `dashed red`, or `blank`. */
 export const borderWords = ({ dash, ink }: BorderLook): string => (dash === "blank" ? "blank" : `${SOLID[dash]}${paintWords(ink)}`);
 
-/** A line's look: `dashed red line with bulb`. */
-export function lineWords({ dash, ink, ends }: LineLook): string {
-  const shapes = [...new Set(ends.filter((end) => end !== "none"))];
+/** A line's look: `dashed red line with bulb`, or `grey line with ring over 2 and arrow`. */
+export function lineWords({ dash, ink, ends }: LineLook, over?: number): string {
+  const shapes = [...new Set(ends.filter((end) => end !== "none"))].map((end) => (over && covers(end) ? `${end} over ${over}` : end));
   return `${SOLID[dash]}${paintWords(ink)} line${shapes.length ? ` with ${shapes.join(" and ")}` : ""}`;
 }
 
@@ -146,7 +146,7 @@ export function toolWords(using: Using): string {
     switch (using.tool) {
       case "fill": return `${paintWords(using.settings.paint)} cell`;
       case "border": return `${borderWords(using.settings)} border`;
-      case "line": return lineWords(using.settings);
+      case "line": return lineWords(using.settings, using.settings.over);
       case "area": return areaWords(using.settings);
       case "symbol": return shapeWords(using.settings);
       case "text": {
@@ -194,7 +194,7 @@ function wordsOn(document: DesignDocument, drawing: Drawing, field: Field, place
   if (tool === "line") {
     if (kind === "free") return "";
     const lines = lineKeys(marks).map((key) => marks.get(key) as LineMark).filter((line) => isOnLine(line, place));
-    return lines.length ? lines.map((line) => lineWords(line.look)).join(" and ") : null;
+    return lines.length ? lines.map((line) => lineWords(line.look, line.over)).join(" and ") : null;
   }
   if (kind === "side") {
     const border = (one: Place) => marks.get(keyOf("border", one)) as BorderMark | undefined;

@@ -75,6 +75,16 @@
     "must": ["=", ["count", "$x", ["at", "$g", "cell"], ["=", ["value", "{digit}", "$x"], "{one}"]],
       ["count", "$x", ["at", "$g", "cell"], ["=", ["value", "{digit}", "$x"], "{other}"]]]
   },
+  "start is the sum": {
+    "says": "The number at the start of a {line} is the sum of the {many digit} after it",
+    "blanks": {
+      "digit": { "is": "a layer of numbers on the cells" },
+      "line": { "is": "lines that begin with several cells" }
+    },
+    "each": ["$g", "{line}"],
+    "must": ["=", ["digits", "$x", ["where", "$y", ["every", "cell"], ["<=", ["position", "$y", ["at", "$g", "cell"]], ["value", "number of start cells", "$g"]]], ["value", "{digit}", "$x"]],
+      ["sum", "$x", ["where", "$y", ["at", "$g", "cell"], [">", ["position", "$y", ["at", "$g", "cell"]], ["value", "number of start cells", "$g"]]], ["value", "{digit}", "$x"]]]
+  },
   "first is the sum": {
     "says": "The first {digit} on a {line} is the sum of the others",
     "blanks": {

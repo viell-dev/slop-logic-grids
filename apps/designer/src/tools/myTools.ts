@@ -4,7 +4,7 @@
  */
 import type { AreaLook, BorderLook, FillLook, LineLook, SymbolLook, TextLook } from "../document/design";
 import { asObject, field, readChoice, readList, readNumber, readString } from "../document/jsonFields";
-import { readLook } from "../document/readFile";
+import { readLook, readOver } from "../document/readFile";
 import type { ReadyMade } from "./readyMade";
 import { DRAWING, type DrawingToolId, type Using } from "./toolbox";
 
@@ -55,7 +55,10 @@ function readUsing(tool: DrawingToolId, settings: Record<string, unknown>, name:
     case "text":
       return { tool, settings: { ...(look as TextLook), lands: choice("lands", LANDS), turn: degrees("turn"), single: isOn("single"), continues: isOn("continues"), ...facing } };
     case "symbol": return { tool, settings: { line: "cut", ...(look as SymbolLook), lands: choice("lands", LANDS), turn: degrees("turn"), aims: isOn("aims") } };
-    case "line": return { tool, settings: { ...(look as LineLook), through: choice("through", ["auto", "cell", "corner", "side"]) } };
+    case "line": {
+      const over = readOver(settings, name);
+      return { tool, settings: { ...(look as LineLook), through: choice("through", ["auto", "cell", "corner", "side"]), ...over } };
+    }
     case "area": return { tool, settings: { ...(look as AreaLook), label: isOn("label") } };
   }
 }

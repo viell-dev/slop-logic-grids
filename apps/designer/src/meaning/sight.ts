@@ -187,15 +187,21 @@ export class Sights {
 
   // ---- Marks about some cells --------------------------------------------------------------------------------------------
 
-  /** An area with its number, or the cells of a line in order. */
+  /**
+   * An area with its number, or the cells of a line in order. Where the ring or the bulb of a line covers several cells,
+   * each line of the sort says how many it begins with, so that a rule can read the number in them.
+   */
   private covering({ keys, labels }: Drawn): Item[] {
+    const overOf = (key: Key) => (this.mark(key) as LineMark).over;
+    const tellsStart = keys.some(overOf);
     return keys.flatMap((key): Item[] => {
       const mark = this.mark(key) as AreaMark | LineMark;
       const cells = [...new Set("cells" in mark ? mark.cells : stopsOf(mark))];
       if (!cells.length || !cells.every((cell) => readPlace(cell)?.kind === "cell" && this.onGrid(cell))) return [];
       const label = labels.get(key);
       const number = label === undefined ? null : readText((this.mark(label) as TextMark).text).number;
-      return [{ keys: label === undefined ? [key] : [key, label], cells, numbers: { number } }];
+      const numbers = { number, ...(tellsStart && { "number of start cells": Math.min(overOf(key) ?? 1, cells.length) }) };
+      return [{ keys: label === undefined ? [key] : [key, label], cells, numbers }];
     });
   }
 

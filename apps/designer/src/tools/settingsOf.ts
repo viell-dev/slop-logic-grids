@@ -13,7 +13,7 @@ import { placeOfMark } from "../sheet/markShapes";
 import { stopOf } from "../strokes/lineStops";
 import { areaLook } from "./area";
 import { fillMark, turnedOn } from "./fill";
-import { lineLook } from "./line";
+import { lineMark } from "./line";
 import type { Lands } from "./places";
 import { symbolMark, turnStep } from "./symbol";
 import { textMark } from "./text";
@@ -50,7 +50,10 @@ export function settingsOf(fields: Fields, key: Key, mark: Mark): Using {
       const { look, turn } = mark as SymbolMark;
       return { tool, settings: { ...look, line: look.line ?? "cut", lands: "auto", turn: aroundZero(turn), aims: false } };
     }
-    case "line": return { tool, settings: { ...(mark as LineMark).look, through: "auto" } };
+    case "line": {
+      const { look, over } = mark as LineMark;
+      return { tool, settings: { ...look, through: "auto", ...(over ? { over } : {}) } };
+    }
     case "area": return { tool, settings: { ...(mark as AreaMark).look, label: false } };
   }
 }
@@ -129,7 +132,7 @@ export function withSettings<Id extends DrawingToolId>(fields: Fields, key: Key,
   // A text keeps the number of degrees it has, which a file may count all the way round.
   const turn = tool === "text" ? { turn: (mark as TextMark).turn ?? 0 } : {};
   const changed = { ...settings, ...turn, ...patch, ...(wouldHide(mark, patch) ? { backing: "place" } : {}) };
-  const { look: _look, turn: _turn, from: _from, ...kept } = mark as TextMark;
+  const { look: _look, turn: _turn, from: _from, over: _over, ...kept } = mark as TextMark & LineMark;
   return { ...kept, ...drawn(tool, changed as Settings[DrawingToolId], mark, outlineUnder(fields, key, mark)) } as Mark;
 }
 
@@ -156,7 +159,7 @@ function drawn(tool: DrawingToolId, settings: Settings[DrawingToolId], mark: Mar
     case "border": return { look: { ...(settings as Settings["border"]) } };
     case "text": return textMark(settings as Settings["text"], (mark as TextMark).text, outline);
     case "symbol": return symbolMark(settings as Settings["symbol"]);
-    case "line": return { look: lineLook(settings as Settings["line"]) };
+    case "line": return { ...lineMark(settings as Settings["line"]), runs: (mark as LineMark).runs };
     case "area": return { look: areaLook(settings as Settings["area"]) };
   }
 }

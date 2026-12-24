@@ -4,7 +4,8 @@
  * it comes back to where it began. While Alt is held it goes on in one straight piece, from the last stop reached to
  * where the pointer is.
  */
-import type { LineLook, LineMark } from "../document/design";
+import type { LineLook, LineMark, Over } from "../document/design";
+import { covers } from "../document/lines";
 import { towards } from "../geometry/arrows";
 import { toSheet } from "../geometry/fields";
 import type { Lattice } from "../geometry/lattice";
@@ -17,12 +18,19 @@ import type { Positions } from "../strokes/walk";
 import { landingPlaces } from "./places";
 import type { DrawingTool, Ground } from "./tool";
 
-/** What Line draws with: the look of the next line, and the sort of stop it runs through. Auto takes it from the press. */
-export interface LineSettings extends LineLook { through: "auto" | LineStop }
+/**
+ * What Line draws with: the look of the next line, the sort of stop it runs through, which Auto takes from the press, and
+ * how many stops its bulb or its ring covers.
+ */
+export interface LineSettings extends LineLook { through: "auto" | LineStop; over?: Over }
 
 /** The look of the next line. */
 export const lineLook = ({ ink, width, dash, ends, apart }: LineSettings): LineLook =>
   ({ ink, width, dash, ends: [ends[0], ends[1]], ...(apart ? { apart: true as const } : {}) });
+
+/** The next line, which has no stops yet. Without a bulb or a ring there is nothing that covers any. */
+export const lineMark = (settings: LineSettings): LineMark =>
+  ({ look: lineLook(settings), runs: [], ...(settings.over && settings.ends.some(covers) ? { over: settings.over } : {}) });
 
 /** The stops of each sort on a lattice, worked out once, since the pointer asks for them at every move. */
 const known = new WeakMap<Lattice, Map<string, Positions>>();
@@ -44,7 +52,7 @@ function sortAt(lattice: Lattice, through: LineSettings["through"], at: Point): 
 }
 
 export function lineTool(settings: LineSettings): DrawingTool {
-  const next = (): LineMark => ({ look: lineLook(settings), runs: [] });
+  const next = () => lineMark(settings);
   const stopAt = ({ field: { lattice } }: Ground, at: Point, shift: boolean): Place | null => {
     const cell = lattice.nearest(at);
     return cell && stopsOn(lattice, shift ? "fine" : sortAt(lattice, settings.through, at)).at(cell, at);

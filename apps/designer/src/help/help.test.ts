@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AreaMark, BorderLook, LineMark, Look, Mark, Paint } from "../document/design";
+import { covers } from "../document/lines";
 import { TOOLS } from "../ui/toolList";
 import { play } from "./play";
 import type { ToolId } from "../tools/toolbox";
@@ -92,6 +93,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "Same look erases a line, another replaces it.": { [N]: "line=f:2,0-f:3,0 line=f:0,1-f:1,1-f:2,1", [T]: "line=f:2,1-f:3,1" },
   "Right button erases a line of any look.": {},
   "Ctrl draws a second line over the first.": { [N]: "line=f:0,0-f:1,0-f:2,0-f:3,0-f:3,1", [G]: "line=f:0,0-f:1,0-f:2,0-f:3,0(bulb,none)" },
+  "A ring can cover two or three cells.": { [N]: "line=f:0,0-f:1,0-f:2,0-f:3,0-f:4,0(ring*2,arrow)" },
   "Near a corner, it runs along corners.": { [N]: "line=v:1,1-v:2,1-v:3,2" },
   "Shift mixes centres, corners and middles.": { [N]: "line=f:0,0-e:1,0,W-v:1,1-f:1,1" },
   "Alt part way goes straight from there.": { [N]: "line=f:0,0-f:1,0-f:2,1-f:3,2-f:3,1" },
@@ -127,9 +129,11 @@ const colourOf = (look: Look): string => {
 };
 /** Where two colours start, when not at the first corner. */
 const fromOf = (mark: Mark): string => ("from" in mark && mark.from ? `>${mark.from}` : "");
-/** A line by its stops, its branches after a plus, and its ends where it has any. */
-const lineName = ({ runs, look: { ends } }: LineMark): string =>
-  `line=${runs.map((run) => run.map((stop) => stop.replace(/^g1\//, "")).join("-")).join("+")}${ends.some((end) => end !== "none") ? `(${ends.join(",")})` : ""}`;
+/** A line by its stops, its branches after a plus, and its ends where it has any, with how many cells a ring covers. */
+const lineName = ({ runs, over, look: { ends } }: LineMark): string => {
+  const shapes = ends.map((end) => (over && covers(end) ? `${end}*${over}` : end));
+  return `line=${runs.map((run) => run.map((stop) => stop.replace(/^g1\//, "")).join("-")).join("+")}${ends.some((end) => end !== "none") ? `(${shapes.join(",")})` : ""}`;
+};
 /** How far a mark is brought forward, or sent back, and how it shares its place where it says so. */
 const order = (mark: Mark): string => `${mark.z ? (mark.z > 0 ? `+${mark.z}` : mark.z) : ""}${"share" in mark && mark.share ? `(${mark.share})` : ""}`;
 const named = (key: string, mark: Mark): string => {

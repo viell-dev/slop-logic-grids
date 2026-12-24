@@ -45,7 +45,9 @@ export type FillMark = Common<FillLook> & { from?: number };
 export type BorderMark = Common<BorderLook>;
 export type TextMark = Common<TextLook> & { text: string; turn?: number; from?: number; at?: Place };
 export type SymbolMark = Common<SymbolLook> & { turn?: number; at?: Place };
-export type LineMark = Common<LineLook> & { runs: Place[][] };
+/** `over` is how many stops a bulb or a ring covers, where that is more than the one at the end of the line. */
+export type LineMark = Common<LineLook> & { runs: Place[][]; over?: Over };
+export type Over = 2 | 3;
 export type AreaMark = Common<AreaLook> & { cells: Place[] };
 
 export interface Marks {

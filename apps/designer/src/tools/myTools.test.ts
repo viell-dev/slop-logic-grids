@@ -11,6 +11,7 @@ describe("My tools, as the browser keeps them", () => {
     { name: "Block", tool: "symbol", settings: { shape: { cells: [[0, 0], [1, 0]] }, ink: "#22335c80", size: 0.8, open: true, line: "join", lands: "piece", turn: 45, aims: false } },
     { name: "Letter", tool: "symbol", settings: { shape: { character: "Å" }, ink: "auto", size: 0.8, line: "cut", lands: "corner", turn: 0, aims: true } },
     { name: "Route", tool: "line", settings: { ink: "#c8452f", width: 0.1, dash: "dotted", ends: ["bulb", "arrow"], apart: true, through: "corner" } },
+    { name: "Pill", tool: "line", settings: { ink: "auto", width: 0.06, dash: "solid", ends: ["ring", "arrow"], through: "cell", over: 2 } },
     { name: "Region", tool: "area", settings: { outline: "sides", ink: "auto", width: 0.1, round: true, wash: "#2f9c9540", label: false } },
     { name: "Waves", tool: "fill", settings: { paint: { pattern: "dots", ink: "#2f9c95" } } },
   ];

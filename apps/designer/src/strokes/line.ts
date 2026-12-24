@@ -68,7 +68,7 @@ export function lineWriter(
       if (!play || mark.look.apart) return;
       key = lines().findLast((other) => looksLike(get(other), mark) && isOnLine(get(other), a)) ?? `line|#${number()}`;
     }
-    draft.set(drawing, key, withStretch(get(key), mark.look, a, b));
+    draft.set(drawing, key, withStretch(get(key), mark, a, b));
     return true;
   };
 }

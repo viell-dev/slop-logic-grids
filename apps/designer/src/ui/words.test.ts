@@ -96,9 +96,10 @@ it("names the lines through a stop, with their ends", () => {
     draft.set("start", "line|#1", { look: { ink: "#c8452f", width: 0.1, dash: "dashed", ends: ["bulb", "none"] }, runs: [["g1/f:0,0", cell, "g1/f:2,0"]] });
     draft.set("start", "line|#2", { look: { ink: "auto", width: 0.1, dash: "solid", ends: ["arrow", "arrow"] }, runs: [[cell, "g1/f:1,1"]] });
     draft.set("start", "line|#3", { look: { ink: "auto", width: 0.1, dash: "solid", ends: ["none", "none"] }, runs: [["g1/f:0,1", "g1/f:1,1"]] });
+    draft.set("start", "line|#4", { look: { ink: "auto", width: 0.1, dash: "solid", ends: ["ring", "arrow"] }, over: 2, runs: [["g1/f:2,1", "g1/f:1,1", "g1/f:0,0"]] });
   });
   expect(contentWords(document, "start", field!, cell, "line", true)).toBe("dashed red line with bulb and automatic line with arrow");
-  expect(contentWords(document, "start", field!, "g1/f:1,1", "line", true)).toBe("automatic line with arrow and automatic line");
+  expect(contentWords(document, "start", field!, "g1/f:1,1", "line", true)).toBe("automatic line with arrow and automatic line and automatic line with ring over 2 and arrow");
 });
 
 it("makes a file name of any title", () => {

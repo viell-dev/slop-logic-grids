@@ -2,11 +2,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { freeName } from "../geometry/names";
 import { Typing } from "../tools/typing";
-import type { Design, Grid, Mark, OwnRule, TextMark, Tree } from "./design";
+import type { Design, Grid, LineMark, Mark, OwnRule, TextMark, Tree } from "./design";
 import { DesignDocument } from "./document";
 import { hexagon, newDesign } from "./newDesign";
 import { readDesign } from "./readFile";
-import { compareKeys, writeDesign } from "./writeFile";
+import { compareKeys, VERSION, writeDesign } from "./writeFile";
 
 const example = readFileSync(new URL("../../../../docs/plans/example-design.json", import.meta.url), "utf8");
 type Json = Record<string, any>;
@@ -119,6 +119,19 @@ describe("writing", () => {
       file.play.leftOut = invalid;
       expect(() => readDesign(JSON.stringify(file))).toThrow(/left out of the answer/);
     }
+  });
+
+  it("keeps how many cells a ring covers, in a version that older prototypes refuse", () => {
+    const design = newDesign({ kind: "square", columns: 4, rows: 1 });
+    const line = { look: { ink: "auto", width: 0.06, dash: "solid", ends: ["ring", "arrow"] }, runs: [["g1/f:0,0", "g1/f:1,0", "g1/f:2,0"]] } as unknown as LineMark;
+    const written = (mark: LineMark) => writeDesign({ ...design, end: new Map([["line|#1", mark]]) });
+    expect(JSON.parse(written(line)).version).toBe(6);
+    const pill = written({ ...line, over: 2 });
+    expect(JSON.parse(pill).version).toBe(VERSION);
+    expect(readDesign(pill).end.get("line|#1")).toEqual({ ...line, over: 2 });
+    expect(writeDesign(readDesign(pill))).toBe(pill);
+    expect(() => readDesign(pill.replace('"over": 2', '"over": 4'))).toThrow(/cells under its end/);
+    expect(readDesign(pill.replace('"ring"', '"none"')).end.get("line|#1")).not.toHaveProperty("over");
   });
 
   it("goes on counting in End", () => {

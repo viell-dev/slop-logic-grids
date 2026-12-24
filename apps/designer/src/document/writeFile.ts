@@ -8,8 +8,9 @@ import { answerInks } from "./choices";
 export const FORMAT = "logic-grids";
 export const VERSION = 13;
 
-function versionFor(play?: Play, meaning?: Meaning) {
-  if (meaning) return VERSION;
+/** The oldest version that can hold a design, so that an older Logic Grids opens every design that it would show as it is. */
+function versionFor(marks: readonly Mark[], play?: Play, meaning?: Meaning) {
+  if (meaning || marks.some((mark) => "over" in mark && mark.over)) return VERSION;
   if (!play) return 6;
   if (play.leftOut?.length) return 12;
   if (!play.answers) return 7;
@@ -47,7 +48,7 @@ export function writeDesign(design: Design): string {
 
   return `${block([
     entry("format", inline(FORMAT)),
-    entry("version", inline(versionFor(settings, design.meaning))),
+    entry("version", inline(versionFor([...design.start.values(), ...design.end.values()], settings, design.meaning))),
     entry("id", inline(design.id)),
     entry("title", inline(design.title)),
     entry("rules", inline(design.rules)),
@@ -131,7 +132,7 @@ const lookName = (looks: Names<Look>, look: object): string => looks.of(pick(loo
 
 function markFields(mark: Mark, looks: Names<Look>, tools: Names<string>): Record<string, unknown> {
   const look = lookName(looks, mark.look);
-  const rest = pick(mark as Mark & Record<string, unknown>, "text", "runs", "cells", "turn", "from", "at", "share", "z");
+  const rest = pick(mark as Mark & Record<string, unknown>, "text", "runs", "over", "cells", "turn", "from", "at", "share", "z");
   return { look, ...rest, ...(mark.by === undefined ? {} : { by: tools.of(mark.by) }) };
 }
 

@@ -27,6 +27,7 @@ fn board() -> Value {
         "sets": {
             "cage": [{ "cells": ["f:0,0", "f:1,0"], "goal": 4 }],
             "arrow": [{ "cells": ["f:0,1", "f:1,1"] }],
+            "long arrow": [{ "cells": ["f:0,1", "f:1,1", "f:2,1"], "number of start cells": 2 }],
             "gate": [{ "sides": ["e:1,0,W"] }],
             "run": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number": 2, "run number": 1, "number of runs": 1 }],
             "coloured run": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number": 2, "run number": 1, "number of runs": 1, "clue colour": 1 }],
@@ -133,6 +134,22 @@ fn a_clue_for_a_run_is_not_like_other_numbers() {
     assert!(names(&run).contains(&"runs") && !names(&run).contains(&"coloured runs"));
 }
 
+/// How many cells its start has isn't a clue.
+#[test]
+fn a_line_can_begin_with_several_cells() {
+    let long = offers(&board(), about("long arrow"));
+    assert_eq!(
+        names(&long).join(", "),
+        "no repeats, all the same, as often as, start is the sum, first is the sum, in order, far apart, \
+        between the ends, same both ways, without a gap, so many in each, none in it"
+    );
+    let sum = long.iter().find(|one| one.name == "start is the sum");
+    assert_eq!(
+        sum.unwrap().says.to_string(),
+        "The number at the start of a long arrow is the sum of the digits after it."
+    );
+}
+
 #[test]
 fn the_order_of_cells_only_matters_if_it_means_something() {
     let ordered = About {
@@ -189,6 +206,7 @@ fn every_ready_made_rule_can_be_offered() {
         "total",
         "cage",
         "arrow",
+        "long arrow",
         "coloured run",
         "room",
     ];

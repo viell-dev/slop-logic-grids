@@ -105,8 +105,8 @@ comparison. The writer lists them in End order using the new numbers it gives th
 those sharing a place. A key that no longer names a mark in End drops out. Undoing a deletion
 restores the mark and the decision together.
 
-Version 13 adds `meaning`, which the [Rules view](./prototype-25.md) writes. Nothing in it changes
-how a puzzle looks or plays.
+Version 13 adds `over` to [lines](#3-marks) and `meaning`, which the [Rules view](./prototype-25.md)
+writes. Nothing in `meaning` changes how a puzzle looks or plays.
 
 - **`marks`** names each sort of mark that a rule speaks about. A sort is all marks in Start of one
   kind and look on one kind of place, so a mark that is drawn later belongs to it. Lines and areas
@@ -212,7 +212,7 @@ interface TextMark extends Common { text: string; turn?: number; from?: number; 
 interface SymbolMark extends Common { turn?: number; at?: Place }
 interface FillMark extends Common { from?: number }                             // the spoke where a two-colour paint starts, in a text its backing
 type BorderMark = Common;
-interface LineMark extends Common { runs: Place[][] }
+interface LineMark extends Common { runs: Place[][]; over?: 2 | 3 }              // the stops under its bulb or ring, where that is more than one
 interface AreaMark extends Common { cells: Place[] }
 type Mark = TextMark | SymbolMark | FillMark | BorderMark | LineMark | AreaMark;
 type LineEnd = "none" | "bulb" | "ring" | "arrow" | "bar";
@@ -236,6 +236,10 @@ type LineEnd = "none" | "bulb" | "ring" | "arrow" | "bar";
   start on a stop of an earlier run. Only the two ends of the first run have a bulb, ring, arrow or
   bar; a branch ends plainly. A closed line has the same first and last stop and is never drawn on
   past it: a drag that goes on from there starts a branch. Two stops may be on different grids.
+- **`over`** is how many stops a bulb or a ring covers, for a number of several digits. It counts
+  from the end inward, for both ends if both have one, and the first end takes its stops first. It
+  belongs to the mark and not to its look, so arrows with one and with two cells in the ring are one
+  sort to the rules. A line without a bulb and a ring has none.
 - **Cutting a line.** The pieces that still hang together stay one line, and two pieces that meet
   end to end where nothing else passes become one again, so a loop cut once opens. The piece with
   the first end keeps the key, or else the one with the second end, and the others get new numbers.
@@ -581,10 +585,12 @@ A text on a spot toward a corner keeps 0.06 of a cell clear of the marks on that
 from its spot toward the middle of the cell until it does, and no further than the middle.
 
 A line is one stroke with round caps and joins through the points of its stops. A bulb is a disc of
-radius 0.3 + 0.2 × width around its stop. A ring is the same circle drawn in the line's width, and
-the line stops at its rim. An arrow has two open arms, 40° off the line on either side, 0.75 of that
-radius plus the width long, and a bar crosses the line at its stop, 0.8 of the radius to each side.
-In **Auto** ink a line takes the ink that shows on everything it runs over.
+radius 0.3 + 0.2 × width around its stop. A ring is a circle in the line's width that reaches 0.8 of
+the way to the sides of the cell, so that a number has room in it, and never less than a bulb does.
+The line stops at its rim. Over several stops both become a pill that turns with the line. An arrow
+has two open arms, 40° off the line on either side, 0.75 of a bulb's radius plus the width long, and
+a bar crosses the line at its stop, 0.8 of that radius to each side. In **Auto** ink a line takes
+the ink that shows on everything it runs over.
 
 ### Updating
 
