@@ -5,10 +5,10 @@
 import { describe, expect, it } from "vitest";
 import type { DesignDocument } from "../document/document";
 import { readFileSync } from "node:fs";
-import type { Proof } from "@logic-grids/engine";
+import type { Check, Offer, Proof } from "@logic-grids/engine";
 import type { About, Meaning, OwnRule, Play, Tree } from "../document/design";
 import { engine, withEngine } from "../testing/engine";
-import { mean, meaningOf, take } from "../testing/meaning";
+import { mean, meaningOf, offersFor, take } from "../testing/meaning";
 import { example } from "../testing/pictures";
 import { addRule, beginWith, setNumbers, type Entry } from "./edits";
 
@@ -83,6 +83,16 @@ function idOf(document: DesignDocument, words: string): string {
   return found.id;
 }
 
+function withChanges(offer: Offer): { offer: Offer; isOffered: boolean }[] {
+  const others = offer.parts.flatMap((part) => {
+    if (typeof part === "string") return [];
+    const now = offer.with[part.blank];
+    const choices = part.choices ?? (part.number && typeof now === "number" ? [now - 1, now + 1].filter((number) => number >= 0) : []);
+    return choices.filter((choice) => choice !== now).map((choice) => ({ offer: { ...offer, with: { ...offer.with, [part.blank]: choice } }, isOffered: false }));
+  });
+  return [{ offer, isOffered: true }, ...others];
+}
+
 describe.runIf(withEngine)("Our own puzzles", () => {
   it.each(Object.entries(PUZZLES))("%s has the one answer in End", (name, { rules, play, meant = [] }) => {
     const document = example(name);
@@ -103,6 +113,40 @@ describe.runIf(withEngine)("Our own puzzles", () => {
     const found = puzzle.values(proof.answers[0]!).map((values) => new Map([...values].filter(([, value]) => value !== false)));
     expect(found.map((values) => [...values].sort())).toEqual(layers.map(({ printed, end }) => [...printed, ...end].filter(([, value]) => value !== false).sort()));
   }, 60_000);
+
+  /** Every rule on offer is one that somebody could take by mistake, and so is each with another choice or number in one of its blanks. */
+  it.each(Object.entries(PUZZLES))("%s: End finds every wrong rule that it breaks", (name, { play }) => {
+    const document = example(name);
+    if (play) document.edit((draft) => draft.set("play", "settings", play));
+    const { drawn, entered: { layers }, puzzle } = meaningOf(document);
+    const answer = puzzle.answer();
+    // Whatever End leaves out isn't there. An empty cell can't be printed, so a rule says that it is one.
+    const known = puzzle.answer(layers.map(({ places, printed, end }) => new Map(places.map((place) => [place, printed.get(place) ?? end.get(place) ?? false]))));
+    const rules: object[] = [], marks: Record<string, object> = {};
+    for (const [i, [layer, values]] of Object.entries(known).entries()) {
+      if (!layers[i]!.numbers) continue;
+      const empty = Object.keys(values).filter((cell) => values[cell] === false);
+      if (!empty.length) continue;
+      for (const cell of empty) delete values[cell];
+      marks[`no ${layer}`] = { on: "cell", at: empty };
+      rules.push({ each: ["c", ["given", `no ${layer}`]], must: ["not", ["has", layer, "c"]] });
+    }
+    for (const id of [undefined, ...drawn.map(({ id }) => id)]) {
+      for (const { offer, isOffered } of offersFor(puzzle, id).flatMap(withChanges)) {
+        const file = puzzle.file([puzzle.keep(offer, new Set())]);
+        const board = JSON.parse(file) as { marks: object; rules: object[] };
+        const words = `${offer.use} ${JSON.stringify(offer.with)}`;
+        const { verdict } = engine.check(file, answer, { ms: 20_000 }) as Check;
+        expect(["right", "wrong"], words).toContain(verdict);
+        const isBroken = verdict === "wrong";
+        if (isOffered) expect(offer.fit!.broken + offer.fit!.places.length > 0, words).toBe(isBroken);
+        // The solver goes another way: with all of End printed, there is no answer.
+        const printed = { ...board, known, marks: { ...board.marks, ...marks }, rules: [...board.rules, ...rules] };
+        const proof = engine.prove(JSON.stringify(printed), { ms: 20_000 }) as Proof;
+        expect(proof.verdict, words).toBe(isBroken ? "none" : "one");
+      }
+    }
+  }, 120_000);
 
   it.each(Object.entries(WITHOUT_END))("%s has one answer before End holds it", (name, { entry, numbers, rules }) => {
     const document = example(name);
