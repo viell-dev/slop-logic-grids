@@ -53,22 +53,43 @@ an answer that obeys one and breaks the other, in both directions.
   obeys both.
 - A rule compared with none at all tells whether it says anything that the `granted` rules don't.
 
+## Familiar rules in disguise
+
+`recognise` looks for a ready-made rule that means the same as a rule of the author. The same limits
+hold: it is only about this puzzle, and no other rule counts.
+
+- **What it names is proven**, just as with `compare`. If several rules mean the same, it names one
+  with the usual choices.
+- **It only looks among rules about the same things**: the marks, sets, layers and areas that the
+  author's rule names. For the numbers in it, it tries those that the rule names, and all that make
+  sense in the puzzle.
+- **A rule that forbids nothing, or everything, is not familiar.** Otherwise it would be the same as
+  any other one that doesn't matter in this puzzle.
+- One rule can't be recognised in two rules of the author that only mean it together.
+
+Hundreds of rules can come into question. Most are ruled out by a few answers that the checker sees
+in another way than the author's rule does. The solver only compares the rest. That mostly takes
+less than a second, also on boards of nine by nine. It can take forever if one has to count to see
+that two rules are the same. "One path" and "in one piece, with one more cell than there are lines"
+are such a pair. So give it a few seconds, and say nothing when they are over.
+
 ## As JSON
 
 The module `json` offers the same with text in and JSON out. The [command](../cli/README.md) and the
 [WebAssembly](../wasm/README.md) build pass on what it says.
 
-| Call      | Says                                                                                      |
-| --------- | ----------------------------------------------------------------------------------------- |
-| `read`    | `problems`, which is empty if the file can be used, and then also `notes`                 |
-| `say`     | `rules` lists a plain sentence for every rule. `areas` has some for the areas, by name    |
-| `offer`   | `offers` lists the ready-made rules that can be about something in the puzzle             |
-| `build`   | A `rule` in its own words, and its `blocks`                                               |
-| `fill`    | `fits` lists what can go into a gap of a rule. `number` tells whether any number can      |
-| `prove`   | A `verdict`: `none`, `one` or `more`. `answers` holds what was found, up to two           |
-| `clash`   | A `verdict`: `none` with the `rules` that can't hold together, or `some`                  |
-| `check`   | A `verdict`: `right`, `wrong` or `open`. `broken` lists the broken rules, with the places |
-| `compare` | A `verdict`: `same` or `different`. `one` and `other` hold what tells the rules apart     |
+| Call        | Says                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------- |
+| `read`      | `problems`, which is empty if the file can be used, and then also `notes`                 |
+| `say`       | `rules` lists a plain sentence for every rule. `areas` has some for the areas, by name    |
+| `offer`     | `offers` lists the ready-made rules that can be about something in the puzzle             |
+| `build`     | A `rule` in its own words, and its `blocks`                                               |
+| `fill`      | `fits` lists what can go into a gap of a rule. `number` tells whether any number can      |
+| `prove`     | A `verdict`: `none`, `one` or `more`. `answers` holds what was found, up to two           |
+| `clash`     | A `verdict`: `none` with the `rules` that can't hold together, or `some`                  |
+| `check`     | A `verdict`: `right`, `wrong` or `open`. `broken` lists the broken rules, with the places |
+| `compare`   | A `verdict`: `same` or `different`. `one` and `other` hold what tells the rules apart     |
+| `recognise` | A `verdict`: `same` with an `offer`, the familiar rule, or `different`                    |
 
 - An answer is written like `known` in [the file](../rules/FILE.md):
   `{"digit": {"f:0,0": 3}, "shade": {"f:0,0": true}}`. `check` also takes one without the hidden
@@ -117,6 +138,8 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
   `{"one": [2], "other": [3, 4], "granted": [0]}`. `granted` can be left out. In what it says, `one`
   is an answer that obeys only the first wording. It is `null` if it is proven that there is none,
   and missing if nobody could tell. `other` is the same for the second wording.
+- `recognise` takes a question with the position of a rule, `{"rule": 2}`. The `offer` is written
+  like those of `offer`.
 - `notes` are about what could be a slip, though nothing is wrong. Each has a `text`. With a `rule`
   and `places` it tells that the rule leaves these out, because they lack a number that others have.
   With `about` it names a layer, mark, set or areas that no rule speaks about. If only the number on
@@ -147,6 +170,7 @@ answer, which only tests can find.
 | `prove.rs`              | The verdict, and judging a single answer                                                   |
 | `clash.rs`              | Which rules can't hold together                                                            |
 | `compare.rs`            | Whether two rules mean the same                                                            |
+| `recognise.rs`          | Which ready-made rule means the same as a rule of the author                               |
 | `translate/open.rs`     | The mode in which a yes or no and a number stand for something that the solver has to find |
 | `translate/builder.rs`  | The conditions made so far, and helper values. The same thing is never said twice          |
 | `translate/pairs.rs`    | Rules about one or two places. They become lists of the pairs that are forbidden           |

@@ -290,6 +290,27 @@ impl<'a> Builder<'a> {
         }
         other == YES
     }
+    /// Literals of which one has to hold if this one does, and at most about so many.
+    pub fn ways(&self, lit: Literal, most: usize) -> Vec<Literal> {
+        let (helpers, conditions) = (self.helpers.borrow(), self.conditions.borrow());
+        let mut ways = IndexSet::from([lit]);
+        let mut next = 0;
+        while ways.len() < most
+            && let Some(&lit) = ways.get_index(next)
+        {
+            let halves = helpers.get(&lit.abs());
+            let says = halves.map(|[if_true, if_false]| if lit > 0 { if_true } else { if_false });
+            if let Some(&[position]) = says.map(|says| &says[..])
+                && let Condition::Or(parts) = &conditions[position]
+            {
+                ways.shift_remove_index(next);
+                ways.extend(parts.iter().copied().filter(|&part| part != -lit));
+            } else {
+                next += 1;
+            }
+        }
+        ways.into_iter().collect()
+    }
     /// Tells what a helper means.
     pub fn helper(&self, lit: Literal, halves: Halves) {
         self.helpers.borrow_mut().insert(lit, halves);

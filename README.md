@@ -220,6 +220,12 @@ what you mean. Every change counts at once, and Ctrl+Z takes it back. **Done** o
 panel, and so does Enter when nothing is missing. A rule with gaps is kept as it is, and **Prove**
 tells you what is missing.
 
+Solvers like to find a familiar rule behind unusual words, and sometimes an author doesn't notice
+that there is one. If your rule comes to the same as a ready-made one, the program tells you: "In
+this puzzle, this is the same as: …". That is proven, but only for this grid and these marks. Your
+rule stays as it is, and the player learns nothing of it. If the program can't tell within a few
+seconds, it says nothing.
+
 The **T** beside a rule puts its sentence into the text for the player, where you can change it.
 
 In `fireflies.json` a cell is yellow exactly where a firefly is next to it. No ready-made rule says

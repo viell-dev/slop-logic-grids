@@ -1,8 +1,8 @@
 # Command line
 
 Checks and proves puzzles without a browser, names rules that can't hold together, says rules in
-plain words, and compares or offers them. It also shows a rule as blocks and what fits into it. A
-[puzzle and its rules](../rules/FILE.md) are one file.
+plain words, and compares, offers or recognises them. It also shows a rule as blocks and what fits
+into it. A [puzzle and its rules](../rules/FILE.md) are one file.
 
 ```sh
 cargo build --release -p logic-grids-cli
@@ -15,6 +15,7 @@ target/release/logic-grids prove crates/engine/puzzles/campers.json --seconds 10
 target/release/logic-grids clash crates/engine/puzzles/campers.json --seconds 10
 target/release/logic-grids check crates/engine/puzzles/campers.json answer.json
 target/release/logic-grids compare crates/engine/puzzles/campers.json question.json
+target/release/logic-grids recognise crates/engine/puzzles/campers.json rule.json
 ```
 
 It prints one line of [JSON](../engine/README.md#as-json), and ends with 0 if there is an answer to

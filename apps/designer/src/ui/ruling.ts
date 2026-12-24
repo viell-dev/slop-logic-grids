@@ -21,6 +21,8 @@ import { startEngine } from "#engine";
 const CHECK: Limit = { ms: 5_000 };
 /** Whether a rule can hold at all shows quickly or hardly ever. */
 const ALONE: Limit = { ms: 1_000 };
+/** Whether a rule is a familiar one mostly shows at once. */
+const FAMILIAR: Limit = { ms: 5_000 };
 /** Which rules can't hold together is worth waiting for a little, as there is a verdict already. */
 const BLAME: Limit = { ms: 20_000 };
 /** How long a proof takes at most, in minutes. When one wasn't enough, the author can ask for the next. */
@@ -38,8 +40,8 @@ export type State =
   | { is: "broken"; words: string; spots: Spot[]; nearly?: boolean }
   /** No answer can obey it, whatever End says. */
   | { is: "hopeless"; words: string; spots: Spot[] };
-/** `note` tells what the rule leaves out. */
-export interface Line { index: number; parts: readonly Phrased[]; state: State; note?: { words: string; spots: Spot[] } }
+/** `note` tells what the rule leaves out. `familiar` is a ready-made rule that means the same here as one of the author's own. */
+export interface Line { index: number; parts: readonly Phrased[]; state: State; note?: { words: string; spots: Spot[] }; familiar?: string }
 /** A ready-made rule that could be added. */
 export interface Choice { rule: ReadyRule; parts: readonly Phrased[]; state: State }
 export interface Verdict {
@@ -61,6 +63,9 @@ export interface Silent { things: string[]; numbers: string[] }
 const WAITING: State = { is: "waiting" };
 const WORDS = { waiting: "…", open: "End doesn't tell yet", untold: "Couldn't check End in time" } as const;
 export const stateWords = (state: State): string => ("words" in state ? state.words : WORDS[state.is]);
+
+/** A sentence without its blanks. */
+export const inWords = (parts: readonly Phrased[]): string => parts.map((part) => (typeof part === "string" ? part : part.text)).join("");
 
 export type Ruling = ReturnType<typeof useRuling>;
 
@@ -108,13 +113,18 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
 
   const checker = startEngine?.();
   const prover = startEngine?.();
+  /** This takes longer than checking, and nothing waits for it. */
+  const comparer = startEngine?.();
   let looking: AbortController | undefined;
+  let comparing: AbortController | undefined;
   let running: AbortController | undefined;
   onBeforeUnmount(() => {
     looking?.abort();
+    comparing?.abort();
     running?.abort();
     checker?.close();
     prover?.close();
+    comparer?.close();
   });
 
   /** Runs something that the next change ends. */
@@ -157,6 +167,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   // A change of the title or the text for the player leaves the verdict as it is.
   watch(watched, () => {
     running?.abort();
+    comparing?.abort();
     verdict.value = null;
     void refresh();
   }, { immediate: true });
@@ -183,6 +194,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
       const states = await judge(rules, problems, signal);
       const leftOut = new Map(notes.map(({ rule, places = [], text }) => [rule, { words: text, spots: places.map((place) => puzzle.spot(place)) }]));
       lines.value = said.parts.map((parts, index) => ({ index, parts, state: states[index]!, note: leftOut.get(index) }));
+      void findFamiliar();
       if (opened.value !== null) await fetchChoices(signal);
       await findHopeless(signal);
     });
@@ -200,6 +212,32 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
       }
       const spots = hopeless.get(index);
       if (spots) lines.value = lines.value.map((line) => (line.index === index ? { ...line, state: { is: "hopeless", words: "No answer can obey this rule.", spots } } : line));
+    }
+  }
+
+  /** The sentences of familiar rules, or null for a rule that isn't one, by the files of just that rule. */
+  let familiar = new Map<string, string | null>();
+  /** Looks for a ready-made rule behind each of the author's own. If nobody can tell in time, nothing is said. */
+  async function findFamiliar(): Promise<void> {
+    const { puzzle, rules } = reading.value;
+    const { signal } = (comparing = new AbortController());
+    const own = lines.value.flatMap(({ index, state }) => {
+      const rule = rules[index]!;
+      return "use" in rule || state.is === "unfinished" || state.is === "wrong" ? [] : [{ index, file: puzzle!.file([rule]) }];
+    });
+    familiar = new Map([...familiar].filter(([known]) => own.some(({ file }) => file === known)));
+    for (const { index, file } of own) {
+      if (!familiar.has(file)) {
+        try {
+          const told = await comparer!.recognise(file, { rule: 0 }, FAMILIAR, signal);
+          familiar.set(file, "verdict" in told && told.verdict === "same" ? inWords(told.offer.parts) : null);
+        } catch (error) {
+          if (!signal.aborted) trouble.value = wordsOf(error);
+          return;
+        }
+      }
+      const words = familiar.get(file);
+      if (words) lines.value = lines.value.map((line) => (line.index === index ? { ...line, familiar: words } : line));
     }
   }
 

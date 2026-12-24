@@ -35,6 +35,13 @@ limit for memory. A model that names something it doesn't have is refused.
 Factors, targets and the values of a number fit 32 bits. Every step between the least and the
 greatest value of a number costs memory. Sums are added up in 128 bits.
 
+## One of many
+
+`solve_any(&model, &literals, &stop)` looks for an answer in which at least one of these literals
+holds. It asks about one after the other and keeps what it learns. A question such as "is there
+anywhere that these two differ?" falls apart like that. As a single condition it can take a hundred
+times as long, because the search wanders between places that have nothing to do with each other.
+
 ## What can't be together
 
 `clash(&model, &groups, &stop)` takes groups of literals, all of which are wished to be true. If

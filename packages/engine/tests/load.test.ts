@@ -32,6 +32,8 @@ test("every call answers", () => {
   expect(engine.check(campers, proof.answers[0]!, long)).toEqual({ verdict: "right" });
   expect(engine.check(campers, { tent: {} }, long)).toEqual({ verdict: "wrong" });
   expect(engine.compare(campers, { one: [0], other: [0] }, long)).toEqual({ verdict: "same", one: null, other: null });
+  expect(engine.recognise(campers, { rule: 0 }, long)).toEqual({ verdict: "different" });
+  expect(engine.recognise(campers, { rule: 1 }, long)).toMatchObject({ verdict: "same", offer: { use: "never touch" } });
   expect(engine.clash(campers, long)).toEqual({ verdict: "some" });
   // Letters outside of ASCII take more than one byte.
   expect(engine.check(campers, { "Zelt ⛺": {} }, long)).toEqual({

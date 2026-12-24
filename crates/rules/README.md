@@ -76,6 +76,10 @@ player enters. It goes by what a thing is, and fills in what is usual.
   rules. The tests of the engine hold it to our own puzzles: the rule that the author chose is among
   the first three for every mark that is there several times.
 
+`Lookalikes` lists the ready-made rules that could mean the same as a rule of the author: every one
+about the same things, with every choice and number. The engine finds out [which of them
+does](../engine/README.md#familiar-rules-in-disguise).
+
 ## Where things are
 
 | Module    | Holds                                                                                                |
@@ -87,7 +91,7 @@ player enters. It goes by what a thing is, and fills in what is usual.
 | `ready`   | The [ready-made rules](./READY.md) as data, and filling in their blanks                              |
 | `say/`    | Puts a rule into plain words, or on blocks. Each piece brings its own words for both                 |
 | `build/`  | What fits into a gap of a rule: `fill` tries everything                                              |
-| `offer/`  | Lists the ready-made rules that can be about something: `shelf` fills them in, `weigh` sorts them    |
+| `offer/`  | Ready-made rules for a thing: `shelf` fills them in, `weigh` sorts them. `like` finds similar ones   |
 | `check/`  | The mode of the checker, and `every_answer`, which tries everything and is the yardstick for solving |
 
 A mode says what a yes or no and a number are, and how to work with them. For the checker they are

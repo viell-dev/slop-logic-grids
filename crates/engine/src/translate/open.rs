@@ -2,13 +2,13 @@
 use super::builder::{Builder, Distinct, Kept, NO, Sum, SumKey, YES};
 use super::pairs::{Choice, Pairs};
 use super::shapes::{self, Group};
-use super::webs::{Web, spread};
+use super::webs::{Web, Whole, spread};
 use indexmap::IndexMap;
 use logic_grids_rules::{
     AskedPart, Comparison, Counted, Entry, Extreme, Grid, How, Layer, Member, Mode, Node, Place,
     Puzzle, Read, Result, Step, Term, Way, WebLink,
 };
-use logic_grids_solver::{Condition, Integer, Literal, Op};
+use logic_grids_solver::{Condition, Integer, Link, Literal, Op};
 use std::rc::Rc;
 
 /// Counting value by value pays off only for few values.
@@ -58,6 +58,8 @@ pub struct Open<'a> {
     divided: Kept<(i64, SumKey), (Sum, Sum)>,
     /// Whether every part of one web lies in one part of another.
     splits: Kept<(*const Web, *const Web), bool>,
+    /// By the places that are on, the links and whether they are exact.
+    webs: Kept<(Vec<Literal>, Vec<Link>, bool), Rc<Web>>,
 }
 
 type Item = Counted<Truth, Sum>;
@@ -76,6 +78,7 @@ impl<'a> Open<'a> {
             pairs: short.then(|| Pairs::new(puzzle)),
             divided: Kept::default(),
             splits: Kept::default(),
+            webs: Kept::default(),
         })
     }
 
@@ -108,7 +111,7 @@ impl<'a> Open<'a> {
     }
 
     /// Asks about the two places after all.
-    fn settle(&self, truth: &Truth) -> Result<Literal> {
+    pub fn settle(&self, truth: &Truth) -> Result<Literal> {
         match truth {
             Truth::Is(lit) => Ok(*lit),
             Truth::Near(near) => {
@@ -684,19 +687,14 @@ impl Mode for Open<'_> {
     fn web(&self, on: &[Truth], links: Vec<WebLink<Truth>>, exact: bool) -> Result<Rc<Web>> {
         let on = self.settle_all(on)?;
         let few = if self.pairs.is_some() { FEW_PLACES } else { 0 };
-        let links = links.into_iter().map(|WebLink { a, b, joined }| {
-            Ok(WebLink {
-                a,
-                b,
-                joined: self.settle(&joined)?,
-            })
-        });
-        Ok(Rc::new(Web::new(
-            on,
-            links.collect::<Result<_>>()?,
-            exact,
-            few,
-        )))
+        let links = links.into_iter();
+        let links = links.map(|link| Ok((link.a, link.b, self.settle(&link.joined)?)));
+        let links = links.collect::<Result<Vec<_>>>()?;
+        self.webs.or_make((on.clone(), links.clone(), exact), || {
+            let links = links.into_iter();
+            let links = links.map(|(a, b, joined)| WebLink { a, b, joined });
+            Ok(Rc::new(Web::new(on, links.collect(), exact, few)))
+        })
     }
     fn together(&self, web: &Rc<Web>, a: usize, b: usize) -> Result<Truth> {
         Ok(if web.near(&self.model, a, b)? {
@@ -724,13 +722,16 @@ impl Mode for Open<'_> {
         if way != Way::Required || web.links.iter().any(|link| link.joined != YES) {
             let firsts = (0..web.on.len()).map(|k| Ok((1, Sum::of_truth(web.first(model, k)?))));
             let count = model.add(&firsts.collect::<Result<Vec<_>>>()?)?;
-            return Ok(Truth::Is(model.at_most(&count, 1)?));
+            let whole = model.at_most(&count, 1)?;
+            web.say_whole(model, Whole::Asked(whole))?;
+            return Ok(Truth::Is(whole));
         }
         let lit = model.bool();
         let places = web.on.iter().map(|&one| model.and(&[lit, one]));
         let places = places.collect::<Result<_>>()?;
         let links = web.links.iter().map(|link| (link.a, link.b)).collect();
         model.say(Condition::Connected { places, links })?;
+        web.say_whole(model, Whole::Required(lit))?;
         Ok(Truth::Is(lit))
     }
     fn reached(&self, start: &[Truth], steps: &[Step<Truth>]) -> Result<Vec<Truth>> {

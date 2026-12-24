@@ -436,6 +436,33 @@ fn a_comparison_that_was_stopped_says_so() {
     assert_eq!(told, json!({ "verdict": "stopped" }));
 }
 #[test]
+fn a_familiar_rule_comes_with_its_name() {
+    let ones = |number: i64| {
+        json!([
+            "count",
+            "c",
+            ["every", "cell"],
+            ["=", number, ["value", "digit", "c"]]
+        ])
+    };
+    let rules = json!([
+        { "must": ["and", [">", 2, ones(1)], [">", 2, ones(2)]] },
+        { "must": [">", 2, ones(1)] },
+    ]);
+    let file = pair(&json!({ "rules": rules }));
+    let ask = |question: &str| json::recognise(&file, question, &|| false);
+    let told = ask(r#"{ "rule": 0 }"#);
+    assert_eq!(told["verdict"], "same");
+    assert_eq!(told["offer"]["use"], "no repeats", "{told}");
+    assert!(told["offer"]["parts"].is_array(), "{told}");
+    assert_eq!(ask(r#"{ "rule": 1 }"#), json!({ "verdict": "different" }));
+    let text = |question: &str| ask(question)["problems"][0]["text"].clone();
+    assert_eq!(text(r#"{ "rule": 2 }"#), "The puzzle has no rule 2.");
+    assert_eq!(text("{}"), "Say which rule, by its position.");
+    let told = json::recognise(&file, r#"{ "rule": 0 }"#, &|| true);
+    assert_eq!(told, json!({ "verdict": "stopped" }));
+}
+#[test]
 fn an_answer_can_say_that_a_place_is_still_open() {
     let rules = json!({ "rules": [
         { "each": ["c", ["every", "cell"]], "must": [">", ["value", "digit", "c"], 1] },

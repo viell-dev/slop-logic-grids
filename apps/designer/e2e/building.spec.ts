@@ -107,6 +107,26 @@ test("a ready-made rule is taken apart and changed with the mouse", async ({ des
   await expect(cage).toHaveCount(0);
 });
 
+test("a familiar rule in disguise is told to the author, and stays as it is", async ({ designer, page }, info) => {
+  await open(designer, puzzle());
+  const cage = rulesFor(page, "Cage");
+  await cage.getByRole("button", { name: "Take this rule apart into blocks" }).click();
+  await blocks(page).getByRole("button", { name: "is", exact: true }).click();
+  await fits(page).filter({ hasText: "is at least" }).click();
+  await expect(says(page)).toContainText("End obeys it");
+  await blocks(page).getByRole("button", { name: "is at least", exact: true }).click();
+  await fits(page).filter({ hasText: /^is$/ }).click();
+  const told = "In this puzzle, this is the same as: The digits in a cage add up to its number.";
+  await expect(says(page)).toContainText(told);
+  await page.screenshot({ path: info.outputPath("familiar.png") });
+  await bench(page).getByRole("button", { name: "Done" }).click();
+  await expect(cage).toContainText("the number written on the cage equals the sum of the digits");
+  await expect(cage).toContainText(told);
+  await page.screenshot({ path: info.outputPath("told.png") });
+  const { meaning } = JSON.parse((await designer.save()).text) as File;
+  expect(JSON.stringify(meaning!.rules)).not.toContain("add up");
+});
+
 test("a click on the sheet puts a mark into the rule", async ({ designer, page }, info) => {
   await open(designer, puzzle(bare));
   await panel(page).getByRole("button", { name: "Add a rule" }).click();

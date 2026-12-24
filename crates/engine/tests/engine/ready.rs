@@ -4,16 +4,16 @@ use super::{count, puzzle, read, verdict, within};
 use logic_grids_engine::{Found, Verdict, Wordings, compare};
 use serde_json::{Map, Value, json};
 
-fn parse(text: &str) -> Map<String, Value> {
+pub fn parse(text: &str) -> Map<String, Value> {
     serde_json::from_str(text).unwrap()
 }
-fn list(value: &Value) -> impl Iterator<Item = &Value> {
+pub fn list(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
 /// An example on one of its grids: the ready-made rule, the same in other words, and then what both
 /// can rely on.
-fn board(name: &str, example: &Value, grid: &Value) -> Value {
+pub fn board(name: &str, example: &Value, grid: &Value) -> Value {
     let kind = grid[0].as_str().unwrap();
     let size = |k: usize| i32::try_from(grid[k].as_i64().unwrap()).unwrap();
     let mut rules = vec![json!({ "use": name, "with": example["with"] })];

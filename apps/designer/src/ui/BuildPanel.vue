@@ -4,7 +4,7 @@ import type { Block } from "@logic-grids/engine";
 import { GROUPS, isRoom, type Building, type Option } from "./building";
 import Icon from "./Icon.vue";
 import RuleBlock from "./RuleBlock.vue";
-import { stateWords, type Line } from "./ruling";
+import { inWords, stateWords, type Line } from "./ruling";
 
 /** The panel that one rule is built in: its blocks on the left, and on the right what fits where the author is. */
 const props = defineProps<{ building: Building; line: Line | undefined }>();
@@ -81,8 +81,9 @@ const nothing = computed(() => (search.value ? "Nothing like that fits here." : 
       <p v-if="trouble" class="trouble" role="alert">{{ trouble }}</p>
       <div class="says" aria-label="What it says" role="group">
         <button type="button" class="main" @click="emit('done')">Done</button>
-        <p>{{ line?.parts.map((part) => (typeof part === "string" ? part : part.text)).join("") || "The whole rule stands here in words as soon as it has a part." }}</p>
+        <p>{{ inWords(line?.parts ?? []) || "The whole rule stands here in words as soon as it has a part." }}</p>
         <small v-if="line" class="state" :class="line.state.is">{{ stateWords(line.state) }}</small>
+        <small v-if="line?.familiar" class="state familiar">In this puzzle, this is the same as: {{ line.familiar }}</small>
       </div>
     </div>
     <div class="fits">
@@ -116,8 +117,9 @@ const nothing = computed(() => (search.value ? "Nothing like that fits here." : 
 
   .bench { display: flex; flex-direction: column; gap: 0.5rem; min-height: 0; padding: 0.75rem 0.875rem; }
   .blocks { flex: 1; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 0.25rem 0.3125rem; min-height: 0; padding: 0.125rem; overflow: auto; }
-  .says { max-height: 5.5rem; padding: 0.375rem 0.375rem 0.375rem 0.625rem; border-left: 2px solid var(--edge); background: var(--deep); overflow-y: auto; }
+  .says { max-height: 7rem; padding: 0.375rem 0.375rem 0.375rem 0.625rem; border-left: 2px solid var(--edge); background: var(--deep); overflow-y: auto; }
   .says .main { position: sticky; top: 0; float: right; margin-left: 0.5rem; }
+  .says .state { display: block; }
 
   .block {
     display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.1875rem 0.3125rem; max-width: 100%; padding: 0.125rem 0.375rem; border: 1px solid var(--edge); border-radius: 0.375rem; background: #2b313b; cursor: pointer;

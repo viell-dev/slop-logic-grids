@@ -85,6 +85,43 @@ pub fn solve_one(model: &Model, stop: &dyn Fn() -> bool) -> Result<Outcome, Inva
     find(model, 1, stop)
 }
 
+/// The same, for an answer in which at least one of these literals holds. It looks into one after the
+/// other. A question about many places falls apart like that, and what the search learns at one of
+/// them helps with the next.
+///
+/// # Errors
+/// When the model names something that it doesn't have.
+///
+/// # Panics
+/// When one of the literals is of something that the model doesn't have.
+pub fn solve_any(
+    model: &Model,
+    any_of: &[Literal],
+    stop: &dyn Fn() -> bool,
+) -> Result<Outcome, Invalid> {
+    model.check()?;
+    assert!(
+        any_of.iter().all(|p| (1..=model.bools).contains(&p.abs())),
+        "a question about something that the model doesn't have"
+    );
+    let watch = Watch::new(stop, STEPS);
+    let look = || -> Result<Option<Answer>, Stopped> {
+        let mut search = Search::new(model, &watch)?;
+        for &one in any_of {
+            if search.ask(&[one])? {
+                return Ok(Some(search.answer()));
+            }
+            search.rule_out(one);
+        }
+        Ok(None)
+    };
+    let found = look();
+    Ok(Outcome {
+        stopped: found.is_err(),
+        answers: found.into_iter().flatten().collect(),
+    })
+}
+
 fn find(model: &Model, most: usize, stop: &dyn Fn() -> bool) -> Result<Outcome, Invalid> {
     model.check()?;
     let mut answers = vec![];
@@ -280,6 +317,11 @@ impl<'a> Search<'a> {
                 .map(|i| (i.low + i.bits.partition_point(|&b| self.on(b)) as i64) as i32)
                 .collect(),
         }
+    }
+    /// Takes down that there is no answer in which this holds.
+    fn rule_out(&mut self, literal: Literal) {
+        self.sat
+            .add_clause_reuse(&mut vec![self.theory.lit(-literal)]);
     }
     /// Rules out all answers that show the same as the one that was just found.
     fn block(&mut self) {

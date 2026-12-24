@@ -13,6 +13,7 @@ mod form;
 mod grids;
 mod offer;
 mod pieces;
+mod random;
 mod ready;
 mod say;
 #[expect(
@@ -31,8 +32,9 @@ pub use form::{
     Puzzle, Rule, Sort, Step as PathStep,
 };
 pub use grids::{At, Grid, How, Spot};
-pub use offer::{About, Elsewhere, Fit, Offer};
+pub use offer::{About, Elsewhere, Fit, Lookalikes, Offer};
 pub use pieces::Piece;
+pub use random::Random;
 pub use say::{
     Bit, Block, Blocks, Choice, Filling, Named as BlockName, Phrased, Sentence, Sentences, Shows,
 };
