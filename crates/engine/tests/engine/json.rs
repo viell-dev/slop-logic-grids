@@ -163,6 +163,38 @@ fn a_yes_or_no_that_is_left_out_is_a_no() {
     assert_eq!(check(&one(true), &json!({})), right);
 }
 #[test]
+fn what_is_broken_depends_on_the_hidden_choices() {
+    // One star, and another beside it that nobody sees.
+    let change = json!({
+        "layers": { "star": { "on": "cell" }, "partner": { "on": "cell", "hidden": true } },
+        "rules": [
+            { "must": ["=", 1, ["count", "c", ["every", "cell"], ["value", "star", "c"]]] },
+            { "each": ["c", ["every", "cell"]], "must": ["!=", ["value", "star", "c"], ["value", "partner", "c"]] },
+        ],
+    });
+    let both = json!({ "f:0,0": true, "f:1,0": true });
+    let wrong = |broken: Value| json!({ "verdict": "wrong", "broken": broken });
+    let open = check(&change, &json!({ "star": both }));
+    assert_eq!(open, json!({ "verdict": "wrong" }));
+    assert_eq!(
+        check(&change, &json!({ "star": both, "partner": {} })),
+        wrong(json!([{ "rule": 0, "places": [] }]))
+    );
+    assert_eq!(
+        check(
+            &change,
+            &json!({ "star": both, "partner": { "f:0,0": true } })
+        ),
+        wrong(json!([{ "rule": 0, "places": [] }, { "rule": 1, "places": ["f:0,0"] }]))
+    );
+    // Another choice makes this one right.
+    let right = check(
+        &change,
+        &json!({ "star": { "f:0,0": true }, "partner": both }),
+    );
+    assert_eq!(right, json!({ "verdict": "right" }));
+}
+#[test]
 fn an_answer_does_not_have_to_name_hidden_choices() {
     // One of the two cells is chosen, and holds a 2.
     let hidden = |rule: Value| {

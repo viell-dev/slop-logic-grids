@@ -7,8 +7,8 @@ use serde_json::{Map, Value};
 impl Answer {
     /// Reads an answer to a puzzle. It names layers, and for each the places with what is on them,
     /// just as `known` does in the file of the puzzle. What is printed is part of every answer, so
-    /// it can be left out. Any other place that is left out holds a no, or no number. In a hidden
-    /// layer it stays open.
+    /// it can be left out. Any other place that is left out holds a no, or no number. A hidden
+    /// layer that isn't named at all stays open.
     ///
     /// # Errors
     /// The first thing in it that this puzzle has no place for.
@@ -47,10 +47,12 @@ fn read(puzzle: &Puzzle, file: &Value) -> Read<Answer> {
             answer.0[layer.index][index] = Some(entry);
         }
     }
-    let is_plain = |layer: &&Layer| !layer.hidden && layer.values.is_none();
-    for layer in puzzle.layers.iter().filter(is_plain) {
-        for place in layer.places() {
-            answer.0[layer.index][place.index].get_or_insert(Entry::Truth(false));
+    for layer in &puzzle.layers {
+        let is_open = layer.hidden && file.get(&layer.name).is_none();
+        if layer.values.is_none() && !is_open {
+            for place in layer.places() {
+                answer.0[layer.index][place.index].get_or_insert(Entry::Truth(false));
+            }
         }
     }
     Ok(answer)

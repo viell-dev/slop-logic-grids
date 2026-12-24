@@ -277,7 +277,12 @@
   {
     "file": { "rules": [{ "must": ["=", 1, ["value", "digit", ["first", ["where", "c", ["every", "cell"], ["value", "shade", "c"]]]]] }] },
     "at": "rules/0/must/2/2",
-    "text": "Which one is first depends on the answer here. Take those 'where' the 'position' is the one you want."
+    "text": "Which one is first depends on the answer here. Take the places 'where' the 'position' among them is 1."
+  },
+  {
+    "file": { "rules": [{ "must": ["=", 1, ["value", "digit", ["last", ["where", "c", ["every", "cell"], ["value", "shade", "c"]]]]] }] },
+    "at": "rules/0/must/2/2",
+    "text": "Which one is last depends on the answer here. Take the places 'where' the 'position' among them is their 'count'."
   },
   {
     "file": { "rules": [{ "must": ["=", 1, ["count", "x", ["opposite", ["first", ["lines", "row"]], ["first", ["every", "cell"]]]]] }] },
