@@ -90,6 +90,15 @@ describe("What the player enters", () => {
     expect(read(document).entered.layers[0]!.numbers).toEqual([1, 2, 3, 4]);
   });
 
+  it("keeps what is printed, also where End has something else", () => {
+    const document = documentOf(square(4), START, { ...END, "text|g1/f:0,0": digit("3"), "text|g1/f:1,1": digit("4") });
+    const { entered: { layers: [layer] }, puzzle } = read(document);
+    expect([...layer!.printed]).toEqual([["g1/f:0,0", 1], ["g1/f:1,1", 4]]);
+    expect(layer!.odd).toEqual(["g1/f:0,0"]);
+    expect((JSON.parse(puzzle.file([])) as File).known).toEqual({ digit: { "f:0,0": 1, "f:1,1": 4 } });
+    expect(puzzle.answer().digit).not.toHaveProperty("f:0,0");
+  });
+
   /** What the engine is told, of a grid of three by three. */
   const told = (start: Record<Key, Mark>, end: Record<Key, Mark>, play?: Play) => {
     const document = documentOf(square(3), start, end);

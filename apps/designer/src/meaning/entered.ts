@@ -44,7 +44,7 @@ export interface Layer {
   end: ReadonlyMap<Place, Value>;
   /** Printed places with something that the player couldn't enter. Rules can't be told about it, so nothing can be proven. */
   misprinted: Place[];
-  /** Places where End has something like that. */
+  /** Places where End has something like that, or something else than what is printed there. */
   odd: Place[];
   /** Places that End says nothing about, though they need something. */
   open: Place[];
@@ -110,9 +110,10 @@ function layerOf(layer: Omit<Layer, "printed" | "end" | "misprinted" | "odd" | "
     if (value === null) misprinted.push(place);
     else printed.set(place, value);
   }
-  for (const { place, value } of all.filter((one) => !one.printed && !printed.has(one.place))) {
-    if (value === null) odd.push(place);
-    else end.set(place, value);
+  for (const { place, value } of all.filter((one) => !one.printed)) {
+    // What is printed stays, whatever End has there.
+    if (printed.has(place) ? printed.get(place) !== value : value === null && !misprinted.includes(place)) odd.push(place);
+    else if (value !== null && !printed.has(place)) end.set(place, value);
   }
   const taken = new Set([...misprinted, ...odd]);
   const open = layer.numbers && !layer.empty ? layer.places.filter((place) => !printed.has(place) && !end.has(place) && !taken.has(place)) : [];
@@ -128,12 +129,14 @@ function writtenBy(write: Write, reading: Reading): Layer | string {
   const { grids, proposal: { answer }, document: { meaning, play } } = reading;
   const settings = play.answers?.Write;
   const places = placesOn(grids, "cell").filter((cell) => !write.skip.has(cell));
-  const texts = places.flatMap((cell) => answer.get(cell) ?? []);
+  // End can have something else in a cell than what is printed there.
+  const written = [write.given, answer];
+  const texts = written.flatMap((from) => places.flatMap((cell) => from.get(cell) ?? []));
   const chosen = settings?.choices === undefined || write.long ? null : write.choices;
-  const asFound = (valueOf: (text: string) => Value | null) => places.flatMap((place): Found[] => {
-    const text = answer.get(place);
-    return text === undefined ? [] : [{ place, value: valueOf(text), printed: write.given.has(place) }];
-  });
+  const asFound = (valueOf: (text: string) => Value | null) => written.flatMap((from, i) => places.flatMap((place): Found[] => {
+    const text = from.get(place);
+    return text === undefined ? [] : [{ place, value: valueOf(text), printed: !i }];
+  }));
   if (meaning.numbers || [...texts, ...chosen ?? []].every((text) => asNumber(text) !== null)) {
     const [found, offered] = [texts, chosen ?? []].map((some) => some.map((text) => asNumber(text) ?? 0)) as [number[], number[]];
     const numbers = meaning.numbers ? range(meaning.numbers.from, meaning.numbers.to)
