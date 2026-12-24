@@ -22,7 +22,7 @@ export const ENGINE_WORDS: ReadonlySet<string> = new Set([
   "by side", "by side or corner", "only by corner", "at a cell", "along a side", "at a corner", "moved", "turned", "turned or flipped",
 ]);
 /** What marks can't be called either, as nobody could tell what a sentence means then. */
-const OTHER_WORDS: ReadonlySet<string> = new Set(["puzzle", "where", "line", "area"]);
+const OTHER_WORDS: ReadonlySet<string> = new Set(["puzzle", "where", "area"]);
 
 type Mark = { on: string; at: Place[] | Record<Place, number>; shape?: [line: number, first: number, last: number][] };
 type Item = { cells: Place[] } & Record<string, unknown>;

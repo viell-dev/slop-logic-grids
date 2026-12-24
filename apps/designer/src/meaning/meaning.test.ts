@@ -200,7 +200,7 @@ describe.runIf(withEngine)("A drawing with rules", () => {
     const file = puzzle.file(document.meaning.rules);
     expect(engine.read(file).problems).toEqual([]);
     expect(said(puzzle, document.meaning.rules)).toEqual([
-      "No digit repeats in a line.", "The digits in a cage add up to its number.", "Where there is a dot between two cells, one digit is 2 times the other.",
+      "No digit repeats in a row or column.", "The digits in a cage add up to its number.", "Where there is a dot between two cells, one digit is 2 times the other.",
     ]);
     expect(engine.check(file, puzzle.answer(), LONG)).toEqual({ verdict: "right" });
     const proof = engine.prove(file, LONG) as Proof;
@@ -248,12 +248,12 @@ describe.runIf(withEngine)("A drawing with rules", () => {
     }, rows("321", "...", "21."));
     const { drawn, puzzle, entered } = read(document);
     expect(drawn).toHaveLength(1);
-    expect(puzzle.about("m1")).toEqual({ about: "line (2)", ordered: true });
+    expect(puzzle.about("m1")).toEqual({ about: "line", ordered: true });
     take(document, "in order", "m1");
     // Nothing is wrong, though something is missing. From the other end on, the digits would fall.
     const file = read(document).puzzle.file(document.meaning.rules);
     expect(engine.check(file, puzzle.answer(), LONG)).toEqual({ verdict: "open", open: [] });
-    expect(puzzle.spot("line (2) 1")).toEqual({ cells: ["g1/f:2,0", "g1/f:1,0", "g1/f:0,0"], keys: ["line|#1"] });
+    expect(puzzle.spot("line 1")).toEqual({ cells: ["g1/f:2,0", "g1/f:1,0", "g1/f:0,0"], keys: ["line|#1"] });
   });
 });
 

@@ -359,6 +359,15 @@
         ["value", "clue", "c"], ["count", "x", ["at", "c", "cell", "only by corner"], ["value", "star", "x"]]]] }]
     }
   ],
+  "count beside": [
+    {
+      "grids": [["square", 3, 3], ["triangle", 3, 3]],
+      "layers": { "star": { "on": "cell" } },
+      "marks": { "clue": { "on": "corner", "at": { "v:2,1": 1, "v:2,2": 2 } } },
+      "with": { "star": "star", "clue": "clue" },
+      "same": [{ "each": ["v", ["given", "clue"]], "must": ["=", ["value", "clue", "v"], ["sum", "c", ["where", "d", ["every", "cell"], ["in", "v", ["at", "d", "corner"]]], ["value", "star", "c"]]] }]
+    }
+  ],
   "count in it": [
     {
       "grids": [["square", 3, 3], ["square", 5, 5]],

@@ -87,10 +87,10 @@ impl Meaning for Lines {
     }
     fn say(self, of: &Parts) -> Said {
         let noun = match of.word(0) {
-            "any" => "line",
-            family => family,
+            "any" => Noun::of(&of.grid().any_line()),
+            family => Noun::of(family),
         };
-        Said::Many(Many::new(Noun::of(noun), Some(Kind::Line)))
+        Said::Many(Many::new(noun, Some(Kind::Line)))
     }
     fn block(self, _: &Parts) -> Frame {
         "all {many 0}".into()

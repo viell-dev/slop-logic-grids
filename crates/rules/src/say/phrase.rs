@@ -292,6 +292,15 @@ impl Noun {
 }
 
 pub fn plural(word: &str) -> String {
+    // `rows and columns` for `row or column`.
+    if let Some((first, last)) = word.split_once(" or ")
+        && let words = first.split(", ").chain([last])
+        && words.clone().all(|word| !word.contains(' '))
+    {
+        let words: Vec<_> = words.map(plural).collect();
+        let (last, first) = words.split_last().expect("there are at least two");
+        return format!("{} and {last}", first.join(", "));
+    }
     let ends = |ends: &[&str]| ends.iter().any(|end| word.ends_with(end));
     if let Some(start) = word.strip_suffix('y')
         && !ends(&["ay", "ey", "oy", "uy"])

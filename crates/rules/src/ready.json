@@ -277,6 +277,15 @@
     "each": ["$c", ["given", "{clue}"]],
     "must": ["=", ["value", "{clue}", "$c"], ["count", "$x", ["at", "$c", "cell", "{touch}"], ["value", "{star}", "$x"]]]
   },
+  "count beside": {
+    "says": "The number on a {clue} is how many of the cells around it have {star}",
+    "blanks": {
+      "clue": { "is": "a mark with numbers on the sides or corners" },
+      "star": { "is": "a layer of yes or no on the cells" }
+    },
+    "each": ["$v", ["given", "{clue}"]],
+    "must": ["=", ["value", "{clue}", "$v"], ["count", "$x", ["at", "$v", "cell"], ["value", "{star}", "$x"]]]
+  },
   "count in it": {
     "says": "The {number} of a {group} is how many of its cells have {star}",
     "blanks": {

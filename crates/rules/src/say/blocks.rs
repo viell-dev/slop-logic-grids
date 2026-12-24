@@ -3,6 +3,7 @@ use super::phrase::{Said, plural, with_article};
 use super::words::{Name, letter};
 use super::{Rule, Scope, Teller};
 use crate::form::{Puzzle, Slot, Step, Takes, Thing, quote, step, whole};
+use crate::grids::Grid;
 use crate::pieces::Piece;
 use serde_json::Value;
 use std::borrow::Cow;
@@ -448,7 +449,8 @@ impl<'a> Blocker<'a> {
                     None => unreachable!("a new name is always there"),
                 },
                 Takes::Word(_, words) => {
-                    choice(in_words(&words.all(&self.teller.board.grid), form))
+                    let grid = &self.teller.board.grid;
+                    choice(in_words(&words.all(grid), grid, form))
                 }
                 Takes::Name(things) => choice(self.things(things, form)),
                 _ => {
@@ -525,10 +527,10 @@ fn chosen(
     }
 }
 
-fn in_words(words: &[&str], form: Form) -> Vec<(Value, String)> {
+fn in_words(words: &[&str], grid: &Grid, form: Form) -> Vec<(Value, String)> {
     let say = |word: &str| match word {
         // Lines of any family.
-        "any" => form.say("line"),
+        "any" => form.say(&grid.any_line()),
         word => form.say(word),
     };
     words.iter().map(|&word| (word.into(), say(word))).collect()

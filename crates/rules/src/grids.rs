@@ -220,6 +220,17 @@ impl Grid {
     pub fn families(&self) -> impl Iterator<Item = &'static str> {
         unique(self.lines.iter().map(|line| line.family)).into_iter()
     }
+    /// The word for a line of any family, such as `row or column`. A strip is one in each direction.
+    pub fn any_line(&self) -> String {
+        let nouns = self
+            .families()
+            .filter_map(|family| family.split(' ').next_back());
+        match &unique(nouns)[..] {
+            [] => "line".into(),
+            [only] => (*only).into(),
+            [first @ .., last] => format!("{} or {last}", first.join(", ")),
+        }
+    }
 
     /// Whether the pattern looks the same when it is turned by half around the middle of such a
     /// place. It doesn't around the middle of a triangle.

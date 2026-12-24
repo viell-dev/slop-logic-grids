@@ -92,7 +92,7 @@ test.describe("with the engine", () => {
     await expect(prove(page)).toBeDisabled();
     await expect(panel(page).getByLabel("Highest number")).toHaveValue("5");
     await panel(page).getByRole("button", { name: "Add a rule" }).click();
-    await add(page, offers(page, "everywhere"), "No digit repeats in a line.");
+    await add(page, offers(page, "everywhere"), "No digit repeats in a row or column.");
     await expect(rulesFor(page, "everywhere")).toContainText(["End obeys it"]);
 
     // A click on a mark opens its line.
@@ -223,7 +223,7 @@ test.describe("with the engine", () => {
   test("the heavy lines of a grid make boxes that a rule can be about", async ({ designer, page }, info) => {
     await open(designer, puzzle(undefined, "four-elements"));
     await panel(page).getByRole("button", { name: "Add a rule" }).click();
-    await add(page, offers(page, "everywhere"), "No symbol repeats in a line.");
+    await add(page, offers(page, "everywhere"), "No symbol repeats in a row or column.");
     await expect(panel(page)).toContainText("No rule speaks about: box.");
     await expect(row(page, "Box")).toContainText("4");
     await row(page, "Box").click();
@@ -441,7 +441,7 @@ test.describe("with the engine", () => {
     await prove(page).click();
     await expect(verdict(page)).toContainText("No answer");
     await expect(verdict(page)).toContainText("These rules can't all hold:");
-    await expect(clash(page).getByRole("listitem")).toHaveText(["No digit repeats in a line.", "Where there is a black dot between two cells, one digit is 2 times the other."]);
+    await expect(clash(page).getByRole("listitem")).toHaveText(["No digit repeats in a row or column.", "Where there is a black dot between two cells, one digit is 2 times the other."]);
     await expect(outlines(page, "selection")).not.toHaveCount(0);
     await page.screenshot({ path: info.outputPath("clash.png") });
     const dots = clash(page).getByRole("button", { name: "black dot" });
