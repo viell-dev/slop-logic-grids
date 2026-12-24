@@ -229,8 +229,8 @@ impl Shelf<'_> {
     }
 }
 
-/// What a clue for a run of cells says: how long it is, the how manieth on its line, and of how many.
-const RUN: [&str; 3] = ["number", "nth", "of"];
+/// What a clue for a run of cells says: how long it is, which one on its line, and of how many.
+const RUN: [&str; 3] = ["number", "run number", "number of runs"];
 /// What the cells of the run hold.
 const KIND: &str = "kind";
 

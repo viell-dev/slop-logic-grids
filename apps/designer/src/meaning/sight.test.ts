@@ -209,9 +209,9 @@ describe("What a rule finds with clues", () => {
     expect(found).toMatchObject({ way: "along", word: "clue", ordered: true, lost: 0 });
     // A line without a clue tells nothing.
     expect(found!.items).toEqual([
-      ["f:0,0 f:1,0 f:2,0", { number: 3, nth: 1, of: 1, kind: null }],
-      ["f:2,0 f:1,0 f:0,0", { number: 2, nth: 1, of: 1, kind: null }],
-      ["f:2,2 f:1,2 f:0,2", { number: 0, nth: 0, of: 0, kind: null }],
+      ["f:0,0 f:1,0 f:2,0", { number: 3, "run number": 1, "number of runs": 1, kind: null }],
+      ["f:2,0 f:1,0 f:0,0", { number: 2, "run number": 1, "number of runs": 1, kind: null }],
+      ["f:2,2 f:1,2 f:0,2", { number: 0, "run number": 0, "number of runs": 0, kind: null }],
     ]);
   });
 
