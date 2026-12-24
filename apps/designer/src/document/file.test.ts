@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { freeName } from "../geometry/names";
 import { Typing } from "../tools/typing";
-import type { Design, Grid, Mark, TextMark } from "./design";
+import type { Design, Grid, Mark, OwnRule, TextMark, Tree } from "./design";
 import { DesignDocument } from "./document";
 import { hexagon, newDesign } from "./newDesign";
 import { readDesign } from "./readFile";
@@ -77,6 +77,12 @@ describe("writing", () => {
     const two = withMarks([["symbol|g1/v:1,1", dot(0.2)], ["symbol|g1/v:1,1~1", dot(0.3)], ["line|#3", line(run)]], { id: one.id });
     expect(writeDesign(one)).toBe(writeDesign(two));
     expect([...readDesign(writeDesign(one)).start.keys()]).toEqual(["line|#1", "symbol|g1/v:1,1", "symbol|g1/v:1,1~1"]);
+  });
+
+  it("writes the parts of a rule in one order, whichever the author said first", () => {
+    const written = (rule: OwnRule) => writeDesign(withMarks([], { id: "one", meaning: { marks: {}, rules: [rule] } }));
+    const [each, must]: [OwnRule["each"], Tree] = [["$a", ["every", "cell"]], ["value", "@Shade", "$a"]];
+    expect(written({ must, each })).toBe(written({ each, must }));
   });
 
   it("renames the marks left out of the answer as it closes gaps in End", () => {
