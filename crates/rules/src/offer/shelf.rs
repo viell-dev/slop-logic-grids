@@ -184,12 +184,17 @@ impl Shelf<'_> {
                 Thing::Set(set),
             ) if has_cells(set) => thing(json!(["given", set.name])),
             ("items without a number", Thing::Set(set))
-                if has_cells(set) && set.fields.is_empty() =>
+                if has_cells(set) && set.fields.iter().all(|name| name == START) =>
             {
                 thing(json!(["given", set.name]))
             }
             ("items of two cells in order", Thing::Set(set))
                 if self.ordered && all_items(set, |item| cells(item) == 2) =>
+            {
+                thing(json!(["given", set.name]))
+            }
+            ("lines that begin with several cells", Thing::Set(set))
+                if self.ordered && has_cells(set) && tells(set, &[START]) =>
             {
                 thing(json!(["given", set.name]))
             }
@@ -202,9 +207,10 @@ impl Shelf<'_> {
                 thing(json!(["given", set.name]))
             }
             ("a number that is written on the items", Thing::Set(set)) => {
-                let is_for_runs =
-                    |name: &&String| name[..] == *COLOUR || RUN[1..].contains(&&name[..]);
-                let fields = set.fields.iter().filter(|name| !is_for_runs(name));
+                let is_no_clue = |name: &&String| {
+                    [COLOUR, START].contains(&&name[..]) || RUN[1..].contains(&&name[..])
+                };
+                let fields = set.fields.iter().filter(|name| !is_no_clue(name));
                 fields.map(|name| Filling::new(name[..].into())).collect()
             }
 
@@ -241,6 +247,9 @@ impl Shelf<'_> {
 const RUN: [&str; 3] = ["number", "run number", "number of runs"];
 /// What the cells of the run hold.
 const COLOUR: &str = "clue colour";
+/// How many of its first cells hold one number, on a line such as an arrow with two digits in its
+/// ring.
+const START: &str = "number of start cells";
 
 fn cells(item: &Item) -> usize {
     let mut holds = item.holds.iter();

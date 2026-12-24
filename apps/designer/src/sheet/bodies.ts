@@ -5,16 +5,14 @@
 import { kindOf, placeOf, type AreaMark, type BorderMark, type Key, type LineMark, type Mark, type SymbolMark, type TextMark } from "../document/design";
 import type { Drawing } from "../document/document";
 import { slicesAt } from "../document/fills";
-import { isClosed } from "../document/lines";
 import { fillsPlace } from "../document/texts";
 import { toSheet, type Field } from "../geometry/fields";
 import type { Place, Point } from "../geometry/names";
 import { add, centreOf, distance, outlineOf, pointOf, scale, sliceOutline, subtract } from "../geometry/shape";
 import { outlineLoops } from "./areaShapes";
 import { borderLines } from "./borderShapes";
-import { bulbRadius, strokeAtEnd } from "./lineShapes";
 import { layerOf, layerUnder, type Layer } from "./layers";
-import { areaRims, linePoints, symbolOnSheet, textOnSheet } from "./markShapes";
+import { areaRims, lineOnSheet, symbolOnSheet, textOnSheet } from "./markShapes";
 import type { Scene } from "./scene";
 import { openWidth, outlineOfSymbol } from "./symbolShapes";
 import { coverOf } from "./textShapes";
@@ -81,18 +79,14 @@ export function bodiesOf(scene: Scene, drawing: Drawing, key: Key, mark: Mark): 
       return [{ layer, loops: [cover.box.map(on).map(turnedAround(on(laid.at), (mark as TextMark).turn ?? 0))], inside: [on(laid.at)] }, ...backing];
     }
     case "line": {
-      const line = mark as LineMark;
-      const runs = linePoints(fields, line);
-      if (!runs) return [];
-      const unit = fields.of(line.runs[0]![0]!)?.unit ?? 1;
-      const radius = bulbRadius(line.look.width) * unit;
-      const width = line.look.width * unit;
-      const first = runs[0]!;
-      const ends = isClosed(line) ? [] : [{ end: line.look.ends[0], at: first[0]!, from: first[1]! }, { end: line.look.ends[1], at: first.at(-1)!, from: first.at(-2)! }];
-      const across = ends.map(({ end, at, from }) => strokeAtEnd(end, at, from, width, radius)).filter((one) => one !== null);
+      const laid = lineOnSheet(fields, mark as LineMark);
+      if (!laid) return [];
+      const { runs, covers, across, width } = laid;
       return [
         { layer, strokes: { runs: [...runs, ...across], width } },
-        ...ends.filter(({ end }) => end === "bulb" || end === "ring").map(({ at }): Body => ({ layer, circle: { at, radius } })),
+        ...covers.map(({ stops, radius }): Body => (stops.length > 1
+          ? { layer, strokes: { runs: [stops], width: 2 * radius } }
+          : { layer, circle: { at: stops[0]!, radius } })),
       ];
     }
     case "area": {

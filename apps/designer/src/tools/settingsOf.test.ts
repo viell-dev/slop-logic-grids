@@ -86,6 +86,8 @@ describe("the look of a mark that a tool takes up", () => {
     const line = (...run: string[]) => ({ look: { ink: "#111111", width: 0.1, dash: "solid", ends: ["bulb", "none"] }, runs: [run] }) as Mark;
     expect(like("line|#1", line("g1/f:1,1", "g1/f:2,1"), { line: { through: "cell" } })).toEqual({ ink: "#111111", width: 0.1, dash: "solid", ends: ["bulb", "none"], through: "cell" });
     expect(like("line|#1", line("g1/f:1,1", "g1/v:2,1"), { line: { through: "cell" } })).toMatchObject({ through: "auto" });
+    expect(like("line|#1", { ...line("g1/f:1,1", "g1/f:2,1"), over: 3 } as Mark)).toMatchObject({ over: 3 });
+    expect(like("line|#1", line("g1/f:1,1", "g1/f:2,1"), { line: { over: 2 } })).not.toHaveProperty("over");
     expect(like("area|#1", { look: { outline: "dashes", ink: "auto", width: 0.04 }, cells: ["g1/f:1,1"] })).toEqual({ outline: "dashes", ink: "auto", width: 0.04, label: true });
     expect(like("fill|g1/f:1,1", { look: { paint: "#ffffff" } })).toEqual({ paint: "#ffffff", facing: 45 });
   });
@@ -108,6 +110,11 @@ describe("a mark with other settings", () => {
     expect(change<"text">("text|#1", text, { turn: 0 })).not.toHaveProperty("turn");
     const line = { look: { ink: "#111111", width: 0.1, dash: "solid", ends: ["bulb", "none"] }, runs: [["g1/f:1,1", "g1/f:2,1"]] } as Mark;
     expect(change<"line">("line|#1", line, { ink: "#ff0000", apart: true })).toEqual({ ...line, look: { ...line.look, ink: "#ff0000", apart: true } });
+    const pill = { ...line, over: 2 } as Mark;
+    expect(change<"line">("line|#1", line, { over: 2 })).toEqual(pill);
+    expect(change<"line">("line|#1", pill, { ink: "#ff0000" })).toEqual({ ...pill, look: { ...line.look, ink: "#ff0000" } });
+    expect(change<"line">("line|#1", pill, { over: undefined })).toEqual(line);
+    expect(change<"line">("line|#1", pill, { ends: ["none", "arrow"] })).not.toHaveProperty("over");
     const area = { look: { outline: "dashes", ink: "auto", width: 0.04, round: true }, cells: ["g1/f:1,1"] } as Mark;
     expect(change<"area">("area|#1", area, { round: undefined, wash: "#eeeeee" })).toEqual({ look: { outline: "dashes", ink: "auto", width: 0.04, wash: "#eeeeee" }, cells: ["g1/f:1,1"] });
   });

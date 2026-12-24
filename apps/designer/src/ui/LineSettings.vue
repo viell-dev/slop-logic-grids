@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import type { Ink, LineEnd, LineLook } from "../document/design";
+import { computed } from "vue";
+import type { Ink, LineEnd, LineLook, Over } from "../document/design";
+import { covers } from "../document/lines";
 import { LIMITS, slider } from "../tools/limits";
 import type { LineSettings } from "../tools/line";
 import ColourLine from "./ColourLine.vue";
@@ -26,6 +28,17 @@ const ENDS: readonly { end: LineEnd; name: string; path: string; filled?: boolea
   { end: "arrow", name: "Arrow", path: "M9 4 5 8l4 4" },
   { end: "bar", name: "Bar", path: "M5 3.5v9" },
 ];
+
+const OVER: readonly { over: Over | undefined; name: string }[] = [
+  { over: undefined, name: "1" },
+  { over: 2, name: "2" },
+  { over: 3, name: "3" },
+];
+/** What covers cells at the ends of the line, for the question how many. */
+const covering = computed(() => {
+  const [one, other] = new Set(props.look.ends.filter(covers));
+  return other ? "bulb and ring" : one;
+});
 
 /** One end of the line: the first one where the drag starts, or the second where it ends. */
 function setEnd(which: 0 | 1, end: LineEnd) {
@@ -77,6 +90,12 @@ function setEnd(which: 0 | 1, end: LineEnd) {
         </svg>
       </button>
     </div>
+  </fieldset>
+  <fieldset v-if="covering" class="segments three" title="Over two or three cells it becomes a pill, for a number of several digits">
+    <legend>Cells under the {{ covering }}</legend>
+    <label v-for="{ over, name } in OVER" :key="name">
+      <input type="radio" name="line-over" :value="name" :checked="over === look.over" @change="$emit('change', { over })" /><span>{{ name }}</span>
+    </label>
   </fieldset>
   <button type="button" class="swap" title="The start gets the end's shape and the end the start's" @click="$emit('change', { ends: [look.ends[1], look.ends[0]] })">
     Swap ends

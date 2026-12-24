@@ -137,6 +137,9 @@ in any direction.
   walls around regions. The rest shows in the drawing. A cage has the number in its corner, or the
   only one inside of it. A line begins at its bulb or ring and ends at its arrow. If both ends look
   the same, it begins where it was drawn from, and the panel says so.
+- **A ring or a bulb over several cells holds one number,** which is read as it stands on the page.
+  The arrows of a puzzle can have one and two digits in their rings: they are one group, and one
+  ready-made rule is about all of them.
 - **Nothing in the drawing changes.** What marks mean is stored beside them in the file of the
   design. A design without it stays complete.
 

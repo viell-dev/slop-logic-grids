@@ -23,13 +23,16 @@ export const isOnLine = (line: LineMark, stop: Place): boolean => line.runs.some
 /** Whether a line has come back to where it began. A closed line has no ends. */
 export const isClosed = (line: LineMark): boolean => line.runs[0]!.length > 2 && line.runs[0]![0] === line.runs[0]!.at(-1);
 
+/** Whether the end of a line is one that covers its stop, and can cover more of them. */
+export const covers = (end: LineEnd): end is "bulb" | "ring" => end === "bulb" || end === "ring";
+
 /**
  * The line with one more stretch, from a stop on it to the next. It goes on at the end of a run that stops there, the last
  * one first, or before its first end, and otherwise a branch begins there. A closed line is never drawn on past where it
- * closed: what goes on from there is a branch.
+ * closed: what goes on from there is a branch. Where no line is there yet, one like `next` begins.
  */
-export function withStretch(line: LineMark | undefined, look: LineLook, a: Place, b: Place): LineMark {
-  if (!line) return { look, runs: [[a, b]] };
+export function withStretch(line: LineMark | undefined, next: LineMark, a: Place, b: Place): LineMark {
+  if (!line) return { ...next, runs: [[a, b]] };
   const closed = isClosed(line);
   const runs = line.runs.map((run) => [...run]);
   const last = runs.findLastIndex((run, r) => run.at(-1) === a && !(r === 0 && closed));
@@ -172,7 +175,8 @@ function lineOf(line: LineMark, group: Piece[]): LineMark {
   }
   const ends: [LineEnd, LineEnd] = [root.first ? line.look.ends[0] : "none", root.last ? line.look.ends[1] : "none"];
   const look = ends[0] === line.look.ends[0] && ends[1] === line.look.ends[1] ? line.look : { ...line.look, ends };
-  return { ...line, look, runs };
+  const { over: _, ...plain } = line;
+  return { ...(ends.some(covers) ? line : plain), look, runs };
 }
 
 /** The keys of every line in a drawing, in the order in which they are drawn. */

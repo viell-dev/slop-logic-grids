@@ -184,6 +184,17 @@ describe("What a rule finds with", () => {
     expect([from("none", "none"), from("arrow", "arrow")]).toEqual([[as, "alike"], [as, "alike"]]);
   });
 
+  it("lines of which one begins with several cells: with how many each begins, from its ring on", () => {
+    const arrow = (stops: string[], ends: [LineEnd, LineEnd], over?: 2 | 3): LineMark => ({ ...line(stops, ends), ...(over && { over }) });
+    const itemsOf = (...lines: LineMark[]) => sightOf(square(3), Object.fromEntries(lines.map((one, i) => [`line|#${i + 1}`, one]))).items;
+    const short = arrow(["0,1", "1,1"], ["ring", "arrow"]);
+    expect(itemsOf(short)).toEqual([["f:0,1 f:1,1", { number: null }]]);
+    const told = (count: number) => ({ number: null, "number of start cells": count });
+    expect(itemsOf(short, arrow(["0,0", "1,0", "2,0"], ["ring", "arrow"], 2))).toEqual([["f:0,1 f:1,1", told(1)], ["f:0,0 f:1,0 f:2,0", told(2)]]);
+    expect(itemsOf(arrow(["0,0", "1,0", "2,0"], ["arrow", "ring"], 2))).toEqual([["f:2,0 f:1,0 f:0,0", told(2)]]);
+    expect(itemsOf(arrow(["0,0", "1,0"], ["ring", "arrow"], 3))).toEqual([["f:0,0 f:1,0", told(2)]]);
+  });
+
   it("a line with branches: its cells, in no order", () => {
     const branched: LineMark = { ...line(["0,0", "1,0"]), runs: [["g1/f:0,0", "g1/f:1,0"], ["g1/f:0,0", "g1/f:0,1"]] };
     expect(sightOf(square(3), { "line|#1": line(["0,0", "1,0"]) })).toMatchObject({ way: "cells", ordered: true });

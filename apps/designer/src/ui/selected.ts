@@ -93,4 +93,4 @@ export function markWords(key: Key, mark: Mark): string {
 
 /** How a line or an area looks, which its words leave out. */
 const lookWords = (key: Key, mark: Mark): string =>
-  kindOf(key) === "line" ? lineWords((mark as LineMark).look) : kindOf(key) === "area" ? areaWords((mark as AreaMark).look) : "";
+  kindOf(key) === "line" ? lineWords((mark as LineMark).look, (mark as LineMark).over) : kindOf(key) === "area" ? areaWords((mark as AreaMark).look) : "";

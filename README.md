@@ -86,6 +86,7 @@ such as a bracket. Click a ready-made tool to change tools while typing.
 | Draw a line              | Choose **Line** (L) and drag through cells, slantwise too. Start near a corner or a side to run along those    |
 | Grow or close a line     | Drag on from its end, or from its middle for a branch. Coming back to the start closes it                      |
 | Give a line its ends     | Pick a bulb, ring, arrow or bar for each end. A thermometer and a route can run through the same cells         |
+| Ring several digits      | Set **Cells under the ring** to 2 or 3. It becomes a pill, and an arrow then starts at the edge of the pill    |
 | Keep every drag apart    | Switch on **Each drag is its own line**, as for the words of a word search                                     |
 | Draw a straight line     | Hold Alt as you drag, from the start or part way. An end near a centre, corner or middle joins it, or is free  |
 | Draw a cage or a region  | Choose **Area** (A) and drag over cells. Pick dashes or a line inside them, the sides, or none, and a wash     |

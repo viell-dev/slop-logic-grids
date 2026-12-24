@@ -193,6 +193,46 @@ describe("what replaces what", () => {
   });
 });
 
+describe("a ring over several cells", () => {
+  const PILL: LineSettings = { ...ARROW, over: 2 };
+  const marks = (document: DesignDocument) => [...document.marks("start").values()].map((mark) => (mark as LineMark).over);
+
+  it("is drawn with every line of the tool, unless the line has no end that covers a cell", () => {
+    const { document, drag, lines } = sheet();
+    drag(PILL, [at(0, 0), at(3, 0)]);
+    drag({ ...PILL, ends: ["none", "arrow"] }, [at(0, 1), at(3, 1)]);
+    expect(lines()[0]).toEqual(line([row(0, 1, 2, 3)], NAVY, ["ring", "arrow"]));
+    expect(marks(document)).toEqual([2, undefined]);
+  });
+
+  it("tells two lines apart: one that covers more takes the place of one that covers less", () => {
+    const { document, drag, lines } = sheet();
+    drag(ARROW, [at(0, 0), at(3, 0)]);
+    drag(PILL, [at(0, 0), at(3, 0)]);
+    expect(lines()).toHaveLength(1);
+    expect(marks(document)).toEqual([2]);
+    drag(PILL, [at(0, 0), at(3, 0)]);
+    expect(lines()).toEqual([]);
+  });
+
+  it("goes with the ring: a piece without one covers nothing", () => {
+    const { document, drag, lines } = sheet();
+    drag(PILL, [at(0, 0), at(4, 0)]);
+    drag(PILL, [at(2, 0), at(3, 0)]);
+    expect(lines()).toEqual([line([row(0, 1, 2)], NAVY, ["ring", "none"]), line([row(3, 4)], NAVY, ["none", "arrow"])]);
+    expect(marks(document)).toEqual([2, undefined]);
+  });
+
+  it("stays as the line grows at either end", () => {
+    const { document, drag, lines } = sheet();
+    drag(PILL, [at(1, 0), at(3, 0)]);
+    drag(PILL, [at(3, 0), at(4, 0)]);
+    drag(PILL, [at(1, 0), at(0, 0)]);
+    expect(lines()).toEqual([line([row(0, 1, 2, 3, 4)], NAVY, ["ring", "arrow"])]);
+    expect(marks(document)).toEqual([2]);
+  });
+});
+
 describe("each drag is its own line", () => {
   it("never goes on from another line", () => {
     const { drag, lines } = sheet();

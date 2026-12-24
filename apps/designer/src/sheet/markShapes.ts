@@ -13,7 +13,7 @@ import { inkOn } from "./contrast";
 import { paperOf } from "./gridShapes";
 import { areaOf, insetBy } from "./outlinePath";
 import { EDGE, paintShapes } from "./paintShapes";
-import { lineShapes } from "./lineShapes";
+import { layLine, lineShapes, type CellSize, type LaidLine } from "./lineShapes";
 import { crowdAt, gapsOn, inkUnder, inkUnderAll, interrupts, marksOf, onSide, rowOrder, rowsOn, sceneOf, type Row, type Scene } from "./scene";
 import { path, type Shape } from "./shapes";
 import { symbolShapes } from "./symbolShapes";
@@ -177,13 +177,26 @@ export const stopsOnGrids = (fields: Fields, line: LineMark): [Field, Place][] =
     return field ? [[field, stop] as [Field, Place]] : [];
   });
 
-/** A line, in the cells of the grid it starts on. Auto shows on everything it runs over. */
-function lineMarkShapes(scene: Scene, line: LineMark): MarkShapes | null {
-  const points = linePoints(scene.fields, line);
+/** What a line that starts beside every grid goes by. */
+const SHEET_CELL: CellSize = { unit: 1, inner: 0.5 };
+
+/** A line as it lies on the sheet, in the size of the cells it starts on, or null when a stop is not there at the moment. */
+export function lineOnSheet(fields: Fields, line: LineMark): LaidLine | null {
+  const points = linePoints(fields, line);
   if (!points) return null;
-  const unit = scene.fields.of(line.runs[0]![0]!)?.unit ?? 1;
+  const start = line.runs[0]![0]!;
+  const field = fields.of(start);
+  const cell = field?.lattice.nearest(pointOf(field.lattice, start));
+  const size = field && cell ? { unit: field.unit, inner: (widthOf(field.lattice, cell) / 2) * field.unit } : SHEET_CELL;
+  return layLine(line, points, size);
+}
+
+/** A line. Auto shows on everything it runs over. */
+function lineMarkShapes(scene: Scene, line: LineMark): MarkShapes | null {
+  const laid = lineOnSheet(scene.fields, line);
+  if (!laid) return null;
   const ink = inkUnderAll(scene, stopsOnGrids(scene.fields, line), line.look.ink);
-  return { shapes: lineShapes(line.look, points, unit, ink), at: points[0]![0]! };
+  return { shapes: lineShapes(laid, line.look.dash, ink), at: laid.runs[0]![0]! };
 }
 
 /** Of the texts on a place of a drawing, the one drawn nearest to a point of the sheet, which a double click there edits. */

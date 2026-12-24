@@ -47,6 +47,28 @@ test("the panel sets the stops and the ends, and Swap ends turns them round", as
   ]);
 });
 
+test("a ring covers two cells, on a line that is drawn and on one that is selected", async ({ designer, page }) => {
+  const saves = async () => {
+    const file = JSON.parse((await designer.save()).text) as { start: Record<string, { over?: number }> };
+    return Object.entries(file.start).filter(([key]) => key.startsWith("line|")).map(([, line]) => line.over);
+  };
+  await start(designer);
+  // The choice is there only with an end that can cover several cells.
+  await expect(page.getByRole("group", { name: "Cells under the ring" })).toBeHidden();
+  await page.getByRole("group", { name: "Starts with" }).getByRole("button", { name: "Ring" }).click();
+  await page.getByRole("group", { name: "Ends with" }).getByRole("button", { name: "Arrow" }).click();
+  await designer.drag([[0.5, 0.5], [3.5, 0.5]]);
+  await page.getByRole("group", { name: "Cells under the ring" }).getByRole("radio", { name: "2" }).check();
+  await designer.drag([[0.5, 2.5], [3.5, 2.5]]);
+  await designer.expectMarks(["line|#1", "line|#2"]);
+  expect(await saves()).toEqual([undefined, 2]);
+  // Select, the first line, and the same choice in the panel.
+  await page.keyboard.press("v");
+  await designer.drag([[2.5, 0.5]]);
+  await page.getByRole("group", { name: "Cells under the ring" }).getByRole("radio", { name: "3" }).check();
+  expect(await saves()).toEqual([3, 2]);
+});
+
 test("the keyboard draws a line where the arrows go, and Shift with an arrow goes on to the middle of a side", async ({ designer, page }) => {
   await start(designer);
   await designer.sheet.focus();

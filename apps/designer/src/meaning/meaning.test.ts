@@ -311,6 +311,40 @@ describe.runIf(withEngine)("A drawing with rules", () => {
   });
 });
 
+describe.runIf(withEngine)("An arrow whose ring covers two cells", () => {
+  const arrow = (stops: string[], over?: 2): LineMark => ({ ...line(stops, ["ring", "arrow"]), ...(over && { over }) });
+  const latin = rows("12345", "23451", "34512", "45123", "51234");
+  /** 12 = 3 + 4 + 5, and 5 = 1 + 2 + 2. */
+  const arrows = { "line|#1": arrow(["0,0", "1,0", "2,0", "3,0", "4,0"], 2), "line|#2": arrow(["0,4", "1,4", "2,4", "3,3"]) };
+
+  it("gets the rule that reads the number in it, and one that covers a single cell has it as well", () => {
+    const document = documentOf(square(5), arrows, latin);
+    expect(read(document).drawn).toHaveLength(1);
+    expect(take(document, "start is the sum", "m1")).toBe(0);
+    const { puzzle } = read(document);
+    const file = puzzle.file(document.meaning.rules);
+    expect(said(puzzle, document.meaning.rules)).toEqual(["The number at the start of a line is the sum of the digits after it."]);
+    expect(engine.read(file)).toMatchObject({ problems: [] });
+    expect(engine.check(file, puzzle.answer(), LONG)).toMatchObject({ verdict: "right" });
+    // 21 isn't the sum of 3, 4 and 5.
+    document.edit((draft) => { for (const [key, mark] of Object.entries(rows("21"))) draft.set("end", key, mark); });
+    expect(engine.check(file, read(document).puzzle.answer(), LONG)).toMatchObject({ verdict: "wrong" });
+  });
+
+  it("reads the number as it stands on the page, whichever way the arrow goes", () => {
+    // 12 = 5 + 4 + 3, and the ring begins at the 2.
+    const document = documentOf(square(5), { "line|#1": arrow(["1,0", "0,0", "1,1", "2,1", "3,1"], 2) }, rows("12345", "15432", "11111", "11111", "11111"));
+    take(document, "start is the sum", "m1");
+    const { puzzle } = read(document);
+    expect(engine.check(puzzle.file(document.meaning.rules), puzzle.answer(), LONG)).toMatchObject({ verdict: "right" });
+  });
+
+  it("is no clue by that, so a rule about cells that stay empty can be about it", () => {
+    const { puzzle } = read(documentOf(square(5), { "line|#1": arrow(["0,0", "1,0", "2,0"], 2) }, { "fill|g1/f:4,4": fill("#22335c") }));
+    expect(offersFor(puzzle, "m1").map(({ use }) => use)).toContain("none in it");
+  });
+});
+
 /** A grid where every cell takes a 1 or a 2. */
 const onesAndTwos = (grid: Field): Entered => ({
   grids: [grid], layers: [{ tool: "Write", word: "digit", on: "cell", places: [...grid.cells], numbers: [1, 2], empty: false, printed: new Map(), end: new Map(), misprinted: [], odd: [], open: [] }],

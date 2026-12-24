@@ -88,6 +88,43 @@
       "same": [{ "each": ["l", ["lines", "any"]], "must": ["=", ["count", "x", ["at", "l", "cell"]], ["*", 2, ["sum", "x", ["at", "l", "cell"], ["value", "digit", "x"]]]] }]
     }
   ],
+  "start is the sum": [
+    {
+      "grids": [["square", 4, 1], ["square", 4, 4]],
+      "layers": { "digit": { "on": "cell", "from": 0, "to": 6 } },
+      "sets": { "arrow": [{ "cells": ["f:0,0", "f:1,0", "f:2,0", "f:3,0"], "number of start cells": 2 }] },
+      "with": { "digit": "digit", "line": ["given", "arrow"] },
+      "same": [{ "each": ["g", ["given", "arrow"]], "must": ["=", ["+", ["*", 10, ["value", "digit", ["first", ["at", "g", "cell"]]]], ["value", "digit", ["first", ["after", ["first", ["at", "g", "cell"]], ["at", "g", "cell"]]]]],
+        ["sum", "x", ["after", ["first", ["after", ["first", ["at", "g", "cell"]], ["at", "g", "cell"]]], ["at", "g", "cell"]], ["value", "digit", "x"]]] }]
+    },
+    {
+      "grids": [["square", 2, 2], ["square", 4, 4], ["triangle", 2, 2]],
+      "layers": { "digit": { "on": "cell", "from": 0, "to": 6 } },
+      "sets": { "arrow": [{ "cells": ["f:1,0", "f:0,0", "f:0,1", "f:1,1"], "number of start cells": 2 }] },
+      "each grid": { "triangle": { "sets": { "arrow": [{ "cells": ["f:1,1,L", "f:0,1,R", "f:1,0,R", "f:1,1,R"], "number of start cells": 2 }] } } },
+      "with": { "digit": "digit", "line": ["given", "arrow"] },
+      "same": [{ "each": ["g", ["given", "arrow"]], "must": ["=", ["+", ["*", 10, ["value", "digit", ["first", ["after", ["first", ["at", "g", "cell"]], ["at", "g", "cell"]]]]], ["value", "digit", ["first", ["at", "g", "cell"]]]],
+        ["sum", "x", ["after", ["first", ["after", ["first", ["at", "g", "cell"]], ["at", "g", "cell"]]], ["at", "g", "cell"]], ["value", "digit", "x"]]] }]
+    },
+    {
+      "grids": [["square", 2, 2], ["square", 4, 4]],
+      "layers": { "digit": { "on": "cell", "from": 0, "to": 6 } },
+      "sets": { "arrow": [{ "cells": ["f:0,1", "f:0,0", "f:1,0", "f:1,1"], "number of start cells": 2 }] },
+      "with": { "digit": "digit", "line": ["given", "arrow"] },
+      "same": [{ "each": ["g", ["given", "arrow"]], "must": ["=", ["+", ["*", 10, ["value", "digit", ["first", ["after", ["first", ["at", "g", "cell"]], ["at", "g", "cell"]]]]], ["value", "digit", ["first", ["at", "g", "cell"]]]],
+        ["sum", "x", ["after", ["first", ["after", ["first", ["at", "g", "cell"]], ["at", "g", "cell"]]], ["at", "g", "cell"]], ["value", "digit", "x"]]] }]
+    },
+    {
+      "grids": [["square", 4, 2], ["square", 4, 4]],
+      "layers": { "digit": { "on": "cell", "from": 0, "to": 3 } },
+      "sets": { "arrow": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number of start cells": 1 }, { "cells": ["f:0,1", "f:1,1", "f:2,1", "f:3,1"], "number of start cells": 3 },
+        { "cells": ["f:3,0", "f:2,0"], "number of start cells": null }] },
+      "with": { "digit": "digit", "line": ["given", "arrow"] },
+      "same": [{ "each": ["g", ["where", "a", ["given", "arrow"], ["=", 1, ["value", "number of start cells", "a"]]]], "must": ["=", ["*", 2, ["value", "digit", ["first", ["at", "g", "cell"]]]], ["sum", "x", ["at", "g", "cell"], ["value", "digit", "x"]]] },
+        { "each": ["g", ["where", "a", ["given", "arrow"], ["=", 3, ["value", "number of start cells", "a"]]]], "must": ["=", ["value", "digit", ["last", ["at", "g", "cell"]]],
+          ["sum", "x", ["before", ["last", ["at", "g", "cell"]], ["at", "g", "cell"]], ["*", ["value", "digit", "x"], ["either", ["=", 1, ["position", "x", ["at", "g", "cell"]]], 100, ["either", ["=", 2, ["position", "x", ["at", "g", "cell"]]], 10, 1]]]]] }]
+    }
+  ],
   "first is the sum": [
     {
       "grids": [["square", 3, 1], ["square", 4, 4]],

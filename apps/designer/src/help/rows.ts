@@ -684,6 +684,14 @@ const lines: Row[] = [
     frames: ["before", { move: 0, point: 1 }, { move: 0, point: 2 }],
   },
   {
+    caption: "A ring can cover two or three cells.",
+    says: "The line starts with a ring over two cells and ends with an arrow. A drag along the top row first draws a pill over the first two cells, and then the arrow from its rim. A bulb can cover several cells as well.",
+    grid: { kind: "square", columns: 5, rows: 2 },
+    look: { ...LINE, width: 0.06, ends: ["ring", "arrow"], over: 2 },
+    moves: [{ way: [[0.5, 0.6], [1.6, 0.6], [4.5, 0.6]], button: "left" }],
+    frames: [{ move: 0, point: 1 }, { move: 0, point: 2 }],
+  },
+  {
     caption: "Near a corner, it runs along corners.",
     says: "A press close to a corner starts a line through corners. It runs along the side of a cell, and then slantwise across the next cell to its far corner.",
     grid: { kind: "square", columns: 4, rows: 3 },

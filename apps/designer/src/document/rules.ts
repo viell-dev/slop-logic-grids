@@ -3,9 +3,9 @@ import { readPlace, type Place } from "../geometry/names";
 import type { AreaMark, LineMark, Mark, MarkKind, SymbolMark } from "./design";
 import { same } from "./same";
 
-/** Whether two marks of one sort look alike: the same look, and turned the same way. */
+/** Whether two marks of one sort look alike: the same look, turned the same way, and with as many stops under their ends. */
 export function looksLike(a: Mark, b: Mark): boolean {
-  const way = (mark: Mark) => [("turn" in mark && mark.turn) || 0, ("from" in mark && mark.from) || 0];
+  const way = (mark: Mark) => [("turn" in mark && mark.turn) || 0, ("from" in mark && mark.from) || 0, ("over" in mark && mark.over) || 1];
   return same(a.look, b.look) && same(way(a), way(b));
 }
 
@@ -20,7 +20,8 @@ export const startsErasing = (there: Mark | undefined, next: Mark): boolean => t
  * cell has one fill and a side one border, and a place one text. A symbol in a cell replaces any symbol, and on a side
  * or a corner only one of the same shape, so a dot and a greater-than sign stand side by side there. Lines are the
  * same sort with the same ends and dash, unless one keeps apart: then only exactly the same line is. Areas are with the
- * same kind of outline. Ink, size, width and direction never make another sort. A free mark replaces nothing.
+ * same kind of outline. Ink, size, width and direction never make another sort, nor does how much a ring covers. A free
+ * mark replaces nothing.
  */
 export function sameSort(kind: MarkKind, a: Mark, b: Mark, place: Place): boolean {
   const where = readPlace(place)?.kind;
