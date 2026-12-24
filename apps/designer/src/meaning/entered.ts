@@ -71,7 +71,7 @@ export function enteredIn(document: DesignDocument, proposal: Proposal, words: W
   ];
   if (!tools.length) {
     return proposal.missing.size ? { why: "End holds something that belongs to no answer tool. The panel of End says what." }
-      : { why: "End is still empty. What the player enters is read from there.", nothing: true };
+      : { why: "This is read from End, which is still empty. You can also say it here.", nothing: true };
   }
   const grids = new Set(tools.flatMap(([, tool]) => tool.grids));
   const [grid] = [...grids].map((id) => document.fields.get(id)!);
@@ -85,7 +85,8 @@ export function enteredIn(document: DesignDocument, proposal: Proposal, words: W
       : kind === "Divide" ? dividedBy(tool as NonNullable<Proposal["division"]>, reading)
       : "lands" in tool ? placedBy(tool, reading) : drawnBy(tool as Pen, reading);
     if (typeof layer === "string") return { why: `${toolName(proposal, kind)}: ${layer} Rules can't speak about that yet.` };
-    layers.push(layer);
+    // An empty End doesn't say that a place stays empty.
+    layers.push(proposal.total ? layer : { ...layer, open: layer.places.filter((place) => !layer.printed.has(place)) });
   }
   return { grid, layers };
 }

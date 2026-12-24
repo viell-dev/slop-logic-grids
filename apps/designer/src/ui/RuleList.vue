@@ -18,7 +18,7 @@ const groups = computed(() => {
 });
 defineEmits<{ fill: [line: Line, blank: string, value: string | number]; remove: [line: Line]; add: [choice: Choice]; point: [state: State | null] }>();
 
-const WORDS = { waiting: "…", open: "End isn't finished", untold: "Couldn't check End in time" } as const;
+const WORDS = { waiting: "…", open: "End doesn't tell yet", untold: "Couldn't check End in time" } as const;
 const wordsOf = (state: State) => ("words" in state ? state.words : WORDS[state.is]);
 </script>
 

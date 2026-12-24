@@ -265,7 +265,8 @@ function verdictOn(proof: Proof, puzzle: Puzzle): Verdict {
       const open = new Set(layers.flatMap((layer) => layer.open));
       const apart = differing(one!, mine, (place) => !open.has(place));
       const empty = new Set([...open].flatMap((place) => cellsAt(grid, place))).size;
-      const words = apart.length ? `But End has something else in ${cellsOf(apart.length)}.`
+      const isBlank = layers.every((layer) => layer.open.length + layer.printed.size === layer.places.length);
+      const words = isBlank ? "End is still empty." : apart.length ? `But End has something else in ${cellsOf(apart.length)}.`
         : !empty ? "It is the one in End." : `End agrees with it so far. ${cellsOf(empty)} of it ${empty === 1 ? "is" : "are"} still empty.`;
       return { is: "one", title: "Exactly one answer", words, cells: apart };
     }

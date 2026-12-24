@@ -311,7 +311,7 @@ test.describe("with the engine", () => {
     const odd = panel(page).getByRole("button", { name: "1 cell has something else." });
     await odd.hover();
     await expect(outlines(page, "overlay")).toHaveCount(1);
-    await expect(rulesFor(page, "Cage")).toContainText(["End isn't finished"]);
+    await expect(rulesFor(page, "Cage")).toContainText(["End doesn't tell yet"]);
     await prove(page).click();
     await expect(verdict(page)).toContainText("Exactly one answer");
     await expect(verdict(page)).toContainText("But End has something else in 1 cell.");
@@ -333,16 +333,17 @@ test.describe("with the engine", () => {
       for (const cell of ["1,4", "0,0"]) delete file.end[`text|g1/f:${cell}`];
       file.end["text|g1/f:3,3"]!.text = "2";
     }));
-    await expect(rulesFor(page, "Black dot")).toContainText(["End isn't finished"]);
+    await expect(rulesFor(page, "Black dot")).toContainText(["End doesn't tell yet"]);
     await expect(rulesFor(page, "Cage")).toContainText(["End has 2 and 2 there."]);
 
     await designer.button("Start").click();
     await open(designer, puzzle((file) => { file.end = {}; }));
     await expect(prove(page)).toBeDisabled();
-    await panel(page).getByRole("button", { name: "The player enters numbers" }).click();
+    await panel(page).getByLabel("The player enters").selectOption("numbers");
     await expect(panel(page).getByLabel("Highest number")).toHaveValue("5");
     await prove(page).click();
     await expect(verdict(page)).toContainText("Exactly one answer");
+    await expect(verdict(page)).toContainText("End is still empty.");
     await panel(page).getByLabel("Highest number").fill("6");
     await page.keyboard.press("Enter");
     await prove(page).click();
@@ -350,6 +351,25 @@ test.describe("with the engine", () => {
     // Play has a key for each of them.
     await designer.button("Play").click();
     await expect(page.getByRole("button", { name: "6", exact: true })).toBeVisible();
+  });
+
+  test("a puzzle can have rules and a verdict before it has an End", async ({ designer, page }, info) => {
+    await open(designer, puzzle(undefined, "coloured-picture"));
+    const enters = panel(page).getByLabel("The player enters");
+    await enters.selectOption("walls between areas");
+    await expect(panel(page)).toContainText("Walls that divide the grid into areas");
+    await panel(page).getByRole("button", { name: "Something else" }).click();
+    await enters.selectOption("paint in cells");
+    // They are the colours of the clues.
+    await expect(panel(page).locator(".enters").getByRole("img")).toHaveCount(2);
+    await row(page, "Clue").click();
+    await expect(offers(page, "Clue").getByRole("listitem").first()).toContainText("End doesn't tell yet");
+    await add(page, offers(page, "Clue"), "Every clue is the length of a run of its colour, in order along its line.");
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("Exactly one answer");
+    await page.screenshot({ path: info.outputPath("empty.png") });
+    await designer.button("Play").click();
+    await expect(page.getByRole("toolbar").or(page.getByRole("complementary")).getByText("Shade").first()).toBeVisible();
   });
 
   /** Fourteen cells in a row, thirteen numbers, and a cage around any two cells. Nobody finds out quickly that this can't be. */
