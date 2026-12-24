@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import Icon from "./Icon.vue";
 import RuleSentence from "./RuleSentence.vue";
+import type { Spot } from "../meaning/puzzle";
 import type { Choice, Line, State } from "./ruling";
 
 /**
@@ -16,18 +17,21 @@ const groups = computed(() => {
   const [fitting, others] = [all.filter((one) => !isOut(one)), all.filter(isOut)];
   return fitting.length ? { fitting, others } : { fitting: others, others: [] };
 });
-defineEmits<{ fill: [line: Line, blank: string, value: string | number]; remove: [line: Line]; add: [choice: Choice]; point: [state: State | null] }>();
+defineEmits<{ fill: [line: Line, blank: string, value: string | number]; remove: [line: Line]; add: [choice: Choice]; point: [wrong: Spot[] | null] }>();
 
 const WORDS = { waiting: "…", open: "End doesn't tell yet", untold: "Couldn't check End in time" } as const;
+/** Where to look for what is told about a rule. */
+const spotsOf = ({ state, note }: Pick<Line, "state" | "note">): Spot[] => [...("spots" in state ? state.spots : []), ...(note?.spots ?? [])];
 const wordsOf = (state: State) => ("words" in state ? state.words : WORDS[state.is]);
 </script>
 
 <template>
   <ul v-if="lines.length" class="rule-lines" :aria-label="`Rules for ${about}`">
-    <li v-for="line in lines" :key="line.index" @pointerenter="$emit('point', line.state)" @pointerleave="$emit('point', null)">
+    <li v-for="line in lines" :key="line.index" @pointerenter="$emit('point', spotsOf(line))" @pointerleave="$emit('point', null)">
       <RuleSentence :parts="line.parts" @fill="(blank, value) => $emit('fill', line, blank, value)" />
       <button type="button" class="only-icon" aria-label="Remove this rule" title="Remove this rule" @click="$emit('remove', line)"><Icon name="close" /></button>
       <small class="state" :class="line.state.is">{{ wordsOf(line.state) }}</small>
+      <small v-if="line.note" class="state left-out">{{ line.note.words }}</small>
     </li>
   </ul>
   <div v-if="open" class="choices">
@@ -43,9 +47,9 @@ const wordsOf = (state: State) => ("words" in state ? state.words : WORDS[state.
               <button
                 type="button"
                 @click="$emit('add', choice)"
-                @pointerenter="$emit('point', choice.state)"
+                @pointerenter="$emit('point', spotsOf(choice))"
                 @pointerleave="$emit('point', null)"
-                @focus="$emit('point', choice.state)"
+                @focus="$emit('point', spotsOf(choice))"
                 @blur="$emit('point', null)"
               ><RuleSentence :parts="choice.parts" fixed /><small class="state" :class="[choice.state.is, { nearly: 'nearly' in choice.state && choice.state.nearly }]">{{ wordsOf(choice.state) }}</small></button>
             </li>

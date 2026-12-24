@@ -149,10 +149,11 @@ player reads them. The program can't read those. On the right you tell it what y
    sheet, to see the rules that such marks can have. All marks of that line get the rule together.
    The [likeliest ones](#which-rules-come-first) come first.
 4. **End tests every rule at once.** If End breaks one, the rule says so and the cells get a red
-   outline. End doesn't have to be finished for that.
-5. **Prove** looks for a second answer. It says whether there is exactly one, more than one or none.
-   After a minute without a result it stops and says so. When you change the drawing or a rule, the
-   result goes away.
+   outline. End doesn't have to be finished for that. A rule that no answer can obey says so too,
+   even when End is empty.
+5. **Prove** looks for a second answer. It says whether there is exactly one, more than one or none,
+   and shows you [where to look](#what-to-do-with-the-result). When you change the drawing or a
+   rule, the result goes away.
 
 Some marks are about more than the place where they stand:
 
@@ -196,6 +197,21 @@ how well it fits:
 - If there is only one mark of a kind, many rules fit it by chance.
 
 It is only a guess. The program can't know what you mean, so read the sentence before you choose.
+
+#### What to do with the result
+
+- **Exactly one answer.** If End has something else in it, or isn't finished, press **The answer**
+  to see the right one on the sheet. **End** goes back. Your drawing stays as it is.
+- **More than one answer.** Press **One answer** and **Another** to see two of them. The cells where
+  they differ have an outline. A mark or a rule that only one of them obeys rules the other out.
+- **No answer.** The program names a few rules that can't hold together. Point at one to see the
+  marks that are to blame. One of these rules, or one of these marks, has to change.
+- **Couldn't tell.** The program stops after a minute. You can let it search for 10 minutes, and
+  then for an hour. If it has found an answer by then, you can look at it, but there may be others.
+  It gets easier when more of the answer is printed in Start.
+
+Above **Prove** stands what the rules leave out: marks that no rule speaks about, and numbers that
+no rule reads. If a rule about cages and their numbers skips a cage without one, it says so.
 
 ## Play
 

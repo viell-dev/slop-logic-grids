@@ -12,6 +12,7 @@ export const MEANING_HELP: readonly { caption: string; text: string }[] = [
   { caption: "Click a mark to give it a rule.", text: "Its line opens on the right with the rules that can be about such marks. All marks that look the same get the rule together." },
   { caption: "End tests every rule at once.", text: "Where it breaks one, the cells have a red outline." },
   { caption: "Prove looks for a second answer.", text: "It says whether the puzzle has exactly one answer, more than one, or none. After any change it has to be proven again." },
+  { caption: "The result shows where to look.", text: "Two answers can be put on the sheet, with an outline around what differs. If there is none, a few rules are named that can't hold together." },
 ];
 
 export const RULES_HELP: readonly RulesRow[] = [

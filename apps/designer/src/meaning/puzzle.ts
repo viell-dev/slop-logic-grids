@@ -132,6 +132,14 @@ export class Puzzle {
   keep({ use, with: blanks }: MeantRule, choices: ReadonlySet<string>): MeantRule {
     return translated({ use, with: blanks }, (word) => this.refs.get(word) ?? word, choices);
   }
+  /** The marks or the layer that something in the file stands for, by its name there. */
+  meant(name: string): { id: string } | { layer: Layer } | null {
+    const ref = this.refs.get(name)?.slice(1);
+    if (ref === undefined) return null;
+    if (this.sights.has(ref)) return { id: ref };
+    const layer = this.entered.layers.find(({ tool }) => tool === ref);
+    return layer ? { layer } : null;
+  }
   /** What the sentences call some marks. Of several sorts with one name, all but the first have a number. */
   word(id: string): string { return this.names.get(`@${id}`)!; }
   /** What to ask for rules about some marks, or without them about what the player enters. */

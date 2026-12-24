@@ -39,6 +39,37 @@ export function withStretch(line: LineMark | undefined, look: LineLook, a: Place
   return { ...line, runs };
 }
 
+/** The lines that some stretches make up. What hangs together is one line, with a branch wherever one run isn't enough. */
+export function linesThrough(stretches: Iterable<readonly [Place, Place]>, look: LineLook): LineMark[] {
+  const next = new Map<Place, Set<Place>>();
+  const leave = (from: Place, to: Place) => next.set(from, (next.get(from) ?? new Set()).add(to));
+  for (const [a, b] of stretches) {
+    leave(a, b);
+    leave(b, a);
+  }
+  const runFrom = (start: Place): Place[] => {
+    const run = [start];
+    for (let at = start; ;) {
+      const [to] = next.get(at)!;
+      if (to === undefined) return run;
+      next.get(at)!.delete(to);
+      next.get(to)!.delete(at);
+      run.push((at = to));
+    }
+  };
+  const isLeft = (stop: Place) => next.get(stop)!.size > 0;
+  const lines: LineMark[] = [];
+  // A line that has ends begins at one of them.
+  const starts = [...next].filter(([, stops]) => stops.size % 2).map(([stop]) => stop);
+  for (const start of [...starts, ...next.keys()]) {
+    if (!isLeft(start)) continue;
+    const runs = [runFrom(start)];
+    for (const run of runs) for (const stop of run) while (isLeft(stop)) runs.push(runFrom(stop));
+    lines.push({ look, runs });
+  }
+  return lines;
+}
+
 /** A part of a run that is left. `first` and `last` tell whether it still has the line's first end or its second end. */
 interface Piece { stops: Place[]; first: boolean; last: boolean }
 

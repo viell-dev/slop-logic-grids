@@ -8,7 +8,9 @@ import { gridOf, type Cell } from "../geometry/names";
 import { outlinesOf } from "../geometry/outline";
 import { addRule, beginWith, changeMeaning, ENTRIES, fillIn, removeRule, setNumbers, setSubject, type Entry } from "../meaning/edits";
 import { MOST_NUMBERS } from "../document/readFile";
+import { marksOfRule } from "../meaning/drawn";
 import { cellsAt, layerWords, type Layer } from "../meaning/entered";
+import type { Spot } from "../meaning/puzzle";
 import type { Subject } from "../meaning/sight";
 import { toolName } from "../play/proposal";
 import { HIGHLIGHT } from "../sheet/overlay";
@@ -24,7 +26,7 @@ import AnswerSample from "./AnswerSample.vue";
 import Icon from "./Icon.vue";
 import RuleList from "./RuleList.vue";
 import RulesPanel from "./RulesPanel.vue";
-import { keysOf, useRuling, type Choice, type Line, type Row, type State } from "./ruling";
+import { keysOf, useRuling, type Choice, type Line, type Row } from "./ruling";
 import { thumbOf } from "./sample";
 import { counted } from "./selected";
 import { Shapes } from "./Shapes";
@@ -40,7 +42,7 @@ defineEmits<{ write: [rules: string]; done: []; read: [kind: "fills" | "borders"
 const zoomed = defineModel<number>("zoom", { required: true });
 
 const ruling = useRuling(props.document, () => props.revision, () => props.toolsets);
-const { reading, rows, entered, unread, linesOf, silent, trouble, lines, verdict, proving, opened, choices, hindrance } = ruling;
+const { reading, rows, entered, unread, linesOf, silent, trouble, lines, verdict, answer, onSheet, proving, opened, choices, hindrance } = ruling;
 
 // ---- The sheet ---------------------------------------------------------------------------------------------------------
 
@@ -50,18 +52,21 @@ const RED = "#d61636";
 const PINK = "#ffd1df";
 
 const host = ref<HTMLElement>();
-const answer = ref(true);
-const shown = computed((): Drawing[] => (answer.value ? ["start", "end"] : ["start"]));
+const visible = ref(true);
+const shown = computed((): Drawing[] => (visible.value ? ["start", "end"] : ["start"]));
 const { view, scale, dragged, fit, zoom, pixel, press, move, release } = useView(host, () => extentOf(props.document, ["start", "end"]));
 watch(scale, (now) => { zoomed.value = now; }, { immediate: true });
 
 let sheet: Sheet | undefined;
 let from: readonly [number, number] | undefined;
-onMounted(() => {
-  sheet = new Sheet(host.value!, props.document, shown.value);
+function layOut() {
+  sheet?.dispose();
+  sheet = new Sheet(host.value!, onSheet.value, shown.value);
   sheet.setView(view.value);
   outline();
-});
+}
+onMounted(layOut);
+watch(onSheet, layOut);
 onBeforeUnmount(() => sheet?.dispose());
 watch(view, (now) => sheet?.setView(now));
 watch(shown, (now) => {
@@ -92,13 +97,12 @@ function openAt(at: readonly [number, number]) {
 
 /** What the pointer or the keyboard is on in the panel, as marks, and as cells where something is wrong. */
 const pointed = shallowRef<{ row: Row | null; wrong: Cell[][] } | null>(null);
-const point = (row: Row | null, state: State | null = null) => {
-  pointed.value = row || state ? { row, wrong: state ? spotsOf(state) : [] } : null;
+const point = (row: Row | null, wrong: readonly Spot[] | null = null) => {
+  pointed.value = row || wrong ? { row, wrong: wrong?.map(({ cells }) => cells) ?? [] } : null;
 };
-const spotsOf = (state: State): Cell[][] => (state.is === "broken" ? state.spots.map(({ cells }) => cells) : []);
-/** A line that is open stays lit. Otherwise everything shows where End breaks a rule. */
+/** A line that is open stays lit. Otherwise everything shows where End breaks a rule, or what the verdict is about. */
 const lit = computed(() => (pointed.value ? pointed.value.row : rows.value.find(({ id }) => id === opened.value) ?? null));
-const broken = computed(() => pointed.value?.wrong ?? (opened.value ? [] : lines.value.flatMap(({ state }) => spotsOf(state))));
+const broken = computed(() => pointed.value?.wrong ?? (opened.value || verdict.value?.cells.length ? [] : lines.value.flatMap(({ state }) => ("spots" in state ? state.spots.map(({ cells }) => cells) : []))));
 const marked = computed(() => (pointed.value || opened.value ? [] : verdict.value?.cells ?? []));
 
 const around = (cells: readonly Cell[]) => {
@@ -200,6 +204,11 @@ const odd = computed(() => {
 const pointAtOdd = () => { pointed.value = { row: null, wrong: odd.value.map((cell) => [cell]) }; };
 const mayBeEmpty = (event: Event) => changeMeaning(props.document, ({ empty: _, ...meaning }) => ({ ...meaning, ...((event.target as HTMLInputElement).checked && { empty: true as const }) }));
 
+/** Puts End on the sheet, or one of the answers that the engine found. */
+function look(at: number | null) {
+  answer.value = at;
+  visible.value = true;
+}
 const toggle = (about: string) => ruling.open(opened.value === about ? null : about);
 function add({ rule }: Choice) {
   ruling.open(null);
@@ -214,8 +223,13 @@ function remove({ index }: Line) {
 /** What a list of rules asks for. `row` are the marks that it is about. */
 const changes = (row: Row | null) => ({
   fill: ({ index }: Line, blank: string, value: string | number) => fillIn(props.document, index, blank, value),
-  remove, add, point: (state: State | null) => point(state && row, state),
+  remove, add, point: (wrong: Spot[] | null) => point(wrong && row, wrong),
 });
+/** The rules that can't hold together, with their sentences. A click opens the marks that one is about. */
+const clash = computed(() => (verdict.value?.clash ?? []).map(({ index, spots }) => ({
+  index, spots, words: lines.value[index]!.parts.map((part) => (typeof part === "string" ? part : part.text)).join(""),
+})));
+const openRule = (index: number) => ruling.open(marksOfRule(reading.value.rules[index]!.with)[0] ?? "");
 
 /** The first Esc closes what is open in the view, and tells so. */
 function escape(): boolean {
@@ -247,7 +261,7 @@ defineExpose({ fit, zoom, escape });
         @pointercancel="release"
         @contextmenu.prevent
       />
-      <button type="button" class="answer" :aria-pressed="answer" @click="answer = !answer">{{ answer ? "Hide the answer" : "Show the answer" }}</button>
+      <button type="button" class="answer" :aria-pressed="visible" @click="visible = !visible">{{ visible ? "Hide the answer" : "Show the answer" }}</button>
     </div>
 
     <aside class="panel meaning" aria-label="What it means">
@@ -342,10 +356,23 @@ defineExpose({ fit, zoom, escape });
 
       <section v-if="startEngine" class="prove">
         <div v-if="verdict" class="verdict" :class="verdict.is" role="status">
-          <strong>{{ verdict.title }}</strong><span>{{ verdict.words }}</span>
+          <strong>{{ verdict.title }}</strong><span>{{ verdict.words }}{{ proving === null ? "" : " Looking for those that can't go together …" }}</span>
         </div>
-        <p v-if="silent.length && reading.rules.length" class="why">No rule speaks about: {{ silent.map((row) => nameOf(row).toLowerCase()).join(", ") }}.</p>
+        <ul v-if="clash.length" class="clash" aria-label="Rules that can't hold together">
+          <li v-for="{ index, spots, words } in clash" :key="index">
+            <button type="button" class="quiet" @click="openRule(index)" @pointerenter="point(null, spots)" @pointerleave="point(null)" @focus="point(null, spots)" @blur="point(null)">{{ words }}</button>
+          </li>
+        </ul>
+        <div v-if="verdict?.answers.length" class="found" role="group" aria-label="On the sheet">
+          <button type="button" :aria-pressed="answer === null" @click="look(null)">End</button>
+          <button v-for="({ name }, i) in verdict.answers" :key="i" type="button" :aria-pressed="answer === i" @click="look(i)">{{ name }}</button>
+        </div>
+        <template v-if="reading.rules.length">
+          <p v-if="silent.things.length" class="why">No rule speaks about: {{ silent.things.join(", ") }}.</p>
+          <p v-if="silent.numbers.length" class="why">No rule reads the number of: {{ silent.numbers.join(", ") }}.</p>
+        </template>
         <p v-if="hindrance" class="why">{{ hindrance }}</p>
+        <button v-if="proving === null && verdict?.longer" type="button" class="quiet" @click="ruling.prove(verdict.longer)">Search for {{ verdict.longer }} minutes</button>
         <button v-if="proving === null" type="button" class="main" :disabled="hindrance !== ''" title="Finds out whether the puzzle has exactly one answer" @click="ruling.prove()">Prove</button>
         <button v-else type="button" class="quiet" @click="ruling.stop()">Stop<span class="seconds">{{ proving }} s</span></button>
       </section>
@@ -396,8 +423,8 @@ defineExpose({ fit, zoom, escape });
   .sentence { line-height: 1.6; overflow-wrap: anywhere; }
   .state { grid-column: 1 / -1; color: var(--quiet); }
   .state.obeyed { color: #7fd69a; }
-  .state:is(.broken, .wrong) { color: #ff9a8d; }
-  .state:is(.unfinished, .nearly) { color: #ffcf85; }
+  .state:is(.broken, .wrong, .hopeless) { color: #ff9a8d; }
+  .state:is(.unfinished, .nearly, .left-out) { color: #ffcf85; }
   .choices { margin: 0.25rem 0 0.25rem 0.5rem; }
   .choices > * + * { margin-top: 0.375rem; }
   .choices summary { padding: 0.25rem 0; color: var(--quiet); cursor: pointer; }
@@ -408,6 +435,11 @@ defineExpose({ fit, zoom, escape });
 
   .prove { flex: none; border-top: 1px solid var(--line); border-bottom: 0; background: var(--deep); }
   .prove > button { padding-block: 0.5rem; }
+  .clash { max-height: 9rem; overflow-y: auto; }
+  .clash button { justify-content: flex-start; width: 100%; padding: 0.25rem 0.5rem; border: 0; border-left: 2px solid #ff9a8d; border-radius: 0; text-align: left; }
+  .found { display: flex; gap: 0.25rem; }
+  .found button { flex: 1; }
+  .found [aria-pressed="true"] { border-color: var(--end); background: var(--end); color: var(--ink); }
   .seconds { min-width: 2.5rem; color: var(--quiet); font-variant-numeric: tabular-nums; text-align: right; }
   .verdict { display: grid; gap: 0.125rem; padding: 0.5rem 0.625rem; border-left: 4px solid var(--quiet); border-radius: 0.1875rem; background: var(--raised); }
   .verdict strong { font-size: 1rem; }
