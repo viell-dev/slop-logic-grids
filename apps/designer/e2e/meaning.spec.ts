@@ -209,7 +209,8 @@ test.describe("with the engine", () => {
     // The first rule for each is the right one.
     for (const line of await lines.all()) {
       await line.click();
-      const list = panel(page).locator(".drawn .choices");
+      // Until they are there, the first button is the one for a rule of one's own.
+      const list = panel(page).getByRole("list", { name: /^Ready-made rules for/ });
       await list.getByRole("button").first().click();
       await expect(list).toBeHidden();
     }
