@@ -5,6 +5,9 @@ export type Answer = Record<string, Record<string, boolean | number>>;
 /** An answer that can be unfinished. Where nothing is known yet, there is `null`. */
 export type Draft = Record<string, Record<string, boolean | number | null>>;
 
+/** The way from a rule to one of its parts: `["must", 2, 1]`. */
+export type Path = (string | number)[];
+
 /** Something in the file of a puzzle, or in an answer, that doesn't fit. */
 export type Problem = {
   /** Whole sentences for the author. */
@@ -14,7 +17,7 @@ export type Problem = {
   /** The name of the areas, if it is about those. */
   areas?: string;
   /** The way from there to the piece: `["must", 2, 1]`. */
-  path?: (string | number)[];
+  path?: Path;
   /** Nothing is wrong, but something has not been filled in yet. */
   gap?: true;
 };
@@ -80,6 +83,47 @@ export type Fit = {
   elsewhere?: { obeyed: number; broken: number };
 };
 export type Offers = { offers: Offer[] };
+
+/** A rule in its own words: for which places it is said, and what has to hold. */
+export type OwnRule = { name?: string; text?: string; claim?: boolean; each?: Tree; must: Tree };
+/** A rule, and what stands on its block. */
+export type Built = { rule: OwnRule; blocks: Bit[] };
+/** Words, the name that a place gets here, a word that can be exchanged, or another block. */
+export type Bit = string | { name: string } | Choice | Block;
+/** One of some words. `gap` tells what kind of word is missing. */
+export type Choice = { path: Path; choices: Chosen[] } & ({ text: string } | { gap: string });
+/** What a file has at that path, and the word for it. */
+export type Chosen = { with: Tree; text: string };
+/** A part of a rule: a piece with parts of its own, a number, a word, or a gap. */
+export type Block = {
+  path: Path;
+  /** What it stands for. A `value` can be a number or a yes or no. */
+  is: "number" | "truth" | "place" | "places" | "value";
+  /** The piece around it has more parts than it needs, so this one can be taken out. */
+  extra?: true;
+} & (
+  | { parts: Bit[] }
+  | { number: number }
+  /** The name of a place, or something with a few choices. */
+  | { text: string; choices?: Chosen[] }
+  /** What can go in there. An `optional` gap can stay empty. */
+  | { gap: string; optional?: true }
+);
+
+/** What fits somewhere in a rule, the likeliest first, and whether any number does. */
+export type Fits = { fits: Fitting[]; number: boolean };
+export type Fitting = {
+  with: Tree;
+  /** What it says. `…` stands for what is there already and stays a part of it. */
+  text: string;
+  /**
+   * The name of a place, a part of what is there already, something about a thing in the puzzle, any other piece, or a
+   * yes or no that would count as 1 or 0.
+   */
+  of: "name" | "part" | "thing" | "piece" | "counted";
+  /** What it is for, in one sentence. */
+  help?: string;
+};
 
 /** Nobody can tell. That is never a verdict. */
 export type Unknown =

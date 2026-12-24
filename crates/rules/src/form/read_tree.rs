@@ -2,7 +2,7 @@
 use super::problem::{Report, Step, step};
 use super::puzzle::Puzzle;
 use super::read::{quote, whole};
-use super::slot::{Given, Other, Slot, Takes, Thing};
+use super::slot::{Given, Other, Slot, Takes, Thing, Wrong};
 use super::sort::{Kind, Sort};
 use super::spell::Spellings;
 use super::tree::{Is, Named, Node, Part};
@@ -22,6 +22,9 @@ pub trait Others {
     fn ask(&self, rule: usize, path: &[Step]) -> Asked;
 }
 
+/// Something of this sort at the end of this path, in place of a gap. It shows what could go there.
+pub type Sample = (Vec<Step>, Sort);
+
 #[derive(Clone, Copy)]
 pub enum Asked {
     /// It could not be read. That has been reported then.
@@ -40,6 +43,7 @@ pub struct TreeReader<'a> {
     pub spellings: &'a Spellings,
     /// Without them, the tree can ask neither about rules nor about areas.
     pub others: Option<&'a dyn Others>,
+    pub samples: &'a [Sample],
 }
 
 fn is_missing(tree: Option<&Value>) -> bool {
@@ -63,7 +67,8 @@ impl TreeReader<'_> {
         path: &[Step],
     ) -> Option<Node> {
         let Some(tree) = tree.filter(|tree| !tree.is_null()) else {
-            return self.report.gap(&want.describe(), path);
+            let sample = self.sample(path);
+            return sample.or_else(|| self.report.gap(&want.describe(), path));
         };
         if path.len() > DEEPEST {
             return self
@@ -77,6 +82,17 @@ impl TreeReader<'_> {
         let (is, needed) = (node.sort.describe(self.puzzle), want.describe());
         self.report
             .fail(format!("This is {is}, but {needed} is needed here."), path)
+    }
+
+    fn sample(&self, path: &[Step]) -> Option<Node> {
+        let (_, sort) = self.samples.iter().find(|(at, _)| at == path)?;
+        Some(Node {
+            // Nobody works it out.
+            is: Is::Truth(false),
+            sort: *sort,
+            about: vec![],
+            open: false,
+        })
     }
 
     /// Reads what gives a new name to something, such as `each`: the name, and the tree behind it.
@@ -184,7 +200,11 @@ impl TreeReader<'_> {
             parts: &parts,
             other,
         });
-        let sort = sort.map_or_else(|text| self.report.fail(text, path), Some)?;
+        let complain = |Wrong { text, missing }| match missing {
+            Some(at) => self.report.needs(text, &step(path, at + 1)),
+            None => self.report.fail(text, path),
+        };
+        let sort = sort.map_or_else(complain, Some)?;
 
         let mut about = vec![];
         for part in &parts {
@@ -259,14 +279,15 @@ impl TreeReader<'_> {
         }
         for (k, part) in parts.iter_mut().enumerate() {
             let slot = slot(k);
-            let can_miss = slot.optional || (slot.many && k > 0);
-            if slot.outside
-                || matches!(slot.is, Takes::New { .. })
-                || (k >= given.len() && can_miss)
-            {
+            let path = step(path, k + 1);
+            let is_left_out = slot.optional
+                && is_missing(given.get(k))
+                && self.samples.iter().all(|(at, _)| *at != path)
+                || slot.many && k > 0 && k >= given.len();
+            if slot.outside || matches!(slot.is, Takes::New { .. }) || is_left_out {
                 continue;
             }
-            *part = self.read_part(given.get(k), slot, &inside, &step(path, k + 1));
+            *part = self.read_part(given.get(k), slot, &inside, &path);
         }
         let mut parts = parts.into_iter().collect::<Option<Vec<_>>>()?;
         // Of a piece that takes any number of parts, those that were not given are not there at all.

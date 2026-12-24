@@ -10,6 +10,7 @@ pub struct Slot {
     pub is: Takes,
     /// Whether it can't use the new names of its piece, such as the places that a name goes through.
     pub outside: bool,
+    /// Whether it can be left out, or be `null`. The piece itself says when it can't.
     pub optional: bool,
     /// Only for the last part: it can come any number of times.
     pub many: bool,
@@ -147,6 +148,28 @@ impl Thing {
     }
 }
 
+/// What a piece says when it can't do with its parts.
+pub struct Wrong {
+    /// Whole sentences.
+    pub text: String,
+    /// The position of a part that is only optional in other cases.
+    pub missing: Option<usize>,
+}
+pub type Gives<T = Sort> = Result<T, Wrong>;
+
+pub fn wrong<T>(text: impl Into<String>) -> Gives<T> {
+    Err(Wrong {
+        text: text.into(),
+        missing: None,
+    })
+}
+pub fn missing_part<T>(at: usize, text: String) -> Gives<T> {
+    Err(Wrong {
+        text,
+        missing: Some(at),
+    })
+}
+
 /// The parts of a piece, for the piece to look at. Each of them is what it takes.
 pub struct Given<'a> {
     pub puzzle: &'a Puzzle,
@@ -200,11 +223,11 @@ impl<'a> Given<'a> {
     }
 
     /// Complains when one place can never be among others.
-    pub fn same_kind(&self, one: usize, among: usize) -> Result<(), String> {
+    pub fn same_kind(&self, one: usize, among: usize) -> Gives<()> {
         if self.kind(one) == self.kind(among) {
             return Ok(());
         }
         let (one, among) = (self.describe(one), self.describe(among));
-        Err(format!("There is never {one} among {among}."))
+        wrong(format!("There is never {one} among {among}."))
     }
 }

@@ -102,6 +102,24 @@ unsafe extern "C" fn offer(file: *mut u8, size: usize, question: *mut u8, questi
     });
 }
 /// # Safety
+/// Each text is in a room of just this size, and is used once.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn build(file: *mut u8, size: usize, question: *mut u8, question_size: usize) {
+    tell(|_| {
+        let [file, question] = unsafe { [text(file, size), text(question, question_size)] };
+        json::build(&file, &question).to_string()
+    });
+}
+/// # Safety
+/// Each text is in a room of just this size, and is used once.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn fill(file: *mut u8, size: usize, question: *mut u8, question_size: usize) {
+    tell(|_| {
+        let [file, question] = unsafe { [text(file, size), text(question, question_size)] };
+        json::fill(&file, &question).to_string()
+    });
+}
+/// # Safety
 /// The text is in a room of just this size, and is used once.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn prove(file: *mut u8, size: usize) {

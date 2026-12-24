@@ -1,11 +1,9 @@
 //! Pieces that go from place to place by steps that the rule describes.
 use super::Meaning;
 use super::touching::{TOUCH, fits, touching};
-use crate::form::{Given, Kind, Place, Slot, Sort};
-use crate::say::{GAP, Number, Parts, Said, Words, words};
+use crate::form::{Given, Gives, Kind, Place, Slot, Sort, wrong};
+use crate::say::{Frame, GAP, Number, Parts, Said, Words, words};
 use crate::walk::{Ask, Member, Mode, Result, Step, Value, ValueOf, Way, bind};
-
-type Gives = std::result::Result<Sort, String>;
 
 /// Where one starts, by the number of the place, and every step that the rule may allow.
 struct GoingOn<T> {
@@ -60,8 +58,14 @@ impl Meaning for Reach {
         let tail = words![" reached from ", from.any(), " by ", steps(of, 3, 4)];
         Said::Many(from.anywhere().with_tail(tail, true))
     }
+    fn block(self, _: &Parts) -> Frame {
+        "all that is reached from {2} by steps[ {4}] from {0} to {1} where {3}".into()
+    }
+    fn help(self) -> &'static str {
+        "Everything that can be reached step by step."
+    }
     fn gives(self, given: &Given) -> Gives {
-        fits(given.kind(2), given.word(4)).map(|()| Sort::Places(given.kind(2)))
+        fits(given.kind(2), given.word(4), 4).map(|()| Sort::Places(given.kind(2)))
     }
     fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
         let &Ask {
@@ -108,12 +112,18 @@ impl Meaning for Steps {
         ];
         Said::Number(Number::new(words, true))
     }
+    fn block(self, _: &Parts) -> Frame {
+        "the fewest steps[ {5}] from {2} to {4}, each from {0} to {1} where {3}".into()
+    }
+    fn help(self) -> &'static str {
+        "How many steps it takes to get to a place."
+    }
     fn gives(self, given: &Given) -> Gives {
         if given.kind(2) != given.kind(4) {
             let (start, to) = (given.describe(2), given.describe(4));
-            return Err(format!("Steps from {start} never lead to {to}."));
+            return wrong(format!("Steps from {start} never lead to {to}."));
         }
-        fits(given.kind(2), given.word(5)).map(|()| Sort::Number)
+        fits(given.kind(2), given.word(5), 5).map(|()| Sort::Number)
     }
     /// The steps to all places are counted at once, so it doesn't matter for them which one is asked
     /// for.

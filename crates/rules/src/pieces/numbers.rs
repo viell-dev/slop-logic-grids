@@ -1,12 +1,12 @@
 //! Pieces that give a number.
 use super::Meaning;
-use crate::form::{Given, Kind, Named, Place, Slot, Sort, Thing};
-use crate::say::{Noun, Number, Parts, ReadAt, Said, Source, Truth, has, with_article, words};
+use crate::form::{Given, Gives, Kind, Named, Place, Slot, Sort, Thing, missing_part, wrong};
+use crate::say::{
+    Frame, Noun, Number, Parts, ReadAt, Said, Source, Truth, has, with_article, words,
+};
 use crate::walk::{
     Ask, Comparison, Counted, Extreme, Member, Mode, Read, Result, Term, Value, ValueOf, Way, bind,
 };
-
-type Gives = std::result::Result<Sort, String>;
 
 /// Something with a value for each of its places, or a number written on an item.
 pub const WITH_VALUES: Slot = Slot::named(&[Thing::Layer, Thing::Mark, Thing::Field]);
@@ -27,7 +27,7 @@ pub fn over<M: Mode>(ask: &Ask<M>, can_repeat: bool) -> Result<Vec<Counted<M::Tr
 }
 
 /// Complains when what the first part names has no value at the place of the second one.
-pub fn read_where(given: &Given) -> std::result::Result<(), String> {
+pub fn read_where(given: &Given) -> Gives<()> {
     let puzzle = given.puzzle;
     let (name, on) = match given.named(0) {
         Named::Layer(layer) => (&puzzle.layers[*layer].name, puzzle.layers[*layer].on),
@@ -41,15 +41,15 @@ pub fn read_where(given: &Given) -> std::result::Result<(), String> {
     let places = Sort::Places(on).describe(puzzle);
     match given.sort(1) {
         None if on == Kind::Puzzle => Ok(()),
-        None => Err(format!("'{name}' lies on {places}. Say on which one.")),
+        None => missing_part(1, format!("'{name}' lies on {places}. Say on which one.")),
         Some(at) if at.kind() == Some(on) => Ok(()),
-        Some(at) => Err(format!(
+        Some(at) => wrong(format!(
             "'{name}' lies on {places}, not on {}.",
             at.describe(puzzle)
         )),
     }
 }
-fn written_there(given: &Given, field: &str) -> std::result::Result<(), String> {
+fn written_there(given: &Given, field: &str) -> Gives<()> {
     let sets = &given.puzzle.sets;
     let has = |field: &str, set: usize| sets[set].fields.iter().any(|own| own == field);
     // While a set has no items, they could have any number.
@@ -62,8 +62,15 @@ fn written_there(given: &Given, field: &str) -> std::result::Result<(), String> 
     let owners: Vec<_> = owners
         .map(|set| format!("every {}", sets[set].name))
         .collect();
+    if given.sort(1).is_none() {
+        let owners = owners.join(" and ");
+        return missing_part(
+            1,
+            format!("'{field}' is written on {owners}. Say on which one."),
+        );
+    }
     let here = given.describe(1);
-    Err(if owners.is_empty() {
+    wrong(if owners.is_empty() {
         format!("Nothing called '{field}' is written on {here}.")
     } else {
         format!(
@@ -89,7 +96,10 @@ impl Meaning for Reading {
                 let yes = words!["there is ", with_article(word)];
                 Said::Truth(Truth::new(yes, false).or_no(words!["there is no ", word]))
             } else {
-                Said::Number(Number::new(words!["the ", word], false))
+                Said::Number(Number {
+                    symbols: of.symbols(0),
+                    ..Number::new(words!["the ", word], false)
+                })
             };
         }
         let at = of.one(1);
@@ -114,9 +124,29 @@ impl Meaning for Reading {
                 link,
                 name,
             }),
+            symbols: of.symbols(0),
             ..Number::new(words, at.is.loose)
         };
         Said::Number(number.sure(sure && at.name.is_some()))
+    }
+    fn block(self, of: &Parts) -> Frame {
+        let at = of.one(1);
+        let is_whole = of.is_left_out(1);
+        match of.source(0) {
+            Source::Layer(layer) if layer.values.is_none() => match layer.on {
+                Kind::Puzzle if is_whole => "there is {a 0}",
+                _ => "{1} has {a 0}",
+            },
+            Source::Layer(layer) if layer.on == Kind::Puzzle && is_whole => "the {0}",
+            Source::Mark if at.name.is_some() && at.noun.one == of.word(0) => "the number on {1}",
+            Source::Mark => "the number of the {0} at {1}",
+            Source::Field => "the {0} written on {1}",
+            _ => "the {0} of {1}",
+        }
+        .into()
+    }
+    fn help(self) -> &'static str {
+        "What the player enters at a place, or the number that is printed there."
     }
     fn gives(self, given: &Given) -> Gives {
         read_where(given)?;
@@ -124,7 +154,7 @@ impl Meaning for Reading {
             Named::Layer(layer) if given.puzzle.layers[*layer].values.is_none() => Ok(Sort::Truth),
             Named::Mark(mark) if !given.puzzle.marks[*mark].numbered => {
                 let name = &given.puzzle.marks[*mark].name;
-                Err(format!(
+                wrong(format!(
                     "'{name}' is a mark without a number. Use 'has' to ask whether it is there."
                 ))
             }
@@ -176,6 +206,12 @@ impl Meaning for Count {
         }
         Said::Number(Number::count(among))
     }
+    fn block(self, _: &Parts) -> Frame {
+        "how many {many 0} among {1}[ where {2}]".into()
+    }
+    fn help(self) -> &'static str {
+        "How many places there are, or for how many of them something holds."
+    }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
@@ -226,6 +262,12 @@ impl Meaning for Sum {
         let words = words!["the sum of ", &over.words];
         Said::Number(Number::new(words, over.loose).sure(number.sure))
     }
+    fn block(self, _: &Parts) -> Frame {
+        "the sum over every {0} among {1} of {2}".into()
+    }
+    fn help(self) -> &'static str {
+        "Adds up a number over several places."
+    }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
@@ -250,6 +292,12 @@ impl Meaning for Product {
             words!["the product of ", &over.words],
             over.loose,
         ))
+    }
+    fn block(self, _: &Parts) -> Frame {
+        "the product over every {0} among {1} of {2}".into()
+    }
+    fn help(self) -> &'static str {
+        "Multiplies a number over several places."
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -283,6 +331,12 @@ impl Meaning for Different {
         let words = words!["the number of different values among ", &over.words];
         Said::Number(Number::new(words, over.loose))
     }
+    fn block(self, _: &Parts) -> Frame {
+        "the number of different values over every {0} among {1} of {2}".into()
+    }
+    fn help(self) -> &'static str {
+        "How many different numbers there are at several places."
+    }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
@@ -304,6 +358,12 @@ impl Meaning for Digits {
         let over = of.number(2).over(of.name(0), &of.many(1));
         let words = words!["the number that is written with ", &over.words];
         Said::Number(Number::new(words, over.loose))
+    }
+    fn block(self, _: &Parts) -> Frame {
+        "the number whose digits are, for every {0} among {1}, {2}".into()
+    }
+    fn help(self) -> &'static str {
+        "Reads the digits at several places as one number."
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -351,6 +411,19 @@ impl Meaning for Least {
         };
         Said::Number(Number::new(words![which, &over.words], over.loose))
     }
+    fn block(self, _: &Parts) -> Frame {
+        let which = match self.0 {
+            Extreme::Least => "smallest",
+            Extreme::Most => "largest",
+        };
+        format!("the {{={which}}} over every {{0}} among {{1}} of {{2}}").into()
+    }
+    fn help(self) -> &'static str {
+        match self.0 {
+            Extreme::Least => "The smallest number at several places.",
+            Extreme::Most => "The largest number at several places.",
+        }
+    }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
@@ -381,6 +454,13 @@ impl Meaning for Plus {
         };
         Said::Number(one.clone())
     }
+    fn block(self, of: &Parts) -> Frame {
+        let more = (1..of.count()).map(|k| format!(" plus {{{k}}}"));
+        format!("{{0}}{}[ {{+}}]", more.collect::<String>()).into()
+    }
+    fn help(self) -> &'static str {
+        "Adds numbers."
+    }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
@@ -405,6 +485,12 @@ impl Meaning for Minus {
         let [one, other] = [0, 1].map(|k| of.number(k));
         let words = words![one.part(), " minus ", other.part()];
         Said::Number(Number::joined(words, one.sure && other.sure))
+    }
+    fn block(self, _: &Parts) -> Frame {
+        "{0} minus {1}".into()
+    }
+    fn help(self) -> &'static str {
+        "Takes one number away from another."
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -440,6 +526,12 @@ impl Meaning for Times {
         let words = words![one.part(), " times ", other.part()];
         Said::Number(Number::joined(words, one.sure && other.sure))
     }
+    fn block(self, _: &Parts) -> Frame {
+        "{0} times {1}".into()
+    }
+    fn help(self) -> &'static str {
+        "Multiplies two numbers."
+    }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
@@ -462,6 +554,12 @@ impl Meaning for Apart {
         let [one, other] = [0, 1].map(|k| of.number(k));
         let words = words!["the difference between ", one.part(), " and ", other.part()];
         Said::Number(Number::new(words, false).sure(one.sure && other.sure))
+    }
+    fn block(self, _: &Parts) -> Frame {
+        "the difference between {0} and {1}".into()
+    }
+    fn help(self) -> &'static str {
+        "How far two numbers are apart, whichever is larger."
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
@@ -502,9 +600,24 @@ impl Meaning for Divide {
         };
         Said::Number(Number::new(words, false).sure(one.sure && by.sure))
     }
+    fn block(self, _: &Parts) -> Frame {
+        match self {
+            Self::Whole => "how often {1} goes into {0}",
+            Self::Rest => "the remainder of {0} divided by {1}",
+        }
+        .into()
+    }
+    fn help(self) -> &'static str {
+        match self {
+            Self::Whole => "How often one number goes into another.",
+            Self::Rest => "What is left when one number is divided by another.",
+        }
+    }
     fn gives(self, given: &Given) -> Gives {
         if given.is_open(1) {
-            return Err("What it is divided by has to be printed or fixed, and cannot depend on the answer.".into());
+            return wrong(
+                "What it is divided by has to be printed or fixed, and cannot depend on the answer.",
+            );
         }
         Ok(Sort::Number)
     }
@@ -539,6 +652,12 @@ impl Meaning for Either {
         ];
         Said::Number(Number::new(words, true))
     }
+    fn block(self, _: &Parts) -> Frame {
+        "{1} if {0}, otherwise {2}".into()
+    }
+    fn help(self) -> &'static str {
+        "One number if something holds, and another one if not."
+    }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Number)
     }
@@ -569,6 +688,12 @@ impl Meaning for Position {
             among.the()
         ];
         Said::Number(Number::new(words, among.loose))
+    }
+    fn block(self, _: &Parts) -> Frame {
+        "the position of {0} among {1}".into()
+    }
+    fn help(self) -> &'static str {
+        "Which place of a list this is, counted from 1."
     }
     fn gives(self, given: &Given) -> Gives {
         given.same_kind(0, 1).map(|()| Sort::Number)

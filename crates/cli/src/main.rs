@@ -9,6 +9,8 @@ Usage:
   logic-grids read <puzzle>                 Tells what is wrong with a file
   logic-grids say <puzzle>                  Says its rules in plain words
   logic-grids offer <puzzle> <question>     Lists ready-made rules that can be about something
+  logic-grids build <puzzle> <question>     Shows a rule as blocks with gaps
+  logic-grids fill <puzzle> <question>      Lists what fits into a gap
   logic-grids prove <puzzle>                Tells how many answers a puzzle has
   logic-grids clash <puzzle>                Names rules that can't hold together
   logic-grids check <puzzle> <answer>       Tells whether an answer is right
@@ -51,6 +53,8 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<bool, String> {
         ["read", puzzle] => json::read(&open(puzzle)?),
         ["say", puzzle] => json::say(&open(puzzle)?),
         ["offer", puzzle, question] => json::offer(&open(puzzle)?, &open(question)?, &stop),
+        ["build", puzzle, question] => json::build(&open(puzzle)?, &open(question)?),
+        ["fill", puzzle, question] => json::fill(&open(puzzle)?, &open(question)?),
         ["prove", puzzle] => json::prove(&open(puzzle)?, &stop),
         ["clash", puzzle] => json::clash(&open(puzzle)?, &stop),
         ["check", puzzle, answer] => json::check(&open(puzzle)?, &open(answer)?, &stop),

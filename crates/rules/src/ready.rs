@@ -77,6 +77,15 @@ impl<'a> Filled<'a> {
         Some(filled)
     }
 
+    /// The same rule without the help of a ready-made one.
+    pub fn in_own_words(self) -> Value {
+        let mut rule = self.rule.as_object().cloned().unwrap_or_default();
+        rule.retain(|key, _| key != "use" && key != "with");
+        rule.extend(self.each.map(|each| ("each".into(), each)));
+        rule.insert("must".into(), self.must);
+        rule.into()
+    }
+
     fn fill(&mut self, tree: &'static Value, path: &[Step]) -> Value {
         if let Some(blank) = tree.as_str().and_then(|name| name.strip_prefix('{')) {
             let blank = blank.trim_end_matches('}');

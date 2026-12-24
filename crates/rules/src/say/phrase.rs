@@ -16,6 +16,16 @@ pub enum Said {
 }
 
 impl Said {
+    /// What sort of thing it is, for the block that shows it.
+    pub fn is(&self) -> Option<&'static str> {
+        match self {
+            Self::Number(_) => Some("number"),
+            Self::Truth(_) => Some("truth"),
+            Self::One(_) => Some("place"),
+            Self::Many(_) => Some("places"),
+            Self::Nothing => None,
+        }
+    }
     pub fn into_number(self) -> Number {
         match self {
             Self::Number(number) => number,
@@ -72,6 +82,8 @@ pub struct Number {
     pub sure: bool,
     pub fixed: Option<i64>,
     pub read: Option<ReadAt>,
+    /// The layer that it comes from, if its numbers stand for something else.
+    pub symbols: Option<usize>,
     /// If it counts places: which ones.
     pub count: Option<Many>,
 }
@@ -94,6 +106,7 @@ impl Number {
             sure: false,
             fixed: None,
             read: None,
+            symbols: None,
             count: None,
         }
     }

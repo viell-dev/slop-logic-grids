@@ -113,7 +113,8 @@ Instead of `each` and `must`, a rule can `use` the name of a [ready-made rule](.
 in its blanks `with` something.
 
 What holds is written as a tree: `[piece, ...parts]`. A part is another tree, a number, `true` or
-`false`, the name of a place, or `null` where something is still missing.
+`false`, the name of a place, or `null` where something is still missing. If a piece can do without
+the part, `null` is the same as leaving it out.
 
 A place is never taken for another kind of place, and a number never for a yes or no. The other way
 around works: a yes counts as 1, and a no as 0.

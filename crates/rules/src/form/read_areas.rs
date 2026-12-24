@@ -49,6 +49,7 @@ pub fn read_areas(
         report: &report,
         spellings,
         others: None,
+        samples: &[],
     };
     let read = |key: &str, spot: Spot, want: Slot| -> Option<Node> {
         let needs = match want.is {

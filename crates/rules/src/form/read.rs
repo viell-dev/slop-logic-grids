@@ -88,19 +88,33 @@ pub fn read_board(file: &Map<String, Value>) -> Read<Puzzle> {
 }
 
 fn read(file: &Map<String, Value>, problems: &RefCell<Vec<Problem>>) -> Read<Puzzle> {
+    let spellings = Spellings::default();
+    let mut puzzle = read_things(file, problems, &spellings)?;
+    puzzle.rules = read_rules(&puzzle, rules_of(file)?, problems, &spellings, &[]);
+    Ok(puzzle)
+}
+
+pub fn rules_of(file: &Map<String, Value>) -> Read<&[Value]> {
+    match file.get("rules") {
+        Some(Value::Array(rules)) => Ok(rules),
+        _ => Err("The rules of the puzzle have to be a list.".into()),
+    }
+}
+
+/// Everything but the rules.
+pub fn read_things(
+    file: &Map<String, Value>,
+    problems: &RefCell<Vec<Problem>>,
+    spellings: &Spellings,
+) -> Read<Puzzle> {
     let mut puzzle = read_board(file)?;
     let areas: Vec<_> = names(file.get("areas"), "'areas'")?.collect();
     different_names(&puzzle, areas.iter().map(|&(name, _)| &name[..]))?;
-    let spellings = Spellings::default();
     let areas = areas.into_iter().map(|(name, areas)| match areas {
-        Value::Object(areas) => Ok(read_areas(&puzzle, name, areas, problems, &spellings)),
+        Value::Object(areas) => Ok(read_areas(&puzzle, name, areas, problems, spellings)),
         _ => Err(format!("The areas '{name}' have to say what makes them.")),
     });
     puzzle.areas = areas.collect::<Read<_>>()?;
-    let Some(Value::Array(rules)) = file.get("rules") else {
-        return Err("The rules of the puzzle have to be a list.".into());
-    };
-    puzzle.rules = read_rules(&puzzle, rules, problems, &spellings);
     Ok(puzzle)
 }
 

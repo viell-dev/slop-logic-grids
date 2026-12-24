@@ -2,14 +2,12 @@
 use super::Meaning;
 use super::numbers::{WITH_VALUES, over, read_where};
 use super::touching::{TOUCH, fits, touching};
-use crate::form::{Given, Kind, Named, Place, Slot, Sort, Thing};
+use crate::form::{Given, Gives, Kind, Named, Place, Slot, Sort, Thing, missing_part, wrong};
 use crate::say::{
-    Many, Number, Parts, Phrase, Said, Truth, Words as SayWords, has, with_article, words,
+    Frame, Many, Number, Parts, Phrase, Said, Truth, Words as SayWords, has, with_article, words,
 };
 use crate::walk::{Ask, Comparison, Mode, Read, Result, Value, ValueOf, Way, WebLink, bind};
 use std::collections::HashMap;
-
-type Gives = std::result::Result<Sort, String>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Compare(pub Comparison);
@@ -40,7 +38,17 @@ impl Meaning for Compare {
                 return Said::Truth(Truth::new(words, true));
             }
         }
-        let (mut one, mut other) = (of.number(0), of.number(1));
+        let [mut one, mut other] = [0, 1].map(|k| {
+            let (number, beside) = (of.number(k), of.number(1 - k));
+            let symbol = beside.symbols.zip(number.fixed);
+            match symbol.and_then(|(layer, number)| of.symbol(layer, number)) {
+                Some(symbol) => Number {
+                    is: Number::new(symbol, false).is,
+                    ..number
+                },
+                None => number,
+            }
+        });
         let mut how = self.0;
         // "The digit is more than 3" instead of "3 is less than the digit". Whatever ends in a part
         // of its own comes last as well.
@@ -67,12 +75,32 @@ impl Meaning for Compare {
             truth
         })
     }
+    fn block(self, of: &Parts) -> Frame {
+        let word = match self.0 {
+            Comparison::Equal if of.is_truth(0) && of.is_truth(1) => "exactly when",
+            Comparison::Unequal if of.is_truth(0) && of.is_truth(1) => "is the opposite of",
+            Comparison::Equal => "is",
+            Comparison::Unequal => "is not",
+            Comparison::Less => "is less than",
+            Comparison::AtMost => "is at most",
+            Comparison::More => "is more than",
+            Comparison::AtLeast => "is at least",
+        };
+        format!("{{0}} {{={word}}} {{1}}").into()
+    }
+    fn help(self) -> &'static str {
+        match self.0 {
+            Comparison::Equal => {
+                "Compares two numbers. The word in between can also say more, less or not."
+            }
+            _ => "",
+        }
+    }
     fn gives(self, given: &Given) -> Gives {
         let truths = [0, 1].iter().all(|&k| given.sort(k) == Some(Sort::Truth));
         if truths && !matches!(self.0, Comparison::Equal | Comparison::Unequal) {
-            return Err(
-                "A yes or no is neither more nor less than another. Compare them with = or !=."
-                    .into(),
+            return wrong(
+                "A yes or no is neither more nor less than another. Compare them with = or !=.",
             );
         }
         Ok(Sort::Truth)
@@ -135,6 +163,21 @@ impl Meaning for Join {
         };
         Said::Truth(one.clone())
     }
+    fn block(self, of: &Parts) -> Frame {
+        let word = match self {
+            Self::And => "and",
+            Self::Or => "or",
+        };
+        let more = (2..of.count()).map(|k| format!(" {word} {{{k}}}"));
+        let more = more.collect::<String>();
+        format!("{{0}} {{={word}}} {{1}}{more}[ {{+}}]").into()
+    }
+    fn help(self) -> &'static str {
+        match self {
+            Self::And => "Holds when all of its parts do.",
+            Self::Or => "Holds when at least one of its parts does.",
+        }
+    }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Truth)
     }
@@ -166,6 +209,12 @@ impl Meaning for Not {
     fn say(self, of: &Parts) -> Said {
         Said::Truth(of.truth(0).opposite())
     }
+    fn block(self, _: &Parts) -> Frame {
+        "it is not so that {0}".into()
+    }
+    fn help(self) -> &'static str {
+        "Holds when something doesn't."
+    }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Truth)
     }
@@ -187,6 +236,12 @@ impl Meaning for If {
         let (one, other) = (of.truth(0), of.truth(1));
         let words = words!["if ", &one.yes.words, ", then ", &other.yes.words];
         Said::Truth(Truth::new(words, true))
+    }
+    fn block(self, _: &Parts) -> Frame {
+        "if {0}, then {1}".into()
+    }
+    fn help(self) -> &'static str {
+        "Something that has to hold only when something else does."
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Truth)
@@ -218,6 +273,19 @@ impl Meaning for All {
     fn say(self, of: &Parts) -> Said {
         let all = matches!(self, Self::All);
         Said::Truth(of.truth(2).over(of.name(0), &of.many(1), all))
+    }
+    fn block(self, _: &Parts) -> Frame {
+        let which = match self {
+            Self::All => "every",
+            Self::Some => "at least one",
+        };
+        format!("for {{={which}}} {{0}} among {{1}}, {{2}}").into()
+    }
+    fn help(self) -> &'static str {
+        match self {
+            Self::All => "Holds when something is so at every one of several places.",
+            Self::Some => "Holds when something is so at one of several places, or at more.",
+        }
     }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Truth)
@@ -270,6 +338,12 @@ impl Meaning for Distinct {
         };
         Said::Truth(Truth::new(words, over.loose || !number.sure))
     }
+    fn block(self, _: &Parts) -> Frame {
+        "for every {0} among {1}, {2} is different".into()
+    }
+    fn help(self) -> &'static str {
+        "Holds when no number comes twice, and none is missing."
+    }
     fn gives(self, _: &Given) -> Gives {
         Ok(Sort::Truth)
     }
@@ -313,8 +387,14 @@ impl Meaning for Connected {
                 .or_no(say(" are not in one piece"))
         })
     }
+    fn block(self, _: &Parts) -> Frame {
+        "the {many 0} among {1}[ where {2}] are in one piece[, touching {3}]".into()
+    }
+    fn help(self) -> &'static str {
+        "Holds when all these places are in one piece."
+    }
     fn gives(self, given: &Given) -> Gives {
-        fits(given.kind(1), given.word(3)).map(|()| Sort::Truth)
+        fits(given.kind(1), given.word(3), 3).map(|()| Sort::Truth)
     }
     fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
         let &Ask {
@@ -377,12 +457,18 @@ impl Meaning for Has {
         let word = of.word(0);
         Said::Truth(has(&of.one(1), &with_article(word), word))
     }
+    fn block(self, _: &Parts) -> Frame {
+        "{1} has {a 0}".into()
+    }
+    fn help(self) -> &'static str {
+        "Whether there is such a mark or such a number at a place."
+    }
     fn gives(self, given: &Given) -> Gives {
         read_where(given)?;
         match given.named(0) {
             Named::Layer(layer) if given.puzzle.layers[*layer].values.is_none() => {
                 let name = &given.puzzle.layers[*layer].name;
-                Err(format!(
+                wrong(format!(
                     "'{name}' holds yes or no, and no numbers. Use 'value' to ask for that."
                 ))
             }
@@ -423,6 +509,12 @@ impl Meaning for In {
         let say = |is: &str| words![&one, is, among.the()];
         Said::Truth(Truth::new(say(is), among.loose).or_no(say(not)))
     }
+    fn block(self, _: &Parts) -> Frame {
+        "{0} is one of {1}".into()
+    }
+    fn help(self) -> &'static str {
+        "Whether a place is one of several others."
+    }
     fn gives(self, given: &Given) -> Gives {
         given.same_kind(0, 1).map(|()| Sort::Truth)
     }
@@ -461,25 +553,36 @@ impl Meaning for Holds {
         let say = |holds: &str| words!["'", rule, holds, &at];
         Said::Truth(Truth::new(say("' holds"), false).or_no(say("' does not hold")))
     }
+    fn block(self, of: &Parts) -> Frame {
+        if of.is_left_out(1) && of.speaks_about_all(0) {
+            "{0} holds".into()
+        } else {
+            "{0} holds for {1}".into()
+        }
+    }
+    fn help(self) -> &'static str {
+        "Whether another rule holds."
+    }
     fn gives(self, given: &Given) -> Gives {
         let name = given.other().name;
         let Some(about) = given.other().about else {
             return match given.sort(1) {
                 None => Ok(Sort::Truth),
-                Some(_) => Err(format!(
+                Some(_) => wrong(format!(
                     "'{name}' speaks about the whole puzzle, not about one place."
                 )),
             };
         };
         let places = about.describe(given.puzzle);
         match given.sort(1) {
-            None => Err(format!(
-                "'{name}' speaks about {places}. Say for which one."
-            )),
+            None => missing_part(
+                1,
+                format!("'{name}' speaks about {places}. Say for which one."),
+            ),
             Some(at) if at.kind() == about.kind() => Ok(Sort::Truth),
             Some(at) => {
                 let at = at.describe(given.puzzle);
-                Err(format!("'{name}' speaks about {places}, not about {at}."))
+                wrong(format!("'{name}' speaks about {places}, not about {at}."))
             }
         }
     }

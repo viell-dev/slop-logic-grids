@@ -321,7 +321,7 @@
   },
   {
     "file": { "rules": [{ "must": ["connected", "s", ["every", "inner side"], ["value", "wall", "s"]] }] },
-    "at": "rules/0/must",
+    "at": "rules/0/must/4",
     "text": "Sides can touch at a cell or at a corner. Say which one is meant."
   },
   {
@@ -341,7 +341,7 @@
   },
   {
     "file": { "rules": [{ "must": ["value", "digit"] }] },
-    "at": "rules/0/must",
+    "at": "rules/0/must/2",
     "text": "'digit' lies on cells. Say on which one."
   },
   {
