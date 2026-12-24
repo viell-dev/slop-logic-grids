@@ -119,8 +119,8 @@ export class Puzzle {
    * about places that miss something or hold what the player couldn't enter.
    */
   answer(values?: Values): Draft {
-    const inEnd = ({ end, open, odd, misprinted }: Layer): Iterable<[Place, Value | null]> =>
-      [...end, ...[...open, ...odd, ...misprinted].map((place): [Place, null] => [place, null])];
+    const inEnd = ({ printed, end, open, odd, misprinted }: Layer): Iterable<[Place, Value | null]> =>
+      [...end, ...[...open, ...odd, ...misprinted].filter((place) => !printed.has(place)).map((place): [Place, null] => [place, null])];
     return Object.fromEntries(this.layers.map((name, i) => {
       const placed = [...(values?.[i] ?? inEnd(this.entered.layers[i]!))];
       return [name, Object.fromEntries(placed.map(([place, value]) => [this.plane.name(place), value]))];
