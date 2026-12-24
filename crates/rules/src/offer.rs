@@ -1,5 +1,5 @@
 //! Which ready-made rules can say something about a thing in a puzzle, for an author to choose from.
-use crate::form::{Kind, Layer, Mark, Problem, Puzzle, Set, names, read_board, read_text};
+use crate::form::{Item, Kind, Layer, Mark, Problem, Puzzle, Set, names, read_board, read_text};
 use crate::grids::Spot;
 use crate::ready::{self, Blank};
 use crate::say::{Sentence, Sentences};
@@ -161,7 +161,7 @@ impl Shelf<'_> {
     fn fits(&self, blank: &Blank) -> Vec<Fit> {
         let usual = || blank.usual.map(|usual| Fit::new(usual.clone()));
         let thing = |value: Value| vec![Fit::new(value).thing()];
-        let is_cells = |layer: &Layer| layer.on == Kind::CELL;
+        let holds_numbers = |layer: &Layer| layer.on == Kind::CELL && layer.values.is_some();
         let is_line = |layer: &Layer| layer.on == Kind::SIDE && layer.values.is_none();
         let lies_everywhere = |layer: &Layer| layer.lies.iter().all(|&lies| lies);
         match (blank.is, self.thing) {
@@ -169,11 +169,13 @@ impl Shelf<'_> {
             (ready::A_NUMBER, _) => vec![usual().unwrap_or_else(|| Fit::new(Value::Null))],
 
             ("a layer of numbers on the cells", _) => {
-                self.layers(|layer| is_cells(layer) && layer.values.is_some())
+                self.layers(|layer| holds_numbers(layer) && layer.names.is_none())
             }
+            ("a layer of numbers or names on the cells", _) => self.layers(holds_numbers),
             ("a layer of yes or no on the cells", _) => {
-                self.layers(|layer| is_cells(layer) && layer.values.is_none())
+                self.layers(|layer| layer.on == Kind::CELL && layer.values.is_none())
             }
+            ("a layer of yes or no on any sides", _) => self.layers(is_line),
             ("a layer of yes or no on the inner sides", _) => {
                 self.layers(|layer| is_line(layer) && !lies_everywhere(layer))
             }
@@ -182,6 +184,11 @@ impl Shelf<'_> {
             }
 
             ("a mark on the sides", Thing::Mark(mark)) if mark.on == Spot::Side => {
+                thing(mark.name[..].into())
+            }
+            ("a mark with numbers on the sides or corners", Thing::Mark(mark))
+                if mark.on != Spot::Cell && mark.numbered =>
+            {
                 thing(mark.name[..].into())
             }
             ("a mark with numbers on the cells", Thing::Mark(mark))
@@ -196,7 +203,7 @@ impl Shelf<'_> {
             }
             // Where no cell may stay empty, there is a number in every cell.
             ("a mark on the cells, or a layer of numbers", Thing::Set(_) | Thing::Areas(_)) => {
-                self.layers(|layer| is_cells(layer) && layer.values.is_some() && layer.empty)
+                self.layers(|layer| holds_numbers(layer) && layer.empty)
             }
             ("cells", Thing::Mark(mark)) if mark.on == Spot::Cell => {
                 thing(json!(["given", mark.name]))
@@ -210,9 +217,24 @@ impl Shelf<'_> {
                 | "places that have cells",
                 Thing::Set(set),
             ) if has_cells(set) => thing(json!(["given", set.name])),
+            ("items of two cells in order", Thing::Set(set))
+                if self.ordered && all_items(set, |item| cells(item) == 2) =>
+            {
+                thing(json!(["given", set.name]))
+            }
+            ("clues in order along a line", Thing::Set(set)) if tells(set, &RUN) => {
+                thing(json!(["given", set.name]))
+            }
+            ("coloured clues in order along a line", Thing::Set(set))
+                if tells(set, &RUN) && tells(set, &[KIND]) =>
+            {
+                thing(json!(["given", set.name]))
+            }
             ("a number that is written on the items", Thing::Set(set)) => {
-                let fields = set.fields.iter().map(|name| name[..].into());
-                fields.map(Fit::new).collect()
+                let is_for_runs =
+                    |name: &&String| name[..] == *KIND || RUN[1..].contains(&&name[..]);
+                let fields = set.fields.iter().filter(|name| !is_for_runs(name));
+                fields.map(|name| Fit::new(name[..].into())).collect()
             }
 
             ("places that have cells", _) => {
@@ -242,7 +264,24 @@ impl Shelf<'_> {
     }
 }
 
+/// What a clue for a run of cells says: how long it is, the how manieth on its line, and of how many.
+const RUN: [&str; 3] = ["number", "nth", "of"];
+/// What the cells of the run hold.
+const KIND: &str = "kind";
+
+fn cells(item: &Item) -> usize {
+    let mut holds = item.holds.iter();
+    let cells = holds.find(|(kind, _)| *kind == Kind::CELL);
+    cells.map_or(0, |(_, cells)| cells.len())
+}
 fn has_cells(set: &Set) -> bool {
-    let mut holds = set.items.iter().flat_map(|item| &item.holds);
-    holds.any(|&(kind, _)| kind == Kind::CELL)
+    set.items.iter().any(|item| cells(item) > 0)
+}
+fn all_items(set: &Set, holds: impl Fn(&Item) -> bool) -> bool {
+    !set.items.is_empty() && set.items.iter().all(holds)
+}
+fn tells(set: &Set, fields: &[&str]) -> bool {
+    fields
+        .iter()
+        .all(|name| set.fields.iter().any(|field| field == name))
 }

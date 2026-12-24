@@ -105,7 +105,7 @@ fn rules_are_offered() {
     let told = json::offer(&file, &json!({ "about": "dot" }).to_string());
     assert_eq!(told.as_object().unwrap().len(), 1, "{told}");
     assert_eq!(
-        told["offers"][1],
+        told["offers"][2],
         json!({
             "use": "so many times",
             "with": { "where": "where", "dot": "dot", "digit": "digit", "times": 2 },

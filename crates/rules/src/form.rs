@@ -11,8 +11,8 @@ mod sort;
 mod spell;
 mod tree;
 
-pub use problem::{Problem, Report, Step, step};
-pub use puzzle::{Answer, Areas, Entry, Layer, Links, Mark, Place, Puzzle, Rule, Set};
+pub use problem::{Problem, Report, Step, missing, step};
+pub use puzzle::{Answer, Areas, Entry, Item, Layer, Links, Mark, Place, Puzzle, Rule, Set};
 pub use read::{names, quote, read_board, read_text, whole};
 pub use slot::{Given, Slot, Takes, Thing, Words};
 pub use sort::{Kind, Sort};

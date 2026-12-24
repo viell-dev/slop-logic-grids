@@ -151,6 +151,18 @@ fn a_message_names_the_blank() {
                 "with/line: The puzzle has no layer or mark called 'lines'. Needed here is a layer of yes or no on the inner sides.",
             ],
         ),
+        // Its own pieces need more than what is missing, but the file only shows the blanks.
+        (
+            json!({ "use": "runs", "with": { "clue": null } }),
+            &[
+                "with/clue: Something is missing here: clues in order along a line.",
+                "with/star: Something is missing here: a layer of yes or no on the cells.",
+            ],
+        ),
+        (
+            json!({ "use": "runs", "with": { "clue": ["given", "cage"], "star": "star" } }),
+            &["use: The puzzle has no layer or mark called 'of'. 'runs' needs that."],
+        ),
         // The piece above the blank complains about this one.
         (
             json!({ "use": "one loop", "with": { "line": "star" } }),

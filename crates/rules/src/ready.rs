@@ -3,7 +3,7 @@
 //!
 //! In there, `{digit}` stands for what is filled in. New names begin with `$`, so that they don't
 //! get in the way of those in a file.
-use crate::form::{Report, Step, quote, step};
+use crate::form::{Report, Step, missing, quote, step};
 use serde_json::{Map, Value};
 use std::sync::LazyLock;
 
@@ -87,6 +87,9 @@ impl<'a> Filled<'a> {
         list.iter().enumerate().map(part).collect()
     }
 
+    pub fn name(&self) -> String {
+        quote(Some(&self.rule["use"]))
+    }
     fn blank(&self, blank: &str) -> &'static Value {
         self.ready
             .map_or(&Value::Null, |ready| &ready["blanks"][blank])
@@ -110,36 +113,35 @@ impl<'a> Filled<'a> {
     }
 
     /// Complains about everything that has nothing to do with the pieces.
-    pub fn look_over(&self, report: &Report) {
-        let name = &self.rule["use"];
+    pub fn look_over(&self, grid: &str, report: &Report) {
         let Some(ready) = self.ready else {
             let path = ["use".into()];
-            if name.is_null() {
+            if self.rule["use"].is_null() {
                 report.gap::<()>("the name of a ready-made rule", &path);
             } else {
-                let text = format!("There is no ready-made rule called {}.", quote(Some(name)));
+                let text = format!("There is no ready-made rule called {}.", self.name());
                 report.fail::<()>(text, &path);
             }
             return;
         };
-        let with = match self.rule.get("with") {
-            None => return,
-            Some(Value::Object(with)) => with,
-            Some(_) => {
-                let text = "'with' holds what is filled in, by the names of the blanks.";
-                return report.fail(text, &["with".into()]).unwrap_or_default();
-            }
-        };
-        let blanks = ready["blanks"].as_object();
-        for (blank, given) in with {
-            let path = ["with".into(), blank[..].into()];
-            let known = blanks.is_some_and(|blanks| blanks.contains_key(blank));
-            if !known {
-                let all = blanks.into_iter().flat_map(Map::keys).cloned();
-                let all: Vec<_> = all.collect();
+        if let Some(only) = ready["grid"].as_str().filter(|&only| only != grid) {
+            let text = format!("{} is only for a grid of {only}s.", self.name());
+            return report.fail(text, &["use".into()]).unwrap_or_default();
+        }
+        let with = self.rule.get("with");
+        if with.is_some_and(|with| !with.is_object()) {
+            let text = "'with' holds what is filled in, by the names of the blanks.";
+            report.fail::<()>(text, &["with".into()]);
+        }
+        let way = |blank: &str| ["with".into(), blank.into()];
+        for (blank, given) in with.and_then(Value::as_object).into_iter().flatten() {
+            let path = way(blank);
+            if self.blank(blank).is_null() {
+                let all = ready["blanks"].as_object().into_iter().flat_map(Map::keys);
+                let all: Vec<_> = all.cloned().collect();
                 let text = format!(
                     "{} has no blank called '{blank}'. It has: {}.",
-                    quote(Some(name)),
+                    self.name(),
                     all.join(", ")
                 );
                 report.fail::<()>(text, &path);
@@ -156,27 +158,47 @@ impl<'a> Filled<'a> {
                 report.fail::<()>(text, &path);
             }
         }
+        for blank in self.missing() {
+            let needs = self.blank(blank)["is"].as_str().unwrap_or_default();
+            report.gap::<()>(needs, &way(blank));
+        }
     }
 
-    /// The way in the file to what the reader has found at `path` of the whole rule. If that is a
-    /// blank, it also says what goes in there.
-    pub fn way(&self, path: &[Step]) -> (Vec<Step>, Option<&'static str>) {
+    /// The blanks that nothing is in.
+    fn missing(&self) -> impl Iterator<Item = &'static str> {
+        let blanks = self.ready.and_then(|ready| ready["blanks"].as_object());
+        let names = blanks.into_iter().flat_map(Map::keys);
+        names
+            .map(|name| &name[..])
+            .filter(|name| self.given(name).is_null())
+    }
+
+    /// Turns a problem at `path` of the whole rule into one with the file, which only shows the
+    /// blanks. Nothing if the reader just stumbles over a blank that is missing elsewhere.
+    pub fn tell(&self, text: String, path: &[Step], gap: bool) -> Option<(Vec<Step>, String)> {
         let is_filled = |key: &str| path.first() == Some(&key.into());
         if !is_filled("each") && !is_filled("must") {
-            return (path.to_vec(), None);
+            return Some((path.to_vec(), text));
         }
         let mut blanks = self.blanks.iter();
         let inside = blanks.clone().find(|(at, _)| path.starts_with(at));
         // A piece complains about what is filled in right below it.
         let below = || blanks.find(|(at, _)| at.len() == path.len() + 1 && at.starts_with(path));
         let Some((at, blank)) = inside.or_else(below) else {
-            return (vec!["use".into()], None);
+            let is_whole = self.missing().next().is_none();
+            let text = format!("{text} {} needs that.", self.name());
+            return is_whole.then(|| (vec!["use".into()], text));
         };
         let deeper = path.get(at.len()..).unwrap_or_default();
         let mut way = vec!["with".into(), (*blank).into()];
         way.extend(deeper.iter().cloned());
         let needs = self.blank(blank)["is"].as_str();
-        (way, needs.filter(|_| deeper.is_empty()))
+        let text = match needs.filter(|_| deeper.is_empty()) {
+            Some(needs) if gap => missing(needs),
+            Some(needs) => format!("{text} Needed here is {needs}."),
+            None => text,
+        };
+        Some((way, text))
     }
 
     /// The parts of its sentence: some text, and the blank that follows it. `{many digit}` stands

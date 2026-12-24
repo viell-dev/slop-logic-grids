@@ -30,6 +30,8 @@ pub struct Layer {
     pub known: Vec<Option<Entry>>,
     /// The numbers it can hold in order, or nothing if it holds yes or no.
     pub values: Option<Vec<i32>>,
+    /// What its numbers stand for, if they only are names. The first one is 1.
+    pub names: Option<Vec<String>>,
     /// Whether a place may stay without a number.
     pub empty: bool,
     /// Something that the rules need and nobody enters.

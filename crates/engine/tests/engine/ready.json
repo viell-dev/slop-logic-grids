@@ -41,6 +41,53 @@
         ["=", ["value", "goal", "g"], ["sum", "x", ["at", "g", "cell"], ["either", ["has", "digit", "x"], ["value", "digit", "x"], 0]]]] }]
     }
   ],
+  "multiply": [
+    {
+      "grids": [["square", 3, 2], ["square", 3, 3]],
+      "layers": { "digit": { "on": "cell", "from": 0, "to": 4, "empty": true } },
+      "sets": { "cage": [{ "cells": ["f:0,0", "f:1,0"], "goal": 6 }, { "cells": ["f:0,1", "f:1,1"], "goal": null }] },
+      "with": { "digit": "digit", "group": ["given", "cage"], "product": "goal" },
+      "same": [{ "each": ["g", ["where", "h", ["given", "cage"], ["has", "goal", "h"]]], "must": ["=", ["value", "goal", "g"],
+        ["*", ["value", "digit", ["first", ["at", "g", "cell"]]], ["value", "digit", ["last", ["at", "g", "cell"]]]]] }],
+      "granted": [{ "each": ["c", ["every", "cell"]], "must": ["has", "digit", "c"] }]
+    }
+  ],
+  "add up around": [
+    {
+      "grids": [["square", 3, 2], ["square", 3, 3]],
+      "layers": { "digit": { "on": "cell", "from": 1, "to": 3 } },
+      "marks": { "clue": { "on": "corner", "at": { "v:1,1": 9, "v:2,1": 7 } } },
+      "with": { "digit": "digit", "clue": "clue" },
+      "same": [{ "each": ["v", ["given", "clue"]], "must": ["=", ["value", "clue", "v"], ["sum", "c", ["where", "d", ["every", "cell"], ["in", "v", ["at", "d", "corner"]]], ["value", "digit", "c"]]] }]
+    }
+  ],
+  "all the same": [
+    {
+      "grids": [["square", 3, 2], ["square", 3, 3]],
+      "layers": { "digit": { "on": "cell", "from": 1, "to": 3, "empty": true } },
+      "sets": { "cage": [{ "cells": ["f:0,0", "f:1,0", "f:1,1"] }, { "cells": ["f:0,1", "f:2,0"] }] },
+      "with": { "digit": "digit", "group": ["given", "cage"] },
+      "same": [{ "each": ["g", ["given", "cage"]], "must": ["not", ["some", "x", ["at", "g", "cell"], ["some", "y", ["at", "g", "cell"], ["<", ["value", "digit", "x"], ["value", "digit", "y"]]]]] }]
+    }
+  ],
+  "never three alike": [
+    {
+      "grids": [["square", 4, 2], ["square", 5, 4]],
+      "layers": { "digit": { "on": "cell", "from": 0, "to": 1 } },
+      "with": { "digit": "digit" },
+      "same": [{ "each": ["l", ["lines", "any"]], "must": ["not", ["some", "x", ["at", "l", "cell"], ["some", "y", ["at", "l", "cell"], ["some", "z", ["at", "l", "cell"], ["and",
+        ["=", ["position", "y", ["at", "l", "cell"]], ["+", 1, ["position", "x", ["at", "l", "cell"]]]], ["=", ["position", "z", ["at", "l", "cell"]], ["+", 2, ["position", "x", ["at", "l", "cell"]]]],
+        ["=", ["value", "digit", "x"], ["value", "digit", "y"]], ["=", ["value", "digit", "y"], ["value", "digit", "z"]]]]]]] }]
+    }
+  ],
+  "as often as": [
+    {
+      "grids": [["square", 4, 2], ["square", 4, 4]],
+      "layers": { "digit": { "on": "cell", "from": 0, "to": 1 } },
+      "with": { "digit": "digit" },
+      "same": [{ "each": ["l", ["lines", "any"]], "must": ["=", ["count", "x", ["at", "l", "cell"]], ["*", 2, ["sum", "x", ["at", "l", "cell"], ["value", "digit", "x"]]]] }]
+    }
+  ],
   "first is the sum": [
     {
       "grids": [["square", 3, 1], ["square", 4, 4]],
@@ -67,6 +114,22 @@
       "with": { "digit": "digit", "line": ["given", "line"], "rise": "never fall" },
       "same": [{ "each": ["g", ["given", "line"]], "must": ["not", ["some", "x", ["at", "g", "cell"], ["some", "y", ["before", "x", ["at", "g", "cell"]],
         ["<", ["value", "digit", "x"], ["value", "digit", "y"]]]]] }]
+    }
+  ],
+  "points to": [
+    {
+      "grids": [["square", 3, 2], ["square", 3, 3]],
+      "layers": { "digit": { "on": "cell", "from": 1, "to": 3 } },
+      "sets": { "sign": [{ "cells": ["f:1,0", "f:0,0"] }, { "cells": ["f:1,0", "f:1,1"] }] },
+      "with": { "digit": "digit", "sign": ["given", "sign"] },
+      "same": [{ "each": ["g", ["given", "sign"]], "must": ["not", ["=", ["value", "digit", ["last", ["at", "g", "cell"]]], ["most", "x", ["at", "g", "cell"], ["value", "digit", "x"]]]] }]
+    },
+    {
+      "grids": [["square", 3, 2], ["square", 3, 3]],
+      "layers": { "digit": { "on": "cell", "from": 1, "to": 3 } },
+      "sets": { "sign": [{ "cells": ["f:1,0", "f:0,0"] }] },
+      "with": { "digit": "digit", "sign": ["given", "sign"], "smaller": "larger" },
+      "same": [{ "each": ["g", ["given", "sign"]], "must": ["not", ["=", ["value", "digit", ["last", ["at", "g", "cell"]]], ["least", "x", ["at", "g", "cell"], ["value", "digit", "x"]]]] }]
     }
   ],
   "far apart": [
@@ -141,6 +204,16 @@
         { "each": ["x", ["every", "cell"]], "must": ["all", "s", ["where", "t", ["at", "x", "inner side"], ["not", ["has", "dot", "t"]]],
           ["all", "y", ["at", "s", "cell"], ["!=", ["value", "digit", "y"], ["+", 2, ["value", "digit", "x"]]]]] }
       ]
+    }
+  ],
+  "at least apart": [
+    {
+      "grids": [["square", 3, 2], ["square", 3, 3]],
+      "layers": { "digit": { "on": "cell", "from": 1, "to": 4 } },
+      "marks": { "dot": { "on": "side", "at": ["e:1,0,W", "e:0,1,N"] } },
+      "with": { "digit": "digit", "dot": "dot", "far": 2 },
+      "same": [{ "each": ["s", ["given", "dot"]], "must": ["not", ["some", "x", ["at", "s", "cell"], ["all", "y", ["at", "s", "cell"],
+        ["and", ["<=", ["value", "digit", "x"], ["value", "digit", "y"]], ["<=", ["value", "digit", "y"], ["+", 1, ["value", "digit", "x"]]]]]]] }]
     }
   ],
   "so many times": [
@@ -318,6 +391,44 @@
         ["count", "x", ["ray", "c", "d", "cell"]]]]]] }]
     }
   ],
+  "runs": [
+    {
+      "grids": [["square", 4, 2], ["square", 4, 3]],
+      "layers": { "star": { "on": "cell" } },
+      "marks": { "full": { "on": "cell", "at": ["f:0,0", "f:2,0", "f:3,0", "f:1,1"] }, "bare": { "on": "cell", "at": ["f:1,0", "f:3,1"] }, "one": { "on": "cell", "at": ["f:0,1", "f:2,1"] } },
+      "sets": { "clue": [
+        { "cells": ["f:0,0", "f:1,0", "f:2,0", "f:3,0"], "nth": 1, "of": 2, "number": 1 }, { "cells": ["f:0,0", "f:1,0", "f:2,0", "f:3,0"], "nth": 2, "of": 2, "number": 2 },
+        { "cells": ["f:0,1", "f:1,1", "f:2,1", "f:3,1"], "nth": 1, "of": 1, "number": 2 }, { "cells": ["f:3,1"], "nth": 0, "of": 0, "number": 0 }
+      ] },
+      "with": { "star": "star", "clue": ["given", "clue"] },
+      "same": [
+        { "each": ["c", ["given", "full"]], "must": ["value", "star", "c"] },
+        { "each": ["c", ["given", "bare"]], "must": ["not", ["value", "star", "c"]] },
+        { "must": ["=", 1, ["count", "c", ["given", "one"], ["value", "star", "c"]]] }
+      ]
+    }
+  ],
+  "coloured runs": [
+    {
+      "grids": [["square", 4, 2], ["square", 4, 3]],
+      "layers": { "paint": { "on": "cell", "from": 1, "to": 2, "empty": true } },
+      "marks": { "two": { "on": "cell", "at": ["f:2,0", "f:1,1"] }, "no two": { "on": "cell", "at": ["f:0,0", "f:3,1"] }, "no one": { "on": "cell", "at": ["f:3,0", "f:0,1", "f:2,1", "f:3,1"] }, "one": { "on": "cell", "at": ["f:0,1", "f:2,1"] },
+        "above": { "on": "cell", "at": ["f:0,0", "f:1,0", "f:2,0", "f:3,0"] } },
+      "sets": { "clue": [
+        { "cells": ["f:0,0", "f:1,0", "f:2,0", "f:3,0"], "nth": 1, "of": 2, "number": 1, "kind": 1 }, { "cells": ["f:0,0", "f:1,0", "f:2,0", "f:3,0"], "nth": 2, "of": 2, "number": 2, "kind": 2 },
+        { "cells": ["f:0,1", "f:1,1", "f:2,1", "f:3,1"], "nth": 1, "of": 1, "number": 2, "kind": 2 }, { "cells": ["f:3,1"], "nth": 0, "of": 0, "number": 0, "kind": 1 }
+      ] },
+      "with": { "colour": "paint", "clue": ["given", "clue"] },
+      "same": [
+        { "each": ["c", ["given", "two"]], "must": ["=", 2, ["value", "paint", "c"]] },
+        { "each": ["c", ["given", "no two"]], "must": ["not", ["=", 2, ["value", "paint", "c"]]] },
+        { "each": ["c", ["given", "no one"]], "must": ["not", ["=", 1, ["value", "paint", "c"]]] },
+        { "must": ["=", 1, ["count", "c", ["given", "one"], ["=", 2, ["value", "paint", "c"]]]] },
+        { "must": ["=", 1, ["count", "c", ["given", "above"], ["=", 1, ["value", "paint", "c"]]]] },
+        { "must": ["=", 2, ["count", "c", ["given", "above"], ["=", 2, ["value", "paint", "c"]]]] }
+      ]
+    }
+  ],
   "one loop": [
     {
       "grids": [["square", 3, 3], ["square", 4, 4], ["triangle", 3, 3], ["hexagon", 3, 3]],
@@ -396,6 +507,42 @@
         ["all", "s", ["at", "c", "inner side"], ["=", ["value", "line", "s"], ["value", "line", ["opposite", "s", "c"]]]]] }]
     }
   ],
+  "turns beside": [
+    {
+      "grids": [["square", 3, 3], ["square", 5, 5]],
+      "layers": { "line": { "on": "inner side" } },
+      "marks": { "ring": { "on": "cell", "at": ["f:1,1"] } },
+      "with": { "line": "line", "place": ["given", "ring"] },
+      "same": [{ "each": ["c", ["given", "ring"]], "must": ["some", "s", ["at", "c", "inner side"], ["not", ["if", ["value", "line", "s"], ["value", "line", ["opposite", "s", ["first", ["where", "x", ["at", "s", "cell"], ["in", "x", ["at", "c", "cell"]]]]]]]]] }],
+      "granted": [{ "each": ["c", ["every", "cell"]], "must": [">", 3, ["count", "s", ["at", "c", "side"], ["value", "line", "s"]]] }]
+    },
+    {
+      "grids": [["square", 3, 3], ["square", 5, 5]],
+      "layers": { "line": { "on": "inner side" } },
+      "marks": { "ring": { "on": "cell", "at": ["f:1,1"] } },
+      "with": { "line": "line", "place": ["given", "ring"], "turns": "goes straight through both of" },
+      "same": [{ "each": ["c", ["given", "ring"]], "must": ["all", "s", ["at", "c", "inner side"], ["if", ["value", "line", "s"], ["value", "line", ["opposite", "s", ["first", ["where", "x", ["at", "s", "cell"], ["in", "x", ["at", "c", "cell"]]]]]]]] }],
+      "granted": [{ "each": ["c", ["every", "cell"]], "must": [">", 3, ["count", "s", ["at", "c", "side"], ["value", "line", "s"]]] }]
+    }
+  ],
+  "never uses": [
+    {
+      "grids": [["square", 3, 2], ["square", 3, 3]],
+      "layers": { "line": { "on": "side" } },
+      "marks": { "cross": { "on": "side", "at": ["e:0,1,N", "e:0,0,W"] } },
+      "with": { "line": "line", "cross": "cross" },
+      "same": [{ "must": ["=", 0, ["count", "s", ["given", "cross"], ["value", "line", "s"]]] }]
+    }
+  ],
+  "count the sides": [
+    {
+      "grids": [["square", 2, 2], ["square", 3, 3]],
+      "layers": { "line": { "on": "side" } },
+      "marks": { "clue": { "on": "cell", "at": { "f:0,0": 3, "f:1,1": 1 } } },
+      "with": { "line": "line", "clue": "clue" },
+      "same": [{ "each": ["c", ["given", "clue"]], "must": ["=", 4, ["+", ["value", "clue", "c"], ["count", "s", ["at", "c", "side"], ["not", ["value", "line", "s"]]]]] }]
+    }
+  ],
   "size of the area": [
     {
       "grids": [["square", 3, 3], ["square", 4, 4], ["hexagon", 3, 3]],
@@ -404,6 +551,16 @@
       "areas": { "room": { "same": ["c", ["value", "star", "c"]] } },
       "with": { "room": "room", "clue": "clue" },
       "same": [{ "each": ["g", ["areas", "room"]], "must": ["all", "c", ["at", "g", "cell"], ["if", ["has", "clue", "c"], ["=", ["value", "clue", "c"], ["count", "x", ["at", "g", "cell"]]]]] }]
+    }
+  ],
+  "rectangles": [
+    {
+      "grids": [["square", 3, 3], ["square", 4, 4]],
+      "layers": { "wall": { "on": "inner side" } },
+      "areas": { "room": { "walls": "wall" } },
+      "with": { "room": "room" },
+      "same": [{ "each": ["v", ["every", "inner corner"]], "must": ["not", ["and", ["=", 2, ["count", "s", ["at", "v", "side"], ["value", "wall", "s"]]],
+        ["some", "s", ["at", "v", "side"], ["and", ["value", "wall", "s"], ["not", ["value", "wall", ["opposite", "s", "v"]]]]]]] }]
     }
   ],
   "every size": [

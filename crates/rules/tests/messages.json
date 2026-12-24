@@ -105,6 +105,31 @@
     "text": "The layer 'x' needs whole numbers 'from' and 'to', at most 1000 of them."
   },
   {
+    "file": { "layers": { "x": { "on": "cell", "names": ["sun", "sun"] } } },
+    "at": "",
+    "text": "The names in the layer 'x' have to be different texts, at most 1000 of them."
+  },
+  {
+    "file": { "layers": { "x": { "on": "cell", "names": ["sun", 2] } } },
+    "at": "",
+    "text": "The names in the layer 'x' have to be different texts, at most 1000 of them."
+  },
+  {
+    "file": { "layers": { "x": { "on": "cell", "names": "sun" } } },
+    "at": "",
+    "text": "The names in the layer 'x' have to be different texts, at most 1000 of them."
+  },
+  {
+    "file": { "layers": { "x": { "on": "cell", "names": ["sun"], "from": 1 } } },
+    "at": "",
+    "text": "The layer 'x' holds either numbers or names."
+  },
+  {
+    "file": { "grid": { "kind": "triangle", "wide": 3, "high": 3 }, "marks": {}, "sets": {}, "areas": { "room": { "walls": "wall" } }, "rules": [{ "use": "rectangles", "with": { "room": "room" } }] },
+    "at": "rules/0/use",
+    "text": "'rectangles' is only for a grid of squares."
+  },
+  {
     "file": { "marks": { "dot": { "on": "line", "at": [] } } },
     "at": "",
     "text": "The mark 'dot' has to say whether it lies on a cell, side or corner."

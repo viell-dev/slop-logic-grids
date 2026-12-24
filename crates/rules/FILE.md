@@ -48,9 +48,10 @@ names cells that are missing.
 **A layer** says where it lies with `on`: on every `cell`, `side`, `corner`, `inner side` or
 `inner corner`, once for the whole `puzzle`, or on each of some marks or items, as
 `{ "given": "dot" }`. It holds yes or no, unless it says which numbers: `from` and `to`, or a list
-`values`. With `"empty": true` a place may stay without a number. `"hidden": true` is for something
-that the rules need and nobody enters, such as which tent belongs to which tree. Answers that differ
-only there count as one.
+`values`. If the numbers only stand for something, as with symbols, colours or letters, there are
+`names` instead, such as `["sun", "moon"]`: the first one is 1, and so on. With `"empty": true` a
+place may stay without a number. `"hidden": true` is for something that the rules need and nobody
+enters, such as which tent belongs to which tree. Answers that differ only there count as one.
 
 **A mark** lies `on` a cell, side or corner. `at` lists the places, or gives a number for each.
 
