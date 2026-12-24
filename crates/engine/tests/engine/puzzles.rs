@@ -18,6 +18,8 @@ fn all(folder: &str) -> Vec<(String, Value)> {
 }
 /// The answer in the file leaves out the places that hold a no.
 fn has_only_its_answer(name: &str, file: &Value) {
+    let told = json::check(&file.to_string(), &file["answer"].to_string(), &within(60));
+    assert_eq!(told["verdict"], "right", "{name}: {told}");
     let mut told = json::prove(&file.to_string(), &within(60));
     assert_eq!(told["verdict"], "one", "{name}: {told}");
     let answer = &mut told["answers"][0];
