@@ -654,5 +654,93 @@
     "must": ["=", ["sum", "x", ["where", "x", ["at", "c", "cell"], ["value", "star", "x"]], ["value", "digit", "x"]], ["sum", "x", ["where", "x", ["at", "c", "cell"], ["value", "moon", "x"]], ["value", "digit", "x"]]],
     "says": "For every cell, the sum of the digits of the cells with star next to the cell equals the sum of the digits of the cells with moon next to the cell.",
     "shows": "for every cell A among all cells, the sum over every cell B among those cells B among cells touching cell A by side where cell B has a star of the digit of cell B is the sum over every cell C among those cells C among cells touching cell A by side where cell C has a moon of the digit of cell C"
+  },
+  {
+    "must": ["=", ["count", "x", ["where", "y", ["every", "cell"], ["=", ["value", "digit", "y"], 3]], ["value", "star", "x"]], 2],
+    "says": "There are exactly 2 cells where the cell has star, out of the cells where the digit of the cell is 3.",
+    "shows": "how many cells among those cells among all cells where the digit of the cell is 3 where the cell has a star is 2"
+  },
+  {
+    "must": ["=", ["count", "x", ["every", "cell"], ["and", ["value", "star", "x"], ["value", "moon", "x"]]], 2],
+    "says": "There are exactly 2 cells where the cell has star, and the cell has moon.",
+    "shows": "how many cells among all cells where the cell has a star and the cell has a moon is 2"
+  },
+  {
+    "must": ["=", ["count", "x", ["where", "y", ["every", "cell"], ["=", ["value", "digit", "y"], 3]], ["and", ["value", "star", "x"], ["value", "moon", "x"]]], 2],
+    "says": "There are exactly 2 cells where (the cell has star, and the cell has moon), out of the cells where the digit of the cell is 3.",
+    "shows": "how many cells among those cells among all cells where the digit of the cell is 3 where the cell has a star and the cell has a moon is 2"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["count", "x", "c", ["value", "star", "x"]], 1],
+    "says": "For every cell A, there is exactly 1 cell B where cell B has star, out of cell A.",
+    "shows": "for every cell A among all cells, how many cells B among cell A where cell B has a star is 1"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["count", "x", "c", ["=", ["value", "digit", "x"], 3]], 1],
+    "says": "For every cell A, there is exactly 1 cell B where the digit of cell B is 3, out of cell A.",
+    "shows": "for every cell A among all cells, how many cells B among cell A where the digit of cell B is 3 is 1"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["in", "c", ["after", ["first", ["every", "cell"]], ["where", "x", ["every", "cell"], ["value", "star", "x"]]]],
+    "says": "Every cell is one of the cells with star after the first cell.",
+    "shows": "for every cell A among all cells, cell A is one of those after the first of all cells among those cells B among all cells where cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["in", "c", ["before", "c", "c"]],
+    "says": "For every cell, the cell is one of the cells before the cell, out of the cell.",
+    "shows": "for every cell among all cells, the cell is one of those before the cell among the cell"
+  },
+  {
+    "must": ["=", ["sum", "x", ["every", "cell"], ["count", "y", ["at", "x", "cell"], ["value", "star", "y"]]], 8],
+    "says": "8 is the sum of the number of cells with star next to the cell for every cell.",
+    "shows": "the sum over every cell A among all cells of how many cells B among cells touching cell A by side where cell B has a star is 8"
+  },
+  {
+    "must": ["=", ["sum", "x", ["every", "cell"], ["count", "y", ["at", "x", "cell"], ["!=", ["value", "digit", "y"], ["value", "digit", "x"]]]], 8],
+    "says": "8 is the sum of (the number of cells B next to cell A where the digit of cell B differs from the digit of cell A) for every cell A.",
+    "shows": "the sum over every cell A among all cells of how many cells B among cells touching cell A by side where the digit of cell B is not the digit of cell A is 8"
+  },
+  {
+    "must": ["=", ["count", "x", ["every", "cell"], ["=", ["value", "digit", "x"], 3]], ["sum", "x", ["where", "x", ["every", "cell"], ["=", ["value", "digit", "x"], 3]], ["value", "digit", "x"]]],
+    "says": "(The number of cells where the digit of the cell is 3) equals the sum of the digits of the cells where the digit of the cell is 3.",
+    "shows": "how many cells A among all cells where the digit of cell A is 3 is the sum over every cell B among those cells B among all cells where the digit of cell B is 3 of the digit of cell B"
+  },
+  {
+    "must": ["=", ["value", "rain"], ["=", ["sum", "x", ["every", "cell"], ["value", "digit", "x"]], ["count", "x", ["every", "cell"], ["=", ["value", "digit", "x"], 3]]]],
+    "says": "There is a rain exactly when (the sum of the digits of all cells equals the number of cells where the digit of the cell is 3).",
+    "shows": "there is a rain exactly when the sum over every cell A among all cells of the digit of cell A is how many cells B among all cells where the digit of cell B is 3"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["value", "star", "c"], ["value", "digit", "c"]],
+    "says": "For every cell, the digit of the cell equals 1 if the cell has star, otherwise 0.",
+    "shows": "for every cell among all cells, the cell has a star is the digit of the cell"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["!=", ["value", "digit", "c"], ["value", "star", "c"]],
+    "says": "For every cell, the digit of the cell differs from 1 if the cell has star, otherwise 0.",
+    "shows": "for every cell among all cells, the digit of the cell is not the cell has a star"
+  },
+  {
+    "use": "even or odd",
+    "with": { "digit": "digit", "place": ["where", "x", ["every", "cell"], ["some", "y", ["at", "x", "cell"], [">", ["value", "digit", "y"], ["value", "digit", "x"]]]] },
+    "says": "Every (cell A where for at least one cell B next to cell A, the digit of cell B is more than the digit of cell A) has an even digit.",
+    "shows": "for every cell A among those cells A among all cells where for at least one cell B among cells touching cell A by side, the digit of cell B is more than the digit of cell A, the remainder of the digit of cell A divided by 2 is 0"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["in", "c", ["where", "x", "c", ["value", "star", "x"]]],
+    "says": "For every cell A, cell A is one of the cells B where cell B has star, out of cell A.",
+    "shows": "for every cell A among all cells, cell A is one of those cells B among cell A where cell B has a star"
+  },
+  {
+    "must": ["=", ["sum", "x", ["every", "cell"], ["sum", "y", ["at", "x", "cell"], ["count", "z", ["at", "y", "cell"], ["!=", ["value", "digit", "z"], ["value", "digit", "y"]]]]], 8],
+    "says": "8 is the sum of (the sum of (the number of cells C next to cell B where the digit of cell C differs from the digit of cell B) for every cell B next to cell A) for every cell A.",
+    "shows": "the sum over every cell A among all cells of the sum over every cell B among cells touching cell A by side of how many cells C among cells touching cell B by side where the digit of cell C is not the digit of cell B is 8"
   }
 ]
