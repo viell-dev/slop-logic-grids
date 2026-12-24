@@ -115,6 +115,7 @@ it("says what a tool draws, for a name to begin with", () => {
   ]);
   const text = NUMBER_GRIDS.tools[0]!.settings as Extract<Using, { tool: "text" }>["settings"];
   expect(toolWords({ tool: "text", settings: { ...text, weight: 700, backing: "place", backingPaint: { split: ["#22335c", "#c8452f"] } } })).toBe("Bold text on navy and red");
+  expect(toolWords({ tool: "text", settings: { ...text, ink: "#2f6fbf", runsOn: true } })).toBe("Long blue text");
   expect(toolWords({ tool: "fill", settings: { paint: { pattern: "hatch", ink: "#7a3e8f" } } })).toBe("#7a3e8f hatch cell");
   expect(toolWords({ tool: "border", settings: { ink: "#c8452f", width: 0.1, dash: "blank" } })).toBe("Blank border");
 });

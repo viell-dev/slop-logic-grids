@@ -17,11 +17,11 @@ import { writeDesign } from "../document/writeFile";
 import { isArrow, slantOf, stepped, wayOf, type Arrow, type Standing } from "../geometry/arrows";
 import { toField, toSheet, type Field, type Fields } from "../geometry/fields";
 import { lineWords, plural } from "../geometry/kinds";
-import { readPlace, type Place, type Point } from "../geometry/names";
+import { freeName as freePlace, readPlace, type Place, type Point } from "../geometry/names";
 import { boundsOf, type Bounds } from "../geometry/outline";
-import { centreOf, distance, dot, outlineOf } from "../geometry/shape";
+import { centreOf, distance, dot, outlineOf, pointOf } from "../geometry/shape";
 import { followLooks } from "../meaning/follow";
-import { caretBar, caretPicture } from "../sheet/caret";
+import { caretBar, caretPicture, type NextText } from "../sheet/caret";
 import { extentOf } from "../sheet/picture";
 import { topAt } from "../sheet/hits";
 import { aimShapes, caretShapes, choiceShapes, cursorShapes, gripShapes, nearbyDots, previewShapes, rimShapes, shapingShapes, stopShapes, tagShapes } from "../sheet/overlay";
@@ -41,7 +41,7 @@ import { turnedOn, type FillSettings } from "../tools/fill";
 import { cluesAt, ClueStroke, ROOM } from "../tools/clues";
 import { GapStroke, gridPanel, gripAt, gripsOf, GripStroke, gridTool, sameGrip, type Grip, type GridPanel } from "../tools/grid";
 import type { LineSettings } from "../tools/line";
-import { firstWay, headingOf } from "../tools/places";
+import { firstWay, headingOf, landsFree } from "../tools/places";
 import { freeName, tidy, withTool } from "../tools/myTools";
 import { MY_TOOLS, NUMBER_GRIDS, paintedWith, pictureColoursOf, sameSettings, toolsets, withColours, type ReadyMade, type Toolset } from "../tools/readyMade";
 import { PICKER, Selecting, type SelectPress } from "../tools/select";
@@ -298,11 +298,11 @@ export class Studio {
     return this.document.get(drawing, key);
   }
 
-  /** How high the text at the caret is, in cells. */
-  private get caretSize(): number {
-    if (this.labelled !== null) return LABEL.size;
+  /** What the text at the caret looks like. */
+  private get nextText(): NextText {
+    if (this.labelled !== null) return LABEL;
     const using = this.state.selected?.using;
-    return using?.tool === "text" ? using.settings.size : this.state.text.size;
+    return using?.tool === "text" ? using.settings : this.state.text;
   }
 
   // ---- The design ----------------------------------------------------------------------------------------------------
@@ -1399,7 +1399,7 @@ export class Studio {
     }
     const { field, target, way, held } = caret;
     const heading = state.tool === "text" ? headingOf(field.lattice, way) : null;
-    const { shapes, bar } = caretPicture(this.document, state.drawing, { field, target, held, heading }, typing.behind, this.caretSize);
+    const { shapes, bar } = caretPicture(this.document, state.drawing, { field, target, held, heading }, typing.behind, this.nextText);
     state.where = this.whereWords(field, target.place);
     state.content = contentWords(this.document, state.drawing, field, target.place, "text", false);
     // Where the caret is in words is worth announcing once keys have moved it.
@@ -1422,11 +1422,17 @@ export class Studio {
     this.host?.focus({ preventScroll: true });
   }
 
+  /** The caret goes where the keyboard's cursor is, or with Free to that point of the sheet. */
+  private putCaret(field: Field, place: Place): void {
+    const at = landsFree(this.state.text.lands, NO_KEYS) ? freePlace(toSheet(field, pointOf(field.lattice, place))) : place;
+    this.typing.click(field, at, NO_KEYS);
+  }
+
   /** Keys moved the caret: the sheet moves to show it, and where it is gets announced. */
   private keysMovedCaret(): void {
     this.caretByKeys = true;
     const { caret, behind } = this.typing;
-    if (caret) this.reveal(caretBar(this.document, this.state.drawing, caret.field, caret.target, behind, this.caretSize).at);
+    if (caret) this.reveal(caretBar(this.document, this.state.drawing, caret.field, caret.target, behind, this.nextText).at);
   }
 
   // ---- Typing ----------------------------------------------------------------------------------------------------------
@@ -1657,7 +1663,7 @@ export class Studio {
     } else this.cursor = null;
     // The keyboard's cursor of another tool becomes the caret.
     if (tool === "text" && this.cursor) {
-      this.typing.start(this.cursor.field, this.cursor.standing.place);
+      this.putCaret(this.cursor.field, this.cursor.standing.place);
       this.cursor = null;
       this.leftOff = null;
     } else this.resumeTyping();
@@ -2349,7 +2355,7 @@ export class Studio {
     if (this.state.tool === "text") {
       if (!isArrow(key) && key !== "Enter") return false;
       const first = this.firstCursor(this.tools.text);
-      if (!this.typing.caret && first) this.typing.start(first.field, first.standing.place);
+      if (!this.typing.caret && first) this.putCaret(first.field, first.standing.place);
       this.focusField(true);
       this.caretByKeys = true;
       this.refreshOverlay();

@@ -150,8 +150,8 @@ export function toolWords(using: Using): string {
       case "area": return areaWords(using.settings);
       case "symbol": return shapeWords(using.settings);
       case "text": {
-        const { ink, weight, backing, backingPaint } = using.settings;
-        const text = `${weight === 700 ? "bold " : ""}${ink === "auto" ? "" : `${paintWords(ink)} `}text`;
+        const { ink, weight, backing, backingPaint, runsOn } = using.settings;
+        const text = `${runsOn ? "long " : ""}${weight === 700 ? "bold " : ""}${ink === "auto" ? "" : `${paintWords(ink)} `}text`;
         if (!backing) return text;
         return backing === "halo" || backing === "ring" ? `${text} in a ${backing}` : `${text} on ${paintWords(backingPaint ?? "#ffffff")}`;
       }

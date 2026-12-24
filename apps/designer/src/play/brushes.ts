@@ -21,7 +21,7 @@ export type Choice = FillSettings | SymbolMark;
 export interface Added { place: Place; mark: Mark }
 export { choiceKey };
 export type BrushName = "Shade" | "Place";
-export type BrushPlace = Exclude<Lands, "auto">;
+export type BrushPlace = Exclude<Lands, "auto" | "free">;
 export interface Brush {
   name: BrushName;
   choices: Choice[];

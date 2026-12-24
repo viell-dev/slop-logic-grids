@@ -19,6 +19,8 @@ export interface TextLook {
   face: "sans" | "book" | "mono";
   backing?: "halo" | "disc" | "ring" | "box" | "place";
   backingPaint?: Paint;
+  /** Whether it begins at the edge of its cell and goes on over the next ones, and doesn't shrink to fit in there. */
+  runsOn?: true;
 }
 export interface SymbolLook {
   shape: string | { character: string } | { cells: [x: number, y: number][] };

@@ -103,22 +103,25 @@ export function cursorShapes(field: Field, place: Place, stop: Point | null, dra
  */
 export interface Standing { box: Point[]; at: Point; turn: number; empty?: true }
 
+/** The bar of the caret: its middle on the sheet, its height, and how far it is turned around its middle. */
+export interface Bar { at: Point; height: number; turn: number }
+
 /**
  * The caret of Text: a thin outline of the place it writes in, an arrow inside that points the way typing goes, and a
  * blinking bar where the next character appears. Nothing of it lies on a text that stands there: the arrow goes, and the
  * outline of a place smaller than a cell gives way to a box around the text. Without a way to go on there is no arrow. The
  * bar is given on the sheet.
  */
-export function caretShapes(field: Field, place: Place, way: Point | null, bar: { at: Point; height: number } | null, text: Standing | null = null): Shape[] {
+export function caretShapes(field: Field, place: Place, way: Point | null, bar: Bar | null, text: Standing | null = null): Shape[] {
   const { unit, lattice } = field;
   const line = { fill: "none", stroke: HIGHLIGHT, "stroke-width": pixels(0.035 * unit), "stroke-linejoin": "round", "stroke-linecap": "round" };
   const halo = { ...line, stroke: "#ffffff", "stroke-width": pixels(0.08 * unit) };
   const read = readPlace(place);
   const boxed = text !== null && read?.kind !== "cell" && read?.kind !== "part";
-  const turned: Shape["attributes"] = text?.turn ? { transform: `rotate(${text.turn} ${pixels(text.at[0])} ${pixels(text.at[1])})` } : {};
+  const turned = ({ at, turn }: { at: Point; turn: number }): Shape["attributes"] => (turn ? { transform: `rotate(${turn} ${pixels(at[0])} ${pixels(at[1])})` } : {});
   const outline = boxed ? closedPath(text.box) : placeOutline(field, place);
   const under = text?.empty ? { ...halo, fill: "#ffffff" } : halo;
-  const shapes: Shape[] = [under, line].map((look) => path(outline, { ...look, ...(boxed ? turned : {}) }));
+  const shapes: Shape[] = [under, line].map((look) => path(outline, { ...look, ...(boxed ? turned(text) : {}) }));
   if (way && !text && read?.kind !== "free") {
     // An arrow inside the place points the way that typing goes. A shaft behind its head tells which end leads, also in a
     // triangle.
@@ -136,7 +139,7 @@ export function caretShapes(field: Field, place: Place, way: Point | null, bar: 
   if (!bar) return shapes;
   const [x, y] = bar.at;
   shapes.push(path(openPath([[x, y - bar.height / 2], [x, y + bar.height / 2]]), {
-    stroke: HIGHLIGHT, "stroke-width": pixels(0.04 * unit), "stroke-linecap": "round", class: "blink", ...turned,
+    stroke: HIGHLIGHT, "stroke-width": pixels(0.04 * unit), "stroke-linecap": "round", class: "blink", ...turned(bar),
   }));
   return shapes;
 }

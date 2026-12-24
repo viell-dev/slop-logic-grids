@@ -57,6 +57,7 @@ const ENDS: Record<string, Record<string, string>> = {
   "A double click edits a text.": { auto: "f:1,0=123" },
   "Longer text waits until Enter.": { auto: "f:0,0=12" },
   "A cut cell takes two totals.": { auto: "p:1,1,4-7=16 p:1,1,0-3=7", [K]: "r:1,1,0 r:1,1,4" },
+  "Run on goes on over the next cells.": { auto: "f:0,0=Samson" },
   "Alt and a click place a free text.": { auto: "@1.1,2.45=Hi" },
   "On triangles a drag sets six ways.": { auto: "f:2,0,R=1 f:2,1,L=2 f:1,1,R=3" },
   "A click places a symbol. Another erases it.": {},

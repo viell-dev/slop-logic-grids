@@ -11,7 +11,7 @@ import type { Point } from "../geometry/names";
 import { mean, outlineOf } from "../geometry/shape";
 import { paperOf } from "../sheet/gridShapes";
 import { inkAt } from "../sheet/paintShapes";
-import { caretPicture } from "../sheet/caret";
+import { caretPicture, type NextText } from "../sheet/caret";
 import { caretShapes, gripShapes, tagShapes } from "../sheet/overlay";
 import { nearestText } from "../sheet/markShapes";
 import { pictureOf } from "../sheet/picture";
@@ -106,7 +106,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
   let typing = tool === "text" ? new Typing(document, row.look as TextSettings, ground.drawing) : null;
   /** The area whose label the caret waits for. */
   let labelled: Key | null = null;
-  const size = tool === "area" ? LABEL.size : (row.look as TextSettings | undefined)?.size ?? 0;
+  const next: NextText = tool === "area" ? LABEL : (row.look as TextSettings | undefined) ?? { size: 0 };
   /** What Select has taken, what it has copied, and a press of it that is held. */
   let selecting = tool === "select" ? new Selecting(document, ground.drawing) : null;
   const erasing = tool === "eraser" ? new Erasing(document, (row.look as Erases | undefined) ?? ERASES_ALL) : null;
@@ -152,7 +152,7 @@ export function play(tool: ToolId, row: Row): { pictures: Picture[]; document: D
     const caret = typing?.caret;
     if (!caret) return picture();
     const heading = labelled || selecting ? null : headingOf(caret.field.lattice, caret.way);
-    return [...picture(), ...caretPicture(document, ground.drawing, { ...caret, heading }, typing!.behind, size).shapes];
+    return [...picture(), ...caretPicture(document, ground.drawing, { ...caret, heading }, typing!.behind, next).shapes];
   };
   const take = (moment: Moment, way: readonly Point[], button: Button | null, keys: readonly string[] = [], pipette = false) => {
     pictures.set(moment, {

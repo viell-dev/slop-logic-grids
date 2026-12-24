@@ -8,7 +8,7 @@ import { slicesAt } from "../document/fills";
 import { fillsPlace } from "../document/texts";
 import { toSheet, type Field } from "../geometry/fields";
 import type { Place, Point } from "../geometry/names";
-import { add, centreOf, distance, outlineOf, pointOf, scale, sliceOutline, subtract } from "../geometry/shape";
+import { add, centreOf, distance, outlineOf, pointOf, scale, sliceOutline, subtract, turnedAround } from "../geometry/shape";
 import { outlineLoops } from "./areaShapes";
 import { borderLines } from "./borderShapes";
 import { layerOf, layerUnder, type Layer } from "./layers";
@@ -41,11 +41,6 @@ export function pieceOf(field: Field, place: Place): Pick<Body, "loops" | "insid
   if (!outline.length) return [];
   return [{ loops: [sliceOutline(outline, slices[0]!, slices.at(-1)!).map((p) => toSheet(field, p))], inside: [toSheet(field, pointOf(field.lattice, place))] }];
 }
-
-const turnedAround = ([x, y]: Point, degrees: number) => ([a, b]: Point): Point => {
-  const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
-  return [x + (a - x) * c - (b - y) * s, y + (a - x) * s + (b - y) * c];
-};
 
 /** What a mark covers, the part on top first. Empty when its place is not on the sheet at the moment. */
 export function bodiesOf(scene: Scene, drawing: Drawing, key: Key, mark: Mark): Body[] {

@@ -105,8 +105,9 @@ comparison. The writer lists them in End order using the new numbers it gives th
 those sharing a place. A key that no longer names a mark in End drops out. Undoing a deletion
 restores the mark and the decision together.
 
-Version 13 adds `over` to [lines](#3-marks) and `meaning`, which the [Rules view](./prototype-25.md)
-writes. Nothing in `meaning` changes how a puzzle looks or plays.
+Version 13 adds `over` to [lines](#3-marks), `runsOn` to the [look](#looks) of a text, and
+`meaning`, which the [Rules view](./prototype-25.md) writes. Nothing in `meaning` changes how a
+puzzle looks or plays.
 
 - **`marks`** names each sort of mark that a rule speaks about. A sort is all marks in Start of one
   kind and look on one kind of place, so a mark that is drawn later belongs to it. Lines and areas
@@ -294,6 +295,7 @@ type Paint = Ink | { pattern: "hatch" | "cross" | "dots"; ink: Ink } | { split: 
 interface TextLook {
   ink: Ink; size: number; weight: 400 | 700; face: "sans" | "book" | "mono";
   backing?: "halo" | "disc" | "ring" | "box" | "place"; backingPaint?: Paint;
+  runsOn?: true;                        // keep the size and go on over the next cells, and don't shrink into this one
 }
 interface SymbolLook {
   shape: string | { character: string } | { cells: [x: number, y: number][] };
@@ -583,6 +585,12 @@ The outline of an area opens under every mark that interrupts the lines on a sid
 cells, and under every text with a halo in its cells or on their spots, 0.05 of a cell beyond each.
 A text on a spot toward a corner keeps 0.06 of a cell clear of the marks on that corner. It moves
 from its spot toward the middle of the cell until it does, and no further than the middle.
+
+A text that `runsOn` keeps its size and is never wrapped. It begins 0.06 of a cell from the edge of
+its cell or piece, on a line through the middle, and goes on the way it is turned, so at -90° it
+begins at the lower edge and goes up. On a spot it begins where a single digit there would. A free
+one begins at its point. It still belongs to its one cell, and the others don't know of it. In a row
+with other marks, on a side and on a corner it shrinks as any text does.
 
 A line is one stroke with round caps and joins through the points of its stops. A bulb is a disc of
 radius 0.3 + 0.2 × width around its stop. A ring is a circle in the line's width that reaches 0.8 of

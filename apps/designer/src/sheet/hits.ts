@@ -70,6 +70,8 @@ export function nearby(document: DesignDocument, scene: Scene, drawing: Drawing,
     }
     for (const key of nearCell(document, drawing, field, nearest)) near.add(key);
   }
+  // A text that runs on from its cell can reach any other one.
+  for (const [key, mark] of marks) if ("text" in mark && mark.look.runsOn) near.add(key);
   for (const key of document.anywhere(drawing)) {
     const mark = marks.get(key)!;
     if (!("cells" in mark) || mark.cells.some((one) => cells.has(one))) near.add(key);

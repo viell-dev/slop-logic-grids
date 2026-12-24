@@ -19,6 +19,7 @@ const LANDS: readonly { lands: Lands; name: string; title: string }[] = [
   { lands: "corner", name: "Corner", title: "The nearest corner" },
   { lands: "spot", name: "Spot", title: "A small spot inside the cell, toward a corner or a side" },
   { lands: "piece", name: "Piece", title: "A piece of a cell that borders cut" },
+  { lands: "free", name: "Free", title: "Anywhere on the sheet, also beside the grid. Alt and a click do the same" },
 ];
 const LINES: readonly { line: NonNullable<SymbolLook["line"]>; name: string; title: string }[] = [
   { line: "cut", name: "Interrupt", title: "The line on the side stops at the symbol" },

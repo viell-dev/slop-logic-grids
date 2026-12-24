@@ -10,8 +10,14 @@ import { readPlace, spotName, type Cell, type Place, type Point } from "../geome
 import { around, closest, cross, depths, distance, dot, outlineOf, pointOf, scale, sidesOf, spokeEnd, spotPoint, subtract } from "../geometry/shape";
 import { cellular, circleOf, remember, TOUCH, zeroOf, type Boundary, type Positions } from "../strokes/walk";
 
-/** Which places Text and Symbol land on. Auto takes the corner, the side or the cell that the pointer is nearest to. */
-export type Lands = "auto" | "cell" | "side" | "corner" | "spot" | "piece";
+/**
+ * Which places Text and Symbol land on. Auto takes the corner, the side or the cell that the pointer is nearest to. Free is
+ * the very point of the sheet, which belongs to no cell.
+ */
+export type Lands = "auto" | "cell" | "side" | "corner" | "spot" | "piece" | "free";
+
+/** Whether the next mark lands free: always with Alt, and with Free unless Shift asks for a spot. */
+export const landsFree = (lands: Lands, { alt, shift }: { alt: boolean; shift: boolean }): boolean => alt || (lands === "free" && !shift);
 
 /** How near to a corner or a side Auto lands there, as parts of the cell's width. */
 const CORNER = 0.22;
@@ -23,7 +29,8 @@ const first = (names: readonly string[]): string => names.reduce((a, b) => (b < 
 /**
  * The places of Text and Symbol, told cell by cell, so that a drag passes them as Fill passes cells. Where the pointer lies in a gap
  * it counts as on the line, at the same point along it. A line is no cell, piece or spot, so those take nothing there, as
- * Fill takes nothing there: the sides and corners of a gap have the same names on both banks, and a cell does not.
+ * Fill takes nothing there: the sides and corners of a gap have the same names on both banks, and a cell does not. For Free
+ * they are those of Auto, which the right button and the cursor of the keyboard go by.
  */
 export function landingPlaces(lattice: Lattice, divides: Divides, lands: Lands, shift: boolean): Positions {
   const shape = cellular(lattice);

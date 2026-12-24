@@ -14,7 +14,7 @@ import { bearing } from "../sheet/symbolShapes";
 import type { Decide, Rewindable } from "../strokes/steps";
 import { Stroke, type Walks } from "../strokes/stroke";
 import { Walk } from "../strokes/walk";
-import { arrowPlace, landingPlaces, shiftedPlace, type Lands } from "./places";
+import { arrowPlace, landingPlaces, landsFree, shiftedPlace, type Lands } from "./places";
 import type { DrawingTool, Ground, Keys } from "./tool";
 
 /**
@@ -100,8 +100,9 @@ export function symbolTool(settings: SymbolSettings): SymbolTool {
   const walk = (ground: Ground, press: Point) => (shift: boolean) => new Walk(
     ground.field.lattice, landingPlaces(ground.field.lattice, divides(ground), settings.lands, shift), ground.field.lattice.cellAt(press) ?? undefined,
   );
+  const isFree = (keys: Keys) => landsFree(settings.lands, keys);
   const aim = (ground: Ground, at: Point, keys: Keys): Place | null => {
-    if (keys.alt) return freeName(toSheet(ground.field, at));
+    if (isFree(keys)) return freeName(toSheet(ground.field, at));
     const cell = ground.field.lattice.nearest(at);
     return cell && landingPlaces(ground.field.lattice, divides(ground), settings.lands, keys.shift).at(cell, at);
   };
@@ -122,25 +123,25 @@ export function symbolTool(settings: SymbolSettings): SymbolTool {
   return {
     aim,
     click(ground, place, keys, at) {
-      const mark = keys.alt ? free(ground, next(ground, place, at)) : next(ground, place, at);
+      const mark = isFree(keys) ? free(ground, next(ground, place, at)) : next(ground, place, at);
       const { document, drawing } = ground;
       if (keys.erase) return eraseLast(document, drawing, "symbol", place);
       return putOn(document, drawing, "symbol", place, mark, puttingOn(document, drawing, "symbol", place, mark, keys.ctrl), () => 0);
     },
-    // A drag stamps every place of the sort where it starts, all turned as the first one. With Alt it places one free
-    // symbol where it starts, and the right button takes the last symbol away from each place.
+    // A drag stamps every place of the sort where it starts, all turned as the first one. One that lands free is placed once,
+    // where the drag starts. The right button takes the last symbol away from each place.
     start(ground, draft, press, keys) {
       const { document, drawing } = ground;
       const first = aim(ground, press, keys);
       const mark = first === null ? symbolMark(settings) : next(ground, first, press);
       const stroke = symbolStroke(draft, { plain: walk(ground, press)(false), fine: walk(ground, press)(true) }, press, keys.shift, (place, decide) => {
-        if (keys.alt) return;
+        if (isFree(keys) && !keys.erase) return;
         const edits = keys.erase
           ? eraseLast(document, drawing, "symbol", place)
           : putOn(document, drawing, "symbol", place, mark, decide(() => puttingOn(document, drawing, "symbol", place, mark, keys.ctrl)));
         for (const { key, value } of edits) draft.set(drawing, key, value);
       });
-      if (keys.alt && first !== null && !keys.erase) {
+      if (isFree(keys) && first !== null && !keys.erase) {
         for (const { key, value } of putOn(document, drawing, "symbol", first, free(ground, mark), "draw")) draft.set(drawing, key, value);
       }
       return stroke.press();

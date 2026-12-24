@@ -123,12 +123,12 @@ export class Typing {
 
   /**
    * A click puts the caret on a place, writing the way the interface reads, or the way a drag out of the place set. On
-   * the caret a click leaves it as it is. With Alt it places a free text there, with Ctrl a second text beside those on
-   * the place.
+   * the caret a click leaves it as it is. On a point of the sheet it places a free text, and with Ctrl a second text
+   * beside those on the place.
    */
-  click(field: Field, place: Place, keys: { alt: boolean; ctrl: boolean }, way: Way | null = null): void {
+  click(field: Field, place: Place, { ctrl }: { ctrl: boolean }, way: Way | null = null): void {
     const { caret } = this;
-    if (keys.alt || keys.ctrl) {
+    if (isFree(place) || ctrl) {
       const at = this.leave(place);
       const target: Target = isFree(at)
         ? { place: at, key: `text|#${this.document.nextNumber()}` }

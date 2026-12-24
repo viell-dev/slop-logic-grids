@@ -10,7 +10,7 @@ export const VERSION = 13;
 
 /** The oldest version that can hold a design, so that an older Logic Grids opens every design that it would show as it is. */
 function versionFor(marks: readonly Mark[], play?: Play, meaning?: Meaning) {
-  if (meaning || marks.some((mark) => "over" in mark && mark.over)) return VERSION;
+  if (meaning || marks.some((mark) => ("over" in mark && mark.over) || ("runsOn" in mark.look && mark.look.runsOn))) return VERSION;
   if (!play) return 6;
   if (play.leftOut?.length) return 12;
   if (!play.answers) return 7;
@@ -123,7 +123,7 @@ function tidyRuns(grid: Exclude<GridEntry, { kind: "clues" }>) {
 }
 
 const LOOK_FIELDS = [
-  "paint", "shape", "outline", "ink", "size", "width", "weight", "face", "backing", "backingPaint", "dash", "ends", "apart",
+  "paint", "shape", "outline", "ink", "size", "width", "weight", "face", "backing", "backingPaint", "runsOn", "dash", "ends", "apart",
   "open", "line", "round", "wash",
 ] as const;
 

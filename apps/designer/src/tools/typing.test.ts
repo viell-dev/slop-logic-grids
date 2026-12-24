@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { keyOf, type BorderLook, type Grid, type Mark, type TextMark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign } from "../document/newDesign";
+import { toSheet } from "../geometry/fields";
 import { freeName, readPlace, spotName, type Cell, type Place, type Point } from "../geometry/names";
 import { add, centreOf, middle, outlineOf, scale, sidesOf, spokeEnd } from "../geometry/shape";
 import { samples } from "../testing/kinds";
@@ -18,7 +19,7 @@ import { TextPress, Typing } from "./typing";
 const SETTINGS: TextSettings = { ink: "auto", size: 0.6, weight: 400, face: "sans", lands: "auto", turn: 0, single: true, continues: false };
 /** Text that continues in the next place. */
 const RUNS: TextSettings = { ...SETTINGS, continues: true };
-const NONE = { alt: false, ctrl: false };
+const NONE = { ctrl: false };
 
 describe.each(samples())("Typing on $name", (sample) => {
   const { field, start, axis } = sample;
@@ -72,6 +73,10 @@ describe.each(samples())("Typing on $name", (sample) => {
     expect(aim(inside(middle(outline[0]!, outline[1]!)))).toBe(sidesOf(lattice, start)[0]);
     expect(readPlace(aim(inside(outline[0]!, 0.5), { shift: true })!)?.kind).toBe("spot");
     expect(readPlace(aim([40, 40], { alt: true })!)?.kind).toBe("free");
+    // With Free a click lands where it is, and Shift still asks for a spot.
+    const free = sheet({ lands: "free" });
+    expect(free.aim(centreOf(lattice, start))).toBe(freeName(toSheet(field, centreOf(lattice, start))));
+    expect(readPlace(free.aim(inside(outline[0]!, 0.5), { shift: true })!)?.kind).toBe("spot");
   });
 
   it("lands on the piece of a cut cell", () => {
@@ -174,7 +179,7 @@ describe.each(samples())("Typing on $name", (sample) => {
     put(begin);
     typing.type("2");
     expect(texts()).toEqual({ [text(begin)]: "2" });
-    typing.click(field, begin, { alt: false, ctrl: true });
+    typing.click(field, begin, { ctrl: true });
     typing.type("3");
     expect(texts()).toEqual({ [text(begin)]: "2", [`${text(begin)}~1`]: "3" });
   });
@@ -183,15 +188,14 @@ describe.each(samples())("Typing on $name", (sample) => {
     const { typing, texts, put } = sheet();
     put(begin);
     typing.type("1");
-    const ctrl = { alt: false, ctrl: true };
+    const ctrl = { ctrl: true };
     typing.press(field, line[1]!);
     typing.click(field, begin, ctrl);
     typing.type("2");
     expect(texts()).toEqual({ [text(begin)]: "1", [`${text(begin)}~1`]: "2" });
-    const alt = { alt: true, ctrl: false };
     const at = freeName([40, 40]);
     typing.press(field, at);
-    typing.click(field, at, alt);
+    typing.click(field, at, NONE);
     typing.show("hi");
     typing.write();
     expect(Object.values(texts()).toSorted()).toEqual(["1", "2", "hi"]);
@@ -378,7 +382,7 @@ describe.each(samples())("Typing on $name", (sample) => {
     const { document, typing, tool, ground, texts, put } = sheet({ continues: true });
     put(begin);
     typing.type("123");
-    typing.click(field, begin, { alt: false, ctrl: true });
+    typing.click(field, begin, { ctrl: true });
     typing.type("4");
     typing.end();
     const draft = document.begin();
@@ -394,11 +398,11 @@ describe.each(samples())("Typing on $name", (sample) => {
     put(begin);
     typing.type("1");
     typing.key("Escape", false);
-    typing.click(field, begin, { alt: false, ctrl: true });
+    typing.click(field, begin, { ctrl: true });
     typing.type("9");
     expect(texts()).toEqual({ [text(begin)]: "1", [`${text(begin)}~1`]: "9" });
     typing.key("Escape", false);
-    typing.click(field, freeName([40, 40]), { alt: true, ctrl: false });
+    typing.click(field, freeName([40, 40]), { ctrl: false });
     typing.show("hi");
     typing.write();
     expect(Object.values(texts()).toSorted()).toEqual(["1", "9", "hi"]);
@@ -441,7 +445,7 @@ describe.each(samples())("Typing on $name", (sample) => {
     for (const continues of [false, true]) {
       const { document, typing, texts } = sheet({ continues });
       const at = freeName([40, 40]);
-      typing.click(field, at, { alt: true, ctrl: false });
+      typing.click(field, at, { ctrl: false });
       expect(typing.single).toBe(false);
       typing.show("Hi");
       typing.key("Enter", false);
@@ -514,11 +518,11 @@ describe("A run on squares", () => {
   it("goes slantwise across corners, and from the end of a slanted line to the cell below where it began", () => {
     const { typing, texts } = sheet(RUNS, cell(3, 3));
     const lattice = field.lattice;
-    typing.click(field, cell(3, 3), { alt: false, ctrl: false }, wayOfArrow(lattice, [1, 1]));
+    typing.click(field, cell(3, 3), { ctrl: false }, wayOfArrow(lattice, [1, 1]));
     typing.type("1234");
     expect(texts()).toEqual({ "f:3,3": "1", "f:4,4": "2", "f:5,5": "3", "f:3,4": "4" });
     expect(typing.caret!.target.place).toBe(cell(4, 5));
-    typing.click(field, cell(1, 4), { alt: false, ctrl: false }, wayOfArrow(lattice, [1, -1]));
+    typing.click(field, cell(1, 4), { ctrl: false }, wayOfArrow(lattice, [1, -1]));
     typing.type("56");
     expect(texts()).toMatchObject({ "f:1,4": "5", "f:2,3": "6" });
   });
@@ -544,7 +548,7 @@ describe("A run on squares", () => {
   it("pastes into the caret's own text after Ctrl-click, beside what is there", () => {
     const { typing, texts } = sheet();
     typing.type("1");
-    typing.click(field, cell(4, 2), { alt: false, ctrl: true });
+    typing.click(field, cell(4, 2), { ctrl: true });
     typing.paste("7");
     expect(texts()).toEqual({ "f:4,2": "1", "f:4,2~1": "7" });
   });

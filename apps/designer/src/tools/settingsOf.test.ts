@@ -80,6 +80,8 @@ describe("the look of a mark that a tool takes up", () => {
     expect(like("text|g1/p:1,1,0-3", text("5"), { text: { lands: "piece" } })).toMatchObject({ lands: "piece" });
     expect(like("text|g1/f:1,1", text("5"), { text: { lands: "piece" } })).toMatchObject({ lands: "piece" });
     expect(like("text|#1", { ...text("5"), at: "@1,1" } as Mark, { text: { lands: "corner" } })).toMatchObject({ lands: "corner" });
+    expect(like("text|#1", { ...text("5"), at: "@1,1" } as Mark, { text: { lands: "free" } })).toMatchObject({ lands: "free" });
+    expect(like("text|g1/f:1,1", text("5"), { text: { lands: "free" } })).toMatchObject({ lands: "auto" });
     const symbol = (shape: string) => ({ look: { shape, ink: "auto", size: 0.3 }, turn: 90 }) as Mark;
     expect(like("symbol|g1/f:1,1", symbol("arrow"))).toMatchObject({ turn: 90, aims: false });
     expect(like("symbol|g1/f:1,1", symbol("dot"))).toMatchObject({ aims: true, lands: "auto" });
@@ -108,6 +110,11 @@ describe("a mark with other settings", () => {
     expect(change<"text">("text|#1", text, { size: 0.3, backing: "disc", backingPaint: "#ff0000" }))
       .toEqual({ ...text, look: { ...text.look, size: 0.3, backing: "disc", backingPaint: "#ff0000" } });
     expect(change<"text">("text|#1", text, { turn: 0 })).not.toHaveProperty("turn");
+    const long = { ...text, look: { ...text.look, runsOn: true } } as Mark;
+    expect(change<"text">("text|#1", text, { runsOn: true })).toEqual(long);
+    expect(change<"text">("text|#1", long, { size: 0.3 })).toEqual({ ...long, look: { ...long.look, size: 0.3 } });
+    expect(change<"text">("text|#1", long, { runsOn: undefined })).toEqual(text);
+    expect(change<"text">("text|#1", text, lookOf(fields, "text|#2", long) as Partial<Settings["text"]>)).toEqual(long);
     const line = { look: { ink: "#111111", width: 0.1, dash: "solid", ends: ["bulb", "none"] }, runs: [["g1/f:1,1", "g1/f:2,1"]] } as Mark;
     expect(change<"line">("line|#1", line, { ink: "#ff0000", apart: true })).toEqual({ ...line, look: { ...line.look, ink: "#ff0000", apart: true } });
     const pill = { ...line, over: 2 } as Mark;
