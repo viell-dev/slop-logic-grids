@@ -246,6 +246,14 @@ export function divisionsFor(
     if (!fixed.has(field.id)) fixed.set(field.id, []);
     fixed.get(field.id)!.push(...parts(place));
   }
+  // Walls that are printed already look like those that End adds, and only together they may divide the grid.
+  const alike = new Map<Field, Place[]>();
+  for (const [key, { look }] of document.marks("start")) {
+    if (kindOf(key) !== "border") continue;
+    const field = document.fields.of(placeOf(key));
+    if (field && inside(field, placeOf(key)) && byGrid.get(field)?.has(lookKey(look as BorderLook))) alike.set(field, [...alike.get(field) ?? [], ...parts(placeOf(key))]);
+  }
+  const walls = new Set<string>();
   for (const field of document.fields.list) {
     const looks = byGrid.get(field);
     const hasAreas = used.has(field.id);
@@ -270,11 +278,12 @@ export function divisionsFor(
     let count: number | undefined;
     if (!hasAreas) {
       if (!borders.size) continue;
-      count = countAreas(field, borders);
+      count = countAreas(field, new Set([...borders, ...alike.get(field) ?? []]));
       if (count === 1 || count === countAreas(field, new Set())) continue;
       questions.add("borders");
       if (reading.borders !== "divide") continue;
     }
+    for (const look of looks?.keys() ?? []) if (!trace.has(look)) walls.add(look);
     for (const key of take) {
       if (excluded(field)) miss(off, key);
       else if (division.sidesOnly && readPlace(placeOf(key))?.kind === "spoke") miss("Divide cannot cut through cells", key);
@@ -314,7 +323,7 @@ export function divisionsFor(
     printed.get(look)!.push(key);
   }
   for (const [look, keys] of printed) {
-    const suggested = !trace.has(look) && keys.every((key) => parts(placeOf(key)).every((part) => division.expected.has(part)));
+    const suggested = !trace.has(look) && (walls.has(look) || keys.every((key) => parts(placeOf(key)).every((part) => division.expected.has(part))));
     for (const key of keys) {
       if (!start.given("Divide", key, document.get("start", key)!.look as BorderLook, suggested)) continue;
       for (const part of parts(placeOf(key))) {

@@ -18,6 +18,7 @@ import { allowsPlace, gridsFor } from "./where";
 import type { StartRules } from "./locks";
 
 export type Choice = FillSettings | SymbolMark;
+export interface Added { place: Place; mark: Mark }
 export { choiceKey };
 export type BrushName = "Shade" | "Place";
 export type BrushPlace = Exclude<Lands, "auto">;
@@ -144,6 +145,8 @@ export function brushesFor(
   start: StartRules,
 ) {
   const brushes: Brush[] = [];
+  /** What End adds with each tool. Only the author sees that. */
+  const placed = new Map<BrushName, Added[]>();
   const suggestedBrushes = new Set<BrushName>();
   const settings = document.play.answers;
   const givens = new Map<Key, Mark>();
@@ -157,7 +160,7 @@ export function brushesFor(
     const occupied = new Set<Cell>();
     const answers = new Map<Place, Mark[]>();
     const given = new Map<Place, Mark[]>();
-    const valid: { key: Key; place: Place; mark: Mark }[] = [];
+    const valid: (Added & { key: Key })[] = [];
     for (const [key, original] of additions) {
       if (kindOf(key) !== kind) continue;
       let mark = original;
@@ -274,6 +277,7 @@ export function brushesFor(
         miss("Two answers of the same sort on one place", key);
       } else answers.set(place, [...(answers.get(place) ?? []), mark]);
     }
+    placed.set(name, valid);
     brushes.push({ name, choices: ordered(document, [...choices.values()]), grids, lands: new Set([...lands].sort()),
       given, skip, ...(partial.size && { partial }) });
   }
@@ -302,7 +306,7 @@ export function brushesFor(
     });
     return extra;
   }
-  return { brushes, suggestedBrushes, sameDrawing, extraDrawings };
+  return { brushes, suggestedBrushes, placed, sameDrawing, extraDrawings };
 }
 
 export function locked(brush: Brush, place: Place, choice?: Choice): boolean {

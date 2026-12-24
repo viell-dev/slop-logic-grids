@@ -5,13 +5,14 @@ import type { Key, MeantRule } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { same } from "../document/same";
 import { plural } from "../geometry/kinds";
-import type { Cell } from "../geometry/names";
+import type { Cell, Place } from "../geometry/names";
 import { drawnIn, markLike, marksOfRule, printedIn, type Drawn } from "../meaning/drawn";
-import { enteredIn, type Entered } from "../meaning/entered";
-import { Puzzle, type Spot } from "../meaning/puzzle";
+import { cellsAt, enteredIn, untoldIn, type Layer, type Value } from "../meaning/entered";
+import { Puzzle, type Spot, type Values } from "../meaning/puzzle";
 import { propose } from "../play/proposal";
 import type { Toolset } from "../tools/readyMade";
 import { groupOf, type Group } from "./adds";
+import { choiceWords } from "./words";
 import { startEngine } from "#engine";
 
 /** Checking is quick, so this only ends a search that would never do. */
@@ -53,7 +54,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
       const group = groupOf(document, drawn.sort, drawn.keys.length ? drawn.keys : [key], mark, toolsets());
       return { ...drawn, group: { ...group, keys: drawn.keys }, word: group.name.charAt(0).toLowerCase() + group.name.slice(1) };
     });
-    const entered = enteredIn(document, proposal);
+    const entered = enteredIn(document, proposal, choiceWords);
     const puzzle = "why" in entered ? null : new Puzzle(document, entered, rows);
     return { proposal, rows, entered, puzzle, rules: document.meaning.rules };
   });
@@ -108,16 +109,15 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     });
     const sound = rules.flatMap((_, i) => (states[i] === WAITING ? [i] : []));
     if (!puzzle || !sound.length) return states;
-    const { end, open, odd, misprinted, empty } = puzzle.entered;
-    const told = await checker!.check(puzzle.file(sound.map((i) => rules[i]!)), puzzle.answer(end), CHECK, signal);
+    const told = await checker!.check(puzzle.file(sound.map((i) => rules[i]!)), puzzle.answer(), CHECK, signal);
     if ("problems" in told) throw new Error(told.problems.map(({ text }) => text).join(" "));
-    const whole = !odd.length && !misprinted.length && (empty || !open.length);
+    const untold = untoldIn(puzzle.entered);
     for (const [n, i] of sound.entries()) {
       if (told.verdict === "right") states[i] = { is: "obeyed" };
       else if (told.verdict !== "wrong" || !told.broken) states[i] = { is: "untold" };
       else {
         const broken = told.broken.find((one): one is Broken & { rule: number } => "rule" in one && one.rule === n);
-        states[i] = (broken && brokenAt(puzzle, broken.places, whole)) ?? { is: whole ? "obeyed" : "open" };
+        states[i] = (broken && brokenAt(puzzle, rules[i]!, broken.places, untold)) ?? { is: untold.size ? "open" : "obeyed" };
       }
     }
     return states;
@@ -125,7 +125,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
 
   const watched = computed(() => {
     const { puzzle, rules } = reading.value;
-    return puzzle && JSON.stringify([puzzle.file(rules), puzzle.answer(puzzle.entered.end)]);
+    return puzzle && JSON.stringify([puzzle.file(rules), puzzle.answer()]);
   });
   // A change of the title or the text for the player leaves the verdict as it is.
   watch(watched, () => {
@@ -183,7 +183,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   /** Why nothing can be proven yet. */
   const hindrance = computed(() => {
     if (unread.value) return "Rules need to know what the player enters.";
-    if (entered.value?.misprinted.length) return "A printed number is none that the player can enter.";
+    if (entered.value?.layers.some(({ misprinted }) => misprinted.length)) return "Start has something printed that the player couldn't enter.";
     if (!reading.value.rules.length) return "There are no rules yet.";
     const unsound = lines.value.filter(({ state }) => state.is === "unfinished" || state.is === "wrong").length;
     return unsound ? `${unsound === 1 ? "A rule isn't" : `${unsound} rules aren't`} finished yet.` : "";
@@ -217,38 +217,51 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
 const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
- * What End has in the places that break a rule. As long as cells of End are empty, a place counts only when it has several
- * cells and all of them are filled, as a rule about one cell can also look at others.
+ * What End has in the places that break a rule. As long as something is missing in End, a place counts only when it has
+ * several cells and all of them are filled, as a rule about one cell can also look at others.
  */
-function brokenAt(puzzle: Puzzle, places: readonly string[], whole: boolean): State | undefined {
-  const { printed, end } = puzzle.entered;
-  const at = (cell: Cell) => printed.get(cell) ?? end.get(cell);
-  const spots = places.map((place) => puzzle.spot(place)).filter(({ cells }) => whole || (cells.length > 1 && cells.every((cell) => at(cell) !== undefined)));
-  if (!spots.length) return whole ? { is: "broken", words: "End breaks this rule.", spots } : undefined;
+function brokenAt(puzzle: Puzzle, rule: MeantRule, places: readonly string[], untold: ReadonlySet<Cell>): State | undefined {
+  const spoken = puzzle.layersOf(rule).filter(({ on, numbers }) => on === "cell" && numbers);
+  const spots = places.map((place) => puzzle.spot(place)).filter(({ cells }) => !untold.size || (cells.length > 1 && !cells.some((cell) => untold.has(cell))));
+  if (!spots.length) return untold.size ? undefined : { is: "broken", words: "End breaks this rule.", spots };
   const [{ cells }] = spots as [Spot];
-  const told = cells.map((cell) => at(cell) ?? "nothing").map(String);
+  const told = spoken.length === 1 ? cells.map((cell) => wordAt(spoken[0]!, cell)) : [];
   const words = spots.length > 1 ? `End breaks it in ${spots.length} places.`
-    : told.length && told.length <= MOST_TOLD ? `End has ${new Intl.ListFormat("en").format(told)} there.` : "End breaks it in one place.";
+    : told.length && told.length <= MOST_TOLD ? `End has ${new Intl.ListFormat("en").format(told)} there.`
+    : cells.length ? "End breaks it in one place." : "End breaks this rule.";
   return { is: "broken", words, spots };
 }
 
-const differing = (one: ReadonlyMap<Cell, number>, other: ReadonlyMap<Cell, number>, cells: readonly Cell[]): Cell[] =>
-  cells.filter((cell) => one.get(cell) !== other.get(cell));
+/** What End has in a cell, in words. */
+function wordAt({ names, printed, end }: Layer, cell: Cell): string {
+  const value = printed.get(cell) ?? end.get(cell);
+  return value === undefined ? "nothing" : names?.[Number(value) - 1] ?? String(value);
+}
+
+/** Some cells in words. */
 const cellsOf = (count: number): string => `${count} ${plural("cell", count)}`;
 
 function verdictOn(proof: Proof, puzzle: Puzzle): Verdict {
-  const { printed, end, open, odd, empty, cells }: Entered = puzzle.entered;
-  const [one, other] = proof.answers.map((answer) => puzzle.numbers(answer));
+  const { grid, layers } = puzzle.entered;
+  const [one, other] = proof.answers.map((answer) => puzzle.values(answer));
+  /** The cells with a place where two answers differ, out of those that count. */
+  const differing = (a: Values, b: Values, counts: (place: Place) => boolean = () => true): Cell[] => {
+    const places = layers.flatMap((_, i) => [...new Set([...a[i]!.keys(), ...b[i]!.keys()])]
+      .filter((place) => counts(place) && (a[i]!.get(place) ?? false) !== (b[i]!.get(place) ?? false)));
+    return [...new Set(places.flatMap((place) => cellsAt(grid, place)))];
+  };
   switch (proof.verdict) {
     case "one": {
-      const mine = new Map([...printed, ...end]);
-      const apart = differing(one!, mine, empty ? cells : cells.filter((cell) => mine.has(cell) || odd.includes(cell)));
+      const mine = layers.map(({ printed, end }): ReadonlyMap<Place, Value> => new Map([...printed, ...end]));
+      const open = new Set(layers.flatMap((layer) => layer.open));
+      const apart = differing(one!, mine, (place) => !open.has(place));
+      const empty = new Set([...open].flatMap((place) => cellsAt(grid, place))).size;
       const words = apart.length ? `But End has something else in ${cellsOf(apart.length)}.`
-        : !open.length || empty ? "It is the one in End." : `End agrees with it so far. ${cellsOf(open.length)} of it ${open.length === 1 ? "is" : "are"} still empty.`;
+        : !empty ? "It is the one in End." : `End agrees with it so far. ${cellsOf(empty)} of it ${empty === 1 ? "is" : "are"} still empty.`;
       return { is: "one", title: "Exactly one answer", words, cells: apart };
     }
     case "more": {
-      const apart = differing(one!, other!, cells);
+      const apart = differing(one!, other!);
       return { is: "more", title: "More than one answer", words: `Two of them differ in ${cellsOf(apart.length)}.`, cells: apart };
     }
     case "none": return { is: "none", title: "No answer", words: "Nothing obeys all of these rules.", cells: [] };

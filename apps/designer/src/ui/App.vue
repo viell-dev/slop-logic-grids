@@ -647,6 +647,7 @@ onBeforeUnmount(() => {
         :toolsets="sets"
         @write="studio.writeRules($event)"
         @done="studio.rulesWritten()"
+        @read="(kind, divide) => studio.setReading(kind, divide)"
       />
       <aside v-else class="panel" aria-label="Settings">
         <section @change="studio.settleLook()" @click="studio.settleLook()" @lostpointercapture="studio.settleLook()" @keyup="studio.settleLook()">

@@ -14,9 +14,9 @@ type File = {
   meaning?: { marks: object; rules: { use: string; with: Record<string, unknown> }[]; numbers?: object };
   play?: object;
 };
-/** Five by five with three cages, two dots, three rules and one answer. */
-const puzzle = (change: (file: File) => void = () => {}): string => {
-  const file = JSON.parse(readFileSync(new URL("../examples/dots-and-cages.json", import.meta.url), "utf8")) as File;
+/** Without a name five by five with three cages, two dots, three rules and one answer. */
+const puzzle = (change: (file: File) => void = () => {}, name = "dots-and-cages"): string => {
+  const file = JSON.parse(readFileSync(new URL(`../examples/${name}.json`, import.meta.url), "utf8")) as File;
   change(file);
   return JSON.stringify(file);
 };
@@ -178,6 +178,40 @@ test.describe("with the engine", () => {
     await expect(rulesFor(page, "Cage")).toHaveCount(1);
   });
 
+  test("a puzzle can be about walls and areas", async ({ designer, page }, info) => {
+    await open(designer, puzzle(undefined, "rectangle-division"));
+    await expect(panel(page)).toContainText("Walls that divide the grid into areas");
+    await panel(page).getByRole("button", { name: "Add a rule" }).click();
+    await add(page, offers(page, "everywhere"), "Every area is a rectangle.");
+    const numbers = panel(page).locator(".drawn .row");
+    await numbers.click();
+    const list = panel(page).locator(".drawn .choices");
+    await add(page, list, "in every area.");
+    await numbers.click();
+    await add(page, list, "is how many cells are in its area");
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("It is the one in End.");
+    await page.screenshot({ path: info.outputPath("areas.png") });
+    // Without one of them, the answers differ along some walls.
+    await panel(page).locator(".drawn .rule-lines > li").last().getByRole("button", { name: "Remove this rule" }).click();
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("More than one answer");
+    await expect(outlines(page, "selection")).not.toHaveCount(0);
+  });
+
+  test("borders in End are a line or walls, as the author says", async ({ designer, page }, info) => {
+    await open(designer, puzzle(undefined, "edge-loop"));
+    await expect(panel(page)).toContainText("Line: along the sides of cells");
+    await panel(page).getByRole("button", { name: "Add a rule" }).click();
+    await expect(offers(page, "everywhere").getByRole("listitem").first()).toContainText("The line is one loop along the sides of cells.");
+    await page.screenshot({ path: info.outputPath("line.png") });
+    await panel(page).getByLabel("The borders in End are").selectOption({ label: "walls between areas" });
+    await expect(panel(page)).toContainText("Walls that divide the grid into areas");
+    await expect(offers(page, "everywhere")).toContainText("Every area is a rectangle.");
+    await page.keyboard.press("Control+z");
+    await expect(panel(page)).toContainText("Line: along the sides of cells");
+  });
+
   test("a wrong rule shows at once where End breaks it, and has no answer", async ({ designer, page }, info) => {
     await open(designer, puzzle());
     const [dots] = await rulesFor(page, "Black dot").all();
@@ -231,7 +265,7 @@ test.describe("with the engine", () => {
       file.meaning!.numbers = { from: 1, to: 5 };
     }));
     await expect(odd).toBeVisible();
-    await expect(panel(page)).toContainText("A printed number is none that the player can enter.");
+    await expect(panel(page)).toContainText("Start has something printed that the player couldn't enter.");
     await expect(prove(page)).toBeDisabled();
   });
 
