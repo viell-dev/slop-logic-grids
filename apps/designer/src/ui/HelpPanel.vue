@@ -7,7 +7,7 @@ import type { Point } from "../geometry/names";
 import { play, pixelOf } from "../help/play";
 import { HELP, type Row, type Subject } from "../help/rows";
 import { PAGE_HELP, pagePuzzle } from "../help/pageRows";
-import { RULES_HELP } from "../help/rulesRows";
+import { MEANING_HELP, RULES_HELP } from "../help/rulesRows";
 import { drawnFor, layPage } from "../sheet/page";
 import { gripBounds, gripsOf, isTab } from "../tools/grid";
 import { tagOf } from "../tools/tags";
@@ -17,21 +17,22 @@ import Icon from "./Icon.vue";
 import PagePicture from "./PagePicture.vue";
 import RulesText from "./RulesText.vue";
 import { TOOLS } from "./toolList";
+import { startEngine } from "#engine";
 
-/** `exporting`: the page is shown for export, and no tool is at work. */
-const props = defineProps<{ tool: ToolId; exporting: boolean }>();
+/** `instead`: the rules or the page for export show, and no tool is at work. */
+const props = defineProps<{ tool: ToolId; instead: "rules" | "export" | null }>();
 defineEmits<{ choose: [tool: ToolId]; close: [] }>();
 
-/** The rows shown: those of the active tool or of the export, which they follow, or those of a subject that is neither. */
-const section = ref<Subject | "rules" | "export">(props.exporting ? "export" : props.tool);
-watch(() => [props.tool, props.exporting] as const, ([tool, exporting]) => { section.value = exporting ? "export" : tool; });
+/** The rows shown: those of the active tool or of the rules or the export, which they follow, or those of a subject that is neither. */
+const section = ref<Subject | "rules" | "export">(props.instead ?? props.tool);
+watch(() => [props.tool, props.instead] as const, ([tool, instead]) => { section.value = instead ?? tool; });
 /** Other rows are read from their top, however far the ones before them were scrolled. */
 const panel = ref<HTMLElement>();
 watch(section, () => panel.value?.scrollTo(0, 0), { flush: "post" });
 const MORE = [
   { id: "toolsets", name: "Toolsets", icon: "toolset", key: "1–0" },
   { id: "drawings", name: "Start and End", icon: "end", key: "X" },
-  { id: "rules", name: "Rules", icon: "numbers", key: "" },
+  { id: "rules", name: "Rules", icon: "numbers", key: "U" },
   { id: "export", name: "Export", icon: "export", key: "Ctrl+E" },
 ] as const;
 const current = computed(() => [...TOOLS, ...MORE].find(({ id }) => id === section.value)!);
@@ -94,8 +95,14 @@ const reach = (row: Row, axis: 0 | 1, way: 1 | -1) =>
       <button v-for="entry in MORE" :key="entry.id" type="button" :aria-pressed="entry.id === section" @click="section = entry.id">{{ entry.name }}</button>
     </nav>
     <ol v-if="section === 'rules'">
+      <template v-if="startEngine">
+        <li v-for="(row, i) in MEANING_HELP" :key="row.caption">
+          <h3><span aria-hidden="true">{{ i + 1 }}</span>{{ row.caption }}</h3>
+          <p>{{ row.text }}</p>
+        </li>
+      </template>
       <li v-for="(row, i) in RULES_HELP" :key="row.caption">
-        <h3><span aria-hidden="true">{{ i + 1 }}</span>{{ row.caption }}<kbd v-for="key in row.keys" :key="key">{{ key }}</kbd></h3>
+        <h3><span aria-hidden="true">{{ i + 1 + (startEngine ? MEANING_HELP.length : 0) }}</span>{{ row.caption }}<kbd v-for="key in row.keys" :key="key">{{ key }}</kbd></h3>
         <div class="frames rules">
           <div class="typed"><span class="hidden">Typed: </span>{{ row.typed }}</div>
           <div class="formatted"><span class="hidden">Shown: </span><RulesText :blocks="readRules(row.typed)" /></div>

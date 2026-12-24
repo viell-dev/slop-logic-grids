@@ -6,14 +6,23 @@ them.
 
 ## Repository setup
 
-Use the Node.js version in [.nvmrc](./.nvmrc). Run commands from the repository root. The
-application in [`apps/designer/`](./apps/designer/) opens in **Player** on the first visit. Use the
-switch at the top left to draw in **Designer**.
+Use the Node.js version in [.nvmrc](./.nvmrc), and install [rustup](https://rustup.rs) for the
+[engine](./docs/plans/engine.md). The toolchain file selects Rust and the WebAssembly target. Run
+commands from the repository root. The application in [`apps/designer/`](./apps/designer/) opens in
+**Player** on the first visit. Use the switch at the top left to draw in **Designer**.
 
 ```sh
 npm ci --ignore-scripts
 npm run dev
 ```
+
+Vite builds the engine first. That takes about a minute the first time.
+
+### Without the engine
+
+Set the environment variable `VITE_ENGINE` to `off` to leave the engine out of the website. Then you
+need no Rust. The Rules view only lists what was drawn. Set it for the build and for the tests,
+which skip what asks the engine. CI does the same without Rust.
 
 ## Verification
 
@@ -34,7 +43,7 @@ need Chromium's debugging or clipboard controls.
 
 ```sh
 npm exec -- playwright install firefox
-npm run test:e2e -- --project=firefox layouts.spec.ts keptGames.spec.ts openToPlay.spec.ts notes.spec.ts player-proof.spec.ts painting.spec.ts
+npm run test:e2e -- --project=firefox layouts.spec.ts keptGames.spec.ts openToPlay.spec.ts notes.spec.ts player-proof.spec.ts painting.spec.ts meaning.spec.ts
 ```
 
 Run `npm run format:md` to format the Markdown files in the root, `docs/`, `crates/` and
@@ -42,9 +51,7 @@ Run `npm run format:md` to format the Markdown files in the root, `docs/`, `crat
 
 ### Engine
 
-The designer and root `npm test` need only Node.js. For the [engine](./docs/plans/engine.md) install
-rustup as well. The toolchain file selects Rust and the WebAssembly target. Run these commands from
-the repository root.
+These commands test the crates.
 
 ```sh
 cargo test --locked

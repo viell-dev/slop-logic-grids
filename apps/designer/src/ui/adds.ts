@@ -1,10 +1,9 @@
 /** What End adds to Start, as the panel lists it: by look and by where it lies, so that a stray mark shows at once. */
-import { kindOf, type Key, type Mark, type MarkKind, type TextMark } from "../document/design";
+import { kindOf, type Key, type Mark, type Sort, type TextMark } from "../document/design";
 import type { DesignDocument } from "../document/document";
-import { same } from "../document/same";
 import { hasGiven, startSays } from "../document/says";
 import { plural } from "../geometry/kinds";
-import { readPlace } from "../geometry/names";
+import { GROUND_WORDS, groundOf, Sorts } from "../meaning/sorts";
 import { placeOfMark } from "../sheet/markShapes";
 import type { Toolset } from "../tools/readyMade";
 import { settingsOf } from "../tools/settingsOf";
@@ -33,14 +32,6 @@ export interface Added {
   differ: readonly Key[];
 }
 
-/** Where marks on each sort of place lie. */
-const WHERE: Record<string, string> = {
-  cell: "in cells", part: "in pieces", side: "on sides", half: "on halves of sides", corner: "on corners", spot: "inside cells", spoke: "in cells, as cuts", free: "off the grid",
-};
-
-/** The marks that one line of the list counts: of one kind and look, on one sort of place. */
-interface Sort { kind: MarkKind; look: Mark["look"]; where: string }
-
 /** What was found out about a mark: whether Start has another text there, and its sort, or none if it says the same as Start. */
 interface Note { differs: boolean; sort: Sort | null }
 
@@ -50,13 +41,13 @@ interface Note { differs: boolean; sort: Sort | null }
  */
 export class EndAdds {
   private readonly notes = new Map<Key, Note>();
-  private sorts: Sort[] = [];
+  private sorts = new Sorts();
 
   constructor(private readonly document: DesignDocument) {
     document.onTouched((touched) => {
       for (const { map, key } of touched) {
         if (map === "end") this.notes.delete(key);
-        else if (map !== "about" && map !== "play") this.forget();
+        else if (map !== "about" && map !== "play" && map !== "meaning") this.forget();
       }
     });
   }
@@ -78,17 +69,7 @@ export class EndAdds {
     }
     return {
       words: counted(document.marks("end").size - again.length, "mark"),
-      groups: [...lines].sort(([, a], [, b]) => b.keys.length - a.keys.length).map(([{ where }, { keys, mark }]) => {
-        const using = settingsOf(document.fields, keys[0]!, mark);
-        return {
-          keys,
-          using,
-          text: "text" in mark ? mark.text : undefined,
-          // A fill goes by its colour, as the tools that paint one have names that say where it is used.
-          name: (using.tool === "fill" ? undefined : nameOf(toolsets, using.tool, mark)) ?? toolWords(using),
-          what: [using.tool === "text" ? "text" : plural(using.tool, keys.length), where].filter(Boolean).join(" "),
-        };
-      }),
+      groups: [...lines].sort(([, a], [, b]) => b.keys.length - a.keys.length).map(([sort, { keys, mark }]) => groupOf(document, sort, keys, mark, toolsets)),
       again,
       differ,
     };
@@ -100,31 +81,31 @@ export class EndAdds {
       const { document } = this;
       note = startSays(document, key, mark)
         ? { differs: false, sort: null }
-        : { differs: overGiven(document, key, mark), sort: this.sortOf(kindOf(key), mark.look, whereWords(document, key, mark)) };
+        : { differs: overGiven(document, key, mark), sort: this.sorts.of(kindOf(key), mark.look, groundOf(document, key, mark)) };
       this.notes.set(key, note);
     }
     return note;
   }
 
-  private sortOf(kind: MarkKind, look: Mark["look"], where: string): Sort {
-    let sort = this.sorts.find((one) => one.kind === kind && one.where === where && same(one.look, look));
-    if (!sort) this.sorts.push((sort = { kind, look, where }));
-    return sort;
-  }
-
   private forget(): void {
     this.notes.clear();
-    this.sorts = [];
+    this.sorts = new Sorts();
   }
+}
+
+/** Some marks of one sort as a list shows them. The first one of them is `mark`. */
+export function groupOf({ fields }: DesignDocument, { on }: Sort, keys: readonly Key[], mark: Mark, toolsets: readonly Toolset[]): Group {
+  const using = settingsOf(fields, keys[0]!, mark);
+  return {
+    keys,
+    using,
+    text: "text" in mark ? mark.text : undefined,
+    // A fill goes by its colour, as the tools that paint one have names that say where it is used.
+    name: (using.tool === "fill" ? undefined : nameOf(toolsets, using.tool, mark)) ?? toolWords(using),
+    what: [using.tool === "text" ? "text" : plural(using.tool, keys.length), on && GROUND_WORDS[on]].filter(Boolean).join(" "),
+  };
 }
 
 /** Whether a text stands where Start has another one. */
 const overGiven = (document: DesignDocument, key: Key, mark: Mark): boolean =>
   kindOf(key) === "text" && (mark as TextMark).text !== "" && hasGiven(document, placeOfMark(key, mark));
-
-function whereWords(document: DesignDocument, key: Key, mark: Mark): string {
-  // A line and an area lie on many places.
-  if (kindOf(key) === "line" || kindOf(key) === "area") return "";
-  const place = placeOfMark(key, mark);
-  return document.fields.of(place)?.block ? "in clues" : WHERE[readPlace(place)?.kind ?? ""] ?? "";
-}

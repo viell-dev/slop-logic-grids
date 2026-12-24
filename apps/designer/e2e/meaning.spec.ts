@@ -1,0 +1,297 @@
+/** The Rules view: from what was drawn to a verdict. The website without the engine lists the marks and says no more. */
+import { readFileSync } from "node:fs";
+import type { Locator, Page } from "@playwright/test";
+import type { Point } from "../src/geometry/names";
+import { expect, test, type Designer } from "./designer";
+
+const withEngine = process.env.VITE_ENGINE !== "off";
+type File = {
+  version: number;
+  grids: Record<string, { cells: number[][] }>;
+  looks: Record<string, object>;
+  start: Record<string, { look: string; text?: string; cells?: string[] }>;
+  end: Record<string, { look: string; text?: string }>;
+  meaning?: { marks: object; rules: { use: string; with: Record<string, unknown> }[]; numbers?: object };
+  play?: object;
+};
+/** Five by five with three cages, two dots, three rules and one answer. */
+const puzzle = (change: (file: File) => void = () => {}): string => {
+  const file = JSON.parse(readFileSync(new URL("../examples/dots-and-cages.json", import.meta.url), "utf8")) as File;
+  change(file);
+  return JSON.stringify(file);
+};
+const bare = (file: File) => {
+  delete file.meaning;
+  file.version = 6;
+};
+
+const panel = (page: Page) => page.getByRole("complementary", { name: "What it means" });
+const row = (page: Page, name: string) => panel(page).locator("button.row", { hasText: name });
+const rulesFor = (page: Page, name: string) => panel(page).getByRole("list", { name: `Rules for ${name}` }).getByRole("listitem");
+const offers = (page: Page, name: string) => panel(page).getByRole("list", { name: `Ready-made rules for ${name}` });
+const prove = (page: Page) => panel(page).getByRole("button", { name: "Prove", exact: true });
+const verdict = (page: Page) => panel(page).getByRole("status");
+/** How many outlines there are on the sheet of the view, around marks or cells that are lit, and around those that are wrong. */
+const outlines = (page: Page, layer: "selection" | "overlay") => page.getByRole("region", { name: "Puzzle" }).locator(`[data-layer="${layer}"] > g`);
+
+async function open(designer: Designer, text: string): Promise<void> {
+  await designer.load(text);
+  await expect(designer.message()).toContainText("puzzle.json");
+  await designer.button("Rules").click();
+  await expect(panel(designer.page)).toBeVisible();
+}
+async function clickAt(page: Page, [x, y]: Point): Promise<void> {
+  const place = await page.getByRole("region", { name: "Puzzle" }).evaluate((host, [x, y]) => {
+    const { a, e, f } = new DOMMatrix(getComputedStyle(host.querySelector(".world")!).transform);
+    const { left, top } = host.getBoundingClientRect();
+    return [left + e + x * 56 * a, top + f + y * 56 * a] as const;
+  }, [x, y] as const);
+  await page.mouse.click(...place);
+}
+const add = async (page: Page, list: Locator, sentence: string | RegExp) => {
+  await list.getByRole("button", { name: sentence }).click();
+  await expect(list).toBeHidden();
+};
+
+test("the text for the player is written in the view and not beside the tools", async ({ designer, page }) => {
+  await expect(page.getByRole("region", { name: "Rules" })).toHaveCount(0);
+  await page.keyboard.press("u");
+  const text = page.getByRole("complementary", { name: "Rules for the player" });
+  await text.getByRole("button", { name: "Write the rules…" }).click();
+  await page.keyboard.type("Next to each other: ux12");
+  await page.keyboard.press("Escape");
+  await expect(text).toContainText("Next to each other: ux12");
+  await expect(designer.button("Rules")).toHaveAttribute("aria-pressed", "true");
+  await expect(designer.button("Start")).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Escape");
+  await expect(text).toBeHidden();
+  await expect(designer.button("Start")).toHaveAttribute("aria-pressed", "true");
+  await expect(designer.sheet).toBeFocused();
+});
+
+test("the other views, the export and undo work from there", async ({ designer, page }) => {
+  await open(designer, puzzle());
+  await designer.button("End").click();
+  await expect(panel(page)).toBeHidden();
+  await expect(designer.button("End")).toHaveAttribute("aria-pressed", "true");
+  await designer.button("Rules").click();
+  await page.keyboard.press("x");
+  await expect(designer.button("End")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Alt+u");
+  await designer.button("Export").click();
+  await expect(panel(page)).toBeHidden();
+  await page.getByRole("complementary", { name: "Export" }).getByRole("button", { name: "Close" }).click();
+  await expect(panel(page)).toBeVisible();
+  await designer.button("Play").click();
+  await expect(page.getByRole("application", { name: "Sheet" })).toBeVisible();
+  await designer.button("Rules").click();
+  await expect(panel(page)).toBeVisible();
+  const zoom = page.getByRole("status", { name: "Zoom" });
+  const before = await zoom.textContent();
+  await page.keyboard.press("+");
+  await expect(zoom).not.toHaveText(before!);
+  await page.keyboard.press("Control+0");
+  await expect(zoom).toHaveText(before!);
+  // Back at the sheet, it still follows the window.
+  await designer.button("Start").click();
+  await page.keyboard.press("Control+0");
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await expect.poll(async () => {
+    await page.keyboard.press("Control+0");
+    return parseInt((await zoom.textContent())!);
+  }).toBeLessThan(90);
+});
+
+test("what was drawn is listed by look, and lights up", async ({ designer, page }, info) => {
+  await open(designer, puzzle(bare));
+  const lines = panel(page).locator(".drawn .row");
+  await expect(lines).toHaveText([/^3Cage\s*areas$/, /^2Black dot\s*symbols on sides$/]);
+  await expect(outlines(page, "selection")).toHaveCount(0);
+  await lines.first().hover();
+  // Each area has an outline of its own, and so have the numbers together.
+  await expect(outlines(page, "selection")).toHaveCount(4);
+  await lines.nth(1).hover();
+  await expect(outlines(page, "selection")).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath("list.png") });
+});
+
+test.describe("without the engine", () => {
+  test.skip(withEngine);
+
+  test("nothing speaks of checking, and the rules of a file stay in it", async ({ designer, page }) => {
+    const requests: string[] = [];
+    page.on("request", (request) => requests.push(request.url()));
+    await open(designer, puzzle());
+    await expect(panel(page)).toContainText("Write: 1 2 3 4 5");
+    await expect(panel(page)).toContainText("3 rules that a program can check");
+    await expect(panel(page).getByRole("button")).toHaveCount(0);
+    await expect(panel(page).getByRole("spinbutton")).toHaveCount(0);
+    expect(JSON.parse((await designer.save()).text).meaning).toEqual((JSON.parse(puzzle()) as File).meaning);
+    expect(requests.filter((url) => /wasm|worker/.test(url))).toEqual([]);
+  });
+});
+
+test.describe("with the engine", () => {
+  test.skip(!withEngine);
+
+  test("a puzzle gets its rules with a few clicks, and the verdict that it deserves", async ({ designer, page }, info) => {
+    await open(designer, puzzle(bare));
+    await expect(prove(page)).toBeDisabled();
+    await expect(panel(page).getByLabel("Highest number")).toHaveValue("5");
+    await panel(page).getByRole("button", { name: "Add a rule" }).click();
+    await add(page, offers(page, "everywhere"), "No digit repeats in a line.");
+    await expect(rulesFor(page, "everywhere")).toContainText(["End obeys it"]);
+
+    // A click on a mark opens its line.
+    await clickAt(page, [1.5, 4]);
+    await expect(row(page, "Black dot")).toHaveAttribute("aria-expanded", "true");
+    await expect(offers(page, "Black dot").getByRole("listitem").first()).toContainText("End obeys it");
+    await page.screenshot({ path: info.outputPath("offers.png") });
+    await add(page, offers(page, "Black dot"), "one digit is 2 times the other");
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("More than one answer");
+    await expect(panel(page)).toContainText("No rule speaks about: cage.");
+    await page.screenshot({ path: info.outputPath("more.png") });
+
+    await row(page, "Cage").click();
+    await add(page, offers(page, "Cage"), "add up to its number");
+    // Every change takes the verdict away.
+    await expect(verdict(page)).toBeHidden();
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("Exactly one answer");
+    await expect(verdict(page)).toContainText("It is the one in End.");
+    await page.screenshot({ path: info.outputPath("one.png") });
+
+    const { meaning, version } = JSON.parse((await designer.save()).text) as File;
+    expect(version).toBe(13);
+    expect(meaning!.rules.map(({ use }) => use)).toEqual(["no repeats", "so many times", "add up"]);
+    await expect(page.locator(".title small")).toHaveText("Saved");
+    await page.keyboard.press("Control+z");
+    await expect(rulesFor(page, "Cage")).toHaveCount(0);
+    await expect(verdict(page)).toBeHidden();
+    await page.keyboard.press("Control+y");
+    await expect(rulesFor(page, "Cage")).toHaveCount(1);
+    // The browser keeps the rules like everything else.
+    await expect(page.locator(".title small")).toHaveText("Kept in this browser");
+    await page.reload();
+    await designer.button("Rules").click();
+    await expect(rulesFor(page, "Cage")).toHaveCount(1);
+  });
+
+  test("a wrong rule shows at once where End breaks it, and has no answer", async ({ designer, page }, info) => {
+    await open(designer, puzzle());
+    const [dots] = await rulesFor(page, "Black dot").all();
+    await expect(dots!).toContainText("End obeys it");
+    await dots!.getByRole("spinbutton").fill("3");
+    await page.keyboard.press("Enter");
+    await expect(dots!).toContainText("End breaks it in 2 places.");
+    await expect(outlines(page, "overlay")).toHaveCount(2);
+    await page.screenshot({ path: info.outputPath("broken.png") });
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("No answer");
+    // The title is no part of the puzzle.
+    await page.getByRole("textbox", { name: "Title" }).fill("Another");
+    await page.keyboard.press("Enter");
+    await expect(verdict(page)).toContainText("No answer");
+    await dots!.getByRole("button", { name: "Remove this rule" }).click();
+    await expect(verdict(page)).toBeHidden();
+    await expect(rulesFor(page, "Black dot")).toHaveCount(0);
+  });
+
+  test("a mistake in End is found without a proof", async ({ designer, page }) => {
+    await open(designer, puzzle((file) => {
+      file.end["text|g1/f:0,0"]!.text = "4";
+      file.end["text|g1/f:1,0"]!.text = "2";
+    }));
+    await expect(rulesFor(page, "Cage")).toContainText(["End has 4 and 5 there."]);
+    await expect(rulesFor(page, "Black dot")).toContainText(["End obeys it"]);
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("But End has something else in 2 cells.");
+  });
+
+  test("a number that the player can't enter is no part of a verdict", async ({ designer, page }) => {
+    await open(designer, puzzle((file) => { file.end["text|g1/f:0,0"]!.text = "7"; }));
+    // Without a range from the author, End widens it.
+    await expect(rulesFor(page, "Cage")).toContainText(["End has 7 and 5 there."]);
+    await panel(page).getByLabel("Highest number").fill("5");
+    await page.keyboard.press("Enter");
+    const odd = panel(page).getByRole("button", { name: "1 cell has something else." });
+    await odd.hover();
+    await expect(outlines(page, "overlay")).toHaveCount(1);
+    await expect(rulesFor(page, "Cage")).toContainText(["End isn't finished"]);
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("Exactly one answer");
+    await expect(verdict(page)).toContainText("But End has something else in 1 cell.");
+
+    // Printed, it is a clue that the rules know nothing of.
+    await designer.button("Start").click();
+    await open(designer, puzzle((file) => {
+      file.start["text|g1/f:0,0"] = { ...file.end["text|g1/f:0,0"]!, text: "7" };
+      delete file.end["text|g1/f:0,0"];
+      file.meaning!.numbers = { from: 1, to: 5 };
+    }));
+    await expect(odd).toBeVisible();
+    await expect(panel(page)).toContainText("A printed number is none that the player can enter.");
+    await expect(prove(page)).toBeDisabled();
+  });
+
+  test("an unfinished End counts only where it is filled, and an empty one is no hindrance", async ({ designer, page }) => {
+    await open(designer, puzzle((file) => {
+      for (const cell of ["1,4", "0,0"]) delete file.end[`text|g1/f:${cell}`];
+      file.end["text|g1/f:3,3"]!.text = "2";
+    }));
+    await expect(rulesFor(page, "Black dot")).toContainText(["End isn't finished"]);
+    await expect(rulesFor(page, "Cage")).toContainText(["End has 2 and 2 there."]);
+
+    await designer.button("Start").click();
+    await open(designer, puzzle((file) => { file.end = {}; }));
+    await expect(prove(page)).toBeDisabled();
+    await panel(page).getByRole("button", { name: "The player enters numbers" }).click();
+    await expect(panel(page).getByLabel("Highest number")).toHaveValue("5");
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("Exactly one answer");
+    await panel(page).getByLabel("Highest number").fill("6");
+    await page.keyboard.press("Enter");
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("More than one answer");
+    // Play has a key for each of them.
+    await designer.button("Play").click();
+    await expect(page.getByRole("button", { name: "6", exact: true })).toBeVisible();
+  });
+
+  /** Fourteen cells in a row, thirteen numbers, and a cage around any two cells. Nobody finds out quickly that this can't be. */
+  const slow = puzzle((file) => {
+    file.grids.g1!.cells = [[0, 0, 13]];
+    const cells = Array.from({ length: 14 }, (_, i) => `g1/f:${i},0`);
+    const pairs = cells.flatMap((a, i) => cells.slice(i + 1).map((b) => [a, b]));
+    file.start = Object.fromEntries(pairs.map((cells, i) => [`area|#${i + 1}`, { look: "l1", cells }]));
+    file.end = { "text|g1/f:0,0": { look: "l4", text: "1" } };
+    file.meaning = {
+      marks: { m1: { kind: "area", look: "l1" } },
+      rules: [{ use: "no repeats", with: { digit: "@Write", group: ["given", "@m1"] } }],
+      numbers: { from: 1, to: 13 },
+    };
+  });
+
+  test("a proof can be stopped, and says nothing then", async ({ designer, page }) => {
+    await open(designer, slow);
+    await prove(page).click();
+    await expect(panel(page).getByRole("button", { name: /^Stop\s*[1-9] s$/ })).toBeVisible();
+    await panel(page).getByRole("button", { name: /^Stop/ }).click();
+    await expect(prove(page)).toBeEnabled();
+    await expect(verdict(page)).toBeHidden();
+  });
+
+  test("a proof that takes too long is no verdict", async ({ designer, page }) => {
+    // In the worker a minute is over after a second.
+    await page.route(/worker[^/]*\.js/, async (route) => {
+      const response = await route.fetch();
+      const body = `{ const now = performance.now.bind(performance); performance.now = () => 60 * now(); }\n${await response.text()}`;
+      await route.fulfill({ response, body });
+    });
+    await open(designer, slow);
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("Couldn't tell");
+    await expect(verdict(page)).toContainText("That says nothing about the puzzle.");
+  });
+});

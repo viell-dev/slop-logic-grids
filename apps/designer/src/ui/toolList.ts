@@ -24,6 +24,14 @@ export const PAGE_HINTS: readonly Hint[] = [
   { keys: ["Ctrl", "Wheel"], does: "zoom" },
 ];
 
+/** What the status bar says while the rules show. */
+export const RULES_HINTS: readonly Hint[] = [
+  { keys: ["Esc"], does: "back to the drawing" },
+  { keys: ["Click"], does: "find a mark in the list" },
+  { keys: ["Drag"], does: "move the puzzle" },
+  { keys: ["Ctrl", "Wheel"], does: "zoom" },
+];
+
 /** The tools on the rail, in order. Those of later slices join here. */
 export const TOOLS: readonly ToolEntry[] = [
   {

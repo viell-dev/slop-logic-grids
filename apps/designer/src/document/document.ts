@@ -1,6 +1,6 @@
 import { Fields } from "../geometry/fields";
 import { withinLimit, type Place } from "../geometry/names";
-import { keyOf, placeOf, withLeftOut, type BorderMark, type Design, type GridEntry, type Ink, type Key, type Mark, type MarkKind, type Play } from "./design";
+import { keyOf, placeOf, withLeftOut, type BorderMark, type Design, type GridEntry, NO_MEANING, type Ink, type Key, type Mark, type MarkKind, type Meaning, type Play } from "./design";
 import { inksOfGrid, inksOfMark, isOwn } from "./inks";
 import { answerInks } from "./choices";
 import { same } from "./same";
@@ -9,7 +9,7 @@ import { startSays } from "./says";
 /** A game's notes, crosses and Divide borders travel through history but never into a design. */
 export interface Notes { corner?: string[]; centre?: string[]; colour?: Ink }
 export interface Maps {
-  grids: GridEntry; start: Mark; end: Mark; about: string; play: Play;
+  grids: GridEntry; start: Mark; end: Mark; about: string; play: Play; meaning: Meaning;
   crosses: true; walls: BorderMark; notes: Notes; crossed: true;
 }
 export type MapName = keyof Maps;
@@ -85,6 +85,7 @@ export class DesignDocument {
       end: new Map(design.end),
       about: new Map([["title", design.title], ["rules", design.rules]]),
       play: new Map(design.play ? [["settings", design.play]] : []),
+      meaning: new Map(design.meaning ? [["all", design.meaning]] : []),
       crosses: new Map(),
       walls: new Map(),
       notes: new Map(),
@@ -122,6 +123,7 @@ export class DesignDocument {
   get title(): string { return this.maps.about.get("title") ?? ""; }
   get rules(): string { return this.maps.about.get("rules") ?? ""; }
   get play(): Play { return this.maps.play.get("settings") ?? {}; }
+  get meaning(): Meaning { return this.maps.meaning.get("all") ?? NO_MEANING; }
   get notes(): ReadonlyMap<Place, Notes> { return this.maps.notes; }
   get crossed(): ReadonlyMap<Key, true> { return this.maps.crossed; }
   get walls(): ReadonlyMap<Key, BorderMark> { return this.maps.walls; }
@@ -272,6 +274,9 @@ export class DesignDocument {
       if (map === "play") {
         if (value) design.play = value as Play;
         else delete design.play;
+      } else if (map === "meaning") {
+        if (value) design.meaning = value as Meaning;
+        else delete design.meaning;
       } else if (map === "about") design[key as "title" | "rules"] = (value as string | undefined) ?? "";
       else if (value === undefined) design[map].delete(key);
       else (design[map] as Map<string, unknown>).set(key, value);
@@ -282,12 +287,14 @@ export class DesignDocument {
   }
 
   toDesign(): Design {
-    const play = this.play;
+    const { play } = this;
+    const meaning = this.maps.meaning.get("all");
     return {
       id: this.id,
       title: this.title,
       rules: this.rules,
       ...(Object.keys(play).length ? { play } : {}),
+      ...(meaning && { meaning }),
       colours: [...this.ownColours],
       grids: new Map(this.maps.grids),
       start: new Map(this.maps.start),

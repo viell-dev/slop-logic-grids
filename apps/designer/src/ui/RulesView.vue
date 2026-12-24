@@ -1,0 +1,356 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import type { Key } from "../document/design";
+import type { DesignDocument, Drawing } from "../document/document";
+import { toSheet } from "../geometry/fields";
+import { gridOf, type Cell } from "../geometry/names";
+import { outlinesOf } from "../geometry/outline";
+import { addRule, changeMeaning, fillIn, removeRule, setNumbers } from "../meaning/edits";
+import { MOST_NUMBERS } from "../document/readFile";
+import { nounOf, numberWords } from "../meaning/entered";
+import { toolName } from "../play/proposal";
+import { HIGHLIGHT } from "../sheet/overlay";
+import { marksAt } from "../sheet/hits";
+import { extentOf } from "../sheet/picture";
+import { sceneOf } from "../sheet/scene";
+import { covered, coveredBy, outlineShapes } from "../sheet/selected";
+import { Sheet } from "../sheet/sheet";
+import { UNIT } from "../sheet/units";
+import { fromPixel } from "../sheet/view";
+import type { Toolset } from "../tools/readyMade";
+import Icon from "./Icon.vue";
+import RuleList from "./RuleList.vue";
+import RulesPanel from "./RulesPanel.vue";
+import { keysOf, useRuling, type Choice, type Line, type Row, type State } from "./ruling";
+import { thumbOf } from "./sample";
+import { counted } from "./selected";
+import { Shapes } from "./Shapes";
+import { useView } from "./viewing";
+import { startEngine } from "#engine";
+
+/**
+ * The rules of the puzzle: on the left as the player reads them, and on the right what is entered and what the marks mean.
+ * A website that is built without the engine only lists the marks. `revision` tells when the design has changed.
+ */
+const props = defineProps<{ document: DesignDocument; revision: number; rules: string; toolsets: readonly Toolset[] }>();
+defineEmits<{ write: [rules: string]; done: [] }>();
+const zoomed = defineModel<number>("zoom", { required: true });
+
+const ruling = useRuling(props.document, () => props.revision, () => props.toolsets);
+const { reading, rows, entered, unread, linesOf, silent, trouble, lines, verdict, proving, opened, choices, hindrance } = ruling;
+
+// ---- The sheet ---------------------------------------------------------------------------------------------------------
+
+/** How near a click has to come to something thin, in pixels, and how far it may move and still be a click. */
+const REACH = 4;
+const RED = "#d61636";
+const PINK = "#ffd1df";
+
+const host = ref<HTMLElement>();
+const answer = ref(true);
+const shown = computed((): Drawing[] => (answer.value ? ["start", "end"] : ["start"]));
+const { view, scale, dragged, fit, zoom, pixel, press, move, release } = useView(host, () => extentOf(props.document, ["start", "end"]));
+watch(scale, (now) => { zoomed.value = now; }, { immediate: true });
+
+let sheet: Sheet | undefined;
+let from: readonly [number, number] | undefined;
+onMounted(() => {
+  sheet = new Sheet(host.value!, props.document, shown.value);
+  sheet.setView(view.value);
+  outline();
+});
+onBeforeUnmount(() => sheet?.dispose());
+watch(view, (now) => sheet?.setView(now));
+watch(shown, (now) => {
+  sheet?.show(now);
+  outline();
+});
+
+function onPress(event: PointerEvent) {
+  from = event.button === 0 ? pixel(event) : undefined;
+  press(event);
+}
+function onRelease(event: PointerEvent) {
+  release();
+  const at = pixel(event);
+  if (from && Math.hypot(at[0] - from[0], at[1] - from[1]) < REACH) openAt(at);
+  from = undefined;
+}
+/** A click on a mark opens its line. */
+function openAt(at: readonly [number, number]) {
+  const { under } = marksAt(props.document, sceneOf(props.document, shown.value), "start", fromPixel(view.value, [...at]), REACH / (UNIT * view.value.zoom));
+  const row = under.map((key) => rows.value.find((one) => keysOf(one).includes(key))).find((one) => one !== undefined);
+  if (!row) return;
+  if (startEngine && !unread.value) ruling.open(row.id);
+  document.getElementById(`drawn-${row.id}`)?.scrollIntoView({ block: "nearest" });
+}
+
+// ---- What lights up ----------------------------------------------------------------------------------------------------
+
+/** What the pointer or the keyboard is on in the panel, as marks, and as cells where something is wrong. */
+const pointed = shallowRef<{ keys: Key[]; wrong: Cell[][] } | null>(null);
+const point = (row: Row | null, state: State | null = null) => {
+  pointed.value = row || state ? { keys: row ? keysOf(row) : [], wrong: state ? spotsOf(state) : [] } : null;
+};
+const spotsOf = (state: State): Cell[][] => (state.is === "broken" ? state.spots.map(({ cells }) => cells) : []);
+/** A line that is open stays lit. Otherwise everything shows where End breaks a rule. */
+const lit = computed(() => {
+  const open = rows.value.find(({ id }) => id === opened.value);
+  return pointed.value?.keys ?? (open ? keysOf(open) : []);
+});
+const broken = computed(() => pointed.value?.wrong ?? (opened.value ? [] : lines.value.flatMap(({ state }) => spotsOf(state))));
+const marked = computed(() => (pointed.value || opened.value ? [] : verdict.value?.cells ?? []));
+
+const around = (cells: readonly Cell[]) => {
+  const field = cells.length ? props.document.fields.get(gridOf(cells[0]!)!) : undefined;
+  return field ? [covered([{ loops: outlinesOf(field.lattice, cells).map((loop) => loop.map(({ point }) => toSheet(field, point))) }])] : [];
+};
+const covers = computed(() => {
+  void props.revision;
+  return {
+    lit: lit.value.length ? coveredBy(sceneOf(props.document, shown.value), "start", lit.value) : [],
+    marked: around(marked.value),
+    broken: broken.value.flatMap(around),
+  };
+});
+function outline() {
+  const one = 1 / (UNIT * view.value.zoom);
+  sheet?.setSelection([...covers.value.lit, ...covers.value.marked].flatMap((cover) => outlineShapes(cover, one, false, HIGHLIGHT)));
+  sheet?.setOverlay(covers.value.broken.flatMap((cover) => outlineShapes(cover, one, false, RED, PINK)));
+}
+watch([covers, scale], outline);
+
+// ---- The panel ---------------------------------------------------------------------------------------------------------
+
+const upper = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+const thumbs = computed(() => new Map(rows.value.map(({ id, group: { using, text } }) => [id, thumbOf(using, text && [...text].length <= 2 ? text : undefined)])));
+const nameOf = ({ id, word }: Row) => upper(reading.value.puzzle?.word(id) ?? word);
+const outside = ({ id }: Row) => reading.value.puzzle?.outside.get(id);
+/** The names of the answer tools, as End and Play have them, with what Write offers. */
+const tools = computed(() => {
+  const { proposal } = reading.value;
+  const { write, brushes, pens, division } = proposal;
+  return [
+    ...(write ? [`${toolName(proposal, "Write")}: ${write.choices.join(" ")}`] : []),
+    ...[...brushes, ...pens].map(({ name }) => toolName(proposal, name)),
+    ...(division ? [toolName(proposal, "Divide")] : []),
+  ];
+});
+
+/** Whether Play can only know from the design's settings what to offer, as End has nothing written yet. */
+const keypad = computed(() => !reading.value.proposal.written);
+const range = computed(() => {
+  const numbers = entered.value?.numbers;
+  return numbers && numbers.at(-1)! - numbers[0]! === numbers.length - 1 ? { from: numbers[0]!, to: numbers.at(-1)! } : null;
+});
+function setRange(end: "from" | "to", event: Event) {
+  const input = event.target as HTMLInputElement;
+  const next = { ...range.value!, [end]: input.valueAsNumber };
+  const possible = Number.isInteger(input.valueAsNumber) && next.from >= 0 && next.from <= next.to && next.to - next.from < MOST_NUMBERS;
+  if (possible) setNumbers(props.document, next, keypad.value);
+  else input.value = String(range.value![end]);
+}
+/** As many numbers as the longest line has cells, but at most 9. */
+function begin() {
+  const [grid] = props.document.fields.list.filter(({ block }) => !block);
+  const lanes = new Map<number, number>();
+  for (const cell of grid!.cells) {
+    const lane = grid!.lattice.lane(cell, grid!.lattice.axes[0]!);
+    lanes.set(lane, (lanes.get(lane) ?? 0) + 1);
+  }
+  setNumbers(props.document, { from: 1, to: Math.min(9, Math.max(...lanes.values())) }, true);
+}
+/** The cells with a number that the player couldn't enter. */
+const odd = computed(() => [...entered.value!.misprinted, ...entered.value!.odd]);
+const pointAtOdd = () => { pointed.value = { keys: [], wrong: odd.value.map((cell) => [cell]) }; };
+const mayBeEmpty = (event: Event) => changeMeaning(props.document, ({ empty: _, ...meaning }) => ({ ...meaning, ...((event.target as HTMLInputElement).checked && { empty: true as const }) }));
+
+const toggle = (about: string) => ruling.open(opened.value === about ? null : about);
+function add({ rule }: Choice) {
+  ruling.open(null);
+  point(null);
+  addRule(props.document, rule, rows.value);
+}
+function remove({ index }: Line) {
+  point(null);
+  removeRule(props.document, index);
+}
+
+/** What a list of rules asks for. `row` are the marks that it is about. */
+const changes = (row: Row | null) => ({
+  fill: ({ index }: Line, blank: string, value: string | number) => fillIn(props.document, index, blank, value),
+  remove, add, point: (state: State | null) => point(state && row, state),
+});
+
+/** The first Esc closes what is open in the view, and tells so. */
+function escape(): boolean {
+  if (opened.value === null) return false;
+  ruling.open(null);
+  return true;
+}
+defineExpose({ fit, zoom, escape });
+</script>
+
+<template>
+  <div class="rules-view" :class="{ bare: !startEngine }">
+    <aside class="panel for-player" aria-label="Rules for the player">
+      <h2 class="hidden">Rules for the player</h2>
+      <RulesPanel :rules="rules" @write="$emit('write', $event)" @done="$emit('done')" />
+      <p class="note">This is what the player reads.<template v-if="startEngine"> The program can't read it. What it checks stands on the right.</template></p>
+    </aside>
+
+    <div class="stage">
+      <div
+        ref="host"
+        class="drawn-puzzle"
+        :class="{ dragged: dragged !== null }"
+        role="region"
+        aria-label="Puzzle"
+        @pointerdown="onPress"
+        @pointermove="move"
+        @pointerup="onRelease"
+        @pointercancel="release"
+        @contextmenu.prevent
+      />
+      <button type="button" class="answer" :aria-pressed="answer" @click="answer = !answer">{{ answer ? "Hide the answer" : "Show the answer" }}</button>
+    </div>
+
+    <aside class="panel meaning" aria-label="What it means">
+      <div class="lists">
+        <h2 class="hidden">What it means</h2>
+        <section class="enters">
+          <h3 class="eyebrow">The player enters</h3>
+          <template v-if="startEngine && entered">
+            <p v-if="range" class="range">
+              {{ upper(nounOf(entered.numbers)) }}s from
+              <input type="number" step="1" min="0" aria-label="Lowest number" :value="range.from" @change="setRange('from', $event)" /> to
+              <input type="number" step="1" min="0" aria-label="Highest number" :value="range.to" @change="setRange('to', $event)" />
+            </p>
+            <p v-else>{{ upper(nounOf(entered.numbers)) }}s {{ numberWords(entered.numbers) }}</p>
+            <label class="check"><input type="checkbox" :checked="entered.empty" @change="mayBeEmpty" /><span>Cells may stay empty</span></label>
+            <p class="why">
+              <template v-if="entered.printed.size">{{ entered.printed.size }} of {{ entered.cells.length }} cells {{ entered.printed.size === 1 ? "is" : "are" }} printed.</template>
+              <button v-if="reading.puzzle && document.meaning.numbers && !keypad" type="button" class="quiet small" @click="setNumbers(document, undefined, false)">Read from End again</button>
+            </p>
+            <p v-if="odd.length" class="warn">
+              <button type="button" @pointerenter="pointAtOdd" @pointerleave="point(null)" @focus="pointAtOdd" @blur="point(null)">
+                {{ counted(odd.length, "cell") }} {{ odd.length === 1 ? "has" : "have" }} something else.
+              </button>
+            </p>
+          </template>
+          <template v-else>
+            <p v-for="tool in tools" :key="tool">{{ tool }}</p>
+            <p v-if="unread && (startEngine || !tools.length)" class="why">{{ startEngine ? unread.why : "Nothing yet. This is read from End." }}</p>
+            <button v-if="startEngine && unread?.nothing" type="button" class="quiet" @click="begin">The player enters numbers</button>
+          </template>
+        </section>
+
+        <p v-if="trouble" class="trouble" role="alert">{{ trouble }}</p>
+
+        <section v-if="startEngine && entered" class="everywhere-rules">
+          <h3 class="eyebrow">Everywhere</h3>
+          <RuleList :lines="linesOf()" :open="opened === ''" :choices="choices" about="everywhere" v-on="changes(null)" />
+          <button type="button" class="add" :aria-expanded="opened === ''" @click="toggle('')"><Icon name="plus" />Add a rule</button>
+        </section>
+
+        <section class="drawn">
+          <h3 class="eyebrow">What you drew</h3>
+          <p v-if="!rows.length" class="why">Nothing in Start needs a rule.</p>
+          <ul v-else>
+            <li v-for="row in rows" :id="`drawn-${row.id}`" :key="row.id">
+              <component
+                :is="startEngine && entered ? 'button' : 'div'"
+                class="row"
+                v-bind="startEngine && entered ? { type: 'button', 'aria-expanded': opened === row.id } : {}"
+                @click="startEngine && entered && toggle(row.id)"
+                @pointerenter="point(row)"
+                @pointerleave="point(null)"
+                @focus="point(row)"
+                @blur="point(null)"
+              >
+                <svg class="thumb" :viewBox="thumbs.get(row.id)!.box" aria-hidden="true"><Shapes :shapes="thumbs.get(row.id)!.shapes" /></svg><b>{{ row.keys.length }}</b><span>{{ nameOf(row) }}</span><small>{{ row.group.what }}</small>
+              </component>
+              <p v-if="outside(row)" class="why">{{ outside(row) }} of them {{ outside(row) === 1 ? "lies" : "lie" }} beside the grid, where rules can't see them yet.</p>
+              <RuleList v-if="startEngine && entered" :lines="linesOf(row.id)" :open="opened === row.id" :choices="choices" :about="nameOf(row)" v-on="changes(row)" />
+            </li>
+          </ul>
+          <p v-if="!startEngine && reading.rules.length" class="why">
+            This design also has {{ counted(reading.rules.length, "rule") }} that a program can check. This website was built without that. They stay in the file.
+          </p>
+        </section>
+      </div>
+
+      <section v-if="startEngine" class="prove">
+        <div v-if="verdict" class="verdict" :class="verdict.is" role="status">
+          <strong>{{ verdict.title }}</strong><span>{{ verdict.words }}</span>
+        </div>
+        <p v-if="silent.length && reading.rules.length" class="why">No rule speaks about: {{ silent.map((row) => nameOf(row).toLowerCase()).join(", ") }}.</p>
+        <p v-if="hindrance" class="why">{{ hindrance }}</p>
+        <button v-if="proving === null" type="button" class="main" :disabled="hindrance !== ''" title="Finds out whether the puzzle has exactly one answer" @click="ruling.prove()">Prove</button>
+        <button v-else type="button" class="quiet" @click="ruling.stop()">Stop<span class="seconds">{{ proving }} s</span></button>
+      </section>
+    </aside>
+  </div>
+</template>
+
+<style>
+/* It lies over the tools, the sheet and the panel, which stay as they are beneath it. */
+.rules-view {
+  grid-row: 1; grid-column: 1 / 5; z-index: 1; position: relative; min-height: 0; background: var(--shell);
+  display: grid; grid-template-columns: clamp(12rem, 20vw, 19rem) minmax(0, 1fr) clamp(17.5rem, 26vw, 24rem);
+
+  > .panel { grid-area: auto; min-height: 0; }
+  > .for-player { border-right: 1px solid var(--line); border-left: 0; }
+  .rules textarea { min-height: 16rem; max-height: none; }
+
+  .stage { position: relative; min-width: 0; min-height: 0; }
+  .drawn-puzzle { position: absolute; inset: 0; overflow: hidden; background: var(--sheet); contain: strict; cursor: grab; touch-action: none; user-select: none; }
+  .drawn-puzzle.dragged { cursor: grabbing; }
+  .answer { position: absolute; top: 0; left: 50%; translate: -50%; border-radius: 0 0 0.375rem 0.375rem; background: #17403e; white-space: nowrap; }
+  .answer:hover { background: #23615d; }
+
+  /* Prove stays in sight however long the lists above it are. */
+  .meaning { display: flex; flex-direction: column; overflow: hidden; }
+  .lists { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
+  .meaning section { display: grid; gap: 0.5rem; padding: 0.75rem 0.875rem; border-bottom: 1px solid var(--line); }
+  .meaning ul { display: grid; gap: 0.25rem; list-style: none; }
+  .meaning :is(input[type="number"], select) { padding: 0.0625rem 0.25rem; border: 1px solid var(--edge); border-radius: 0.1875rem; background: var(--deep); color: var(--text); font: inherit; }
+  .meaning input[type="number"] { width: 3.5rem; }
+  .small { padding: 0.0625rem 0.375rem; font-size: 0.75rem; }
+  .warn button { padding: 0; color: #ffcf85; text-align: left; }
+  .trouble { padding: 0.75rem 0.875rem; border-bottom: 1px solid var(--line); color: #ff9a8d; }
+
+  .row { display: flex; align-items: center; justify-content: flex-start; gap: 0.5rem; width: 100%; padding: 0.25rem 0.375rem; border-radius: 0.25rem; text-align: left; }
+  .row b { min-width: 1.25rem; font-variant-numeric: tabular-nums; }
+  .row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .row small { color: var(--quiet); }
+  .row[aria-expanded="true"] { background: #3a3325; }
+  .add { justify-self: start; border: 1px dashed var(--edge); }
+  .add .icon { width: 0.875rem; height: 0.875rem; }
+
+  .rule-lines > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.125rem 0.25rem; padding: 0.375rem 0.25rem 0.375rem 0.5rem; border-left: 2px solid var(--edge); }
+  .rule-lines > li:hover { background: var(--raised); }
+  .rule-lines .only-icon { align-self: start; padding: 0.0625rem; color: var(--quiet); }
+  .rule-lines .icon { width: 0.875rem; height: 0.875rem; }
+  .drawn .rule-lines { margin-left: 1.125rem; }
+  .sentence { line-height: 1.6; overflow-wrap: anywhere; }
+  .state { grid-column: 1 / -1; color: var(--quiet); }
+  .state.obeyed { color: #7fd69a; }
+  .state:is(.broken, .wrong) { color: #ff9a8d; }
+  .state.unfinished { color: #ffcf85; }
+  .choices { margin: 0.25rem 0 0.25rem 0.5rem; }
+  .choices button { display: grid; justify-items: start; gap: 0.125rem; width: 100%; padding: 0.375rem 0.5rem; border-color: var(--line); background: var(--deep); text-align: left; }
+
+  .prove { flex: none; border-top: 1px solid var(--line); border-bottom: 0; background: var(--deep); }
+  .prove > button { padding-block: 0.5rem; }
+  .seconds { min-width: 2.5rem; color: var(--quiet); font-variant-numeric: tabular-nums; text-align: right; }
+  .verdict { display: grid; gap: 0.125rem; padding: 0.5rem 0.625rem; border-left: 4px solid var(--quiet); border-radius: 0.1875rem; background: var(--raised); }
+  .verdict strong { font-size: 1rem; }
+  .verdict.one { border-color: #5fc27e; }
+  .verdict:is(.more, .none) { border-color: #ff9a8d; }
+}
+@media (max-width: 79rem) {
+  .with-help .rules-view { grid-column: 1 / 4; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+  .with-help .rules-view > .meaning { display: none; }
+}
+</style>

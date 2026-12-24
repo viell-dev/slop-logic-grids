@@ -6,6 +6,14 @@ export interface RulesRow {
   keys?: readonly string[];
 }
 
+/** How marks get rules that the program can check, for the website with the engine. */
+export const MEANING_HELP: readonly { caption: string; text: string }[] = [
+  { caption: "End says what the player enters.", text: "The numbers are read from there. You can also set them yourself, also for a puzzle that you haven't solved yet." },
+  { caption: "Click a mark to give it a rule.", text: "Its line opens on the right with the rules that can be about such marks. All marks that look the same get the rule together." },
+  { caption: "End tests every rule at once.", text: "Where it breaks one, the cells have a red outline." },
+  { caption: "Prove looks for a second answer.", text: "It says whether the puzzle has exactly one answer, more than one, or none. After any change it has to be proven again." },
+];
+
 export const RULES_HELP: readonly RulesRow[] = [
   { caption: "Two stars make bold, one makes italics.", typed: "**Cage:** an *odd* total.", keys: ["Ctrl+B", "Ctrl+I"] },
   { caption: "A hyphen begins a list. Enter continues it.", typed: "- Walls block the way.\n- Every dot is visited." },

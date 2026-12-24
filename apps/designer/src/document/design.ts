@@ -56,6 +56,7 @@ export interface Marks {
   area: AreaMark;
 }
 export type MarkKind = keyof Marks;
+export const MARK_KINDS = ["fill", "border", "text", "symbol", "line", "area"] as const satisfies readonly MarkKind[];
 export type Mark = Marks[MarkKind];
 
 /** The kind of a mark and the place it sits on, or a running number: `fill|g1/f:3,0`, `line|#12`. */
@@ -156,9 +157,35 @@ export function omitMarks(play: Play, keys: readonly Key[], omit: boolean): Play
   return withLeftOut(play, [...leftOut]);
 }
 
+/** What a mark stands on. A line and an area lie on many places, so they have none of these. */
+export const GROUNDS = ["cell", "part", "side", "half", "corner", "spot", "spoke", "clue", "free"] as const;
+export type Ground = typeof GROUNDS[number];
+/** All marks of one kind and look on one sort of place. Rules speak about these, so a mark that is drawn later belongs to them. */
+export interface Sort { kind: MarkKind; look: Look; on?: Ground }
+
+/**
+ * A part of a rule as the engine has it: a list that begins with the name of a piece, or a value. `@m1` stands for a sort
+ * of marks, and `@Write` for what the player enters with that tool.
+ */
+export type Tree = number | boolean | string | null | Tree[];
+/** A ready-made rule of the engine, and what its blanks hold. */
+export interface MeantRule { use: string; with: Record<string, Tree> }
+
+/** What the puzzle means to the engine. Nothing here changes what is drawn or how it is played. */
+export interface Meaning {
+  marks: Record<string, Sort>;
+  rules: MeantRule[];
+  /** The numbers that the player can enter, if the author has set them. Otherwise End tells. */
+  numbers?: { from: number; to: number };
+  /** Whether a cell may stay without a number. */
+  empty?: true;
+}
+export const NO_MEANING: Meaning = { marks: {}, rules: [] };
+
 /** A design as a value, for reading and writing files and for making new ones. */
 export interface Design {
   play?: Play;
+  meaning?: Meaning;
   id: string;
   title: string;
   rules: string;

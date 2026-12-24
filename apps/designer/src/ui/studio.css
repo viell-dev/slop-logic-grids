@@ -80,10 +80,10 @@ button:disabled { color: #7b8492; cursor: default; }
   container: top / inline-size;
 }
 /* Where not all of it fits in a row, as with large letters, the pictures stand for the names, so that the tools below keep their room. */
-@container top (max-width: 94rem) {
+@container top (max-width: 102rem) {
   .studio:not(.player) .zoom ~ button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-@container top (max-width: 70rem) {
+@container top (max-width: 78rem) {
   .top button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 .top [aria-pressed="true"] { border-color: var(--start); background: #3a3325; }
@@ -93,6 +93,7 @@ button:disabled { color: #7b8492; cursor: default; }
 .drawings, .top .switch { display: flex; gap: 0.125rem; padding: 0.125rem; border: 1px solid var(--line); border-radius: 0.375rem; background: var(--deep); }
 .drawings button, .top .switch button { padding: 0.1875rem 0.625rem; }
 .top :is(.drawings, .switch) [aria-pressed="true"] { background: var(--start); color: var(--ink); font-weight: 600; }
+.drawings .to-rules[aria-pressed="true"], .drawings .to-rules[aria-pressed="true"]:hover { border-color: #d9b8ff; background: #d9b8ff; }
 .drawings .end[aria-pressed="true"], .drawings .end[aria-pressed="true"]:hover { border-color: var(--end); background: var(--end); }
 .title { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 0.75rem; min-width: 12rem; }
 /* A long title ends where the buttons beside it begin, whatever font it is in. */
@@ -110,11 +111,14 @@ button:disabled { color: #7b8492; cursor: default; }
 .title small { min-width: 4rem; color: var(--quiet); font-size: 0.75rem; }
 .zoom { min-width: 3rem; text-align: center; }
 /* Keep the mode names in view. At double text size the title and switches share two rows. */
-@container top (max-width: 86rem) {
+@container top (max-width: 95rem) {
   .top button, .top :is(.switch, .drawings) button { padding-inline: 0.375rem; }
   .top .only-icon { padding-inline: 0.25rem; }
 }
-@container top (max-width: 65rem) {
+@container top (max-width: 91rem) {
+  .top .drawings .icon { display: none; }
+}
+@container top (max-width: 68rem) {
   .top button, .top :is(.switch, .drawings) button { padding-inline: 0.25rem; }
   .top .rule { margin-inline: 0.25rem; }
   .top :is(.switch, .drawings) { padding: 0.0625rem; }
