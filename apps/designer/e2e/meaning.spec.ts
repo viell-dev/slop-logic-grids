@@ -87,6 +87,8 @@ test("the other views, the export and undo work from there", async ({ designer, 
   await designer.button("Rules").click();
   await expect(panel(page)).toBeVisible();
   const zoom = page.getByRole("status", { name: "Zoom" });
+  // Until its first frame, the view has no size and the least zoom.
+  await expect(zoom).not.toHaveText("5%");
   const before = await zoom.textContent();
   await page.keyboard.press("+");
   await expect(zoom).not.toHaveText(before!);
