@@ -55,9 +55,9 @@ only there count as one.
 **A mark** lies `on` a cell, side or corner. `at` lists the places, or gives a number for each.
 
 **A set** is a list of items. An item has its places in order as `cells`, `sides`, `corners` or
-`directions`, or several of these, and any numbers under names of their own, such as `"sum": 12`. A
-rule of your own that reads a number has to leave out the items without it, as with
-`["where", "x", ["given", "cage"], ["has", "sum", "x"]]`.
+`directions`, or several of these, and any numbers under names of their own, such as `"sum": 12`, or
+`null` as long as there is none. A rule of your own that reads a number has to leave out the items
+without it, as with `["where", "x", ["given", "cage"], ["has", "sum", "x"]]`.
 
 **Areas** say which neighbours belong together, with at most one of these:
 
@@ -82,7 +82,8 @@ Squares and triangles are named as [in the designer](../../docs/plans/drawing-mo
 - **Hexagons** stand on a corner. They count steps to the right, then steps down to the right. A
   cell names its left side `W` and the upper two `NW` and `NE`. `N` is its top corner, and `S` its
   bottom one. The other sides and corners have their names from its neighbours.
-- **Items** are called like their set, with their position in it, as `cage 1`.
+- **Items** are called like their set, with their position in it, as `cage 1`. A layer on the whole
+  puzzle has the one place `the puzzle`.
 - **On several levels** a name ends with the level, as `f:1,0/2`. The top one is 0. The side to the
   cell above is `U`, so `e:1,0,U/2` lies between `f:1,0/1` and `f:1,0/2`. It has no corners.
 
@@ -119,6 +120,10 @@ around works: a yes counts as 1, and a no as 0.
 **A number can be missing**, as in an empty cell. It isn't a zero. Whatever is calculated from it is
 missing too, and no comparison with it holds, not even "is not". A place can be missing as well, as
 the first of no places. Nothing holds there, and it has no number.
+
+**`first` and `last` take a list that doesn't depend on the answer.** For any other list, such as
+the shaded cells of a row, say `["where", "x", places, ["=", 1, ["position", "x", places]]]`
+instead. That is a list of one place.
 
 ### Places
 
@@ -183,7 +188,7 @@ of its own, with a rule about neighbours, of which one is a step further than th
 | `["if", a, b]`                                | `b` holds, or `a` doesn't                                                       |
 | `["all", "x", places, holds]`, `["some", …]`  | Something holds for every place, or for at least one                            |
 | `["distinct", "x", places, number]`           | No two numbers are the same, and none is missing                                |
-| `["has", name, place]`                        | There is a number of that layer, or that mark                                   |
+| `["has", name, place]`                        | There is a number of that layer or on that item, or that mark                   |
 | `["in", place, places]`                       | A place is one of those                                                         |
 | `["connected", "x", places, holds, how]`      | The places for which something holds are in one piece, or there are none        |
 | `["same shape", places, places, how]`         | Two groups of cells look the same when `moved`, `turned` or `turned or flipped` |

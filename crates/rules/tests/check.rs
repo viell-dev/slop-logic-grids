@@ -51,6 +51,25 @@ fn a_broken_answer_names_the_rules_and_the_places() {
     assert_eq!(broken(&[1, 2, 3, 2, 3, 1, 3, 1, 4]), [too_large]);
 }
 #[test]
+fn a_number_of_an_item_can_be_left_open() {
+    let mut file = latin();
+    let has_sum = json!(["has", "sum", "x"]);
+    file["rules"] = json!([{ "each": ["x", ["given", "cage"]], "must": has_sum }]);
+    let digits = Answer(vec![numbers(&[1, 2, 3, 2, 3, 1, 3, 1, 2])]);
+    let mut lack = |cages: Value| -> Vec<String> {
+        file["sets"] = json!({ "cage": cages });
+        let puzzle = read(&file);
+        let broken = check(&puzzle, &digits, &|| false).unwrap();
+        let places = broken.iter().flat_map(|one| &one.places);
+        places.map(|&place| puzzle.name(place)).collect()
+    };
+    let cage = |sum: Value| json!({ "cells": ["f:0,0"], "sum": sum });
+    let (open, given) = (cage(Value::Null), cage(json!(1)));
+    assert_eq!(lack(json!([given, open])), ["cage 2"]);
+    // The rule can also be there before any of the numbers.
+    assert_eq!(lack(json!([open])), ["cage 1"]);
+}
+#[test]
 fn an_answer_can_lack_anything() {
     let puzzle = read(&latin());
     for answer in [

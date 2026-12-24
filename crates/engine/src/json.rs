@@ -3,7 +3,7 @@
 use crate::compare::{Difference, Found, Wordings};
 use crate::prove::{Judgement, Verdict, judge};
 use logic_grids_rules::{
-    Answer, Broken, Halt, Halted, PathStep, Place, Problem, Puzzle, Sentences, What,
+    Answer, Broken, Halt, Halted, Layer, PathStep, Place, Problem, Puzzle, Sentences, What,
     check as find_broken,
 };
 use serde_json::{Map, Value, json};
@@ -157,14 +157,26 @@ fn unknown(Halted { why, rule }: Halted) -> Value {
 }
 
 fn checked(puzzle: &Puzzle, answer: &Answer, stop: &dyn Fn() -> bool) -> Value {
-    // Only the solver can tell whether there is a hidden choice that goes with an answer. Then
-    // there is no telling what a wrong one breaks, because that depends on the choice.
-    if puzzle.layers().iter().any(|layer| layer.hidden) {
-        return match judge(puzzle, answer, stop) {
-            Judgement::Right => json!({ "verdict": "right" }),
-            Judgement::Wrong => json!({ "verdict": "wrong" }),
-            Judgement::Unknown(why) => unknown(why),
+    // Only the solver can tell whether there is a hidden choice that goes with an answer. What a
+    // wrong one breaks depends on the choice, so the answer has to hold one.
+    let mut hidden = puzzle
+        .layers()
+        .iter()
+        .filter(|layer| layer.hidden)
+        .peekable();
+    if hidden.peek().is_some() {
+        match judge(puzzle, answer, stop) {
+            Judgement::Right => return json!({ "verdict": "right" }),
+            Judgement::Unknown(why) => return unknown(why),
+            Judgement::Wrong => {}
+        }
+        let holds = |layer: &Layer| {
+            let mut places = layer.places();
+            places.any(|place| answer.at(layer.index, place.index).is_some())
         };
+        if !hidden.all(holds) {
+            return json!({ "verdict": "wrong" });
+        }
     }
     match find_broken(puzzle, answer, stop) {
         Ok(broken) if broken.is_empty() => json!({ "verdict": "right" }),

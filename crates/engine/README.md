@@ -56,8 +56,9 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
 - An answer is written like `known` in [the file](../rules/FILE.md):
   `{"digit": {"f:0,0": 3}, "shade": {"f:0,0": true}}`. `check` also takes one without the hidden
   layers and without what is printed. Where it leaves out a yes or no, that is a no. If a number is
-  missing that has to be there, `broken` names the `layer` with the `places`. With hidden layers it
-  can't say what is broken.
+  missing that has to be there, `broken` names the `layer` with the `places`. If there are hidden
+  layers, `broken` goes by the choices that the answer holds there. It is left out when a hidden
+  layer isn't named.
 - `say` also works for unfinished rules. What is missing, or doesn't fit, is written as `___`.
 - `compare` takes a question with the positions of the rules:
   `{"one": [2], "other": [3, 4], "granted": [0]}`. `granted` can be left out. In what it says, `one`

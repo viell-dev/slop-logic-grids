@@ -430,9 +430,12 @@ impl Meaning for End {
     }
     fn gives(self, given: &Given) -> Gives {
         if given.is_open(0) {
-            let which = self.name();
+            let (which, position) = match self {
+                Self::First => ("first", "is 1"),
+                Self::Last => ("last", "is their 'count'"),
+            };
             return Err(format!(
-                "Which one is {which} depends on the answer here. Take those 'where' the 'position' is the one you want."
+                "Which one is {which} depends on the answer here. Take the places 'where' the 'position' among them {position}."
             ));
         }
         Ok(Sort::Place(given.kind(0)))

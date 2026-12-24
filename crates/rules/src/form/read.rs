@@ -361,9 +361,12 @@ fn read_set(puzzle: &Puzzle, name: &str, file: &Value) -> Read<Set> {
                 item.holds
                     .push((kind, places.iter().map(find).collect::<Read<_>>()?));
             } else {
-                let number = whole(value)
-                    .ok_or_else(|| format!("'{key}' of {own} has to be a whole number."))?;
-                item.fields.push((key.clone(), number));
+                // Without its number yet, or on purpose. Rules can still ask for it by name.
+                if !value.is_null() {
+                    let number = whole(value)
+                        .ok_or_else(|| format!("'{key}' of {own} has to be a whole number."))?;
+                    item.fields.push((key.clone(), number));
+                }
                 if !set.fields.contains(key) {
                     set.fields.push(key.clone());
                 }
