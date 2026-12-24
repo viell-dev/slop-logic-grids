@@ -7,7 +7,7 @@ import { gridOf, type Cell } from "../geometry/names";
 import { outlinesOf } from "../geometry/outline";
 import { addRule, changeMeaning, fillIn, removeRule, setNumbers } from "../meaning/edits";
 import { MOST_NUMBERS } from "../document/readFile";
-import { nounOf, numberWords } from "../meaning/entered";
+import { cellsAt, layerWords, type Layer } from "../meaning/entered";
 import { toolName } from "../play/proposal";
 import { HIGHLIGHT } from "../sheet/overlay";
 import { marksAt } from "../sheet/hits";
@@ -33,7 +33,7 @@ import { startEngine } from "#engine";
  * A website that is built without the engine only lists the marks. `revision` tells when the design has changed.
  */
 const props = defineProps<{ document: DesignDocument; revision: number; rules: string; toolsets: readonly Toolset[] }>();
-defineEmits<{ write: [rules: string]; done: [] }>();
+defineEmits<{ write: [rules: string]; done: []; read: [kind: "fills" | "borders", divide: boolean] }>();
 const zoomed = defineModel<number>("zoom", { required: true });
 
 const ruling = useRuling(props.document, () => props.revision, () => props.toolsets);
@@ -137,11 +137,27 @@ const tools = computed(() => {
   ];
 });
 
+/** The layer that the author can change right here: what is written, if it has more than one thing to choose from. */
+const isWritten = ({ tool, numbers }: Layer) => tool === "Write" && !!numbers;
+const written = computed(() => entered.value?.layers.find(isWritten));
+/** How much of a layer is printed. Where something can't be, nothing is printed. */
+function printedWords({ printed, places, numbers }: Layer): string {
+  const count = [...printed.values()].filter((value) => value !== false).length;
+  return !count ? "" : numbers ? `${count} of ${counted(places.length, "cell")} ${count === 1 ? "is" : "are"} printed.` : `${count} ${count === 1 ? "is" : "are"} printed.`;
+}
+
+/** What End can be read as in two ways, as long as the author hasn't said which one they mean. */
+const READINGS = {
+  fills: { asks: "The paint in End is", plain: "colours in cells", areas: "areas of cells" },
+  borders: { asks: "The borders in End are", plain: "a line along sides", areas: "walls between areas" },
+};
+const divides = (kind: keyof typeof READINGS) => reading.value.proposal.reading[kind] === "divide";
+
 /** Whether Play can only know from the design's settings what to offer, as End has nothing written yet. */
 const keypad = computed(() => !reading.value.proposal.written);
 const range = computed(() => {
-  const numbers = entered.value?.numbers;
-  return numbers && numbers.at(-1)! - numbers[0]! === numbers.length - 1 ? { from: numbers[0]!, to: numbers.at(-1)! } : null;
+  const { numbers, names } = written.value ?? {};
+  return numbers && !names && numbers.at(-1)! - numbers[0]! === numbers.length - 1 ? { from: numbers[0]!, to: numbers.at(-1)! } : null;
 });
 function setRange(end: "from" | "to", event: Event) {
   const input = event.target as HTMLInputElement;
@@ -160,8 +176,11 @@ function begin() {
   }
   setNumbers(props.document, { from: 1, to: Math.min(9, Math.max(...lanes.values())) }, true);
 }
-/** The cells with a number that the player couldn't enter. */
-const odd = computed(() => [...entered.value!.misprinted, ...entered.value!.odd]);
+/** The cells with something that the player couldn't enter. */
+const odd = computed(() => {
+  const { grid, layers } = entered.value!;
+  return [...new Set(layers.flatMap((layer) => [...layer.misprinted, ...layer.odd]).flatMap((place) => cellsAt(grid, place)))];
+});
 const pointAtOdd = () => { pointed.value = { keys: [], wrong: odd.value.map((cell) => [cell]) }; };
 const mayBeEmpty = (event: Event) => changeMeaning(props.document, ({ empty: _, ...meaning }) => ({ ...meaning, ...((event.target as HTMLInputElement).checked && { empty: true as const }) }));
 
@@ -220,18 +239,28 @@ defineExpose({ fit, zoom, escape });
         <h2 class="hidden">What it means</h2>
         <section class="enters">
           <h3 class="eyebrow">The player enters</h3>
+          <template v-if="startEngine">
+            <label v-for="kind in reading.proposal.questions" :key="kind" class="reading">
+              {{ READINGS[kind].asks }}
+              <select :value="divides(kind)" @change="$emit('read', kind, ($event.target as HTMLSelectElement).value === 'true')">
+                <option :value="false">{{ READINGS[kind].plain }}</option>
+                <option :value="true">{{ READINGS[kind].areas }}</option>
+              </select>
+            </label>
+          </template>
           <template v-if="startEngine && entered">
-            <p v-if="range" class="range">
-              {{ upper(nounOf(entered.numbers)) }}s from
-              <input type="number" step="1" min="0" aria-label="Lowest number" :value="range.from" @change="setRange('from', $event)" /> to
-              <input type="number" step="1" min="0" aria-label="Highest number" :value="range.to" @change="setRange('to', $event)" />
-            </p>
-            <p v-else>{{ upper(nounOf(entered.numbers)) }}s {{ numberWords(entered.numbers) }}</p>
-            <label class="check"><input type="checkbox" :checked="entered.empty" @change="mayBeEmpty" /><span>Cells may stay empty</span></label>
-            <p class="why">
-              <template v-if="entered.printed.size">{{ entered.printed.size }} of {{ entered.cells.length }} cells {{ entered.printed.size === 1 ? "is" : "are" }} printed.</template>
-              <button v-if="reading.puzzle && document.meaning.numbers && !keypad" type="button" class="quiet small" @click="setNumbers(document, undefined, false)">Read from End again</button>
-            </p>
+            <template v-for="layer in entered.layers" :key="layer.tool">
+              <p v-if="isWritten(layer) && range" class="range">
+                {{ upper(layer.word) }}s from
+                <input type="number" step="1" min="0" aria-label="Lowest number" :value="range.from" @change="setRange('from', $event)" /> to
+                <input type="number" step="1" min="0" aria-label="Highest number" :value="range.to" @change="setRange('to', $event)" />
+              </p>
+              <p v-else>{{ layerWords(layer) }}</p>
+              <label v-if="isWritten(layer)" class="check"><input type="checkbox" :checked="layer.empty" @change="mayBeEmpty" /><span>Cells may stay empty</span></label>
+              <p v-else-if="layer.empty" class="why">Some places stay empty.</p>
+              <p v-if="printedWords(layer)" class="why">{{ printedWords(layer) }}</p>
+              <button v-if="isWritten(layer) && document.meaning.numbers && !keypad" type="button" class="quiet small" @click="setNumbers(document, undefined, false)">Read from End again</button>
+            </template>
             <p v-if="odd.length" class="warn">
               <button type="button" @pointerenter="pointAtOdd" @pointerleave="point(null)" @focus="pointAtOdd" @blur="point(null)">
                 {{ counted(odd.length, "cell") }} {{ odd.length === 1 ? "has" : "have" }} something else.

@@ -16,8 +16,8 @@ it](./crates/cli/README.md) and [how well it works](./docs/trials/rules-engine/R
 
 **[Prototype 25](./docs/plans/prototype-25.md) is being made.** It puts the engine into the
 designer. In [Rules](#rules-that-the-program-can-check) you say what your marks mean, and **Prove**
-tells you whether the puzzle has exactly one solution. So far this works for numbers in the cells of
-one grid, with ready-made rules.
+tells you whether the puzzle has exactly one solution. So far this works for one grid, with
+ready-made rules.
 
 ![A small number puzzle with a thermometer, a cage, ringed numbers and clues on all four sides, the settings for lines and the rules beside it](./docs/images/designer.png)
 
@@ -142,8 +142,9 @@ such as a bracket. Click a ready-made tool to change tools while typing.
 Press **Rules** beside Start, End and Play. On the left are the rules in your own words, as the
 player reads them. The program can't read those. On the right you tell it what your marks mean.
 
-1. **The player enters** says which numbers go into the cells. It comes from End. You can change it,
-   and set it before there is an End.
+1. **The player enters** says what goes into the grid: numbers, letters, paint, symbols, a line or
+   walls. It comes from End. You can change which numbers there are, and set them before there is an
+   End.
 2. **Everywhere** holds rules for the whole grid, such as no repeats in rows and columns.
 3. **What you drew** lists your marks, sorted by how they look. Click a line, or a mark on the
    sheet, to see the rules that such marks can have. All marks of that line get the rule together.
@@ -153,9 +154,9 @@ player reads them. The program can't read those. On the right you tell it what y
    After a minute without a result it stops and says so. When you change the drawing or a rule, the
    result goes away.
 
-Try it with `dots-and-cages.json` from [the examples](./apps/designer/examples/). For now it works
-for numbers in the cells of one grid, and for the marks that stand in that grid. Drawing, sharing
-and playing never need these rules, and the player doesn't see them.
+Try it with `dots-and-cages.json`, `edge-loop.json` or `rectangle-division.json` from [the
+examples](./apps/designer/examples/). For now it works for one grid and the marks that stand in it.
+Drawing, sharing and playing never need these rules, and the player doesn't see them.
 
 ## Play
 

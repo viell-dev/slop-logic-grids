@@ -11,6 +11,7 @@ fn board() -> Value {
             "digit": { "on": "cell", "from": 1, "to": 3 },
             "star": { "on": "cell" },
             "line": { "on": "inner side" },
+            "wall": { "on": "inner side" },
             "fence": { "on": "side" },
             "symbol": { "on": "cell", "names": ["sun", "moon"] },
             "secret": { "on": "cell", "from": 1, "to": 2, "hidden": true },
@@ -25,11 +26,11 @@ fn board() -> Value {
         "sets": {
             "cage": [{ "cells": ["f:0,0", "f:1,0"], "goal": 4 }],
             "arrow": [{ "cells": ["f:0,1", "f:1,1"] }],
-            "wall": [{ "sides": ["e:1,0,W"] }],
+            "gate": [{ "sides": ["e:1,0,W"] }],
             "run": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number": 2, "nth": 1, "of": 1 }],
             "coloured run": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number": 2, "nth": 1, "of": 1, "kind": 1 }],
         },
-        "areas": { "room": { "walls": "line" } },
+        "areas": { "room": { "walls": "wall" } },
         // These are not looked at.
         "rules": [{ "must": ["nonsense"] }],
     })
@@ -78,7 +79,7 @@ fn only_rules_that_can_be_about_it_are_offered() {
             every size, neighbours differ in size",
         ),
         ("corner", ""),
-        ("wall", ""),
+        ("gate", ""),
     ] {
         assert_eq!(
             names(&offers(&board, about(thing))).join(", "),
@@ -158,8 +159,8 @@ fn rules_about_the_answer_need_no_thing() {
         assert!(said.contains(text), "{text} in {said:?}");
     }
     let is_printed = |text: &&String| {
-        let printed = ["dot", "clue", "circle", "cage", "arrow", "secret"];
-        printed.iter().any(|name| text.contains(name))
+        let others = ["dot", "clue", "circle", "cage", "arrow", "secret", "wall"];
+        others.iter().any(|name| text.contains(name))
     };
     assert_eq!(said.iter().find(is_printed), None);
 }
@@ -222,7 +223,7 @@ fn without_an_offer_it_says_why() {
         "There are no marks, sets or areas called 'dots'."
     );
     let mut twice = board();
-    twice["areas"]["dot"] = json!({ "walls": "line" });
+    twice["areas"]["dot"] = json!({ "walls": "wall" });
     assert_eq!(
         error(&twice, "cage").text,
         "Two things are called 'dot'. Give one of them another name."
@@ -231,8 +232,8 @@ fn without_an_offer_it_says_why() {
     let mut unfinished = board();
     unfinished["areas"]["room"] = json!({});
     assert_eq!(
-        offers(&unfinished, about("dot")).len(),
-        offers(&board(), about("dot")).len()
+        offers(&unfinished, about("cage")).len(),
+        offers(&board(), about("cage")).len()
     );
 }
 

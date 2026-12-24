@@ -8,7 +8,7 @@ import { looksLike, sameSort } from "../document/rules";
 import type { Field } from "../geometry/fields";
 import { halfName, readPlace, type Place } from "../geometry/names";
 import { linked } from "../strokes/lineStops";
-import { printed } from "./brushes";
+import { printed, type Added } from "./brushes";
 import { gridsFor } from "./where";
 import type { StartRules } from "./locks";
 
@@ -157,6 +157,8 @@ function fieldFor(document: DesignDocument, key: Key, mark: Mark) {
 
 export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, miss: (reason: string, key: Key) => void, start: StartRules) {
   const pens: Pen[] = [];
+  /** What End adds with each tool. Only the author sees that. */
+  const drawn = new Map<Pen["name"], Added[]>();
   const suggestedPens = new Set<Pen["name"]>();
   const lineLooks = new Map<string, LineLook>();
   const givens = new Map<Key, Mark>();
@@ -259,6 +261,7 @@ export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, mis
         used.set(unit, [...(used.get(unit) ?? []), mark]);
       }
     }
+    drawn.set(name, [...valid].map(([key, mark]) => ({ place: placeOf(key), mark })));
     const palette = [...STANDARD.map(({ ink }) => ink), ...document.colours, "auto"];
     const ordered = [...choices.keys()].sort().map((key) => choices.get(key)!)
       .sort((a, b) => palette.indexOf(a.ink) - palette.indexOf(b.ink));
@@ -287,7 +290,7 @@ export function pensFor(document: DesignDocument, additions: Map<Key, Mark>, mis
     });
     return extra;
   }
-  return { pens, suggestedPens, lineLooks, canDirect, samePaths, extraPaths };
+  return { pens, suggestedPens, drawn, lineLooks, canDirect, samePaths, extraPaths };
 }
 
 function directionAt(mark: LineMark, unit: string): string | undefined {

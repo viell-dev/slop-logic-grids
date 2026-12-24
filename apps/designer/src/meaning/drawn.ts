@@ -21,9 +21,9 @@ export interface Drawn {
 /** The order of the list: what usually needs a rule comes first. */
 const ORDER = ["area", "line", "symbol", "text", "border", "fill"];
 
-/** The texts in Start that are a part of the answer, so they need no explanation. */
+/** The marks in Start that are a part of the answer, so they need no explanation. */
 export const printedIn = (proposal: Proposal): Set<Key> =>
-  new Set([...proposal.groups.get("Write")?.values() ?? []].flatMap(({ cells, fixed }) => (cells ? [] : fixed)));
+  new Set([...proposal.groups.values()].flatMap((looks) => [...looks.values()].flatMap(({ cells, fixed }) => (cells ? [] : fixed))));
 
 export function drawnIn(document: DesignDocument, printed: ReadonlySet<Key>): Drawn[] {
   const { meaning } = document;

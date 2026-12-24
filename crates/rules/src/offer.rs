@@ -32,10 +32,13 @@ impl Offer {
         let mut file = read_text(text)?;
         let board = read_board(&file)?;
         let areas = names(file.get("areas"), "'areas'")?;
-        let areas: Vec<_> = areas.map(|(name, _)| name.clone()).collect();
+        let (areas, walls): (Vec<_>, Vec<_>) = areas
+            .map(|(name, areas)| (name.clone(), areas["walls"].as_str().map(str::to_owned)))
+            .unzip();
         let shelf = Shelf {
             board: &board,
             areas: &areas,
+            walls: &walls,
             thing: match about.name {
                 None => Thing::Entered,
                 Some(name) => Thing::find(&board, &areas, name)?,
@@ -91,6 +94,8 @@ impl<'a> Thing<'a> {
 struct Shelf<'a> {
     board: &'a Puzzle,
     areas: &'a [String],
+    /// The layer that holds the walls of each. Rules are about the areas, and not about these.
+    walls: &'a [Option<String>],
     thing: Thing<'a>,
     ordered: bool,
 }
@@ -249,7 +254,8 @@ impl Shelf<'_> {
     /// Those that the player enters.
     fn layers(&self, fits: impl Fn(&Layer) -> bool) -> Vec<Fit> {
         let layers = self.board.layers.iter();
-        let layers = layers.filter(|layer| !layer.hidden && fits(layer));
+        let is_wall = |layer: &Layer| self.walls.iter().flatten().any(|name| *name == layer.name);
+        let layers = layers.filter(|layer| !layer.hidden && !is_wall(layer) && fits(layer));
         let fit = |layer: &Layer| Fit::new(layer.name[..].into()).open();
         layers.map(fit).collect()
     }

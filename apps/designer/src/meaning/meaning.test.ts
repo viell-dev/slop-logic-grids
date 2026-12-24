@@ -1,22 +1,26 @@
 import { describe, expect, it } from "vitest";
-import type { Check, Offers, Proof, Sentences } from "@logic-grids/engine";
-import type { AreaMark, BorderMark, Design, FillMark, Ink, Key, LineMark, Mark, MeantRule, SymbolMark, TextMark } from "../document/design";
+import type { Check, Proof } from "@logic-grids/engine";
+import type { AreaMark, BorderMark, Design, FillMark, Ink, Key, LineMark, Mark, MeantRule, Play, SymbolMark, TextMark } from "../document/design";
 import { DesignDocument } from "../document/document";
 import { newDesign, type Size } from "../document/newDesign";
 import { readDesign } from "../document/readFile";
 import { writeDesign } from "../document/writeFile";
-import type { Cell } from "../geometry/names";
+import type { Field } from "../geometry/fields";
+import type { Cell, Place } from "../geometry/names";
 import { sidesOf } from "../geometry/shape";
-import { propose } from "../play/proposal";
 import { engine, withEngine } from "../testing/engine";
-import { drawnIn, printedIn, type Drawn } from "./drawn";
-import { addRule, changeMeaning, fillIn, removeRule } from "./edits";
-import { enteredIn, numberWords, type Entered } from "./entered";
+import { entriesOf, meaningOf as read, offersFor, take } from "../testing/meaning";
+import type { Drawn } from "./drawn";
+import { changeMeaning, fillIn, removeRule } from "./edits";
+import { layerWords, numberWords, type Entered, type Layer, type Value } from "./entered";
 import { Puzzle } from "./puzzle";
 
 const LONG = { ms: 20_000 };
+/** The parts of a file for the engine that a drawing decides. */
+interface File { layers: Record<string, object>; known: Record<string, Record<Place, Value>>; areas: object }
 const text = (words: string, look: object = {}): TextMark => ({ look: { ink: "auto", size: 0.6, weight: 400, face: "sans", ...look }, text: words });
 const digit = (words: string) => text(words, { ink: "#2f6fbf" });
+const fill = (paint: Ink): FillMark => ({ look: { paint } });
 const dot = (ink: Ink = "auto"): SymbolMark => ({ look: { shape: "dot", ink, size: 0.24 } });
 const cage = (...cells: string[]): AreaMark => ({ look: { outline: "dashes", ink: "auto", width: 0.04 }, cells: cells.map((cell) => `g1/f:${cell}`) });
 const line = (stops: string[], ends: [LineMark["look"]["ends"][0], LineMark["look"]["ends"][1]] = ["none", "none"]): LineMark =>
@@ -30,17 +34,8 @@ const square = (size: number): Size => ({ kind: "square", columns: size, rows: s
 const rows = (...lines: string[]): Record<Key, Mark> =>
   Object.fromEntries(lines.flatMap((digits, y) => [...digits].flatMap((one, x) => (one === "." ? [] : [[`text|g1/f:${x},${y}`, digit(one)]]))));
 
-/** Everything that the view works out, with the word of a kind as the word for its marks. */
-function read(document: DesignDocument) {
-  const proposal = propose(document);
-  const drawn = drawnIn(document, printedIn(proposal));
-  const entered = enteredIn(document, proposal);
-  if ("why" in entered) throw new Error(entered.why);
-  return { drawn, entered, puzzle: new Puzzle(document, entered, drawn.map((one) => ({ ...one, word: one.sort.kind === "symbol" ? "dot" : one.sort.kind === "area" ? "cage" : one.sort.kind }))) };
-}
 const wrong = (document: DesignDocument) => {
-  const proposal = propose(document);
-  const entered = enteredIn(document, proposal);
+  const entered = entriesOf(document);
   return "why" in entered ? entered : null;
 };
 
@@ -49,16 +44,6 @@ const said = (puzzle: Puzzle, rules: readonly MeantRule[]) => {
   if ("problems" in answer) throw new Error(answer.problems.map((one) => one.text).join("\n"));
   return answer.rules;
 };
-const offersFor = (puzzle: Puzzle, id?: string) => (engine.offer(puzzle.file([]), puzzle.about(id)) as Offers).offers;
-/** Takes up an offer, as a click on it does. */
-function take(document: DesignDocument, use: string, id?: string): void {
-  const { drawn, puzzle } = read(document);
-  const offer = offersFor(puzzle, id).find((one) => one.use === use);
-  if (!offer) throw new Error(`${use} is not offered`);
-  const choices = new Set(offer.parts.flatMap((part) => (typeof part === "object" && part.choices ? [part.blank] : [])));
-  addRule(document, puzzle.keep(offer, choices), drawn);
-}
-
 /** Four by four with some dots and two cages, and one answer. */
 const START = {
   "text|g1/f:0,0": digit("1"),
@@ -106,26 +91,104 @@ describe("What was drawn", () => {
 describe("What the player enters", () => {
   it("is read from End, and the author can say something else", () => {
     const document = documentOf(square(4), START, END);
-    let { entered } = read(document);
-    expect(numberWords(entered.numbers)).toBe("1 to 4");
-    expect([...entered.printed]).toEqual([["g1/f:0,0", 1], ["g1/f:1,1", 4]]);
-    expect(entered.end.size).toBe(14);
-    expect([entered.misprinted, entered.odd, entered.open]).toEqual([[], [], []]);
+    let [layer] = read(document).entered.layers as [Layer];
+    expect(layerWords(layer)).toBe("Digits: 1 to 4");
+    expect([...layer.printed]).toEqual([["g1/f:0,0", 1], ["g1/f:1,1", 4]]);
+    expect(layer.end.size).toBe(14);
+    expect([layer.misprinted, layer.odd, layer.open]).toEqual([[], [], []]);
     changeMeaning(document, (meaning) => ({ ...meaning, numbers: { from: 1, to: 3 }, empty: true }));
-    ({ entered } = read(document));
-    expect(entered.numbers).toEqual([1, 2, 3]);
-    expect(entered.empty).toBe(true);
-    expect(entered.misprinted).toEqual(["g1/f:1,1"]);
-    expect(entered.odd).toHaveLength(3);
+    [layer] = read(document).entered.layers as [Layer];
+    expect(layer.numbers).toEqual([1, 2, 3]);
+    expect(layer.empty).toBe(true);
+    expect(layer.misprinted).toEqual(["g1/f:1,1"]);
+    expect(layer.odd).toHaveLength(3);
     document.undo();
-    expect(read(document).entered.numbers).toEqual([1, 2, 3, 4]);
+    expect(read(document).entered.layers[0]!.numbers).toEqual([1, 2, 3, 4]);
+  });
+
+  /** What the engine is told, of a grid of three by three. */
+  const told = (start: Record<Key, Mark>, end: Record<Key, Mark>, play?: Play) => {
+    const document = documentOf(square(3), start, end);
+    if (play) document.edit((draft) => draft.set("play", "settings", play));
+    const { entered, puzzle } = read(document);
+    return { entered, words: entered.layers.map(layerWords), file: JSON.parse(puzzle.file([])) as File, answer: puzzle.answer() };
+  };
+
+  it("can be letters, or symbols that are written", () => {
+    const letters = told({ "text|g1/f:0,0": digit("B") }, rows(".AC", "CBA", "ACB"));
+    expect(letters.words).toEqual(["Letters: A, B, and C"]);
+    expect(letters.file.layers).toEqual({ letter: { on: "cell", names: ["A", "B", "C"] } });
+    expect(letters.file.known).toEqual({ letter: { "f:0,0": 2 } });
+    expect(letters.answer.letter).toMatchObject({ "f:1,0": 1, "f:2,0": 3 });
+    // With one key there is nothing to choose from.
+    const tents = told({}, rows("▲..", "..▲", "..."), { answers: { Write: { name: "Tent" } } });
+    expect(tents.words).toEqual(["Tent: in cells"]);
+    expect([tents.file.layers, tents.answer]).toEqual([{ tent: { on: "cell" } }, { tent: { "f:0,0": true, "f:2,1": true } }]);
+  });
+
+  it("can be cells that are shaded, in one colour or in several", () => {
+    const start = { "fill|g1/f:0,0": fill("#223355"), "fill|g1/f:2,2": fill("#888888") };
+    const one = told(start, { "fill|g1/f:1,1": fill("#223355") });
+    expect(one.words).toEqual(["Shade: in cells"]);
+    expect(one.file).toMatchObject({ layers: { shade: { on: "cell" } }, known: { shade: { "f:0,0": true } } });
+    expect(one.answer).toEqual({ shade: { "f:1,1": true } });
+    // The grey cell is one that the player can't shade, if everything else is.
+    const all = Object.fromEntries(["1,0", "2,0", "0,1", "1,1", "2,1", "0,2", "1,2"].map((cell) => [`fill|g1/f:${cell}`, fill("#223355")]));
+    expect(told(start, all).file.known).toEqual({ shade: { "f:0,0": true, "f:2,2": false } });
+
+    const two = told({}, { "fill|g1/f:0,0": fill("#c8452f"), "fill|g1/f:1,0": fill("#22335c") });
+    expect(two.words).toEqual(["Colours: red and navy"]);
+    expect(two.file.layers).toEqual({ colour: { on: "cell", names: ["red", "navy"], empty: true } });
+    expect(two.answer).toEqual({ colour: { "f:0,0": 1, "f:1,0": 2 } });
+  });
+
+  it("can be symbols in cells, on sides or on corners", () => {
+    const star = { look: { shape: "star", ink: "auto", size: 0.6 } } as SymbolMark;
+    expect(told({}, { "symbol|g1/f:1,1": star })).toMatchObject({ words: ["Star: in cells"], answer: { star: { "f:1,1": true } } });
+    expect(told({}, { "symbol|g1/v:1,1": dot() })).toMatchObject({ words: ["Dot: on corners"], file: { layers: { dot: { on: "corner" } } } });
+    expect(told({}, { "symbol|g1/f:1,1": star, "symbol|g1/f:0,1": dot() }).file.layers).toMatchObject({ symbol: { names: ["automatic dot", "automatic star"], empty: true } });
+  });
+
+  it("can be a line along sides, a line from cell to cell, or walls", () => {
+    const side = { look: { ink: "#223355", width: 0.1, dash: "solid" } } as BorderMark;
+    const along = told({ "border|g1/e:0,0,N": side }, { "border|g1/e:0,0,W": side });
+    expect(along.words).toEqual(["Line: along the sides of cells"]);
+    expect(along.file).toMatchObject({ layers: { line: { on: "side" } }, known: { line: { "e:0,0,N": true } } });
+    expect(along.answer).toEqual({ line: { "e:0,0,W": true } });
+
+    const through = told({ "line|#1": line(["0,0", "1,0"]) }, { "line|#1": line(["1,0", "1,1", "0,1"]) });
+    expect(through.words).toEqual(["Line: from cell to cell"]);
+    expect(through.file).toMatchObject({ layers: { line: { on: "inner side" } }, known: { line: { "e:1,0,W": true } } });
+    expect(through.answer).toEqual({ line: { "e:1,1,N": true, "e:1,1,W": true } });
+
+    const walls = Object.fromEntries(["e:1,0,W", "e:1,1,W", "e:1,2,W"].map((place) => [`border|g1/${place}`, side]));
+    const areas = told({ "border|g1/e:1,0,W": side }, walls, { borders: "divide", answers: { Divide: { name: "Room" } } });
+    expect(areas.words).toEqual(["Walls that divide the grid into rooms"]);
+    expect(areas.file).toMatchObject({ layers: { wall: { on: "inner side" } }, areas: { room: { walls: "wall" } }, known: { wall: { "e:1,0,W": true } } });
+    expect(areas.answer).toEqual({ wall: { "e:1,1,W": true, "e:1,2,W": true } });
+  });
+
+  it("can be several things at once", () => {
+    const { words, answer, file } = told({}, { ...rows("12.", "...", "..."), "fill|g1/f:1,0": fill("#223355"), "line|#1": line(["1,1", "2,1"]) });
+    expect(words).toEqual(["Digits: 1 and 2", "Shade: in cells", "Line: from cell to cell"]);
+    expect(Object.keys(file.layers)).toEqual(["digit", "shade", "line"]);
+    expect(answer).toEqual({ digit: { "f:0,0": 1, "f:1,0": 2 }, shade: { "f:1,0": true }, line: { "e:2,1,W": true } });
   });
 
   it("can be something that rules can't speak about, and says so", () => {
     expect(wrong(documentOf(square(3), {}))).toMatchObject({ nothing: true });
-    expect(wrong(documentOf(square(3), {}, rows("AB", "BA")))!.why).toContain("whole numbers");
-    expect(wrong(documentOf(square(3), {}, { "fill|g1/f:0,0": { look: { paint: "#223355" } } as FillMark }))!.why).toContain("draws");
-    expect(wrong(documentOf(square(3), {}, { "border|g1/e:1,0,W": { look: { ink: "#223355", width: 0.1, dash: "solid" } } as BorderMark }))!.why).toContain("draws");
+    const look: LineMark["look"] = { ink: "auto", width: 0.1, dash: "solid", ends: ["none", "none"] };
+    for (const [end, why] of [
+      [rows("AB", "BA"), null],
+      [{ "text|g1/f:0,0": digit("CAT") }, "Write: The player writes whole words."],
+      [{ "line|#1": { look: { ...look, apart: true }, runs: [["g1/f:0,0", "g1/f:1,0"]] } }, "Connect: Each line counts on its own."],
+      [{ "line|#1": { look, runs: [["g1/f:0,0", "g1/f:1,1"]] } }, "Connect: It also goes through corners."],
+      [{ "border|g1/h:1,0,W,0": { look: { ink: "auto", width: 0.1, dash: "solid" } } }, "Trace: It also draws half a side, or cuts through cells."],
+      [{ "symbol|g1/f:0,0#1": dot() }, "Place: It goes on spots."],
+    ] as [Record<Key, Mark>, string | null][]) {
+      const found = wrong(documentOf(square(3), {}, end));
+      expect(found?.why ?? null, JSON.stringify(end)).toBe(why && `${why} Rules can't speak about that yet.`);
+    }
   });
 });
 
@@ -138,10 +201,11 @@ describe.runIf(withEngine)("A drawing with rules", () => {
     expect(said(puzzle, document.meaning.rules)).toEqual([
       "No digit repeats in a line.", "The digits in a cage add up to its number.", "Where there is a dot between two cells, one digit is 2 times the other.",
     ]);
-    expect(engine.check(file, puzzle.answer(entered.end), LONG)).toEqual({ verdict: "right" });
+    expect(engine.check(file, puzzle.answer(), LONG)).toEqual({ verdict: "right" });
     const proof = engine.prove(file, LONG) as Proof;
     expect(proof.verdict).toBe("one");
-    expect(new Map([...puzzle.numbers(proof.answers[0]!)].sort())).toEqual(new Map([...entered.printed, ...entered.end].sort()));
+    const [{ printed, end }] = entered.layers as [Layer];
+    expect(new Map([...puzzle.values(proof.answers[0]!)[0]!].sort())).toEqual(new Map([...printed, ...end].sort()));
   });
 
   it("has more than one answer without one of them, and none with a wrong one", () => {
@@ -158,11 +222,11 @@ describe.runIf(withEngine)("A drawing with rules", () => {
   it("names what End breaks by its cells and marks", () => {
     const document = withRules();
     const { puzzle, entered } = read(document);
-    const check = engine.check(puzzle.file(document.meaning.rules), puzzle.answer(entered.end), LONG) as Check;
+    const check = engine.check(puzzle.file(document.meaning.rules), puzzle.answer(), LONG) as Check;
     expect(check).toEqual({ verdict: "right" });
     document.edit((draft) => { draft.set("end", "text|g1/f:2,2", digit("1")); draft.set("end", "text|g1/f:3,2", digit("4")); });
     const now = read(document);
-    const { broken } = engine.check(now.puzzle.file(document.meaning.rules), now.puzzle.answer(now.entered.end), LONG) as Check & { broken: { rule: number; places: string[] }[] };
+    const { broken } = engine.check(now.puzzle.file(document.meaning.rules), now.puzzle.answer(), LONG) as Check & { broken: { rule: number; places: string[] }[] };
     expect(broken.map(({ rule }) => rule)).toEqual([0, 1, 2]);
     expect(broken[1]!.places.map((place) => now.puzzle.spot(place))).toEqual([{ cells: ["g1/f:2,2", "g1/f:3,2"], keys: ["area|#2", "text|g1/f:2,2#0"] }]);
     expect(broken[0]!.places.map((place) => now.puzzle.spot(place).cells.length)).toEqual(broken[0]!.places.map(() => 4));
@@ -186,10 +250,15 @@ describe.runIf(withEngine)("A drawing with rules", () => {
     expect(puzzle.about("m1")).toEqual({ about: "line (2)", ordered: true });
     take(document, "in order", "m1");
     // Only the empty cells are wrong. From the other end on, the digits would fall.
-    const { broken } = engine.check(read(document).puzzle.file(document.meaning.rules), puzzle.answer(entered.end), LONG) as { broken: object[] };
+    const { broken } = engine.check(read(document).puzzle.file(document.meaning.rules), puzzle.answer(), LONG) as { broken: object[] };
     expect(broken).toEqual([{ layer: "digit", places: ["f:0,1", "f:1,1", "f:2,1", "f:2,2"] }]);
     expect(puzzle.spot("line (2) 1")).toEqual({ cells: ["g1/f:2,0", "g1/f:1,0", "g1/f:0,0"], keys: ["line|#1"] });
   });
+});
+
+/** A grid where every cell takes a 1 or a 2. */
+const onesAndTwos = (grid: Field): Entered => ({
+  grid, layers: [{ tool: "Write", word: "digit", on: "cell", places: [...grid.cells], numbers: [1, 2], empty: false, printed: new Map(), end: new Map(), misprinted: [], odd: [], open: [] }],
 });
 
 /** Every line of the engine is asked for its cells by breaking a rule there, on boards that also have holes. */
@@ -199,12 +268,11 @@ describe.runIf(withEngine)("Places have the names of the engine", () => {
     const document = documentOf(size, {}, { "text|x": digit("1") });
     const [grid] = document.fields.list;
     const cells = [...grid!.cells];
-    const full: Entered = { grid: grid!, numbers: [1, 2], cells, empty: false, printed: new Map(), end: new Map(), misprinted: [], odd: [], open: cells };
-    const puzzle = new Puzzle(document, full, []);
+    const puzzle = new Puzzle(document, onesAndTwos(grid!), []);
     const names = (each: string) => {
       const file = JSON.parse(puzzle.file([])) as Record<string, unknown>;
       const rule = { each: ["c", ["every", each]], must: ["=", 1, 2] };
-      const { broken } = engine.check(JSON.stringify({ ...file, rules: [rule] }), puzzle.answer(new Map(cells.map((cell) => [cell, 1]))), LONG) as { broken: { places: string[] }[] };
+      const { broken } = engine.check(JSON.stringify({ ...file, rules: [rule] }), puzzle.answer([new Map(cells.map((cell) => [cell, 1]))]), LONG) as { broken: { places: string[] }[] };
       return broken[0]!.places;
     };
     const { lattice } = grid!;
@@ -226,7 +294,7 @@ describe.runIf(withEngine)("Places have the names of the engine", () => {
     const document = new DesignDocument({ ...design, grids: new Map([[id, grid]]) });
     const field = document.fields.get("g1")!;
     const cells = [...field.cells];
-    const puzzle = new Puzzle(document, { grid: field, numbers: [1, 2], cells, empty: false, printed: new Map(), end: new Map(), misprinted: [], odd: [], open: cells }, []);
+    const puzzle = new Puzzle(document, onesAndTwos(field), []);
     const families = field.grid.kind === "square" ? ["row", "column"] : ["row", "falling strip", "rising strip"];
     const base = JSON.parse(puzzle.file([])) as Record<string, unknown>;
     for (const family of families) {
@@ -235,7 +303,7 @@ describe.runIf(withEngine)("Places have the names of the engine", () => {
       // A line breaks this exactly when it has the cell that holds the only 2.
       const rule = { each: ["g", ["lines", family]], must: ["=", 0, ["count", "x", ["where", "y", ["at", "g", "cell"], ["=", 2, ["value", "digit", "y"]]]]] };
       for (const cell of cells) {
-        const answer = puzzle.answer(new Map(cells.map((one): [Cell, number] => [one, one === cell ? 2 : 1])));
+        const answer = puzzle.answer([new Map(cells.map((one): [Cell, number] => [one, one === cell ? 2 : 1]))]);
         const { broken } = engine.check(JSON.stringify({ ...base, rules: [rule] }), answer, LONG) as { broken: { places: string[] }[] };
         expect(broken[0]!.places).toHaveLength(1);
         expect(puzzle.spot(broken[0]!.places[0]!).cells, `${family} of ${cell}`).toContain(cell);

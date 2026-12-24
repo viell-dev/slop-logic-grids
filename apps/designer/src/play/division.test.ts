@@ -157,6 +157,18 @@ describe("which marks Divide compares", () => {
     expect(propose(row(two, start)).division!.given.size).toBe(0);
   });
 
+  it("divides with printed walls of the same look, and leaves those with another look alone", () => {
+    const start = new Map<Key, Mark>([[keyOf("border", bc), wall], ["border|g1/e:1,0,N", { look: { ...wall.look, ink: "#c8452f" } }]]);
+    const { division, questions } = propose(row(new Map([[keyOf("border", ab), wall]]), start, { borders: "divide" }));
+    expect(questions).toEqual(new Set(["borders"]));
+    expect([division!.count, [...division!.given].sort()]).toEqual([3, [halfName(bc, 0), halfName(bc, 1)]]);
+    // Neither of these divides anything on its own.
+    const design = newDesign({ kind: "square", columns: 2, rows: 2 });
+    const [left, right] = ["g1/e:1,0,W", "g1/e:1,1,W"].map((side) => new Map<Key, Mark>([[keyOf("border", side), wall]]));
+    const both = propose(new DesignDocument({ ...design, start: left!, end: right!, play: { borders: "divide" } }));
+    expect([both.division!.count, both.pens]).toEqual([2, []]);
+  });
+
   it("counts cuts through cells, ignores the rim and refuses an extra border", () => {
     const marks = new Map<Key, Mark>([["area|#1", area(a, b, c)], ["border|g1/e:0,0,N", wall]]);
     for (const spoke of [0, 4]) marks.set(keyOf("border", spokeName(a, spoke)), wall);

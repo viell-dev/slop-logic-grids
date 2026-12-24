@@ -113,10 +113,12 @@ how a puzzle looks or plays.
   lie on many places and have no `on`. A sort leaves the file with its last rule.
 - **`rules`** are ready-made rules of the engine. `use` is the name of one, and `with` holds what
   its blanks are filled with, as in [the engine's own files](../../crates/rules/FILE.md). `@m1`
-  stands for a sort, and `@Write` for what the player writes. The reader only checks the size: at
-  most 500 rules, 20,000 parts and a depth of 50. What a rule means is for the engine to say.
-- **`numbers`** and **`empty`** are there when the author has set them. Without `numbers`, End says
-  what the player enters. There are at most 1,000 numbers.
+  stands for a sort, and `@Write` for what the player writes. `@Shade`, `@Place`, `@Trace` and
+  `@Connect` do the same for the other answer tools, and `@Divide` stands for the areas between the
+  player's walls. The reader only checks the size: at most 500 rules, 20,000 parts and a depth
+  of 50. What a rule means is for the engine to say.
+- **`numbers`** and **`empty`** are about `@Write`, and are there when the author has set them.
+  Without `numbers`, End says what the player enters. There are at most 1,000 numbers.
 
 The writer uses the earliest version that holds the settings, down to version 7 for just `fills`,
 `borders` or `greyAfter` and version 6 without `play` and `meaning`. The reader accepts all eight.
