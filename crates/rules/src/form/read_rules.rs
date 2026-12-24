@@ -148,7 +148,7 @@ impl<'a> RulesReader<'a> {
             }
             let (each, must) = match report.filled {
                 Some(filled) => {
-                    filled.look_over(&report);
+                    filled.look_over(self.puzzle.grid.pattern.name(), &report);
                     (filled.each.as_ref(), Some(&filled.must))
                 }
                 None => (file.get("each"), file.get("must")),

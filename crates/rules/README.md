@@ -82,7 +82,8 @@ large for 64 bits, `check` says so and claims nothing.
 ## Adding a ready-made rule
 
 1. Add it to `src/ready.json`: a sentence, its blanks, and the rule. Whatever has a sensible answer
-   in most puzzles gets a `usual` one.
+   in most puzzles gets a `usual` one. If it only holds on one kind of grid, it names that as its
+   `grid`.
 2. Say it once more in other words, in `tests/engine/ready.json` of the engine. A test compares the
    two. Take a board that is large enough for the odd cases.
 3. Add it to [the page](./READY.md). A test fails until it is there.

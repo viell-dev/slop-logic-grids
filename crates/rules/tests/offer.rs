@@ -12,6 +12,7 @@ fn board() -> Value {
             "star": { "on": "cell" },
             "line": { "on": "inner side" },
             "fence": { "on": "side" },
+            "symbol": { "on": "cell", "names": ["sun", "moon"] },
             "secret": { "on": "cell", "from": 1, "to": 2, "hidden": true },
         },
         "marks": {
@@ -19,11 +20,14 @@ fn board() -> Value {
             "clue": { "on": "cell", "at": { "f:0,0": 3 } },
             "circle": { "on": "cell", "at": ["f:1,1"] },
             "corner": { "on": "corner", "at": ["v:1,1"] },
+            "total": { "on": "corner", "at": { "v:1,1": 9 } },
         },
         "sets": {
             "cage": [{ "cells": ["f:0,0", "f:1,0"], "goal": 4 }],
             "arrow": [{ "cells": ["f:0,1", "f:1,1"] }],
             "wall": [{ "sides": ["e:1,0,W"] }],
+            "run": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number": 2, "nth": 1, "of": 1 }],
+            "coloured run": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number": 2, "nth": 1, "of": 1, "kind": 1 }],
         },
         "areas": { "room": { "walls": "line" } },
         // These are not looked at.
@@ -48,58 +52,78 @@ fn names(offers: &[Offer]) -> Vec<&str> {
 #[test]
 fn only_rules_that_can_be_about_it_are_offered() {
     let board = board();
-    let offered = |thing| offers(&board, about(thing));
-    let dot = offered("dot");
-    assert_eq!(names(&dot), ["differ by", "so many times", "two add up"]);
+    for (thing, rules) in [
+        (
+            "dot",
+            "differ by, at least apart, so many times, two add up, never uses",
+        ),
+        (
+            "circle",
+            "even or odd, passes, turns or not, turns beside, one in each",
+        ),
+        (
+            "clue",
+            "even or odd, count around, cells in sight, passes, turns or not, turns beside, \
+            count the sides, size of the area, one in each",
+        ),
+        ("total", "add up around"),
+        (
+            "arrow",
+            "no repeats, all the same, as often as, first is the sum, in order, points to, \
+            far apart, between the ends, same both ways, without a gap, so many in each",
+        ),
+        (
+            "room",
+            "no repeats, all the same, as often as, without a gap, so many in each, rectangles, \
+            every size, neighbours differ in size",
+        ),
+        ("corner", ""),
+        ("wall", ""),
+    ] {
+        assert_eq!(
+            names(&offers(&board, about(thing))).join(", "),
+            rules,
+            "{thing}"
+        );
+    }
+}
+
+#[test]
+fn an_offer_is_filled_in() {
+    let board = board();
+    let dot = offers(&board, about("dot"));
     let said: Vec<_> = dot.iter().map(|one| one.says.to_string()).collect();
     assert_eq!(
         said,
         [
             "Where there is a dot between two cells, their digits differ by 1.",
+            "Where there is a dot between two cells, their digits are at least 2 apart.",
             "Where there is a dot between two cells, one digit is 2 times the other.",
             "Where there is a dot between two cells, their digits add up to ___.",
+            "The line never uses a side with a dot.",
+            "The fence never uses a side with a dot.",
         ]
     );
     assert_eq!(
-        Value::from(dot[2].with.clone()),
+        Value::from(dot[3].with.clone()),
         json!({ "where": "where", "dot": "dot", "digit": "digit" })
     );
-    assert_eq!(
-        names(&offered("circle")),
-        ["even or odd", "passes", "turns or not", "one in each"]
-    );
-    assert_eq!(
-        names(&offered("clue")),
-        [
-            "even or odd",
-            "count around",
-            "cells in sight",
-            "passes",
-            "turns or not",
-            "size of the area",
-            "one in each",
-        ]
-    );
-    assert_eq!(
-        names(&offered("room")),
-        [
-            "no repeats",
-            "without a gap",
-            "so many in each",
-            "every size",
-            "neighbours differ in size"
-        ]
-    );
-    for nothing in ["corner", "wall"] {
-        assert_eq!(names(&offered(nothing)), [""; 0], "{nothing}");
-    }
-
-    let cage = offered("cage");
+    let cage = offers(&board, about("cage"));
     let add_up = cage.iter().find(|one| one.name == "add up").unwrap();
     assert_eq!(add_up.with["group"], json!(["given", "cage"]));
     assert_eq!(add_up.with["sum"], "goal");
-    // It has no numbers.
-    assert!(!names(&offered("arrow")).contains(&"add up"));
+}
+
+/// It says more than one number, and only its length can be anything else.
+#[test]
+fn a_clue_for_a_run_is_not_like_other_numbers() {
+    let run = offers(&board(), about("coloured run"));
+    let sums = run.iter().filter(|one| one.name == "add up");
+    let sums: Vec<_> = sums.map(|one| &one.with["sum"]).collect();
+    assert_eq!(sums, ["number"]);
+    assert!(names(&run).contains(&"runs") && names(&run).contains(&"coloured runs"));
+    let run = offers(&board(), about("run"));
+    assert!(names(&run).contains(&"runs") && !names(&run).contains(&"coloured runs"));
 }
 
 #[test]
@@ -110,14 +134,9 @@ fn the_order_of_cells_only_matters_if_it_means_something() {
     };
     let offered = offers(&board(), ordered);
     assert_eq!(
-        names(&offered),
-        [
-            "no repeats",
-            "add up",
-            "without a gap",
-            "count in it",
-            "so many in each"
-        ]
+        names(&offered).join(", "),
+        "no repeats, add up, multiply, all the same, as often as, without a gap, count in it, \
+            so many in each"
     );
     let more = offers(&board(), about("cage"));
     let more = names(&more);
@@ -153,7 +172,17 @@ fn every_ready_made_rule_can_be_offered() {
     let mut board = board();
     board["layers"]["digit"]["empty"] = true.into();
     let mut seen = BTreeSet::new();
-    let things = ["dot", "clue", "circle", "cage", "arrow", "room"].map(about);
+    let things = [
+        "dot",
+        "clue",
+        "circle",
+        "total",
+        "cage",
+        "arrow",
+        "coloured run",
+        "room",
+    ];
+    let things = things.map(about);
     for about in things.into_iter().chain([About::default()]) {
         let offers = offers(&board, about);
         let rules = offers
@@ -210,7 +239,7 @@ fn without_an_offer_it_says_why() {
 #[test]
 fn a_sentence_tells_where_its_blanks_are() {
     let offers = offers(&board(), about("dot"));
-    let times = &offers[1].says.0;
+    let times = &offers[2].says.0;
     let parts: Vec<_> = times.iter().map(|one| &one.text[..]).collect();
     assert_eq!(
         parts,

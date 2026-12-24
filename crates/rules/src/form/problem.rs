@@ -60,7 +60,7 @@ impl From<String> for Problem {
     }
 }
 
-fn missing(what: &str) -> String {
+pub fn missing(what: &str) -> String {
     format!("Something is missing here: {what}.")
 }
 
@@ -77,20 +77,16 @@ pub struct Report<'a> {
 impl Report<'_> {
     fn add(&self, text: String, path: &[Step], gap: bool) {
         let mut problems = self.problems.borrow_mut();
-        let (path, needs) = match self.filled {
-            Some(filled) => filled.way(path),
-            None => (path.to_vec(), None),
+        let told = match self.filled {
+            Some(filled) => filled.tell(text, path, gap),
+            None => Some((path.to_vec(), text)),
         };
+        let Some((path, text)) = told else { return };
         // One blank can be in several places of a rule.
         let is_known = |one: &Problem| one.rule == self.rule && one.path == path;
         if self.filled.is_some() && problems.iter().any(is_known) {
             return;
         }
-        let text = match needs {
-            Some(needs) if gap => missing(needs),
-            Some(needs) => format!("{text} Needed here is {needs}."),
-            None => text,
-        };
         problems.push(Problem {
             text,
             rule: self.rule,

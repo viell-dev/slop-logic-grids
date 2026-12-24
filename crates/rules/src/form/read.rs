@@ -413,10 +413,14 @@ fn read_layer(puzzle: &Puzzle, name: &str, file: &Value, known: Option<&Value>) 
     let Value::Object(file) = file else {
         return Err(format!("The layer '{name}' has to say where it lies."));
     };
-    let parts = ["on", "from", "to", "values", "empty", "hidden"];
+    let parts = ["on", "from", "to", "values", "names", "empty", "hidden"];
     only(file, &parts, &format!("The layer '{name}'"))?;
     let (on, lies) = read_on(puzzle, name, file.get("on").unwrap_or(&Value::Null))?;
-    let values = read_values(name, file)?;
+    let names = read_value_names(name, file)?;
+    let values = match &names {
+        Some(names) => (1..).zip(names).map(|(number, _)| Some(number)).collect(),
+        None => read_values(name, file)?,
+    };
     let empty = yes_or_no(file, "empty", name)?;
     if empty && values.is_none() {
         return Err(format!(
@@ -431,6 +435,7 @@ fn read_layer(puzzle: &Puzzle, name: &str, file: &Value, known: Option<&Value>) 
         known: vec![None; lies.len()],
         lies,
         values,
+        names,
         empty,
         hidden,
     };
@@ -471,6 +476,29 @@ pub fn read_entries(
     names(file, &format!("{what} for '{name}'"))?
         .map(entry)
         .collect()
+}
+
+fn read_value_names(name: &str, file: &Map<String, Value>) -> Read<Option<Vec<String>>> {
+    let Some(names) = file.get("names") else {
+        return Ok(None);
+    };
+    let list = names.as_array().into_iter().flatten();
+    let names: Option<Vec<_>> = list.map(|name| Some(name.as_str()?.to_owned())).collect();
+    let names = names.unwrap_or_default();
+    let different: HashSet<_> = names.iter().collect();
+    let most = usize::try_from(MOST_VALUES).unwrap_or_default();
+    if names.is_empty() || different.len() < names.len() || names.len() > most {
+        return Err(format!(
+            "The names in the layer '{name}' have to be different texts, at most {MOST_VALUES} of them."
+        ));
+    }
+    if ["from", "to", "values"]
+        .iter()
+        .any(|key| file.contains_key(*key))
+    {
+        return Err(format!("The layer '{name}' holds either numbers or names."));
+    }
+    Ok(Some(names))
 }
 
 fn read_values(name: &str, file: &Map<String, Value>) -> Read<Option<Vec<i32>>> {
