@@ -37,8 +37,13 @@ counted here.
 The same files gave the same results in the ordinary build and in WebAssembly, for all 170 puzzles
 that were tried in both.
 
-**Would the tests notice a mistake?** To find out, a program broke the engine on purpose, one small
-change at a time. This showed some gaps, for which there are tests now.
+**Would the tests notice a mistake?** To find out, a program broke the crates `engine` and `rules`
+on purpose, one small change at a time, 2,067 times. The tests noticed 1,802 of these. Some of the
+other 265 could have led to a wrong verdict or a wrong board, and there are tests for these now. 56
+only change how a rule reads in English, which is [left for Prototype
+25](https://github.com/viell-dev/slop-logic-grids/issues/295). The rest make the engine slower or
+change nothing, as far as reading the code and at least 690 random puzzles for each of them can
+tell.
 
 ## Puzzles that it had never seen
 
