@@ -3,18 +3,21 @@ use super::within;
 use logic_grids_engine::json;
 use serde_json::Value;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The puzzles in a folder, by name.
-fn all(folder: &str) -> Vec<(String, Value)> {
+pub fn all(folder: &str) -> Vec<(String, Value)> {
     let folder = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/puzzles")).join(folder);
-    let files = fs::read_dir(folder).unwrap().map(|file| {
-        let path = file.unwrap().path();
+    let files = fs::read_dir(folder)
+        .unwrap()
+        .map(|file| file.unwrap().path());
+    let puzzles = files.filter(|path| path.extension().is_some_and(|end| end == "json"));
+    let read = |path: PathBuf| {
         let name = path.file_stem().unwrap().to_string_lossy().into_owned();
         let text = fs::read_to_string(path).unwrap();
         (name, serde_json::from_str(&text).unwrap())
-    });
-    files.collect()
+    };
+    puzzles.map(read).collect()
 }
 /// The answer in the file leaves out the places that hold a no.
 fn has_only_its_answer(name: &str, file: &Value) {

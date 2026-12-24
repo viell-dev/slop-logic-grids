@@ -250,6 +250,19 @@ impl Grid {
     pub fn turned(&self, how: How) -> Vec<Vec<(At, usize)>> {
         self.moving().turned(how)
     }
+    /// How far a place has to move to lie where another one does.
+    pub fn step(&self, spot: Spot, from: usize, to: usize) -> At {
+        let [from, to] = [from, to].map(|one| self.outlines[spot][one][0]);
+        [0, 1, 2].map(|k| to[k] - from[k])
+    }
+    /// The place where another one comes to lie when it moves so far, if there is one of its form.
+    pub fn shifted(&self, spot: Spot, one: usize, step: At) -> Option<usize> {
+        let corners = self.outlines[spot][one].iter();
+        let there: Vec<At> = corners
+            .map(|at| [0, 1, 2].map(|k| at[k] + step[k]))
+            .collect();
+        self.by_outline[spot].get(&there).copied()
+    }
     /// Where a cell comes to lie. The grid may end before that.
     pub fn land(&self, by: Move, cell: usize) -> Option<usize> {
         self.moving().land(by, cell)

@@ -315,7 +315,7 @@ defineExpose({ fit, zoom, escape });
                 <svg class="thumb" :viewBox="thumbs.get(row.id)!.box" aria-hidden="true"><Shapes :shapes="thumbs.get(row.id)!.shapes" /></svg><b>{{ countOf(row) }}</b><span>{{ nameOf(row) }}</span><small>{{ row.group.what }}</small>
               </component>
               <p v-if="sightWords(row)" class="why">{{ sightWords(row) }}</p>
-              <RuleList v-if="startEngine && entered" :lines="linesOf(row.id)" :open="opened === row.id" :choices="choices" :about="nameOf(row)" v-on="changes(row)" />
+              <RuleList v-if="startEngine && entered" :lines="linesOf(row.id)" :open="opened === row.id" :choices="choices" :about="nameOf(row)" :single="countOf(row) === 1" v-on="changes(row)" />
             </li>
           </ul>
           <p v-if="!startEngine && reading.rules.length" class="why">
@@ -381,8 +381,11 @@ defineExpose({ fit, zoom, escape });
   .state { grid-column: 1 / -1; color: var(--quiet); }
   .state.obeyed { color: #7fd69a; }
   .state:is(.broken, .wrong) { color: #ff9a8d; }
-  .state.unfinished { color: #ffcf85; }
+  .state:is(.unfinished, .nearly) { color: #ffcf85; }
   .choices { margin: 0.25rem 0 0.25rem 0.5rem; }
+  .choices > * + * { margin-top: 0.375rem; }
+  .choices summary { padding: 0.25rem 0; color: var(--quiet); cursor: pointer; }
+  .choices summary:hover { color: var(--text); }
   .looks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
   .looks svg { width: 1.375rem; height: 1.375rem; }
   .choices button { display: grid; place-content: start; gap: 0.125rem; width: 100%; padding: 0.375rem 0.5rem; border-color: var(--line); background: var(--deep); text-align: left; }

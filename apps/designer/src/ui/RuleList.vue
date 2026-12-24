@@ -1,13 +1,24 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import Icon from "./Icon.vue";
 import RuleSentence from "./RuleSentence.vue";
 import type { Choice, Line, State } from "./ruling";
 
-/** Some rules with what End says about each, and below them those that could be added, while `open`. */
-defineProps<{ lines: readonly Line[]; open: boolean; choices: readonly Choice[] | null; about: string }>();
+/**
+ * Some rules with what End says about each, and below them those that could be added, while `open`. `single` when they are
+ * about one mark, which End can't tell much about.
+ */
+const props = defineProps<{ lines: readonly Line[]; open: boolean; choices: readonly Choice[] | null; about: string; single?: boolean }>();
+/** Those that End breaks in most places come last, and only on demand if there are others. */
+const groups = computed(() => {
+  const all = props.choices ?? [];
+  const isOut = ({ state }: Choice) => state.is === "broken" && !state.nearly;
+  const [fitting, others] = [all.filter((one) => !isOut(one)), all.filter(isOut)];
+  return fitting.length ? { fitting, others } : { fitting: others, others: [] };
+});
 defineEmits<{ fill: [line: Line, blank: string, value: string | number]; remove: [line: Line]; add: [choice: Choice]; point: [state: State | null] }>();
 
-const WORDS = { waiting: "…", obeyed: "✓ End obeys it", open: "End isn't finished", untold: "Couldn't check End in time" } as const;
+const WORDS = { waiting: "…", open: "End isn't finished", untold: "Couldn't check End in time" } as const;
 const wordsOf = (state: State) => ("words" in state ? state.words : WORDS[state.is]);
 </script>
 
@@ -22,17 +33,25 @@ const wordsOf = (state: State) => ("words" in state ? state.words : WORDS[state.
   <div v-if="open" class="choices">
     <p v-if="!choices" class="why">…</p>
     <p v-else-if="!choices.length" class="why">There is no {{ lines.length ? "other " : "" }}ready-made rule for this yet.</p>
-    <ul v-else :aria-label="`Ready-made rules for ${about}`">
-      <li v-for="(choice, i) in choices" :key="i">
-        <button
-          type="button"
-          @click="$emit('add', choice)"
-          @pointerenter="$emit('point', choice.state)"
-          @pointerleave="$emit('point', null)"
-          @focus="$emit('point', choice.state)"
-          @blur="$emit('point', null)"
-        ><RuleSentence :parts="choice.parts" fixed /><small class="state" :class="choice.state.is">{{ wordsOf(choice.state) }}</small></button>
-      </li>
-    </ul>
+    <template v-else>
+      <p v-if="single && choices.some(({ state }) => state.is === 'obeyed')" class="why">There is only one of these, so many rules fit by chance.</p>
+      <template v-for="(group, name) in groups" :key="name">
+        <component :is="name === 'others' ? 'details' : 'div'" v-if="group.length">
+          <summary v-if="name === 'others'">{{ group.length }} more that {{ group.length === 1 ? "doesn't" : "don't" }} fit End</summary>
+          <ul :aria-label="`${name === 'others' ? 'Other ready-made rules' : 'Ready-made rules'} for ${about}`">
+            <li v-for="(choice, i) in group" :key="i">
+              <button
+                type="button"
+                @click="$emit('add', choice)"
+                @pointerenter="$emit('point', choice.state)"
+                @pointerleave="$emit('point', null)"
+                @focus="$emit('point', choice.state)"
+                @blur="$emit('point', null)"
+              ><RuleSentence :parts="choice.parts" fixed /><small class="state" :class="[choice.state.is, { nearly: 'nearly' in choice.state && choice.state.nearly }]">{{ wordsOf(choice.state) }}</small></button>
+            </li>
+          </ul>
+        </component>
+      </template>
+    </template>
   </div>
 </template>

@@ -1,15 +1,13 @@
-/** Our own puzzles get their rules as an author would give them: with ready-made ones that the engine offers for a mark. */
+/** Our own puzzles get their rules as an author would give them: with ready-made ones that the engine offers and fills in. */
 import { describe, expect, it } from "vitest";
-import type { Tree } from "@logic-grids/engine";
 import type { DesignDocument } from "../document/document";
 import type { Play } from "../document/design";
 import { engine, withEngine } from "../testing/engine";
 import { meaningOf, take } from "../testing/meaning";
 import { example } from "../testing/pictures";
-import { fillIn } from "./edits";
 
-/** The name of a rule, the mark that it is about, and what the author changes in it. Without a mark it is about the answer. */
-type Added = [use: string, about?: string, change?: Record<string, Tree>];
+/** The name of a rule, and the mark that it is about. Without one it is about the answer. */
+type Added = [use: string, about?: string];
 interface Given { rules: Added[]; play?: Play }
 
 const PUZZLES: Record<string, Given> = {
@@ -18,17 +16,17 @@ const PUZZLES: Record<string, Given> = {
   "edge-loop": { rules: [["one loop around cells"], ["count the sides", "text"], ["never uses", "symbol side"]] },
   "four-elements": { rules: [["no repeats"], ["no repeats", "border heavy"]] },
   "gutter-inequalities": { rules: [["no repeats"], ["points to", "symbol"]] },
-  "one-star-per-region": { rules: [["so many in each"], ["so many in each", "area"], ["never touch", undefined, { touch: "by side or corner" }]] },
+  "one-star-per-region": { rules: [["so many in each"], ["so many in each", "area"], ["never touch"]] },
   "pearl-loop": { rules: [
     ["one loop"],
-    ["turns or not", "symbol open", { turns: "goes straight through" }], ["turns beside", "symbol open"],
-    ["turns or not", "symbol"], ["turns beside", "symbol", { turns: "goes straight through both of" }],
+    ["turns or not", "symbol open"], ["turns beside", "symbol open"],
+    ["turns or not", "symbol"], ["turns beside", "symbol"],
   ] },
-  "rectangle-division": { rules: [["rectangles"], ["one in each", "text", { group: ["areas", "@Divide"] }], ["size of the area", "text"]] },
+  "rectangle-division": { rules: [["rectangles"], ["one in each", "text"], ["size of the area", "text"]] },
   "seven-by-seven-loop": { rules: [["one loop around cells"], ["count the sides", "text"]] },
   skyline: { rules: [["no repeats"], ["visible from the start", "text clue"]] },
   "split-colour-picture": { rules: [["coloured runs", "text clue"]] },
-  "shaded-latin-square": { rules: [["no repeats"], ["even or odd", "fill #cdc7ba", { even: "odd" }], ["even or odd", "fill #2f9c95"]] },
+  "shaded-latin-square": { rules: [["no repeats"], ["even or odd", "fill #cdc7ba"], ["even or odd", "fill #2f9c95"]] },
   "three-axis-picture": { rules: [["coloured runs", "text clue"]] },
   "three-axis-with-zero": { rules: [["coloured runs", "text clue"]] },
   "two-cage-styles": { rules: [["no repeats"], ["add up", "area dashes"], ["multiply", "area #c8452f"]] },
@@ -48,10 +46,8 @@ describe.runIf(withEngine)("Our own puzzles", () => {
   it.each(Object.entries(PUZZLES))("%s has the one answer in End", (name, { rules, play }) => {
     const document = example(name);
     if (play) document.edit((draft) => draft.set("play", "settings", play));
-    for (const [use, about, change] of rules) {
-      take(document, use, about && idOf(document, about));
-      for (const [blank, value] of Object.entries(change ?? {})) fillIn(document, document.meaning.rules.length - 1, blank, value);
-    }
+    // Whoever takes one of the first three gets the rule that was meant.
+    for (const [use, about] of rules) expect(take(document, use, about && idOf(document, about)), use).toBeLessThan(3);
     const { puzzle, entered: { layers } } = meaningOf(document);
     const file = puzzle.file(document.meaning.rules);
     expect(engine.read(file)).toEqual({ problems: [] });

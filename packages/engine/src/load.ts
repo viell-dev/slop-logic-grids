@@ -1,4 +1,4 @@
-import type { About, Answer, Check, Comparison, Offers, Problems, Proof, Question, Sentences } from "./said.ts";
+import type { About, Check, Comparison, Draft, Offers, Problems, Proof, Question, Sentences } from "./said.ts";
 
 export type Limit = {
   /** Milliseconds. */
@@ -12,10 +12,13 @@ export type Engine = {
   read(puzzle: string): Problems;
   /** Says the rules in plain words, also those that are unfinished. */
   say(puzzle: string): Sentences | Problems;
-  /** Lists the ready-made rules that can be about something. The rules in the file make no difference. */
-  offer(puzzle: string, about: About): Offers | Problems;
+  /**
+   * Lists the ready-made rules that can be about something. The rules in the file make no difference. Only an answer to
+   * compare them with takes time. When that is up, they come without their `fit`.
+   */
+  offer(puzzle: string, about: About, limit: Limit): Offers | Problems;
   /** Tells whether an answer is right. It doesn't have to name hidden layers, or what is printed. */
-  check(puzzle: string, answer: Answer, limit: Limit): Check | Problems;
+  check(puzzle: string, answer: Draft, limit: Limit): Check | Problems;
   /** Tells how many answers a puzzle has. */
   prove(puzzle: string, limit: Limit): Proof | Problems;
   /** Tells whether two rules mean the same. What is printed of the solution makes no difference. */
@@ -82,7 +85,7 @@ export async function loadEngine(wasm: BufferSource | WebAssembly.Module): Promi
   return {
     read: (puzzle) => call("read", [puzzle], { ms: Infinity }),
     say: (puzzle) => call("say", [puzzle], { ms: Infinity }),
-    offer: (puzzle, about) => call("offer", [puzzle, JSON.stringify(about)], { ms: Infinity }),
+    offer: (puzzle, about, limit) => call("offer", [puzzle, JSON.stringify(about)], limit),
     check: (puzzle, answer, limit) => call("check", [puzzle, JSON.stringify(answer)], limit),
     prove: (puzzle, limit) => call("prove", [puzzle], limit),
     compare: (puzzle, question, limit) => call("compare", [puzzle, JSON.stringify(question)], limit),

@@ -148,8 +148,9 @@ player reads them. The program can't read those. On the right you tell it what y
 2. **Everywhere** holds rules for the whole grid, such as no repeats in rows and columns.
 3. **What you drew** lists your marks, sorted by how they look. Click a line, or a mark on the
    sheet, to see the rules that such marks can have. All marks of that line get the rule together.
+   The [likeliest ones](#which-rules-come-first) come first.
 4. **End tests every rule at once.** If End breaks one, the rule says so and the cells get a red
-   outline.
+   outline. End doesn't have to be finished for that.
 5. **Prove** looks for a second answer. It says whether there is exactly one, more than one or none.
    After a minute without a result it stops and says so. When you change the drawing or a rule, the
    result goes away.
@@ -168,6 +169,19 @@ Some marks are about more than the place where they stand:
 Try it with `one-of-each.json`, `dots-and-cages.json`, `four-elements.json`, `edge-loop.json` or
 `split-colour-picture.json` from [the examples](./apps/designer/examples/). For now it works for one
 grid. Drawing, sharing and playing never need these rules, and the player doesn't see them.
+
+#### Which rules come first
+
+The program compares every rule with End, and fills in the numbers that fit. Under a rule it says
+how well it fits:
+
+- "Fits all 4, and 9 of 76 other places" is a good sign. End obeys the rule at your four marks, and
+  hardly anywhere else.
+- "Fits all 4, and every other place too" says little. It would fit wherever the marks were.
+- "Fits 5 of 6" can be a slip in your drawing or in End. Point at the rule to see where.
+- If there is only one mark of a kind, many rules fit it by chance.
+
+It is only a guess. The program can't know what you mean, so read the sentence before you choose.
 
 ## Play
 

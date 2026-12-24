@@ -1,5 +1,5 @@
 //! Which ready-made rules are offered for a thing in a puzzle.
-use logic_grids_rules::{About, Filling, Offer, Puzzle, Sentences};
+use logic_grids_rules::{About, Filling, Fit, Offer, Puzzle, Sentences};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
@@ -235,6 +235,133 @@ fn without_an_offer_it_says_why() {
         offers(&unfinished, about("cage")).len(),
         offers(&board(), about("cage")).len()
     );
+}
+
+/// Every row is a Latin square's, moved along by one.
+const DIGITS: [[u32; 4]; 4] = [[1, 2, 3, 4], [2, 3, 4, 1], [3, 4, 1, 2], [4, 1, 2, 3]];
+
+/// The first rows of it that the author has filled in, and nothing in the others yet.
+fn digits(rows: usize) -> Value {
+    let cells = (0..4).flat_map(|y| (0..4).map(move |x| (x, y)));
+    let entry = |(x, y): (usize, usize)| {
+        let digit = (y < rows).then(|| DIGITS[y][x]);
+        (format!("f:{x},{y}"), json!(digit))
+    };
+    json!({ "digit": cells.map(entry).collect::<Map<_, _>>() })
+}
+fn latin(marks: &Value, sets: &Value) -> Value {
+    json!({
+        "version": 1,
+        "grid": { "kind": "square", "wide": 4, "high": 4 },
+        "layers": { "digit": { "on": "cell", "from": 1, "to": 4 } },
+        "marks": marks,
+        "sets": sets,
+        "rules": [],
+    })
+}
+fn weighed(board: &Value, about: About, answer: &Value) -> Vec<Offer> {
+    Offer::weighed(&board.to_string(), about, &answer.to_string(), &|| false).unwrap()
+}
+fn fit<'a>(offers: &'a [Offer], name: &str) -> &'a Fit {
+    let offer = offers.iter().find(|one| one.name == name);
+    offer.unwrap().fit.as_ref().unwrap()
+}
+
+#[test]
+fn the_answer_tells_which_numbers_go_into_a_rule() {
+    // Between 1 and 2, 2 and 4, and 4 and 2.
+    let dots = json!({ "dot": { "on": "side", "at": ["e:1,0,W", "e:2,1,W", "e:3,2,W"] } });
+    let mut answer = digits(4);
+    for (cell, digit) in [("f:1,1", 2), ("f:2,1", 4), ("f:2,2", 4)] {
+        answer["digit"][cell] = digit.into();
+    }
+    let offers = weighed(&latin(&dots, &json!({})), about("dot"), &answer);
+    assert_eq!(
+        offers[0].says.to_string(),
+        "Where there is a dot between two cells, one digit is 2 times the other."
+    );
+    let Fit {
+        obeyed,
+        broken,
+        open,
+        places,
+        elsewhere,
+    } = fit(&offers, "so many times");
+    assert_eq!((*obeyed, *broken, *open, &places[..]), (3, 0, 0, &[][..]));
+    // The other 21 inner sides.
+    let elsewhere = elsewhere.unwrap();
+    assert_eq!(elsewhere.obeyed + elsewhere.broken, 21);
+    // The digits differ by 1, 2 and 2. The number that comes nearest tells where it fails.
+    let nearest = fit(&offers, "differ by");
+    assert_eq!((nearest.obeyed, nearest.broken), (2, 1));
+    assert_eq!(nearest.places, ["e:1,0,W"]);
+    let fails: Vec<_> = offers
+        .iter()
+        .map(|one| one.fit.as_ref().unwrap().is_broken())
+        .collect();
+    assert!(
+        fails.is_sorted(),
+        "those that are broken come last: {fails:?}"
+    );
+}
+
+#[test]
+fn a_rule_that_would_be_obeyed_anywhere_comes_after_one_that_would_not() {
+    // Each of the pairs adds up to its number. No digit repeats in them either, but it never does
+    // side by side.
+    let pair = |cells: [&str; 2], sum: u32| json!({ "cells": cells, "sum": sum });
+    let cages = json!({ "cage": [
+        pair(["f:0,0", "f:1,0"], 3), pair(["f:2,1", "f:3,1"], 5), pair(["f:0,3", "f:1,3"], 5),
+    ] });
+    let cage = About {
+        ordered: false,
+        ..about("cage")
+    };
+    let offers = weighed(&latin(&json!({}), &cages), cage, &digits(4));
+    assert_eq!(offers[0].name, "add up");
+    let none = fit(&offers, "no repeats").elsewhere.unwrap();
+    assert_eq!(none.broken, 0);
+    assert!(fit(&offers, "add up").elsewhere.unwrap().broken > 10);
+}
+
+#[test]
+fn what_the_answer_leaves_open_is_neither_right_nor_wrong() {
+    let dots = json!({ "dot": { "on": "side", "at": ["e:1,0,W", "e:1,1,W", "e:1,3,W"] } });
+    let board = latin(&dots, &json!({}));
+    let half = weighed(&board, about("dot"), &digits(2));
+    let differ = fit(&half, "differ by");
+    assert_eq!((differ.obeyed, differ.broken, differ.open), (2, 0, 1));
+    assert!(differ.is_told());
+
+    // Nothing is filled in yet, so every rule comes with what is usual.
+    let empty = weighed(&board, about("dot"), &digits(0));
+    let said: Vec<_> = empty.iter().map(|one| &one.says).collect();
+    let usual = offers(&board, about("dot"));
+    assert_eq!(said, usual.iter().map(|one| &one.says).collect::<Vec<_>>());
+    assert!(empty.iter().all(|one| !one.fit.as_ref().unwrap().is_told()));
+}
+
+#[test]
+fn nobody_can_weigh_after_the_time_is_up() {
+    let dots = json!({ "dot": { "on": "side", "at": ["e:1,0,W"] } });
+    let board = latin(&dots, &json!({}));
+    let text = digits(4).to_string();
+    let hurried = Offer::weighed(&board.to_string(), about("dot"), &text, &|| true).unwrap();
+    assert!(hurried.iter().all(|one| one.fit.is_none()));
+    let usual = offers(&board, about("dot"));
+    assert!(
+        hurried
+            .iter()
+            .map(|one| &one.says)
+            .eq(usual.iter().map(|one| &one.says))
+    );
+    let wrong = Offer::weighed(
+        &board.to_string(),
+        about("dot"),
+        "{\"digits\": {}}",
+        &|| false,
+    );
+    assert!(wrong.unwrap_err().text.contains("digits"));
 }
 
 #[test]

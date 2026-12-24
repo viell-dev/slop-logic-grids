@@ -40,8 +40,22 @@ their own words, which the engine never looks at:
 ## Offering ready-made rules
 
 `Offer::all` lists the ready-made rules that can be about a mark, a set or areas, or about what the
-player enters. It fills in what is usual. It goes by what a thing is, and never by what the answer
-holds. Whether an answer obeys an offered rule is for `check` to say.
+player enters. It goes by what a thing is, and fills in what is usual.
+
+`Offer::weighed` also looks at an answer, which can be unfinished:
+
+- **It tries every choice and number** that can go into a rule, and offers what the answer obeys. If
+  it obeys none, the offer is the one that it breaks in the fewest places. If it tells nothing yet,
+  the rule comes with what is usual.
+- **Many rules fit by chance.** Around four dots, no digit repeats, because it never does side by
+  side. So it also tries how the rule goes with the same marks in other places. What is obeyed at
+  the dots and hardly anywhere else comes first, then what the answer doesn't tell, and then what it
+  breaks. A rule whose number was made to fit has explained one place fewer.
+- **Where a thing can't lie elsewhere,** as with areas or the whole puzzle, it mixes up the answer
+  instead.
+- **It is a guess about what the author means.** A mark that is there only once goes with many
+  rules. The tests of the engine hold it to our own puzzles: the rule that the author chose is among
+  the first three for every mark that is there several times.
 
 ## Where things are
 
@@ -53,7 +67,7 @@ holds. Whether an answer obeys an offered rule is for `check` to say.
 | `walk/`   | Goes through a rule and works out what it means, in one of several modes. `Reads` is one of them     |
 | `ready`   | The [ready-made rules](./READY.md) as data, and filling in their blanks                              |
 | `say/`    | Puts a rule into plain words. Each piece brings its own                                              |
-| `offer`   | Lists the ready-made rules that can be about something                                               |
+| `offer/`  | Lists the ready-made rules that can be about something: `shelf` fills them in, `weigh` sorts them    |
 | `check/`  | The mode of the checker, and `every_answer`, which tries everything and is the yardstick for solving |
 
 A mode says what a yes or no and a number are, and how to work with them. For the checker they are
