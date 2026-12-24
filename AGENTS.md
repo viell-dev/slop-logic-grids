@@ -14,9 +14,12 @@ older documents and discussions. Where they contradict themselves or do not work
 what fits their principles, change them in the same pull request and say so there. Changes to scope
 need an owner decision recorded in an issue.
 
-- A puzzle can use mechanics the application has never seen. Drawing, sharing and playing never need
-  a rule, and the designer knows no puzzle types. Opening a document must never execute its
-  contents.
+- A puzzle can use mechanics the application has never seen, and the designer knows no puzzle types.
+  Opening a document must never execute its contents.
+- Rules are always optional, both the written ones for the player and those for the engine. Drawing,
+  saving, sharing, exporting and playing work without either. Nothing may demand them or call a
+  puzzle incomplete because they are missing. The [owner
+  requires](https://github.com/viell-dev/slop-logic-grids/issues/299) this of the designer.
 - Only the Rules view judges a puzzle, as the [plan of Prototype 25](./docs/plans/prototype-25.md)
   says. The website must also build, work and pass its tests without the engine, with
   `VITE_ENGINE=off`. Import the engine through `#engine` only.

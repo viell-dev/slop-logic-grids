@@ -3,15 +3,15 @@
 What [Prototype 25](../../plans/prototype-25.md) set out to show, and what came out, in
 December 2026.
 
-**Six of the eight goals are met.** An author gives a drawn puzzle its rules and learns whether it
-has exactly one answer, and newcomers manage that with nothing but the program and its help. One of
-our 24 examples still has no rules, and the owner hasn't tried the prototype yet.
+**Seven of the eight goals are met,** one of them with an exception that the owner agreed to. An
+author gives a drawn puzzle its rules and learns whether it has exactly one answer, and newcomers
+manage that with nothing but the program and its help. The owner hasn't tried the prototype yet.
 
 ## The goals
 
 | Goal                        | Evidence                                                                                                                                                                                                                                                          |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No one has to write a file  | **23 of 24.** So many examples get their rules in the panel, and the verdict is that of the rules written by hand. [One is left out](#the-one-that-is-left-out)                                                                                                   |
+| No one has to write a file  | **23 of 24.** So many examples get their rules in the panel, and the verdict is that of the rules written by hand. [One is left out](#the-one-that-is-left-out), as agreed with the owner                                                                         |
 | Most authors need no blocks | 21 of the 24 examples need ready-made rules only. The goal was 16                                                                                                                                                                                                 |
 | Someone new can do it       | [29 of 30 puzzles](#can-someone-new-do-it) got the right verdict, which is 97%. The goal was 90%. A first round had missed it with 87%                                                                                                                            |
 | It makes sense to a person  | **Still open.** The owner tries it with a puzzle of their own                                                                                                                                                                                                     |
@@ -115,7 +115,8 @@ In [cut-out-word-search](../../../apps/designer/examples/cut-out-word-search.jso
 list lie on the board in any direction, also slantwise and across each other. The engine can check
 it with a file written by hand. The panel can't, as it has no letters, no words and no strokes that
 overlap. That would be a good deal of work for a single kind of puzzle. Drawing and playing it works
-without rules, as ever.
+as ever, and no puzzle needs rules. So the owner [agreed to leave it
+out](https://github.com/viell-dev/slop-logic-grids/issues/299).
 
 ## Do the sentences say what the rules mean?
 

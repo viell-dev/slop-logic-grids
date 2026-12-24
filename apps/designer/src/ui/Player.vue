@@ -159,7 +159,7 @@ function check() {
         <section class="instructions">
           <h2><span class="eyebrow">Rules</span></h2>
           <div v-if="rules.length" class="formatted"><RulesText :blocks="rules" /></div>
-          <p v-else class="note">No rules written yet.</p>
+          <p v-else class="note">This puzzle comes without written rules.</p>
         </section>
         <section ref="report" class="comparison">
           <button type="button" class="main" title="Check (Ctrl+Enter)" aria-keyshortcuts="Control+Enter" @mousedown.prevent @click="check"><Icon name="check" />Check</button>
