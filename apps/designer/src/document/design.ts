@@ -178,7 +178,10 @@ export type About = "self" | "region" | number;
  */
 export type Tree = number | boolean | string | null | Tree[];
 /** A ready-made rule of the engine, and what its blanks hold. */
-export interface MeantRule { use: string; with: Record<string, Tree> }
+export interface ReadyRule { use: string; with: Record<string, Tree> }
+/** A rule that the author built: what has to hold, for each of some places, which have a name in there. It can be unfinished. */
+export interface OwnRule { each?: [name: string, places: Tree]; must: Tree }
+export type MeantRule = ReadyRule | OwnRule;
 
 /** What the puzzle means to the engine. Nothing here changes what is drawn or how it is played. */
 export interface Meaning {

@@ -1,6 +1,6 @@
 /** Turns a drawing into the file of a puzzle for the engine, and what the engine says back into marks and cells. */
 import type { Answer, Draft } from "@logic-grids/engine";
-import type { Key, MeantRule, Tree } from "../document/design";
+import type { Key, MeantRule, OwnRule, ReadyRule, Tree } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { gridOf, type Cell, type Place } from "../geometry/names";
 import { patchesOf } from "../geometry/patches";
@@ -13,8 +13,16 @@ import { Sights, type Sight } from "./sight";
 export interface Named extends Drawn { word: string }
 export interface Spot { cells: Cell[]; keys: Key[] }
 
-/** Words of the engine that no marks can be called by, so that a word in a rule stands for one thing. */
-const TAKEN = ["number", "nth", "of", "kind", "any", "cell", "side", "corner", "inner side", "inner corner", "row", "column", "puzzle", "where", "line", "area"];
+/** The words of the engine. Nothing can be called by them, so that a word in a rule stands for one thing. */
+export const ENGINE_WORDS: ReadonlySet<string> = new Set([
+  "number", "nth", "of", "kind",
+  "cell", "side", "corner", "inner side", "inner corner", "direction",
+  "any", "row", "column", "falling strip", "rising strip", "pillar",
+  "right", "left", "up", "down", "up right", "up left", "down right", "down left", "above", "below",
+  "by side", "by side or corner", "only by corner", "at a cell", "along a side", "at a corner", "moved", "turned", "turned or flipped",
+]);
+/** What marks can't be called either, as nobody could tell what a sentence means then. */
+const OTHER_WORDS: ReadonlySet<string> = new Set(["puzzle", "where", "line", "area"]);
 
 type Mark = { on: string; at: Place[] | Record<Place, number> };
 type Item = { cells: Place[] } & Record<string, unknown>;
@@ -79,9 +87,10 @@ export class Puzzle {
   }
 
   private name(ref: string, word: string): string {
-    let name = word;
-    const isMark = ref.startsWith("@m");
-    for (let n = 2; this.refs.has(name) || (isMark && TAKEN.includes(name)); n++) name = `${word} (${n})`;
+    // A cage has a number too.
+    let name = word === "number" && !ref.startsWith("@m") ? "value" : word;
+    const isTaken = () => this.refs.has(name) || ENGINE_WORDS.has(name) || (ref.startsWith("@m") && OTHER_WORDS.has(name));
+    for (let n = 2; isTaken(); n++) name = `${word} (${n})`;
     this.names.set(ref, name);
     this.refs.set(name, ref);
     return name;
@@ -119,19 +128,24 @@ export class Puzzle {
     return this.layers.map((name) => new Map(Object.entries(answer[name] ?? {}).map(([place, value]) => [this.plane.place(place), value])));
   }
   /** What the player enters that a rule speaks about. */
-  layersOf({ with: blanks }: MeantRule): Layer[] {
-    const text = JSON.stringify(blanks);
+  layersOf(rule: MeantRule): Layer[] {
+    const text = JSON.stringify(rule);
     return this.entered.layers.filter(({ tool }) => text.includes(`"@${tool}"`));
   }
 
   /** The text of the file with some rules, as they are in the design. */
   file(rules: readonly MeantRule[]): string {
-    return JSON.stringify({ ...this.board, rules: rules.map((rule) => translated(rule, (word) => (word.startsWith("@") ? this.names.get(word) ?? null : word))) });
+    const change = translation((word) => (word.startsWith("@") ? this.names.get(word) ?? null : word));
+    return JSON.stringify({ ...this.board, rules: rules.map((rule) => ("use" in rule ? filled(rule, change) : own(rule, change))) });
   }
-  /** A rule from the engine as the design keeps it. Marks can get another name later, and it still speaks about them. */
-  keep({ use, with: blanks }: MeantRule, choices: ReadonlySet<string>): MeantRule {
-    return translated({ use, with: blanks }, (word) => this.refs.get(word) ?? word, choices);
+  /** What the engine says as the design keeps it. Marks can get another name later, and a rule still speaks about them. */
+  private readonly kept = translation((word) => this.refs.get(word) ?? word);
+  /** Keeps a ready-made rule. In some of its blanks there are `choices`, whose words stay. */
+  keep(rule: ReadyRule, choices: ReadonlySet<string>): ReadyRule {
+    return filled(rule, (tree, blank) => (choices.has(blank!) ? tree : this.kept(tree)));
   }
+  keepOwn = (rule: OwnRule): OwnRule => own(rule, this.kept);
+  keepPart = (tree: Tree): Tree => this.kept(tree);
   /** The marks or the layer that something in the file stands for, by its name there. */
   meant(name: string): { id: string } | { layer: Layer } | null {
     const ref = this.refs.get(name)?.slice(1);
@@ -171,11 +185,15 @@ export class Puzzle {
   }
 }
 
-/** The rule with other names in its blanks. What a list begins with is the name of a piece, and stays. */
-function translated({ use, with: blanks }: MeantRule, name: (word: string) => string | null, choices?: ReadonlySet<string>): MeantRule {
+/** A part of a rule with other names. What a list begins with is the name of a piece or a new one, and stays. */
+function translation(name: (word: string) => string | null) {
   const change = (tree: Tree): Tree => {
     if (typeof tree === "string") return name(tree);
     return Array.isArray(tree) ? tree.map((part, i) => (i || typeof part !== "string" ? change(part) : part)) : tree;
   };
-  return { use, with: Object.fromEntries(Object.entries(blanks).map(([blank, tree]) => [blank, choices?.has(blank) ? tree : change(tree)])) };
+  return change;
 }
+const filled = ({ use, with: blanks }: ReadyRule, change: (tree: Tree, blank?: string) => Tree): ReadyRule =>
+  ({ use, with: Object.fromEntries(Object.entries(blanks).map(([blank, tree]) => [blank, change(tree, blank)])) });
+const own = ({ each, must }: OwnRule, change: (tree: Tree) => Tree): OwnRule =>
+  ({ ...(each && { each: change(each) as OwnRule["each"] }), must: change(must) });

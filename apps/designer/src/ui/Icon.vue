@@ -21,6 +21,7 @@ const ICONS = {
   forward: ["M4 4h11v11H4z", "M9 9h11v11H9z"],
   back: ["M9 9h11v11H9z", "M4 4h11v11H4z"],
   delete: ["M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5"],
+  edit: ["M4 20v-4L15 5l4 4L8 20zM13 7l4 4"],
   text: ["M5 7V5h14v2M12 5v14M9 19h6"],
   symbol: ["M7.5 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7M16.5 4l3.5 6.5h-7zM4 14h7v7H4zM14 14l6 6M20 14l-6 6"],
   fill: ["M4 4h16v16H4z", "M4 4h8v8H4zM12 12h8v8h-8z"],

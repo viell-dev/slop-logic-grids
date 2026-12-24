@@ -97,6 +97,15 @@ const PARTS: Record<string, (page: Page, designer: Designer) => Promise<unknown>
     await page.getByRole("complementary", { name: "What it means" }).getByRole("button", { name: /Cage/ }).click();
     await page.getByRole("list", { name: "Ready-made rules for Cage" }).waitFor();
   },
+  "a rule that is being built": async (page, designer) => {
+    await designer.load(readFileSync(new URL("../examples/dots-and-cages.json", import.meta.url), "utf8"));
+    await designer.button("Rules").click();
+    if (process.env.VITE_ENGINE === "off") return;
+    await page.getByRole("button", { name: "Take this rule apart into blocks" }).nth(1).click();
+    const built = page.getByRole("region", { name: "Build a rule" });
+    await built.getByRole("button", { name: "is", exact: true }).click();
+    await built.getByRole("option", { name: "is at least" }).waitFor();
+  },
   "My tools with a name being typed": async (page) => {
     await page.getByRole("combobox", { name: "Toolset" }).selectOption("My tools");
     await page.getByRole("button", { name: "Save current as tool" }).click();
