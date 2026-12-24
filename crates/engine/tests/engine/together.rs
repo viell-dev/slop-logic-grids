@@ -258,3 +258,22 @@ fn areas_only_of_shaded_cells() {
     let shaded = json!({ "each": ["c", ["given", "clue"]], "must": drawn("c") });
     assert_eq!(sizes((2, 2), "cell", &of, &step, &[shaded]), 1);
 }
+/// The way is printed, so what can be reached doesn't depend on the player.
+#[test]
+fn cells_behind_a_rock_are_out_of_reach() {
+    let cells = json!(["every", "cell"]);
+    let start = json!(["where", "s", cells, ["has", "start", "s"]]);
+    let free = json!(["not", ["has", "rock", "b"]]);
+    let reached = json!(["in", "c", ["reach", "a", "b", start, free]]);
+    let rest = json!({ "marks": {
+        "start": { "on": "cell", "at": ["f:1,0"] },
+        "rock": { "on": "cell", "at": ["f:2,0"] },
+    } });
+    let rules = json!([
+        { "each": ["c", cells], "must": ["if", reached, drawn("c")] },
+        { "each": ["c", cells], "must": ["or", reached, ["not", drawn("c")]] },
+    ]);
+    let found = answers(&board(("square", 4, 1), "cell", &rest, &rules));
+    let drawn = [true, true, false, false].map(|yes| Some(Entry::Truth(yes)));
+    assert_eq!(found, HashSet::from([Answer(vec![drawn.into()])]));
+}
