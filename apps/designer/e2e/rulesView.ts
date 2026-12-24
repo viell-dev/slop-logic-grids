@@ -37,8 +37,13 @@ export const outlines = (page: Page, layer: "selection" | "overlay") => page.get
 export async function open(designer: Designer, text: string): Promise<void> {
   await designer.load(text);
   await expect(designer.message()).toContainText("puzzle.json");
+  await show(designer);
+}
+/** Opens the view and waits until every rule has its sentence. The lines grow then, and a button that moves away under the pointer isn't clicked. */
+export async function show(designer: Designer): Promise<void> {
   await designer.button("Rules").click();
   await expect(panel(designer.page)).toBeVisible();
+  await expect(panel(designer.page).locator(".state.waiting")).toHaveCount(0);
 }
 /** Clicks as soon as the sheet is still: it fits itself again when a panel opens. */
 export async function clickAt(page: Page, [x, y]: Point): Promise<void> {
