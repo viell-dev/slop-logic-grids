@@ -156,7 +156,9 @@ describe("What the player enters", () => {
     const { words, answer, file } = told({}, { ...rows("12.", "...", "..."), "fill|g1/f:1,0": fill("#223355"), "line|#1": line(["1,1", "2,1"]) });
     expect(words).toEqual(["Digits: 1 and 2", "Shade: in cells", "Line: from cell to cell"]);
     expect(Object.keys(file.layers)).toEqual(["digit", "shade", "line"]);
-    expect(answer).toEqual({ digit: { "f:0,0": 1, "f:1,0": 2 }, shade: { "f:1,0": true }, line: { "e:2,1,W": true } });
+    // Every cell needs a digit, and the others don't have one yet.
+    const unknown = Object.fromEntries(["2,0", "0,1", "1,1", "2,1", "0,2", "1,2", "2,2"].map((cell) => [`f:${cell}`, null]));
+    expect(answer).toEqual({ digit: { ...unknown, "f:0,0": 1, "f:1,0": 2 }, shade: { "f:1,0": true }, line: { "e:2,1,W": true } });
   });
 
   it("can be something that rules can't speak about, and says so", () => {
@@ -233,9 +235,9 @@ describe.runIf(withEngine)("A drawing with rules", () => {
     expect(drawn).toHaveLength(1);
     expect(puzzle.about("m1")).toEqual({ about: "line (2)", ordered: true });
     take(document, "in order", "m1");
-    // Only the empty cells are wrong. From the other end on, the digits would fall.
-    const { broken } = engine.check(read(document).puzzle.file(document.meaning.rules), puzzle.answer(), LONG) as { broken: object[] };
-    expect(broken).toEqual([{ layer: "digit", places: ["f:0,1", "f:1,1", "f:2,1", "f:2,2"] }]);
+    // Nothing is wrong, though something is missing. From the other end on, the digits would fall.
+    const file = read(document).puzzle.file(document.meaning.rules);
+    expect(engine.check(file, puzzle.answer(), LONG)).toEqual({ verdict: "open", open: [] });
     expect(puzzle.spot("line (2) 1")).toEqual({ cells: ["g1/f:2,0", "g1/f:1,0", "g1/f:0,0"], keys: ["line|#1"] });
   });
 });

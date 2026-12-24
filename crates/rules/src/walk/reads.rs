@@ -3,7 +3,8 @@ use super::apart::ELSEWHERE;
 use super::mode::{Comparison, Counted, Extreme, Halt, Mode, Read, Result, Step, Term, Way};
 use super::web::WebLink;
 use crate::check::{Plain, PlainWeb};
-use crate::form::Layer;
+use crate::form::{Draft, Layer};
+use crate::watch::Watch;
 use std::cell::RefCell;
 
 /// A number, unless it depends on the answer.
@@ -16,8 +17,9 @@ pub enum Count {
 /// Stops when it has read more than `most` places. Whatever is certain without them is worked out,
 /// so a place that can't matter isn't read. A truth that depends on the answer is nothing here.
 pub struct Reads<'a> {
-    /// Knows only what is printed.
     plain: Plain<'a>,
+    /// Which places it knows nothing about. Without this it knows only what is printed.
+    open: Option<&'a [Vec<bool>]>,
     most: usize,
     /// The layer and the place of all that was read, in order.
     found: RefCell<Vec<(usize, usize)>>,
@@ -30,9 +32,18 @@ impl<'a> Reads<'a> {
     pub fn new(printed: Plain<'a>, most: usize) -> Self {
         Self {
             plain: printed,
+            open: None,
             most,
             found: RefCell::default(),
             elsewhere: RefCell::default(),
+        }
+    }
+    /// Reads all that is known of an answer.
+    #[must_use]
+    pub fn draft(draft: &'a Draft, watch: &'a Watch<'a>) -> Self {
+        Self {
+            open: Some(&draft.open),
+            ..Self::new(Plain::new(&draft.answer, watch), usize::MAX)
         }
     }
     #[must_use]
@@ -182,13 +193,26 @@ impl Mode for Reads<'_> {
         }
     }
     fn distinct(&self, list: &[Counted<Option<bool>, Count>]) -> Result<Option<bool>> {
-        Self::settled(list)
-            .map(|list| self.plain.distinct(&list))
-            .transpose()
+        let counts = || list.iter().filter(|one| one.on != Some(false));
+        let certain = counts().filter_map(|one| match one.is {
+            Count::Is(is) => one.on.map(|on| Counted { on, is }),
+            Count::Open => None,
+        });
+        let certain: Vec<_> = certain.collect();
+        // Two equal ones are enough to tell.
+        Ok(if self.plain.distinct(&certain)? {
+            (certain.len() == counts().count()).then_some(true)
+        } else {
+            Some(false)
+        })
     }
 
     fn value(&self, layer: &Layer, index: usize) -> Result<Read<Option<bool>, Count>> {
-        if !layer.lies[index] || layer.known[index].is_some() {
+        let is_open = self.open.map_or_else(
+            || layer.lies[index] && layer.known[index].is_none(),
+            |open| open[layer.index][index],
+        );
+        if !is_open {
             return Ok(match self.plain.value(layer, index)? {
                 Read::Truth(truth) => Read::Truth(Some(truth)),
                 Read::Number(number) => Read::Number(Count::Is(number)),

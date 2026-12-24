@@ -24,6 +24,11 @@ pub struct Blank {
     pub usual: Option<&'static Value>,
     /// What stands for each of the choices in the rule, if there are only some.
     pub choices: Option<&'static Map<String, Value>>,
+    /// For a number that an answer won't tell: whether it is most likely the `lowest` or the
+    /// `highest` one that the player can enter.
+    pub guess: Option<&'static str>,
+    /// The lowest number that says something, for one that an answer can tell.
+    pub from: i64,
 }
 
 /// Every ready-made rule, with its blanks.
@@ -35,6 +40,8 @@ pub fn all() -> impl Iterator<Item = (&'static str, Vec<Blank>)> {
             is: blank["is"].as_str().unwrap_or_default(),
             usual: blank.get("usual"),
             choices: blank["choices"].as_object(),
+            guess: blank["guess"].as_str(),
+            from: blank["from"].as_i64().unwrap_or(0),
         });
         (&name[..], blanks.collect())
     })

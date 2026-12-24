@@ -3,9 +3,9 @@ mod plain;
 
 pub use plain::{Plain, PlainWeb};
 
-use crate::form::{Answer, Areas, Entry, Layer, Links, Place, Puzzle};
+use crate::form::{Answer, Areas, Draft, Entry, Layer, Links, Place, Puzzle};
 use crate::grids::Spot;
-use crate::walk::{Halt, Mode, Read, Result, Walker, Way};
+use crate::walk::{Case, Halt, Mode, Read, Reads, Result, Walker, Way};
 use crate::watch::Watch;
 use std::collections::BTreeMap;
 
@@ -32,6 +32,15 @@ pub enum What {
 pub struct Halted {
     pub why: Halt,
     pub rule: Option<usize>,
+}
+
+/// What can be said about an answer that somebody still works on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SoFar {
+    /// What it breaks, whatever is still to come.
+    pub broken: Vec<Broken>,
+    /// The rules that aren't broken so far, but still can be. By their position.
+    pub open: Vec<usize>,
 }
 
 /// Whether a place of a layer holds something that it can hold, and what is printed there.
@@ -70,20 +79,47 @@ pub fn check_rules(
     answer: &Answer,
     stop: &dyn Fn() -> bool,
 ) -> std::result::Result<Vec<Broken>, Halted> {
-    let mut broken = vec![];
+    let watch = Watch::new(stop);
+    let plain = Plain::new(answer, &watch);
+    let is_wrong = |layer: &Layer, index| !fits(layer, index, answer.at(layer.index, index));
+    Ok(look_over(&Walker::new(puzzle, &plain), rules, is_wrong)?.broken)
+}
+
+/// The same for an answer that isn't finished.
+///
+/// # Errors
+/// When `stop` says so, or a rule gives numbers that are too large to work with.
+pub fn check_draft(
+    puzzle: &Puzzle,
+    draft: &Draft,
+    stop: &dyn Fn() -> bool,
+) -> std::result::Result<SoFar, Halted> {
+    let watch = Watch::new(stop);
+    let reads = Reads::draft(draft, &watch);
+    let Draft { answer, open } = draft;
+    let is_wrong = |layer: &Layer, index: usize| {
+        !open[layer.index][index] && !fits(layer, index, answer.at(layer.index, index))
+    };
+    look_over(&Walker::new(puzzle, &reads), &puzzle.required(), is_wrong)
+}
+
+fn look_over<M: Mode>(
+    walker: &Walker<M>,
+    rules: &[usize],
+    is_wrong: impl Fn(&Layer, usize) -> bool,
+) -> std::result::Result<SoFar, Halted> {
+    let puzzle = walker.puzzle;
+    let (mut broken, mut open) = (vec![], vec![]);
     let mut add = |what, places: Vec<Place>| broken.push(Broken { what, places });
     for (k, layer) in puzzle.layers.iter().enumerate() {
-        let wrong = |place: &Place| !fits(layer, place.index, answer.at(k, place.index));
+        let wrong = |place: &Place| is_wrong(layer, place.index);
         let places: Vec<_> = layer.places().filter(wrong).collect();
         if !places.is_empty() {
             add(What::Layer(k), places);
         }
     }
-    let watch = Watch::new(stop);
-    let plain = Plain::new(answer, &watch);
-    let walker = Walker::new(puzzle, &plain);
     for (k, areas) in puzzle.areas.iter().enumerate() {
-        let places = stray_walls(&walker, k, areas).map_err(|why| Halted { why, rule: None })?;
+        let places = stray_walls(walker, k, areas).map_err(|why| Halted { why, rule: None })?;
         if !places.is_empty() {
             add(What::Areas(k), places);
         }
@@ -92,22 +128,31 @@ pub fn check_rules(
         let cases = walker
             .cases(&puzzle.rules[k], Way::Required)
             .map_err(|why| Halted { why, rule: Some(k) })?;
-        let wrong: Vec<_> = cases
-            .into_iter()
-            .filter(|case| case.on && !case.holds)
-            .collect();
-        if !wrong.is_empty() {
-            add(
-                What::Rule(k),
-                wrong.into_iter().filter_map(|case| case.place).collect(),
-            );
+        let is = |asked| {
+            let cases = cases.iter();
+            cases.filter(move |case| is_obeyed(walker.mode, case) == asked)
+        };
+        if is(Some(false)).next().is_some() {
+            let places = is(Some(false)).filter_map(|case| case.place);
+            add(What::Rule(k), places.collect());
+        } else if is(None).next().is_some() {
+            open.push(k);
         }
     }
-    Ok(broken)
+    Ok(SoFar { broken, open })
 }
 
-/// Walls that don't lie between two different areas.
-fn stray_walls(walker: &Walker<Plain>, k: usize, areas: &Areas) -> Result<Vec<Place>> {
+/// Whether a rule is obeyed at a place, if that is certain. It is where it says nothing.
+pub fn is_obeyed<M: Mode>(mode: &M, case: &Case<M::Truth>) -> Option<bool> {
+    match (mode.known(&case.on), mode.known(&case.holds)) {
+        (Some(false), _) | (_, Some(true)) => Some(true),
+        (Some(true), Some(false)) => Some(false),
+        _ => None,
+    }
+}
+
+/// Walls that certainly don't lie between two different areas.
+fn stray_walls<M: Mode>(walker: &Walker<M>, k: usize, areas: &Areas) -> Result<Vec<Place>> {
     let Links::Walls(walls) = areas.links else {
         return Ok(vec![]);
     };
@@ -117,9 +162,11 @@ fn stray_walls(walker: &Walker<Plain>, k: usize, areas: &Areas) -> Result<Vec<Pl
     let mut stray = vec![];
     for side in walls.places() {
         let beside = &puzzle.grid.at[Spot::Side][Spot::Cell][side.index];
-        if matches!(mode.value(walls, side.index)?, Read::Truth(true))
-            && mode.together(&web.web, beside[0], beside[1])?
-        {
+        let Read::Truth(wall) = mode.value(walls, side.index)? else {
+            unreachable!("walls are a yes or no")
+        };
+        let together = mode.together(&web.web, beside[0], beside[1])?;
+        if [wall, together].map(|one| mode.known(&one)) == [Some(true); 2] {
             stray.push(side);
         }
     }
@@ -177,11 +224,8 @@ fn obeys(puzzle: &Puzzle, rules: &[usize], answer: &Answer, watch: &Watch) -> Re
         }
     }
     for &rule in rules {
-        if walker
-            .cases(&puzzle.rules[rule], Way::Required)?
-            .iter()
-            .any(|case| case.on && !case.holds)
-        {
+        let cases = walker.cases(&puzzle.rules[rule], Way::Required)?;
+        if cases.iter().any(|case| case.on && !case.holds) {
             return Ok(false);
         }
     }

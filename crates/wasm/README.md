@@ -12,7 +12,7 @@ and passes the place and the size to a call. Each room is used once.
 | `room`            | Makes room for a text                                                     |
 | `read`            | Says what is wrong with a puzzle                                          |
 | `say`             | Says the rules of a puzzle in plain words                                 |
-| `offer`           | Lists ready-made rules. Takes a puzzle, and then what they are about      |
+| `offer`           | Lists ready-made rules. Takes a puzzle, and then a question               |
 | `check`           | Says whether an answer is right. Takes a puzzle, and then an answer       |
 | `prove`           | Says how many answers a puzzle has                                        |
 | `compare`         | Says whether two rules mean the same. Takes a puzzle, and then a question |

@@ -145,7 +145,7 @@ test.describe("with the engine", () => {
     // A click on a mark opens its line.
     await clickAt(page, [1.5, 4]);
     await expect(row(page, "Black dot")).toHaveAttribute("aria-expanded", "true");
-    await expect(offers(page, "Black dot").getByRole("listitem").first()).toContainText("End obeys it");
+    await expect(offers(page, "Black dot").getByRole("listitem").first()).toContainText("Fits both, and");
     await page.screenshot({ path: info.outputPath("offers.png") });
     await add(page, offers(page, "Black dot"), "one digit is 2 times the other");
     await prove(page).click();
@@ -176,6 +176,34 @@ test.describe("with the engine", () => {
     await page.reload();
     await designer.button("Rules").click();
     await expect(rulesFor(page, "Cage")).toHaveCount(1);
+  });
+
+  test("what fits End comes first, with its numbers, and says how much that means", async ({ designer, page }, info) => {
+    await open(designer, puzzle((file) => {
+      bare(file);
+      // A third dot, between 4 and 1, is a slip.
+      file.start["symbol|g1/e:2,0,W"] = file.start["symbol|g1/e:4,4,W"]!;
+    }));
+    await row(page, "Black dot").click();
+    const near = offers(page, "Black dot").getByRole("listitem");
+    await expect(near).toHaveText([/one digit is 2 times the other\.\s*Fits 2 of 3$/, /at least 2 apart\.\s*Fits 2 of 3$/]);
+    await near.first().getByRole("button").hover();
+    await expect(outlines(page, "overlay")).toHaveCount(1);
+    const others = panel(page).getByRole("list", { name: "Other ready-made rules for Black dot" });
+    await expect(others).toBeHidden();
+    await panel(page).getByText("2 more that don't fit End").click();
+    await expect(others.getByRole("listitem")).toContainText(["End breaks it in 2 places.", "End breaks it in 2 places."]);
+    await page.screenshot({ path: info.outputPath("near.png") });
+
+    await designer.button("Start").click();
+    await open(designer, puzzle((file) => {
+      bare(file);
+      delete file.start["symbol|g1/e:4,4,W"];
+    }));
+    await row(page, "Black dot").click();
+    await expect(panel(page)).toContainText("There is only one of these, so many rules fit by chance.");
+    await expect(near).toContainText(["Fits here, and", "Fits here, and"]);
+    await page.screenshot({ path: info.outputPath("single.png") });
   });
 
   test("a puzzle can be about walls and areas", async ({ designer, page }, info) => {
@@ -234,7 +262,7 @@ test.describe("with the engine", () => {
     await expect(panel(page)).toContainText("Each is about the cells of its line.");
     await row(page, "Clue").click();
     const first = offers(page, "Clue").getByRole("listitem").first();
-    await expect(first).toContainText("End obeys it");
+    await expect(first).toContainText("Fits all 69, and");
     await page.screenshot({ path: info.outputPath("clues.png") });
     await add(page, offers(page, "Clue"), "Every clue is the length of a run of its colour, in order along its line.");
     await prove(page).click();

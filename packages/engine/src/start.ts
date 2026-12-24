@@ -44,7 +44,7 @@ export function startEngine(): BackgroundEngine {
   return {
     read: (puzzle, signal) => ask("read", [puzzle], signal),
     say: (puzzle, signal) => ask("say", [puzzle], signal),
-    offer: (puzzle, about, signal) => ask("offer", [puzzle, about], signal),
+    offer: (puzzle, about, limit, signal) => ask("offer", [puzzle, about, limit], signal),
     check: (puzzle, answer, limit, signal) => ask("check", [puzzle, answer, limit], signal),
     prove: (puzzle, limit, signal) => ask("prove", [puzzle, limit], signal),
     compare: (puzzle, question, limit, signal) => ask("compare", [puzzle, question, limit], signal),

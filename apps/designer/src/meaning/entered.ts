@@ -305,10 +305,6 @@ export function cellsAt({ cells, lattice }: Field, place: Place): Cell[] {
   return around.filter((cell) => cells.has(cell));
 }
 
-/** The cells that rules weren't told everything about, as something is missing there or impossible. */
-export const untoldIn = ({ grid, layers }: Entered): Set<Cell> =>
-  new Set(layers.flatMap(({ open, odd, misprinted }) => [...open, ...odd, ...misprinted]).flatMap((place) => cellsAt(grid, place)));
-
 // ---- In words --------------------------------------------------------------------------------------------------------------
 
 /** `1 to 5`, or `2, 4 and 8` where some are left out. */

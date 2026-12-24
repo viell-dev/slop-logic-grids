@@ -1,5 +1,7 @@
 //! What an answer breaks, and what trying every answer gives.
-use logic_grids_rules::{Answer, Entry, Halt, Puzzle, What, check, every_answer};
+use logic_grids_rules::{
+    Answer, Draft, Entry, Halt, Puzzle, SoFar, What, check, check_draft, every_answer,
+};
 use serde_json::{Value, json};
 use std::cell::Cell;
 
@@ -50,6 +52,56 @@ fn a_broken_answer_names_the_rules_and_the_places() {
     let too_large = told(What::Layer(0), "f:2,2");
     assert_eq!(broken(&[1, 2, 3, 2, 3, 1, 3, 1, 4]), [too_large]);
 }
+#[test]
+fn an_unfinished_answer_breaks_what_it_can_no_longer_obey() {
+    let mut file = latin();
+    file["layers"]["shade"] = json!({ "on": "cell" });
+    let four = json!([
+        "=",
+        ["sum", "c", ["at", "l", "cell"], ["value", "digit", "c"]],
+        4
+    ]);
+    let shaded = json!(["count", "c", ["at", "l", "cell"], ["value", "shade", "c"]]);
+    let rules = file["rules"].as_array_mut().unwrap();
+    rules.push(json!({ "each": ["l", ["lines", "row"]], "must": ["not", four] }));
+    rules.push(json!({ "each": ["l", ["lines", "row"]], "must": ["=", 1, shaded] }));
+    let puzzle = read(&file);
+    let told = |answer: Value| {
+        let draft = Draft::read(&puzzle, &answer.to_string()).unwrap();
+        let SoFar { broken, open } = check_draft(&puzzle, &draft, &|| false).unwrap();
+        let broken = broken.iter().map(|one| {
+            let places = one.places.iter().map(|&place| puzzle.name(place));
+            (one.what, places.collect::<Vec<_>>().join(", "))
+        });
+        (broken.collect::<Vec<_>>(), open, draft.is_finished())
+    };
+    let one_each = json!({ "f:0,0": true, "f:1,1": true, "f:2,2": true });
+    // Nothing is known of three digits. In the first row, there are two of a kind anyway.
+    let digits = json!({ "f:1,0": 1, "f:2,0": null, "f:0,1": 2, "f:1,1": 3, "f:2,1": 1, "f:0,2": null, "f:1,2": 2, "f:2,2": null });
+    let (broken, open, is_finished) = told(json!({ "digit": digits, "shade": one_each }));
+    assert_eq!(broken, [(What::Rule(1), "row 1".to_string())]);
+    assert_eq!((open, is_finished), (vec![2], false));
+    // A place that isn't named has nothing, which is wrong here. What is printed is always known.
+    let digits = json!({ "f:0,0": null, "f:1,0": 2, "f:2,0": 3 });
+    let (broken, open, is_finished) = told(json!({ "digit": digits, "shade": { "f:0,0": null } }));
+    let missing = "f:0,1, f:1,1, f:2,1, f:0,2, f:1,2, f:2,2".to_string();
+    assert_eq!(broken[0], (What::Layer(0), missing));
+    assert_eq!(broken[2], (What::Rule(3), "row 2, row 3".to_string()));
+    assert_eq!((open, is_finished), (vec![], false));
+
+    let problem = Draft::read(&puzzle, r#"{ "digit": { "f:9,9": null } }"#).unwrap_err();
+    assert_eq!(
+        problem.text,
+        "The answer holds 'f:9,9' for 'digit', but 'digit' does not lie there."
+    );
+    let nothing = Answer::read(&puzzle, r#"{ "digit": { "f:1,0": null } }"#).unwrap_err();
+    assert!(
+        nothing.text.starts_with("The answer says null"),
+        "{}",
+        nothing.text
+    );
+}
+
 #[test]
 fn a_number_of_an_item_can_be_left_open() {
     let mut file = latin();

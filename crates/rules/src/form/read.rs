@@ -445,7 +445,20 @@ fn read_layer(puzzle: &Puzzle, name: &str, file: &Value, known: Option<&Value>) 
     Ok(layer)
 }
 
-/// What a file writes on the places of a layer. `what` is the part of the file that does.
+/// The number of a place that a file names for a layer. `what` is the part of the file that does.
+pub fn find_place(puzzle: &Puzzle, layer: &Layer, place: &str, what: &str) -> Read<usize> {
+    let name = &layer.name;
+    let index = match layer.on {
+        Kind::Spot(spot) => puzzle.grid.find(spot, place),
+        kind => puzzle.every(kind).position(|one| puzzle.name(one) == place),
+    };
+    let index = index.filter(|&index| layer.lies[index]);
+    index.ok_or_else(|| {
+        format!("{what} holds '{place}' for '{name}', but '{name}' does not lie there.")
+    })
+}
+
+/// What a file writes on the places of a layer.
 pub fn read_entries(
     puzzle: &Puzzle,
     layer: &Layer,
@@ -453,15 +466,8 @@ pub fn read_entries(
     what: &str,
 ) -> Read<Vec<(usize, Entry)>> {
     let name = &layer.name;
-    let find = |place: &str| match layer.on {
-        Kind::Spot(spot) => puzzle.grid.find(spot, place),
-        kind => puzzle.every(kind).position(|one| puzzle.name(one) == place),
-    };
     let entry = |(place, value): (&String, &Value)| {
-        let index = find(place).filter(|&index| layer.lies[index]);
-        let index = index.ok_or_else(|| {
-            format!("{what} holds '{place}' for '{name}', but '{name}' does not lie there.")
-        })?;
+        let index = find_place(puzzle, layer, place, what)?;
         let entry = match &layer.values {
             None => value.as_bool().map(Entry::Truth),
             Some(values) => whole(value)

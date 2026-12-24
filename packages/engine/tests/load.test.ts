@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { loadEngine, type Offers, type Proof, type Sentences } from "../src/index.ts";
+import { loadEngine, type Check, type Offers, type Proof, type Sentences } from "../src/index.ts";
 
 const at = (path: string) => new URL(path, import.meta.url);
 const wasm = readFileSync(at("../dist/engine.wasm"));
@@ -16,7 +16,7 @@ test("every call answers", () => {
   expect(areas).toEqual({});
   expect(rules[0]).toBe("No tree has tent.");
   expect(parts[0]).toEqual(["No tree has tent."]);
-  const { offers } = engine.offer(campers, {}) as Offers;
+  const { offers } = engine.offer(campers, {}, long) as Offers;
   expect(offers.find(({ use }) => use === "never touch")).toEqual({
     use: "never touch",
     with: { star: "tent", touch: "by side" },
@@ -25,7 +25,7 @@ test("every call answers", () => {
       { blank: "touch", text: "by side", choices: ["by side", "by side or corner"] }, ".",
     ],
   });
-  expect(engine.offer("{}", {})).toEqual(engine.read("{}"));
+  expect(engine.offer("{}", {}, long)).toEqual(engine.read("{}"));
   expect(engine.say("{}")).toEqual(engine.read("{}"));
   const proof = engine.prove(campers, long) as Proof;
   expect(proof.verdict).toBe("one");
@@ -36,6 +36,21 @@ test("every call answers", () => {
   expect(engine.check(campers, { "Zelt ⛺": {} }, long)).toEqual({
     problems: [{ text: "The answer speaks of 'Zelt ⛺', but there is no such layer." }],
   });
+});
+
+test("an unfinished answer tells what it can", () => {
+  const { answers: [answer] } = engine.prove(campers, long) as Proof;
+  const [cell] = Object.entries(answer!.tent!).find(([, has]) => has)!;
+  const draft = { tent: { ...answer!.tent, [cell]: null } };
+  const told = engine.check(campers, draft, long) as Check & { verdict: "open" };
+  expect(told.verdict).toBe("open");
+  expect(told.open.length).toBeGreaterThan(0);
+  const { offers } = engine.offer(campers, { answer: draft }, long) as Offers;
+  expect(offers.find(({ use }) => use === "never touch")!.fit).toMatchObject({ broken: 0, places: [] });
+  expect(offers.some(({ fit }) => fit!.broken > 0)).toBe(true);
+  // Without any time, there are the same rules, but nobody knows how they fit.
+  const hurried = (engine.offer(campers, { answer: draft }, { ms: 0 }) as Offers).offers;
+  expect(hurried).toEqual((engine.offer(campers, {}, long) as Offers).offers);
 });
 
 test("the caller says when to stop, and hears why", () => {

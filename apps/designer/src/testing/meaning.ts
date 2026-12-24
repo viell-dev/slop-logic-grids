@@ -43,15 +43,18 @@ export function meaningOf(document: DesignDocument) {
 }
 
 export function offersFor(puzzle: Puzzle, id?: string): Offer[] {
-  const told = engine.offer(puzzle.file([]), puzzle.about(id));
+  const told = engine.offer(puzzle.file([]), { ...puzzle.about(id), answer: puzzle.answer() }, { ms: 20_000 });
   if ("problems" in told) throw new Error(told.problems.map(({ text }) => text).join("\n"));
   return told.offers;
 }
-/** Takes up an offer, as a click on it does. */
-export function take(document: DesignDocument, use: string, id?: string): void {
+/** Takes up an offer, as a click on it does. Returns where it stood in the list, from 0 on. */
+export function take(document: DesignDocument, use: string, id?: string): number {
   const { drawn, puzzle } = meaningOf(document);
-  const offer = offersFor(puzzle, id).find((one) => one.use === use);
+  const offers = offersFor(puzzle, id);
+  const at = offers.findIndex((one) => one.use === use);
+  const offer = offers[at];
   if (!offer) throw new Error(`${use} is not offered`);
   const choices = new Set(offer.parts.flatMap((part) => (typeof part === "object" && part.choices ? [part.blank] : [])));
   addRule(document, puzzle.keep(offer, choices), drawn);
+  return at;
 }

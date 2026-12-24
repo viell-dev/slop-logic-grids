@@ -102,7 +102,7 @@ fn rules_are_offered() {
         "marks": { "dot": { "on": "side", "at": [] } },
         "rules": [{ "must": null }],
     }));
-    let told = json::offer(&file, &json!({ "about": "dot" }).to_string());
+    let told = json::offer(&file, &json!({ "about": "dot" }).to_string(), &|| false);
     assert_eq!(told.as_object().unwrap().len(), 1, "{told}");
     assert_eq!(
         told["offers"][2],
@@ -122,11 +122,11 @@ fn rules_are_offered() {
             ],
         })
     );
-    let everywhere = json::offer(&file, "{}");
+    let everywhere = json::offer(&file, "{}", &|| false);
     assert_eq!(everywhere["offers"][0]["use"], "no repeats");
 
-    assert_eq!(json::offer("{", "{}"), json::read("{"));
-    let text = |question| json::offer(&file, question)["problems"][0]["text"].clone();
+    assert_eq!(json::offer("{", "{}", &|| false), json::read("{"));
+    let text = |question| json::offer(&file, question, &|| false)["problems"][0]["text"].clone();
     assert_eq!(
         text(r#"{ "about": "dots" }"#),
         "There are no marks, sets or areas called 'dots'."
@@ -391,4 +391,21 @@ fn a_comparison_that_was_stopped_says_so() {
     let question = r#"{ "one": [0], "other": [1] }"#;
     let told = json::compare(&pair(&json!({})), question, &|| true);
     assert_eq!(told, json!({ "verdict": "stopped" }));
+}
+#[test]
+fn an_answer_can_say_that_a_place_is_still_open() {
+    let rules = json!({ "rules": [
+        { "each": ["c", ["every", "cell"]], "must": [">", ["value", "digit", "c"], 1] },
+        { "must": ["distinct", "c", ["every", "cell"], ["value", "digit", "c"]] },
+    ] });
+    let told = |cells: Value| check(&rules, &json!({ "digit": cells }));
+    assert_eq!(
+        told(json!({ "f:0,0": 2, "f:1,0": null })),
+        json!({ "verdict": "open", "open": [0, 1] })
+    );
+    let broken = json!([{ "rule": 0, "places": ["f:0,0"] }]);
+    assert_eq!(
+        told(json!({ "f:0,0": 1, "f:1,0": null })),
+        json!({ "verdict": "wrong", "broken": broken, "open": [1] })
+    );
 }

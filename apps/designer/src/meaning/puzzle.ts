@@ -1,4 +1,5 @@
 /** Turns a drawing into the file of a puzzle for the engine, and what the engine says back into marks and cells. */
+import type { Answer, Draft } from "@logic-grids/engine";
 import type { Key, MeantRule, Tree } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import type { Cell, Place } from "../geometry/names";
@@ -92,13 +93,20 @@ export class Puzzle {
 
   private long(place: Place): Place { return `${this.entered.grid.id}/${place}`; }
 
-  /** An answer as the engine has it, by the names of the layers. Without values it is the one in End. */
-  answer(values: Values = this.entered.layers.map(({ end }) => end)): Record<string, Record<Place, Value>> {
-    const placed = (some: ReadonlyMap<Place, Value>) => Object.fromEntries([...some].map(([place, value]) => [short(place), value]));
-    return Object.fromEntries(this.layers.map((name, i) => [name, placed(values[i]!)]));
+  /**
+   * An answer as the engine has it, by the names of the layers. Without values it is the one in End, where nothing is known
+   * about places that miss something or hold what the player couldn't enter.
+   */
+  answer(values?: Values): Draft {
+    const inEnd = ({ end, open, odd, misprinted }: Layer): Iterable<[Place, Value | null]> =>
+      [...end, ...[...open, ...odd, ...misprinted].map((place): [Place, null] => [place, null])];
+    return Object.fromEntries(this.layers.map((name, i) => {
+      const placed = [...(values?.[i] ?? inEnd(this.entered.layers[i]!))];
+      return [name, Object.fromEntries(placed.map(([place, value]) => [short(place), value]))];
+    }));
   }
   /** What an answer from the engine holds. */
-  values(answer: Record<string, Record<Place, Value>>): Values {
+  values(answer: Answer): Values {
     return this.layers.map((name) => new Map(Object.entries(answer[name] ?? {}).map(([place, value]) => [this.long(place), value])));
   }
   /** What the player enters that a rule speaks about. */

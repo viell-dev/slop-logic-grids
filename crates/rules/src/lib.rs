@@ -20,13 +20,15 @@ mod say;
 mod walk;
 mod watch;
 
-pub use check::{Broken, Halted, Plain, PlainWeb, What, check, check_rules, every_answer};
+pub use check::{
+    Broken, Halted, Plain, PlainWeb, SoFar, What, check, check_draft, check_rules, every_answer,
+};
 pub use form::{
-    Answer, Areas, Entry, Is, Kind, Layer, Links, Named, Node, Part, Place, Problem, Puzzle, Rule,
-    Sort, Step as PathStep,
+    Answer, Areas, Draft, Entry, Is, Kind, Layer, Links, Named, Node, Part, Place, Problem, Puzzle,
+    Rule, Sort, Step as PathStep,
 };
 pub use grids::{At, Grid, How, Spot};
-pub use offer::{About, Offer};
+pub use offer::{About, Elsewhere, Fit, Offer};
 pub use pieces::Piece;
 pub use say::{Filling, Phrased, Sentence, Sentences};
 pub use walk::{

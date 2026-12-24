@@ -68,8 +68,8 @@
     "blanks": {
       "group": { "is": "places that have cells", "usual": ["lines", "any"] },
       "digit": { "is": "a layer of numbers on the cells" },
-      "one": { "is": "a number", "usual": 0 },
-      "other": { "is": "a number", "usual": 1 }
+      "one": { "is": "a number", "usual": 0, "guess": "lowest" },
+      "other": { "is": "a number", "usual": 1, "guess": "highest" }
     },
     "each": ["$g", "{group}"],
     "must": ["=", ["count", "$x", ["at", "$g", "cell"], ["=", ["value", "{digit}", "$x"], "{one}"]],
@@ -111,7 +111,7 @@
     "blanks": {
       "digit": { "is": "a layer of numbers on the cells" },
       "line": { "is": "items that have cells in order" },
-      "far": { "is": "a number", "usual": 5 }
+      "far": { "is": "a number", "usual": 5, "from": 2 }
     },
     "each": ["$g", "{line}"],
     "must": ["all", "$x", ["at", "$g", "cell"], ["all", "$y",
@@ -173,7 +173,7 @@
     "blanks": {
       "dot": { "is": "a mark on the sides" },
       "digit": { "is": "a layer of numbers on the cells" },
-      "far": { "is": "a number", "usual": 2 }
+      "far": { "is": "a number", "usual": 2, "from": 2 }
     },
     "each": ["$s", ["given", "{dot}"]],
     "must": [">=", ["apart", ["value", "{digit}", ["first", ["at", "$s", "cell"]]], ["value", "{digit}", ["last", ["at", "$s", "cell"]]]], "{far}"]
@@ -184,7 +184,7 @@
       "where": { "is": "whether it can be so elsewhere too", "usual": "where", "choices": { "where": "if", "exactly where": "=" } },
       "dot": { "is": "a mark on the sides" },
       "digit": { "is": "a layer of numbers on the cells" },
-      "times": { "is": "a number", "usual": 2 }
+      "times": { "is": "a number", "usual": 2, "from": 2 }
     },
     "each": ["$s", ["every", "inner side"]],
     "must": ["{where}", ["has", "{dot}", "$s"], ["or",
@@ -230,8 +230,8 @@
       "sum": { "is": "a number that is written on the items" },
       "line": { "is": "items that have cells in order" },
       "digit": { "is": "a layer of numbers on the cells" },
-      "one": { "is": "a number", "usual": 1 },
-      "other": { "is": "a number", "usual": 9 }
+      "one": { "is": "a number", "usual": 1, "guess": "lowest" },
+      "other": { "is": "a number", "usual": 9, "guess": "highest" }
     },
     "each": ["$g", ["where", "$h", "{line}", ["has", "{sum}", "$h"]]],
     "must": ["=", ["value", "{sum}", "$g"], ["sum", "$x", ["where", "$y", ["at", "$g", "cell"], ["or",

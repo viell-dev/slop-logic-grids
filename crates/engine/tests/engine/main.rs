@@ -5,6 +5,7 @@ mod cases;
 mod compare;
 mod json;
 mod mixed;
+mod offers;
 mod order;
 mod pieces;
 mod prove;

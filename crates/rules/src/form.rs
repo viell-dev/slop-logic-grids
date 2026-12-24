@@ -11,6 +11,7 @@ mod sort;
 mod spell;
 mod tree;
 
+pub use answer::Draft;
 pub use problem::{Problem, Report, Step, missing, step};
 pub use puzzle::{Answer, Areas, Entry, Item, Layer, Links, Mark, Place, Puzzle, Rule, Set};
 pub use read::{names, quote, read_board, read_text, whole};

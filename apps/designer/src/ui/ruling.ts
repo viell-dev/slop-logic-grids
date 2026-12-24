@@ -1,13 +1,13 @@
 /** What the Rules view shows: what was drawn, the rules, what End makes of them, and the verdict. */
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
-import type { Broken, Limit, Offers, Phrased, Problem, Problems, Proof } from "@logic-grids/engine";
+import type { Broken, Fit, Limit, Offers, Phrased, Problem, Problems, Proof } from "@logic-grids/engine";
 import type { Key, MeantRule } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { same } from "../document/same";
 import { plural } from "../geometry/kinds";
 import type { Cell, Place } from "../geometry/names";
 import { drawnIn, markLike, marksOfRule, printedIn, type Drawn } from "../meaning/drawn";
-import { cellsAt, enteredIn, untoldIn, type Layer, type Value } from "../meaning/entered";
+import { cellsAt, enteredIn, type Layer, type Value } from "../meaning/entered";
 import { Puzzle, type Spot, type Values } from "../meaning/puzzle";
 import { wordFor } from "../meaning/sorts";
 import { propose } from "../play/proposal";
@@ -26,9 +26,10 @@ const MOST_TOLD = 9;
 export interface Row extends Drawn { group: Group; word: string }
 /** What End says about a rule. */
 export type State =
-  | { is: "waiting" | "obeyed" | "open" | "untold" }
-  | { is: "unfinished" | "wrong"; words: string }
-  | { is: "broken"; words: string; spots: Spot[] };
+  | { is: "waiting" | "open" | "untold" }
+  | { is: "obeyed" | "unfinished" | "wrong"; words: string }
+  /** `nearly` when it fits most of the marks, as a slip in End would make it. */
+  | { is: "broken"; words: string; spots: Spot[]; nearly?: boolean };
 export interface Line { index: number; parts: readonly Phrased[]; state: State }
 /** A ready-made rule that could be added. */
 export interface Choice { rule: MeantRule; parts: readonly Phrased[]; state: State }
@@ -41,8 +42,6 @@ export interface Verdict {
 }
 
 const WAITING: State = { is: "waiting" };
-/** The best first. */
-const ORDER: State["is"][] = ["obeyed", "open", "untold", "waiting", "unfinished", "broken", "wrong"];
 
 export function useRuling(document: DesignDocument, revision: () => number, toolsets: () => readonly Toolset[]) {
   const reading = computed(() => {
@@ -112,14 +111,13 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     if (!puzzle || !sound.length) return states;
     const told = await checker!.check(puzzle.file(sound.map((i) => rules[i]!)), puzzle.answer(), CHECK, signal);
     if ("problems" in told) throw new Error(told.problems.map(({ text }) => text).join(" "));
-    const untold = untoldIn(puzzle.entered);
+    const isUnknown = told.verdict === "stopped" || told.verdict === "cannot say";
+    const broken = told.verdict === "wrong" ? told.broken ?? [] : [];
+    const open = "open" in told ? told.open ?? [] : [];
     for (const [n, i] of sound.entries()) {
-      if (told.verdict === "right") states[i] = { is: "obeyed" };
-      else if (told.verdict !== "wrong" || !told.broken) states[i] = { is: "untold" };
-      else {
-        const broken = told.broken.find((one): one is Broken & { rule: number } => "rule" in one && one.rule === n);
-        states[i] = (broken && brokenAt(puzzle, rules[i]!, broken.places, untold)) ?? { is: untold.size ? "open" : "obeyed" };
-      }
+      const found = broken.find((one): one is Broken & { rule: number } => "rule" in one && one.rule === n);
+      states[i] = isUnknown ? { is: "untold" } : found ? brokenAt(puzzle, rules[i]!, found.places)
+        : open.includes(n) ? { is: "open" } : { is: "obeyed", words: "✓ End obeys it" };
     }
     return states;
   }
@@ -161,17 +159,14 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     const { puzzle, rules } = reading.value;
     const about = opened.value;
     if (!puzzle || !checker || about === null) return;
-    const told: Offers | Problems = await checker.offer(puzzle.file([]), puzzle.about(about || undefined), signal);
+    const question = { ...puzzle.about(about || undefined), answer: puzzle.answer() };
+    const told: Offers | Problems = await checker.offer(puzzle.file([]), question, CHECK, signal);
     if ("problems" in told) throw new Error(told.problems.map(({ text }) => text).join(" "));
-    const { problems } = await checker.read(puzzle.file(told.offers), signal);
-    const states = await judge(told.offers, problems, signal);
-    const found = told.offers.map((offer, i): Choice => {
+    const found = told.offers.map((offer): Choice => {
       const words = new Set(offer.parts.flatMap((part) => (typeof part === "object" && part.choices ? [part.blank] : [])));
-      return { rule: puzzle.keep(offer, words), parts: offer.parts, state: states[i]! };
+      return { rule: puzzle.keep(offer, words), parts: offer.parts, state: offer.fit ? fitOf(puzzle, offer, offer.fit) : { is: "untold" } };
     });
-    choices.value = found
-      .filter(({ rule }) => !rules.some((other) => same(rule, other)))
-      .sort((a, b) => ORDER.indexOf(a.state.is) - ORDER.indexOf(b.state.is));
+    choices.value = found.filter(({ rule }) => !rules.some((other) => same(rule, other)));
   }
 
   /** Opens the ready-made rules about some marks, with an empty name those about none, and with null closes them. */
@@ -217,26 +212,39 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
 
 const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/**
- * What End has in the places that break a rule. As long as something is missing in End, a place counts only when it has
- * several cells and all of them are filled, as a rule about one cell can also look at others.
- */
-function brokenAt(puzzle: Puzzle, rule: MeantRule, places: readonly string[], untold: ReadonlySet<Cell>): State | undefined {
+/** What End has in the places that break a rule. */
+function brokenAt(puzzle: Puzzle, rule: MeantRule, places: readonly string[]): State & { is: "broken" } {
   const spoken = puzzle.layersOf(rule).filter(({ on, numbers }) => on === "cell" && numbers);
-  const spots = places.map((place) => puzzle.spot(place)).filter(({ cells }) => !untold.size || (cells.length > 1 && !cells.some((cell) => untold.has(cell))));
-  if (!spots.length) return untold.size ? undefined : { is: "broken", words: "End breaks this rule.", spots };
-  const [{ cells }] = spots as [Spot];
-  const told = spoken.length === 1 ? cells.map((cell) => wordAt(spoken[0]!, cell)) : [];
+  const spots = places.map((place) => puzzle.spot(place));
+  const cells = spots[0]?.cells ?? [];
+  const told = spoken.length === 1 ? cells.flatMap((cell) => wordAt(spoken[0]!, cell)) : [];
   const words = spots.length > 1 ? `End breaks it in ${spots.length} places.`
     : told.length && told.length <= MOST_TOLD ? `End has ${new Intl.ListFormat("en").format(told)} there.`
     : cells.length ? "End breaks it in one place." : "End breaks this rule.";
   return { is: "broken", words, spots };
 }
 
-/** What End has in a cell, in words. */
-function wordAt({ names, printed, end }: Layer, cell: Cell): string {
+/** What End has in a cell, in words, unless it is still missing. */
+function wordAt({ names, printed, end, empty }: Layer, cell: Cell): string[] {
   const value = printed.get(cell) ?? end.get(cell);
-  return value === undefined ? "nothing" : names?.[Number(value) - 1] ?? String(value);
+  if (value === undefined) return empty ? ["nothing"] : [];
+  return [names?.[Number(value) - 1] ?? String(value)];
+}
+
+/** How a ready-made rule goes with End. Many fit by chance, so it also tells how common that is. */
+function fitOf(puzzle: Puzzle, rule: MeantRule, { obeyed, broken, open, places, elsewhere }: Fit): State {
+  const all = obeyed + broken;
+  if (broken || places.length) {
+    const state = brokenAt(puzzle, rule, places);
+    const nearly = obeyed >= 2 * broken && places.length === broken;
+    return nearly ? { ...state, words: `Fits ${obeyed} of ${all}`, nearly } : state;
+  }
+  if (!all) return { is: "open" };
+  if (!elsewhere) return { is: "obeyed", words: `✓ Fits End${open ? " so far" : ""}` };
+  const others = elsewhere.obeyed + elsewhere.broken;
+  const there = !elsewhere.obeyed ? "no other place" : !elsewhere.broken ? "every other place too" : `${elsewhere.obeyed} of ${others} other places`;
+  const here = open ? `${all} so far` : all === 1 ? "here" : all === 2 ? "both" : `all ${all}`;
+  return { is: "obeyed", words: `✓ Fits ${here}, and ${there}` };
 }
 
 /** Some cells in words. */

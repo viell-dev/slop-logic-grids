@@ -1,9 +1,16 @@
 //! Which ready-made rules can say something about a thing in a puzzle, for an author to choose from.
-use crate::form::{Item, Kind, Layer, Mark, Problem, Puzzle, Set, names, read_board, read_text};
+mod shelf;
+mod weigh;
+
+pub use weigh::{Elsewhere, Fit};
+
+use crate::form::{Draft, Layer, Problem, Puzzle, names, read_board, read_text};
 use crate::grids::Spot;
 use crate::ready::{self, Blank};
 use crate::say::{Sentence, Sentences};
 use serde_json::{Map, Value, json};
+use shelf::{Shelf, Thing};
+use weigh::{Scales, Weight};
 
 /// What the rules should be about.
 #[derive(Clone, Copy, Debug, Default)]
@@ -21,6 +28,22 @@ pub struct Offer {
     pub name: &'static str,
     pub with: Map<String, Value>,
     pub says: Sentence,
+    /// How it goes with the answer, if there is one and that could be worked out.
+    pub fit: Option<Fit>,
+}
+
+type File = Map<String, Value>;
+
+/// A ready-made rule with some of its blanks filled in.
+#[derive(Clone)]
+struct Filled {
+    name: &'static str,
+    with: Map<String, Value>,
+}
+impl Filled {
+    fn rule(&self) -> Value {
+        json!({ "use": self.name, "with": self.with })
+    }
 }
 
 impl Offer {
@@ -30,264 +53,179 @@ impl Offer {
     /// If anything but the rules can't be read, or if there is no such thing.
     pub fn all(text: &str, about: About) -> Result<Vec<Self>, Problem> {
         let mut file = read_text(text)?;
+        let ways = ways(&mut file, about)?;
+        said(&mut file, ways.into_iter().map(|way| (way, None)).collect())
+    }
+
+    /// The same, but the answer tells which choices and numbers go into the blanks. Those that it
+    /// obeys come first, and among them those that it would hardly obey by chance. A rule can come
+    /// several times if several choices fit.
+    ///
+    /// # Errors
+    /// The same, and if the answer doesn't fit the puzzle.
+    pub fn weighed(
+        text: &str,
+        about: About,
+        answer: &str,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Vec<Self>, Problem> {
+        let mut file = read_text(text)?;
+        let ways = ways(&mut file, about)?;
         let board = read_board(&file)?;
-        let areas = names(file.get("areas"), "'areas'")?;
-        let (areas, walls): (Vec<_>, Vec<_>) = areas
-            .map(|(name, areas)| (name.clone(), areas["walls"].as_str().map(str::to_owned)))
-            .unzip();
-        let shelf = Shelf {
-            board: &board,
-            areas: &areas,
-            walls: &walls,
-            thing: match about.name {
-                None => Thing::Entered,
-                Some(name) => Thing::find(&board, &areas, name)?,
-            },
-            ordered: about.ordered,
-        };
-        let ways = ready::all().flat_map(|(name, blanks)| {
-            let ways = shelf.ways(&blanks);
-            ways.into_iter().map(move |with| (name, with))
+        let tries = ways.iter().enumerate().flat_map(|(way, filled)| {
+            let tries = tries(&board, filled).into_iter();
+            tries.map(move |one| Try { way, ..one })
         });
-        let ways: Vec<_> = ways.collect();
-        let rules = ways
-            .iter()
-            .map(|(name, with)| json!({ "use": name, "with": with }));
+        let tries = sound(&mut file, tries.collect(), |one| &one.filled)?;
+        let puzzle = Puzzle::read(&Value::from(file.clone()).to_string());
+        let puzzle = puzzle.map_err(|mut problems| problems.swap_remove(0))?;
+        let draft = Draft::read(&puzzle, answer)?;
+
+        let weighed = Scales::new(puzzle, about.name, &draft, stop).weigh(&tries);
+        let picked = weighed.into_iter().map(|Weight { rule, fit }| {
+            let Try { way, filled, .. } = &tries[rule];
+            // An answer that says nothing yet can't tell what goes in there.
+            let is_told = fit.as_ref().is_some_and(Fit::is_told);
+            let filled = if is_told { filled } else { &ways[*way] };
+            (filled.clone(), fit)
+        });
+        said(&mut file, picked.collect())
+    }
+}
+
+/// One way to fill in the choices and numbers.
+#[derive(Clone)]
+struct Try {
+    /// The position of the rule that it was made from.
+    way: usize,
+    filled: Filled,
+    /// Those with other choices have another number here.
+    choice: usize,
+    /// How many of its numbers were tried.
+    numbers: usize,
+}
+
+/// Every rule that can be about something, with what is usual in its blanks. They are the rules of
+/// the file after that.
+fn ways(file: &mut File, about: About) -> Result<Vec<Filled>, Problem> {
+    let board = read_board(file)?;
+    let areas = names(file.get("areas"), "'areas'")?;
+    let (areas, walls): (Vec<_>, Vec<_>) = areas
+        .map(|(name, areas)| (name.clone(), areas["walls"].as_str().map(str::to_owned)))
+        .unzip();
+    let shelf = Shelf {
+        board: &board,
+        areas: &areas,
+        walls: &walls,
+        thing: match about.name {
+            None => Thing::Entered,
+            Some(name) => Thing::find(&board, &areas, name)?,
+        },
+        ordered: about.ordered,
+    };
+    let ways = ready::all().flat_map(|(name, blanks)| {
+        let ways = shelf.ways(&blanks);
+        ways.into_iter().map(move |with| Filled { name, with })
+    });
+    sound(file, ways.collect(), |way| way)
+}
+
+/// Makes some rules those of the file, without those that don't work there. A grid can lack what a
+/// rule needs.
+fn sound<T>(
+    file: &mut File,
+    rules: Vec<T>,
+    filled: impl Fn(&T) -> &Filled,
+) -> Result<Vec<T>, Problem> {
+    let write = |file: &mut File, rules: &[T]| {
+        let rules = rules.iter().map(|one| filled(one).rule());
         file.insert("rules".into(), rules.collect());
-
-        let text = Value::from(file).to_string();
-        let problems = Puzzle::read(&text).err().unwrap_or_default();
-        let is_elsewhere = |one: &&Problem| one.rule.is_none() && one.areas.is_none();
-        if let Some(problem) = problems.iter().find(is_elsewhere) {
-            return Err(problem.clone());
-        }
-        // A grid can lack what a rule needs.
-        let fits = |rule| problems.iter().all(|one| one.gap || one.rule != Some(rule));
-        let offers = ways.into_iter().zip(Sentences::read(&text)?.rules);
-        let offers = offers.enumerate().filter(|&(rule, _)| fits(rule));
-        let offer = |(_, ((name, with), says))| Self { name, with, says };
-        Ok(offers.map(offer).collect())
+        Value::from(file.clone()).to_string()
+    };
+    let text = write(file, &rules);
+    let problems = Puzzle::read(&text).err().unwrap_or_default();
+    let is_elsewhere = |one: &&Problem| one.rule.is_none() && one.areas.is_none();
+    if let Some(problem) = problems.iter().find(is_elsewhere) {
+        return Err(problem.clone());
     }
+    let fits = |rule| problems.iter().all(|one| one.gap || one.rule != Some(rule));
+    let rules = rules.into_iter().enumerate();
+    let rules: Vec<_> = rules
+        .filter(|&(k, _)| fits(k))
+        .map(|(_, one)| one)
+        .collect();
+    write(file, &rules);
+    Ok(rules)
 }
 
-#[derive(Clone, Copy)]
-enum Thing<'a> {
-    Entered,
-    Mark(&'a Mark),
-    Set(&'a Set),
-    Areas(&'a str),
-}
-
-impl<'a> Thing<'a> {
-    fn find(board: &'a Puzzle, areas: &'a [String], name: &str) -> Result<Self, String> {
-        let mark = board.marks.iter().find(|one| one.name == name);
-        let set = board.sets.iter().find(|one| one.name == name);
-        let areas = areas.iter().find(|one| *one == name);
-        mark.map(Self::Mark)
-            .or(set.map(Self::Set))
-            .or(areas.map(|name| Self::Areas(name)))
-            .ok_or_else(|| format!("There are no marks, sets or areas called '{name}'."))
-    }
-}
-
-/// What can go into the blanks.
-struct Shelf<'a> {
-    board: &'a Puzzle,
-    areas: &'a [String],
-    /// The layer that holds the walls of each. Rules are about the areas, and not about these.
-    walls: &'a [Option<String>],
-    thing: Thing<'a>,
-    ordered: bool,
-}
-
-/// Something that goes into a blank.
-struct Fit {
-    value: Value,
-    /// Whether it is the thing that the rules should be about.
-    is_thing: bool,
-    /// Whether it depends on the answer.
-    is_open: bool,
-}
-
-impl Fit {
-    fn new(value: Value) -> Self {
-        Self {
-            value,
-            is_thing: false,
-            is_open: false,
-        }
-    }
-    fn thing(self) -> Self {
-        Self {
-            is_thing: true,
-            ..self
-        }
-    }
-    fn open(self) -> Self {
-        Self {
-            is_open: true,
-            ..self
-        }
-    }
-}
-
-/// A rule whose blanks are filled in up to one of them.
-#[derive(Clone, Default)]
-struct Way {
-    with: Map<String, Value>,
-    is_about: bool,
-    is_open: bool,
-}
-
-impl Shelf<'_> {
-    /// Every way to fill in a rule so that it is about the thing and the answer.
-    fn ways(&self, blanks: &[Blank]) -> Vec<Map<String, Value>> {
-        let mut ways = vec![Way::default()];
-        for blank in blanks {
-            let fits = self.fits(blank);
-            let longer = ways.iter().flat_map(|way| {
-                fits.iter().map(|fit| {
-                    let mut way = way.clone();
-                    if !fit.value.is_null() {
-                        way.with.insert(blank.name.into(), fit.value.clone());
-                    }
-                    way.is_about |= fit.is_thing;
-                    way.is_open |= fit.is_open;
-                    way
-                })
-            });
-            ways = longer.collect();
-        }
-        let entered = matches!(self.thing, Thing::Entered);
-        ways.retain(|way| way.is_open && (way.is_about || entered));
-        ways.into_iter().map(|way| way.with).collect()
-    }
-
-    fn fits(&self, blank: &Blank) -> Vec<Fit> {
-        let usual = || blank.usual.map(|usual| Fit::new(usual.clone()));
-        let thing = |value: Value| vec![Fit::new(value).thing()];
-        let holds_numbers = |layer: &Layer| layer.on == Kind::CELL && layer.values.is_some();
-        let is_line = |layer: &Layer| layer.on == Kind::SIDE && layer.values.is_none();
-        let lies_everywhere = |layer: &Layer| layer.lies.iter().all(|&lies| lies);
-        match (blank.is, self.thing) {
-            _ if blank.choices.is_some() => usual().into_iter().collect(),
-            (ready::A_NUMBER, _) => vec![usual().unwrap_or_else(|| Fit::new(Value::Null))],
-
-            ("a layer of numbers on the cells", _) => {
-                self.layers(|layer| holds_numbers(layer) && layer.names.is_none())
-            }
-            ("a layer of numbers or names on the cells", _) => self.layers(holds_numbers),
-            ("a layer of yes or no on the cells", _) => {
-                self.layers(|layer| layer.on == Kind::CELL && layer.values.is_none())
-            }
-            ("a layer of yes or no on any sides", _) => self.layers(is_line),
-            ("a layer of yes or no on the inner sides", _) => {
-                self.layers(|layer| is_line(layer) && !lies_everywhere(layer))
-            }
-            ("a layer of yes or no on the sides", _) => {
-                self.layers(|layer| is_line(layer) && lies_everywhere(layer))
-            }
-
-            ("a mark on the sides", Thing::Mark(mark)) if mark.on == Spot::Side => {
-                thing(mark.name[..].into())
-            }
-            ("a mark with numbers on the sides or corners", Thing::Mark(mark))
-                if mark.on != Spot::Cell && mark.numbered =>
-            {
-                thing(mark.name[..].into())
-            }
-            ("a mark with numbers on the cells", Thing::Mark(mark))
-                if mark.on == Spot::Cell && mark.numbered =>
-            {
-                thing(mark.name[..].into())
-            }
-            ("a mark on the cells, or a layer of numbers", Thing::Mark(mark))
-                if mark.on == Spot::Cell =>
-            {
-                thing(mark.name[..].into())
-            }
-            // Where no cell may stay empty, there is a number in every cell.
-            ("a mark on the cells, or a layer of numbers", Thing::Set(_) | Thing::Areas(_)) => {
-                self.layers(|layer| holds_numbers(layer) && layer.empty)
-            }
-            ("cells", Thing::Mark(mark)) if mark.on == Spot::Cell => {
-                thing(json!(["given", mark.name]))
-            }
-            ("cells", _) => usual().into_iter().collect(),
-
-            ("items that have cells in order", _) if !self.ordered => vec![],
+/// Every way to fill in the choices and numbers of a rule.
+fn tries(board: &Puzzle, filled: &Filled) -> Vec<Try> {
+    let blanks = ready::all().find(|(name, _)| *name == filled.name);
+    let blanks = blanks.map_or_default(|(_, blanks)| blanks);
+    let mut tries = vec![Try {
+        way: 0,
+        filled: filled.clone(),
+        choice: 0,
+        numbers: 0,
+    }];
+    for Blank {
+        name,
+        is,
+        choices,
+        guess,
+        from,
+        ..
+    } in blanks
+    {
+        let (list, is_number): (Vec<Value>, _) = if let Some(choices) = choices {
+            (choices.keys().map(|key| key[..].into()).collect(), false)
+        } else if is == ready::A_NUMBER && guess.is_none() {
             (
-                "items that have cells"
-                | "items that have cells in order"
-                | "places that have cells",
-                Thing::Set(set),
-            ) if has_cells(set) => thing(json!(["given", set.name])),
-            ("items of two cells in order", Thing::Set(set))
-                if self.ordered && all_items(set, |item| cells(item) == 2) =>
-            {
-                thing(json!(["given", set.name]))
-            }
-            ("clues in order along a line", Thing::Set(set)) if tells(set, &RUN) => {
-                thing(json!(["given", set.name]))
-            }
-            ("coloured clues in order along a line", Thing::Set(set))
-                if tells(set, &RUN) && tells(set, &[KIND]) =>
-            {
-                thing(json!(["given", set.name]))
-            }
-            ("a number that is written on the items", Thing::Set(set)) => {
-                let is_for_runs =
-                    |name: &&String| name[..] == *KIND || RUN[1..].contains(&&name[..]);
-                let fields = set.fields.iter().filter(|name| !is_for_runs(name));
-                fields.map(|name| Fit::new(name[..].into())).collect()
-            }
-
-            ("places that have cells", _) => {
-                let areas = self.areas(|name| json!(["areas", name]));
-                usual().into_iter().chain(areas).collect()
-            }
-            ("areas", _) => self.areas(|name| name.into()).collect(),
-            _ => vec![],
-        }
+                (from..=highest(board, filled)).map(Value::from).collect(),
+                true,
+            )
+        } else {
+            continue;
+        };
+        let longer = tries.iter().flat_map(|one| {
+            list.iter().enumerate().map(|(k, value)| {
+                let mut one = one.clone();
+                one.filled.with.insert(name.into(), value.clone());
+                if is_number {
+                    one.numbers += 1;
+                } else {
+                    one.choice = one.choice * list.len() + k;
+                }
+                one
+            })
+        });
+        tries = longer.collect();
     }
-
-    /// Those that the player enters.
-    fn layers(&self, fits: impl Fn(&Layer) -> bool) -> Vec<Fit> {
-        let layers = self.board.layers.iter();
-        let is_wall = |layer: &Layer| self.walls.iter().flatten().any(|name| *name == layer.name);
-        let layers = layers.filter(|layer| !layer.hidden && !is_wall(layer) && fits(layer));
-        let fit = |layer: &Layer| Fit::new(layer.name[..].into()).open();
-        layers.map(fit).collect()
-    }
-    fn areas(&self, value: impl Fn(&str) -> Value) -> impl Iterator<Item = Fit> {
-        self.areas.iter().map(move |name| {
-            let fit = Fit::new(value(name)).open();
-            match self.thing {
-                Thing::Areas(thing) if thing == name => fit.thing(),
-                _ => fit,
-            }
-        })
-    }
+    tries
 }
 
-/// What a clue for a run of cells says: how long it is, the how manieth on its line, and of how many.
-const RUN: [&str; 3] = ["number", "nth", "of"];
-/// What the cells of the run hold.
-const KIND: &str = "kind";
+/// The highest number that is worth trying: what two cells can add up to, or how many cells there
+/// are.
+fn highest(board: &Puzzle, filled: &Filled) -> i64 {
+    let is_used = |layer: &&Layer| filled.with.values().any(|value| *value == layer.name[..]);
+    let layers = board.layers.iter().filter(is_used);
+    let values = layers.filter_map(|layer| layer.values.as_ref()?.last().copied());
+    let most = values.max().map(|most| 2 * i64::from(most));
+    let cells = || i64::try_from(board.grid.names[Spot::Cell].len()).unwrap_or(MOST);
+    most.unwrap_or_else(cells).min(MOST)
+}
+const MOST: i64 = 100;
 
-fn cells(item: &Item) -> usize {
-    let mut holds = item.holds.iter();
-    let cells = holds.find(|(kind, _)| *kind == Kind::CELL);
-    cells.map_or(0, |(_, cells)| cells.len())
-}
-fn has_cells(set: &Set) -> bool {
-    set.items.iter().any(|item| cells(item) > 0)
-}
-fn all_items(set: &Set, holds: impl Fn(&Item) -> bool) -> bool {
-    !set.items.is_empty() && set.items.iter().all(holds)
-}
-fn tells(set: &Set, fields: &[&str]) -> bool {
-    fields
-        .iter()
-        .all(|name| set.fields.iter().any(|field| field == name))
+/// Some rules with their sentences.
+fn said(file: &mut File, rules: Vec<(Filled, Option<Fit>)>) -> Result<Vec<Offer>, Problem> {
+    let list = rules.iter().map(|(filled, _)| filled.rule());
+    file.insert("rules".into(), list.collect());
+    let sentences = Sentences::read(&Value::from(file.clone()).to_string())?.rules;
+    let offer = |((Filled { name, with }, fit), says)| Offer {
+        name,
+        with,
+        says,
+        fit,
+    };
+    Ok(rules.into_iter().zip(sentences).map(offer).collect())
 }

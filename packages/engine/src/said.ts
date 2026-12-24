@@ -2,6 +2,8 @@
 
 /** What stands on places, by the names of the layer and of the place, as `known` in a file. */
 export type Answer = Record<string, Record<string, boolean | number>>;
+/** An answer that can be unfinished. Where nothing is known yet, there is `null`. */
+export type Draft = Record<string, Record<string, boolean | number | null>>;
 
 /** Something in the file of a puzzle, or in an answer, that doesn't fit. */
 export type Problem = {
@@ -44,9 +46,25 @@ export type About = {
   about?: string;
   /** Whether the order of the cells in an item means something, as on a line. */
   ordered?: boolean;
+  /** Puts those first that it seems to mean, and tells which numbers go into them. */
+  answer?: Draft;
 };
-/** A ready-made rule as a file uses it, and its sentence. Blanks that nothing is usual for are left out. */
-export type Offer = { use: string; with: Record<string, Tree>; parts: Phrased[] };
+/**
+ * A ready-made rule as a file uses it, and its sentence. Blanks that nothing is usual for are left out. `fit` is there
+ * when an answer was given and the time was enough.
+ */
+export type Offer = { use: string; with: Record<string, Tree>; parts: Phrased[]; fit?: Fit };
+/** How a rule goes with an answer, counted in the places that it is about. The whole puzzle counts as one. */
+export type Fit = {
+  obeyed: number;
+  broken: number;
+  /** Where the answer doesn't tell yet. */
+  open: number;
+  /** Everywhere that it is broken, which can be more than what is counted. The whole puzzle has no name. */
+  places: string[];
+  /** How it would go with the same marks in other places. It is missing when that can't be. */
+  elsewhere?: { obeyed: number; broken: number };
+};
 export type Offers = { offers: Offer[] };
 
 /** Nobody can tell. That is never a verdict. */
@@ -76,6 +94,11 @@ export type Comparison = ({ verdict: "same" | "different" } | Unknown) & { one?:
 
 export type Check =
   | { verdict: "right" }
-  /** When there are hidden choices, nobody can say what is broken. */
-  | { verdict: "wrong"; broken?: Broken[] }
+  /**
+   * When there are hidden choices, nobody can say what is broken. Of an unfinished answer, `open` holds the positions of
+   * the rules that nobody can tell yet.
+   */
+  | { verdict: "wrong"; broken?: Broken[]; open?: number[] }
+  /** Nothing is wrong so far. */
+  | { verdict: "open"; open: number[] }
   | Unknown;

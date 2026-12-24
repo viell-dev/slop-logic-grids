@@ -3,8 +3,8 @@
 use crate::compare::{Difference, Found, Wordings};
 use crate::prove::{Judgement, Verdict, judge};
 use logic_grids_rules::{
-    About, Answer, Broken, Halt, Halted, Layer, Offer, PathStep, Phrased, Place, Problem, Puzzle,
-    Sentence, Sentences, What, check as find_broken,
+    About, Answer, Broken, Draft, Elsewhere, Fit, Halt, Halted, Layer, Offer, PathStep, Phrased,
+    Place, Problem, Puzzle, Sentence, Sentences, SoFar, What, check as find_broken, check_draft,
 };
 use serde_json::{Map, Value, json};
 
@@ -52,9 +52,10 @@ fn parts(sentence: &Sentence) -> Value {
 
 /// Lists the ready-made rules that can be about something in the puzzle. `question` names it, as
 /// `{"about": "cage"}`. With `"ordered": true`, the order of the cells in an item means something.
-/// `{}` asks for rules that need nothing but the grid, areas, and what the player enters.
+/// `{}` asks for rules that need nothing but the grid, areas, and what the player enters. With an
+/// `answer`, those that it obeys come first, and it tells which numbers go into them.
 #[must_use]
-pub fn offer(file: &str, question: &str) -> Value {
+pub fn offer(file: &str, question: &str, stop: &dyn Fn() -> bool) -> Value {
     let ask = || -> Result<_, Problem> {
         let question: Value = serde_json::from_str(question)
             .map_err(|error| format!("This is not a question about a puzzle. {error}."))?;
@@ -62,16 +63,46 @@ pub fn offer(file: &str, question: &str) -> Value {
             name: question["about"].as_str(),
             ordered: question["ordered"] == true,
         };
-        Offer::all(file, about)
+        match question.get("answer") {
+            None => Offer::all(file, about),
+            Some(answer) => Offer::weighed(file, about, &answer.to_string(), stop),
+        }
     };
     match ask() {
         Ok(offers) => {
-            let offers = offers.iter().map(|Offer { name, with, says }| {
-                json!({ "use": name, "with": with, "parts": parts(says) })
+            let offers = offers.iter().map(|one| {
+                let Offer {
+                    name, with, says, ..
+                } = one;
+                let offer = json!({ "use": name, "with": with, "parts": parts(says) });
+                match &one.fit {
+                    Some(one) => crate::json::with(offer, "fit", fit(one)),
+                    None => offer,
+                }
             });
             json!({ "offers": offers.collect::<Vec<_>>() })
         }
         Err(problem) => told(&[problem]),
+    }
+}
+
+/// How a rule goes with an answer.
+fn fit(fit: &Fit) -> Value {
+    let Fit {
+        obeyed,
+        broken,
+        open,
+        places,
+        elsewhere,
+    } = fit;
+    let told = json!({ "obeyed": obeyed, "broken": broken, "open": open, "places": places });
+    match elsewhere {
+        Some(Elsewhere { obeyed, broken }) => with(
+            told,
+            "elsewhere",
+            json!({ "obeyed": obeyed, "broken": broken }),
+        ),
+        None => told,
     }
 }
 
@@ -80,8 +111,14 @@ pub fn offer(file: &str, question: &str) -> Value {
 pub fn check(file: &str, answer: &str, stop: &dyn Fn() -> bool) -> Value {
     let ask = || -> Result<_, Vec<_>> {
         let puzzle = Puzzle::read(file)?;
-        let answer = Answer::read(&puzzle, answer).map_err(|problem| vec![problem])?;
-        Ok(checked(&puzzle, &answer, stop))
+        let draft = Draft::read(&puzzle, answer).map_err(|problem| vec![problem])?;
+        let layers = puzzle.layers().iter().zip(&draft.open);
+        let is_open = |(layer, open): (&Layer, &Vec<bool>)| !layer.hidden && open.contains(&true);
+        Ok(if layers.into_iter().any(is_open) {
+            checked_so_far(&puzzle, &draft, stop)
+        } else {
+            checked(&puzzle, &draft.answer, stop)
+        })
     };
     ask().unwrap_or_else(|problems| told(&problems))
 }
@@ -228,6 +265,19 @@ fn checked(puzzle: &Puzzle, answer: &Answer, stop: &dyn Fn() -> bool) -> Value {
         Ok(broken) => {
             let broken: Vec<_> = broken.iter().map(|one| breaks(puzzle, one)).collect();
             json!({ "verdict": "wrong", "broken": broken })
+        }
+        Err(why) => unknown(why),
+    }
+}
+
+fn checked_so_far(puzzle: &Puzzle, draft: &Draft, stop: &dyn Fn() -> bool) -> Value {
+    match check_draft(puzzle, draft, stop) {
+        Ok(SoFar { broken, open }) if broken.is_empty() => {
+            json!({ "verdict": "open", "open": open })
+        }
+        Ok(SoFar { broken, open }) => {
+            let broken: Vec<_> = broken.iter().map(|one| breaks(puzzle, one)).collect();
+            json!({ "verdict": "wrong", "broken": broken, "open": open })
         }
         Err(why) => unknown(why),
     }

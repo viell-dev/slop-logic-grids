@@ -96,9 +96,9 @@ unsafe extern "C" fn compare(file: *mut u8, size: usize, question: *mut u8, ques
 /// Each text is in a room of just this size, and is used once.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn offer(file: *mut u8, size: usize, question: *mut u8, question_size: usize) {
-    tell(|_| {
+    tell(|stop| {
         let [file, question] = unsafe { [text(file, size), text(question, question_size)] };
-        json::offer(&file, &question).to_string()
+        json::offer(&file, &question, stop).to_string()
     });
 }
 /// # Safety

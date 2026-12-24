@@ -45,14 +45,14 @@ an answer that obeys one and breaks the other, in both directions.
 The module `json` offers the same with text in and JSON out. The [command](../cli/README.md) and the
 [WebAssembly](../wasm/README.md) build pass on what it says.
 
-| Call      | Says                                                                                       |
-| --------- | ------------------------------------------------------------------------------------------ |
-| `read`    | `{"problems": []}` if the file can be used                                                 |
-| `say`     | `rules` lists a plain sentence for every rule. `areas` has some for the areas, by name     |
-| `offer`   | `offers` lists the ready-made rules that can be about something in the puzzle              |
-| `prove`   | A `verdict`: `none`, `one` or `more`. `answers` holds what was found, up to two            |
-| `check`   | A `verdict`: `right` or `wrong`. `broken` lists the rules that are broken, with the places |
-| `compare` | A `verdict`: `same` or `different`. `one` and `other` hold what tells the rules apart      |
+| Call      | Says                                                                                      |
+| --------- | ----------------------------------------------------------------------------------------- |
+| `read`    | `{"problems": []}` if the file can be used                                                |
+| `say`     | `rules` lists a plain sentence for every rule. `areas` has some for the areas, by name    |
+| `offer`   | `offers` lists the ready-made rules that can be about something in the puzzle             |
+| `prove`   | A `verdict`: `none`, `one` or `more`. `answers` holds what was found, up to two           |
+| `check`   | A `verdict`: `right`, `wrong` or `open`. `broken` lists the broken rules, with the places |
+| `compare` | A `verdict`: `same` or `different`. `one` and `other` hold what tells the rules apart     |
 
 - An answer is written like `known` in [the file](../rules/FILE.md):
   `{"digit": {"f:0,0": 3}, "shade": {"f:0,0": true}}`. `check` also takes one without the hidden
@@ -60,6 +60,10 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
   missing that has to be there, `broken` names the `layer` with the `places`. If there are hidden
   layers, `broken` goes by the choices that the answer holds there. It is left out when a hidden
   layer isn't named.
+- An unfinished answer has `null` where nothing is known yet: `{"digit": {"f:0,0": null}}`. As long
+  as there are any, `check` never says `right`. `broken` lists what is wrong already, however the
+  answer goes on. `open` lists the positions of the rules that nobody can tell yet, and is the
+  verdict if nothing is wrong so far.
 - `say` also works for unfinished rules. What is missing, or doesn't fit, is written as `___`.
   `parts` holds every sentence again as a list. In that of a ready-made rule, each blank stands on
   its own: `{"blank": "times", "text": "2", "number": true}`. `number` says that any number can go
@@ -68,6 +72,12 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
   `"ordered": true` it also lists rules about the order of the cells, as on a line. Without a name,
   it lists rules about what the player enters. Every offer has `use` and `with` as in the file, and
   the `parts` of its sentence. The rules in the file make no difference.
+- With an `answer` in the question, finished or not, `offer` puts those first [that it seems to
+  mean](../rules/README.md#offering-ready-made-rules), and fills in the numbers that fit. A rule can
+  come several times if several choices fit. Each has a `fit`: at how many places the rule is
+  `obeyed`, `broken` and still `open`, and the `places` where it is broken. A rule about the whole
+  puzzle counts as one place and names none. `elsewhere` tells how often it would be `obeyed` and
+  `broken` if the same marks lay in other places. There is no `fit` if nobody could tell.
 - `compare` takes a question with the positions of the rules:
   `{"one": [2], "other": [3, 4], "granted": [0]}`. `granted` can be left out. In what it says, `one`
   is an answer that obeys only the first wording. It is `null` if it is proven that there is none,
