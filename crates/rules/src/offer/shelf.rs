@@ -130,6 +130,9 @@ impl Shelf<'_> {
                 self.layers(|layer| holds_numbers(layer) && layer.names.is_none())
             }
             ("a layer of numbers or names on the cells", _) => self.layers(holds_numbers),
+            ("a layer that can leave cells empty", _) => {
+                self.layers(|layer| holds_numbers(layer) && layer.empty)
+            }
             ("a layer of yes or no on the cells", _) => {
                 self.layers(|layer| layer.on == Kind::CELL && layer.values.is_none())
             }
@@ -180,6 +183,11 @@ impl Shelf<'_> {
                 | "places that have cells",
                 Thing::Set(set),
             ) if has_cells(set) => thing(json!(["given", set.name])),
+            ("items without a number", Thing::Set(set))
+                if has_cells(set) && set.fields.is_empty() =>
+            {
+                thing(json!(["given", set.name]))
+            }
             ("items of two cells in order", Thing::Set(set))
                 if self.ordered && all_items(set, |item| cells(item) == 2) =>
             {
@@ -189,13 +197,13 @@ impl Shelf<'_> {
                 thing(json!(["given", set.name]))
             }
             ("coloured clues in order along a line", Thing::Set(set))
-                if tells(set, &RUN) && tells(set, &[KIND]) =>
+                if tells(set, &RUN) && tells(set, &[COLOUR]) =>
             {
                 thing(json!(["given", set.name]))
             }
             ("a number that is written on the items", Thing::Set(set)) => {
                 let is_for_runs =
-                    |name: &&String| name[..] == *KIND || RUN[1..].contains(&&name[..]);
+                    |name: &&String| name[..] == *COLOUR || RUN[1..].contains(&&name[..]);
                 let fields = set.fields.iter().filter(|name| !is_for_runs(name));
                 fields.map(|name| Filling::new(name[..].into())).collect()
             }
@@ -232,7 +240,7 @@ impl Shelf<'_> {
 /// What a clue for a run of cells says: how long it is, which one on its line, and of how many.
 const RUN: [&str; 3] = ["number", "run number", "number of runs"];
 /// What the cells of the run hold.
-const KIND: &str = "kind";
+const COLOUR: &str = "clue colour";
 
 fn cells(item: &Item) -> usize {
     let mut holds = item.holds.iter();

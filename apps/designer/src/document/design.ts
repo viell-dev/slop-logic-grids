@@ -1,3 +1,4 @@
+import type { Whereabouts } from "../geometry/arrows";
 import type { Run } from "../geometry/cells";
 import type { Gap } from "../geometry/gaps";
 import type { KindName } from "../geometry/kinds";
@@ -163,9 +164,9 @@ export type Ground = typeof GROUNDS[number];
 /**
  * All marks of one kind and look on one sort of place. Rules speak about these, so a mark that is drawn later belongs to
  * them. `text` is what all of them say, or what the texts of all areas say. It has a `#` where each has its own number, and
- * is missing if there is nothing but a number.
+ * is missing if there is nothing but a number. Clues have a `side` where those at each side of the grid are a sort of their own.
  */
-export interface Sort { kind: MarkKind; look: Look; on?: Ground; text?: string; about?: About }
+export interface Sort { kind: MarkKind; look: Look; on?: Ground; side?: Whereabouts; text?: string; about?: About }
 /**
  * What each mark of a sort is about, where the author has chosen it: `self` is the place that it stands on, `region` the
  * region around it, and a number is so many cells of the line that it stands beside.
@@ -174,7 +175,7 @@ export type About = "self" | "region" | number;
 
 /**
  * A part of a rule as the engine has it: a list that begins with the name of a piece, or a value. `@m1` stands for a sort
- * of marks, and `@Write` for what the player enters with that tool.
+ * of marks, `@m1 bare` for the lines without a clue of that sort, and `@Write` for what the player enters with that tool.
  */
 export type Tree = number | boolean | string | null | Tree[];
 /** A ready-made rule of the engine, and what its blanks hold. */

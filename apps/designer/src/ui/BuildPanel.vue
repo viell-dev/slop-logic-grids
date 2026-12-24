@@ -106,7 +106,7 @@ const nothing = computed(() => (search.value ? "Nothing like that fits here." : 
           >{{ option.text }}</div>
         </div>
       </div>
-      <p v-if="chosen?.help" id="fits-help" class="explains">{{ chosen.help }}</p>
+      <p id="fits-help" class="explains">{{ chosen?.help }}</p>
     </div>
   </section>
 </template>
@@ -147,7 +147,8 @@ const nothing = computed(() => (search.value ? "Nothing like that fits here." : 
   .options > p, .options h3 { padding: 0.375rem 0.5rem 0.125rem; }
   .options [role="option"] { padding: 0.25rem 0.5rem; border-radius: 0.25rem; cursor: pointer; }
   .options [aria-selected="true"] { background: var(--raised); }
-  .explains { margin-inline: -0.875rem; padding: 0.375rem 0.875rem; border-top: 1px solid var(--line); color: var(--quiet); }
+  /* It always has its room, so that the list above it stays where it is. */
+  .explains { min-height: calc(2lh + 0.75rem); margin-inline: -0.875rem; padding: 0.375rem 0.875rem; border-top: 1px solid var(--line); color: var(--quiet); }
 }
 @media (max-width: 60rem) {
   .build {

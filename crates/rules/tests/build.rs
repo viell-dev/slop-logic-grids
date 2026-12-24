@@ -251,6 +251,58 @@ fn only_what_fits_is_offered() {
     );
 }
 
+/// Nobody looks for a count of sides where they want to say that a line ends.
+#[test]
+fn a_few_words_can_stand_for_several_pieces() {
+    let must = path(&json!(["must"]));
+    let mut file = board();
+    file["layers"]["line"] = json!({ "on": "inner side" });
+    file["layers"]["path"] = json!({ "on": "side" });
+    let mut on_blocks = |each: &str, must: &Value| {
+        file["rules"] = json!([{ "each": ["$a", ["every", each]], "must": must }]);
+        Build::read(&file.to_string(), 0).unwrap()
+    };
+    let mut phrase = |each: &str, text: &str| {
+        let fills = on_blocks(each, &Value::Null).fills(&must).unwrap().all;
+        let found = fills.into_iter().find(|fill| fill.text == text)?;
+        let blocks = on_blocks(each, &found.with).blocks();
+        Some(blocks.text(&blocks.root, None))
+    };
+    for (each, words, says) in [
+        (
+            "cell",
+            "the line passes through the cell",
+            "for at least one inner side among inner sides at the cell, the inner side has a line",
+        ),
+        (
+            "cell",
+            "the line ends at the cell",
+            "how many inner sides among inner sides at the cell where the inner side has a line is 1",
+        ),
+        (
+            "corner",
+            "the path passes through the corner",
+            "for at least one side among sides at the corner, the side has a path",
+        ),
+        (
+            "cell",
+            "___ is odd",
+            "the remainder of ___ divided by 2 is 1",
+        ),
+        (
+            "cell",
+            "___ is even",
+            "the remainder of ___ divided by 2 is 0",
+        ),
+    ] {
+        let says = format!("for every {each} among all {each}s, {says}");
+        assert_eq!(phrase(each, words), Some(says), "{words}");
+    }
+    // Such a line runs from cell to cell, and what divides areas isn't one at all.
+    assert_eq!(phrase("corner", "the line passes through the corner"), None);
+    assert_eq!(phrase("cell", "the fence passes through the cell"), None);
+}
+
 #[test]
 fn words_can_be_exchanged_for_those_that_fit() {
     let choices = |rule: Value, at: Value| {

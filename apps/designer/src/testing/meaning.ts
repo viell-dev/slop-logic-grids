@@ -44,9 +44,11 @@ export function meaningOf(document: DesignDocument) {
 }
 
 export function offersFor(puzzle: Puzzle, id?: string): Offer[] {
-  const told = engine.offer(puzzle.file([]), { ...puzzle.about(id), answer: puzzle.answer() }, { ms: 20_000 });
-  if ("problems" in told) throw new Error(told.problems.map(({ text }) => text).join("\n"));
-  return told.offers;
+  return puzzle.offered(puzzle.about(id).map((about) => {
+    const told = engine.offer(puzzle.file([]), { ...about, answer: puzzle.answer() }, { ms: 20_000 });
+    if ("problems" in told) throw new Error(told.problems.map(({ text }) => text).join("\n"));
+    return told.offers;
+  }));
 }
 /** Says what some marks are about. */
 export function mean(document: DesignDocument, id: string, subject: Subject): void {

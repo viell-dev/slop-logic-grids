@@ -117,7 +117,9 @@ impl Author {
                                 || fit[k].as_str().is_some_and(|name| name.starts_with('$'))
                         })
                 };
-                let fit = fits.iter().find(is_same);
+                // A few words that stand for several pieces are no help here.
+                let same = fits.iter().filter(is_same);
+                let fit = same.min_by_key(|fit| fit["with"].to_string().len());
                 let fit = fit.unwrap_or_else(|| panic!("{}", context("not there")));
                 let with = fit["with"].clone();
                 self.put(path, with.clone());

@@ -610,7 +610,9 @@ impl Meaning for Divide {
     fn help(self) -> &'static str {
         match self {
             Self::Whole => "How often one number goes into another.",
-            Self::Rest => "What is left when one number is divided by another.",
+            Self::Rest => {
+                "What is left when one number is divided by another. For an odd number and 2, that is 1."
+            }
         }
     }
     fn gives(self, given: &Given) -> Gives {
@@ -693,7 +695,7 @@ impl Meaning for Position {
         "the position of {0} among {1}".into()
     }
     fn help(self) -> &'static str {
-        "Which place of a list this is, counted from 1."
+        "Which place of a list this is, counted from 1. For the second one, that is 2."
     }
     fn gives(self, given: &Given) -> Gives {
         given.same_kind(0, 1).map(|()| Sort::Number)

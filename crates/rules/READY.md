@@ -59,12 +59,14 @@ says what goes into the blanks:
 | `cells in sight`            | The number on a **clue** is how many cells it sees along the lines, with its own. A cell with **star** blocks the view. | `clue`: a mark with numbers on the cells<br>`star`: a layer of yes or no on the cells                                                              |
 | `runs`                      | Every **clue** is the length of a run of cells with **star**, in order along its line.                                  | `clue`: clues in order along a line<br>`star`: a layer of yes or no on the cells                                                                   |
 | `coloured runs`             | Every **clue** is the length of a run of its **colour**, in order along its line.                                       | `clue`: coloured clues in order along a line<br>`colour`: a layer of numbers or names on the cells                                                 |
+| `none in it`                | No cell of a **group** has **star**.                                                                                    | `group`: items without a number<br>`star`: a layer of yes or no on the cells                                                                       |
+| `nothing in it`             | No cell of a **group** has a **colour**.                                                                                | `group`: items without a number<br>`colour`: a layer that can leave cells empty                                                                    |
 
 **Clues in order along a line** are items of a set, one for every number that is printed beside a
 line. `cells` are those of the line, seen from the clue. `number` is how long the run is,
 `run number` says that it is the first, second or later run on the line, and `number of runs` is how
-many there are. Coloured clues also have a `kind`, the number of their colour in the layer. This is
-the clue "2 1" for a line with four cells, and a clue for a line without any run:
+many there are. Coloured clues also have a `clue colour`, the number of that colour in the layer.
+This is the clue "2 1" for a line with four cells, and a clue for a line without any run:
 
 ```json
 [
@@ -75,20 +77,24 @@ the clue "2 1" for a line with four cells, and a clue for a line without any run
 ```
 
 Runs of different colours can touch. Between two runs of the same colour, there is a gap. A clue
-whose `number` or `kind` is `null` stands for a run of any length or colour.
+whose `number` or `clue colour` is `null` stands for a run of any length or colour. About a line
+without a clue, neither rule says anything. If it has no run, `none in it` or `nothing in it` says
+so.
 
 ## Lines
 
-| Name                    | What it says                                                         | Blanks                                                                                                                                                                         |
-| ----------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `one loop`              | The **line** is one loop from cell to cell.                          | `line`: a layer of yes or no on the inner sides                                                                                                                                |
-| `one loop around cells` | The **line** is one loop along the sides of cells.                   | `line`: a layer of yes or no on the sides                                                                                                                                      |
-| `one path`              | The **line** is one path from cell to cell, with two ends.           | `line`: a layer of yes or no on the inner sides                                                                                                                                |
-| `passes`                | The **line** **passes** **place**.                                   | `line`: a layer of yes or no on the inner sides<br>`passes`: whether it does: `passes through every` or `never passes through a`<br>`place`: cells, usually `["every","cell"]` |
-| `turns or not`          | The **line** **turns** every **place**.                              | `line`: a layer of yes or no on the inner sides<br>`turns`: what it does there: `turns at` or `goes straight through`<br>`place`: cells                                        |
-| `turns beside`          | The **line** **turns** the cells before and after every **place**.   | `line`: a layer of yes or no on the inner sides<br>`turns`: what it does there: `turns in at least one of` or `goes straight through both of`<br>`place`: cells                |
-| `never uses`            | The **line** never uses a side with a **cross**.                     | `line`: a layer of yes or no on any sides<br>`cross`: a mark on the sides                                                                                                      |
-| `count the sides`       | The number on a **clue** is how many of its sides the **line** uses. | `clue`: a mark with numbers on the cells<br>`line`: a layer of yes or no on the sides                                                                                          |
+| Name                    | What it says                                                                        | Blanks                                                                                                                                                                         |
+| ----------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `one loop`              | The **line** is one loop from cell to cell.                                         | `line`: a layer of yes or no on the inner sides                                                                                                                                |
+| `one loop around cells` | The **line** is one loop along the sides of cells.                                  | `line`: a layer of yes or no on the sides                                                                                                                                      |
+| `one path`              | The **line** is one path from cell to cell, with two ends.                          | `line`: a layer of yes or no on the inner sides                                                                                                                                |
+| `passes`                | The **line** **passes** **place**.                                                  | `line`: a layer of yes or no on the inner sides<br>`passes`: whether it does: `passes through every` or `never passes through a`<br>`place`: cells, usually `["every","cell"]` |
+| `turns or not`          | The **line** **turns** every **place**.                                             | `line`: a layer of yes or no on the inner sides<br>`turns`: what it does there: `turns at` or `goes straight through`<br>`place`: cells                                        |
+| `turns beside`          | The **line** **turns** the cells before and after every **place**.                  | `line`: a layer of yes or no on the inner sides<br>`turns`: what it does there: `turns in at least one of` or `goes straight through both of`<br>`place`: cells                |
+| `never uses`            | The **line** never uses a side with a **cross**.                                    | `line`: a layer of yes or no on any sides<br>`cross`: a mark on the sides                                                                                                      |
+| `count the sides`       | The number on a **clue** is how many of its sides the **line** uses.                | `clue`: a mark with numbers on the cells<br>`line`: a layer of yes or no on the sides                                                                                          |
+| `ends at`               | The **line** ends at every **place**.                                               | `line`: a layer of yes or no on the inner sides<br>`place`: cells                                                                                                              |
+| `count the visits`      | The **number** of a **group** is how many of its cells the **line** passes through. | `number`: a number that is written on the items<br>`group`: items that have cells<br>`line`: a layer of yes or no on the inner sides                                           |
 
 ## Areas and marks
 

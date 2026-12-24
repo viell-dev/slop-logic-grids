@@ -39,6 +39,12 @@ export interface Sight {
   shape?: Block;
   /** What each of the others is about. */
   items?: Item[];
+  /** The lines without a clue, if the clues are runs. A player can't tell what holds there without a rule. */
+  bare?: Cell[][];
+  /** A clue with several numbers, which stand for as many clues. */
+  joined?: string;
+  /** What clues say that isn't a number, so that no rule reads it. */
+  unread?: string[];
   /** Whether the cells of each have an order. */
   ordered: boolean;
   /** Whether both ends of a line look the same, so that nobody can see where it begins. */
@@ -92,11 +98,11 @@ export class Sights {
     const way = this.wayOf(drawn, subject);
     const { sort: { kind, on }, keys } = drawn;
     if (way === "place") return this.placed(drawn);
+    if (way === "along") return { way, on: "cell", ...this.beside(keys, typeof subject === "number" ? subject : undefined), ordered: true, idle: false };
     const items = way === "cells" ? this.covering(drawn)
       : way === "parts" ? drawn.parts!.filter(([cell]) => this.onGrid(cell!)).map((cells): Item => ({ keys: [], cells, numbers: {} }))
       : way === "points" ? keys.flatMap((key) => this.pointed(key))
       : way === "region" ? keys.flatMap((key) => this.around(key))
-      : way === "along" ? this.beside(keys, typeof subject === "number" ? subject : undefined)
       : keys.flatMap((key) => this.following(key));
     const told = new Set(items.flatMap((item) => item.keys));
     const branches = kind === "line" && keys.some((key) => (this.mark(key) as LineMark).runs.length > 1);
@@ -211,46 +217,55 @@ export class Sights {
   }
 
   /**
-   * The line of cells at each clue, seen from there. The `run number` counts the clues of a line from the
-   * outermost one. If the clues of a line are its runs, a line without any clue has no run. Without `first`, each is about
-   * all cells of its line.
+   * The line of cells at each clue, seen from there. The `run number` counts the clues of a line from the outermost one.
+   * Without `first`, each is about all cells of its line.
    */
-  private beside(keys: readonly Key[], first?: number): Item[] {
+  private beside(keys: readonly Key[], first?: number): Pick<Sight, "items" | "bare" | "joined" | "unread" | "lost"> {
     const { document, entered: { grids, layers } } = this;
     const wanted = new Set(keys);
     const colours = layers.find(({ numberOf }) => numberOf);
     const items: Item[] = [];
+    const unread = new Set<string>();
+    /** The lines in every direction that has clues, and those that have one at either end. */
+    const lines = new Map<string, Cell[]>();
+    const told = new Set<string>();
     let runs = false;
+    let joined: string | undefined;
     for (const { block, cells, lattice } of grids.flatMap((grid) => grid.blocks.map((block) => ({ ...grid, block })))) {
       const { axis, end } = block.block!;
       const clues = [...document.marks("start")].filter((entry): entry is [Key, TextMark] => "text" in entry[1] && gridOf(placeOfMark(...entry)) === block.id);
-      if (!clues.some(([key]) => wanted.has(key))) continue;
-      const lines = new Map<number, Cell[]>();
-      for (const cell of cells) {
-        const lane = lattice.lane(cell, axis);
-        if (!lines.has(lane)) lines.set(lane, []);
-        lines.get(lane)!.push(cell);
-      }
-      for (const [lane, line] of [...lines].sort(([a], [b]) => a - b)) {
+      const isWanted = clues.some(([key]) => wanted.has(key));
+      for (const [lane, line] of [...Map.groupBy(cells, (cell) => lattice.lane(cell, axis))].sort(([a], [b]) => a - b)) {
+        const name = `${gridOf(line[0]!)} ${axis} ${lane}`;
+        if (isWanted) lines.set(name, line);
         const along = (cell: Cell) => dot(centreOf(lattice, cell), lattice.heading(axis)) * (end === "start" ? 1 : -1);
         const seen = line.sort((a, b) => along(a) - along(b)).slice(0, first);
         const slot = ([key, mark]: [Key, TextMark]) => block.lattice.position(placeOfMark(key, mark)).at;
-        const all = clues.filter((clue) => block.lattice.position(placeOfMark(...clue)).line === lane).sort((a, b) => slot(b) - slot(a));
-        const none = all.length === 1 && all[0]![1].text.trim() === "0";
-        runs ||= all.length > 1;
-        if (!all.length) items.push({ keys: [], cells: seen, numbers: { number: null, "run number": 0, "number of runs": 0, kind: null } });
-        for (const [i, [key, mark]] of all.entries()) {
+        const all = clues.filter((clue) => block.lattice.position(placeOfMark(...clue)).line === lane).sort((a, b) => slot(b) - slot(a)).flatMap(([key, mark]) => {
+          const numbers = numbersIn(mark.text);
+          if (!numbers) return [{ key, mark, number: readText(mark.text).number }];
+          if (wanted.has(key)) joined ??= mark.text.trim();
+          // They are read to the right or down, and at the end of a line that is the way out.
+          return (end === "start" ? numbers : numbers.reverse()).map((number) => ({ key, mark, number }));
+        });
+        const none = all.length === 1 && all[0]!.number === 0;
+        if (all.length) told.add(name);
+        runs ||= isWanted && all.length > 1;
+        for (const [i, { key, mark, number: written }] of all.entries()) {
           if (!wanted.has(key)) continue;
           const isPainted = fillsPlace(key, mark);
-          const kind = isPainted && colours ? colours.numberOf!(block, placeOfMark(key, mark), paintOf(mark)) : null;
+          const colour = isPainted && colours ? colours.numberOf!(block, placeOfMark(key, mark), paintOf(mark)) : null;
           runs ||= isPainted;
           // A painted clue without a number stands for a single cell.
-          const { number } = isPainted && !mark.text ? { number: 1 } : readText(mark.text);
-          items.push({ keys: [key], cells: seen, numbers: { number, "run number": none ? 0 : i + 1, "number of runs": none ? 0 : all.length, kind } });
+          const number = isPainted && !mark.text ? 1 : written;
+          if (number === null) unread.add(mark.text.trim());
+          items.push({ keys: [key], cells: seen, numbers: { number, "run number": none ? 0 : i + 1, "number of runs": none ? 0 : all.length, "clue colour": colour } });
         }
       }
     }
-    return items.filter((item) => runs || item.keys.length);
+    const bare = runs ? [...lines].flatMap(([name, line]) => (told.has(name) ? [] : [line])) : [];
+    const lost = keys.length - new Set(items.flatMap((item) => item.keys)).size;
+    return { items, lost, ...(bare.length && { bare }), ...(joined !== undefined && { joined }), ...(unread.size && { unread: [...unread] }) };
   }
 
   /** The cells that follow a number in half a cell. It looks to the right or down if it can, as one reads. */
@@ -279,6 +294,9 @@ function groundIn(place: Place): Place | null {
   if (!read || read.kind === "free") return null;
   return "cell" in read ? read.cell : read.kind === "half" ? read.side : place;
 }
+
+/** The numbers in a text that has nothing else but what stands between them, such as `3·1` or `3 1`. Nothing if it is only one. */
+const numbersIn = (text: string): number[] | null => (/^\d{1,3}([^\p{L}\d]{1,3}\d{1,3})+$/u.test(text.trim()) ? text.match(/\d+/g)!.map(Number) : null);
 
 /** What a line rather begins with comes first. */
 const END_ORDER: Record<LineEnd, number> = { bulb: 0, ring: 0, none: 1, bar: 1, arrow: 2 };

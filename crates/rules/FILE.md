@@ -133,8 +133,8 @@ instead. That is a list of one place.
 
 A list of places keeps its order, also when the answer decides which places are in it. The cells of
 a board come row by row, each from left to right. The sides and corners at a cell go around it
-clockwise. On squares they begin with the upper side and the upper left corner. The sides to the
-cells above and below come last.
+clockwise, and so do the cells at a corner. On squares they begin with the upper side and the upper
+left corner or cell. The sides to the cells above and below come last.
 
 | Piece                                       | Gives                                                                               |
 | ------------------------------------------- | ----------------------------------------------------------------------------------- |

@@ -382,6 +382,8 @@ function onOtherKey(event: KeyboardEvent, key: string, run: (action: () => unkno
     // The text for the player has used it.
     if (event.defaultPrevented) return;
     if (takesText(event.target)) return run(keepTyping);
+    // It closes a list that is open, and nobody can tell whether it was.
+    if (event.target instanceof HTMLSelectElement) return (event.target as HTMLSelectElement).blur();
     return run(() => (rules ? rulesView.value!.escape() || closeRules() : closeExport()));
   }
   if (event.altKey) return key === "n" ? run(askNew) : key === "x" ? run(switchDrawing) : key === "u" ? run(rules ? closeRules : openRules) : key === "p" && rules ? run(play) : undefined;

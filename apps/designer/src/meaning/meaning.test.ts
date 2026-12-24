@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Check, Proof } from "@logic-grids/engine";
 import type { BorderMark, Key, LineMark, Mark, MeantRule, Play, SymbolMark } from "../document/design";
+import { newBlock } from "../document/clueBlocks";
 import { DesignDocument } from "../document/document";
 import { newDesign, type Size } from "../document/newDesign";
 import { readDesign } from "../document/readFile";
@@ -10,8 +11,8 @@ import type { Cell, Place } from "../geometry/names";
 import { sidesOf } from "../geometry/shape";
 import { engine, withEngine } from "../testing/engine";
 import { cage, digit, documentOf, dot, entriesOf, fill, line, meaningOf as read, offersFor, rows, square, take, text } from "../testing/meaning";
-import type { Drawn } from "./drawn";
-import { changeMeaning, countAsWalls, fillIn, removeRule } from "./edits";
+import { marksOfRule, type Drawn } from "./drawn";
+import { bringTogether, changeMeaning, countAsWalls, fillIn, removeRule, tellApart } from "./edits";
 import { layerWords, numberWords, type Entered, type Layer, type Value } from "./entered";
 import { Puzzle } from "./puzzle";
 
@@ -250,6 +251,50 @@ describe.runIf(withEngine)("A drawing with rules", () => {
     expect(offersFor(puzzle).map(({ use }) => use)).toContain("no repeats");
   });
 
+  it("tells the clues at each side apart when they mean different things", () => {
+    const design = documentOf(square(3), { "text|left/f:0;0": text("2"), "text|left/f:1;0": text("1"), "text|top/f:0;0": text("3") }, rows("132", "321", "213")).toDesign();
+    for (const [id, axis] of [["left", "x"], ["top", "y"]] as const) design.grids.set(id, newBlock("g1", "square", { axis, end: "start" }, 1, { lines: "solid", frame: "thin" }));
+    const document = new DesignDocument(design);
+    const sentences = () => said(read(document).puzzle, document.meaning.rules);
+    const clue = () => read(document).drawn[0]!;
+    take(document, "visible from the start", "m1");
+    expect(clue().sides).toEqual(["left", "top"]);
+    tellApart(document, clue(), read(document).drawn);
+    expect(sentences()).toEqual(["left", "top"].map((side) => `The number of a ${side} clue is how many of its digits are larger than all before them.`));
+    removeRule(document, 1);
+    expect(document.meaning.marks).toMatchObject({ m1: { side: "left" }, m2: { side: "top" } });
+    expect(readDesign(writeDesign(document.toDesign())).meaning).toEqual(document.meaning);
+    take(document, "add up", "m2");
+    // One that is drawn at another side is of a sort of its own.
+    document.edit((draft) => {
+      draft.set("grids", "right", newBlock("g1", "square", { axis: "x", end: "end" }, 1, { lines: "solid", frame: "thin" }));
+      draft.set("start", "text|right/f:0;0", text("2"));
+    });
+    expect(read(document).drawn.map(({ id, sort }) => [id, sort.side])).toEqual([["m1", "left"], ["m2", "top"], ["m3", "right"]]);
+    bringTogether(document, clue());
+    expect(Object.keys(document.meaning.marks)).toEqual(["m1"]);
+    expect(sentences()).toEqual(["The number of a clue is how many of its digits are larger than all before them.", "The digits in a clue add up to its number."]);
+    expect(clue()).toMatchObject({ keys: { length: 4 }, sides: ["left", "right", "top"] });
+  });
+
+  it("only knows that a line without a clue has no run when a rule says so", () => {
+    const design = documentOf(square(3), { "text|start/f:0;0": text("1·1"), "text|start/f:1;0": text("1") }, { "fill|g1/f:0,0": fill("#22335c"), "fill|g1/f:2,0": fill("#22335c"), "fill|g1/f:1,1": fill("#22335c") }).toDesign();
+    design.grids.set("start", newBlock("g1", "square", { axis: "x", end: "start" }, 1, { lines: "solid", frame: "thin" }));
+    const document = new DesignDocument(design);
+    expect(take(document, "runs", "m1")).toBe(0);
+    const file = () => read(document).puzzle.file(document.meaning.rules);
+    expect(engine.read(file()).notes).toEqual([expect.objectContaining({ about: "line without a clue" })]);
+    expect(offersFor(read(document).puzzle, "m1").map(({ use }) => use)).not.toContain("nothing in it");
+    expect(take(document, "none in it", "m1")).toBe(1);
+    const { puzzle } = read(document);
+    expect(said(puzzle, document.meaning.rules)[1]).toBe("No cell of a line without a clue has shade.");
+    expect(engine.read(file()).notes ?? []).toEqual([]);
+    expect(marksOfRule(document.meaning.rules[1]!)).toEqual(["m1"]);
+    // With all clues gone, the rule stays and says nothing.
+    document.edit((draft) => { for (const y of [0, 1]) draft.set("start", `text|start/f:${y};0`, undefined); });
+    expect(engine.read(file()).problems).toEqual([]);
+  });
+
   it("knows which cells a line passes, from its bulb on", () => {
     const document = documentOf(square(3), {
       "line|#1": line(["0,0", "1,0", "2,0"], ["none", "bulb"]),
@@ -257,7 +302,7 @@ describe.runIf(withEngine)("A drawing with rules", () => {
     }, rows("321", "...", "21."));
     const { drawn, puzzle, entered } = read(document);
     expect(drawn).toHaveLength(1);
-    expect(puzzle.about("m1")).toEqual({ about: "line", ordered: true });
+    expect(puzzle.about("m1")).toEqual([{ about: "line", ordered: true }]);
     take(document, "in order", "m1");
     // Nothing is wrong, though something is missing. From the other end on, the digits would fall.
     const file = read(document).puzzle.file(document.meaning.rules);

@@ -1,3 +1,4 @@
+import { WHEREABOUTS } from "../geometry/arrows";
 import { cellsOf, type Run } from "../geometry/cells";
 import { Fields } from "../geometry/fields";
 import type { Gap } from "../geometry/gaps";
@@ -186,6 +187,7 @@ function readMeaning(value: unknown, looks: Source): Meaning {
       kind,
       look: readLook(kind, field(sort, "look"), looks),
       ...optional(sort, "on", (on) => readChoice(on, `The places of "${id}"`, GROUNDS)),
+      ...optional(sort, "side", (side) => readChoice(side, `The side of "${id}"`, WHEREABOUTS)),
       ...optional(sort, "text", (text) => readString(text, `The text of "${id}"`)),
       ...optional(sort, "about", (about) => (about === "self" || about === "region" ? about : readWhole(about, `What "${id}" is about`, 1))),
     };
