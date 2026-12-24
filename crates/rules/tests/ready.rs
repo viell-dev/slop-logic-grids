@@ -161,7 +161,7 @@ fn a_message_names_the_blank() {
         ),
         (
             json!({ "use": "runs", "with": { "clue": ["given", "cage"], "star": "star" } }),
-            &["use: The puzzle has no layer or mark called 'of'. 'runs' needs that."],
+            &["use: The puzzle has no layer or mark called 'number of runs'. 'runs' needs that."],
         ),
         // The piece above the blank complains about this one.
         (

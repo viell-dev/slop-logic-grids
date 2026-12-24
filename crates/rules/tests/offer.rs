@@ -28,8 +28,8 @@ fn board() -> Value {
             "cage": [{ "cells": ["f:0,0", "f:1,0"], "goal": 4 }],
             "arrow": [{ "cells": ["f:0,1", "f:1,1"] }],
             "gate": [{ "sides": ["e:1,0,W"] }],
-            "run": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number": 2, "nth": 1, "of": 1 }],
-            "coloured run": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number": 2, "nth": 1, "of": 1, "kind": 1 }],
+            "run": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number": 2, "run number": 1, "number of runs": 1 }],
+            "coloured run": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "number": 2, "run number": 1, "number of runs": 1, "kind": 1 }],
         },
         "areas": { "room": { "walls": "wall" } },
         // These are not looked at.

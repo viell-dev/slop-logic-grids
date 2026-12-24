@@ -61,16 +61,16 @@ says what goes into the blanks:
 | `coloured runs`             | Every **clue** is the length of a run of its **colour**, in order along its line.                                       | `clue`: coloured clues in order along a line<br>`colour`: a layer of numbers or names on the cells                                                 |
 
 **Clues in order along a line** are items of a set, one for every number that is printed beside a
-line. `cells` are those of the line, seen from the clue. `number` is how long the run is, `nth` says
-that it is the first, second or later run on the line, and `of` is how many runs there are. Coloured
-clues also have a `kind`, the number of their colour in the layer. This is the clue "2 1" for a line
-with four cells, and a clue for a line without any run:
+line. `cells` are those of the line, seen from the clue. `number` is how long the run is,
+`run number` says that it is the first, second or later run on the line, and `number of runs` is how
+many there are. Coloured clues also have a `kind`, the number of their colour in the layer. This is
+the clue "2 1" for a line with four cells, and a clue for a line without any run:
 
 ```json
 [
-  { "cells": ["f:0,0", "f:1,0", "f:2,0", "f:3,0"], "number": 2, "nth": 1, "of": 2 },
-  { "cells": ["f:0,0", "f:1,0", "f:2,0", "f:3,0"], "number": 1, "nth": 2, "of": 2 },
-  { "cells": ["f:0,1", "f:1,1", "f:2,1", "f:3,1"], "number": 0, "nth": 0, "of": 0 }
+  { "cells": ["f:0,0", "f:1,0", "f:2,0", "f:3,0"], "number": 2, "run number": 1, "number of runs": 2 },
+  { "cells": ["f:0,0", "f:1,0", "f:2,0", "f:3,0"], "number": 1, "run number": 2, "number of runs": 2 },
+  { "cells": ["f:0,1", "f:1,1", "f:2,1", "f:3,1"], "number": 0, "run number": 0, "number of runs": 0 }
 ]
 ```
 

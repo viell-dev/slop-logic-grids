@@ -211,8 +211,8 @@ export class Sights {
   }
 
   /**
-   * The line of cells at each clue, seen from there. `nth` counts the clues of a line from the outermost one, and `of` is how
-   * many there are. If the clues of a line are its runs, a line without any clue has no run. Without `first`, each is about
+   * The line of cells at each clue, seen from there. The `run number` counts the clues of a line from the
+   * outermost one. If the clues of a line are its runs, a line without any clue has no run. Without `first`, each is about
    * all cells of its line.
    */
   private beside(keys: readonly Key[], first?: number): Item[] {
@@ -238,7 +238,7 @@ export class Sights {
         const all = clues.filter((clue) => block.lattice.position(placeOfMark(...clue)).line === lane).sort((a, b) => slot(b) - slot(a));
         const none = all.length === 1 && all[0]![1].text.trim() === "0";
         runs ||= all.length > 1;
-        if (!all.length) items.push({ keys: [], cells: seen, numbers: { number: null, nth: 0, of: 0, kind: null } });
+        if (!all.length) items.push({ keys: [], cells: seen, numbers: { number: null, "run number": 0, "number of runs": 0, kind: null } });
         for (const [i, [key, mark]] of all.entries()) {
           if (!wanted.has(key)) continue;
           const isPainted = fillsPlace(key, mark);
@@ -246,7 +246,7 @@ export class Sights {
           runs ||= isPainted;
           // A painted clue without a number stands for a single cell.
           const { number } = isPainted && !mark.text ? { number: 1 } : readText(mark.text);
-          items.push({ keys: [key], cells: seen, numbers: { number, nth: none ? 0 : i + 1, of: none ? 0 : all.length, kind } });
+          items.push({ keys: [key], cells: seen, numbers: { number, "run number": none ? 0 : i + 1, "number of runs": none ? 0 : all.length, kind } });
         }
       }
     }
