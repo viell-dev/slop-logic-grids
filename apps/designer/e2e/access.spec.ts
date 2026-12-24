@@ -2,6 +2,7 @@
  * What holds in every part of the window: text has enough contrast, controls have a name, and with letters twice as large
  * none is out of reach.
  */
+import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import type { TextMark } from "../src/document/design";
 import { readDesign } from "../src/document/readFile";
@@ -44,6 +45,9 @@ test("the puzzle list, Player, Designer and its trial each have one main landmar
   await expect(main.getByRole("region", { name: "Page" })).toBeVisible();
   await landmarks(page, puzzle.title);
   await designer.button("Export").click();
+  await designer.button("Rules").click();
+  await expect(main.getByRole("region", { name: "Puzzle" })).toBeVisible();
+  await landmarks(page, puzzle.title);
   await designer.button("Player").click();
   await landmarks(page, "Open a puzzle");
   await designer.chooseFile(file);
@@ -77,7 +81,22 @@ const PARTS: Record<string, (page: Page, designer: Designer) => Promise<unknown>
     await designer.button("Play").click();
     await designer.button("Check").click();
   },
-  "the rules being written": (page) => panel(page).getByText("Write the rules…").click(),
+  "the rules being written": async (page, designer) => {
+    await designer.button("Rules").click();
+    await page.getByText("Write the rules…").click();
+  },
+  "the rules that a program checks": async (page, designer) => {
+    const file = JSON.parse(readFileSync(new URL("../examples/dots-and-cages.json", import.meta.url), "utf8"));
+    file.meaning.rules[2].with.times = 3;
+    await designer.load(JSON.stringify(file));
+    await designer.button("Rules").click();
+    if (process.env.VITE_ENGINE === "off") return;
+    await page.getByText("End breaks it").waitFor();
+    await page.getByRole("button", { name: "Prove", exact: true }).click();
+    await page.getByText("No answer").waitFor();
+    await page.getByRole("complementary", { name: "What it means" }).getByRole("button", { name: /Cage/ }).click();
+    await page.getByRole("list", { name: "Ready-made rules for Cage" }).waitFor();
+  },
   "My tools with a name being typed": async (page) => {
     await page.getByRole("combobox", { name: "Toolset" }).selectOption("My tools");
     await page.getByRole("button", { name: "Save current as tool" }).click();

@@ -22,7 +22,7 @@ import { altName } from "./shortcuts";
 import RulesText from "./RulesText.vue";
 
 const props = defineProps<{ game: Game; designerView?: { view: View; size: Size }; unlisted?: boolean }>();
-const emit = defineEmits<{ leave: [drawing: Drawing, setup?: boolean]; open: [] }>();
+const emit = defineEmits<{ leave: [view: Drawing | "rules", setup?: boolean]; open: [] }>();
 const { game } = props;
 const { write, brushes, pens, ready } = game.proposal;
 const settings = game.proposal.reading.answers;
@@ -142,6 +142,7 @@ function check() {
       <span v-if="designerView" class="drawings" role="group" aria-label="Drawing">
         <button type="button" class="start" aria-pressed="false" @click="$emit('leave', 'start')"><Icon name="start" />Start</button>
         <button type="button" class="end" aria-pressed="false" @click="$emit('leave', 'end')"><Icon name="end" />End</button>
+        <button type="button" class="to-rules" aria-pressed="false" @click="$emit('leave', 'rules')"><Icon name="numbers" />Rules</button>
         <button type="button" class="play" aria-pressed="true" @click="focus"><Icon name="play" />Play</button>
       </span>
       <span class="rule" />

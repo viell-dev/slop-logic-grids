@@ -213,7 +213,7 @@ polished before the whole works.
 5. **Ready-made rules.** Names, blanks, sentences and messages, and comparing two rules.
 6. **The proof.** The evidence below, a report, and a tag.
 
-The app doesn't depend on the engine yet.
+The app doesn't depend on the engine in this prototype.
 
 ## Code
 

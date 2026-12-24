@@ -14,14 +14,19 @@ older documents and discussions. Where they contradict themselves or do not work
 what fits their principles, change them in the same pull request and say so there. Changes to scope
 need an owner decision recorded in an issue.
 
-- A puzzle can use mechanics the application has never seen. The designer draws and never judges. It
-  never needs a rule, and it knows no puzzle types. Opening a document must never execute its
+- A puzzle can use mechanics the application has never seen. Drawing, sharing and playing never need
+  a rule, and the designer knows no puzzle types. Opening a document must never execute its
   contents.
-- The engine in `crates/` works on rules and never on puzzle types. It reads its own files, and
-  nothing in the app depends on it before Prototype 25. A rule is data. Read [how the engine is put
-  together](./docs/plans/engine.md) and [what it can say](./docs/plans/prototype-24.md) before
-  changing it. A wrong "exactly one" is its worst defect, so every piece of a rule is tested against
-  trying all answers, on squares and on triangles.
+- Only the Rules view judges a puzzle, as the [plan of Prototype 25](./docs/plans/prototype-25.md)
+  says. The website must also build, work and pass its tests without the engine, with
+  `VITE_ENGINE=off`. Import the engine through `#engine` only.
+- `meaning/` turns a drawing into a file for the engine. Which rules there are, what fits into a
+  blank and how a rule reads in words come from the engine. Don't make a second list in TypeScript.
+- The engine in `crates/` works on rules and never on puzzle types. It reads its own files and knows
+  nothing of drawings. A rule is data. Read [how the engine is put together](./docs/plans/engine.md)
+  and [what it can say](./docs/plans/prototype-24.md) before changing it. A wrong "exactly one" is
+  its worst defect, so every piece of a rule is tested against trying all answers, on squares and on
+  triangles.
 - The engine can be used without the website. All of it is Rust, in several crates. A thin wrapper
   crate adds a browser, a command line or C. Don't write a part of it in TypeScript, and don't put
   anything about browsers into the crates that it wraps.

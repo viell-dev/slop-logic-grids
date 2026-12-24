@@ -69,7 +69,7 @@ Use these words and no others.
 | Tool rail  | 58 wide    | 54 wide    | The ten tools with name and key, always all of them                                                                                    |
 | Toolset    | 184 wide   | 168 wide   | Toolset menu, its ready-made tools as picture and name, the first ten with a number key. The toolset button folds it away entirely     |
 | Sheet      | the rest   | the rest   | The drawing, nothing floating over it except End's tab                                                                                 |
-| Panel      | 280 wide   | 256 wide   | **Next mark**, or **Selected** with **Here**, or **Grid**. Then **Rules**. Scrolls on its own                                          |
+| Panel      | 280 wide   | 256 wide   | **Next mark**, or **Selected** with **Here**, or **Grid**. Scrolls on its own                                                          |
 | Status bar | 26 high    | 26 high    | What click, drag, right button and the modifier keys do in this tool, and where the pointer is. A key without a use here is not listed |
 
 No maximum width. The sheet takes everything that is left. Small grids are not stretched: 100% is 56
@@ -882,11 +882,12 @@ that holds every kind of mark.
 
 ### The rules
 
-The rules are written in the panel. They show formatted, and a click on them opens the text as it
-was typed. Buttons for bold, italics and the two lists put the signs in, as do Ctrl+B and Ctrl+I.
-The same key ends bold or italics again behind the words. Enter goes on with a list, and in an empty
-item it ends the list. Esc or a click elsewhere shows the rules formatted again, and all that was
-written until then is one step of Undo.
+The rules are written in the panel, and [since Prototype 25](./prototype-25.md) in a view of their
+own. They show formatted, and a click on them opens the text as it was typed. Buttons for bold,
+italics and the two lists put the signs in, as do Ctrl+B and Ctrl+I. The same key ends bold or
+italics again behind the words. Enter goes on with a list, and in an empty item it ends the list.
+Esc or a click elsewhere shows the rules formatted again, and all that was written until then is one
+step of Undo.
 
 They use **a small part of CommonMark**: paragraphs, bold, italics, bulleted and numbered lists, and
 the backslash that turns a sign back into a character. One line break stays a line break. Every

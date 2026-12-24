@@ -11,16 +11,22 @@ designer](./docs/plans/prototype-22.md). Open a puzzle file, take notes and retu
 progress and designs stay in your browser. There is no public site.
 
 **[Prototype 24](./docs/plans/prototype-24.md) is finished too.** It is an engine that reads the
-rules of a puzzle from a file and proves whether it has exactly one solution. The app doesn't use it
-yet. Read [how to run it](./crates/cli/README.md) and [how well it
-works](./docs/trials/rules-engine/README.md).
+rules of a puzzle from a file and proves whether it has exactly one solution. Read [how to run
+it](./crates/cli/README.md) and [how well it works](./docs/trials/rules-engine/README.md).
+
+**[Prototype 25](./docs/plans/prototype-25.md) is being made.** It puts the engine into the
+designer. In [Rules](#rules-that-the-program-can-check) you say what your marks mean, and **Prove**
+tells you whether the puzzle has exactly one solution. So far this works for numbers in the cells of
+one grid, with ready-made rules.
 
 ![A small number puzzle with a thermometer, a cage, ringed numbers and clues on all four sides, the settings for lines and the rules beside it](./docs/images/designer.png)
 
 ## Run it
 
-Install Node.js at the version in [.nvmrc](./.nvmrc). Run these commands from the repository root
-and open the address that Vite prints.
+Install Node.js at the version in [.nvmrc](./.nvmrc) and [Rust](https://rustup.rs). Run these
+commands from the repository root and open the address that Vite prints. The first time takes about
+a minute longer, because it builds the engine. To do [without Rust and the
+engine](./CONTRIBUTING.md#without-the-engine), set the environment variable `VITE_ENGINE` to `off`.
 
 ```sh
 npm ci --ignore-scripts
@@ -122,7 +128,7 @@ such as a bracket. Click a ready-made tool to change tools while typing.
 | Check the solution       | In End, the panel counts what End adds by look. A click on a line of that list selects those marks             |
 | Drew on the wrong one?   | Select it and click **Move to End** or **Move to Start** in the panel                                          |
 | See only the solution    | In End, click **Show only what End adds** on the tab above the sheet, and again to see Start                   |
-| Write the rules          | Click **Write the rules…** at the end of the panel, later the rules. Esc or a click elsewhere ends it          |
+| Write the rules          | Click **Rules** (U), then **Write the rules…** on the left. Esc or a click elsewhere ends it                   |
 | Format the rules         | Ctrl+B for bold, Ctrl+I for italics, or the buttons, also for lists. Help for **Rules** shows the signs        |
 | Share it as a picture    | Click **Export** (Ctrl+E), choose what the page shows, then **Save PNG**. Esc goes back to drawing             |
 | Make a few rules larger  | Move **Text size of the rules** in **Export**. They fill more of the room beside the puzzle                    |
@@ -130,6 +136,26 @@ such as a bracket. Click a ready-made tool to change tools while typing.
 | Put your name on it      | Type it under **By** in **Export**. It follows the title on the picture, and is not in the design's file       |
 | Draw without a mouse     | Move with the arrow keys. Enter starts and ends a stroke. Esc leaves the sheet for Tab, and goes back to it    |
 | Look up a tool           | Press F1 or the **?** by the tool's name, again to close it. A narrow window shows it in place of the settings |
+
+### Rules that the program can check
+
+Press **Rules** beside Start, End and Play. On the left are the rules in your own words, as the
+player reads them. The program can't read those. On the right you tell it what your marks mean.
+
+1. **The player enters** says which numbers go into the cells. It comes from End. You can change it,
+   and set it before there is an End.
+2. **Everywhere** holds rules for the whole grid, such as no repeats in rows and columns.
+3. **What you drew** lists your marks, sorted by how they look. Click a line, or a mark on the
+   sheet, to see the rules that such marks can have. All marks of that line get the rule together.
+4. **End tests every rule at once.** If End breaks one, the rule says so and the cells get a red
+   outline.
+5. **Prove** looks for a second answer. It says whether there is exactly one, more than one or none.
+   After a minute without a result it stops and says so. When you change the drawing or a rule, the
+   result goes away.
+
+Try it with `dots-and-cages.json` from [the examples](./apps/designer/examples/). For now it works
+for numbers in the cells of one grid, and for the marks that stand in that grid. Drawing, sharing
+and playing never need these rules, and the player doesn't see them.
 
 ## Play
 
@@ -339,14 +365,14 @@ browser tests draw the sixteen proof puzzles of Prototype 22 from New, as well a
 of the plan (layered 5 × 5, split sums, coloured picture, perforated grid, nine boxes, mixed 6 × 6).
 Each puzzle has a script beside it that finds its one solution and compares End with it.
 
-**Files need not stay readable while there are prototypes.** Leaving marks out of the answer uses
-version 12. Changing how an answer tool treats marks in Start uses version 11. Choosing grids or
-places for an answer tool uses version 10. Custom drawing choices, comparison switches for drawings
-and a hand-added Divide use version 9. Tool names or Write settings alone use version 8. Choices
-about colours, borders or greying out alone use version 7. Other designs use version 6 from
-Prototype 22. The designer reads all seven. A file with marks that this version cannot draw yet
-opens all the same. The designer says how many there are and saves them unchanged, except that
-symbols in a cut cell move with its cuts as texts do.
+**Files need not stay readable while there are prototypes.** Rules that the program can check use
+version 13. Leaving marks out of the answer uses version 12. Changing how an answer tool treats
+marks in Start uses version 11. Choosing grids or places for an answer tool uses version 10. Custom
+drawing choices, comparison switches for drawings and a hand-added Divide use version 9. Tool names
+or Write settings alone use version 8. Choices about colours, borders or greying out alone use
+version 7. Other designs use version 6 from Prototype 22. The designer reads all eight. A file with
+marks that this version cannot draw yet opens all the same. The designer says how many there are and
+saves them unchanged, except that symbols in a cut cell move with its cuts as texts do.
 
 ## Contributing and reporting problems
 

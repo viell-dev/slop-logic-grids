@@ -5,8 +5,8 @@ import { isKind, KINDS } from "../geometry/kinds";
 import { LIMIT, readPlace, type Place, type Point, type Spelled } from "../geometry/names";
 import { isPlace, slicesOf } from "../geometry/shape";
 import {
-  ANSWERS, PLACES, ROLES, keyOf, type Answers, type AreaLook, type BorderLook, type ClueBlock, type Design, type FillLook, type Grid, type GridEntry, type Ink,
-  type DrawingChoice, type DrawingKind, type Key, type LineLook, type Look, type Mark, type MarkKind, type Paint, type SymbolLook, type TextLook,
+  ANSWERS, GROUNDS, MARK_KINDS, PLACES, ROLES, keyOf, type Answers, type AreaLook, type BorderLook, type ClueBlock, type Design, type FillLook, type Grid, type GridEntry, type Ink,
+  type DrawingChoice, type DrawingKind, type Key, type LineLook, type Look, type Mark, type MarkKind, type MeantRule, type Meaning, type Paint, type Sort, type Tree, type SymbolLook, type TextLook,
 } from "./design";
 import { slicesAt } from "./fills";
 import { visibleCharacters } from "./characters";
@@ -21,6 +21,11 @@ const MOST_STACKS = 5_000;
 /** A slot costs as much as a cell. */
 const MOST_SLOTS = MOST_CELLS;
 const MOST_GAPS = 1_000;
+/** Far more than a puzzle needs, and little enough for the engine. */
+const MOST_RULES = 500;
+const MOST_PARTS = 20_000;
+const DEEPEST = 50;
+export const MOST_NUMBERS = 1_000;
 type Source = Record<string, unknown>;
 
 /**
@@ -65,6 +70,7 @@ export function readDesign(text: string): Design {
       if (end.has(key)) leftOut.add(key);
     }
   }
+  const meaning = typeof file.version === "number" && file.version >= 13 && file.meaning !== undefined ? readMeaning(file.meaning, looks) : undefined;
   return {
     id: readId(field(file, "id"), "The design's id"),
     title: readString(field(file, "title"), "The title"),
@@ -77,6 +83,7 @@ export function readDesign(text: string): Design {
       ...(fills && { fills }), ...(borders && { borders }), ...(greyAfter && { greyAfter }), ...(answers && { answers }),
       ...(leftOut.size && { leftOut: [...leftOut] }),
     } } : {}),
+    ...(meaning && { meaning }),
   };
 }
 
@@ -165,6 +172,48 @@ function readAnswers(value: unknown, looks: Source, version: number, grids: Map<
     if (tool.ignoreCase !== undefined) write.ignoreCase = readFlag(tool.ignoreCase, "Ignore case");
   }
   return answers;
+}
+
+/** Rules are data for the engine, which tells what is wrong with them. Here they only have to be of a size that it can take. */
+function readMeaning(value: unknown, looks: Source): Meaning {
+  const entry = asObject(value, "The meaning");
+  const marks: Record<string, Sort> = {};
+  for (const [id, value] of Object.entries(asObject(field(entry, "marks"), "The marks that rules speak about"))) {
+    if (!/^m[1-9]\d{0,5}$/.test(id)) throw new Error(`"${id}" is not a name for marks that rules speak about.`);
+    const sort = asObject(value, `"${id}"`);
+    const kind = readChoice(field(sort, "kind"), `The kind of "${id}"`, MARK_KINDS);
+    marks[id] = {
+      kind,
+      look: readLook(kind, field(sort, "look"), looks),
+      ...optional(sort, "on", (on) => readChoice(on, `The places of "${id}"`, GROUNDS)),
+    };
+  }
+  const list = readList(field(entry, "rules"), "The rules for the engine");
+  if (list.length > MOST_RULES) throw new Error(`There are more than ${MOST_RULES} rules for the engine.`);
+  let left = MOST_PARTS;
+  const readTree = (value: unknown, depth: number): Tree => {
+    if (--left < 0 || depth > DEEPEST) throw new Error("The rules for the engine are too long.");
+    if (Array.isArray(value)) return value.map((part) => readTree(part, depth + 1));
+    if (value === null || typeof value === "boolean") return value;
+    if (typeof value === "number") return readWhole(value, "A number in a rule");
+    const text = readString(value, "A part of a rule");
+    if (text.length > 200) throw new Error("A name in a rule is too long.");
+    return text;
+  };
+  const rules = list.map((value): MeantRule => {
+    const rule = asObject(value, "A rule for the engine");
+    const blanks = Object.entries(asObject(field(rule, "with"), "What a rule is filled in with"));
+    return {
+      use: readString(field(rule, "use"), "The name of a rule"),
+      with: Object.fromEntries(blanks.map(([blank, value]) => [blank, readTree(value, 0)])),
+    };
+  });
+  const numbers = optional(entry, "numbers", (value) => {
+    const range = asObject(value, "The numbers of the player");
+    const from = readWhole(field(range, "from"), "The lowest number of the player", 0, MOST_NUMBERS);
+    return { from, to: readWhole(field(range, "to"), "The highest number of the player", from, from + MOST_NUMBERS - 1) };
+  });
+  return { marks, rules, ...numbers, ...(field(entry, "empty") === undefined ? {} : readTrue(field(entry, "empty"), "The meaning", "empty")) };
 }
 
 function checkVersion(file: Source): void {

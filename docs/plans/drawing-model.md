@@ -13,7 +13,7 @@ test fixture.
 ```ts
 interface Design {
   format: "logic-grids";
-  version: 6 | 7 | 8 | 9 | 10 | 11 | 12;
+  version: 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
   id: string;                           // random, made once, kept through every save
   title: string;
   rules: string;                        // as typed, with a little CommonMark in it; never interpreted
@@ -27,7 +27,20 @@ interface Design {
     fills?: "shade" | "divide"; borders?: "trace" | "divide"; greyAfter?: number;
     answers?: Answers; leftOut?: Key[];
   };
+  meaning?: Meaning;                    // what the marks mean to the engine
 }
+interface Meaning {
+  marks: Record<string, Sort>;          // by a name that stays: m1, m2, …
+  rules: { use: string; with: Record<string, Tree> }[];
+  numbers?: { from: number; to: number };
+  empty?: true;                         // cells may stay without a number
+}
+interface Sort {
+  kind: MarkKind;
+  look: string;
+  on?: "cell" | "part" | "side" | "half" | "corner" | "spot" | "spoke" | "clue" | "free";
+}
+type Tree = number | boolean | string | null | Tree[];
 interface Answers {
   Write?: Where & { name?: string; choices?: string; long?: boolean; ignoreCase?: boolean };
   Shade?: Where & { name?: string; choices?: Choice[]; anyLook?: boolean };
@@ -92,8 +105,21 @@ comparison. The writer lists them in End order using the new numbers it gives th
 those sharing a place. A key that no longer names a mark in End drops out. Undoing a deletion
 restores the mark and the decision together.
 
+Version 13 adds `meaning`, which the [Rules view](./prototype-25.md) writes. Nothing in it changes
+how a puzzle looks or plays.
+
+- **`marks`** names each sort of mark that a rule speaks about. A sort is all marks in Start of one
+  kind and look on one kind of place, so a mark that is drawn later belongs to it. Lines and areas
+  lie on many places and have no `on`. A sort leaves the file with its last rule.
+- **`rules`** are ready-made rules of the engine. `use` is the name of one, and `with` holds what
+  its blanks are filled with, as in [the engine's own files](../../crates/rules/FILE.md). `@m1`
+  stands for a sort, and `@Write` for what the player writes. The reader only checks the size: at
+  most 500 rules, 20,000 parts and a depth of 50. What a rule means is for the engine to say.
+- **`numbers`** and **`empty`** are there when the author has set them. Without `numbers`, End says
+  what the player enters. There are at most 1,000 numbers.
+
 The writer uses the earliest version that holds the settings, down to version 7 for just `fills`,
-`borders` or `greyAfter` and version 6 without `play`. The reader accepts all seven.
+`borders` or `greyAfter` and version 6 without `play` and `meaning`. The reader accepts all eight.
 
 While trying a puzzle, the player uses a separate document. Its grids and Start are copies of the
 designer’s maps and its upper drawing begins empty. It uses the same keys, strokes and undo as the

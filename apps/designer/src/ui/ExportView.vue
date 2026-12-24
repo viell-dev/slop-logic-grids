@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import type { DesignDocument } from "../document/document";
 import { readRules } from "../document/rulesText";
-import type { Point } from "../geometry/names";
 import { drawnFor, layPage } from "../sheet/page";
 import { UNIT } from "../sheet/units";
-import { show, stepZoom, wheelZoom, zoomAt, type View } from "../sheet/view";
 import { MOST_PIXELS, RULES_SIZE, sizesFor, type ExportSettings } from "./exporting";
 import { fileName, PNG, saveFile } from "./files";
 import Icon from "./Icon.vue";
 import PagePicture from "./PagePicture.vue";
 import { pngOf } from "./png";
+import { useView } from "./viewing";
 
 /**
  * The page as it will be exported, in the place of the tools and the sheet, and its settings in the panel. `revision`
@@ -40,69 +39,10 @@ const SIZES = [1, 2, 3] as const;
 // ---- Moving and zooming the page ---------------------------------------------------------------------------------------
 
 const host = ref<HTMLElement>();
-const view = shallowRef<View>({ zoom: 1, x: 0, y: 0 });
-/** Whether somebody has moved or zoomed the page. As long as nobody has, all of it stays in sight. */
-let moved = false;
-/** While it is moving the page is kept as a picture, like the sheet, as a large one takes long to draw. Afterwards it is drawn sharp. */
-const moving = ref(false);
-let settled = 0;
-const look = (next: View, byHand = true) => {
-  view.value = next;
-  zoomed.value = next.zoom;
-  moved = byHand;
-  moving.value = true;
-  settle();
-};
-function settle() {
-  clearTimeout(settled);
-  settled = window.setTimeout(() => { moving.value = dragged.value !== null; }, 160);
-}
-const windowSize = () => ({ width: host.value!.clientWidth, height: host.value!.clientHeight });
-const fit = () => look(show({ left: 0, top: 0, right: page.value.width / UNIT, bottom: page.value.height / UNIT }, windowSize(), 1), false);
-function zoom(direction: 1 | -1) {
-  const { width, height } = windowSize();
-  look(zoomAt(view.value, [width / 2, height / 2], stepZoom(view.value.zoom, direction)));
-}
-function onWheel(event: WheelEvent) {
-  event.preventDefault();
-  const size = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? windowSize().height : 1;
-  const [dx, dy] = [event.deltaX * size, event.deltaY * size];
-  const { left, top } = host.value!.getBoundingClientRect();
-  const at: Point = [event.clientX - left, event.clientY - top];
-  if (event.ctrlKey || event.metaKey) look(zoomAt(view.value, at, wheelZoom(view.value.zoom, dy, event.deltaMode === 0 && Math.abs(dy) < 50)));
-  else if (event.shiftKey && dx === 0) look({ ...view.value, x: view.value.x - dy });
-  else look({ ...view.value, x: view.value.x - dx, y: view.value.y - dy });
-}
-/** Where the pointer was last while it drags the page. */
-const dragged = ref<Point | null>(null);
-function onPress(event: PointerEvent) {
-  if (event.button === 2) return;
-  host.value!.setPointerCapture(event.pointerId);
-  dragged.value = [event.clientX, event.clientY];
-}
-function onMove({ clientX, clientY }: PointerEvent) {
-  if (!dragged.value) return;
-  const [x, y] = dragged.value;
-  dragged.value = [clientX, clientY];
-  look({ ...view.value, x: view.value.x + clientX - x, y: view.value.y + clientY - y });
-}
-function onRelease() {
-  dragged.value = null;
-  settle();
-}
-const refit = () => { if (!moved) fit(); };
+const { view, scale, moving, dragged, fit, refit, zoom, press, move, release } =
+  useView(host, () => ({ left: 0, top: 0, right: page.value.width / UNIT, bottom: page.value.height / UNIT }), 1);
+watch(scale, (now) => { zoomed.value = now; });
 watch(page, (now, before) => { if (now.width !== before.width || now.height !== before.height) refit(); });
-const observer = new ResizeObserver(refit);
-onMounted(() => {
-  observer.observe(host.value!);
-  // Vue would make it passive, and then the browser's own page would zoom as well.
-  host.value!.addEventListener("wheel", onWheel, { passive: false });
-  fit();
-});
-onBeforeUnmount(() => {
-  observer.disconnect();
-  clearTimeout(settled);
-});
 
 // ---- Saving ------------------------------------------------------------------------------------------------------------
 
@@ -135,10 +75,10 @@ defineExpose({ fit, zoom, save });
     :class="{ dragged: dragged !== null }"
     role="region"
     aria-label="Page"
-    @pointerdown="onPress"
-    @pointermove="onMove"
-    @pointerup="onRelease"
-    @pointercancel="onRelease"
+    @pointerdown="press"
+    @pointermove="move"
+    @pointerup="release"
+    @pointercancel="release"
   >
     <div
       class="paper"
@@ -185,7 +125,7 @@ defineExpose({ fit, zoom, save });
           /><span>{{ name }}</span>
         </label>
       </fieldset>
-      <p v-if="!hasRules" class="why">This design has no rules yet. Close the export to write them in the panel.</p>
+      <p v-if="!hasRules" class="why">This design has no rules yet. You can write them in the Rules view.</p>
       <template v-else-if="settings.rules !== 'none'">
         <div class="fields">
           <label>Title of the rules<input :value="settings.rulesTitle" autocomplete="off" @input="$emit('change', { rulesTitle: written($event) })" /></label>

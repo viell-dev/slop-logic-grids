@@ -1,13 +1,21 @@
-/** Writing the rules in the panel: how they show, the keys of the field, and what Undo and the file make of it. */
+/** Writing the rules for the player: how they show, the keys of the field, and what Undo and the file make of it. */
 import type { Page } from "@playwright/test";
-import { expect, test } from "./designer";
+import { expect, test, type Designer } from "./designer";
 
 const rules = (page: Page) => page.getByRole("region", { name: "Rules" });
 const field = (page: Page) => rules(page).getByRole("textbox", { name: "Rules" });
-const write = (page: Page) => rules(page).getByRole("button", { name: "Write the rules…" }).click();
+async function write(designer: Designer): Promise<void> {
+  await designer.button("Rules").click();
+  await rules(designer.page).getByRole("button", { name: "Write the rules…" }).click();
+}
+/** Fills a cell of the first row in Start. */
+async function fill(designer: Designer, x: number): Promise<void> {
+  if (await designer.button("Start").getAttribute("aria-pressed") === "false") await designer.button("Start").click();
+  await designer.drag([[x, 0.5]]);
+}
 
 test("rules are typed with stars and lists, show formatted and open again with a click", async ({ designer, page }) => {
-  await write(page);
+  await write(designer);
   await page.keyboard.type("Put 1 to 5 in every row.\n\n- ");
   await page.keyboard.press("Control+b");
   await page.keyboard.type("Cage:");
@@ -35,7 +43,7 @@ test("rules are typed with stars and lists, show formatted and open again with a
 });
 
 test("the buttons put signs around what is selected, and the field takes them back on its own", async ({ designer, page }) => {
-  await write(page);
+  await write(designer);
   await page.keyboard.type("Walls\nDots");
   await page.keyboard.press("Control+a");
   await rules(page).getByRole("button", { name: "Numbered list" }).click();
@@ -53,18 +61,19 @@ test("the buttons put signs around what is selected, and the field takes them ba
   await page.keyboard.press("Shift+Tab");
   await expect(rules(page).getByRole("button", { name: "Numbered list" })).toBeFocused();
   await expect(field(page)).toBeVisible();
-  await designer.drag([[0.5, 0.5]]);
+  await page.getByRole("region", { name: "Puzzle" }).click();
   await expect(field(page)).toHaveCount(0);
 });
 
 test("all that is written until the field is left is one step", async ({ designer, page }) => {
-  await designer.drag([[0.5, 0.5]]);
-  await write(page);
+  await fill(designer, 0.5);
+  await write(designer);
   await page.keyboard.type("First");
   // Longer than the field waits before it gives its text.
   await page.waitForTimeout(500);
   await page.keyboard.type(" and second");
-  await designer.drag([[2.5, 0.5]]);
+  await fill(designer, 2.5);
+  await designer.button("Rules").click();
   await expect(rules(page)).toContainText("First and second");
   await rules(page).getByRole("button", { name: "Edit" }).click();
   await page.keyboard.type(", third");
@@ -76,28 +85,32 @@ test("all that is written until the field is left is one step", async ({ designe
   await expect(rules(page).getByRole("button", { name: "Write the rules…" })).toBeVisible();
   await page.keyboard.press("Control+y");
   await expect(rules(page).locator("p")).toHaveText("First and second");
+  await designer.button("Start").click();
   await designer.expectMarks(["fill|g1/f:0,0"]);
 });
 
 test("looking at the rules as they were typed is no step", async ({ designer, page }) => {
-  await write(page);
+  await write(designer);
   await page.keyboard.type("As it was");
   await page.keyboard.press("Escape");
-  await designer.drag([[0.5, 0.5]]);
+  await fill(designer, 0.5);
+  await designer.button("Rules").click();
   await rules(page).getByText("As it was").click();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+z");
-  await designer.expectMarks([]);
   await expect(rules(page).locator("p")).toHaveText("As it was");
+  await designer.button("Start").click();
+  await designer.expectMarks([]);
 });
 
 test("rules are saved and kept while they are still being typed", async ({ designer, page }) => {
-  await write(page);
+  await write(designer);
   await page.keyboard.type("- Kept");
   expect(JSON.parse((await designer.save()).text).rules).toBe("- Kept");
   await rules(page).getByText("Kept").click();
   await page.keyboard.type(" to the last letter");
   await page.reload();
+  await designer.button("Rules").click();
   await expect(rules(page).getByRole("listitem")).toHaveText(/Kept to the last letter$/);
 });
 
@@ -105,6 +118,7 @@ test("help shows typed rules beside what they become", async ({ designer, page }
   await designer.button("Help").click();
   const help = page.getByRole("region", { name: "Help" });
   await help.getByRole("button", { name: "Rules" }).click();
-  await expect(help.getByRole("heading", { level: 3 })).toHaveCount(6);
+  // With the engine it begins with how marks get rules.
+  await expect(help.getByRole("heading", { level: 3 })).toHaveCount(process.env.VITE_ENGINE === "off" ? 6 : 10);
   await expect(help.locator("strong").first()).toHaveText("Cage:");
 });

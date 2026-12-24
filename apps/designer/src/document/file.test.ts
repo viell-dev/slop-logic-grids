@@ -180,7 +180,7 @@ describe("a file that cannot be opened is refused with a reason", () => {
     ["something else", "{}", /not a Logic Grids design/],
     ["an earlier version", changed((f) => { f.version = 5; }), /earlier prototype/],
     ["an earlier format", changed((f) => { f.format = "logic-grid-drawing"; }), /earlier prototype/],
-    ["a later version", changed((f) => { f.version = 13; }), /later version/],
+    ["a later version", changed((f) => { f.version = 14; }), /later version/],
     ["a missing grid", changed((f) => { f.version = 10; f.play = { answers: { Write: { grids: ["gone"] } } }; }), /grid in this design/],
     ["no places", changed((f) => { f.version = 10; f.play = { answers: { Place: { on: [] } } }; }), /at least one place/],
     ["a corner for paint", changed((f) => { f.version = 10; f.play = { answers: { Shade: { on: ["corner"] } } }; }), /Shade place/],

@@ -1,16 +1,17 @@
 import { runsOf, cellsOf } from "../geometry/cells";
 import { KINDS } from "../geometry/kinds";
 import { number } from "../geometry/names";
-import { ANSWERS, withLeftOut, type Design, type GridEntry, type Key, type Look, type Mark, type Play } from "./design";
+import { ANSWERS, withLeftOut, type Design, type GridEntry, type Key, type Look, type Mark, type Meaning, type Play } from "./design";
 import { inksOfGrid, inksOfMark } from "./inks";
 import { answerInks } from "./choices";
 
 export const FORMAT = "logic-grids";
-export const VERSION = 12;
+export const VERSION = 13;
 
-function versionFor(play?: Play) {
+function versionFor(play?: Play, meaning?: Meaning) {
+  if (meaning) return VERSION;
   if (!play) return 6;
-  if (play.leftOut?.length) return VERSION;
+  if (play.leftOut?.length) return 12;
   if (!play.answers) return 7;
   if (Object.values(play.answers).some((tool) => tool.locks?.length)) return 11;
   if (Object.values(play.answers).some((tool) => tool.grids || tool.on)) return 10;
@@ -38,6 +39,7 @@ export function writeDesign(design: Design): string {
   const end = drawing(design.end, design.play?.leftOut && new Set(design.play.leftOut));
   const settings = design.play && withLeftOut(design.play, leftOut);
   const play = settings && playFields(settings, looks);
+  const meaning = design.meaning && meaningFields(design.meaning, looks);
 
   const used = new Set([...design.grids.values()].flatMap(inksOfGrid));
   if (design.play) for (const ink of answerInks(design.play)) used.add(ink);
@@ -45,7 +47,7 @@ export function writeDesign(design: Design): string {
 
   return `${block([
     entry("format", inline(FORMAT)),
-    entry("version", inline(versionFor(settings))),
+    entry("version", inline(versionFor(settings, design.meaning))),
     entry("id", inline(design.id)),
     entry("title", inline(design.title)),
     entry("rules", inline(design.rules)),
@@ -56,6 +58,7 @@ export function writeDesign(design: Design): string {
     entry("start", block(start)),
     entry("end", block(end)),
     ...(play ? [entry("play", inline(play))] : []),
+    ...(meaning ? [entry("meaning", block(meaning))] : []),
   ])}\n`;
 }
 
@@ -70,18 +73,30 @@ function playFields(play: Play, looks: Names<Look>) {
       const settings = pick(tool, "name", "grids", "on", "choices", "long", "ignoreCase", "anyLook", "ignoreDirection", "directed", "perLine", "added");
       if ("choices" in tool && Array.isArray(tool.choices)) {
         settings.choices = tool.choices.map((item) => ({
-          look: looks.of(pick("look" in item ? item.look : item, ...LOOK_FIELDS) as unknown as Look),
+          look: lookName(looks, "look" in item ? item.look : item),
           ...pick(item, "turn", "facing"),
         }));
       }
       if (tool.locks?.length) settings.locks = tool.locks.map(({ role, look }) => ({
-        role, look: looks.of(pick(look as Look & Record<string, unknown>, ...LOOK_FIELDS) as unknown as Look),
+        role, look: lookName(looks, look),
       }));
       answers[kind] = settings;
     }
     fields.answers = answers;
   }
   return fields;
+}
+
+/** Every sort of marks and every rule on a line of its own. */
+function meaningFields(meaning: Meaning, looks: Names<Look>): string[] {
+  const marks = Object.entries(meaning.marks).sort(([a], [b]) => compareKeys(a, b)).map(([id, { kind, look, on }]) =>
+    entry(id, inline({ kind, look: lookName(looks, look), ...(on && { on }) })));
+  const rules = meaning.rules.map((rule) => `  ${inline(rule)}`);
+  return [
+    ...Object.entries(pick(meaning, "numbers", "empty")).map(([name, value]) => entry(name, inline(value))),
+    entry("marks", block(marks)),
+    entry("rules", rules.length ? `[\n${rules.join(",\n")}\n]` : "[]"),
+  ];
 }
 
 function gridText(grid: GridEntry): string {
@@ -111,8 +126,11 @@ const LOOK_FIELDS = [
   "open", "line", "round", "wash",
 ] as const;
 
+/** The name of a look. Its settings are in the same order, whatever the order in which they were made. */
+const lookName = (looks: Names<Look>, look: object): string => looks.of(pick(look, ...LOOK_FIELDS) as unknown as Look);
+
 function markFields(mark: Mark, looks: Names<Look>, tools: Names<string>): Record<string, unknown> {
-  const look = looks.of(pick(mark.look as Look & Record<(typeof LOOK_FIELDS)[number], unknown>, ...LOOK_FIELDS) as unknown as Look);
+  const look = lookName(looks, mark.look);
   const rest = pick(mark as Mark & Record<string, unknown>, "text", "runs", "cells", "turn", "from", "at", "share", "z");
   return { look, ...rest, ...(mark.by === undefined ? {} : { by: tools.of(mark.by) }) };
 }

@@ -12,7 +12,7 @@ import { chooseMode, mode } from "./mode";
 
 <style scoped>
 .switch { margin-right: 0.5rem; }
-@container top (max-width: 82rem) {
+@container top (max-width: 85rem) {
   .brand > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 </style>
