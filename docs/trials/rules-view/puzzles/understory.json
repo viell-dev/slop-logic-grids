@@ -1,0 +1,56 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "ffcffa7a-33e9-45a8-9876-fbb98aee0aac",
+  "title": "Understory",
+  "rules": "Shade any number of cells teal. Leave the other cells unshaded.\n\n1. Each number outside the grid counts the shaded cells in its row or column.\n2. Each circled number counts the shaded cells across a side from its own cell. Ignore the cell with the number.",
+  "colours": ["#222b3c", "#a74b29", "#78d2c2"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    },
+    "Left": {
+      "kind": "clues", "name": "Left", "of": "g1", "axis": "x", "end": "start",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    },
+    "Top": {
+      "kind": "clues", "name": "Top", "of": "g1", "axis": "y", "end": "start",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "#222b3c", "size": 0.51, "weight": 700, "face": "sans" },
+    "l2": { "ink": "#a74b29", "size": 0.38, "weight": 700, "face": "sans", "backing": "ring" },
+    "l3": { "paint": "#78d2c2" }
+  },
+  "tools": {},
+  "start": {
+    "text|Left/f:3;0": { "look": "l1", "text": "2" },
+    "text|Top/f:0;0": { "look": "l1", "text": "3" },
+    "text|Top/f:1;0": { "look": "l1", "text": "1" },
+    "text|Top/f:2;0": { "look": "l1", "text": "1" },
+    "text|g1/f:0,2": { "look": "l2", "text": "2" },
+    "text|g1/f:1,0": { "look": "l2", "text": "1" },
+    "text|g1/f:2,0": { "look": "l2", "text": "1" },
+    "text|g1/f:3,0": { "look": "l2", "text": "2" },
+    "text|g1/f:3,2": { "look": "l2", "text": "3" },
+    "text|g1/f:3,3": { "look": "l2", "text": "0" }
+  },
+  "end": {},
+  "play": { "answers": { "Shade": { "grids": ["g1"], "on": ["cell"], "choices": [{ "look": "l3" }] } } },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "text", "look": "l2", "on": "cell" },
+      "m2": { "kind": "text", "look": "l1", "on": "clue" }
+    },
+    "rules": [
+      { "use": "count around", "with": { "clue": "@m1", "touch": "by side", "star": "@Shade" } },
+      { "use": "count in it", "with": { "number": "number", "group": ["given", "@m2"], "star": "@Shade" } }
+    ]
+  }
+}

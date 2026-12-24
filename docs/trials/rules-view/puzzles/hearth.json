@@ -1,0 +1,62 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "5a3c7070-f833-48df-a1f1-f165f8783ef1",
+  "title": "Hearth",
+  "rules": "Place a blue diamond, a rust ring, or neither in each cell. Do not put two symbols in one cell.\n\n1. A purple clue touches four cells. Compare the two pairs across its diagonals. Count one point for each pair with matching diamonds, and two for each pair with matching rings. Empty cells score zero.\n2. Across a dark dot, exactly one of the two cells contains a symbol.\n3. Each outside number counts the cells with either symbol in its row or column.",
+  "colours": ["#653c94", "#f2e7fb", "#222b3c", "#245bb2", "#a74b29"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    },
+    "Top": {
+      "kind": "clues", "name": "Top", "of": "g1", "axis": "y", "end": "start",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    },
+    "Left": {
+      "kind": "clues", "name": "Left", "of": "g1", "axis": "x", "end": "start",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    }
+  },
+  "looks": {
+    "l1": { "shape": "dot", "ink": "#222b3c", "size": 0.22 },
+    "l2": { "ink": "#222b3c", "size": 0.51, "weight": 700, "face": "sans" },
+    "l3": { "ink": "#653c94", "size": 0.31, "weight": 700, "face": "sans", "backing": "disc", "backingPaint": "#f2e7fb" },
+    "l4": { "shape": "diamond", "ink": "#245bb2", "size": 0.6 },
+    "l5": { "shape": "dot", "ink": "#a74b29", "size": 0.57, "open": true }
+  },
+  "tools": {},
+  "start": {
+    "symbol|g1/e:1,2,N": { "look": "l1" },
+    "symbol|g1/e:3,3,W": { "look": "l1" },
+    "text|Left/f:0;0": { "look": "l2", "text": "1" },
+    "text|Left/f:2;0": { "look": "l2", "text": "4" },
+    "text|Top/f:0;0": { "look": "l2", "text": "2" },
+    "text|Top/f:1;0": { "look": "l2", "text": "3" },
+    "text|g1/v:1,2": { "look": "l3", "text": "1" },
+    "text|g1/v:1,3": { "look": "l3", "text": "0" },
+    "text|g1/v:2,1": { "look": "l3", "text": "0" },
+    "text|g1/v:2,3": { "look": "l3", "text": "2" },
+    "text|g1/v:3,2": { "look": "l3", "text": "4" },
+    "text|g1/v:3,3": { "look": "l3", "text": "0" }
+  },
+  "end": {},
+  "play": { "answers": { "Place": { "grids": ["g1"], "on": ["cell"], "choices": [{ "look": "l4" }, { "look": "l5" }] } } },
+  "meaning": {
+    "marks": {
+      "m3": { "kind": "text", "look": "l2", "on": "clue" },
+      "m4": { "kind": "symbol", "look": "l1", "on": "side" },
+      "m5": { "kind": "text", "look": "l3", "on": "corner" }
+    },
+    "rules": [
+      { "each": ["$a", ["given", "@m3"]], "must": ["=", ["count", "$b", ["at", "$a", "cell"], ["has", "@Place", "$b"]], ["value", "number", "$a"]] },
+      { "each": ["$a", ["given", "@m4"]], "must": ["=", ["count", "$b", ["at", "$a", "cell"], ["has", "@Place", "$b"]], 1] },
+      { "each": ["$a", ["given", "@m5"]], "must": ["=", ["+", ["count", "$b", ["at", "$a", "cell"], ["and", ["=", ["value", "@Place", "$b"], 2], ["=", ["value", "@Place", ["opposite", "$b", "$a"]], 2]]], ["*", ["count", "$c", ["at", "$a", "cell"], ["and", ["=", ["value", "@Place", "$c"], 1], ["=", ["value", "@Place", ["opposite", "$c", "$a"]], 1]]], 2]], ["*", ["value", "@m5", "$a"], 2]] }
+    ]
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "38dfb0a4-5505-4d09-bf6b-7cd1f4ee8f5d",
+  "title": "Afterimage",
+  "rules": "Shade any number of cells teal. Leave the other cells unshaded.\n\n1. At each circled triangle count its shaded side-neighbours. If the circled triangle is shaded, the clue gives that count. If it is unshaded, the clue gives the number of unshaded side-neighbours instead.\n2. Each number at the side of a horizontal row gives its total shaded triangles.",
+  "colours": ["#a74b29", "#222b3c", "#78d2c2"],
+  "grids": {
+    "g1": {
+      "kind": "triangle", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 1, 6], [1, 0, 7], [2, 0, 7], [3, 1, 6]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    },
+    "Left": {
+      "kind": "clues", "name": "Left", "of": "g1", "axis": "r", "end": "start",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "#222b3c", "size": 0.51, "weight": 700, "face": "sans" },
+    "l2": { "ink": "#a74b29", "size": 0.38, "weight": 700, "face": "sans", "backing": "ring" },
+    "l3": { "paint": "#78d2c2" }
+  },
+  "tools": {},
+  "start": {
+    "text|Left/f:1;0": { "look": "l1", "text": "3" },
+    "text|Left/f:2;0": { "look": "l1", "text": "3" },
+    "text|g1/f:0,1,L": { "look": "l2", "text": "2" },
+    "text|g1/f:0,2,L": { "look": "l2", "text": "1" },
+    "text|g1/f:0,2,R": { "look": "l2", "text": "1" },
+    "text|g1/f:0,3,R": { "look": "l2", "text": "0" },
+    "text|g1/f:1,0,L": { "look": "l2", "text": "2" },
+    "text|g1/f:1,1,L": { "look": "l2", "text": "1" },
+    "text|g1/f:1,2,L": { "look": "l2", "text": "1" },
+    "text|g1/f:1,3,L": { "look": "l2", "text": "2" },
+    "text|g1/f:2,0,L": { "look": "l2", "text": "0" },
+    "text|g1/f:2,0,R": { "look": "l2", "text": "2" },
+    "text|g1/f:2,1,R": { "look": "l2", "text": "1" },
+    "text|g1/f:2,3,R": { "look": "l2", "text": "2" },
+    "text|g1/f:3,1,L": { "look": "l2", "text": "1" },
+    "text|g1/f:3,2,R": { "look": "l2", "text": "2" }
+  },
+  "end": {
+    "fill|g1/f:0,2,L": { "look": "l3" },
+    "fill|g1/f:0,2,R": { "look": "l3" },
+    "fill|g1/f:0,3,R": { "look": "l3" },
+    "fill|g1/f:1,1,L": { "look": "l3" },
+    "fill|g1/f:1,1,R": { "look": "l3" },
+    "fill|g1/f:2,0,L": { "look": "l3" },
+    "fill|g1/f:2,1,R": { "look": "l3" },
+    "fill|g1/f:2,2,L": { "look": "l3" }
+  },
+  "play": { "answers": { "Shade": { "grids": ["g1"], "on": ["cell"], "choices": [{ "look": "l3" }] } } },
+  "meaning": {
+    "marks": {
+      "m2": { "kind": "text", "look": "l1", "on": "clue" },
+      "m3": { "kind": "text", "look": "l2", "on": "cell" }
+    },
+    "rules": [
+      { "use": "count in it", "with": { "number": "number", "group": ["given", "@m2"], "star": "@Shade" } },
+      { "each": ["$a", ["given", "@m3"]], "must": ["=", ["count", "$b", ["at", "$a", "cell"], ["=", ["value", "@Shade", "$b"], ["value", "@Shade", "$a"]]], ["value", "@m3", "$a"]] }
+    ]
+  }
+}

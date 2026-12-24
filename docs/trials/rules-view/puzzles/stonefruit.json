@@ -1,0 +1,69 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "94b850a3-39ce-4272-9553-9fb215d89a82",
+  "title": "Stonefruit",
+  "rules": "Write a digit from 1 to 4 in every empty cell. Keep any printed digits. Also shade the cells required by the rules teal.\n\n1. Digits do not repeat in any row, column or heavy 2×2 box.\n2. Shade exactly one cell in each row and each column.\n3. Each outside number is the shaded digit in its row.\n4. In every heavy 2×2 box, leave the cell with the largest digit unshaded.",
+  "colours": ["#222b3c", "#245bb2", "#78d2c2"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "heavyEvery": 2, "frame": "heavy" }
+    },
+    "Left": {
+      "kind": "clues", "name": "Left", "of": "g1", "axis": "x", "end": "start",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "#222b3c", "size": 0.51, "weight": 700, "face": "sans" },
+    "l2": { "ink": "auto", "size": 0.61, "weight": 700, "face": "sans" },
+    "l3": { "paint": "#78d2c2" },
+    "l4": { "ink": "#245bb2", "size": 0.61, "weight": 400, "face": "sans" },
+    "l5": { "ink": "auto", "width": 0.065, "dash": "solid" }
+  },
+  "tools": {},
+  "start": {
+    "text|Left/f:0;0": { "look": "l1", "text": "3" },
+    "text|Left/f:2;0": { "look": "l1", "text": "1" },
+    "text|g1/f:0,0": { "look": "l2", "text": "1" },
+    "text|g1/f:0,2": { "look": "l2", "text": "2" },
+    "text|g1/f:1,1": { "look": "l2", "text": "2" },
+    "text|g1/f:1,3": { "look": "l2", "text": "3" },
+    "text|g1/f:2,1": { "look": "l2", "text": "4" },
+    "text|g1/f:3,3": { "look": "l2", "text": "2" }
+  },
+  "end": {
+    "fill|g1/f:0,1": { "look": "l3" },
+    "fill|g1/f:1,2": { "look": "l3" },
+    "fill|g1/f:2,3": { "look": "l3" },
+    "fill|g1/f:3,0": { "look": "l3" },
+    "text|g1/f:0,1": { "look": "l4", "text": "3" },
+    "text|g1/f:0,3": { "look": "l4", "text": "4" },
+    "text|g1/f:1,0": { "look": "l4", "text": "4" },
+    "text|g1/f:1,2": { "look": "l4", "text": "1" },
+    "text|g1/f:2,0": { "look": "l4", "text": "2" },
+    "text|g1/f:2,2": { "look": "l4", "text": "3" },
+    "text|g1/f:2,3": { "look": "l4", "text": "1" },
+    "text|g1/f:3,0": { "look": "l4", "text": "3" },
+    "text|g1/f:3,1": { "look": "l4", "text": "1" },
+    "text|g1/f:3,2": { "look": "l4", "text": "4" }
+  },
+  "play": { "answers": { "Write": { "grids": ["g1"], "on": ["cell"], "choices": "1234", "long": false, "locks": [{ "role": "given", "look": "l2" }] }, "Shade": { "grids": ["g1"], "on": ["cell"], "choices": [{ "look": "l3" }] } } },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "border", "look": "l5", "on": "heavy" },
+      "m2": { "kind": "text", "look": "l1", "on": "clue" }
+    },
+    "rules": [
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["lines", "any"] } },
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["given", "@m1"] } },
+      { "use": "so many in each", "with": { "group": ["lines", "any"], "star": "@Shade", "number": 1 } },
+      { "each": ["$a", ["given", "@m2"]], "must": ["all", "$b", ["at", "$a", "cell"], ["if", ["value", "@Shade", "$b"], ["=", ["value", "@Write", "$b"], ["value", "number", "$a"]]]] },
+      { "each": ["$a", ["given", "@m1"]], "must": ["all", "$b", ["at", "$a", "cell"], ["if", ["=", ["value", "@Write", "$b"], ["most", "$c", ["at", "$a", "cell"], ["value", "@Write", "$c"]]], ["not", ["value", "@Shade", "$b"]]]] }
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "806f6a02-63ff-43f9-a4e3-8a494fb5e485",
+  "title": "Windbreak",
+  "rules": "Draw one closed loop along cell sides. The loop may turn at corners but cannot cross or touch itself.\n\n1. A boxed number counts the sides of its cell used by the loop.\n2. The loop turns at every gold corner dot.",
+  "colours": ["#222b3c", "#a76516", "#245bb2"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]],
+      "gaps": [],
+      "look": { "dots": true, "lines": "dotted", "frame": "heavy" }
+    }
+  },
+  "looks": {
+    "l1": { "shape": "dot", "ink": "#a76516", "size": 0.26 },
+    "l2": { "ink": "#222b3c", "size": 0.4, "weight": 700, "face": "sans", "backing": "box" },
+    "l3": { "ink": "#245bb2", "width": 0.1, "dash": "solid" }
+  },
+  "tools": {},
+  "start": {
+    "symbol|g1/v:0,4": { "look": "l1" },
+    "symbol|g1/v:3,4": { "look": "l1" },
+    "symbol|g1/v:4,1": { "look": "l1" },
+    "symbol|g1/v:4,2": { "look": "l1" },
+    "text|g1/f:0,1": { "look": "l2", "text": "1" },
+    "text|g1/f:1,1": { "look": "l2", "text": "0" },
+    "text|g1/f:2,1": { "look": "l2", "text": "1" },
+    "text|g1/f:2,3": { "look": "l2", "text": "0" },
+    "text|g1/f:3,3": { "look": "l2", "text": "1" }
+  },
+  "end": {
+    "border|g1/e:0,0,N": { "look": "l3" },
+    "border|g1/e:0,0,W": { "look": "l3" },
+    "border|g1/e:0,1,W": { "look": "l3" },
+    "border|g1/e:0,2,W": { "look": "l3" },
+    "border|g1/e:0,3,W": { "look": "l3" },
+    "border|g1/e:0,4,N": { "look": "l3" },
+    "border|g1/e:1,0,N": { "look": "l3" },
+    "border|g1/e:1,4,N": { "look": "l3" },
+    "border|g1/e:2,0,W": { "look": "l3" },
+    "border|g1/e:2,1,N": { "look": "l3" },
+    "border|g1/e:2,4,N": { "look": "l3" },
+    "border|g1/e:3,1,N": { "look": "l3" },
+    "border|g1/e:3,2,N": { "look": "l3" },
+    "border|g1/e:3,2,W": { "look": "l3" },
+    "border|g1/e:3,3,W": { "look": "l3" },
+    "border|g1/e:4,1,W": { "look": "l3" }
+  },
+  "play": { "borders": "trace", "answers": { "Trace": { "grids": ["g1"], "on": ["side"], "choices": [{ "look": "l3" }] } } },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "symbol", "look": "l1", "on": "corner" },
+      "m2": { "kind": "text", "look": "l2", "on": "cell" }
+    },
+    "rules": [
+      { "use": "one loop around cells", "with": { "line": "@Trace" } },
+      { "each": ["$a", ["given", "@m1"]], "must": ["some", "$b", ["at", "$a", "side"], ["and", ["value", "@Trace", "$b"], ["not", ["value", "@Trace", ["opposite", "$b", "$a"]]]]] },
+      { "use": "count the sides", "with": { "clue": "@m2", "line": "@Trace" } }
+    ]
+  }
+}

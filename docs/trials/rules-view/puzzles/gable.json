@@ -1,0 +1,58 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "f251b47b-5fc5-46fa-8e48-7c6f12651859",
+  "title": "Gable",
+  "rules": "Write a digit from 1 to 4 in every empty cell. Keep any printed digits.\n\n1. Digits do not repeat in any row or column.\n2. At each hollow dot, one of the two digits is twice the other.\n3. A gold corner number gives the sum of the two largest digits among its four touching cells. Ties count separately.",
+  "colours": ["#222b3c", "#fff2ce", "#245bb2"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    }
+  },
+  "looks": {
+    "l1": { "shape": "dot", "ink": "#222b3c", "size": 0.24, "open": true },
+    "l2": { "ink": "auto", "size": 0.61, "weight": 700, "face": "sans" },
+    "l3": { "ink": "#222b3c", "size": 0.31, "weight": 700, "face": "sans", "backing": "disc", "backingPaint": "#fff2ce" },
+    "l4": { "ink": "#245bb2", "size": 0.61, "weight": 400, "face": "sans" }
+  },
+  "tools": {},
+  "start": {
+    "symbol|g1/e:2,0,W": { "look": "l1" },
+    "symbol|g1/e:2,3,W": { "look": "l1" },
+    "text|g1/f:1,1": { "look": "l2", "text": "3" },
+    "text|g1/f:2,0": { "look": "l2", "text": "4" },
+    "text|g1/f:3,1": { "look": "l2", "text": "4" },
+    "text|g1/v:2,2": { "look": "l3", "text": "7" }
+  },
+  "end": {
+    "text|g1/f:0,0": { "look": "l4", "text": "3" },
+    "text|g1/f:0,1": { "look": "l4", "text": "2" },
+    "text|g1/f:0,2": { "look": "l4", "text": "1" },
+    "text|g1/f:0,3": { "look": "l4", "text": "4" },
+    "text|g1/f:1,0": { "look": "l4", "text": "2" },
+    "text|g1/f:1,2": { "look": "l4", "text": "4" },
+    "text|g1/f:1,3": { "look": "l4", "text": "1" },
+    "text|g1/f:2,1": { "look": "l4", "text": "1" },
+    "text|g1/f:2,2": { "look": "l4", "text": "3" },
+    "text|g1/f:2,3": { "look": "l4", "text": "2" },
+    "text|g1/f:3,0": { "look": "l4", "text": "1" },
+    "text|g1/f:3,2": { "look": "l4", "text": "2" },
+    "text|g1/f:3,3": { "look": "l4", "text": "3" }
+  },
+  "play": { "answers": { "Write": { "grids": ["g1"], "on": ["cell"], "choices": "1234", "long": false, "locks": [{ "role": "given", "look": "l2" }] } } },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "symbol", "look": "l1", "on": "side" },
+      "m2": { "kind": "text", "look": "l3", "on": "corner" }
+    },
+    "rules": [
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["lines", "any"] } },
+      { "use": "so many times", "with": { "where": "where", "dot": "@m1", "digit": "@Write", "times": 2 } },
+      { "each": ["$a", ["given", "@m2"]], "must": ["=", ["value", "@m2", "$a"], ["most", "$b", ["at", "$a", "cell"], ["most", "$c", ["at", "$a", "cell"], ["either", ["!=", ["position", "$c", ["at", "$a", "cell"]], ["position", "$b", ["at", "$a", "cell"]]], ["+", ["value", "@Write", "$c"], ["value", "@Write", "$b"]], 0]]]] }
+    ]
+  }
+}
