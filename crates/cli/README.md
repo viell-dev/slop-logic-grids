@@ -1,7 +1,7 @@
 # Command line
 
-Checks and proves puzzles without a browser, says their rules in plain words, and compares or offers
-rules. A [puzzle and its rules](../rules/FILE.md) are one file.
+Checks and proves puzzles without a browser, names rules that can't hold together, says rules in
+plain words, and compares or offers them. A [puzzle and its rules](../rules/FILE.md) are one file.
 
 ```sh
 cargo build --release -p logic-grids-cli
@@ -9,6 +9,7 @@ target/release/logic-grids read crates/engine/puzzles/campers.json
 target/release/logic-grids say crates/engine/puzzles/campers.json
 target/release/logic-grids offer crates/engine/puzzles/campers.json about.json
 target/release/logic-grids prove crates/engine/puzzles/campers.json --seconds 10
+target/release/logic-grids clash crates/engine/puzzles/campers.json --seconds 10
 target/release/logic-grids check crates/engine/puzzles/campers.json answer.json
 target/release/logic-grids compare crates/engine/puzzles/campers.json question.json
 ```

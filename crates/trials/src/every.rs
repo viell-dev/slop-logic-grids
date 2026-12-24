@@ -2,11 +2,13 @@
 use crate::boards::{TINY, planted_puzzle, random_puzzle, read};
 use crate::chances::Chances;
 use crate::{Outcome, demand, print, within};
-use logic_grids_engine::rules::{Answer, Halt, Puzzle, What, check_rules, every_answer};
+use logic_grids_engine::rules::{
+    Answer, Broken, Halt, Kind, Place, Puzzle, What, check_rules, every_answer,
+};
 use logic_grids_engine::solver::{Model, solve};
-use logic_grids_engine::{Found, Judgement, Verdict, Wordings, judge, prove, translate};
+use logic_grids_engine::{Blame, Found, Judgement, Verdict, Wordings, judge, prove, translate};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What the checker finds by trying everything: what the player sees, with the whole answer.
 type Every = BTreeMap<Answer, Answer>;
@@ -66,6 +68,7 @@ fn compare_file(file: &Value, by: &mut Chances) -> Result<(Outcome, Option<usize
         })?;
     }
     said_the_long_way(&puzzle, every.len())?;
+    blame(&file, &puzzle, every.is_empty())?;
     if by.percent(30) {
         two_wordings(&file, &puzzle, by)?;
     }
@@ -114,6 +117,73 @@ fn said_the_long_way(puzzle: &Puzzle, count: usize) -> Result<(), String> {
     })
 }
 
+/// Everything that could be an answer if there were no rules. Hidden layers count like all others.
+fn without_rules(file: &Value) -> Result<Every, String> {
+    let mut free = file.clone();
+    free["rules"] = json!([]);
+    for layer in free["layers"].as_object_mut().into_iter().flatten() {
+        layer.1["hidden"] = json!(false);
+    }
+    every_answer(&read(&free), &|| false).map_err(|halt| format!("{halt:?}"))
+}
+
+/// Every rule with every one of its places, or alone when it is about the whole grid or about areas.
+fn one_by_one(rules: &[Broken]) -> BTreeSet<String> {
+    let name = |Broken { what, places }: &Broken| match &places[..] {
+        []
+        | [
+            Place {
+                kind: Kind::Area(_),
+                ..
+            },
+            ..,
+        ] => vec![format!("{what:?}")],
+        places => places
+            .iter()
+            .map(|place| format!("{what:?} at {place:?}"))
+            .collect(),
+    };
+    rules.iter().flat_map(name).collect()
+}
+
+/// When there is no answer, some rules are to blame. Everything else has to break one of them at one
+/// of the places that are named, and for each of these there is something that breaks only that one.
+fn blame(file: &Value, puzzle: &Puzzle, is_hopeless: bool) -> Result<(), String> {
+    let (rules, least) = match logic_grids_engine::clash(puzzle, &within(SECONDS)) {
+        Blame::Unknown(_) => return Ok(()),
+        Blame::Nobody => return demand(!is_hopeless, || "nobody is to blame".into()),
+        Blame::Rules { rules, least } => (rules, least),
+    };
+    demand(is_hopeless, || {
+        format!("there are answers in spite of {rules:?}")
+    })?;
+    let blamed = one_by_one(&rules);
+    let positions = rules.iter().filter_map(|one| match one.what {
+        What::Rule(rule) => Some(rule),
+        _ => None,
+    });
+    let positions: Vec<_> = positions.collect();
+    let mut alone = BTreeSet::new();
+    for answer in without_rules(file)?.values() {
+        let Ok(broken) = check_rules(puzzle, &positions, answer, &|| false) else {
+            return Ok(());
+        };
+        if broken.iter().any(|one| !matches!(one.what, What::Rule(_))) {
+            continue;
+        }
+        let hit = &one_by_one(&broken) & &blamed;
+        demand(!hit.is_empty(), || {
+            format!("{answer:?} breaks nothing of {rules:?}")
+        })?;
+        if hit.len() == 1 {
+            alone.extend(hit);
+        }
+    }
+    demand(!least || alone == blamed, || {
+        format!("it doesn't take all of {rules:?}")
+    })
+}
+
 /// Asks whether some rules mean the same as others, or as nothing at all.
 fn two_wordings(file: &Value, puzzle: &Puzzle, by: &mut Chances) -> Result<(), String> {
     let mut sides = [vec![], vec![], vec![]];
@@ -130,13 +200,7 @@ fn two_wordings(file: &Value, puzzle: &Puzzle, by: &mut Chances) -> Result<(), S
         },
         &within(SECONDS),
     );
-    // Hidden layers count like all others here.
-    let mut free = file.clone();
-    free["rules"] = json!([]);
-    for layer in free["layers"].as_object_mut().into_iter().flatten() {
-        layer.1["hidden"] = json!(false);
-    }
-    let all = every_answer(&read(&free), &|| false).map_err(|halt| format!("{halt:?}"))?;
+    let all = without_rules(file)?;
     let mut right = [false; 2];
     for answer in all.values() {
         let holds = |rules: &[usize]| {

@@ -107,3 +107,9 @@ unsafe extern "C" fn offer(file: *mut u8, size: usize, question: *mut u8, questi
 unsafe extern "C" fn prove(file: *mut u8, size: usize) {
     tell(|stop| json::prove(&unsafe { text(file, size) }, stop).to_string());
 }
+/// # Safety
+/// The text is in a room of just this size, and is used once.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn clash(file: *mut u8, size: usize) {
+    tell(|stop| json::clash(&unsafe { text(file, size) }, stop).to_string());
+}

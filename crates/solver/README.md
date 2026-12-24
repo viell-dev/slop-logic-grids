@@ -35,6 +35,13 @@ limit for memory. A model that names something it doesn't have is refused.
 Factors, targets and the values of a number fit 32 bits. Every step between the least and the
 greatest value of a number costs memory. Sums are added up in 128 bits.
 
+## What can't be together
+
+`clash(&model, &groups, &stop)` takes groups of literals, all of which are wished to be true. If
+they can't be, it names a few that can't all be true. First it leaves out whole groups and then
+single literals, one after another, until all that are left are needed. Each step is a search of its
+own, but it keeps what the ones before it learned. `least` tells whether it could finish.
+
 ## Inside
 
 [encode.rs](./src/encode.rs) translates conditions to clauses and propagators. A propagator either

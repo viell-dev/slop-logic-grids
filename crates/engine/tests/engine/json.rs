@@ -153,9 +153,29 @@ fn a_verdict_comes_with_its_answers() {
     assert_eq!(prove(&known(json!({ "f:0,0": 1, "f:1,0": 1 }))), none);
 }
 #[test]
+fn a_clash_names_rules_and_places() {
+    let clash = |change: Value| json::clash(&pair(&change), &|| false);
+    assert_eq!(clash(json!({})), json!({ "verdict": "some" }));
+    // Two and one more would do, but not two of the same.
+    let twice = json!({ "known": { "digit": { "f:0,0": 2, "f:1,0": 2 } } });
+    let told = clash(twice);
+    assert_eq!(
+        (&told["verdict"], &told["least"]),
+        (&json!("none"), &json!(true))
+    );
+    let either = [
+        json!([{ "rule": 0, "places": [] }]),
+        json!([{ "rule": 1, "places": ["e:1,0,W"] }]),
+    ];
+    assert!(either.contains(&told["rules"]), "{told}");
+    assert_eq!(json::clash("{", &|| false), json::read("{"));
+}
+#[test]
 fn without_a_verdict_it_says_why() {
     let stopped = json::prove(&pair(&json!({})), &|| true);
     assert_eq!(stopped, json!({ "verdict": "stopped", "answers": [] }));
+    let stopped = json::clash(&pair(&json!({})), &|| true);
+    assert_eq!(stopped, json!({ "verdict": "stopped" }));
     let answer = json!({ "digit": { "f:0,0": 1 } }).to_string();
     let stopped = json::check(&pair(&json!({})), &answer, &|| true);
     assert_eq!(stopped, json!({ "verdict": "stopped" }));
