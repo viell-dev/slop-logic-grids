@@ -4,7 +4,8 @@ import type { AreaMark, Design, FillMark, Ink, Key, LineMark, Mark, Paint, Symbo
 import { DesignDocument } from "../document/document";
 import { newDesign, type Size } from "../document/newDesign";
 import { drawnIn, printedIn } from "../meaning/drawn";
-import { addRule } from "../meaning/edits";
+import { addRule, setSubject } from "../meaning/edits";
+import type { Subject } from "../meaning/sight";
 import { enteredIn, type Entered, type Unread } from "../meaning/entered";
 import { Puzzle } from "../meaning/puzzle";
 import { propose } from "../play/proposal";
@@ -47,6 +48,12 @@ export function offersFor(puzzle: Puzzle, id?: string): Offer[] {
   if ("problems" in told) throw new Error(told.problems.map(({ text }) => text).join("\n"));
   return told.offers;
 }
+/** Says what some marks are about. */
+export function mean(document: DesignDocument, id: string, subject: Subject): void {
+  const { drawn, puzzle } = meaningOf(document);
+  const [usual] = puzzle.sights.get(id)!.subjects;
+  setSubject(document, drawn.find((one) => one.id === id)!, subject, usual!);
+}
 /** Takes up an offer, as a click on it does. Returns where it stood in the list, from 0 on. */
 export function take(document: DesignDocument, use: string, id?: string): number {
   const { drawn, puzzle } = meaningOf(document);
@@ -55,6 +62,6 @@ export function take(document: DesignDocument, use: string, id?: string): number
   const offer = offers[at];
   if (!offer) throw new Error(`${use} is not offered`);
   const choices = new Set(offer.parts.flatMap((part) => (typeof part === "object" && part.choices ? [part.blank] : [])));
-  addRule(document, puzzle.keep(offer, choices), drawn);
+  addRule(document, puzzle.keep(offer, choices), drawn, puzzle.sights);
   return at;
 }

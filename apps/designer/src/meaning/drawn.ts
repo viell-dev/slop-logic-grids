@@ -19,7 +19,7 @@ export interface Drawn {
   keys: Key[];
   /** The text that belongs to an area, by the key of the area. */
   labels: ReadonlyMap<Key, Key>;
-  /** For borders, and for the heavier lines of a grid: the parts that they divide a grid into, if they do. */
+  /** For borders, and for the heavier lines of a grid: the parts that they divide a grid into, if they do and are meant to. */
   parts?: Cell[][];
 }
 
@@ -77,9 +77,10 @@ export function drawnIn(document: DesignDocument, printed: ReadonlySet<Key>): Dr
   const ids = new Map(known.map(([id, sort]) => [sort, id]));
   let last = Math.max(0, ...known.map(([id]) => Number(id.slice(1))));
   const place = ({ kind, on }: Sort) => (on === "heavy" ? 0 : ORDER.indexOf(kind));
-  const all = [...found].sort(([a, x], [b, y]) => place(a) - place(b) || y.length - x.length);
+  const spoken = new Set(meaning.rules.flatMap((rule) => marksOfRule(rule.with)));
+  const all = [...found].filter(([sort, keys]) => keys.length || sort.on === "heavy" || spoken.has(ids.get(sort)!)).sort(([a, x], [b, y]) => place(a) - place(b) || y.length - x.length);
   return all.map(([sort, keys]) => {
-    const parts = sort.on === "heavy" ? boxes : sort.kind === "border" ? partsBetween(document, keys) : undefined;
+    const parts = sort.on === "heavy" ? boxes : sort.kind === "border" && sort.about !== "self" ? partsBetween(document, keys) : undefined;
     return { id: ids.get(sort) ?? `m${++last}`, sort, keys, labels, ...(parts && { parts }) };
   });
 }

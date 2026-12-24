@@ -126,10 +126,13 @@ author says what the player enters. The fourth is the word search, whose answer 
 in any direction.
 
 - **A group of marks is a look on a kind of place.** A mark that is drawn later belongs to it at
-  once. If two equal dots mean different things, the author selects some and gives them a group of
-  their own.
-- **The author can correct everything** that the panel read: which number belongs to a cage, where a
-  line begins, what a number outside looks at.
+  once. If two equal dots mean different things, the author gives some of them another look. The
+  player has to tell them apart as well.
+- **The author can correct what the panel read** where marks can be about several things: how far a
+  number outside looks, whether a number in a cell is about its region, and whether borders are
+  walls around regions. The rest shows in the drawing. A cage has the number in its corner, or the
+  only one inside of it. A line begins at its bulb or ring and ends at its arrow. If both ends look
+  the same, it begins where it was drawn from, and the panel says so.
 - **Nothing in the drawing changes.** What marks mean is stored beside them in the file of the
   design. A design without it stays complete.
 

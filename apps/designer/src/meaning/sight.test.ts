@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { BorderMark, Key, LineMark, Mark, SymbolMark, TextMark } from "../document/design";
+import type { BorderMark, Key, LineEnd, LineMark, Mark, SymbolMark, TextMark } from "../document/design";
 import { newBlock } from "../document/clueBlocks";
 import { DesignDocument } from "../document/document";
 import type { Size } from "../document/newDesign";
-import { cage, digit, documentOf, fill, line, meaningOf, rows, square, text } from "../testing/meaning";
+import { cage, digit, documentOf, fill, line, mean, meaningOf, rows, square, text } from "../testing/meaning";
 import { example } from "../testing/pictures";
 import { readText } from "./drawn";
+import { addRule } from "./edits";
 
 const wall: BorderMark = { look: { ink: "auto", width: 0.12, dash: "solid" } };
 const sign = (turn = 0, shape: SymbolMark["look"]["shape"] = "chevron"): SymbolMark => ({ look: { shape, ink: "auto", size: 0.3 }, ...(turn && { turn }) });
@@ -105,6 +106,66 @@ describe("What a rule finds with", () => {
     expect(sightsOf(documentOf(square(3), { ...dark, ...cell("2,2,0-3", "3") }, end))[0]).toMatchObject({ way: "after", lost: 1, items: [] });
   });
 
+  describe("a number in a cell:", () => {
+    const walls = Object.fromEntries([0, 1, 2].map((y) => [`border|g1/e:1,${y},W`, wall]));
+    const shaded = { "fill|g1/f:0,1": fill("#22335c"), "fill|g1/f:1,0": fill("#22335c") };
+    const numbers = (...cells: string[]) => Object.fromEntries(cells.map((cell, i) => [`text|g1/f:${cell}`, text(String(i + 1))]));
+    const ways = (document: DesignDocument) => sightsOf(document).filter(({ word }) => word === "clue").map(({ way, subject, subjects }) => [way, subject, subjects]);
+
+    it("the cell, or the region around it if there is one in the first cell of each", () => {
+      expect(sightsOf(documentOf(square(3), { ...walls, ...numbers("0,0", "1,0") }, shaded))[0]).toMatchObject({
+        way: "region", word: "clue", ordered: false, lost: 0, subjects: ["region", "self"],
+        items: [["f:0,0 f:0,1 f:0,2", { number: 1 }], ["f:1,0 f:2,0 f:1,1 f:2,1 f:1,2 f:2,2", { number: 2 }]],
+      });
+      for (const cells of [["0,0"], ["0,0", "2,0"], ["1,0", "2,0"]]) {
+        expect(ways(documentOf(square(3), { ...walls, ...numbers(...cells) }, shaded)), cells.join(" ")).toEqual([["place", "self", ["self", "region"]]]);
+      }
+      expect(ways(documentOf(square(3), numbers("0,0", "1,0"), shaded))).toEqual([["place", undefined, []]]);
+    });
+
+    it("what the author chooses, and what a rule was given for, whatever is drawn later", () => {
+      const document = documentOf(square(3), { ...walls, ...numbers("0,0", "1,0") }, shaded);
+      const { drawn, puzzle } = meaningOf(document);
+      const { id } = drawn.find(({ sort }) => sort.kind === "text")!;
+      addRule(document, { use: "count in it", with: { group: ["given", `@${id}`], number: "number", star: "@Shade" } }, drawn, puzzle.sights);
+      document.edit((draft) => draft.set("start", "text|g1/f:2,2", text("3")));
+      expect(ways(document)).toEqual([["region", "region", ["self", "region"]]]);
+      mean(document, id, "self");
+      expect(ways(document)).toEqual([["place", "self", ["self", "region"]]]);
+      // It can still be taken back when the regions are gone.
+      mean(document, id, "region");
+      document.edit((draft) => { for (const key of Object.keys(walls)) draft.set("start", key as Key, undefined); });
+      expect(sightsOf(document)[0]).toMatchObject({ way: "region", lost: 3, subjects: ["self", "region"] });
+    });
+
+    it("the cage around it rather than the larger region", () => {
+      const document = documentOf(square(3), { ...walls, "area|#1": cage("1,1", "1,0"), "area|#2": cage("0,1", "0,0"), ...numbers("0,0", "1,0") }, shaded);
+      expect(sightsOf(document).find(({ way }) => way === "region")!.items).toEqual([["f:0,0 f:0,1", { number: 1 }], ["f:1,0 f:1,1", { number: 2 }]]);
+    });
+  });
+
+  it("borders that divide the grid but are meant as single walls: the two cells beside each", () => {
+    const document = documentOf(square(3), Object.fromEntries([0, 1, 2].map((y) => [`border|g1/e:1,${y},W`, wall])), LATIN);
+    mean(document, "m1", "self");
+    expect(document.meaning).toEqual({ marks: { m1: { kind: "border", look: wall.look, on: "side", about: "self" } }, rules: [] });
+    expect(sightsOf(document)[0]).toMatchObject({ way: "place", on: "side", word: "border", subject: "self", places: [["e:1,0,W", null], ["e:1,1,W", null], ["e:1,2,W", null]] });
+    mean(document, "m1", "region");
+    expect(document.meaning).toEqual({ marks: {}, rules: [] });
+    expect(sightsOf(document)[0]).toMatchObject({ way: "parts", subjects: ["region", "self"] });
+  });
+
+  it("a line: its cells from a bulb or a ring on, towards an arrow, or else as it was drawn", () => {
+    const from = (first: LineEnd, last: LineEnd) => {
+      const { items, alike = false } = sightOf(square(3), { "line|#1": line(["0,0", "1,0"], [first, last]) });
+      return [items![0]![0], alike];
+    };
+    const [as, back] = ["f:0,0 f:1,0", "f:1,0 f:0,0"];
+    for (const [first, last] of [["bulb", "none"], ["none", "arrow"], ["ring", "arrow"], ["bar", "arrow"]] as const) {
+      expect([from(first, last), from(last, first)], `${first} ${last}`).toEqual([[as, false], [back, false]]);
+    }
+    expect([from("none", "none"), from("arrow", "arrow")]).toEqual([[as, true], [as, true]]);
+  });
+
   it("a line with branches: its cells, in no order", () => {
     const branched: LineMark = { ...line(["0,0", "1,0"]), runs: [["g1/f:0,0", "g1/f:1,0"], ["g1/f:0,0", "g1/f:0,1"]] };
     expect(sightOf(square(3), { "line|#1": line(["0,0", "1,0"]) })).toMatchObject({ way: "cells", ordered: true });
@@ -135,6 +196,15 @@ describe("What a rule finds with clues", () => {
       ["f:2,0 f:1,0 f:0,0", { number: 2, nth: 1, of: 1, kind: null }],
       ["f:2,2 f:1,2 f:0,2", { number: 0, nth: 0, of: 0, kind: null }],
     ]);
+  });
+
+  it("the first cells of their line, if the author says so", () => {
+    const design = documentOf(square(3), { "text|start/f:0;0": text("3"), "text|end/f:0;0": text("2") }, LATIN).toDesign();
+    for (const side of ["start", "end"] as const) design.grids.set(side, newBlock("g1", "square", { axis: "x", end: side }, 1, { lines: "solid", frame: "thin" }));
+    const document = new DesignDocument(design);
+    expect(sightsOf(document)[0]).toMatchObject({ subject: "line", subjects: ["line", 1, 2] });
+    mean(document, "m1", 2);
+    expect(sightsOf(document)[0]).toMatchObject({ way: "along", subject: 2, items: [["f:0,0 f:1,0", { number: 3 }], ["f:2,0 f:1,0", { number: 2 }]] });
   });
 
   it("several on a line: their order from the outside, and that a line without any has no run", () => {

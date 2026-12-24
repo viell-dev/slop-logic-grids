@@ -3,20 +3,27 @@ import { describe, expect, it } from "vitest";
 import type { DesignDocument } from "../document/document";
 import { readFileSync } from "node:fs";
 import type { Proof } from "@logic-grids/engine";
-import type { Meaning, Play } from "../document/design";
+import type { About, Meaning, Play } from "../document/design";
 import { engine, withEngine } from "../testing/engine";
-import { meaningOf, take } from "../testing/meaning";
+import { mean, meaningOf, take } from "../testing/meaning";
 import { example } from "../testing/pictures";
 import { beginWith, setNumbers, type Entry } from "./edits";
 
 /** The name of a rule, and the mark that it is about. Without one it is about the answer. */
 type Added = [use: string, about?: string];
-interface Given { rules: Added[]; play?: Play }
+/** What some marks are about, where it isn't what usually is meant. */
+type Meant = [about: string, subject: About];
+interface Given { rules: Added[]; play?: Play; meant?: Meant[] }
 /** For a puzzle whose End is still empty, what the author says that the player enters. */
 interface Begun { entry: Entry; numbers?: Meaning["numbers"]; rules: Added[] }
 
 const PUZZLES: Record<string, Given> = {
   "binary-strip": { rules: [["as often as"], ["never three alike"]] },
+  "crowded-board": { meant: [["text clue", 2]], rules: [
+    ["no repeats"],
+    ["in order", "line bulb"], ["add up", "area dashes"], ["add up around", "text corner"], ["add up", "text clue"],
+    ["without a gap", "area round"], ["at least apart", "border"], ["points to", "symbol chevron"], ["so many times", "symbol dot"],
+  ] },
   "diagonal-sums": { rules: [["add up", "text part"], ["no repeats", "text part"]] },
   "edge-loop": { rules: [["one loop around cells"], ["count the sides", "text"], ["never uses", "symbol side"]] },
   "four-elements": { rules: [["no repeats"], ["no repeats", "border heavy"]] },
@@ -60,9 +67,10 @@ function idOf(document: DesignDocument, words: string): string {
 }
 
 describe.runIf(withEngine)("Our own puzzles", () => {
-  it.each(Object.entries(PUZZLES))("%s has the one answer in End", (name, { rules, play }) => {
+  it.each(Object.entries(PUZZLES))("%s has the one answer in End", (name, { rules, play, meant = [] }) => {
     const document = example(name);
     if (play) document.edit((draft) => draft.set("play", "settings", play));
+    for (const [about, subject] of meant) mean(document, idOf(document, about), subject);
     // Whoever takes one of the first three gets the rule that was meant.
     for (const [use, about] of rules) expect(take(document, use, about && idOf(document, about)), use).toBeLessThan(3);
     const { puzzle, entered: { layers } } = meaningOf(document);

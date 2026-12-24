@@ -165,7 +165,12 @@ export type Ground = typeof GROUNDS[number];
  * them. `text` is what all of them say, or what the texts of all areas say. It has a `#` where each has its own number, and
  * is missing if there is nothing but a number.
  */
-export interface Sort { kind: MarkKind; look: Look; on?: Ground; text?: string }
+export interface Sort { kind: MarkKind; look: Look; on?: Ground; text?: string; about?: About }
+/**
+ * What each mark of a sort is about, where the author has chosen it: `self` is the place that it stands on, `region` the
+ * region around it, and a number is so many cells of the line that it stands beside.
+ */
+export type About = "self" | "region" | number;
 
 /**
  * A part of a rule as the engine has it: a list that begins with the name of a piece, or a value. `@m1` stands for a sort

@@ -20,6 +20,7 @@ import { lineWords, plural } from "../geometry/kinds";
 import { readPlace, type Place, type Point } from "../geometry/names";
 import { boundsOf, type Bounds } from "../geometry/outline";
 import { centreOf, distance, dot, outlineOf } from "../geometry/shape";
+import { followLooks } from "../meaning/follow";
 import { caretBar, caretPicture } from "../sheet/caret";
 import { extentOf } from "../sheet/picture";
 import { topAt } from "../sheet/hits";
@@ -2133,6 +2134,7 @@ export class Studio {
       const using = [...DRAWING.map((tool) => state[tool]), ...(state.selected?.using ? [state.selected.using.settings] : [])] as Settings[DrawingToolId][];
       const had = using.filter((settings) => inksOfLook(settings).includes(from)).map((settings) => ({ settings, look: JSON.parse(JSON.stringify(settings)) as object }));
       this.turning = { draft: document.begin(null), from, to, before: selecting.keys, had };
+      followLooks(document, this.turning.draft);
     }
     const { turning } = this;
     turning.to = to;

@@ -1,5 +1,5 @@
 /** What a rule finds with some marks: the places that they stand on, or the cells that each of them is about. */
-import type { AreaMark, Key, LineMark, Mark, SymbolMark, TextMark } from "../document/design";
+import type { About, AreaMark, Key, LineEnd, LineMark, Mark, SymbolMark, TextMark } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { shapeKind } from "../document/symbols";
 import { fillsPlace, paintOf } from "../document/texts";
@@ -14,15 +14,22 @@ import { cellsAt, type Entered } from "./entered";
  * - `place`: each stands on something
  * - `cells`: each covers some cells
  * - `parts`: they divide the grid
+ * - `region`: each stands in one of the parts of the grid
  * - `points`: each points from one cell to the one beside it
  * - `along`: each stands beside a line of cells
  * - `after`: each is about the cells that follow, up to one that the player leaves alone
  */
-export type Way = "place" | "cells" | "parts" | "points" | "along" | "after";
+export type Way = "place" | "cells" | "parts" | "region" | "points" | "along" | "after";
+/** What a mark is about, with the whole `line` that it stands beside. */
+export type Subject = About | "line";
 /** What one of them is about, with its numbers. One that is missing says as much as null. */
 export interface Item { keys: Key[]; cells: Cell[]; numbers: Record<string, number | null> }
 export interface Sight {
   way: Way;
+  /** What each could be about, if the author can choose. The first one is usual. */
+  subjects: readonly Subject[];
+  /** The one of them that counts. */
+  subject?: Subject;
   /** The places of marks with their numbers, where each stands on something. */
   places?: ReadonlyMap<Place, number | null>;
   on: "cell" | "side" | "corner";
@@ -30,11 +37,15 @@ export interface Sight {
   items?: Item[];
   /** Whether the cells of each have an order. */
   ordered: boolean;
+  /** Whether both ends of a line look the same, so that nobody can see where it begins. */
+  alike?: true;
   /** So many marks tell a rule nothing. */
   lost: number;
   /** Whether they only stand in cells that the player leaves alone, so that no rule has to speak about them. */
   idle: boolean;
 }
+
+type Found = Omit<Sight, "subjects" | "subject">;
 
 /** The way that a mark points, in degrees clockwise from up. */
 function facing(mark: Mark): number | undefined {
@@ -48,21 +59,40 @@ function facing(mark: Mark): number | undefined {
 export class Sights {
   /** The cells that the player enters something into. Where they enter it elsewhere, that is all of them. */
   private readonly filled: ReadonlySet<Cell>;
+  /** The region around each cell. The smallest one counts, such as a cage in a box. */
+  private readonly regions = new Map<Cell, Cell[]>();
+  /** The most cells that one line has. */
+  private readonly longest: number;
 
-  constructor(private readonly document: DesignDocument, private readonly entered: Entered) {
+  constructor(private readonly document: DesignDocument, private readonly entered: Entered, drawn: readonly Drawn[]) {
     const { grids, layers } = entered;
     const inCells = layers.filter(({ on }) => on === "cell");
     this.filled = new Set(inCells.length ? inCells.flatMap(({ places }) => places) : grids.flatMap(({ cells }) => [...cells]));
+    const regions = drawn.flatMap(({ sort: { kind }, keys, parts = [] }) => (kind === "area" ? keys.map((key) => this.inOrder((this.mark(key) as AreaMark).cells)) : parts));
+    for (const region of regions.sort((a, b) => b.length - a.length)) for (const cell of region) this.regions.set(cell, region);
+    this.longest = Math.max(...grids.flatMap(({ cells, lattice }) => lattice.axes.flatMap((axis) => {
+      const lines = Map.groupBy(cells, (cell) => lattice.lane(cell, axis));
+      return [...lines.values()].map(({ length }) => length);
+    })));
   }
 
   of(drawn: Drawn): Sight {
-    const way = this.wayOf(drawn);
+    const usual = this.subjectsOf(drawn);
+    const { about: subject = usual[0] } = drawn.sort;
+    // What was chosen stays, also where it makes no sense any more.
+    const subjects = subject === undefined || usual.includes(subject) ? usual : [...usual, subject];
+    return { ...this.read(drawn, subject), subjects, ...(subjects.length && { subject }) };
+  }
+
+  private read(drawn: Drawn, subject: Subject | undefined): Found {
+    const way = this.wayOf(drawn, subject);
     const { sort: { kind, on }, keys } = drawn;
     if (way === "place") return this.placed(drawn);
     const items = way === "cells" ? this.covering(drawn)
       : way === "parts" ? drawn.parts!.filter(([cell]) => this.onGrid(cell!)).map((cells): Item => ({ keys: [], cells, numbers: {} }))
       : way === "points" ? keys.flatMap((key) => this.pointed(key))
-      : way === "along" ? this.beside(keys)
+      : way === "region" ? keys.flatMap((key) => this.around(key))
+      : way === "along" ? this.beside(keys, typeof subject === "number" ? subject : undefined)
       : keys.flatMap((key) => this.following(key));
     const told = new Set(items.flatMap((item) => item.keys));
     const branches = kind === "line" && keys.some((key) => (this.mark(key) as LineMark).runs.length > 1);
@@ -71,26 +101,53 @@ export class Sights {
       // The heavier lines mostly help to count, unless something is written into the boxes between them.
       idle: on === "free" || (on === "heavy" && !this.entered.layers.some(({ tool }) => tool === "Write")),
       // A line with branches has no first and last cell.
-      ordered: way !== "parts" && kind !== "area" && !branches,
+      ordered: way !== "parts" && way !== "region" && kind !== "area" && !branches,
+      ...(kind === "line" && !branches && keys.some((key) => isAlike(this.mark(key) as LineMark)) && { alike: true }),
     };
   }
 
   private mark(key: Key): Mark { return this.document.get("start", key)!; }
 
-  private wayOf({ sort: { kind, on }, keys, parts }: Drawn): Way {
+  /** A number in a cell can be about its region. If there is one in the first cell of each, that is what a player expects. */
+  private subjectsOf({ sort: { kind, on, about }, keys, parts }: Drawn): Subject[] {
+    if (kind === "border" && on !== "heavy") return parts || about === "self" ? ["region", "self"] : [];
+    if (kind !== "text" || !keys.length) return [];
+    if (on === "clue") return ["line", ...Array.from({ length: this.longest - 1 }, (_, i) => i + 1)];
+    if (on !== "cell" && on !== "spot") return [];
+    const cells = keys.map((key) => this.cellOf(key));
+    const regions = cells.map((cell) => this.regions.get(cell));
+    if (!regions.every((region) => region !== undefined)) return about === undefined ? [] : ["self"];
+    const isEachs = keys.length > 1 && new Set(regions).size === keys.length && regions.every((region, i) => region[0] === cells[i]);
+    return isEachs ? ["region", "self"] : ["self", "region"];
+  }
+
+  private wayOf({ sort: { kind, on }, keys, parts }: Drawn, subject: Subject | undefined): Way {
     if (kind === "area" || kind === "line") return "cells";
     if (parts) return "parts";
     if (kind === "text" && on === "clue") return "along";
+    if (kind === "text" && subject === "region") return "region";
     if (on === "side" && keys.length && keys.every((key) => facing(this.mark(key)) !== undefined)) return "points";
-    const isAlone = (key: Key) => !this.filled.has((readPlace(placeOfMark(key, this.mark(key))) as { cell?: Cell }).cell ?? "");
+    const isAlone = (key: Key) => !this.filled.has(this.cellOf(key));
     return kind === "text" && on === "part" && keys.length && keys.every(isAlone) ? "after" : "place";
+  }
+
+  /** Some cells as one reads them, line by line. */
+  private inOrder(cells: readonly Cell[]): Cell[] {
+    const at = new Map(cells.map((cell) => [cell, this.document.fields.of(cell)!.lattice.position(cell)]));
+    return [...cells].sort((a, b) => at.get(a)!.line - at.get(b)!.line || at.get(a)!.at - at.get(b)!.at);
+  }
+
+  /** The cell that a mark stands in. */
+  private cellOf(key: Key): Cell {
+    const place = placeOfMark(key, this.mark(key));
+    return groundIn(place) ?? place;
   }
 
   // ---- Marks on places ---------------------------------------------------------------------------------------------------
 
   private onGrid(place: Place): boolean { return cellsAt(this.entered.grids, place).length > 0; }
 
-  private placed({ sort: { kind, on: ground }, keys }: Drawn): Sight {
+  private placed({ sort: { kind, on: ground }, keys }: Drawn): Found {
     const on = ground === "side" || ground === "half" ? "side" : ground === "corner" ? "corner" : "cell";
     const places = new Map<Place, number | null>();
     let lost = 0;
@@ -118,6 +175,11 @@ export class Sights {
     });
   }
 
+  private around(key: Key): Item[] {
+    const cells = this.regions.get(this.cellOf(key));
+    return cells ? [{ keys: [key], cells, numbers: { number: readText((this.mark(key) as TextMark).text).number } }] : [];
+  }
+
   /** The two cells at a sign, the one that it points to last. */
   private pointed(key: Key): Item[] {
     const mark = this.mark(key);
@@ -134,9 +196,10 @@ export class Sights {
 
   /**
    * The line of cells at each clue, seen from there. `nth` counts the clues of a line from the outermost one, and `of` is how
-   * many there are. If the clues of a line are its runs, a line without any clue has no run.
+   * many there are. If the clues of a line are its runs, a line without any clue has no run. Without `first`, each is about
+   * all cells of its line.
    */
-  private beside(keys: readonly Key[]): Item[] {
+  private beside(keys: readonly Key[], first?: number): Item[] {
     const { document, entered: { grids, layers } } = this;
     const wanted = new Set(keys);
     const colours = layers.find(({ numberOf }) => numberOf);
@@ -154,7 +217,7 @@ export class Sights {
       }
       for (const [lane, line] of [...lines].sort(([a], [b]) => a - b)) {
         const along = (cell: Cell) => dot(centreOf(lattice, cell), lattice.heading(axis)) * (end === "start" ? 1 : -1);
-        const seen = line.sort((a, b) => along(a) - along(b));
+        const seen = line.sort((a, b) => along(a) - along(b)).slice(0, first);
         const slot = ([key, mark]: [Key, TextMark]) => block.lattice.position(placeOfMark(key, mark)).at;
         const all = clues.filter((clue) => block.lattice.position(placeOfMark(...clue)).line === lane).sort((a, b) => slot(b) - slot(a));
         const none = all.length === 1 && all[0]![1].text.trim() === "0";
@@ -201,9 +264,11 @@ function groundIn(place: Place): Place | null {
   return "cell" in read ? read.cell : read.kind === "half" ? read.side : place;
 }
 
-/** The stops of a line from its first one, which is where a bulb or a ring is. */
-function stopsOf({ runs, look: { ends } }: LineMark): Place[] {
+/** What a line rather begins with comes first. */
+const END_ORDER: Record<LineEnd, number> = { bulb: 0, ring: 0, none: 1, bar: 1, arrow: 2 };
+/** The stops of a line from its first one, which its ends tell. If they don't, it is the one that it was drawn from. */
+function stopsOf({ runs, look: { ends: [first, last] } }: LineMark): Place[] {
   const stops = runs.flat();
-  const begins = (end: string) => end === "bulb" || end === "ring";
-  return runs.length === 1 && begins(ends[1]) && !begins(ends[0]) ? stops.reverse() : stops;
+  return runs.length === 1 && END_ORDER[last] < END_ORDER[first] ? stops.reverse() : stops;
 }
+const isAlike = ({ look: { ends: [first, last] } }: LineMark): boolean => END_ORDER[first] === END_ORDER[last];

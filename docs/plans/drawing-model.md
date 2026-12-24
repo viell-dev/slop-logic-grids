@@ -111,10 +111,14 @@ how a puzzle looks or plays.
 - **`marks`** names each sort of mark that a rule speaks about. A sort is all marks in Start of one
   kind and look on one kind of place, so a mark that is drawn later belongs to it. Lines and areas
   lie on many places and have no `on`. `heavy` stands for the heavier lines of a grid, which are no
-  marks. A sort leaves the file with its last rule.
+  marks. A sort leaves the file with its last rule, unless it has `about`.
   - **`text`** is what all texts of a sort say, or those that belong to its areas. A number is no
     part of it: `12×` and `6×` are both `#×`, and `12` has no `text`. Signs that point are all `<`.
   - **The paint of a clue** is no part of the look, as it says which colour the clue counts.
+  - **`about`** says what each mark of the sort is about, where the author has chosen it or where it
+    depends on the other marks: `self` for the place that it stands on, `region` for the region
+    around it, and a number for so many cells of the line that it stands beside. For borders `self`
+    means that they are single walls, although they divide the grid.
 - **`rules`** are ready-made rules of the engine. `use` is the name of one, and `with` holds what
   its blanks are filled with, as in [the engine's own files](../../crates/rules/FILE.md). `@m1`
   stands for a sort, and `@Write` for what the player writes. `@Shade`, `@Place`, `@Trace` and
