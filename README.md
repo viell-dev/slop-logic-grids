@@ -19,7 +19,7 @@ designer. In [Rules](#rules-that-the-program-can-check) you say what your marks 
 tells you whether the puzzle has exactly one solution. So far this works for one grid, with
 ready-made rules.
 
-![A small number puzzle with a thermometer, a cage, ringed numbers and clues on all four sides, the settings for lines and the rules beside it](./docs/images/designer.png)
+![A number puzzle in the designer with a thermometer, three dashed cages, black dots, inequality signs and a ringed number, and the settings for lines beside it](./docs/images/designer.png)
 
 ## Run it
 
@@ -165,7 +165,7 @@ Some marks are about more than the place where they stand:
   can be its runs, in order. The paint of a clue says which colour it counts.
 - **A number in half of a dark cell** is about the cells that follow, up to the next dark one.
 
-Try it with `dots-and-cages.json`, `four-elements.json`, `edge-loop.json` or
+Try it with `one-of-each.json`, `dots-and-cages.json`, `four-elements.json`, `edge-loop.json` or
 `split-colour-picture.json` from [the examples](./apps/designer/examples/). For now it works for one
 grid. Drawing, sharing and playing never need these rules, and the player doesn't see them.
 

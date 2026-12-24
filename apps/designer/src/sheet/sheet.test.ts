@@ -8,6 +8,7 @@ import { wedgeAt } from "../document/pieces";
 import { newDesign, rectangle } from "../document/newDesign";
 import { toSheet } from "../geometry/fields";
 import type { Point } from "../geometry/names";
+import { outlineShapes } from "./areaShapes";
 import { contrast, inkOn, seen } from "./contrast";
 import { gridShapes, paperOf } from "./gridShapes";
 import { SHEET } from "../document/inks";
@@ -293,8 +294,8 @@ describe("the total of a cage", () => {
     const scene = sceneOf(document);
     const field = document.fields.list[0]!;
     const laid = layText(field, "g1/f:1,1#0", total, [total], undefined, crowdAt(scene, "start", field, "g1/f:1,1#0"));
-    const outline = String(markParts(scene, "area|#1", document.marks("start").get("area|#1")!)!.shapes[0]!.attributes.d);
-    return { field, laid, outline };
+    const stretches = markParts(scene, "area|#1", document.marks("start").get("area|#1")!)!.shapes.map(({ attributes }) => attributes);
+    return { field, laid, stretches, outline: stretches.map(({ d }) => d).join("") };
   };
   const ring: Mark = { look: { ink: "#1a2030", size: 0.4, weight: 400, face: "sans", backing: "ring" }, text: "2" };
   const dot = (line?: "keep"): Mark => ({ look: { shape: "dot", ink: "#1a2030", size: 0.3, ...(line ? { line } : {}) } });
@@ -316,6 +317,20 @@ describe("the total of a cage", () => {
     expect(outline.match(/M/g)).toHaveLength(1);
     expect(caged({ "symbol|g1/v:2,2": dot() }).outline.match(/M/g)).toHaveLength(2);
     expect(caged({ "symbol|g1/v:2,2": dot("keep") }).outline).toBe(outline);
+  });
+
+  it("leaves whole dashes on every stretch of the outline, and no speck at an end", () => {
+    const rim: Point[] = [[0, 0], [2, 0], [2, 1], [0, 1]];
+    const boxes: Point[][] = [[[-1, -1], [0.4, -1], [0.4, 0.4], [-1, 0.4]], [[1.7, 0.7], [3, 0.7], [3, 2], [1.7, 2]]];
+    const shapes = outlineShapes({ outline: "dashes", ink: "auto", width: 0.04 }, { rims: [rim], inner: 0.5, unit: 1 }, "#1a2030", boxes);
+    const counts = shapes.map(({ attributes }) => {
+      const points = String(attributes.d).slice(1).split("L").map((point) => point.split(" ").map(Number) as [number, number]);
+      const length = points.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - points[i]![0], y - points[i]![1]), 0);
+      const [dash, gap] = String(attributes["stroke-dasharray"]).split(" ").map(Number) as [number, number];
+      return length / (dash + gap);
+    });
+    expect(counts).toHaveLength(2);
+    for (const count of counts) expect(count).toBeCloseTo(Math.round(count), 2);
   });
 });
 

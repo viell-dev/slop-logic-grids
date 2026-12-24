@@ -7,7 +7,7 @@ import type { AreaLook } from "../document/design";
 import type { Point } from "../geometry/names";
 import { cross, distance, subtract } from "../geometry/shape";
 import { dashes } from "./borderShapes";
-import { areaOf, insetBy, partedPath, roundedPath } from "./outlinePath";
+import { areaOf, insetBy, partedPaths, roundedPath } from "./outlinePath";
 import { path, type Shape } from "./shapes";
 import { pixels } from "./units";
 
@@ -48,11 +48,12 @@ export function outlineShapes(look: AreaLook, { rims, inner, unit }: AreaRims, i
   const width = pixels(look.width * unit);
   return loops.flatMap((loop) => {
     const length = loop.reduce((sum, p, i) => sum + distance(p, loop[(i + 1) % loop.length]!), 0);
-    const dashed = look.outline === "dashes" ? dashes("dashed", width, pixels(length)) : {};
-    const d = (boxes.length ? partedPath(loop, radius, boxes) : null) ?? roundedPath(loop, radius);
-    return d ? [path(d, {
-      fill: "none", stroke: ink, "stroke-width": width, "stroke-linejoin": look.outline === "sides" ? "miter" : "round", ...dashed,
-    })] : [];
+    const stretches = (boxes.length ? partedPaths(loop, radius, boxes) : null) ?? [{ d: roundedPath(loop, radius), length }];
+    // The dashes of every stretch fit its own length, so that none of them ends in a speck.
+    return stretches.map((stretch) => path(stretch.d, {
+      fill: "none", stroke: ink, "stroke-width": width, "stroke-linejoin": look.outline === "sides" ? "miter" : "round",
+      ...(look.outline === "dashes" ? dashes("dashed", width, pixels(stretch.length)) : {}),
+    }));
   });
 }
 
