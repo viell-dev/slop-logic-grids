@@ -147,6 +147,16 @@ fn what_is_asked_about_parts_of_areas() {
             rules.push(json!({ "each": ["a", areas()], "must": [quantifier, "x", of("a"), says] }));
             rules.push(json!({ "must": [quantifier, "x", area(&first), ["not", says]] }));
         }
+        let next = json!(["last", ["at", "x", "cell"]]);
+        for says in [
+            json!(["in", "x", part(&json!("c"))]),
+            // Which area is asked for differs from cell to cell.
+            json!(["in", "x", part(&x)]),
+            json!(["in", first, area(&next)]),
+        ] {
+            let holds = json!([quantifier, "x", area(&first), says]);
+            rules.push(json!({ "each": ["c", cells()], "must": holds }));
+        }
         let inside = json!([
             quantifier,
             "x",
@@ -182,6 +192,36 @@ fn what_is_asked_about_parts_of_areas() {
         }
     }
     assert!(counts.len() > 10, "{counts:?}");
+}
+
+/// The solver has a quick condition for one piece, but it can't say that there are several.
+#[test]
+fn an_area_can_be_kept_in_several_pieces() {
+    let shaded = json!(["and", ["in", "x", of("a")], ["value", "shade", "x"]]);
+    let whole = json!(["connected", "x", cells(), shaded, "by side"]);
+    let mut counts = BTreeSet::new();
+    for must in [
+        json!(["not", whole]),
+        json!([
+            "and",
+            ["not", whole],
+            ["some", "x", of("a"), ["has", "dot", "x"]]
+        ]),
+        json!(["if", whole, ["=", 1, ["count", "x", of("a")]]]),
+        whole.clone(),
+    ] {
+        for quantifier in ["all", "some"] {
+            let rest = json!({
+                "layers": { "wall": { "on": "inner side" }, "shade": { "on": "cell" } },
+                "marks": { "dot": { "on": "cell", "at": ["f:0,0"] } },
+                "areas": { "area": { "walls": "wall" } },
+                "rules": [{ "must": [quantifier, "a", areas(), must] }],
+            });
+            counts.insert(agree(&puzzle(("square", 2, 2), &rest)));
+            counts.insert(agree(&puzzle(("square", 3, 1), &rest)));
+        }
+    }
+    assert!(counts.len() > 5, "{counts:?}");
 }
 
 /// The first two of three sides never keep cells apart, but the third one does.
@@ -282,6 +322,12 @@ fn areas_are_counted_where_they_meet() {
         }
     }
     assert!(counts.len() > 15, "{counts:?}");
+
+    // A position isn't about the cells of an area.
+    let second = json!(["=", 2, ["position", "a", areas()]]);
+    let count = json!(["count", "a", areas(), second]);
+    let whole = walls(("square", 2, 2), &json!([{ "must": ["=", 0, count] }]));
+    assert_eq!(whole, 1);
 }
 
 /// The solver is asked about single places up to some number of them, and adds up over the whole

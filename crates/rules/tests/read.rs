@@ -463,6 +463,29 @@ fn hexagons_have_nothing_only_by_a_corner() {
     );
 }
 #[test]
+fn hexagons_make_a_large_hexagon() {
+    let rows = |wide: i32, high: i32| {
+        let puzzle = json!({
+            "version": 1,
+            "grid": { "kind": "hexagon", "wide": wide, "high": high },
+            "layers": { "x": { "on": "cell" } },
+            "rules": [],
+        });
+        let puzzle = Puzzle::read(&puzzle.to_string()).unwrap();
+        let mut rows = std::collections::BTreeMap::new();
+        for name in &puzzle.grid().names[Spot::Cell] {
+            let (_, row) = name.split_once(',').unwrap();
+            *rows.entry(row.to_owned()).or_insert(0) += 1;
+        }
+        rows.into_values().collect::<Vec<_>>()
+    };
+    assert_eq!(rows(5, 5), [3, 4, 5, 4, 3]);
+    assert_eq!(rows(4, 7), [1, 2, 3, 4, 3, 2, 1]);
+    // No row is empty, however high it is.
+    assert_eq!(rows(2, 9), [1, 2, 1]);
+    assert_eq!(rows(1, 4), [1]);
+}
+#[test]
 fn only_a_grid_with_levels_has_pillars() {
     let found = |levels: i32| {
         let puzzle = json!({

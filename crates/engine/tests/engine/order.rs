@@ -264,6 +264,22 @@ fn an_area_that_is_not_there_has_no_shape() {
     // first is shaded makes no difference.
     assert_eq!(ways("first", "last"), 4);
     assert_eq!(ways("last", "first"), 4);
+
+    // Here it is printed that the last cell is in none.
+    let ways = |how_many: usize| {
+        let bank = ["f:0,0", "f:1,0", "f:2,0"][..how_many].iter();
+        let fixed = json!(["at", ["first", ["given", "bank"]], "cell"]);
+        let rest = json!({
+            "layers": { "wall": { "on": "inner side" } },
+            "marks": { "dot": { "on": "cell", "at": ["f:0,0"] } },
+            "sets": { "bank": [{ "cells": bank.collect::<Vec<_>>() }] },
+            "areas": { "area": { "walls": "wall", "of": ["c", ["has", "dot", "c"]] } },
+            "rules": [{ "must": ["not", ["same shape", fixed, own("last"), "moved"]] }],
+        });
+        agree(&puzzle(("square", 3, 1), &rest))
+    };
+    assert_eq!(ways(1), 4);
+    assert_eq!(ways(2), 4);
 }
 
 /// The solver compares the shapes of areas itself. So every kind of area comes up here, and only some
