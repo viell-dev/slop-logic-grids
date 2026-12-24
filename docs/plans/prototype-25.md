@@ -25,8 +25,8 @@ plan](https://github.com/viell-dev/slop-logic-grids/issues/293) on the same day.
 
 ## What the author does
 
-The example is [Crowded board](../images/designer.png), a small number puzzle of ours with a
-thermometer, a dashed cage, a black dot and more.
+The example is [Crowded board](../../apps/designer/examples/crowded-board.json), a small number
+puzzle of ours with a thermometer, a dashed cage, a black dot and more.
 
 1. **They draw it,** and its answer in End, as today.
 2. **They open Rules,** a new view beside Start, End and Play. On the right it already says what the

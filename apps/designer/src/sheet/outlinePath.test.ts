@@ -1,11 +1,12 @@
 /** Outlines whose corners turn in arcs, and the openings that boxes leave in them. */
 import { describe, expect, it } from "vitest";
 import type { Point } from "../geometry/names";
-import { partedPath as partedIn, roundedPath as roundedIn } from "./outlinePath";
+import { partedPaths, roundedPath as roundedIn } from "./outlinePath";
 
 /** Paths are written in pixels of the sheet, 56 to a cell, so the outlines here are given in pixels as well. */
 const cells = (points: readonly Point[]): Point[] => points.map(([x, y]) => [x / 56, y / 56]);
-const partedPath = (loop: readonly Point[], radius: number, boxes: readonly (readonly Point[])[]) => partedIn(cells(loop), radius / 56, boxes.map(cells));
+const parted = (loop: readonly Point[], radius: number, boxes: readonly (readonly Point[])[]) => partedPaths(cells(loop), radius / 56, boxes.map(cells));
+const partedPath = (...given: Parameters<typeof parted>) => parted(...given)?.map(({ d }) => d).join("") ?? null;
 const roundedPath = (loop: readonly Point[], radius: number) => roundedIn(cells(loop), radius / 56);
 
 const SQUARE: Point[] = [[0, 0], [100, 0], [100, 100], [0, 100]];
@@ -52,6 +53,13 @@ describe("an outline that boxes open", () => {
     expect(partedPath(SQUARE, 30, [box(-10, -10, 110, 110)])).toBe("");
   });
 
+  it("tells how long each stretch is, also around an arc", () => {
+    const lengths = (radius: number, ...boxes: Point[][]) => parted(SQUARE, radius, boxes)!.map(({ length }) => Math.round(length * 56));
+    expect(lengths(0, box(40, -10, 60, 10), box(90, 30, 110, 50))).toEqual([290, 70]);
+    // Three quarters of a circle and the sides between them, without what the box takes of two sides.
+    expect(lengths(50, box(-10, -10, 50, 50))).toEqual([Math.round(0.75 * 2 * Math.PI * 50)]);
+  });
+
   it("opens an arc where the box begins and ends on it, whichever way the box is turned", () => {
     const corner = box(-10, -10, 25, 25);
     const d = partedPath(SQUARE, 30, [corner])!;
@@ -62,7 +70,7 @@ describe("an outline that boxes open", () => {
     expect([Math.max(...start), Math.max(...end)].map((value) => Number(value.toFixed(1)))).toEqual([25, 25]);
     expect(points.length).toBeGreaterThan(along(roundedPath(SQUARE, 30)).length * 0.9);
     const turned: Point[] = [[0, -20], [20, 0], [0, 20], [-20, 0]];
-    const parted = along(partedPath(SQUARE, 30, [turned])!);
-    expect(parted.some(([x, y]) => Math.abs(x) + Math.abs(y) < 19.9)).toBe(false);
+    const rest = along(partedPath(SQUARE, 30, [turned])!);
+    expect(rest.some(([x, y]) => Math.abs(x) + Math.abs(y) < 19.9)).toBe(false);
   });
 });

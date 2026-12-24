@@ -68,11 +68,11 @@ export function roundedPath(loop: readonly Point[], radius: number): string {
 
 const arcTo = ({ radius, sweep }: Turn, to: Point): string => `A${pixels(radius)} ${pixels(radius)} 0 0 ${sweep} ${at(to)}`;
 
-/**
- * The path of a loop without the stretches that lie in boxes, or null when it lies clear of them all. A box is any convex
- * outline. Each stretch that is left is a path of its own.
- */
-export function partedPath(loop: readonly Point[], radius: number, boxes: readonly (readonly Point[])[]): string | null {
+/** One stretch of an outline, and how long it is on the sheet. */
+export interface Stretch { d: string; length: number }
+
+/** The stretches of a loop that don't lie in boxes, or null when it lies clear of them all. A box is any convex outline. */
+export function partedPaths(loop: readonly Point[], radius: number, boxes: readonly (readonly Point[])[]): Stretch[] | null {
   const pieces: Piece[] = radius
     ? turnsOf(loop, radius).flatMap((turn, i, turns) => [
       { from: turns[(i + turns.length - 1) % turns.length]!.to, to: turn.from, turn: null },
@@ -96,10 +96,13 @@ export function partedPath(loop: readonly Point[], radius: number, boxes: readon
   });
   // The loop is closed, so its last stretch may go on into its first.
   if (runs.length > 1 && goesOn && runs[0]![0]!.span[0] === 0) runs[0]!.unshift(...runs.pop()!);
-  return runs.map((run) => `M${at(pointOn(run[0]!.piece, run[0]!.span[0]))}${run.map(({ piece, span }) => {
-    const end = pointOn(piece, span[1]);
-    return piece.turn ? arcTo(piece.turn, end) : `L${at(end)}`;
-  }).join("")}`).join("");
+  return runs.map((run) => ({
+    d: `M${at(pointOn(run[0]!.piece, run[0]!.span[0]))}${run.map(({ piece, span }) => {
+      const end = pointOn(piece, span[1]);
+      return piece.turn ? arcTo(piece.turn, end) : `L${at(end)}`;
+    }).join("")}`,
+    length: run.reduce((sum, { piece: { from, to, turn }, span }) => sum + (span[1] - span[0]) * (turn ? turn.radius * Math.abs(turn.by) : distance(from, to)), 0),
+  }));
 }
 
 /** A part of a piece, from one part of its length to another. */
