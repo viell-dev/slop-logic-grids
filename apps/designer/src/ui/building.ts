@@ -100,6 +100,8 @@ export function useBuilding(document: DesignDocument, { reading, rows }: Ruling)
   const search = ref("");
   /** Only what is about these marks, after a click on them. */
   const only = ref<string | null>(null);
+  /** The marks of a click that came before the engine said what fits. */
+  let early: string | null = null;
   const trouble = ref("");
 
   const engine = startEngine;
@@ -149,11 +151,15 @@ export function useBuilding(document: DesignDocument, { reading, rows }: Ruling)
       from = null;
       if (selected.value && ![...blocksIn(told.blocks)].some(({ path }) => isAt(path, selected.value!.path))) select(null);
     }
-    if (!selected.value) return;
-    const told = await builder.fill(text, { rule: position, path: selected.value.path });
-    if (isStale) return;
-    // A block that nothing can take the place of can still have words to exchange.
-    fits.value = "problems" in told ? { fits: [], number: false } : told;
+    if (selected.value) {
+      const told = await builder.fill(text, { rule: position, path: selected.value.path });
+      if (isStale) return;
+      // A block that nothing can take the place of can still have words to exchange.
+      fits.value = "problems" in told ? { fits: [], number: false } : told;
+    }
+    const id = early;
+    early = null;
+    if (id !== null) aim(id);
   }
   watch([file, selected], () => void ask());
 
@@ -196,6 +202,13 @@ export function useBuilding(document: DesignDocument, { reading, rows }: Ruling)
     return number ? [{ group: "number", text: String(Number(wanted)), marks: [], part: { path: number.path, tree: Number(wanted) } }, ...list] : list;
   });
 
+  /** The one that Enter takes: rather what has the words of the author side by side than what has them somewhere. */
+  const closest = computed((): number => {
+    const wanted = search.value.trim().toLowerCase();
+    const first = (is: (text: string) => boolean) => found.value.findIndex(({ text }) => is(text.toLowerCase()));
+    return [first((text) => text === wanted), first((text) => ` ${text}`.includes(` ${wanted}`)), 0].find((at) => at >= 0)!;
+  });
+
   // ---- What the author does ------------------------------------------------------------------------------------------------
 
   function select(next: Selected | null): void {
@@ -232,6 +245,10 @@ export function useBuilding(document: DesignDocument, { reading, rows }: Ruling)
   }
   /** Takes what is about some marks. If there is more than one such thing, only these are listed. */
   function aim(id: string): void {
+    if (!fits.value && (selected.value ?? from)) {
+      early = id;
+      return;
+    }
     const about = options.value.filter(({ marks }) => marks.includes(id));
     if (about.length === 1) return pick(about[0]!);
     only.value = about.length ? id : null;
@@ -242,6 +259,7 @@ export function useBuilding(document: DesignDocument, { reading, rows }: Ruling)
     fresh.value = EMPTY;
     built.value = null;
     shown = null;
+    early = null;
     select(null);
     from = { path: [] };
   }
@@ -278,5 +296,5 @@ export function useBuilding(document: DesignDocument, { reading, rows }: Ruling)
     mine = now[index.value!];
   }, { flush: "sync" });
 
-  return { index, rule, isNew, built, selected, block, isGap, search, only, found, wantsNumber, trouble, select, pick, clear, aim, open, begin, close };
+  return { index, rule, isNew, built, selected, block, isGap, search, only, found, closest, wantsNumber, trouble, select, pick, clear, aim, open, begin, close };
 }

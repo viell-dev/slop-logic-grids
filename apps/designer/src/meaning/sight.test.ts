@@ -174,14 +174,14 @@ describe("What a rule finds with", () => {
 
   it("a line: its cells from a bulb or a ring on, towards an arrow, or else as it was drawn", () => {
     const from = (first: LineEnd, last: LineEnd) => {
-      const { items, alike = false } = sightOf(square(3), { "line|#1": line(["0,0", "1,0"], [first, last]) });
-      return [items![0]![0], alike];
+      const { items, alike, told } = sightOf(square(3), { "line|#1": line(["0,0", "1,0"], [first, last]) });
+      return [items![0]![0], alike ? "alike" : told];
     };
     const [as, back] = ["f:0,0 f:1,0", "f:1,0 f:0,0"];
-    for (const [first, last] of [["bulb", "none"], ["none", "arrow"], ["ring", "arrow"], ["bar", "arrow"]] as const) {
-      expect([from(first, last), from(last, first)], `${first} ${last}`).toEqual([[as, false], [back, false]]);
+    for (const [first, last, told] of [["bulb", "none", "bulb"], ["none", "arrow", "arrow"], ["ring", "arrow", "ring"], ["bar", "arrow", "arrow"]] as const) {
+      expect([from(first, last), from(last, first)], `${first} ${last}`).toEqual([[as, told], [back, told]]);
     }
-    expect([from("none", "none"), from("arrow", "arrow")]).toEqual([[as, true], [as, true]]);
+    expect([from("none", "none"), from("arrow", "arrow")]).toEqual([[as, "alike"], [as, "alike"]]);
   });
 
   it("a line with branches: its cells, in no order", () => {

@@ -155,7 +155,7 @@ const listed = computed(() => rows.value.map((row) => ({ row, told: sightWords(r
 function sightWords({ id, keys, sort: { kind } }: Row): Told | null {
   const sight = reading.value.puzzle?.sights.get(id);
   if (!sight) return null;
-  const { way, lost, subject, subjects, alike, joined, unread } = sight;
+  const { way, lost, subject, subjects, alike, told, joined, unread } = sight;
   const some = lost === keys.length ? (lost === 1 ? "It" : "They") : `${lost} of them`;
   const why = way === "place" || way === "cells" ? `as ${lost === 1 ? "it lies" : "they lie"} beside the grid` : "as it isn't clear which cells are meant";
   const missing = [
@@ -166,7 +166,7 @@ function sightWords({ id, keys, sort: { kind } }: Row): Told | null {
   const isPlain = subject === (kind === "border" ? "region" : "self") && opened.value !== id;
   if (subject !== undefined && !isPlain) return { before: kind === "border" ? "They are" : "Each is about", subject, subjects, after: `${way === "along" ? " of its line, seen from there" : ""}. ${missing}` };
   const words = way === "points" ? "Each is about the two cells beside it." : way === "after" ? "Each is about the cells that follow it."
-    : alike && opened.value === id ? "Each begins where you began to draw it." : "";
+    : opened.value !== id ? "" : alike ? "Each begins where you began to draw it." : told ? `Each ${told === "arrow" ? "ends" : "begins"} at its ${told}.` : "";
   return words || missing ? { before: lost === keys.length ? missing : `${words} ${missing}`, subjects: [], after: "" } : null;
 }
 const inList = (words: readonly string[]) => upper(new Intl.ListFormat("en").format(words));
