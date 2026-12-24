@@ -3,6 +3,7 @@
 use crate::clash::Blame;
 use crate::compare::{Difference, Found, Wordings};
 use crate::prove::{Judgement, Verdict, judge};
+use crate::recognise::Likeness;
 use logic_grids_rules::{
     About, Answer, Bit, Block, Blocks, Broken, Build, Choice, Draft, Elsewhere, Fill, Fit, Halt,
     Halted, Layer, Note, Of, Offer, PathStep, Phrased, Place, Problem, Puzzle, Sentence, Sentences,
@@ -97,20 +98,21 @@ pub fn offer(file: &str, question: &str, stop: &dyn Fn() -> bool) -> Value {
         }
     };
     match ask() {
-        Ok(offers) => {
-            let offers = offers.iter().map(|one| {
-                let Offer {
-                    name, with, says, ..
-                } = one;
-                let offer = json!({ "use": name, "with": with, "parts": parts(says) });
-                match &one.fit {
-                    Some(one) => crate::json::with(offer, "fit", fit(one)),
-                    None => offer,
-                }
-            });
-            json!({ "offers": offers.collect::<Vec<_>>() })
-        }
+        Ok(offers) => json!({ "offers": offers.iter().map(offered).collect::<Vec<_>>() }),
         Err(problem) => told(&[problem]),
+    }
+}
+fn offered(offer: &Offer) -> Value {
+    let Offer {
+        name,
+        with: blanks,
+        says,
+        fit: found,
+    } = offer;
+    let told = json!({ "use": name, "with": blanks, "parts": parts(says) });
+    match found {
+        Some(found) => with(told, "fit", fit(found)),
+        None => told,
     }
 }
 
@@ -174,13 +176,21 @@ fn fitting(fill: &Fill) -> Value {
     }
 }
 
-/// The rule that a question is about, and the path in it.
-fn open(file: &str, question: &str) -> Result<(Build, Vec<PathStep>), Problem> {
+fn number(at: &Value) -> Option<usize> {
+    at.as_u64().and_then(|at| usize::try_from(at).ok())
+}
+/// A question about a rule, and the position of the rule.
+fn about_a_rule(question: &str) -> Result<(Value, usize), String> {
     let question: Value = serde_json::from_str(question)
         .map_err(|error| format!("This is not a question about a rule. {error}."))?;
-    let number = |at: &Value| at.as_u64().and_then(|at| usize::try_from(at).ok());
     let rule = number(&question["rule"]);
     let rule = rule.ok_or_else(|| "Say which rule, by its position.".to_string())?;
+    Ok((question, rule))
+}
+
+/// The rule that a question is about, and the path in it.
+fn open(file: &str, question: &str) -> Result<(Build, Vec<PathStep>), Problem> {
+    let (question, rule) = about_a_rule(question)?;
     let step = |step: &Value| match step {
         Value::String(name) => Some(PathStep::Name(name.clone())),
         step => number(step).map(PathStep::At),
@@ -311,10 +321,7 @@ fn wordings(puzzle: &Puzzle, question: &str) -> Result<[Vec<usize>; 3], String> 
     let question: Value = serde_json::from_str(question)
         .map_err(|error| format!("This is not a question about rules. {error}."))?;
     let read = |name: &str| -> Result<Vec<usize>, String> {
-        let rule = |at: &Value| {
-            let at = at.as_u64().and_then(|at| usize::try_from(at).ok());
-            at.filter(|&at| at < puzzle.rules().len())
-        };
+        let rule = |at: &Value| number(at).filter(|&at| at < puzzle.rules().len());
         let list = match question.get(name) {
             None if name == "granted" => return Ok(vec![]),
             list => list.and_then(Value::as_array),
@@ -344,6 +351,21 @@ fn compared(puzzle: &Puzzle, difference: &Difference) -> Value {
         }
     }
     said
+}
+
+/// Looks for a ready-made rule that means the same as a rule of the author. `question` names that by
+/// its position, as `{"rule": 2}`. Nothing else in the puzzle matters, just as for `compare`.
+#[must_use]
+pub fn recognise(file: &str, question: &str, stop: &dyn Fn() -> bool) -> Value {
+    let ask = || -> Result<_, Vec<_>> {
+        let (_, rule) = about_a_rule(question).map_err(|text| vec![Problem::from(text)])?;
+        Ok(match crate::recognise(file, rule, stop)? {
+            Likeness::Same(offer) => json!({ "verdict": "same", "offer": offered(&offer) }),
+            Likeness::None => json!({ "verdict": "different" }),
+            Likeness::Unknown(why) => unknown(why),
+        })
+    };
+    ask().unwrap_or_else(|problems| told(&problems))
 }
 
 fn with(mut value: Value, key: &str, more: impl Into<Value>) -> Value {

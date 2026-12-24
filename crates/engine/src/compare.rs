@@ -1,5 +1,5 @@
 //! Finds out whether two rules mean the same.
-use crate::prove::{STOPPED, ask_one};
+use crate::prove::{STOPPED, ask_any, ask_one};
 use crate::translate::translate_rules;
 use logic_grids_rules::{Answer, Halted, Puzzle, What, check_rules};
 
@@ -81,10 +81,23 @@ fn only(
         .copied()
         .filter(|k| !holds.contains(k))
         .collect();
-    let broken = &broken[..];
+    look_for(puzzle, &holds, Some(&broken), stop)
+}
+
+/// Looks for an answer that obeys some rules. With `broken`, it has to break one of those.
+pub fn look_for(
+    puzzle: &Puzzle,
+    holds: &[usize],
+    broken: Option<&[usize]>,
+    stop: &dyn Fn() -> bool,
+) -> Found {
     let look = || -> Result<Found, Halted> {
-        let asked = translate_rules(puzzle, &holds, Some(broken), true, stop)?;
-        let outcome = ask_one(&asked.model, stop);
+        let asked = translate_rules(puzzle, holds, broken, true, stop)?;
+        let outcome = if asked.breaks.is_empty() {
+            ask_one(&asked.model, stop)
+        } else {
+            ask_any(&asked.model, &asked.breaks, stop)
+        };
         let Some(found) = outcome.answers.first() else {
             return if outcome.stopped {
                 Err(STOPPED)
@@ -93,16 +106,18 @@ fn only(
             };
         };
         let answer = asked.read(found);
-        let wrong = check_rules(puzzle, &holds, &answer, stop)?;
+        let wrong = check_rules(puzzle, holds, &answer, stop)?;
         assert!(
             wrong.is_empty(),
             "the solver found an answer that breaks {wrong:?}"
         );
-        let wrong = check_rules(puzzle, broken, &answer, stop)?;
-        assert!(
-            wrong.iter().any(|one| matches!(one.what, What::Rule(_))),
-            "the solver found an answer that breaks none of {broken:?}"
-        );
+        if let Some(broken) = broken {
+            let wrong = check_rules(puzzle, broken, &answer, stop)?;
+            assert!(
+                wrong.iter().any(|one| matches!(one.what, What::Rule(_))),
+                "the solver found an answer that breaks none of {broken:?}"
+            );
+        }
         Ok(Found::Example(answer))
     };
     look().unwrap_or_else(Found::Unknown)

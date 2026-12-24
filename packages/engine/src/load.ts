@@ -1,4 +1,4 @@
-import type { About, Built, Check, Clash, Comparison, Draft, Fits, Notes, Offers, Path, Problems, Proof, Question, Sentences } from "./said.ts";
+import type { About, Built, Check, Clash, Comparison, Draft, Fits, Notes, Offers, Path, Problems, Proof, Question, Recognised, Sentences } from "./said.ts";
 
 export type Limit = {
   /** Milliseconds. */
@@ -29,6 +29,8 @@ export type Engine = {
   clash(puzzle: string, limit: Limit): Clash | Problems;
   /** Tells whether two rules mean the same. What is printed of the solution makes no difference. */
   compare(puzzle: string, question: Question, limit: Limit): Comparison | Problems;
+  /** Looks for a ready-made rule that means the same as a rule of the author. The other rules make no difference. */
+  recognise(puzzle: string, question: { rule: number }, limit: Limit): Recognised | Problems;
 };
 
 type Exports = {
@@ -43,12 +45,13 @@ type Exports = {
   prove(at: number, size: number): void;
   clash(at: number, size: number): void;
   compare(at: number, size: number, question: number, questionSize: number): void;
+  recognise(at: number, size: number, question: number, questionSize: number): void;
 };
 
 const MEGABYTE = 2 ** 20;
 const MEGABYTES = 768;
 /** The calls that can say that they had to stop. */
-const VERDICTS = new Set<keyof Engine>(["check", "prove", "clash", "compare"]);
+const VERDICTS = new Set<keyof Engine>(["check", "prove", "clash", "compare", "recognise"]);
 
 /**
  * The engine in this thread, which stands still until a call is done. A page uses `startEngine`.
@@ -103,5 +106,6 @@ export async function loadEngine(wasm: BufferSource | WebAssembly.Module): Promi
     prove: (puzzle, limit) => call("prove", [puzzle], limit),
     clash: (puzzle, limit) => call("clash", [puzzle], limit),
     compare: (puzzle, question, limit) => call("compare", [puzzle, JSON.stringify(question)], limit),
+    recognise: (puzzle, question, limit) => call("recognise", [puzzle, JSON.stringify(question)], limit),
   };
 }

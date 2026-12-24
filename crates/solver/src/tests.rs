@@ -654,6 +654,30 @@ fn can_hold(model: &Model, literals: impl IntoIterator<Item = Literal>) -> bool 
 }
 
 #[test]
+fn one_of_several_is_found_if_any_can_hold() {
+    let mut rng = Random(0x1b3d_6f21);
+    let mut counts = [0; 4];
+    for _ in 0..20_000 {
+        let model = rng.model();
+        let any_of: Vec<_> = (0..rng.pick(4)).map(|_| rng.literal()).collect();
+        let Outcome { answers, stopped } = solve_any(&model, &any_of, &|| false).unwrap();
+        assert!(!stopped);
+        let first = any_of.iter().position(|&p| can_hold(&model, [p]));
+        assert_eq!(first.is_some(), answers.len() == 1);
+        if let Some(first) = first {
+            assert!(answers[0].holds(any_of[first]));
+            assert!(any_of[..first].iter().all(|&p| !answers[0].holds(p)));
+            // It is an answer to the model as well.
+            let own = (1..=model.bools).map(|p| if answers[0].holds(p) { p } else { -p });
+            assert!(can_hold(&model, own));
+        }
+        counts[first.unwrap_or(3)] += 1;
+    }
+    let _ = STEPS_SEEN.take();
+    assert!(counts.iter().all(|&count| count > 20), "{counts:?}");
+}
+
+#[test]
 fn a_clash_names_the_fewest_groups_and_then_the_fewest_wishes() {
     let mut rng = Random(0x71c3_55ab);
     let (mut fine, mut hopeless, mut sizes) = (0, 0, [0; 5]);

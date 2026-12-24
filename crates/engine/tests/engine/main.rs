@@ -13,6 +13,7 @@ mod pieces;
 mod prove;
 mod puzzles;
 mod ready;
+mod recognise;
 mod together;
 
 use logic_grids_engine::rules::{Answer, Puzzle, every_answer};

@@ -1,7 +1,9 @@
 //! Which ready-made rules can say something about a thing in a puzzle, for an author to choose from.
+mod like;
 mod shelf;
 mod weigh;
 
+pub use like::Lookalikes;
 pub use weigh::{Elsewhere, Fit};
 
 use crate::form::{Draft, Layer, Problem, Puzzle, names, read_board, read_text};
@@ -35,7 +37,7 @@ pub struct Offer {
 type File = Map<String, Value>;
 
 /// A ready-made rule with some of its blanks filled in.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Filled {
     name: &'static str,
     with: Map<String, Value>,
@@ -73,7 +75,7 @@ impl Offer {
         let ways = ways(&mut file, about)?;
         let board = read_board(&file)?;
         let tries = ways.iter().enumerate().flat_map(|(way, filled)| {
-            let tries = tries(&board, filled).into_iter();
+            let tries = tries(&board, filled, &[]).into_iter();
             tries.map(move |one| Try { way, ..one })
         });
         let tries = sound(&mut file, tries.collect(), |one| &one.filled)?;
@@ -111,10 +113,7 @@ struct Try {
 /// the file after that.
 fn ways(file: &mut File, about: About) -> Result<Vec<Filled>, Problem> {
     let board = read_board(file)?;
-    let areas = names(file.get("areas"), "'areas'")?;
-    let (areas, walls): (Vec<_>, Vec<_>) = areas
-        .map(|(name, areas)| (name.clone(), areas["walls"].as_str().map(str::to_owned)))
-        .unzip();
+    let (areas, walls) = areas_and_walls(file)?;
     let shelf = Shelf {
         board: &board,
         areas: &areas,
@@ -124,12 +123,22 @@ fn ways(file: &mut File, about: About) -> Result<Vec<Filled>, Problem> {
             Some(name) => Thing::find(&board, &areas, name)?,
         },
         ordered: about.ordered,
+        lines: &[],
     };
     let ways = ready::all().flat_map(|(name, blanks)| {
         let ways = shelf.ways(&blanks);
         ways.into_iter().map(move |with| Filled { name, with })
     });
     sound(file, ways.collect(), |way| way)
+}
+
+/// The names of all areas, and the layer that holds the walls of each.
+fn areas_and_walls(file: &File) -> Result<(Vec<String>, Vec<Option<String>>), Problem> {
+    let areas = names(file.get("areas"), "'areas'")?;
+    let walls = |areas: &Value| areas["walls"].as_str().map(str::to_owned);
+    Ok(areas
+        .map(|(name, areas)| (name.clone(), walls(areas)))
+        .unzip())
 }
 
 /// Makes some rules those of the file, without those that don't work there. A grid can lack what a
@@ -160,8 +169,9 @@ fn sound<T>(
     Ok(rules)
 }
 
-/// Every way to fill in the choices and numbers of a rule.
-fn tries(board: &Puzzle, filled: &Filled) -> Vec<Try> {
+/// Every way to fill in the choices and numbers of a rule. `more` numbers go into every blank for
+/// one, also where an answer couldn't tell.
+fn tries(board: &Puzzle, filled: &Filled, more: &[i64]) -> Vec<Try> {
     let blanks = ready::all().find(|(name, _)| *name == filled.name);
     let blanks = blanks.map_or_default(|(_, blanks)| blanks);
     let mut tries = vec![Try {
@@ -182,11 +192,18 @@ fn tries(board: &Puzzle, filled: &Filled) -> Vec<Try> {
     {
         let (list, is_number): (Vec<Value>, _) = if let Some(choices) = choices {
             (choices.keys().map(|key| key[..].into()).collect(), false)
-        } else if is == ready::A_NUMBER && guess.is_none() {
-            (
-                (from..=highest(board, filled)).map(Value::from).collect(),
-                true,
-            )
+        } else if is == ready::A_NUMBER && (guess.is_none() || !more.is_empty()) {
+            let guessed = filled.with.get(name).and_then(Value::as_i64);
+            let mut numbers: Vec<_> = match guess {
+                Some(_) => guessed.into_iter().collect(),
+                None => (from..=highest(board, filled)).collect(),
+            };
+            for &number in more.iter().filter(|&&number| number >= from) {
+                if !numbers.contains(&number) {
+                    numbers.push(number);
+                }
+            }
+            (numbers.into_iter().map(Value::from).collect(), true)
         } else {
             continue;
         };

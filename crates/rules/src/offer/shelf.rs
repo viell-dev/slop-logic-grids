@@ -34,6 +34,8 @@ pub struct Shelf<'a> {
     pub thing: Thing<'a>,
     /// Whether the order of the cells in an item means something.
     pub ordered: bool,
+    /// Lines that rules can be about, besides the usual ones.
+    pub lines: &'a [Value],
 }
 
 /// Something that goes into a blank.
@@ -163,7 +165,7 @@ impl Shelf<'_> {
                 thing(mark.name[..].into())
             }
             // Where no cell may stay empty, there is a number in every cell.
-            ("a mark on the cells, or a layer of numbers", Thing::Set(_) | Thing::Areas(_)) => {
+            ("a mark on the cells, or a layer of numbers", _) => {
                 self.layers(|layer| holds_numbers(layer) && layer.empty)
             }
             ("cells", Thing::Mark(mark)) if mark.on == Spot::Cell => {
@@ -200,7 +202,8 @@ impl Shelf<'_> {
 
             ("places that have cells", _) => {
                 let areas = self.areas(|name| json!(["areas", name]));
-                usual().into_iter().chain(areas).collect()
+                let lines = self.lines.iter().cloned().map(Filling::new);
+                usual().into_iter().chain(areas).chain(lines).collect()
             }
             ("areas", _) => self.areas(|name| name.into()).collect(),
             _ => vec![],

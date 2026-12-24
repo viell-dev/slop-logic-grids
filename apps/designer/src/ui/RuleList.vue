@@ -40,6 +40,7 @@ const editWords = ({ index }: Line) => (props.own.has(index) ? "Change this rule
         <button type="button" class="only-icon" aria-label="Remove this rule" title="Remove this rule" @click="$emit('remove', line)"><Icon name="close" /></button>
       </span>
       <small class="state" :class="line.state.is">{{ stateWords(line.state) }}</small>
+      <small v-if="line.familiar" class="state familiar">In this puzzle, this is the same as: {{ line.familiar }}</small>
       <small v-if="line.note" class="state left-out">{{ line.note.words }}</small>
     </li>
   </ul>

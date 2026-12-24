@@ -4,6 +4,7 @@ use super::Try;
 use crate::check::is_obeyed;
 use crate::form::{Draft, Item, Kind, Mark, Place, Puzzle, Set};
 use crate::grids::Grid;
+use crate::random::Random;
 use crate::walk::{Mode, Reads, Walker, Way};
 use crate::watch::Watch;
 use std::collections::{HashMap, HashSet};
@@ -113,7 +114,7 @@ impl<'a> Scales<'a> {
             thing,
             draft,
             stop,
-            random: Random(1),
+            random: Random::new(1),
         }
     }
 
@@ -378,22 +379,4 @@ fn other_items(grid: &Grid, set: &Set, random: &mut Random) -> Vec<Item> {
     random.shuffle(&mut others);
     others.truncate(MOST_ELSEWHERE);
     others
-}
-
-/// Always the same numbers, so that the same puzzle always gets the same offers.
-struct Random(u64);
-impl Random {
-    fn below(&mut self, end: usize) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        let end = u64::try_from(end).unwrap_or(u64::MAX);
-        usize::try_from((self.0 >> 32) % end).unwrap_or(0)
-    }
-    fn shuffle<T>(&mut self, list: &mut [T]) {
-        for k in (1..list.len()).rev() {
-            list.swap(k, self.below(k + 1));
-        }
-    }
 }

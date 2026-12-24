@@ -4,7 +4,7 @@ use super::builder::{Builder, Kept, NO, Sum, SumKey, YES};
 use super::shapes::{Shapes, looks};
 use logic_grids_rules::{Grid, How, Result, Step, WebLink, firsts};
 use logic_grids_solver::{Condition, Integer, Link, Literal, Op};
-use std::cell::{Cell, OnceCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 /// Places that may hang together.
@@ -18,6 +18,16 @@ pub struct Web {
     parts: OnceCell<Parts>,
     /// Whether a place is the first of its part. Every place that isn't on is a part of its own.
     heads: OnceCell<Vec<Literal>>,
+    wholes: RefCell<Vec<Whole>>,
+}
+
+/// Something that tells whether a web is in one piece.
+#[derive(Clone, Copy)]
+pub enum Whole {
+    /// If this holds, it is.
+    Required(Literal),
+    /// This holds exactly when it is.
+    Asked(Literal),
 }
 
 /// What the solver knows about the parts of a web.
@@ -50,7 +60,22 @@ impl Web {
             few,
             parts: OnceCell::new(),
             heads: OnceCell::new(),
+            wholes: RefCell::default(),
         }
+    }
+
+    /// Takes down how this web is told to be in one piece. If it was told in another way before, the
+    /// solver learns that both mean the same, which it would find out only with a lot of work.
+    pub fn say_whole(&self, model: &Builder, whole: Whole) -> Result<()> {
+        for &before in &*self.wholes.borrow() {
+            if let (Whole::Required(from), Whole::Asked(to))
+            | (Whole::Asked(to), Whole::Required(from)) = (before, whole)
+            {
+                model.require(&[-from, to])?;
+            }
+        }
+        self.wholes.borrow_mut().push(whole);
+        Ok(())
     }
 
     fn parts(&self, model: &Builder) -> Result<&Parts> {

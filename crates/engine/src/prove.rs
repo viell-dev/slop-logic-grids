@@ -1,7 +1,7 @@
 //! Asks the solver, and lets the checker confirm what it says.
 use crate::translate::translate;
 use logic_grids_rules::{Answer, Halt, Halted, Puzzle, check};
-use logic_grids_solver::{Invalid, Model, Outcome, solve, solve_one};
+use logic_grids_solver::{Invalid, Literal, Model, Outcome, solve, solve_any, solve_one};
 
 /// How many answers a puzzle has. Answers that differ only in what the player doesn't see are one
 /// answer.
@@ -102,6 +102,10 @@ fn ask(model: &Model, stop: &dyn Fn() -> bool) -> Outcome {
 }
 pub fn ask_one(model: &Model, stop: &dyn Fn() -> bool) -> Outcome {
     makes_sense(solve_one(model, stop))
+}
+/// Asks for an answer in which one of these holds.
+pub fn ask_any(model: &Model, any_of: &[Literal], stop: &dyn Fn() -> bool) -> Outcome {
+    makes_sense(solve_any(model, any_of, stop))
 }
 fn makes_sense(outcome: Result<Outcome, Invalid>) -> Outcome {
     outcome.unwrap_or_else(|invalid| panic!("the solver was asked nonsense: {invalid}"))

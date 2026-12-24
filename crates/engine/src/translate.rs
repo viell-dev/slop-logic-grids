@@ -19,9 +19,14 @@ use open::{Held, Open, Truth};
 pub struct Translation<'a> {
     /// What the solver is asked. What the player enters tells two of its answers apart.
     pub model: Model,
+    /// If a rule has to be broken, one of these has to hold for that.
+    pub breaks: Vec<Literal>,
     puzzle: &'a Puzzle,
     held: Vec<Vec<Option<Held>>>,
 }
+
+/// A question falls into about so many at most.
+const MOST_BREAKS: usize = 1000;
 
 /// Says a puzzle in conditions. With `short`, rules about few places get shorter ones. Otherwise
 /// they go the same way as all others, which the tests compare.
@@ -58,7 +63,9 @@ pub fn translate_rules<'a>(
             };
             require().map_err(about(k))?;
         }
-        let Some(broken) = broken else { return Ok(()) };
+        let Some(broken) = broken else {
+            return Ok(vec![]);
+        };
         let mut breaks = vec![];
         for &k in broken {
             let mut look = || -> Result<()> {
@@ -69,11 +76,19 @@ pub fn translate_rules<'a>(
             };
             look().map_err(about(k))?;
         }
-        let any = open.or(&breaks);
-        any.and_then(|any| open.require(&open.truth(true), &any))
-            .map_err(|why| Halted { why, rule: None })
+        let any = open.or(&breaks).and_then(|any| {
+            let any = open.settle(&any)?;
+            open.model.require(&[any])?;
+            Ok(any)
+        });
+        let any = any.map_err(|why| Halted { why, rule: None })?;
+        Ok(open.model.ways(any, MOST_BREAKS))
     };
-    translate_with(puzzle, short, stop, say).map(|(translation, ())| translation)
+    let (translation, breaks) = translate_with(puzzle, short, stop, say)?;
+    Ok(Translation {
+        breaks,
+        ..translation
+    })
 }
 
 /// What one rule says about one place, or about the whole puzzle. All that it says about areas is
@@ -149,6 +164,7 @@ fn translate_with<'a, T>(
         model: simplify::finish(model),
         puzzle,
         held,
+        breaks: vec![],
     };
     Ok((translation, said))
 }

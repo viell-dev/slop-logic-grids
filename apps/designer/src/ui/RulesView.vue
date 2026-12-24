@@ -28,7 +28,7 @@ import { useBuilding, type Option } from "./building";
 import Icon from "./Icon.vue";
 import RuleList from "./RuleList.vue";
 import RulesPanel from "./RulesPanel.vue";
-import { keysOf, useRuling, type Choice, type Line, type Row } from "./ruling";
+import { inWords, keysOf, useRuling, type Choice, type Line, type Row } from "./ruling";
 import { thumbOf } from "./sample";
 import { counted } from "./selected";
 import { Shapes } from "./Shapes";
@@ -246,10 +246,9 @@ function remove({ index }: Line) {
   if (index === editing.value) building.close();
   removeRule(props.document, index);
 }
-const textOf = ({ parts }: Line) => parts.map((part) => (typeof part === "string" ? part : part.text)).join("");
 /** Puts the sentence of a rule on a line of its own at the end of the text for the player. */
 function quote(line: Line) {
-  emit("write", [props.rules, textOf(line)].filter((text) => text.trim()).join("\n"));
+  emit("write", [props.rules, inWords(line.parts)].filter((text) => text.trim()).join("\n"));
   emit("done");
 }
 
@@ -285,7 +284,7 @@ const changes = (row: Row | null) => ({
 });
 /** The rules that can't hold together, with their sentences. A click opens the marks that one is about. */
 const clash = computed(() => (verdict.value?.clash ?? []).map(({ index, spots }) => ({
-  index, spots, words: textOf(lines.value[index]!),
+  index, spots, words: inWords(lines.value[index]!.parts),
 })));
 const openRule = (index: number) => ruling.open(marksOfRule(reading.value.rules[index]!)[0] ?? "");
 
@@ -490,6 +489,7 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
   .state.obeyed { color: #7fd69a; }
   .state:is(.broken, .wrong, .hopeless) { color: #ff9a8d; }
   .state:is(.unfinished, .nearly, .left-out) { color: #ffcf85; }
+  .state.familiar { color: #9cc8f5; }
   .choices { margin: 0.25rem 0 0.25rem 0.5rem; }
   .choices > * + * { margin-top: 0.375rem; }
   .choices summary { padding: 0.25rem 0; color: var(--quiet); cursor: pointer; }

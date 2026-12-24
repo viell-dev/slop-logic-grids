@@ -160,6 +160,12 @@ export type Question = {
  */
 export type Comparison = ({ verdict: "same" | "different" } | Unknown) & { one?: Answer | null; other?: Answer | null };
 
+/**
+ * Whether a rule of the author means the same as a ready-made one in this puzzle. It is `different` from all of them
+ * also when every answer obeys it, or none does.
+ */
+export type Recognised = { verdict: "same"; offer: Offer } | { verdict: "different" } | Unknown;
+
 export type Check =
   | { verdict: "right" }
   /**
