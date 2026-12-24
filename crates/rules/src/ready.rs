@@ -7,10 +7,38 @@ use crate::form::{Report, Step, quote, step};
 use serde_json::{Map, Value};
 use std::sync::LazyLock;
 
+/// What a blank is that takes any number.
+pub const A_NUMBER: &str = "a number";
+
 static ALL: LazyLock<Map<String, Value>> = LazyLock::new(|| {
     let text = include_str!("ready.json");
     serde_json::from_str(text).expect("the ready-made rules are JSON")
 });
+
+/// Something to fill in.
+#[derive(Clone, Copy)]
+pub struct Blank {
+    pub name: &'static str,
+    /// What goes in there, for an author.
+    pub is: &'static str,
+    pub usual: Option<&'static Value>,
+    /// What stands for each of the choices in the rule, if there are only some.
+    pub choices: Option<&'static Map<String, Value>>,
+}
+
+/// Every ready-made rule, with its blanks.
+pub fn all() -> impl Iterator<Item = (&'static str, Vec<Blank>)> {
+    ALL.iter().map(|(name, ready)| {
+        let blanks = ready["blanks"].as_object();
+        let blanks = blanks.into_iter().flatten().map(|(name, blank)| Blank {
+            name,
+            is: blank["is"].as_str().unwrap_or_default(),
+            usual: blank.get("usual"),
+            choices: blank["choices"].as_object(),
+        });
+        (&name[..], blanks.collect())
+    })
+}
 
 /// A ready-made rule as a file uses it, with its blanks filled in.
 pub struct Filled<'a> {
@@ -63,8 +91,12 @@ impl<'a> Filled<'a> {
         self.ready
             .map_or(&Value::Null, |ready| &ready["blanks"][blank])
     }
-    fn choices(&self, blank: &str) -> Option<&'static Map<String, Value>> {
+    pub fn choices(&self, blank: &str) -> Option<&'static Map<String, Value>> {
         self.blank(blank)["choices"].as_object()
+    }
+    /// Whether any number can go in there.
+    pub fn takes_number(&self, blank: &str) -> bool {
+        self.blank(blank)["is"] == A_NUMBER
     }
     /// What the file says for a blank, or what is usual there. Nothing else than the choices counts
     /// where there are some.

@@ -49,6 +49,7 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
 | --------- | ------------------------------------------------------------------------------------------ |
 | `read`    | `{"problems": []}` if the file can be used                                                 |
 | `say`     | `rules` lists a plain sentence for every rule. `areas` has some for the areas, by name     |
+| `offer`   | `offers` lists the ready-made rules that can be about something in the puzzle              |
 | `prove`   | A `verdict`: `none`, `one` or `more`. `answers` holds what was found, up to two            |
 | `check`   | A `verdict`: `right` or `wrong`. `broken` lists the rules that are broken, with the places |
 | `compare` | A `verdict`: `same` or `different`. `one` and `other` hold what tells the rules apart      |
@@ -60,6 +61,13 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
   layers, `broken` goes by the choices that the answer holds there. It is left out when a hidden
   layer isn't named.
 - `say` also works for unfinished rules. What is missing, or doesn't fit, is written as `___`.
+  `parts` holds every sentence again as a list. In that of a ready-made rule, each blank stands on
+  its own: `{"blank": "times", "text": "2", "number": true}`. `number` says that any number can go
+  in there. If only some things can, `choices` lists them.
+- `offer` takes a question with the name of a mark, a set or areas: `{"about": "cage"}`. With
+  `"ordered": true` it also lists rules about the order of the cells, as on a line. Without a name,
+  it lists rules about what the player enters. Every offer has `use` and `with` as in the file, and
+  the `parts` of its sentence. The rules in the file make no difference.
 - `compare` takes a question with the positions of the rules:
   `{"one": [2], "other": [3, 4], "granted": [0]}`. `granted` can be left out. In what it says, `one`
   is an answer that obeys only the first wording. It is `null` if it is proven that there is none,

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { loadEngine, type Proof, type Sentences } from "../src/index.ts";
+import { loadEngine, type Offers, type Proof, type Sentences } from "../src/index.ts";
 
 const at = (path: string) => new URL(path, import.meta.url);
 const wasm = readFileSync(at("../dist/engine.wasm"));
@@ -12,9 +12,20 @@ const long = { ms: 60_000 };
 
 test("every call answers", () => {
   expect(engine.read(campers)).toEqual({ problems: [] });
-  const { areas, rules } = engine.say(campers) as Sentences;
+  const { areas, rules, parts } = engine.say(campers) as Sentences;
   expect(areas).toEqual({});
   expect(rules[0]).toBe("No tree has tent.");
+  expect(parts[0]).toEqual(["No tree has tent."]);
+  const { offers } = engine.offer(campers, {}) as Offers;
+  expect(offers.find(({ use }) => use === "never touch")).toEqual({
+    use: "never touch",
+    with: { star: "tent", touch: "by side" },
+    parts: [
+      "Two cells with ", { blank: "star", text: "tent" }, " never touch ",
+      { blank: "touch", text: "by side", choices: ["by side", "by side or corner"] }, ".",
+    ],
+  });
+  expect(engine.offer("{}", {})).toEqual(engine.read("{}"));
   expect(engine.say("{}")).toEqual(engine.read("{}"));
   const proof = engine.prove(campers, long) as Proof;
   expect(proof.verdict).toBe("one");

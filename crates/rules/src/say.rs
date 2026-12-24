@@ -15,6 +15,7 @@ use phrase::plural;
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::fmt;
 use words::Name;
 
 /// A word for places, and what kind of places these are.
@@ -27,7 +28,34 @@ const DEEPEST: usize = 50;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Sentences {
     pub areas: Vec<(String, String)>,
-    pub rules: Vec<String>,
+    pub rules: Vec<Sentence>,
+}
+
+/// What a rule says. That of a ready-made one also tells where its blanks are.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sentence(pub Vec<Phrased>);
+
+/// A piece of a sentence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Phrased {
+    pub text: String,
+    pub blank: Option<Filling>,
+}
+
+/// The blank of a ready-made rule that a piece of its sentence stands for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Filling {
+    pub blank: &'static str,
+    /// Everything that can go in there, if there are only some choices.
+    pub choices: Vec<&'static str>,
+    /// Whether any number can.
+    pub number: bool,
+}
+
+impl fmt::Display for Sentence {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        self.0.iter().try_for_each(|one| f.write_str(&one.text))
+    }
 }
 
 impl Sentences {
@@ -83,14 +111,18 @@ impl<'a> Rule<'a> {
     }
 }
 
-/// `The digit is 3.`
-fn sentence(text: &str) -> String {
+/// `The digit is 3`
+fn capital(text: &str) -> String {
     let start = text.find(|letter| letter != '(').unwrap_or_default();
     let (brackets, text) = text.split_at(start);
     let mut letters = text.chars();
     let first = letters.next().map(char::to_uppercase);
     let first = first.into_iter().flatten().collect::<String>();
-    format!("{brackets}{first}{}.", letters.as_str())
+    format!("{brackets}{first}{}", letters.as_str())
+}
+/// `The digit is 3.`
+fn sentence(text: &str) -> String {
+    capital(text) + "."
 }
 
 type Scope<'a> = Vec<(&'a str, usize)>;
@@ -108,7 +140,7 @@ impl<'a> Teller<'a> {
         words.finish(&self.names.borrow())
     }
 
-    fn rule(&self, rule: &'a Rule) -> String {
+    fn rule(&self, rule: &'a Rule) -> Sentence {
         if let Some(filled) = &rule.filled {
             return self.ready(filled);
         }
@@ -123,24 +155,48 @@ impl<'a> Teller<'a> {
             None => must,
             Some((name, among)) => must.over(Some(name), &among, true),
         };
-        sentence(&self.finish(&said.yes.words))
+        Sentence(vec![Phrased {
+            text: sentence(&self.finish(&said.yes.words)),
+            blank: None,
+        }])
     }
 
     /// The sentence of a ready-made rule, with its blanks filled in.
-    fn ready(&self, filled: &'a Filled) -> String {
-        let mut words = Words::default();
+    fn ready(&self, filled: &'a Filled) -> Sentence {
+        let mut parts: Vec<Phrased> = vec![];
+        let mut add = |text: String, blank| {
+            if !text.is_empty() {
+                let is_first = parts.is_empty();
+                let text = if is_first { capital(&text) } else { text };
+                parts.push(Phrased { text, blank });
+            }
+        };
         for (text, blank) in filled.says() {
-            let part = blank.map_or_else(Words::default, |blank| {
-                let one = blank.strip_prefix("many ");
-                self.filled(filled.given(one.unwrap_or(blank)), one.is_some())
-            });
-            words.add(match text.strip_suffix(" a ") {
-                Some(text) if part.take_an() => format!("{text} an "),
-                _ => text.into(),
-            });
-            words.add(part);
+            let Some(blank) = blank else {
+                add(text.into(), None);
+                continue;
+            };
+            let one = blank.strip_prefix("many ");
+            let name = one.unwrap_or(blank);
+            // Names in one blank are not known in another one, so each gets letters on its own.
+            let words = self.filled(filled.given(name), one.is_some());
+            add(
+                match text.strip_suffix(" a ") {
+                    Some(text) if words.take_an() => format!("{text} an "),
+                    _ => text.into(),
+                },
+                None,
+            );
+            let choices = filled.choices(name).into_iter().flat_map(Map::keys);
+            let filling = Filling {
+                blank: name,
+                choices: choices.map(|one| &one[..]).collect(),
+                number: filled.takes_number(name),
+            };
+            add(self.finish(&words), Some(filling));
         }
-        sentence(&self.finish(&words))
+        add(".".into(), None);
+        Sentence(parts)
     }
     fn filled(&self, given: &'a Value, many: bool) -> Words {
         match (given, self.tree(given, &Scope::new(), 1)) {

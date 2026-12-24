@@ -34,6 +34,14 @@ their own words, which the engine never looks at:
   sounds best when the layer is called `star`.
 - **It never shortens an opposite that isn't the same.** An empty cell has no digit. So "it is not
   so that the digit is 3" and "the digit is not 3" can differ, and only one of them is right there.
+- **The sentence of a ready-made rule tells where its blanks are**, so that they can be changed
+  right in there.
+
+## Offering ready-made rules
+
+`Offer::all` lists the ready-made rules that can be about a mark, a set or areas, or about what the
+player enters. It fills in what is usual. It goes by what a thing is, and never by what the answer
+holds. Whether an answer obeys an offered rule is for `check` to say.
 
 ## Where things are
 
@@ -45,6 +53,7 @@ their own words, which the engine never looks at:
 | `walk/`   | Goes through a rule and works out what it means, in one of several modes. `Reads` is one of them     |
 | `ready`   | The [ready-made rules](./READY.md) as data, and filling in their blanks                              |
 | `say/`    | Puts a rule into plain words. Each piece brings its own                                              |
+| `offer`   | Lists the ready-made rules that can be about something                                               |
 | `check/`  | The mode of the checker, and `every_answer`, which tries everything and is the yardstick for solving |
 
 A mode says what a yes or no and a number are, and how to work with them. For the checker they are

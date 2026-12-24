@@ -276,6 +276,14 @@
       "with": { "star": "star", "clue": "clue" },
       "same": [{ "each": ["c", ["given", "clue"]], "must": ["=", ["value", "clue", "c"], ["+",
         ["count", "x", ["at", "c", "cell"], ["value", "star", "x"]], ["count", "x", ["at", "c", "cell", "only by corner"], ["value", "star", "x"]]]] }]
+    },
+    {
+      "grids": [["square", 3, 3], ["square", 5, 5]],
+      "layers": { "star": { "on": "cell" } },
+      "marks": { "clue": { "on": "cell", "at": { "f:1,1": 3, "f:0,2": 1 } } },
+      "with": { "star": "star", "clue": "clue", "touch": "by side" },
+      "same": [{ "each": ["c", ["given", "clue"]], "must": ["=", ["count", "x", ["at", "c", "cell", "by side or corner"], ["value", "star", "x"]], ["+",
+        ["value", "clue", "c"], ["count", "x", ["at", "c", "cell", "only by corner"], ["value", "star", "x"]]]] }]
     }
   ],
   "count in it": [
