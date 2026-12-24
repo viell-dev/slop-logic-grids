@@ -267,6 +267,15 @@ test.describe("with the engine", () => {
     await expect(rulesFor(page, "Clue")).toHaveCount(1);
   });
 
+  test("marks with the same word go by their colour, if they have two", async ({ designer, page }) => {
+    await open(designer, puzzle((file) => {
+      file.looks.rust = { ...file.looks.l1 as object, ink: "#a14a22" };
+      file.start["text|g1.top/f:4;0"]!.look = "rust";
+    }, "skyline"));
+    await row(page, "Brown clue").click();
+    await add(page, offers(page, "Brown clue"), "The number of a brown clue is how many of its digits are larger than all before them.");
+  });
+
   test("what a line without a clue means is a rule of its own", async ({ designer, page }, info) => {
     await open(designer, puzzle((file) => {
       delete file.start["text|g1.left/f:1;0"];

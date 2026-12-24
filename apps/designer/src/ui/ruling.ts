@@ -14,7 +14,7 @@ import { wordFor } from "../meaning/sorts";
 import { propose } from "../play/proposal";
 import type { Toolset } from "../tools/readyMade";
 import { groupOf, type Group } from "./adds";
-import { choiceWords, plainColours, toolWords } from "./words";
+import { choiceWords, paintWords, plainColours, toolWords } from "./words";
 import { startEngine } from "#engine";
 
 /** Checking is quick, so this only ends a search that would never do. */
@@ -67,6 +67,20 @@ export const stateWords = (state: State): string => ("words" in state ? state.wo
 /** A sentence without its blanks. */
 export const inWords = (parts: readonly Phrased[]): string => parts.map((part) => (typeof part === "string" ? part : part.text)).join("");
 
+const nameOf = ({ using, name }: Group): string => (using.tool === "text" ? toolWords(using) : name);
+/** Marks with the same word go by their colour, where that is what tells them apart. */
+function toldApart(rows: Row[]): Row[] {
+  const byColour = ({ sort: { on, side, look, ...sort }, parts, group, word }: Row): string => {
+    if (group.using.tool === "text") return [side, plainColours(wordFor({ sort: { ...sort, look }, parts }, nameOf(group)))].filter(Boolean).join(" ");
+    return "ink" in look && look.ink !== "auto" ? `${plainColours(paintWords(look.ink))} ${word}` : word;
+  };
+  const alike = Map.groupBy(rows, ({ word }) => word);
+  return rows.map((row) => {
+    const names = alike.get(row.word)!.map(byColour);
+    return names.length > 1 && new Set(names).size === names.length ? { ...row, word: byColour(row) } : row;
+  });
+}
+
 export type Ruling = ReturnType<typeof useRuling>;
 
 export function useRuling(document: DesignDocument, revision: () => number, toolsets: () => readonly Toolset[]) {
@@ -75,11 +89,11 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     void revision();
     const proposal = propose(document);
     const marks = document.marks("start");
-    const rows = drawnIn(document, printedIn(proposal)).map((drawn): Row => {
+    const rows = toldApart(drawnIn(document, printedIn(proposal)).map((drawn): Row => {
       const [key, mark] = drawn.keys.length ? [drawn.keys[0]!, marks.get(drawn.keys[0]!)!] : markLike(drawn.sort);
       const group = groupOf(document, drawn.sort, drawn.keys.length ? drawn.keys : [key], mark, toolsets());
-      return { ...drawn, group: { ...group, keys: drawn.keys }, word: plainColours(wordFor(drawn, group.using.tool === "text" ? toolWords(group.using) : group.name)) };
-    });
+      return { ...drawn, group: { ...group, keys: drawn.keys }, word: plainColours(wordFor(drawn, nameOf(group))) };
+    }));
     const entered = enteredIn(document, proposal, (choice) => plainColours(choiceWords(choice)));
     const puzzle = "why" in entered ? null : new Puzzle(document, entered, rows);
     return { proposal, rows, entered, puzzle, rules: document.meaning.rules };

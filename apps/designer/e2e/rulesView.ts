@@ -40,12 +40,19 @@ export async function open(designer: Designer, text: string): Promise<void> {
   await designer.button("Rules").click();
   await expect(panel(designer.page)).toBeVisible();
 }
+/** Clicks as soon as the sheet is still: it fits itself again when a panel opens. */
 export async function clickAt(page: Page, [x, y]: Point): Promise<void> {
-  const place = await page.getByRole("region", { name: "Puzzle" }).evaluate((host, [x, y]) => {
+  const where = () => page.getByRole("region", { name: "Puzzle" }).evaluate((host, [x, y]) => {
     const { a, e, f } = new DOMMatrix(getComputedStyle(host.querySelector(".world")!).transform);
     const { left, top } = host.getBoundingClientRect();
     return [left + e + x * 56 * a, top + f + y * 56 * a] as const;
   }, [x, y] as const);
+  let place = await where();
+  await expect.poll(async () => {
+    const before = place;
+    place = await where();
+    return place.every((at, k) => at === before[k]);
+  }, { intervals: [50] }).toBe(true);
   await page.mouse.click(...place);
 }
 export const add = async (page: Page, list: Locator, sentence: string | RegExp) => {

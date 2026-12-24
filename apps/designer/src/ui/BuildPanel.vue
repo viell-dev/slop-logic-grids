@@ -9,7 +9,7 @@ import { inWords, stateWords, type Line } from "./ruling";
 /** The panel that one rule is built in: its blocks on the left, and on the right what fits where the author is. */
 const props = defineProps<{ building: Building; line: Line | undefined }>();
 const emit = defineEmits<{ done: []; point: [option: Option | null] }>();
-const { built, selected, block, isGap, search, only, found, wantsNumber, trouble, select, pick, clear } = props.building;
+const { built, selected, block, isGap, search, only, found, closest, wantsNumber, trouble, select, pick, clear } = props.building;
 
 const field = ref<HTMLInputElement>();
 const list = ref<HTMLElement>();
@@ -24,7 +24,7 @@ watch(built, (now, before) => {
 
 /** The option that Enter takes. For a block that is there already, none is, until the author looks for something else. */
 const active = ref(0);
-watch([found, search], () => { active.value = isGap.value || search.value || only.value ? 0 : -1; });
+watch([found, search], () => { active.value = isGap.value || search.value || only.value ? closest.value : -1; });
 function move(by: 1 | -1) {
   active.value = Math.max(0, Math.min(found.value.length - 1, active.value + by));
   void nextTick(() => list.value?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }));

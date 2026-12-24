@@ -49,6 +49,8 @@ export interface Sight {
   ordered: boolean;
   /** Whether both ends of a line look the same, so that nobody can see where it begins. */
   alike?: true;
+  /** What tells where a line begins, or for an arrow where it ends. */
+  told?: "bulb" | "ring" | "arrow";
   /** So many marks tell a rule nothing. */
   lost: number;
   /** Whether they only stand in cells that the player leaves alone, so that no rule has to speak about them. */
@@ -112,7 +114,7 @@ export class Sights {
       idle: on === "free" || (on === "heavy" && !this.entered.layers.some(({ tool }) => tool === "Write")),
       // A line with branches has no first and last cell.
       ordered: way !== "parts" && way !== "region" && kind !== "area" && !branches,
-      ...(kind === "line" && !branches && keys.some((key) => isAlike(this.mark(key) as LineMark)) && { alike: true }),
+      ...(kind === "line" && !branches && keys.length && endWords(this.mark(keys[0]!) as LineMark)),
     };
   }
 
@@ -305,4 +307,9 @@ function stopsOf({ runs, look: { ends: [first, last] } }: LineMark): Place[] {
   const stops = runs.flat();
   return runs.length === 1 && END_ORDER[last] < END_ORDER[first] ? stops.reverse() : stops;
 }
-const isAlike = ({ look: { ends: [first, last] } }: LineMark): boolean => END_ORDER[first] === END_ORDER[last];
+/** All lines of a sort have the same ends. */
+function endWords({ look: { ends } }: LineMark): Pick<Sight, "alike" | "told"> {
+  const [first, last] = [...ends].sort((a, b) => END_ORDER[a] - END_ORDER[b]) as [LineEnd, LineEnd];
+  if (END_ORDER[first] === END_ORDER[last]) return { alike: true };
+  return { told: first === "bulb" || first === "ring" ? first : "arrow" };
+}
