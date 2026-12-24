@@ -102,7 +102,8 @@ export type Block = {
   /** The piece around it has more parts than it needs, so this one can be taken out. */
   extra?: true;
 } & (
-  | { parts: Bit[] }
+  /** `help` tells what the piece is for. */
+  | { parts: Bit[]; help?: string }
   | { number: number }
   /** The name of a place, or something with a few choices. */
   | { text: string; choices?: Chosen[] }

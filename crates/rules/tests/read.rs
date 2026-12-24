@@ -83,7 +83,7 @@ fn one_kind_of_place_is_never_taken_for_another() {
 }
 #[test]
 fn a_number_is_no_yes_or_no_and_places_are_not_one_place() {
-    let number = "This is a number, but a yes or no is needed here.";
+    let number = "This is a number, but a condition is needed here.";
     assert_eq!(
         must(&json!(["count", "c", ["every", "cell"]])),
         [format!("must: {number}")]
@@ -332,7 +332,7 @@ fn areas_come_from_walls_a_value_or_what_joins_two_cells() {
         ),
         (
             json!({ "of": digit }),
-            "of/1: This is a number, but a yes or no is needed here.",
+            "of/1: This is a number, but a condition is needed here.",
         ),
         (
             json!({ "walls": null }),
@@ -340,7 +340,7 @@ fn areas_come_from_walls_a_value_or_what_joins_two_cells() {
         ),
         (
             json!({ "same": ["c", null] }),
-            "same/1: Something is missing here: a number or a yes or no.",
+            "same/1: Something is missing here: a number or a condition.",
         ),
     ] {
         assert_eq!(areas(&room), [text]);

@@ -105,6 +105,7 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
     `value` if it can be a number or a truth. If more lies in it, `parts` lists that. Otherwise it
     has a `number`, or a `text`, maybe with `choices`, or a `gap`. With `"optional": true` nothing
     has to go into the gap. With `"extra": true` the part can be taken out of the list it is in.
+    Mostly there is a sentence of `help` with the `parts`. Those of `each` begin with "for every".
 - `fill` takes a question with a path as well: `{"rule": 2, "path": ["must", 1]}`. Each of `fits`
   has the `text` on its block, what it stands for in the file as `with`, and mostly a sentence of
   `help`. If it takes in what stands there now, that is `…` in the text. The likeliest come first.

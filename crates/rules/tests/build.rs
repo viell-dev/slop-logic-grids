@@ -86,7 +86,7 @@ fn a_rule_reads_well_on_its_blocks() {
 fn a_block_shows_all_parts_of_its_piece() {
     fn paths(block: &Block, found: &mut Vec<Vec<PathStep>>) {
         found.push(block.path.clone());
-        let Shows::Parts(parts) = &block.shows else {
+        let Shows::Parts { parts, .. } = &block.shows else {
             return;
         };
         for part in parts {
@@ -189,7 +189,7 @@ fn every_piece_is_offered_or_can_be_exchanged_for_one_that_is() {
     }
     let blocks = build(json!([{ "must": ["=", 1, 2] }]), 0).unwrap().blocks();
     let Some(Block {
-        shows: Shows::Parts(parts),
+        shows: Shows::Parts { parts, .. },
         ..
     }) = blocks.find(&path(&json!(["must"])))
     else {
@@ -254,7 +254,7 @@ fn only_what_fits_is_offered() {
 fn words_can_be_exchanged_for_those_that_fit() {
     let choices = |rule: Value, at: Value| {
         fn find(block: &Block, at: &[PathStep]) -> Option<Choice> {
-            let Shows::Parts(parts) = &block.shows else {
+            let Shows::Parts { parts, .. } = &block.shows else {
                 return None;
             };
             parts.iter().find_map(|part| match part {
