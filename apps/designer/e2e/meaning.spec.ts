@@ -2,7 +2,7 @@
 import type { Page } from "@playwright/test";
 import type { Point } from "../src/geometry/names";
 import { expect, test } from "./designer";
-import { add, bare, clickAt, offers, open, outlines, panel, prove, puzzle, row, rulesFor, verdict, withEngine, type File } from "./rulesView";
+import { add, bare, clickAt, offers, open, outlines, panel, prove, puzzle, row, rulesFor, show, verdict, withEngine, type File } from "./rulesView";
 
 test("the text for the player is written in the view and not beside the tools", async ({ designer, page }) => {
   await expect(page.getByRole("region", { name: "Rules" })).toHaveCount(0);
@@ -561,7 +561,7 @@ test.describe("with the engine", () => {
       await designer.button(view).click();
       await designer.tool(tool).click();
       await designer.drag([at, at], "right");
-      await designer.button("Rules").click();
+      await show(designer);
     };
     const undo = () => page.keyboard.press("Control+z");
     const changes: [what: string, does: () => Promise<unknown>][] = [

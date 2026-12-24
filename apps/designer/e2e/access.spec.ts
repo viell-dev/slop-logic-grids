@@ -10,6 +10,7 @@ import { newDesign } from "../src/document/newDesign";
 import { writeDesign } from "../src/document/writeFile";
 import { expect, test, type Designer } from "./designer";
 import { panel, start, STACK } from "./marks";
+import { show } from "./rulesView";
 
 const pressing = (...keys: string[]) => async (page: Page) => { for (const key of keys) await page.keyboard.press(key); };
 
@@ -99,7 +100,7 @@ const PARTS: Record<string, (page: Page, designer: Designer) => Promise<unknown>
   },
   "a rule that is being built": async (page, designer) => {
     await designer.load(readFileSync(new URL("../examples/dots-and-cages.json", import.meta.url), "utf8"));
-    await designer.button("Rules").click();
+    await show(designer);
     if (process.env.VITE_ENGINE === "off") return;
     await page.getByRole("button", { name: "Take this rule apart into blocks" }).nth(1).click();
     const built = page.getByRole("region", { name: "Build a rule" });
