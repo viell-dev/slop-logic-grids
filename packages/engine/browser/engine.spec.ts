@@ -85,5 +85,6 @@ test("calls still work after one failed or the engine was closed", async ({ page
     const closed = await running;
     return { failed, read, closed, again: await window.engine.read(file) };
   }, slow);
-  expect(told).toEqual({ failed: "TypeError", read: { problems: [] }, closed: "AbortError", again: { problems: [] } });
+  const fine = { problems: [], notes: [] };
+  expect(told).toEqual({ failed: "TypeError", read: fine, closed: "AbortError", again: fine });
 });

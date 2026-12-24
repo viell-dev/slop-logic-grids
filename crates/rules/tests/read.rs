@@ -1,5 +1,5 @@
 //! What is wrong with a file, and where.
-use logic_grids_rules::{Piece, Problem, Puzzle, Spot};
+use logic_grids_rules::{Note, Piece, Problem, Puzzle, Spot};
 use serde_json::{Value, json};
 
 fn board() -> Value {
@@ -25,6 +25,15 @@ fn problems(change: &Value) -> Vec<Problem> {
         file[name] = value.clone();
     }
     Puzzle::read(&file.to_string()).err().unwrap_or_default()
+}
+/// The notes on some rules, which are all fine.
+fn notes(rules: &Value, change: &Value) -> Vec<Note> {
+    let mut file = board();
+    file["rules"] = rules.clone();
+    for (name, value) in change.as_object().unwrap() {
+        file[name] = value.clone();
+    }
+    Puzzle::read(&file.to_string()).unwrap().notes()
 }
 fn path(problem: &Problem) -> String {
     let steps: Vec<_> = problem.path.iter().map(ToString::to_string).collect();
@@ -750,4 +759,120 @@ fn the_page_about_the_file_is_up_to_date() {
     }
     let example = page.split("```").nth(1).unwrap().trim_start_matches("json");
     assert!(Puzzle::read(example).is_ok());
+}
+
+/// Everything on the board that some rules don't speak about, in words.
+fn unspoken(rules: &Value) -> Vec<String> {
+    notes(rules, &json!({}))
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+fn unused(names: &[&str]) -> Vec<String> {
+    let names = names.iter();
+    names
+        .map(|name| format!("No rule speaks about '{name}'."))
+        .collect()
+}
+
+#[test]
+fn notes_name_what_no_rule_speaks_about() {
+    let all = ["digit", "shade", "wall", "dot", "clue", "cage"];
+    assert_eq!(unspoken(&json!([])), unused(&all));
+
+    let digit = json!(["value", "digit", ["first", ["at", "s", "cell"]]]);
+    let dots = json!({ "each": ["s", ["given", "dot"]], "must": [">", digit, 1] });
+    let walls = json!({ "must": ["=", 3, ["count", "s", ["every", "inner side"], ["value", "wall", "s"]]] });
+    assert_eq!(
+        unspoken(&json!([dots, walls])),
+        unused(&["shade", "clue", "cage"])
+    );
+
+    // Something that is only there for a claim is spoken about once a rule asks for the claim.
+    let mut claim = dots.clone();
+    claim["claim"] = json!(true);
+    claim["name"] = json!("larger");
+    let mut left = vec!["No other rule asks about this claim, so it changes nothing.".into()];
+    left.extend(unused(&["digit", "shade", "dot", "clue", "cage"]));
+    assert_eq!(unspoken(&json!([claim, walls])), left);
+    let asks = json!({ "each": ["s", ["given", "dot"]], "must": ["holds", "larger", "s"] });
+    assert_eq!(
+        unspoken(&json!([claim, walls, asks])),
+        unused(&["shade", "clue", "cage"])
+    );
+}
+
+#[test]
+fn notes_go_through_areas_and_layers() {
+    let digits = json!({ "on": { "given": "clue" }, "from": 1, "to": 3 });
+    let change = json!({
+        "layers": { "digit": digits, "shade": { "on": "cell" }, "wall": { "on": "inner side" } },
+        "areas": { "room": { "walls": "wall", "of": ["c", ["not", ["value", "shade", "c"]]] } },
+    });
+    let large = json!({ "each": ["a", ["areas", "room"]], "must": [">", ["count", "c", ["at", "a", "cell"]], 1] });
+    // The clues are where the digits go, so they are of use without a rule.
+    let told = |rules: Value| -> Vec<_> {
+        let notes = notes(&rules, &change);
+        let unused = notes
+            .iter()
+            .filter(|one| matches!(one, Note::Unused { .. }));
+        unused.map(ToString::to_string).collect()
+    };
+    assert_eq!(told(json!([large])), unused(&["digit", "dot", "cage"]));
+    assert_eq!(
+        told(json!([])),
+        unused(&["digit", "shade", "wall", "dot", "cage", "room"])
+    );
+}
+
+#[test]
+fn notes_name_numbers_that_no_rule_reads() {
+    let empty =
+        json!({ "each": ["c", ["given", "clue"]], "must": ["not", ["value", "shade", "c"]] });
+    let cage = json!({
+        "each": ["g", ["given", "cage"]],
+        "must": ["distinct", "c", ["at", "g", "cell"], ["value", "digit", "c"]],
+    });
+    let mut left = unused(&["wall", "dot"]);
+    left.push("No rule reads the number on 'clue'.".into());
+    left.push("No rule reads the number 'sum' on 'cage'.".into());
+    assert_eq!(unspoken(&json!([empty, cage])), left);
+
+    let reads = json!([
+        { "each": ["c", ["given", "clue"]], "must": ["=", ["value", "clue", "c"], ["value", "digit", "c"]] },
+        { "use": "add up", "with": { "digit": "digit", "group": ["given", "cage"], "sum": "sum" } },
+    ]);
+    assert_eq!(unspoken(&reads), unused(&["shade", "wall", "dot"]));
+    // To ask whether there is a number isn't to read it.
+    let has = json!({ "each": ["g", ["where", "h", ["given", "cage"], ["has", "sum", "h"]]], "must": true });
+    assert!(unspoken(&json!([has])).contains(&left[3]));
+}
+
+#[test]
+fn notes_name_the_items_that_a_rule_leaves_out() {
+    let cage = |sum: Value| json!({ "cells": ["f:0,0", "f:1,0"], "sum": sum });
+    let add_up = json!({ "use": "add up", "with": { "digit": "digit", "group": ["given", "cage"], "sum": "sum" } });
+    let told = |cages: Value, rule: &Value| {
+        let notes = notes(&json!([rule]), &json!({ "sets": { "cage": cages } }));
+        let left_out = notes
+            .into_iter()
+            .filter(|one| matches!(one, Note::LeftOut { .. }));
+        left_out.map(|one| one.to_string()).collect::<Vec<_>>()
+    };
+    let three = |sums: [Value; 3]| json!(sums.map(cage));
+    let none: [&str; 0] = [];
+    assert_eq!(told(three([json!(3), json!(4), json!(5)]), &add_up), none);
+    assert_eq!(
+        told(three([json!(3), Value::Null, json!(5)]), &add_up),
+        ["1 of 3 cages has no sum, and this rule leaves it out."]
+    );
+    assert_eq!(
+        told(three([Value::Null, Value::Null, json!(5)]), &add_up),
+        ["2 of 3 cages have no sum, and this rule leaves them out."]
+    );
+    let nothing = json!({ "each": ["g", ["given", "cage"]], "must": true });
+    assert_eq!(
+        told(three([json!(3), Value::Null, json!(5)]), &nothing),
+        none
+    );
 }

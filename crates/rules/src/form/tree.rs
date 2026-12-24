@@ -59,6 +59,13 @@ impl Node {
             _ => &[],
         }
     }
+    #[must_use]
+    pub fn piece(&self) -> Option<Piece> {
+        match self.is {
+            Is::Piece { piece, .. } => Some(piece),
+            _ => None,
+        }
+    }
     /// The tree at this part, if there is one.
     #[must_use]
     pub fn maybe(&self, k: usize) -> Option<&Node> {

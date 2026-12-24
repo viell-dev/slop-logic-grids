@@ -11,7 +11,7 @@ const campers = puzzle("campers");
 const long = { ms: 60_000 };
 
 test("every call answers", () => {
-  expect(engine.read(campers)).toEqual({ problems: [] });
+  expect(engine.read(campers)).toEqual({ problems: [], notes: [] });
   const { areas, rules, parts } = engine.say(campers) as Sentences;
   expect(areas).toEqual({});
   expect(rules[0]).toBe("No tree has tent.");

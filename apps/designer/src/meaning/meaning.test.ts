@@ -183,7 +183,7 @@ describe.runIf(withEngine)("A drawing with rules", () => {
     const document = withRules();
     const { puzzle, entered } = read(document);
     const file = puzzle.file(document.meaning.rules);
-    expect(engine.read(file)).toEqual({ problems: [] });
+    expect(engine.read(file).problems).toEqual([]);
     expect(said(puzzle, document.meaning.rules)).toEqual([
       "No digit repeats in a line.", "The digits in a cage add up to its number.", "Where there is a dot between two cells, one digit is 2 times the other.",
     ]);

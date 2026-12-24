@@ -29,7 +29,8 @@ fn file(name: &str, holds: &Value) -> String {
 
 #[test]
 fn it_reads_proves_and_checks() {
-    assert_eq!(said(&["read", CAMPERS]), (0, json!({ "problems": [] })));
+    let fine = json!({ "problems": [], "notes": [] });
+    assert_eq!(said(&["read", CAMPERS]), (0, fine));
     let (code, proof) = said(&["prove", CAMPERS, "--seconds", "60"]);
     assert_eq!((code, &proof["verdict"]), (0, &json!("one")));
     let right = file("right.json", &proof["answers"][0]);

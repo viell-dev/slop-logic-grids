@@ -30,7 +30,8 @@ fn check(change: &Value, answer: &Value) -> Value {
 
 #[test]
 fn problems_name_the_rule_and_the_piece() {
-    assert_eq!(json::read(&pair(&json!({}))), json!({ "problems": [] }));
+    let fine = json!({ "problems": [], "notes": [] });
+    assert_eq!(json::read(&pair(&json!({}))), fine);
     let broken = json!({
         "areas": { "zone": { "of": ["c", ["value", "digits", "c"]] } },
         "rules": [{ "must": true }, { "must": ["not", null] }],
@@ -52,6 +53,28 @@ fn problems_name_the_rule_and_the_piece() {
     // Every other call says the same.
     assert_eq!(prove(&broken), told);
     assert_eq!(check(&broken, &json!({})), told);
+}
+#[test]
+fn notes_say_what_they_are_about() {
+    let cages = json!({ "cage": [{ "cells": ["f:0,0"], "sum": 1 }, { "cells": ["f:1,0"] }] });
+    let add_up = json!({ "digit": "digit", "group": ["given", "cage"], "sum": "sum" });
+    let same = json!({ "digit": "digit", "group": ["given", "cage"] });
+    let notes = |rules: Value| {
+        let told = json::read(&pair(&json!({ "sets": cages, "rules": rules })));
+        assert_eq!(told["problems"], json!([]));
+        told["notes"].clone()
+    };
+    let unused = json!({ "text": "No rule speaks about 'dot'.", "about": "dot" });
+    let left_out = "1 of 2 cages has no sum, and this rule leaves it out.";
+    assert_eq!(
+        notes(json!([{ "use": "add up", "with": add_up }])),
+        json!([{ "text": left_out, "rule": 0, "places": ["cage 2"] }, unused])
+    );
+    let unread = "No rule reads the number 'sum' on 'cage'.";
+    assert_eq!(
+        notes(json!([{ "use": "all the same", "with": same }])),
+        json!([unused, { "text": unread, "about": "cage", "number": "sum" }])
+    );
 }
 #[test]
 fn a_file_that_makes_no_sense_has_one_problem_without_a_place() {
