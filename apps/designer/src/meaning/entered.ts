@@ -25,10 +25,14 @@ export interface Layer {
   on: Ground;
   /** The places that take one, in the order of the grid. */
   places: Place[];
+  /** The number of a paint or symbol that is printed somewhere, also as part of a clue. Nothing if the player has no such one. */
+  numberOf?: (field: Field, place: Place, mark: FillMark | SymbolMark) => number | null;
   /** What each can hold, from the smallest. Without these it is there or not. */
   numbers?: number[];
   /** What the numbers stand for, if they aren't meant as numbers. */
   names?: string[];
+  /** The paint, symbol or line that each of the names is for. */
+  looks?: (Choice | PathLook)[];
   /** Whether a place may stay without a number. */
   empty: boolean;
   /** The word for the areas that these are the walls of. */
@@ -152,24 +156,25 @@ function writtenBy(write: Write, reading: Reading): Layer | string {
 // ---- Paint and symbols -----------------------------------------------------------------------------------------------------
 
 /** Numbers each of some looks in their order. Those that count as the same get one number. */
-function numbered<T>(looks: readonly T[], keyOf: (look: T) => string, nameOf: (look: T) => string): { names: string[]; positions: Map<string, number> } {
-  const [names, positions] = [[] as string[], new Map<string, number>()];
-  for (const look of looks) {
+function numbered<T>(all: readonly T[], keyOf: (look: T) => string, nameOf: (look: T) => string): { names: string[]; looks: T[]; positions: Map<string, number> } {
+  const [names, looks, positions] = [[] as string[], [] as T[], new Map<string, number>()];
+  for (const look of all) {
     if (positions.has(keyOf(look))) continue;
     const name = nameOf(look);
     let unlike = name;
     for (let n = 2; names.includes(unlike); n++) unlike = `${name} (${n})`;
     names.push(unlike);
+    looks.push(look);
     positions.set(keyOf(look), names.length);
   }
-  return { names, positions };
+  return { names, looks, positions };
 }
 
 /** A layer of what was found, which is yes or no if there is only one thing to enter. A place may stay empty if one does in End. */
-function layerFor(tool: AnswerKind, word: string, on: Ground, places: Place[], names: string[], found: Found[]): Layer {
+function layerFor(tool: AnswerKind, word: string, on: Ground, places: Place[], { names, looks }: Pick<Layer, "looks"> & { names: string[] }, found: Found[]): Layer {
   if (names.length < 2) return layerOf({ tool, word, on, places, empty: false }, found.map((one) => ({ ...one, value: one.value === null ? null : one.value !== false })));
   const taken = new Set(found.map(({ place }) => place));
-  return layerOf({ tool, word, on, places, numbers: range(1, names.length), names, empty: places.some((place) => !taken.has(place)) }, found.filter(({ value }) => value !== false));
+  return layerOf({ tool, word, on, places, numbers: range(1, names.length), names, looks, empty: places.some((place) => !taken.has(place)) }, found.filter(({ value }) => value !== false));
 }
 
 function placedBy(brush: Brush, reading: Reading): Layer | string {
@@ -184,11 +189,13 @@ function placedBy(brush: Brush, reading: Reading): Layer | string {
     if ("paint" in choice) return settings?.Shade?.anyLook ? "" : choiceKey(choice);
     return choiceKey(settings?.Place?.ignoreDirection ? { look: choice.look } : choice);
   };
-  const { names, positions } = numbered(choices, keyOf, words);
-  const valueOf = (place: Place, mark: Mark): number | null => {
-    const choice = asChoice(grid, place, mark as FillMark | SymbolMark);
-    return positions.get(keyOf(choice)) ?? positions.get(keyOf(tileChoice(grid, place, choice, choices) ?? choice)) ?? null;
+  const several = numbered(choices, keyOf, words);
+  const { names, positions } = several;
+  const numberOf = (field: Field, place: Place, mark: FillMark | SymbolMark): number | null => {
+    const choice = asChoice(field, place, mark);
+    return positions.get(keyOf(choice)) ?? positions.get(keyOf(tileChoice(field, place, choice, choices) ?? choice)) ?? null;
   };
+  const valueOf = (place: Place, mark: Mark) => numberOf(grid, place, mark as FillMark | SymbolMark);
   const found = [
     ...[...brush.given].flatMap(([place, marks]) => marks.map((mark): Found => ({ place, value: valueOf(place, mark), printed: true }))),
     ...(proposal.placed.get(name) ?? []).map(({ place, mark }): Found => ({ place, value: valueOf(place, mark), printed: false })),
@@ -199,14 +206,15 @@ function placedBy(brush: Brush, reading: Reading): Layer | string {
     const never = on === "cell" ? [...skip].map((place): Found => ({ place, value: false, printed: true })) : [];
     const [choice] = choices;
     const usual = name === "Shade" ? "shade" : choice && "look" in choice && typeof choice.look.shape === "string" ? choice.look.shape : "symbol";
-    return layerFor(name, wordOf(reading, name, usual), on, all, names, [...found, ...never]);
+    return layerFor(name, wordOf(reading, name, usual), on, all, several, [...found, ...never]);
   }
   const values = new Map<Place, Value | null>();
   for (const { place, value } of found) {
     if (values.has(place) && values.get(place) !== value) return "Several can be on one place.";
     values.set(place, value);
   }
-  return layerFor(name, wordOf(reading, name, name === "Shade" ? "colour" : "symbol"), on, on === "cell" ? all.filter((cell) => !skip.has(cell)) : all, names, found);
+  const places = on === "cell" ? all.filter((cell) => !skip.has(cell)) : all;
+  return { ...layerFor(name, wordOf(reading, name, name === "Shade" ? "colour" : "symbol"), on, places, several, found), numberOf };
 }
 
 // ---- Lines and walls -------------------------------------------------------------------------------------------------------
@@ -228,8 +236,8 @@ function drawnBy(pen: Pen, reading: Reading): Layer | string {
   const settings = document.play.answers;
   const anyLook = pen.name === "Trace" ? settings?.Trace?.anyLook !== false : !!settings?.Connect?.anyLook;
   const keyOf = (look: PathLook): string => (anyLook ? "" : lookKey(look));
-  const { names, positions } = numbered<PathLook>(pen.choices, keyOf, words);
-  const valueOf = ({ look }: Mark): number | null => positions.get(keyOf(look as PathLook)) ?? null;
+  const several = numbered<PathLook>(pen.choices, keyOf, words);
+  const valueOf = ({ look }: Mark): number | null => several.positions.get(keyOf(look as PathLook)) ?? null;
   const drawn = proposal.drawn.get(pen.name) ?? [];
   const word = wordOf(reading, pen.name, "line");
   const found: Found[] = [];
@@ -243,7 +251,7 @@ function drawnBy(pen: Pen, reading: Reading): Layer | string {
       if (readPlace(place)?.kind !== "side") return "It also draws half a side, or cuts through cells.";
       found.push({ place, value: valueOf(mark), printed: false });
     }
-    return layerFor("Trace", word, "side", placesOn(grid, "side"), names, found);
+    return layerFor("Trace", word, "side", placesOn(grid, "side"), several, found);
   }
   if (pen.directed) return "The direction of a line counts.";
   if (pen.choices.some(({ apart }) => apart)) return "Each line counts on its own.";
@@ -259,7 +267,7 @@ function drawnBy(pen: Pen, reading: Reading): Layer | string {
   for (const cell of pen.skip ?? []) for (const side of sidesOf(grid.lattice, cell)) found.push({ place: side, value: false, printed: true });
   const inner = placesOn(grid, "inner side");
   const known = new Set(inner);
-  return layerFor("Connect", word, "inner side", inner, names, found.filter(({ place }) => known.has(place)));
+  return layerFor("Connect", word, "inner side", inner, several, found.filter(({ place }) => known.has(place)));
 }
 
 function dividedBy(division: NonNullable<Proposal["division"]>, reading: Reading): Layer | string {

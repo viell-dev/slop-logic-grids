@@ -317,7 +317,7 @@
     "must": ["and", ["=", ["value", "of", "$g"], ["count", "$x", ["at", "$g", "cell"], ["and", ["value", "{star}", "$x"], ["not", ["value", "{star}", ["last", ["before", "$x", ["at", "$g", "cell"]]]]]]]],
       ["or", ["=", 0, ["value", "of", "$g"]], ["some", "$x", ["at", "$g", "cell"], ["and", ["and", ["value", "{star}", "$x"], ["not", ["value", "{star}", ["last", ["before", "$x", ["at", "$g", "cell"]]]]]],
         ["=", ["value", "nth", "$g"], ["+", 1, ["count", "$y", ["before", "$x", ["at", "$g", "cell"]], ["and", ["value", "{star}", "$y"], ["not", ["value", "{star}", ["last", ["before", "$y", ["at", "$g", "cell"]]]]]]]]],
-        ["=", ["value", "number", "$g"], ["+", 1, ["count", "$y", ["while", "$z", ["after", "$x", ["at", "$g", "cell"]], ["value", "{star}", "$z"]]]]]]]]]
+        ["or", ["not", ["has", "number", "$g"]], ["=", ["value", "number", "$g"], ["+", 1, ["count", "$y", ["while", "$z", ["after", "$x", ["at", "$g", "cell"]], ["value", "{star}", "$z"]]]]]]]]]]
   },
   "coloured runs": {
     "says": "Every {clue} is the length of a run of its {colour}, in order along its line",
@@ -329,8 +329,8 @@
     "must": ["and", ["=", ["value", "of", "$g"], ["count", "$x", ["at", "$g", "cell"], ["and", ["has", "{colour}", "$x"], ["not", ["=", ["value", "{colour}", "$x"], ["value", "{colour}", ["last", ["before", "$x", ["at", "$g", "cell"]]]]]]]]],
       ["or", ["=", 0, ["value", "of", "$g"]], ["some", "$x", ["at", "$g", "cell"], ["and", ["and", ["has", "{colour}", "$x"], ["not", ["=", ["value", "{colour}", "$x"], ["value", "{colour}", ["last", ["before", "$x", ["at", "$g", "cell"]]]]]]],
         ["=", ["value", "nth", "$g"], ["+", 1, ["count", "$y", ["before", "$x", ["at", "$g", "cell"]], ["and", ["has", "{colour}", "$y"], ["not", ["=", ["value", "{colour}", "$y"], ["value", "{colour}", ["last", ["before", "$y", ["at", "$g", "cell"]]]]]]]]]],
-        ["=", ["value", "kind", "$g"], ["value", "{colour}", "$x"]],
-        ["=", ["value", "number", "$g"], ["+", 1, ["count", "$y", ["while", "$z", ["after", "$x", ["at", "$g", "cell"]], ["=", ["value", "{colour}", "$z"], ["value", "{colour}", "$x"]]]]]]]]]]
+        ["or", ["not", ["has", "kind", "$g"]], ["=", ["value", "kind", "$g"], ["value", "{colour}", "$x"]]],
+        ["or", ["not", ["has", "number", "$g"]], ["=", ["value", "number", "$g"], ["+", 1, ["count", "$y", ["while", "$z", ["after", "$x", ["at", "$g", "cell"]], ["=", ["value", "{colour}", "$z"], ["value", "{colour}", "$x"]]]]]]]]]]]
   },
   "one loop": {
     "says": "The {line} is one loop from cell to cell",

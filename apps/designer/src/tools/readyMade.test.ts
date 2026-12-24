@@ -31,7 +31,7 @@ describe("ready-made tools", () => {
     [BASICS, ["Digit:text", "Letter:text", "Small number:text", "Fill:fill", "Wall:border", "Thin line:line", "Dot:symbol", "Cage:area"]],
     [NUMBER_GRIDS, [
       "Given digit:text", "Answer digit:text", "Small number:text", "Wall:border", "Cage:area", "Thermometer:line", "Arrow:line",
-      "White dot:symbol", "Black dot:symbol", "Greater than:symbol", "Ringed number:text", "Dark cell:fill",
+      "White dot:symbol", "Black dot:symbol", "Inequality sign:symbol", "Ringed number:text", "Dark cell:fill",
     ]],
     [LOOPS_AND_WALLS, [
       "Wall:border", "Loop:line", "Cross:symbol", "White pearl:symbol", "Black pearl:symbol", "Area number:text", "Dashed guide:border", "Shaded cell:fill",

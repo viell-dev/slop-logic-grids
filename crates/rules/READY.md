@@ -73,7 +73,8 @@ with four cells, and a clue for a line without any run:
 ]
 ```
 
-Runs of different colours can touch. Between two runs of the same colour, there is a gap.
+Runs of different colours can touch. Between two runs of the same colour, there is a gap. A clue
+whose `number` or `kind` is `null` stands for a run of any length or colour.
 
 ## Lines
 

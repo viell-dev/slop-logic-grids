@@ -43,7 +43,7 @@ describe("What End adds", () => {
       "line|#2": line("0,3", "1,3"),
     });
     expect(words).toBe("8 marks");
-    expect(lines).toEqual(["3 Answer digit, text in cells", "2 Navy line, lines", "1 Navy cell, fill in cells", "1 Answer digit, text on sides", "1 Answer digit, text in clues"]);
+    expect(lines).toEqual(["3 Answer digit, text in cells", "2 Navy line, lines", "1 Navy cell, fill in cells", "1 Answer digit, text on sides", "1 Answer digit, text beside the grid"]);
     expect(groups[0]).toMatchObject({ keys: ["text|g1/f:0,1", "text|g1/f:1,1", "text|g1/f:2,1"], text: "1", using: { tool: "text" } });
   });
 

@@ -212,6 +212,37 @@ test.describe("with the engine", () => {
     await expect(panel(page)).toContainText("Line: along the sides of cells");
   });
 
+  test("the heavy lines of a grid make boxes that a rule can be about", async ({ designer, page }, info) => {
+    await open(designer, puzzle(undefined, "four-elements"));
+    await panel(page).getByRole("button", { name: "Add a rule" }).click();
+    await add(page, offers(page, "everywhere"), "No symbol repeats in a line.");
+    await expect(panel(page)).toContainText("No rule speaks about: box.");
+    await expect(row(page, "Box")).toContainText("4");
+    await row(page, "Box").click();
+    // They are no marks, but the boxes light up.
+    await expect(outlines(page, "selection")).toHaveCount(4);
+    await add(page, offers(page, "Box"), "No symbol repeats in a box.");
+    await page.screenshot({ path: info.outputPath("boxes.png") });
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("It is the one in End.");
+  });
+
+  test("clues beside a picture count its runs, whatever their colour", async ({ designer, page }, info) => {
+    await open(designer, puzzle(undefined, "split-colour-picture"));
+    await expect(panel(page).locator(".enters").getByRole("img")).toHaveCount(4);
+    await expect(row(page, "Clue")).toContainText("69");
+    await expect(panel(page)).toContainText("Each is about the cells of its line.");
+    await row(page, "Clue").click();
+    const first = offers(page, "Clue").getByRole("listitem").first();
+    await expect(first).toContainText("End obeys it");
+    await page.screenshot({ path: info.outputPath("clues.png") });
+    await add(page, offers(page, "Clue"), "Every clue is the length of a run of its colour, in order along its line.");
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("It is the one in End.");
+    // Heavy lines that help to count need no rule.
+    await expect(panel(page)).not.toContainText("No rule speaks about");
+  });
+
   test("a wrong rule shows at once where End breaks it, and has no answer", async ({ designer, page }, info) => {
     await open(designer, puzzle());
     const [dots] = await rulesFor(page, "Black dot").all();

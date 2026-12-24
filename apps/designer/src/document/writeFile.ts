@@ -89,8 +89,8 @@ function playFields(play: Play, looks: Names<Look>) {
 
 /** Every sort of marks and every rule on a line of its own. */
 function meaningFields(meaning: Meaning, looks: Names<Look>): string[] {
-  const marks = Object.entries(meaning.marks).sort(([a], [b]) => compareKeys(a, b)).map(([id, { kind, look, on }]) =>
-    entry(id, inline({ kind, look: lookName(looks, look), ...(on && { on }) })));
+  const marks = Object.entries(meaning.marks).sort(([a], [b]) => compareKeys(a, b)).map(([id, { kind, look, on, text }]) =>
+    entry(id, inline({ kind, look: lookName(looks, look), ...(on && { on }), ...(text !== undefined && { text }) })));
   const rules = meaning.rules.map((rule) => `  ${inline(rule)}`);
   return [
     ...Object.entries(pick(meaning, "numbers", "empty")).map(([name, value]) => entry(name, inline(value))),

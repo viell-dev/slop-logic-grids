@@ -1,9 +1,12 @@
 /** What is drawn in Start, sorted into the kinds of marks that the rules have to explain. */
-import { kindOf, type AreaMark, type Key, type Mark, type Sort, type Tree } from "../document/design";
+import { kindOf, placeOf, type AreaMark, type BorderLook, type Key, type Mark, type Sort, type TextLook, type TextMark, type Tree } from "../document/design";
 import type { DesignDocument } from "../document/document";
+import { fillsPlace } from "../document/texts";
 import { compareKeys } from "../document/writeFile";
-import { readPlace, type Cell } from "../geometry/names";
+import { gridOf, readPlace, type Cell, type Side } from "../geometry/names";
+import { patchesOf } from "../geometry/patches";
 import type { Proposal } from "../play/proposal";
+import { heavyBetween } from "../sheet/gridShapes";
 import { placeOfMark } from "../sheet/markShapes";
 import { areaKeys, labelPlaces } from "../tools/area";
 import { groundOf, Sorts } from "./sorts";
@@ -16,7 +19,14 @@ export interface Drawn {
   keys: Key[];
   /** The text that belongs to an area, by the key of the area. */
   labels: ReadonlyMap<Key, Key>;
+  /** For borders, and for the heavier lines of a grid: the parts that they divide a grid into, if they do. */
+  parts?: Cell[][];
 }
+
+/** With more texts than this in one look, they are the letters of a puzzle, and no marks that each mean something. */
+const MOST_TEXTS = 8;
+/** The heavier lines are no marks, so there is no look of theirs to find. */
+const HEAVY: BorderLook = { ink: "auto", width: 0.065, dash: "solid" };
 
 /** The order of the list: what usually needs a rule comes first. */
 const ORDER = ["area", "line", "symbol", "text", "border", "fill"];
@@ -33,18 +43,94 @@ export function drawnIn(document: DesignDocument, printed: ReadonlySet<Key>): Dr
   const known = Object.entries(meaning.marks);
   const sorts = new Sorts(known.map(([, sort]) => sort));
   const found = new Map<Sort, Key[]>(known.map(([, sort]) => [sort, []]));
+  const boxes = document.fields.list.filter(({ block }) => !block).flatMap((field) => {
+    const parts = patchesOf(field, (_, a, b) => heavyBetween(field, a, b));
+    return parts.length > 1 ? parts : [];
+  });
+  const heavy = boxes.length ? sorts.of("border", HEAVY, "heavy") : null;
+  if (heavy && !found.has(heavy)) found.set(heavy, []);
+  const paints = clueLooks(document);
+  const looks = new Sorts();
+  const byLook = new Map<Sort, { key: Key; text: string | undefined }[]>();
   for (const key of [...marks.keys()].sort(compareKeys)) {
     if (taken.has(key)) continue;
     const mark = marks.get(key)!;
-    const sort = sorts.of(kindOf(key), mark.look, groundOf(document, key, mark));
-    const keys = found.get(sort);
-    if (keys) keys.push(key);
-    else found.set(sort, [key]);
+    const on = groundOf(document, key, mark);
+    const label = labels.get(key);
+    const said = kindOf(key) === "area" ? label && marks.get(label) : on === "free" || on === "clue" ? undefined : mark;
+    const text = said && "text" in said ? readText(said.text).words : undefined;
+    const look = looks.of(kindOf(key), on === "clue" && "text" in mark ? clueLook(key, mark, paints) : mark.look, on);
+    if (!byLook.has(look)) byLook.set(look, []);
+    byLook.get(look)!.push({ key, text });
+  }
+  for (const [{ kind, look, on }, members] of byLook) {
+    const isWords = new Set(members.map(({ text }) => text)).size > MOST_TEXTS;
+    for (const { key, text } of members) {
+      const sort = sorts.of(kind, look, on, isWords && !sorts.knows(kind, look, on, text) ? undefined : text);
+      const keys = found.get(sort);
+      if (keys) keys.push(key);
+      else found.set(sort, [key]);
+    }
   }
   const ids = new Map(known.map(([id, sort]) => [sort, id]));
   let last = Math.max(0, ...known.map(([id]) => Number(id.slice(1))));
-  const all = [...found].sort(([a, x], [b, y]) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || y.length - x.length);
-  return all.map(([sort, keys]) => ({ id: ids.get(sort) ?? `m${++last}`, sort, keys, labels }));
+  const place = ({ kind, on }: Sort) => (on === "heavy" ? 0 : ORDER.indexOf(kind));
+  const all = [...found].sort(([a, x], [b, y]) => place(a) - place(b) || y.length - x.length);
+  return all.map(([sort, keys]) => {
+    const parts = sort.on === "heavy" ? boxes : sort.kind === "border" ? partsBetween(document, keys) : undefined;
+    return { id: ids.get(sort) ?? `m${++last}`, sort, keys, labels, ...(parts && { parts }) };
+  });
+}
+
+/** The number in a text, and what the text says besides: `12×` is 12 and `#×`. One with several numbers is only words. */
+export function readText(text: string): { number: number | null; words?: string } {
+  const all = text.trim();
+  const [, before, digits, after] = /^(\D*?)(-?\d{1,6})(\D*)$/.exec(all) ?? [];
+  if (digits === undefined) return { number: null, ...(all && { words: all }) };
+  return { number: Number(digits), ...((before || after) && { words: `${before}#${after}` }) };
+}
+
+/** The first look in each clue block that also paints its slot. */
+function clueLooks(document: DesignDocument): Map<string, TextLook> {
+  const looks = new Map<string, TextLook>();
+  for (const [key, mark] of document.marks("start")) {
+    const block = "text" in mark && fillsPlace(key, mark) ? gridOf(placeOf(key))! : null;
+    if (block !== null && !looks.has(block)) looks.set(block, (mark as TextMark).look);
+  }
+  return looks;
+}
+
+/** The paint of a clue is a part of what it says, as its number is. A 0 is about no paint, so it goes with the others of its block. */
+function clueLook(key: Key, mark: TextMark, paints: ReadonlyMap<string, TextLook>): TextLook {
+  const zero = mark.text.trim() === "0" && !fillsPlace(key, mark) ? paints.get(gridOf(placeOf(key)) ?? "") : undefined;
+  const { backingPaint, ...look } = zero ?? mark.look;
+  return look.backing === "place" || !backingPaint ? look : mark.look;
+}
+
+/** The parts of a grid that some borders divide it into. Nothing if one of them ends inside of a part, as only some of them are a wall then. */
+function partsBetween(document: DesignDocument, keys: readonly Key[]): Cell[][] | undefined {
+  const halves = new Map<Side, Set<number>>();
+  for (const key of keys) {
+    const read = readPlace(placeOf(key));
+    if (read?.kind !== "side" && read?.kind !== "half") return undefined;
+    const side = read.kind === "side" ? placeOf(key) : read.side;
+    halves.set(side, new Set([...halves.get(side) ?? [], ...(read.kind === "side" ? [0, 1] : [read.end])]));
+  }
+  if ([...halves.values()].some((ends) => ends.size < 2)) return undefined;
+  const all: Cell[][] = [];
+  for (const id of new Set([...halves.keys()].map(gridOf))) {
+    const field = document.fields.get(id!);
+    if (!field || field.block) return undefined;
+    const parts = patchesOf(field, (side) => halves.has(side));
+    const partOf = new Map(parts.flatMap((cells, i) => cells.map((cell) => [cell, i] as const)));
+    const isWall = (side: Side): boolean => {
+      const [a, b] = field.lattice.beside(side).map((cell) => partOf.get(cell));
+      return a === undefined || b === undefined || a !== b;
+    };
+    if (parts.length < 2 || parts.length === field.cells.size || ![...halves.keys()].every((side) => gridOf(side) !== id || isWall(side))) return undefined;
+    all.push(...parts);
+  }
+  return all.length ? all : undefined;
 }
 
 /** An area is labelled by a text in one of its corners, or else by the only one that stands anywhere inside of its cells. */

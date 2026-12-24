@@ -94,7 +94,7 @@ export class EndAdds {
 }
 
 /** Some marks of one sort as a list shows them. The first one of them is `mark`. */
-export function groupOf({ fields }: DesignDocument, { on }: Sort, keys: readonly Key[], mark: Mark, toolsets: readonly Toolset[]): Group {
+export function groupOf({ fields }: DesignDocument, { on }: Pick<Sort, "on">, keys: readonly Key[], mark: Mark, toolsets: readonly Toolset[]): Group {
   const using = settingsOf(fields, keys[0]!, mark);
   return {
     keys,
@@ -102,7 +102,7 @@ export function groupOf({ fields }: DesignDocument, { on }: Sort, keys: readonly
     text: "text" in mark ? mark.text : undefined,
     // A fill goes by its colour, as the tools that paint one have names that say where it is used.
     name: (using.tool === "fill" ? undefined : nameOf(toolsets, using.tool, mark)) ?? toolWords(using),
-    what: [using.tool === "text" ? "text" : plural(using.tool, keys.length), on && GROUND_WORDS[on]].filter(Boolean).join(" "),
+    what: on === "heavy" ? GROUND_WORDS[on] : [using.tool === "text" ? "text" : plural(using.tool, keys.length), on && GROUND_WORDS[on]].filter(Boolean).join(" "),
   };
 }
 

@@ -14,7 +14,11 @@ interface Given { rules: Added[]; play?: Play }
 
 const PUZZLES: Record<string, Given> = {
   "binary-strip": { rules: [["as often as"], ["never three alike"]] },
+  "diagonal-sums": { rules: [["add up", "text part"], ["no repeats", "text part"]] },
   "edge-loop": { rules: [["one loop around cells"], ["count the sides", "text"], ["never uses", "symbol side"]] },
+  "four-elements": { rules: [["no repeats"], ["no repeats", "border heavy"]] },
+  "gutter-inequalities": { rules: [["no repeats"], ["points to", "symbol"]] },
+  "one-star-per-region": { rules: [["so many in each"], ["so many in each", "area"], ["never touch", undefined, { touch: "by side or corner" }]] },
   "pearl-loop": { rules: [
     ["one loop"],
     ["turns or not", "symbol open", { turns: "goes straight through" }], ["turns beside", "symbol open"],
@@ -22,7 +26,13 @@ const PUZZLES: Record<string, Given> = {
   ] },
   "rectangle-division": { rules: [["rectangles"], ["one in each", "text", { group: ["areas", "@Divide"] }], ["size of the area", "text"]] },
   "seven-by-seven-loop": { rules: [["one loop around cells"], ["count the sides", "text"]] },
+  skyline: { rules: [["no repeats"], ["visible from the start", "text clue"]] },
+  "split-colour-picture": { rules: [["coloured runs", "text clue"]] },
   "shaded-latin-square": { rules: [["no repeats"], ["even or odd", "fill #cdc7ba", { even: "odd" }], ["even or odd", "fill #2f9c95"]] },
+  "three-axis-picture": { rules: [["coloured runs", "text clue"]] },
+  "three-axis-with-zero": { rules: [["coloured runs", "text clue"]] },
+  "two-cage-styles": { rules: [["no repeats"], ["add up", "area dashes"], ["multiply", "area #c8452f"]] },
+  "up-and-away": { rules: [["coloured runs", "text clue"]] },
 };
 
 /** The marks that a few words describe: their kind, and the colour or the place where that isn't enough. */

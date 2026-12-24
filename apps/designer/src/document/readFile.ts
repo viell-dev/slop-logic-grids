@@ -186,6 +186,7 @@ function readMeaning(value: unknown, looks: Source): Meaning {
       kind,
       look: readLook(kind, field(sort, "look"), looks),
       ...optional(sort, "on", (on) => readChoice(on, `The places of "${id}"`, GROUNDS)),
+      ...optional(sort, "text", (text) => readString(text, `The text of "${id}"`)),
     };
   }
   const list = readList(field(entry, "rules"), "The rules for the engine");

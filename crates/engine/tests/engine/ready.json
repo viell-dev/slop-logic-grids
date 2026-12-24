@@ -406,6 +406,17 @@
         { "each": ["c", ["given", "bare"]], "must": ["not", ["value", "star", "c"]] },
         { "must": ["=", 1, ["count", "c", ["given", "one"], ["value", "star", "c"]]] }
       ]
+    },
+    {
+      "grids": [["square", 3, 1]],
+      "layers": { "star": { "on": "cell" } },
+      "marks": { "end": { "on": "cell", "at": ["f:0,0", "f:2,0"] }, "middle": { "on": "cell", "at": ["f:1,0"] }, "empty": { "on": "cell", "at": ["f:0,0"] } },
+      "sets": { "clue": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "nth": 1, "of": 1, "number": null }, { "cells": ["f:0,0"], "nth": 0, "of": 0, "number": null }] },
+      "with": { "star": "star", "clue": ["given", "clue"] },
+      "same": [
+        { "each": ["c", ["given", "empty"]], "must": ["not", ["value", "star", "c"]] },
+        { "must": ["some", "c", ["every", "cell"], ["value", "star", "c"]] }
+      ]
     }
   ],
   "coloured runs": [
@@ -426,6 +437,18 @@
         { "must": ["=", 1, ["count", "c", ["given", "one"], ["=", 2, ["value", "paint", "c"]]]] },
         { "must": ["=", 1, ["count", "c", ["given", "above"], ["=", 1, ["value", "paint", "c"]]]] },
         { "must": ["=", 2, ["count", "c", ["given", "above"], ["=", 2, ["value", "paint", "c"]]]] }
+      ]
+    },
+    {
+      "grids": [["square", 3, 1]],
+      "layers": { "paint": { "on": "cell", "from": 1, "to": 2, "empty": true } },
+      "marks": { "end": { "on": "cell", "at": ["f:0,0", "f:2,0"] }, "middle": { "on": "cell", "at": ["f:1,0"] }, "empty": { "on": "cell", "at": ["f:0,0"] } },
+      "sets": { "clue": [{ "cells": ["f:0,0", "f:1,0", "f:2,0"], "nth": 1, "of": 1, "number": null, "kind": null }, { "cells": ["f:0,0"], "nth": 0, "of": 0, "number": null, "kind": null }] },
+      "with": { "colour": "paint", "clue": ["given", "clue"] },
+      "same": [
+        { "each": ["c", ["given", "empty"]], "must": ["not", ["has", "paint", "c"]] },
+        { "must": ["some", "c", ["every", "cell"], ["has", "paint", "c"]] },
+        { "each": ["c", ["given", "middle"]], "must": ["all", "e", ["given", "end"], ["or", ["not", ["has", "paint", "c"]], ["or", ["not", ["has", "paint", "e"]], ["=", ["value", "paint", "c"], ["value", "paint", "e"]]]]] }
       ]
     }
   ],
