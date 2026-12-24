@@ -3,6 +3,9 @@
 An author can't easily tell whether a puzzle has exactly one solution. The program could prove it,
 or show a second solution, if it understood the rules. This is the plan for an engine that does.
 
+**It is finished.** [What came out](../trials/rules-engine/README.md) has the evidence for every
+goal.
+
 ## What the engine does
 
 It reads a file with a puzzle and its rules, and answers two questions.

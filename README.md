@@ -10,8 +10,10 @@ unreleased.** It adds [Player](./docs/plans/prototype-23.md) to the [Prototype 2
 designer](./docs/plans/prototype-22.md). Open a puzzle file, take notes and return to it later. Your
 progress and designs stay in your browser. There is no public site.
 
-[Prototype 24](./docs/plans/prototype-24.md) is being built. It is an engine that reads the rules of
-a puzzle from a file and proves whether it has exactly one solution. The app doesn't use it yet.
+**[Prototype 24](./docs/plans/prototype-24.md) is finished too.** It is an engine that reads the
+rules of a puzzle from a file and proves whether it has exactly one solution. The app doesn't use it
+yet. Read [how to run it](./crates/cli/README.md) and [how well it
+works](./docs/trials/rules-engine/README.md).
 
 ![A small number puzzle with a thermometer, a cage, ringed numbers and clues on all four sides, the settings for lines and the rules beside it](./docs/images/designer.png)
 

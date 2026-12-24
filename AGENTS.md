@@ -57,10 +57,11 @@ need an owner decision recorded in an issue.
 
 ## Releases
 
-- [Prototype 23](https://github.com/viell-dev/slop-logic-grids/milestone/23) is a local prototype.
-  The [owner's
-  decision](https://github.com/viell-dev/slop-logic-grids/issues/219#issuecomment-7957611078) is to
-  tag it without a public site or prerelease.
+- [Prototype 23](https://github.com/viell-dev/slop-logic-grids/milestone/23) and [Prototype
+  24](https://github.com/viell-dev/slop-logic-grids/milestone/24) are local prototypes. They have a
+  tag, without a public site or prerelease, as the [owner
+  decided](https://github.com/viell-dev/slop-logic-grids/issues/219#issuecomment-7957611078) for
+  Prototype 23.
 - Builds before the first stable release are SemVer prereleases: `alpha` while features, formats, or
   workflows still change, `beta` once the agreed stable release goal's features are complete, and
   `rc` only for a build intended to become that exact release. Tags have no `v` prefix.
