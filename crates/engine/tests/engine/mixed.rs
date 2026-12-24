@@ -61,7 +61,7 @@ fn a_wall_never_ends_inside_of_an_area() {
 fn numbers_below_zero_add_up_over_an_area() {
     let sum = json!(["sum", "x", area(&json!("c")), ["value", "own", "x"]]);
     let mut counts = BTreeSet::new();
-    for values in [[-2, -1], [-1, 2], [1, 2]] {
+    for values in [[-2, -1], [-2, 0], [-1, 2], [0, 1], [1, 2]] {
         for (compare, to) in [("=", -3), ("<=", -2), (">", 1), ("!=", 1)] {
             let rules = json!([{ "each": ["c", cells()], "must": [compare, sum, to] }]);
             let numbers = json!({ "on": "cell", "values": values });

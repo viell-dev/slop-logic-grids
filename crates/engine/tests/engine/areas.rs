@@ -184,6 +184,51 @@ fn what_is_asked_about_parts_of_areas() {
     assert!(counts.len() > 10, "{counts:?}");
 }
 
+/// The first two of three sides never keep cells apart, but the third one does.
+#[test]
+fn a_part_can_be_larger_than_an_area() {
+    let part = json!(["area", "part", ["first", cells()]]);
+    let within = json!(["in", "x", ["area", "area", "c"]]);
+    let mut counts = BTreeSet::new();
+    for around in ["all", "some"] {
+        for inside in ["all", "some"] {
+            let must = json!([around, "c", cells(), [inside, "x", part, within]]);
+            let rest = json!({
+                "layers": { "wall": { "on": "inner side" } },
+                "marks": { "dot": { "on": "side", "at": ["e:1,0,W", "e:2,0,W"] } },
+                "areas": { "area": { "join": ["s", ["has", "dot", "s"]] }, "part": { "walls": "wall" } },
+                "rules": [{ "must": must }],
+            });
+            counts.insert(agree(&puzzle(("square", 4, 1), &rest)));
+        }
+    }
+    assert!(counts.len() > 1, "{counts:?}");
+}
+
+/// The first area has one cell, the next one has two, and so on.
+#[test]
+fn areas_come_in_the_order_of_their_first_cells() {
+    let position = json!(["position", "a", areas()]);
+    let size = json!(["count", "x", of("a"), true]);
+    let rule = json!([{ "each": ["a", areas()], "must": ["=", size, position] }]);
+    // Four cells aren't enough for a third area, and six are.
+    assert_eq!(walls(("square", 2, 2), &rule), 0);
+    assert_eq!(walls(("square", 3, 2), &rule), 1);
+}
+
+#[test]
+fn a_rule_can_join_two_cells_or_none() {
+    let open = json!(["not", ["value", "wall", "s"]]);
+    let rest = json!({
+        "layers": { "wall": { "on": "inner side" }, "shade": { "on": "cell" } },
+        "areas": { "area": { "join": ["s", open] } },
+        "rules": [{ "each": ["a", areas()], "must": ["=", 1, ["count", "x", of("a"), ["value", "shade", "x"]]] }],
+    });
+    assert_eq!(agree(&puzzle(("square", 1, 1), &rest)), 1);
+    // Both are shaded with a wall between them, or one is shaded and there is no wall.
+    assert_eq!(agree(&puzzle(("square", 2, 1), &rest)), 1 + 2);
+}
+
 #[test]
 fn a_cell_that_is_left_out_has_no_area() {
     let shaded = json!(["value", "shade", "c"]);
