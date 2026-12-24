@@ -60,7 +60,7 @@ describe("What a rule finds with", () => {
     expect({ way, ordered, lost }).toEqual({ way: "points", ordered: true, lost: 0 });
     expect(items).toEqual([["f:0,0 f:0,1", {}], ["f:0,2 f:0,1", {}], ["f:0,0 f:1,0", {}], ["f:1,1 f:0,1", {}]]);
     // Written signs do the same. One at the rim, or one that is turned along its side, points to no cell.
-    expect(sightOf(square(3), { "text|g1/e:1,0,W": text("<") }).items).toEqual([["f:1,0 f:0,0", {}]]);
+    expect(sightOf(square(3), { "text|g1/e:1,0,W": text("<"), "text|g1/e:1,1,W": text(">") })).toMatchObject({ word: "“<”", items: [["f:1,0 f:0,0", {}], ["f:0,1 f:1,1", {}]] });
     expect(sightOf(square(3), { "symbol|g1/e:1,0,W": sign(), "symbol|g1/e:0,0,N": sign(), "symbol|g1/e:2,0,W": sign(90, "arrow") })).toMatchObject({ lost: 2 });
     // Without a way to point, a mark stands on its side.
     expect(sightOf(square(3), { "symbol|g1/e:1,0,W": sign(0, "diamond") })).toMatchObject({ way: "place", on: "side", places: [["e:1,0,W", null]] });

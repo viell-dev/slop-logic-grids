@@ -6,7 +6,7 @@ import { fillsPlace, paintOf } from "../document/texts";
 import { gridOf, readPlace, type Cell, type Place } from "../geometry/names";
 import { across, centreOf, dot, sidesOf, slicesFrom, slicesOf, subtract } from "../geometry/shape";
 import { placeOfMark } from "../sheet/markShapes";
-import { readText, type Drawn } from "./drawn";
+import { POINTING, readText, type Drawn } from "./drawn";
 import type { Entered } from "./entered";
 
 /**
@@ -35,9 +35,6 @@ export interface Sight {
   /** Whether they only stand in cells that the player leaves alone, so that no rule has to speak about them. */
   idle: boolean;
 }
-
-/** Characters that point as an arrow does, by the degrees clockwise from up. */
-const POINTING: Partial<Record<string, number>> = { "<": 270, ">": 90, "^": 0, "∧": 0, "∨": 180, "←": 270, "→": 90, "↑": 0, "↓": 180 };
 
 /** The way that a mark points, in degrees clockwise from up. */
 function facing(mark: Mark): number | undefined {

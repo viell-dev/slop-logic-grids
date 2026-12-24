@@ -113,7 +113,7 @@ how a puzzle looks or plays.
   lie on many places and have no `on`. `heavy` stands for the heavier lines of a grid, which are no
   marks. A sort leaves the file with its last rule.
   - **`text`** is what all texts of a sort say, or those that belong to its areas. A number is no
-    part of it: `12×` and `6×` are both `#×`, and `12` has no `text`.
+    part of it: `12×` and `6×` are both `#×`, and `12` has no `text`. Signs that point are all `<`.
   - **The paint of a clue** is no part of the look, as it says which colour the clue counts.
 - **`rules`** are ready-made rules of the engine. `use` is the name of one, and `with` holds what
   its blanks are filled with, as in [the engine's own files](../../crates/rules/FILE.md). `@m1`

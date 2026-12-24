@@ -58,7 +58,9 @@ export function drawnIn(document: DesignDocument, printed: ReadonlySet<Key>): Dr
     const on = groundOf(document, key, mark);
     const label = labels.get(key);
     const said = kindOf(key) === "area" ? label && marks.get(label) : on === "free" || on === "clue" ? undefined : mark;
-    const text = said && "text" in said ? readText(said.text).words : undefined;
+    const words = said && "text" in said ? readText(said.text).words : undefined;
+    // Signs that only point to different sides are of one sort.
+    const text = words !== undefined && POINTING[words] !== undefined ? "<" : words;
     const look = looks.of(kindOf(key), on === "clue" && "text" in mark ? clueLook(key, mark, paints) : mark.look, on);
     if (!byLook.has(look)) byLook.set(look, []);
     byLook.get(look)!.push({ key, text });
@@ -81,6 +83,9 @@ export function drawnIn(document: DesignDocument, printed: ReadonlySet<Key>): Dr
     return { id: ids.get(sort) ?? `m${++last}`, sort, keys, labels, ...(parts && { parts }) };
   });
 }
+
+/** Characters that point as an arrow does, by the degrees clockwise from up. */
+export const POINTING: Partial<Record<string, number>> = { "<": 270, ">": 90, "^": 0, "∧": 0, "∨": 180, "←": 270, "→": 90, "↑": 0, "↓": 180 };
 
 /** The number in a text, and what the text says besides: `12×` is 12 and `#×`. One with several numbers is only words. */
 export function readText(text: string): { number: number | null; words?: string } {
