@@ -210,7 +210,7 @@ fn shown(blocks: &Blocks, block: &Block) -> Value {
             told["text"] = json!(choice.text);
             told["choices"] = choices(choice);
         }
-        Shows::Parts(parts) => {
+        Shows::Parts { parts, help } => {
             let part = |part: &Bit| match part {
                 Bit::Text(text) | Bit::Lead(text) => json!(text),
                 Bit::New(name) => json!({ "name": blocks.called(*name) }),
@@ -218,6 +218,9 @@ fn shown(blocks: &Blocks, block: &Block) -> Value {
                 Bit::Choice(choice) => chosen(choice),
             };
             told["parts"] = parts.iter().map(part).collect();
+            if !help.is_empty() {
+                told["help"] = json!(help);
+            }
         }
     }
     told

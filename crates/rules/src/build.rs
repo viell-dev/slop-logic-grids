@@ -65,7 +65,7 @@ impl Build {
 
     fn sort_out(&self, block: &mut Block) {
         match &mut block.shows {
-            Shows::Parts(parts) => {
+            Shows::Parts { parts, .. } => {
                 for part in parts {
                     match part {
                         Bit::Block(block) => self.sort_out(block),

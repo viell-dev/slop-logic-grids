@@ -46,7 +46,8 @@ test("a rule is built from blocks", () => {
   expect((engine.build(text, { rule }) as Built).blocks).toContainEqual({
     path: ["must"],
     is: "truth",
-    parts: ["it is not so that ", { path: ["must", 1], is: "truth", gap: "a yes or no" }],
+    help: expect.any(String),
+    parts: ["it is not so that ", { path: ["must", 1], is: "truth", gap: "a condition" }],
   });
   const { fits, number } = engine.fill(text, { rule, path: ["must", 1] }) as Fits;
   expect(number).toBe(false);
@@ -54,7 +55,9 @@ test("a rule is built from blocks", () => {
     with: ["value", "tent"], text: "___ has a tent", of: "thing", help: expect.any(String),
   });
   // A ready-made rule is taken apart.
-  expect((engine.build(campers, { rule: 0 }) as Built).rule).toMatchObject({ must: expect.any(Array) });
+  const apart = engine.build(campers, { rule: 0 }) as Built;
+  expect(apart.rule).toMatchObject({ must: expect.any(Array) });
+  expect(apart.blocks[0]).toMatchObject({ path: ["each"], help: expect.any(String) });
   expect(engine.build(campers, { rule: 99 })).toEqual({ problems: [{ text: expect.any(String) }] });
 });
 

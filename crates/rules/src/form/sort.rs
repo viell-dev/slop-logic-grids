@@ -59,7 +59,7 @@ impl Sort {
         let named = |kind: Kind| matches!(kind, Kind::Item(_) | Kind::Area(_));
         match self {
             Self::Number => "a number".into(),
-            Self::Truth => "a yes or no".into(),
+            Self::Truth => "a condition".into(),
             Self::Place(Kind::Puzzle) | Self::Places(Kind::Puzzle) => "the puzzle".into(),
             Self::Place(kind) => format!("a {}", kind.word(puzzle)),
             Self::Places(kind) if named(kind) => format!("every {}", kind.word(puzzle)),

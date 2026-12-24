@@ -29,7 +29,11 @@ pub struct Block {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Shows {
-    Parts(Vec<Bit>),
+    Parts {
+        parts: Vec<Bit>,
+        /// What it is for. Nothing if the words say that already.
+        help: &'static str,
+    },
     Number(i32),
     /// A number that stands for something, or a yes or no.
     Choice(Choice),
@@ -165,7 +169,7 @@ impl Blocks {
     pub fn find(&self, path: &[Step]) -> Option<&Block> {
         let mut block = &self.root;
         while block.path != path {
-            let Shows::Parts(parts) = &block.shows else {
+            let Shows::Parts { parts, .. } = &block.shows else {
                 return None;
             };
             block = parts.iter().find_map(|part| match part {
@@ -188,7 +192,7 @@ impl Blocks {
             Shows::Choice(choice) => chosen(choice),
             Shows::Name(name) => self.called(*name).into(),
             Shows::Gap { .. } => super::GAP.into(),
-            Shows::Parts(parts) => {
+            Shows::Parts { parts, .. } => {
                 let is_left_out = |part: &Bit| match part {
                     Bit::Block(block) => {
                         matches!(block.shows, Shows::Gap { optional: true, .. })
@@ -281,40 +285,42 @@ impl<'a> Blocker<'a> {
         let block = |tree, slot: &Slot, scope: &Scope<'a>, path: Vec<Step>| {
             Bit::Block(self.block(Some(tree), slot, scope, path, false))
         };
-        let mut parts = if let Some(each) = rule.get("each") {
+        let shows = if let Some(each) = rule.get("each") {
             let among = self.teller.tree(&each[1], &scope, 1).into_many();
-            let places = block(
-                &each[1],
-                &Slot::PLACES,
-                &scope,
-                vec!["each".into(), 1.into()],
-            );
+            let path = vec!["each".into(), 1.into()];
+            let places = block(&each[1], &Slot::PLACES, &scope, path);
             let name = self.teller.new_name(&each[0], &among, &mut scope);
             let new = self.new_name(name, How::One);
-            vec![text("for every "), new, text(" among "), places, text(", ")]
+            Shows::Parts {
+                parts: vec![text("for every "), new, text(" among "), places],
+                help: "The places that the rule is said for, one after the other.",
+            }
         } else {
-            let gap = Shows::Gap {
+            Shows::Gap {
                 takes: "places, if it is said for each of them".into(),
                 optional: true,
-            };
-            vec![Bit::Block(Block {
-                path: vec!["each".into()],
-                is: "places",
-                extra: false,
-                shows: gap,
-            })]
+            }
         };
-        parts.push(block(
-            &rule["must"],
-            &Slot::TRUTH,
-            &scope,
-            vec!["must".into()],
-        ));
+        let mut parts = vec![Bit::Block(Block {
+            path: vec!["each".into()],
+            is: "places",
+            extra: false,
+            shows,
+        })];
+        if rule.get("each").is_some() {
+            parts.push(text(", "));
+        }
+        let must = vec!["must".into()];
+        let mut must = self.block(Some(&rule["must"]), &Slot::TRUTH, &scope, must, false);
+        if let Shows::Gap { takes, .. } = &mut must.shows {
+            *takes = "what has to hold".into();
+        }
+        parts.push(Bit::Block(must));
         Block {
             path: vec![],
             is: "truth",
             extra: false,
-            shows: Shows::Parts(parts),
+            shows: Shows::Parts { parts, help: "" },
         }
     }
 
@@ -380,13 +386,14 @@ impl<'a> Blocker<'a> {
             Value::Array(list) => {
                 let piece = list.first().and_then(Value::as_str).and_then(Piece::called);
                 match piece {
-                    Some(piece) if path.len() < super::DEEPEST => {
-                        Shows::Parts(self.parts(piece, list, scope, path))
-                    }
-                    _ => Shows::Parts(vec![Bit::Text(quote(list.first()))]),
+                    Some(piece) if path.len() < super::DEEPEST => Shows::Parts {
+                        parts: self.parts(piece, list, scope, path),
+                        help: piece.help(),
+                    },
+                    _ => unknown(list.first()),
                 }
             }
-            _ => Shows::Parts(vec![Bit::Text(quote(Some(tree)))]),
+            _ => unknown(Some(tree)),
         }
     }
 
@@ -525,6 +532,14 @@ fn in_words(words: &[&str], form: Form) -> Vec<(Value, String)> {
         word => form.say(word),
     };
     words.iter().map(|&word| (word.into(), say(word))).collect()
+}
+
+/// Something that is no part of any rule. The reader complains about it.
+fn unknown(tree: Option<&Value>) -> Shows {
+    Shows::Parts {
+        parts: vec![Bit::Text(quote(tree))],
+        help: "",
+    }
 }
 
 /// Symbols with the numbers that stand for them.
