@@ -1,7 +1,7 @@
 //! Reads the list of rules.
 use super::problem::{Problem, Report, Step, step};
 use super::puzzle::{Puzzle, Rule};
-use super::read_tree::{Asked, Others, Scope, TreeReader};
+use super::read_tree::{Asked, Others, Sample, Scope, TreeReader};
 use super::slot::Slot;
 use super::sort::Sort;
 use super::spell::Spellings;
@@ -40,12 +40,14 @@ enum Places {
     },
 }
 
-/// Collects everything that doesn't fit. What it gives is only of use if nothing did.
+/// Collects everything that doesn't fit. What it gives is only of use if nothing did. The first rule
+/// can have samples in its gaps.
 pub fn read_rules(
     puzzle: &Puzzle,
     file: &[Value],
     problems: &RefCell<Vec<Problem>>,
     spellings: &Spellings,
+    samples: &[Sample],
 ) -> Vec<Rule> {
     let filled: Vec<_> = file.iter().map(Filled::read).collect();
     let mut reader = RulesReader {
@@ -53,6 +55,7 @@ pub fn read_rules(
         problems,
         spellings,
         filled: &filled,
+        samples,
         drafts: vec![],
         asks: RefCell::new(vec![vec![]; file.len()]),
         chain: Cell::new(0),
@@ -89,6 +92,8 @@ struct RulesReader<'a> {
     spellings: &'a Spellings,
     /// Those that are ready-made, with their blanks filled in.
     filled: &'a [Option<Filled<'a>>],
+    /// What to put into the gaps of the first rule.
+    samples: &'a [Sample],
     drafts: Vec<Draft<'a>>,
     /// Which rules every rule asks about, and where.
     asks: RefCell<Vec<Vec<Asks>>>,
@@ -199,6 +204,7 @@ impl<'a> RulesReader<'a> {
             report,
             spellings: self.spellings,
             others: Some(others),
+            samples: if others.rule == 0 { self.samples } else { &[] },
         }
     }
 

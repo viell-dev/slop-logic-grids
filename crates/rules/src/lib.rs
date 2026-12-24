@@ -7,6 +7,7 @@
 //! A rule is a tree of pieces. What each [`Piece`] means is written once, for any [`Mode`]. The
 //! checker is one mode. The `engine` crate adds another one, which turns rules into conditions for a
 //! solver.
+mod build;
 mod check;
 mod form;
 mod grids;
@@ -21,6 +22,7 @@ mod say;
 mod walk;
 mod watch;
 
+pub use build::{Build, Fill, Fills, Of};
 pub use check::{
     Broken, Halted, Plain, PlainWeb, SoFar, What, check, check_draft, check_rules, every_answer,
 };
@@ -31,7 +33,9 @@ pub use form::{
 pub use grids::{At, Grid, How, Spot};
 pub use offer::{About, Elsewhere, Fit, Offer};
 pub use pieces::Piece;
-pub use say::{Filling, Phrased, Sentence, Sentences};
+pub use say::{
+    Bit, Block, Blocks, Choice, Filling, Named as BlockName, Phrased, Sentence, Sentences, Shows,
+};
 pub use walk::{
     Ask, Asked, Case, Comparison, Count, Counted, ELSEWHERE, Extreme, Halt, Member, Mode,
     Part as AskedPart, Read, Reads, Result, Step, Term, Value, ValueOf, Walker, Way, WebLink, bind,

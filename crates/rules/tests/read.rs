@@ -131,7 +131,7 @@ fn what_does_not_exist_is_named() {
         (json!({}), "must: {} is not a piece of a rule."),
         (
             json!(["=", 1, ["value", "digit"]]),
-            "must/2: 'digit' lies on cells. Say on which one.",
+            "must/2/2: 'digit' lies on cells. Say on which one.",
         ),
         (
             json!([

@@ -63,6 +63,8 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
 | `read`    | `problems`, which is empty if the file can be used, and then also `notes`                 |
 | `say`     | `rules` lists a plain sentence for every rule. `areas` has some for the areas, by name    |
 | `offer`   | `offers` lists the ready-made rules that can be about something in the puzzle             |
+| `build`   | A `rule` in its own words, and its `blocks`                                               |
+| `fill`    | `fits` lists what can go into a gap of a rule. `number` tells whether any number can      |
 | `prove`   | A `verdict`: `none`, `one` or `more`. `answers` holds what was found, up to two           |
 | `clash`   | A `verdict`: `none` with the `rules` that can't hold together, or `some`                  |
 | `check`   | A `verdict`: `right`, `wrong` or `open`. `broken` lists the broken rules, with the places |
@@ -92,6 +94,22 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
   `obeyed`, `broken` and still `open`, and the `places` where it is broken. A rule about the whole
   puzzle counts as one place and names none. `elsewhere` tells how often it would be `obeyed` and
   `broken` if the same marks lay in other places. There is no `fit` if nobody could tell.
+- `build` takes a question with the position of a rule, `{"rule": 2}`. The rule can be unfinished.
+  If it is a ready-made one, `rule` holds the `each` and `must` that it stands for. `blocks` lists
+  what the rule consists of, one after the other. Each is one of these:
+  - Text, such as `" among "`, or `{"name": "cell A"}` where a place gets a name.
+  - A word that can be exchanged, with the `path` to it in the rule:
+    `{"path": ["must", 0], "text": "is", "choices": [{"with": "=", "text": "is"}, …]}`. If nothing
+    is chosen yet, it has a `gap` instead of the `text`, which says what is missing.
+  - A part of the rule, with its `path`. It `is` a `number`, a `truth`, a `place` or `places`, or a
+    `value` if it can be a number or a truth. If more lies in it, `parts` lists that. Otherwise it
+    has a `number`, or a `text`, maybe with `choices`, or a `gap`. With `"optional": true` nothing
+    has to go into the gap. With `"extra": true` the part can be taken out of the list it is in.
+- `fill` takes a question with a path as well: `{"rule": 2, "path": ["must", 1]}`. Each of `fits`
+  has the `text` on its block, what it stands for in the file as `with`, and mostly a sentence of
+  `help`. If it takes in what stands there now, that is `…` in the text. The likeliest come first.
+  `of` sorts them into a `name`, a `part` of what stands there now, a `thing` in the puzzle, another
+  `piece`, and what is `counted`: a truth in place of a number.
 - In what `clash` says, each of the `rules` is written like the `broken` ones of `check`:
   `{"rule": 2, "places": ["f:0,0"]}`. `least` tells whether all of them are needed.
 - `compare` takes a question with the positions of the rules:

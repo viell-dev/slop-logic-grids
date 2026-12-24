@@ -1,5 +1,5 @@
 //! The ways in which places touch each other.
-use crate::form::{Kind, Slot, Words};
+use crate::form::{Gives, Kind, Slot, Words, missing_part, wrong};
 use crate::grids::{Grid, Spot};
 
 pub const BY_SIDE: &str = "by side";
@@ -30,7 +30,8 @@ pub const TOUCH: Slot = Slot::word(
 .optional();
 
 /// Complains when places of this kind don't touch, or not in this way.
-pub fn fits(kind: Kind, how: Option<&str>) -> Result<(), String> {
+/// `at` is the position of the part that says how.
+pub fn fits(kind: Kind, how: Option<&str>, at: usize) -> Gives<()> {
     let spot = match kind {
         Kind::Spot(spot) => spot,
         Kind::Direction | Kind::Line | Kind::Item(_) | Kind::Area(_) | Kind::Puzzle => {
@@ -41,7 +42,7 @@ pub fn fits(kind: Kind, how: Option<&str>) -> Result<(), String> {
                 Kind::Area(_) => "areas",
                 _ => "the puzzle",
             };
-            return Err(format!(
+            return wrong(format!(
                 "Only cells, sides and corners touch each other, not {word}."
             ));
         }
@@ -49,16 +50,17 @@ pub fn fits(kind: Kind, how: Option<&str>) -> Result<(), String> {
     let ways = ways(spot);
     let all = ways.join(" or ");
     match how {
-        None if spot == Spot::Side => {
-            Err(format!("Sides can touch {all}. Say which one is meant."))
-        }
+        None if spot == Spot::Side => missing_part(
+            at,
+            format!("Sides can touch {all}. Say which one is meant."),
+        ),
         Some(how) if !ways.contains(&how) => {
             let what = match spot {
                 Spot::Cell => "Cells",
                 Spot::Side => "Sides",
                 Spot::Corner => "Corners",
             };
-            Err(format!("{what} touch {all}, not {how}."))
+            wrong(format!("{what} touch {all}, not {how}."))
         }
         _ => Ok(()),
     }

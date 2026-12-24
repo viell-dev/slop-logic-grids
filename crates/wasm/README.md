@@ -13,6 +13,8 @@ and passes the place and the size to a call. Each room is used once.
 | `read`            | Says what is wrong with a puzzle                                          |
 | `say`             | Says the rules of a puzzle in plain words                                 |
 | `offer`           | Lists ready-made rules. Takes a puzzle, and then a question               |
+| `build`           | Shows a rule as blocks. Takes a puzzle, and then a question               |
+| `fill`            | Lists what fits into a gap of a rule. Takes a puzzle, and then a question |
 | `check`           | Says whether an answer is right. Takes a puzzle, and then an answer       |
 | `prove`           | Says how many answers a puzzle has                                        |
 | `clash`           | Names rules that can't hold together, if a puzzle has no answer           |

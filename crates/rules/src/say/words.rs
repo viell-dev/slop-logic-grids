@@ -43,6 +43,7 @@ macro_rules! words {
 pub(crate) use words;
 
 /// A place that a rule gives a name to.
+#[derive(Clone)]
 pub struct Name {
     pub kind: Option<Kind>,
     /// The word for such a place.
@@ -135,7 +136,7 @@ impl Words {
 }
 
 /// `A` to `Z`, and then `A2`.
-fn letter(k: usize) -> String {
+pub fn letter(k: usize) -> String {
     let letter = char::from(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[k % 26]);
     match k / 26 {
         0 => letter.into(),

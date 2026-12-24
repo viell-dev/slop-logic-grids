@@ -1,4 +1,4 @@
-import type { About, Check, Clash, Comparison, Draft, Notes, Offers, Problems, Proof, Question, Sentences } from "./said.ts";
+import type { About, Built, Check, Clash, Comparison, Draft, Fits, Notes, Offers, Path, Problems, Proof, Question, Sentences } from "./said.ts";
 
 export type Limit = {
   /** Milliseconds. */
@@ -17,6 +17,10 @@ export type Engine = {
    * compare them with takes time. When that is up, they come without their `fit`.
    */
   offer(puzzle: string, about: About, limit: Limit): Offers | Problems;
+  /** Shows a rule as blocks with gaps, also when it is unfinished. A ready-made one is taken apart. */
+  build(puzzle: string, question: { rule: number }): Built | Problems;
+  /** Lists what fits at a place of a rule, in place of what stands there. */
+  fill(puzzle: string, question: { rule: number; path: Path }): Fits | Problems;
   /** Tells whether an answer is right. It doesn't have to name hidden layers, or what is printed. */
   check(puzzle: string, answer: Draft, limit: Limit): Check | Problems;
   /** Tells how many answers a puzzle has. */
@@ -33,6 +37,8 @@ type Exports = {
   read(at: number, size: number): void;
   say(at: number, size: number): void;
   offer(at: number, size: number, about: number, aboutSize: number): void;
+  build(at: number, size: number, question: number, questionSize: number): void;
+  fill(at: number, size: number, question: number, questionSize: number): void;
   check(at: number, size: number, answer: number, answerSize: number): void;
   prove(at: number, size: number): void;
   clash(at: number, size: number): void;
@@ -41,6 +47,8 @@ type Exports = {
 
 const MEGABYTE = 2 ** 20;
 const MEGABYTES = 768;
+/** The calls that can say that they had to stop. */
+const VERDICTS = new Set<keyof Engine>(["check", "prove", "clash", "compare"]);
 
 /**
  * The engine in this thread, which stands still until a call is done. A page uses `startEngine`.
@@ -77,7 +85,7 @@ export async function loadEngine(wasm: BufferSource | WebAssembly.Module): Promi
       });
       (engine[name] as (...args: number[]) => void)(...args);
     } catch (error) {
-      if (error !== outOfMemory || name === "read" || name === "say" || name === "offer") throw error;
+      if (error !== outOfMemory || !VERDICTS.has(name)) throw error;
       why = "memory";
       said = JSON.stringify({ verdict: "stopped", ...(name === "prove" && { answers: [] }) });
     }
@@ -89,6 +97,8 @@ export async function loadEngine(wasm: BufferSource | WebAssembly.Module): Promi
     read: (puzzle) => call("read", [puzzle], { ms: Infinity }),
     say: (puzzle) => call("say", [puzzle], { ms: Infinity }),
     offer: (puzzle, about, limit) => call("offer", [puzzle, JSON.stringify(about)], limit),
+    build: (puzzle, question) => call("build", [puzzle, JSON.stringify(question)], { ms: Infinity }),
+    fill: (puzzle, question) => call("fill", [puzzle, JSON.stringify(question)], { ms: Infinity }),
     check: (puzzle, answer, limit) => call("check", [puzzle, JSON.stringify(answer)], limit),
     prove: (puzzle, limit) => call("prove", [puzzle], limit),
     clash: (puzzle, limit) => call("clash", [puzzle], limit),

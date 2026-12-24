@@ -37,6 +37,23 @@ their own words, which the engine never looks at:
 - **The sentence of a ready-made rule tells where its blanks are**, so that they can be changed
   right in there.
 
+## Building a rule from blocks
+
+`Build::read` takes one rule of a file, also an unfinished one, and takes a ready-made one apart.
+
+- **`blocks` shows it with a place for each of its parts.** Every piece brings the words on its
+  block, such as `how many {many 0} among {1} where {2}`. A word that belongs to several pieces, as
+  "is at most" does, can be exchanged right there.
+- **`fills` lists what fits into a gap,** or in place of what stands there. It tries everything that
+  there is: the places with a name, every piece, and every layer, mark, set and area. What makes the
+  rule wrong isn't offered. If a part around it is still missing, something fits as long as there is
+  anything that makes sense of both.
+- **What stood there isn't lost.** If a new piece can take it, it moves inside.
+- **It fills in what is most likely meant,** which is the place that the rule spoke of last.
+
+A test of the engine takes the rules of every puzzle apart, and builds them again only from what is
+offered.
+
 ## Offering ready-made rules
 
 `Offer::all` lists the ready-made rules that can be about a mark, a set or areas, or about what the
@@ -66,7 +83,8 @@ player enters. It goes by what a thing is, and fills in what is usual.
 | `pieces/` | Every piece of a rule: what it takes, what it gives, its words and its meaning                       |
 | `walk/`   | Goes through a rule and works out what it means, in one of several modes. `Reads` is one of them     |
 | `ready`   | The [ready-made rules](./READY.md) as data, and filling in their blanks                              |
-| `say/`    | Puts a rule into plain words. Each piece brings its own                                              |
+| `say/`    | Puts a rule into plain words, or on blocks. Each piece brings its own words for both                 |
+| `build/`  | What fits into a gap of a rule: `fill` tries everything                                              |
 | `offer/`  | Lists the ready-made rules that can be about something: `shelf` fills them in, `weigh` sorts them    |
 | `check/`  | The mode of the checker, and `every_answer`, which tries everything and is the yardstick for solving |
 

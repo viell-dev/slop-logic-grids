@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { loadEngine, type Check, type Clash, type Offers, type Proof, type Sentences } from "../src/index.ts";
+import { loadEngine, type Built, type Check, type Clash, type Fits, type Offers, type Proof, type Sentences } from "../src/index.ts";
 
 const at = (path: string) => new URL(path, import.meta.url);
 const wasm = readFileSync(at("../dist/engine.wasm"));
@@ -37,6 +37,25 @@ test("every call answers", () => {
   expect(engine.check(campers, { "Zelt ⛺": {} }, long)).toEqual({
     problems: [{ text: "The answer speaks of 'Zelt ⛺', but there is no such layer." }],
   });
+});
+
+test("a rule is built from blocks", () => {
+  const file = JSON.parse(campers) as { rules: unknown[] };
+  const rule = file.rules.push({ must: ["not", null] }) - 1;
+  const text = JSON.stringify(file);
+  expect((engine.build(text, { rule }) as Built).blocks).toContainEqual({
+    path: ["must"],
+    is: "truth",
+    parts: ["it is not so that ", { path: ["must", 1], is: "truth", gap: "a yes or no" }],
+  });
+  const { fits, number } = engine.fill(text, { rule, path: ["must", 1] }) as Fits;
+  expect(number).toBe(false);
+  expect(fits).toContainEqual({
+    with: ["value", "tent"], text: "___ has a tent", of: "thing", help: expect.any(String),
+  });
+  // A ready-made rule is taken apart.
+  expect((engine.build(campers, { rule: 0 }) as Built).rule).toMatchObject({ must: expect.any(Array) });
+  expect(engine.build(campers, { rule: 99 })).toEqual({ problems: [{ text: expect.any(String) }] });
 });
 
 test("an unfinished answer tells what it can", () => {

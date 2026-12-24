@@ -2,12 +2,7 @@ use super::*;
 use serde_json::json;
 
 fn say(board: &Puzzle, tree: &Value) -> String {
-    let teller = Teller {
-        board,
-        rules: &[],
-        names: RefCell::default(),
-        about: RefCell::default(),
-    };
+    let teller = Teller::new(board, &[]);
     let words = match teller.tree(tree, &vec![], 1) {
         Said::Number(number) => number.is.words,
         Said::Truth(truth) => truth.yes.words,
@@ -62,7 +57,8 @@ fn the_words_of_a_piece_show_all_its_parts() {
             let mut gap = full.clone();
             gap[k + 1] = Value::Null;
             let gap = say(&board, &json!(gap));
-            assert!(gap.contains(GAP), "{gap}");
+            // One that can be left out says nothing then.
+            assert!(gap.contains(GAP) != slot.optional, "{gap}");
             if slot.optional {
                 let without = say(&board, &json!(full[..=k]));
                 assert!(!without.contains(GAP) && without != all, "{without}");

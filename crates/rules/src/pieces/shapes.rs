@@ -1,12 +1,10 @@
 //! Pieces about how places lie to each other on the grid.
 use super::Meaning;
-use crate::form::{Given, Kind, Place, Slot, Sort, Words};
+use crate::form::{Given, Gives, Kind, Place, Slot, Sort, Words, wrong};
 use crate::grids::{Grid, How, Move};
-use crate::say::{GAP, Noun, One, Parts, Said, Truth, words};
+use crate::say::{Frame, GAP, Noun, One, Parts, Said, Truth, words};
 use crate::walk::{Ask, Comparison, Member, Mode, Result, Term, Value, ValueOf};
 use std::collections::{HashMap, HashSet};
-
-type Gives = std::result::Result<Sort, String>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Opposite;
@@ -36,18 +34,24 @@ impl Meaning for Opposite {
             from.kind,
         ))
     }
+    fn block(self, _: &Parts) -> Frame {
+        "what lies opposite to {0} across {1}".into()
+    }
+    fn help(self) -> &'static str {
+        "The place straight across a cell, a side or a corner."
+    }
     fn gives(self, given: &Given) -> Gives {
         let (Kind::Spot(_), Kind::Spot(around)) = (given.kind(0), given.kind(1)) else {
-            let wrong = usize::from(matches!(given.kind(0), Kind::Spot(_)));
-            let wrong = given.describe(wrong);
-            return Err(format!(
-                "Only cells, sides and corners lie opposite to each other, not {wrong}."
+            let other = usize::from(matches!(given.kind(0), Kind::Spot(_)));
+            let other = given.describe(other);
+            return wrong(format!(
+                "Only cells, sides and corners lie opposite to each other, not {other}."
             ));
         };
         let grid = &given.puzzle.grid;
         if !grid.has_opposites(around) {
             let (around, pattern) = (around.word(), grid.pattern.name());
-            return Err(format!(
+            return wrong(format!(
                 "Nothing lies straight across a {around} in a grid of kind '{pattern}'."
             ));
         }
@@ -94,9 +98,15 @@ impl Meaning for SameShape {
                 .or_no(say(" do not have the same shape")),
         )
     }
+    fn block(self, _: &Parts) -> Frame {
+        "{0} and {1} have the same shape when {2}".into()
+    }
+    fn help(self) -> &'static str {
+        "Whether two groups of cells look the same."
+    }
     fn gives(self, given: &Given) -> Gives {
         match (0..2).find(|&k| given.kind(k) != Kind::CELL) {
-            Some(other) => Err(format!(
+            Some(other) => wrong(format!(
                 "Only groups of cells have a shape, not {}.",
                 given.describe(other)
             )),

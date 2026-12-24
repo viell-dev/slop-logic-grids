@@ -135,6 +135,26 @@ fn digit_of(end: &str, place: &str) -> Value {
     json!(["value", "digit", [end, ["at", place, "cell"]]])
 }
 
+/// The file has numbers for them, which the author never sees.
+#[test]
+fn symbols_have_names() {
+    let mut file = board(&json!({}));
+    file["layers"]["sky"] = json!({ "on": "cell", "names": ["sun", "moon"] });
+    file["layers"]["light"] = json!({ "on": "puzzle", "names": ["day", "night"] });
+    let sky = json!(["value", "sky", "c"]);
+    for (must, text) in [
+        (json!(["=", sky, 2]), "the sky of the cell is moon."),
+        (json!(["=", 1, sky]), "the sky of the cell is sun."),
+        (json!(["=", ["value", "light"], 2]), "the light is night."),
+        (json!(["=", sky, 3]), "the sky of the cell is 3."),
+        (json!(["=", digit("c"), 2]), "the digit of the cell is 2."),
+    ] {
+        file["rules"] = json!([{ "each": ["c", ["every", "cell"]], "must": must }]);
+        let said = Sentences::read(&file.to_string()).unwrap();
+        assert_eq!(said.rules[0].to_string(), format!("For every cell, {text}"));
+    }
+}
+
 /// Two places with the same word get letters, but only if they could be taken for each other.
 #[test]
 fn places_get_letters_when_they_need_them() {

@@ -4,9 +4,9 @@ use crate::clash::Blame;
 use crate::compare::{Difference, Found, Wordings};
 use crate::prove::{Judgement, Verdict, judge};
 use logic_grids_rules::{
-    About, Answer, Broken, Draft, Elsewhere, Fit, Halt, Halted, Layer, Note, Offer, PathStep,
-    Phrased, Place, Problem, Puzzle, Sentence, Sentences, SoFar, What, check as find_broken,
-    check_draft,
+    About, Answer, Bit, Block, Blocks, Broken, Build, Choice, Draft, Elsewhere, Fill, Fit, Halt,
+    Halted, Layer, Note, Of, Offer, PathStep, Phrased, Place, Problem, Puzzle, Sentence, Sentences,
+    Shows, SoFar, What, check as find_broken, check_draft,
 };
 use serde_json::{Map, Value, json};
 
@@ -134,6 +134,108 @@ fn fit(fit: &Fit) -> Value {
     }
 }
 
+/// Shows a rule as blocks with gaps, also when it is unfinished. `question` names it by its
+/// position, as `{"rule": 2}`. A ready-made rule is taken apart.
+#[must_use]
+pub fn build(file: &str, question: &str) -> Value {
+    let ask = || -> Result<_, Problem> {
+        let (build, _) = open(file, question)?;
+        let blocks = build.blocks();
+        Ok(json!({ "rule": build.rule(), "blocks": shown(&blocks, &blocks.root)["parts"] }))
+    };
+    ask().unwrap_or_else(|problem| told(&[problem]))
+}
+
+/// Lists what fits at a place of a rule, as `{"rule": 2, "path": ["must", 1]}`.
+#[must_use]
+pub fn fill(file: &str, question: &str) -> Value {
+    let ask = || -> Result<_, Problem> {
+        let (build, path) = open(file, question)?;
+        let fills = build.fills(&path)?;
+        let fits: Value = fills.all.iter().map(fitting).collect();
+        Ok(json!({ "fits": fits, "number": fills.number }))
+    };
+    ask().unwrap_or_else(|problem| told(&[problem]))
+}
+
+fn fitting(fill: &Fill) -> Value {
+    let of = match fill.of {
+        Of::Name => "name",
+        Of::Part => "part",
+        Of::Thing => "thing",
+        Of::Piece => "piece",
+        Of::Counted => "counted",
+    };
+    let told = json!({ "with": fill.with, "text": fill.text, "of": of });
+    if fill.help.is_empty() {
+        told
+    } else {
+        with(told, "help", fill.help)
+    }
+}
+
+/// The rule that a question is about, and the path in it.
+fn open(file: &str, question: &str) -> Result<(Build, Vec<PathStep>), Problem> {
+    let question: Value = serde_json::from_str(question)
+        .map_err(|error| format!("This is not a question about a rule. {error}."))?;
+    let number = |at: &Value| at.as_u64().and_then(|at| usize::try_from(at).ok());
+    let rule = number(&question["rule"]);
+    let rule = rule.ok_or_else(|| "Say which rule, by its position.".to_string())?;
+    let step = |step: &Value| match step {
+        Value::String(name) => Some(PathStep::Name(name.clone())),
+        step => number(step).map(PathStep::At),
+    };
+    let path = question["path"].as_array();
+    let path = path.map(|path| path.iter().map(step).collect::<Option<_>>());
+    let path = path.unwrap_or(Some(vec![]));
+    let path = path.ok_or_else(|| "A path has names and positions.".to_string())?;
+    Ok((Build::read(file, rule)?, path))
+}
+
+fn shown(blocks: &Blocks, block: &Block) -> Value {
+    let mut told = json!({ "path": way(&block.path), "is": block.is });
+    if block.extra {
+        told["extra"] = true.into();
+    }
+    match &block.shows {
+        Shows::Number(number) => told["number"] = json!(number),
+        Shows::Name(name) => told["text"] = json!(blocks.called(*name)),
+        Shows::Gap { takes, optional } => {
+            told["gap"] = json!(takes);
+            if *optional {
+                told["optional"] = true.into();
+            }
+        }
+        Shows::Choice(choice) => {
+            told["text"] = json!(choice.text);
+            told["choices"] = choices(choice);
+        }
+        Shows::Parts(parts) => {
+            let part = |part: &Bit| match part {
+                Bit::Text(text) | Bit::Lead(text) => json!(text),
+                Bit::New(name) => json!({ "name": blocks.called(*name) }),
+                Bit::Block(block) => shown(blocks, block),
+                Bit::Choice(choice) => chosen(choice),
+            };
+            told["parts"] = parts.iter().map(part).collect();
+        }
+    }
+    told
+}
+/// A word is only text if there is no other one.
+fn chosen(choice: &Choice) -> Value {
+    let told = json!({ "path": way(&choice.path), "choices": choices(choice) });
+    match &choice.text {
+        Some(text) if choice.all.iter().all(|(_, one)| one == text) => json!(text),
+        Some(text) => with(told, "text", &text[..]),
+        None => with(told, "gap", &choice.takes[..]),
+    }
+}
+fn choices(choice: &Choice) -> Value {
+    let one = |(with, text): &(Value, String)| json!({ "with": with, "text": text });
+    choice.all.iter().map(one).collect()
+}
+
 /// Tells whether an answer is right, and what it breaks.
 #[must_use]
 pub fn check(file: &str, answer: &str, stop: &dyn Fn() -> bool) -> Value {
@@ -246,12 +348,16 @@ fn with(mut value: Value, key: &str, more: impl Into<Value>) -> Value {
     value
 }
 
+fn way(path: &[PathStep]) -> Value {
+    let step = |step: &PathStep| match step {
+        PathStep::Name(name) => Value::from(&name[..]),
+        PathStep::At(k) => Value::from(*k),
+    };
+    path.iter().map(step).collect()
+}
+
 fn told(problems: &[Problem]) -> Value {
     let one = |problem: &Problem| {
-        let step = |step: &PathStep| match step {
-            PathStep::Name(name) => Value::from(&name[..]),
-            PathStep::At(k) => Value::from(*k),
-        };
         let mut told = Map::from_iter([("text".to_string(), Value::from(&problem.text[..]))]);
         if let Some(rule) = problem.rule {
             told.insert("rule".into(), rule.into());
@@ -260,7 +366,7 @@ fn told(problems: &[Problem]) -> Value {
             told.insert("areas".into(), areas[..].into());
         }
         if problem.rule.is_some() || problem.areas.is_some() {
-            told.insert("path".into(), problem.path.iter().map(step).collect());
+            told.insert("path".into(), way(&problem.path));
         }
         if problem.gap {
             told.insert("gap".into(), true.into());

@@ -1,9 +1,11 @@
 //! Says a rule in plain words that are made from its pieces, so that an author can compare them with
 //! their own. It also works while the rule is unfinished, so it goes by the file and not by what
 //! was read from it.
+mod blocks;
 mod phrase;
 mod words;
 
+pub use blocks::{Bit, Block, Blocks, Choice, Frame, Hole, Named, Shows, at, numbered, slot_at};
 pub use phrase::{GAP, Many, Noun, Number, One, Phrase, ReadAt, Said, Truth, has, with_article};
 pub use words::Words;
 pub(crate) use words::words;
@@ -16,6 +18,7 @@ use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
+use std::rc::Rc;
 use words::Name;
 
 /// A word for places, and what kind of places these are.
@@ -74,12 +77,7 @@ fn sentences(board: &Puzzle, file: &Map<String, Value>) -> Sentences {
     let rules = file.get("rules").and_then(Value::as_array);
     let rules: Vec<_> = rules.into_iter().flatten().map(Rule::read).collect();
     let areas = file.get("areas").and_then(Value::as_object);
-    let teller = || Teller {
-        board,
-        rules: &rules,
-        names: RefCell::default(),
-        about: RefCell::default(),
-    };
+    let teller = || Teller::new(board, &rules);
     let areas = areas.into_iter().flatten().map(|(name, areas)| {
         let words = teller().areas(name, areas);
         (name.clone(), words)
@@ -91,13 +89,13 @@ fn sentences(board: &Puzzle, file: &Map<String, Value>) -> Sentences {
 }
 
 /// A rule of the file.
-struct Rule<'a> {
+pub struct Rule<'a> {
     file: &'a Value,
     filled: Option<Filled<'a>>,
 }
 
 impl<'a> Rule<'a> {
-    fn read(file: &'a Value) -> Self {
+    pub fn read(file: &'a Value) -> Self {
         Self {
             file,
             filled: Filled::read(file),
@@ -127,13 +125,19 @@ fn sentence(text: &str) -> String {
 
 type Scope<'a> = Vec<(&'a str, usize)>;
 
-struct Teller<'a> {
+pub struct Teller<'a> {
     board: &'a Puzzle,
     rules: &'a [Rule<'a>],
     names: RefCell<Vec<Name>>,
     /// What other rules speak about.
     about: RefCell<HashMap<usize, Option<Word>>>,
+    /// The parts of every piece that was looked at, by its place in memory. Whoever comes back to one
+    /// finds the same names there.
+    known: RefCell<HashMap<*const Value, Known<'a>>>,
 }
+
+/// The parts of a piece, and the names that are known inside of it.
+type Known<'a> = Rc<(Parts<'a>, Scope<'a>)>;
 
 impl<'a> Teller<'a> {
     fn finish(&self, words: &Words) -> String {
@@ -247,6 +251,16 @@ impl<'a> Teller<'a> {
         said
     }
 
+    pub fn new(board: &'a Puzzle, rules: &'a [Rule<'a>]) -> Self {
+        Self {
+            board,
+            rules,
+            names: RefCell::default(),
+            about: RefCell::default(),
+            known: RefCell::default(),
+        }
+    }
+
     /// Gives a name to one of these places.
     fn new_name(&self, name: &'a Value, among: &Many, scope: &mut Scope<'a>) -> usize {
         // A list that is chosen by a condition has a name for each of its places already.
@@ -292,7 +306,7 @@ impl<'a> Teller<'a> {
             Value::Array(list) if depth < DEEPEST => {
                 let piece = list.first().and_then(Value::as_str).and_then(Piece::called);
                 piece.map_or(Said::Nothing, |piece| {
-                    piece.say(&self.parts(piece, &list[1..], scope, depth))
+                    piece.say(&self.parts(piece, list, scope, depth).0)
                 })
             }
             _ => Said::Nothing,
@@ -328,13 +342,23 @@ enum Part<'a> {
 }
 
 impl<'a> Teller<'a> {
-    fn parts(
+    /// Takes the whole list, with the name of the piece.
+    fn parts(&self, piece: Piece, list: &'a [Value], scope: &Scope<'a>, depth: usize) -> Known<'a> {
+        if let Some(known) = self.known.borrow().get(&list.as_ptr()) {
+            return known.clone();
+        }
+        let parts = Rc::new(self.look_at(piece, &list[1..], scope, depth));
+        let mut known = self.known.borrow_mut();
+        known.insert(list.as_ptr(), parts.clone());
+        parts
+    }
+    fn look_at(
         &self,
         piece: Piece,
         given: &'a [Value],
         scope: &Scope<'a>,
         depth: usize,
-    ) -> Parts<'a> {
+    ) -> (Parts<'a>, Scope<'a>) {
         let takes = piece.takes();
         let last = takes.len() - 1;
         let count = if takes[last].many {
@@ -376,7 +400,7 @@ impl<'a> Teller<'a> {
                 return Part::New(name);
             }
             match (slot.is, given) {
-                (_, None) if slot.optional => Part::LeftOut,
+                (_, None | Some(Value::Null)) if slot.optional => Part::LeftOut,
                 (Takes::Name([Thing::Rule]), Some(Value::String(name))) => Part::Rule {
                     name,
                     about: self.about(name, depth),
@@ -386,10 +410,11 @@ impl<'a> Teller<'a> {
                 _ => Part::Tree(tree(given, &inside)),
             }
         });
-        Parts {
+        let parts = Parts {
             board: self.board,
             parts: parts.collect(),
-        }
+        };
+        (parts, inside)
     }
 
     /// The word for what another rule speaks about.
@@ -468,6 +493,10 @@ impl Parts<'_> {
             _ => Many::new(Noun::of("place"), None),
         }
     }
+    /// Whether the rule at this part speaks about the whole puzzle.
+    pub fn speaks_about_all(&self, k: usize) -> bool {
+        matches!(self.parts.get(k), Some(Part::Rule { about: None, .. }))
+    }
     /// What kind of place a mark lies on, or a set consists of.
     pub fn kind_given(&self, k: usize) -> Option<Kind> {
         let name = self.word(k);
@@ -476,6 +505,17 @@ impl Parts<'_> {
             let set = self.board.sets.iter().position(|set| set.name == name);
             set.map(Kind::Item)
         })
+    }
+    /// The position of the layer at this part, if its numbers stand for something else.
+    pub fn symbols(&self, k: usize) -> Option<usize> {
+        let mut layers = self.board.layers.iter();
+        layers.position(|one| one.name == self.word(k) && one.names.is_some())
+    }
+    /// What a number stands for in this layer.
+    pub fn symbol(&self, layer: usize, number: i64) -> Option<&str> {
+        let names = self.board.layers[layer].names.as_ref()?;
+        let at = usize::try_from(number - 1).ok()?;
+        names.get(at).map(|name| &name[..])
     }
     pub fn source(&self, k: usize) -> Source<'_> {
         let name = self.word(k);

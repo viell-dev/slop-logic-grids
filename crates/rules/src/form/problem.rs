@@ -101,7 +101,11 @@ impl Report<'_> {
         None
     }
     pub fn gap<T>(&self, what: &str, path: &[Step]) -> Option<T> {
-        self.add(missing(what), path, true);
+        self.needs(missing(what), path)
+    }
+    /// The same, in other words.
+    pub fn needs<T>(&self, text: String, path: &[Step]) -> Option<T> {
+        self.add(text, path, true);
         None
     }
 }

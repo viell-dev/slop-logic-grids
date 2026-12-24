@@ -9,8 +9,8 @@ mod shapes;
 mod touching;
 mod truths;
 
-use crate::form::{Given, Slot, Sort};
-use crate::say::{Parts, Said};
+use crate::form::{Given, Gives, Slot};
+use crate::say::{Frame, Parts, Said};
 use crate::walk::{Ask, Comparison, Extreme, Member, Mode, Result, ValueOf};
 use numbers::{
     Apart, Count, Different, Digits, Divide, Either, Least, Minus, Plus, Position, Product,
@@ -32,8 +32,12 @@ trait Meaning: Copy {
     fn name(self) -> &'static str;
     /// Its words around those of its parts.
     fn say(self, of: &Parts) -> Said;
-    /// The error is a complaint about its parts, in whole sentences.
-    fn gives(self, given: &Given) -> std::result::Result<Sort, String>;
+    /// The words on its block, with a gap for each of its parts.
+    fn block(self, of: &Parts) -> Frame;
+    /// What it is for, in one sentence. There is none for those that one gets by exchanging a word
+    /// on the block of another piece.
+    fn help(self) -> &'static str;
+    fn gives(self, given: &Given) -> Gives;
     /// A part that doesn't matter for what is kept about it.
     fn leaves_out(self) -> Option<usize> {
         None
@@ -70,10 +74,20 @@ macro_rules! pieces {
             pub(crate) fn say(self, of: &Parts) -> Said {
                 match self { $(Self::$piece(own) => own.say(of)),+ }
             }
+            pub(crate) fn block(self, of: &Parts) -> Frame {
+                match self { $(Self::$piece(own) => own.block(of)),+ }
+            }
+            pub(crate) fn help(self) -> &'static str {
+                match self { $(Self::$piece(own) => own.help()),+ }
+            }
+            /// Those that can be exchanged for it on its block, and itself.
+            pub(crate) fn alike(self) -> &'static [Self] {
+                match self { $(Self::$piece(_) => &[$(Self::$piece($one)),+]),+ }
+            }
             pub(crate) fn takes(self) -> &'static [Slot] {
                 match self { $(Self::$piece(_) => $piece::TAKES),+ }
             }
-            pub(crate) fn gives(self, given: &Given) -> std::result::Result<Sort, String> {
+            pub(crate) fn gives(self, given: &Given) -> Gives {
                 match self { $(Self::$piece(own) => own.gives(given)),+ }
             }
             pub(crate) fn leaves_out(self) -> Option<usize> {
