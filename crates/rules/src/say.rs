@@ -142,7 +142,7 @@ type Known<'a> = Rc<(Parts<'a>, Scope<'a>)>;
 
 impl<'a> Teller<'a> {
     fn finish(&self, words: &Words) -> String {
-        words.finish(&self.names.borrow())
+        words.finish(&self.names.borrow(), &[])
     }
 
     fn rule(&self, rule: &'a Rule) -> Sentence {
@@ -156,12 +156,15 @@ impl<'a> Teller<'a> {
             (name, among)
         });
         let must = self.tree(&rule.file["must"], &scope, 1).into_truth();
+        let outer = each.as_ref().map(|(name, _)| *name);
         let said = match each {
             None => must,
             Some((name, among)) => must.over(Some(name), &among, true),
         };
+        let order = blocks::in_order(self, rule.file, outer);
+        let text = said.yes.words.finish(&self.names.borrow(), &order);
         Sentence(vec![Phrased {
-            text: sentence(&self.finish(&said.yes.words)),
+            text: sentence(&text),
             blank: None,
         }])
     }

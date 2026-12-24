@@ -14,6 +14,8 @@ enum Token {
     Name(usize),
     /// Follows the word for a place that gets this name: nothing or ` A`.
     New(usize),
+    /// Says nothing, but what stands there could be taken for something about this place.
+    Unsaid(usize),
 }
 
 impl From<&str> for Words {
@@ -59,6 +61,18 @@ impl Words {
     pub fn new_name(name: Option<usize>) -> Self {
         Self(name.map(Token::New).into_iter().collect())
     }
+    /// Follows what is said for each place of a list. If it is only about other places, nobody would
+    /// notice while all of them are `the cell`.
+    pub fn unsaid(&self, name: Option<usize>) -> Self {
+        let names = || {
+            self.0.iter().filter_map(|token| match token {
+                Token::Name(name) => Some(*name),
+                _ => None,
+            })
+        };
+        let name = name.filter(|&own| names().next().is_some() && names().all(|one| one != own));
+        Self(name.map(Token::Unsaid).into_iter().collect())
+    }
     pub fn add(&mut self, more: impl Into<Self>) {
         self.0.extend(more.into().0);
     }
@@ -96,13 +110,14 @@ impl Words {
         Some(words)
     }
 
-    /// Two places with the same word get letters if both are known at once.
-    pub fn finish(&self, names: &[Name]) -> String {
+    /// Two places with the same word get letters if both are known at once. They are those that the
+    /// blocks of the rule have, which show the names in this order.
+    pub fn finish(&self, names: &[Name], order: &[usize]) -> String {
         let used: BTreeSet<_> = self
             .0
             .iter()
             .filter_map(|token| match token {
-                Token::Name(name) => Some(*name),
+                Token::Name(name) | Token::Unsaid(name) => Some(*name),
                 _ => None,
             })
             .collect();
@@ -110,16 +125,32 @@ impl Words {
             names[a].noun == names[b].noun
                 && (names[a].around.contains(&b) || names[b].around.contains(&a))
         };
-        let needs_letter = |name: &usize| used.iter().any(|other| clash(name, other));
-        let mut letters = HashMap::new();
-        for token in &self.0 {
-            let (Token::Name(name) | Token::New(name)) = token else {
-                continue;
-            };
-            if used.contains(name) && needs_letter(name) && !letters.contains_key(name) {
-                letters.insert(*name, letter(letters.len()));
+        let needs_letter = |name: &&usize| used.iter().any(|other| clash(name, other));
+        let mut lettered: BTreeSet<_> = used.iter().filter(needs_letter).copied().collect();
+        // Nobody should look for a cell A where there is a cell B and a cell C.
+        for name in lettered.clone() {
+            let around = names[name].around.iter();
+            lettered.extend(around.filter(|&&other| names[other].noun == names[name].noun));
+        }
+        let named = self.0.iter().filter_map(|token| match token {
+            Token::Name(name) | Token::New(name) => Some(name),
+            _ => None,
+        });
+        let mut all: Vec<usize> = vec![];
+        for name in order.iter().chain(named) {
+            if !all.contains(name) {
+                all.push(*name);
             }
         }
+        let letters: HashMap<_, _> = lettered
+            .into_iter()
+            .filter_map(|name| {
+                let mut alike = all
+                    .iter()
+                    .filter(|&&other| names[other].noun == names[name].noun);
+                Some((name, letter(alike.position(|&other| other == name)?)))
+            })
+            .collect();
         let say = |token: &Token| match token {
             Token::Text(text) => text.clone(),
             Token::Name(name) => match (letters.get(name), &names[*name].noun) {
@@ -130,6 +161,7 @@ impl Words {
                 Some(letter) => format!(" {letter}"),
                 None => String::new(),
             },
+            Token::Unsaid(_) => String::new(),
         };
         self.0.iter().map(say).collect()
     }

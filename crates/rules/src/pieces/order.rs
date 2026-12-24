@@ -179,11 +179,15 @@ impl Meaning for Ray {
         let tail = words![" passed when looking ", to, " from ", from.is.tight()];
         Said::Many(Many::new(Noun::of(of.word(2)), Some(kind)).with_tail(tail, false))
     }
-    fn block(self, _: &Parts) -> Frame {
-        "{many 2} passed when looking {1} from {0}".into()
+    fn block(self, of: &Parts) -> Frame {
+        if of.one(1).name.is_some() {
+            "{many 2} passed when looking in {1} from {0}".into()
+        } else {
+            "{many 2} passed when looking {1} from {0}".into()
+        }
     }
     fn help(self) -> &'static str {
-        "What one passes when looking from a cell, the nearest first."
+        "What one passes when looking from a cell, the nearest first. The cell itself isn't one of them."
     }
     fn gives(self, given: &Given) -> Gives {
         if given.kind(0) != Kind::CELL {

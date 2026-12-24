@@ -164,7 +164,12 @@ impl Number {
                 loose: among.loose,
             },
             _ => Phrase {
-                words: words![self.part(), " for every ", among.each(name)],
+                words: words![
+                    self.part(),
+                    " for every ",
+                    among.each(name),
+                    self.is.words.unsaid(name)
+                ],
                 loose: true,
             },
         }
@@ -228,7 +233,8 @@ impl Truth {
             let say = |start: &str| words![start, &each, &own];
             return Self::new(say(yes), self.yes.loose).or_no(say(no));
         }
-        let say = |start: &str| words![start, &each, ", ", &self.yes.words];
+        let unsaid = self.yes.words.unsaid(name);
+        let say = |start: &str| words![start, &each, ", ", &self.yes.words, &unsaid];
         let long = Self::new(words!["for ", say(yes)], true);
         if all {
             long
@@ -442,12 +448,13 @@ impl Many {
             }
             _ => (words![&self.tail, " where ", &holds.yes.words], true),
         };
+        let unsaid = holds.yes.words.unsaid(name);
         Self {
             name,
             only: None,
             ..self
         }
-        .with_tail(tail, loose)
+        .with_tail(words![tail, unsaid], loose)
     }
 }
 

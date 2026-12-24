@@ -70,3 +70,23 @@ fn the_words_of_a_piece_show_all_its_parts() {
         }
     }
 }
+
+#[test]
+fn several_of_a_thing_have_their_own_word() {
+    for (one, many) in [
+        ("cell", "cells"),
+        ("box", "boxes"),
+        ("guess", "guesses"),
+        ("branch", "branches"),
+        ("diary", "diaries"),
+        ("key", "keys"),
+        ("y", "ys"),
+        ("row or column", "rows and columns"),
+        ("row, column or box", "rows, columns and boxes"),
+        ("clue in a ring", "clues in a ring"),
+        ("line without a clue", "lines without a clue"),
+        ("berry (2)", "berries (2)"),
+    ] {
+        assert_eq!(plural(one), many);
+    }
+}

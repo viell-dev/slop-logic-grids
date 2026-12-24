@@ -1,0 +1,658 @@
+[
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["value", "star", "c"], ["value", "moon", "c"]],
+    "says": "For every cell, the cell has star exactly when the cell has moon.",
+    "shows": "for every cell among all cells, the cell has a star exactly when the cell has a moon"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["!=", ["value", "star", "c"], ["value", "moon", "c"]],
+    "says": "For every cell, either the cell has star or the cell has moon, but not both.",
+    "shows": "for every cell among all cells, the cell has a star is the opposite of the cell has a moon"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["value", "star", "c"], ["not", ["value", "moon", "c"]]],
+    "says": "For every cell, the cell has star exactly when the cell has no moon.",
+    "shows": "for every cell among all cells, the cell has a star exactly when it is not so that the cell has a moon"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["value", "star", "c"], ["=", ["value", "digit", "c"], 3]],
+    "says": "For every cell, the cell has star exactly when the digit of the cell is 3.",
+    "shows": "for every cell among all cells, the cell has a star exactly when the digit of the cell is 3"
+  },
+  {
+    "must": ["=", ["count", "x", ["every", "cell"], ["value", "star", "x"]], 0],
+    "says": "There is no cell with star.",
+    "shows": "how many cells among all cells where the cell has a star is 0"
+  },
+  {
+    "must": ["=", ["count", "x", ["every", "cell"], ["value", "star", "x"]], 1],
+    "says": "There is exactly 1 cell with star.",
+    "shows": "how many cells among all cells where the cell has a star is 1"
+  },
+  {
+    "must": ["=", ["count", "x", ["every", "cell"], ["value", "star", "x"]], 2],
+    "says": "There are exactly 2 cells with star.",
+    "shows": "how many cells among all cells where the cell has a star is 2"
+  },
+  {
+    "must": ["!=", ["count", "x", ["every", "cell"], ["value", "star", "x"]], 0],
+    "says": "There is at least 1 cell with star.",
+    "shows": "how many cells among all cells where the cell has a star is not 0"
+  },
+  {
+    "must": ["!=", ["count", "x", ["every", "cell"], ["value", "star", "x"]], 1],
+    "says": "There is not exactly 1 cell with star.",
+    "shows": "how many cells among all cells where the cell has a star is not 1"
+  },
+  {
+    "must": ["!=", ["count", "x", ["every", "cell"], ["value", "star", "x"]], 2],
+    "says": "There are not exactly 2 cells with star.",
+    "shows": "how many cells among all cells where the cell has a star is not 2"
+  },
+  {
+    "must": ["<", ["count", "x", ["every", "cell"], ["value", "star", "x"]], 2],
+    "says": "There are fewer than 2 cells with star.",
+    "shows": "how many cells among all cells where the cell has a star is less than 2"
+  },
+  {
+    "must": ["<=", ["count", "x", ["every", "cell"], ["value", "star", "x"]], 2],
+    "says": "There are at most 2 cells with star.",
+    "shows": "how many cells among all cells where the cell has a star is at most 2"
+  },
+  {
+    "must": [">", ["count", "x", ["every", "cell"], ["value", "star", "x"]], 2],
+    "says": "There are more than 2 cells with star.",
+    "shows": "how many cells among all cells where the cell has a star is more than 2"
+  },
+  {
+    "must": [">=", ["count", "x", ["every", "cell"], ["value", "star", "x"]], 2],
+    "says": "There are at least 2 cells with star.",
+    "shows": "how many cells among all cells where the cell has a star is at least 2"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", 3, ["value", "digit", "c"]],
+    "says": "For every cell, the digit of the cell is 3.",
+    "shows": "for every cell among all cells, 3 is the digit of the cell"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["!=", 3, ["value", "digit", "c"]],
+    "says": "For every cell, the digit of the cell is not 3.",
+    "shows": "for every cell among all cells, 3 is not the digit of the cell"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["<", 3, ["value", "digit", "c"]],
+    "says": "For every cell, the digit of the cell is more than 3.",
+    "shows": "for every cell among all cells, 3 is less than the digit of the cell"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["<=", 3, ["value", "digit", "c"]],
+    "says": "For every cell, the digit of the cell is at least 3.",
+    "shows": "for every cell among all cells, 3 is at most the digit of the cell"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": [">", 3, ["value", "digit", "c"]],
+    "says": "For every cell, the digit of the cell is less than 3.",
+    "shows": "for every cell among all cells, 3 is more than the digit of the cell"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": [">=", 3, ["value", "digit", "c"]],
+    "says": "For every cell, the digit of the cell is at most 3.",
+    "shows": "for every cell among all cells, 3 is at least the digit of the cell"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["value", "digit", "c"], ["value", "total"]],
+    "says": "For every cell, the digit of the cell equals the total.",
+    "shows": "for every cell among all cells, the digit of the cell is the total"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["!=", ["value", "digit", "c"], ["value", "total"]],
+    "says": "For every cell, the digit of the cell differs from the total.",
+    "shows": "for every cell among all cells, the digit of the cell is not the total"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["<", ["value", "digit", "c"], ["value", "total"]],
+    "says": "For every cell, the digit of the cell is less than the total.",
+    "shows": "for every cell among all cells, the digit of the cell is less than the total"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["<=", ["value", "digit", "c"], ["value", "total"]],
+    "says": "For every cell, the digit of the cell is at most the total.",
+    "shows": "for every cell among all cells, the digit of the cell is at most the total"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": [">", ["value", "digit", "c"], ["value", "total"]],
+    "says": "For every cell, the digit of the cell is more than the total.",
+    "shows": "for every cell among all cells, the digit of the cell is more than the total"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": [">=", ["value", "digit", "c"], ["value", "total"]],
+    "says": "For every cell, the digit of the cell is at least the total.",
+    "shows": "for every cell among all cells, the digit of the cell is at least the total"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["<", ["sum", "x", ["at", "c", "cell"], ["value", "digit", "x"]], ["value", "total"]],
+    "says": "For every cell, the sum of the digits of the cells next to the cell is less than the total.",
+    "shows": "for every cell A among all cells, the sum over every cell B among cells touching cell A by side of the digit of cell B is less than the total"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["sum", "x", ["at", "c", "cell"], ["value", "digit", "x"]], 9],
+    "says": "For every cell, the sum of the digits of the cells next to the cell is 9.",
+    "shows": "for every cell A among all cells, the sum over every cell B among cells touching cell A by side of the digit of cell B is 9"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["-", ["value", "digit", "c"], 1], 2],
+    "says": "For every cell, the digit of the cell minus 1 is 2.",
+    "shows": "for every cell among all cells, the digit of the cell minus 1 is 2"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["-", ["value", "digit", "c"], 1], ["value", "total"]],
+    "says": "For every cell, the digit of the cell minus 1 equals the total.",
+    "shows": "for every cell among all cells, the digit of the cell minus 1 is the total"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["value", "digit", "c"], ["value", "total"]]],
+    "says": "For every cell, it is not so that the digit of the cell equals the total.",
+    "shows": "for every cell among all cells, it is not so that the digit of the cell is the total"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["value", "digit", "c"], ["value", "guess", "c"]]],
+    "says": "For every cell, it is not so that the digit of the cell equals the guess of the cell.",
+    "shows": "for every cell among all cells, it is not so that the digit of the cell is the guess of the cell"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["value", "guess", "c"], ["value", "digit", "c"]]],
+    "says": "For every cell, it is not so that the guess of the cell equals the digit of the cell.",
+    "shows": "for every cell among all cells, it is not so that the guess of the cell is the digit of the cell"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["-", ["value", "digit", "c"], ["value", "digit", "c"]], 1]],
+    "says": "For every cell, the digit of the cell minus the digit of the cell is not 1.",
+    "shows": "for every cell among all cells, it is not so that the digit of the cell minus the digit of the cell is 1"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["-", ["value", "digit", "c"], ["value", "guess", "c"]], 1]],
+    "says": "For every cell, it is not so that the digit of the cell minus the guess of the cell is 1.",
+    "shows": "for every cell among all cells, it is not so that the digit of the cell minus the guess of the cell is 1"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["*", ["value", "digit", "c"], ["value", "digit", "c"]], 1]],
+    "says": "For every cell, the digit of the cell times the digit of the cell is not 1.",
+    "shows": "for every cell among all cells, it is not so that the digit of the cell times the digit of the cell is 1"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["*", ["value", "digit", "c"], ["value", "guess", "c"]], 1]],
+    "says": "For every cell, it is not so that the digit of the cell times the guess of the cell is 1.",
+    "shows": "for every cell among all cells, it is not so that the digit of the cell times the guess of the cell is 1"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["+", ["value", "digit", "c"], ["value", "digit", "c"]], 1]],
+    "says": "For every cell, the digit of the cell plus the digit of the cell is not 1.",
+    "shows": "for every cell among all cells, it is not so that the digit of the cell plus the digit of the cell is 1"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["+", ["value", "digit", "c"], ["value", "guess", "c"]], 1]],
+    "says": "For every cell, it is not so that the digit of the cell plus the guess of the cell is 1.",
+    "shows": "for every cell among all cells, it is not so that the digit of the cell plus the guess of the cell is 1"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["apart", ["value", "digit", "c"], ["value", "digit", "c"]], 1]],
+    "says": "For every cell, the difference between the digit of the cell and the digit of the cell is not 1.",
+    "shows": "for every cell among all cells, it is not so that the difference between the digit of the cell and the digit of the cell is 1"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["apart", ["value", "digit", "c"], ["value", "guess", "c"]], 1]],
+    "says": "For every cell, it is not so that the difference between the digit of the cell and the guess of the cell is 1.",
+    "shows": "for every cell among all cells, it is not so that the difference between the digit of the cell and the guess of the cell is 1"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["rest", ["value", "digit", "c"], ["value", "digit", "c"]], 1]],
+    "says": "For every cell, the remainder of the digit of the cell divided by the digit of the cell is not 1.",
+    "shows": "for every cell among all cells, it is not so that the remainder of the digit of the cell divided by the digit of the cell is 1"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["rest", ["value", "digit", "c"], ["value", "guess", "c"]], 1]],
+    "says": "For every cell, it is not so that the remainder of the digit of the cell divided by the guess of the cell is 1.",
+    "shows": "for every cell among all cells, it is not so that the remainder of the digit of the cell divided by the guess of the cell is 1"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["whole", ["value", "digit", "c"], 2], 1]],
+    "says": "For every cell, how often 2 goes into the digit of the cell is not 1.",
+    "shows": "for every cell among all cells, it is not so that how often 2 goes into the digit of the cell is 1"
+  },
+  {
+    "must": ["distinct", "x", ["every", "cell"], ["value", "digit", "x"]],
+    "says": "The digits of all cells are all different.",
+    "shows": "for every cell among all cells, the digit of the cell is different"
+  },
+  {
+    "must": ["distinct", "x", ["every", "cell"], ["value", "guess", "x"]],
+    "says": "The guesses of all cells are all different, and none is missing.",
+    "shows": "for every cell among all cells, the guess of the cell is different"
+  },
+  {
+    "must": ["distinct", "x", ["where", "x", ["every", "cell"], ["=", ["value", "digit", "x"], 3]], ["value", "digit", "x"]],
+    "says": "There are no repeats among the digits of the cells where the digit of the cell is 3.",
+    "shows": "for every cell among those cells among all cells where the digit of the cell is 3, the digit of the cell is different"
+  },
+  {
+    "must": ["distinct", "x", ["where", "x", ["every", "cell"], ["=", ["value", "digit", "x"], 3]], ["value", "guess", "x"]],
+    "says": "Nothing repeats and nothing is missing among the guesses of the cells where the digit of the cell is 3.",
+    "shows": "for every cell among those cells among all cells where the digit of the cell is 3, the guess of the cell is different"
+  },
+  {
+    "must": ["connected", "x", ["every", "cell"], ["value", "star", "x"]],
+    "says": "The cells with star are in one piece.",
+    "shows": "the cells among all cells where the cell has a star are in one piece, touching by side"
+  },
+  {
+    "must": ["not", ["connected", "x", ["every", "cell"], ["value", "star", "x"]]],
+    "says": "The cells with star are not in one piece.",
+    "shows": "it is not so that the cells among all cells where the cell has a star are in one piece, touching by side"
+  },
+  {
+    "must": ["connected", "x", ["every", "cell"], ["value", "star", "x"], "by side or corner"],
+    "says": "The cells with star are in one piece, touching by side or corner.",
+    "shows": "the cells among all cells where the cell has a star are in one piece, touching by side or corner"
+  },
+  {
+    "must": ["connected", "x", ["every", "cell"], ["=", ["value", "digit", "x"], 3]],
+    "says": "One piece is formed by the cells where the digit of the cell is 3.",
+    "shows": "the cells among all cells where the digit of the cell is 3 are in one piece, touching by side"
+  },
+  {
+    "must": ["not", ["connected", "x", ["every", "cell"], ["=", ["value", "digit", "x"], 3], "by side or corner"]],
+    "says": "More than one piece is, touching by side or corner, formed by the cells where the digit of the cell is 3.",
+    "shows": "it is not so that the cells among all cells where the digit of the cell is 3 are in one piece, touching by side or corner"
+  },
+  {
+    "each": ["c", ["given", "clue"]],
+    "must": ["=", ["value", "clue", "c"], 3],
+    "says": "For every clue, the number on the clue is 3.",
+    "shows": "for every clue among all clues, the number on the clue is 3"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["value", "clue", "c"], 3],
+    "says": "For every cell, the clue at the cell is 3.",
+    "shows": "for every cell among all cells, the number of the clue at the cell is 3"
+  },
+  {
+    "each": ["c", ["given", "clue"]],
+    "must": ["=", ["value", "clue", ["first", ["at", "c", "cell"]]], ["value", "clue", "c"]],
+    "says": "For every clue, the clue at the first cell next to the clue equals the number on the clue.",
+    "shows": "for every clue among all clues, the number of the clue at the first of cells touching the clue by side is the number on the clue"
+  },
+  {
+    "each": ["c", ["given", "cage"]],
+    "must": ["=", ["value", "goal", "c"], 4],
+    "says": "For every cage, the goal written on the cage is 4.",
+    "shows": "for every cage among all cages, the goal written on the cage is 4"
+  },
+  {
+    "must": ["=", ["value", "total"], 3],
+    "says": "The total is 3.",
+    "shows": "the total is 3"
+  },
+  {
+    "must": ["value", "rain"],
+    "says": "There is a rain.",
+    "shows": "there is a rain"
+  },
+  {
+    "must": ["not", ["value", "rain"]],
+    "says": "There is no rain.",
+    "shows": "it is not so that there is a rain"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["some", "x", ["at", "c", "cell", "only by corner"], ["value", "star", "x"]],
+    "says": "For every cell, at least one cell touching only a corner of the cell has star.",
+    "shows": "for every cell A among all cells, for at least one cell B among cells touching cell A only by corner, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["some", "x", ["at", "c", "cell", "by side or corner"], ["value", "star", "x"]],
+    "says": "For every cell, at least one cell touching a side or corner of the cell has star.",
+    "shows": "for every cell A among all cells, for at least one cell B among cells touching cell A by side or corner, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["some", "x", ["at", "c", "cell", 3], ["value", "star", "x"]],
+    "says": "For every cell, at least one cell touching ___ of the cell has star.",
+    "shows": "for every cell A among all cells, for at least one cell B among cells touching cell A 3, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["some", "x", ["at", "c", "side"], ["value", "wall", "x"]],
+    "says": "For every cell, at least one side at the cell has wall.",
+    "shows": "for every cell among all cells, for at least one side among sides at the cell, the side has a wall"
+  },
+  {
+    "each": ["c", ["every", "side"]],
+    "must": ["some", "x", ["at", "c", "side"], ["value", "wall", "x"]],
+    "says": "For every side, at least one side meeting the side has wall.",
+    "shows": "for every side A among all sides, for at least one side B among sides meeting side A, side B has a wall"
+  },
+  {
+    "each": ["c", ["every", "side"]],
+    "must": ["some", "x", ["at", "c", "corner"], ["has", "ring", "x"]],
+    "says": "For every side, at least one corner at the ends of the side has a ring.",
+    "shows": "for every side among all sides, for at least one corner among corners at the ends of the side, the corner has a ring"
+  },
+  {
+    "each": ["c", ["every", "side"]],
+    "must": ["some", "x", ["at", "c", "cell"], ["value", "star", "x"]],
+    "says": "For every side, at least one cell at the side has star.",
+    "shows": "for every side among all sides, for at least one cell among cells at the side, the cell has a star"
+  },
+  {
+    "each": ["c", ["every", "corner"]],
+    "must": ["some", "x", ["at", "c", "corner"], ["has", "ring", "x"]],
+    "says": "For every corner, at least one corner next to the corner has a ring.",
+    "shows": "for every corner A among all corners, for at least one corner B among corners next to corner A, corner B has a ring"
+  },
+  {
+    "each": ["c", ["every", "corner"]],
+    "must": ["some", "x", ["at", "c", "side"], ["value", "wall", "x"]],
+    "says": "For every corner, at least one side at the corner has wall.",
+    "shows": "for every corner among all corners, for at least one side among sides at the corner, the side has a wall"
+  },
+  {
+    "each": ["c", ["every", "corner"]],
+    "must": ["some", "x", ["at", "c", "cell"], ["value", "star", "x"]],
+    "says": "For every corner, at least one cell at the corner has star.",
+    "shows": "for every corner among all corners, for at least one cell among cells at the corner, the cell has a star"
+  },
+  {
+    "each": ["c", ["given", "cage"]],
+    "must": ["some", "x", ["at", "c", "cell"], ["value", "star", "x"]],
+    "says": "For every cage, at least one cell in the cage has star.",
+    "shows": "for every cage among all cages, for at least one cell among cells in the cage, the cell has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["some", "x", ["ray", "c", ["direction", "up"], "cell"], ["value", "star", "x"]],
+    "says": "For every cell, at least one cell passed when looking up from the cell has star.",
+    "shows": "for every cell A among all cells, for at least one cell B among cells passed when looking up from cell A, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["some", "d", ["every", "direction"], ["all", "x", ["ray", "c", "d", "cell"], ["value", "star", "x"]]],
+    "says": "For every cell, for at least one direction, every cell passed when looking in the direction from the cell has star.",
+    "shows": "for every cell A among all cells, for at least one direction among all directions, for every cell B among cells passed when looking in the direction from cell A, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", 2, ["count", "x", ["while", "x", ["ray", "c", ["direction", "up"], "cell"], ["value", "star", "x"]]]],
+    "says": "For every cell A, there are exactly 2 cells B passed when looking up from cell A, from the first one on, as long as cell B has star.",
+    "shows": "for every cell A among all cells, 2 is how many cells B among the first cells B among cells passed when looking up from cell A, as long as cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["in", "c", ["reach", "x", "y", ["given", "clue"], ["=", ["value", "digit", "x"], ["value", "digit", "y"]]]],
+    "says": "Every cell A is one of the cells reached from any clue by steps from cell B to cell C where the digit of cell B equals the digit of cell C.",
+    "shows": "for every cell A among all cells, cell A is one of all that is reached from all clues by steps by side from cell B to cell C where the digit of cell B is the digit of cell C"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", 2, ["steps", "x", "y", ["given", "clue"], ["value", "star", "y"], "c"]],
+    "says": "For every cell A, 2 is the fewest steps from any clue to cell A, with steps from cell B to cell C where cell C has star.",
+    "shows": "for every cell A among all cells, 2 is the fewest steps by side from all clues to cell A, each from cell B to cell C where cell C has a star"
+  },
+  {
+    "must": ["all", "x", ["areas", "room"], ["some", "y", ["at", "x", "cell"], ["value", "star", "y"]]],
+    "says": "For every room, at least one cell in the room has star.",
+    "shows": "for every room among all rooms, for at least one cell among cells in the room, the cell has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["value", "digit", "c"], ["count", "x", ["area", "room", "c"]]],
+    "says": "For every cell, the digit of the cell equals the number of cells in the room of the cell.",
+    "shows": "for every cell A among all cells, the digit of cell A is how many cells B among cells in the room of cell A"
+  },
+  {
+    "must": ["holds", "calm"],
+    "says": "'calm' holds.",
+    "shows": "calm holds"
+  },
+  {
+    "must": ["not", ["holds", "calm"]],
+    "says": "'calm' does not hold.",
+    "shows": "it is not so that calm holds"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["holds", "lit", "c"],
+    "says": "For every cell, 'lit' holds for the cell.",
+    "shows": "for every cell among all cells, lit holds for the cell"
+  },
+  {
+    "must": ["holds", "lit"],
+    "says": "'lit' holds.",
+    "shows": "lit holds for ___"
+  },
+  {
+    "must": ["some", "x", ["about", "lit"], ["not", ["holds", "lit", "x"]]],
+    "says": "For at least one clue that 'lit' is about, 'lit' does not hold for the clue.",
+    "shows": "for at least one clue among those that lit is about, it is not so that lit holds for the clue"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["+", ["value", "star", "c"], ["value", "moon", "c"]], 1],
+    "says": "For every cell, (1 if the cell has star, otherwise 0) plus (1 if the cell has moon, otherwise 0) is 1.",
+    "shows": "for every cell among all cells, the cell has a star plus the cell has a moon is 1"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["sum", "x", ["at", "c", "cell"], ["value", "star", "x"]], 2],
+    "says": "For every cell A, 2 is the sum of (1 if cell B has star, otherwise 0) for every cell B next to cell A.",
+    "shows": "for every cell A among all cells, the sum over every cell B among cells touching cell A by side of cell B has a star is 2"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["*", ["+", ["value", "digit", "c"], 1], 2], 6],
+    "says": "For every cell, (the digit of the cell plus 1) times 2 is 6.",
+    "shows": "for every cell among all cells, the digit of the cell plus 1 times 2 is 6"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["-", 9, ["-", ["value", "digit", "c"], 1]], 7],
+    "says": "For every cell, 9 minus (the digit of the cell minus 1) is 7.",
+    "shows": "for every cell among all cells, 9 minus the digit of the cell minus 1 is 7"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["*", ["sum", "x", ["at", "c", "cell"], ["value", "digit", "x"]], 2], 6],
+    "says": "For every cell, the sum of the digits of the cells next to the cell times 2 is 6.",
+    "shows": "for every cell A among all cells, the sum over every cell B among cells touching cell A by side of the digit of cell B times 2 is 6"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["count", "x", ["at", "c", "cell"], ["value", "star", "x"]], ["value", "digit", "c"]]],
+    "says": "For every cell, the number of cells with star next to the cell differs from the digit of the cell.",
+    "shows": "for every cell A among all cells, it is not so that how many cells B among cells touching cell A by side where cell B has a star is the digit of cell A"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["not", ["=", ["count", "x", ["at", "c", "cell"], ["value", "star", "x"]], ["value", "total"]]],
+    "says": "For every cell, it is not so that the number of cells with star next to the cell equals the total.",
+    "shows": "for every cell A among all cells, it is not so that how many cells B among cells touching cell A by side where cell B has a star is the total"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["sum", "x", ["at", "c", "cell"], ["value", "digit", "c"]], 6],
+    "says": "For every cell A, 6 is the sum of the digit of cell A for every cell B next to cell A.",
+    "shows": "for every cell A among all cells, the sum over every cell B among cells touching cell A by side of the digit of cell A is 6"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["distinct", "x", ["at", "c", "cell"], ["+", ["value", "digit", "x"], ["value", "digit", "c"]]],
+    "says": "For every cell A, there are no repeats among (the digit of cell B plus the digit of cell A) for every cell B next to cell A.",
+    "shows": "for every cell A among all cells, for every cell B among cells touching cell A by side, the digit of cell B plus the digit of cell A is different"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["all", "x", "c", ["value", "star", "x"]],
+    "says": "For every cell, every cell that is the cell has star.",
+    "shows": "for every cell A among all cells, for every cell B among cell A, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["count", "x", ["at", "c", "cell"], ["value", "star", "c"]], 2],
+    "says": "For every cell A, there are exactly 2 cells B next to cell A where cell A has star.",
+    "shows": "for every cell A among all cells, how many cells B among cells touching cell A by side where cell A has a star is 2"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["some", "x", ["at", "c", "cell"], ["value", "star", "c"]],
+    "says": "For every cell A, for at least one cell B next to cell A, cell A has star.",
+    "shows": "for every cell A among all cells, for at least one cell B among cells touching cell A by side, cell A has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["value", "digit", "c"], ["count", "x", ["every", "cell"], ["=", ["value", "total"], 3]]],
+    "says": "For every cell, the digit of the cell equals the number of cells where the total is 3.",
+    "shows": "for every cell A among all cells, the digit of cell A is how many cells B among all cells where the total is 3"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["distinct", "x", ["where", "x", ["at", "c", "cell"], ["value", "star", "c"]], ["value", "digit", "x"]],
+    "says": "For every cell A, there are no repeats among the digits of the cells B next to cell A where cell A has star.",
+    "shows": "for every cell A among all cells, for every cell B among those cells B among cells touching cell A by side where cell A has a star, the digit of cell B is different"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["all", "x", ["before", "c", ["every", "cell"]], ["value", "star", "x"]],
+    "says": "For every cell, every cell before the cell has star.",
+    "shows": "for every cell A among all cells, for every cell B among those before cell A among all cells, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["all", "x", ["after", "c", ["at", "c", "cell"]], ["value", "star", "x"]],
+    "says": "For every cell, every cell next to the cell after the cell has star.",
+    "shows": "for every cell A among all cells, for every cell B among those after cell A among cells touching cell A by side, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["all", "x", ["before", "c", ["where", "y", ["every", "cell"], ["=", ["value", "digit", "y"], 3]]], ["value", "star", "x"]],
+    "says": "For every cell A, for every cell B before cell A, out of the cells B where the digit of cell B is 3, cell B has star.",
+    "shows": "for every cell A among all cells, for every cell B among those before cell A among those cells B among all cells where the digit of cell B is 3, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["all", "x", ["where", "x", ["where", "y", ["every", "cell"], ["=", ["value", "digit", "y"], 3]], ["value", "moon", "x"]], ["value", "star", "x"]],
+    "says": "For every cell A, for every cell B where cell B has moon, out of the cells B where the digit of cell B is 3, cell B has star.",
+    "shows": "for every cell A among all cells, for every cell B among those cells B among those cells B among all cells where the digit of cell B is 3 where cell B has a moon, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["all", "x", ["where", "x", ["where", "y", ["at", "c", "cell"], ["value", "star", "y"]], ["value", "moon", "x"]], ["value", "star", "x"]],
+    "says": "For every cell, every cell with moon with star next to the cell has star.",
+    "shows": "for every cell A among all cells, for every cell B among those cells B among those cells B among cells touching cell A by side where cell B has a star where cell B has a moon, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["all", "x", ["where", "x", ["where", "y", ["at", "c", "cell"], ["value", "star", "y"]], ["=", ["value", "digit", "x"], 3]], ["value", "star", "x"]],
+    "says": "For every cell A, for every cell B with star next to cell A where the digit of cell B is 3, cell B has star.",
+    "shows": "for every cell A among all cells, for every cell B among those cells B among those cells B among cells touching cell A by side where cell B has a star where the digit of cell B is 3, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["all", "x", ["where", "x", "c", ["value", "moon", "x"]], ["value", "star", "x"]],
+    "says": "For every cell A, for every cell B where cell B has moon, out of cell A, cell B has star.",
+    "shows": "for every cell A among all cells, for every cell B among those cells B among cell A where cell B has a moon, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["all", "x", ["where", "x", ["at", "c", "cell"], ["or", ["value", "star", "x"], ["value", "moon", "x"]]], ["value", "star", "x"]],
+    "says": "For every cell A, for every cell B next to cell A where cell B has star, or cell B has moon, cell B has star.",
+    "shows": "for every cell A among all cells, for every cell B among those cells B among cells touching cell A by side where cell B has a star or cell B has a moon, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["all", "x", ["where", "x", ["at", "c", "cell"], ["not", ["value", "moon", "x"]]], ["value", "star", "x"]],
+    "says": "For every cell, every cell without moon next to the cell has star.",
+    "shows": "for every cell A among all cells, for every cell B among those cells B among cells touching cell A by side where it is not so that cell B has a moon, cell B has a star"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["in", "c", ["before", ["last", ["every", "cell"]], ["where", "y", ["every", "cell"], ["=", ["value", "digit", "y"], 3]]]],
+    "says": "Every cell is one of the cells before the last cell, out of the cells where the digit of the cell is 3.",
+    "shows": "for every cell A among all cells, cell A is one of those before the last of all cells among those cells B among all cells where the digit of cell B is 3"
+  },
+  {
+    "must": ["=", ["value", "rain"], ["distinct", "x", ["every", "cell"], ["value", "digit", "x"]]],
+    "says": "There is a rain exactly when the digits of all cells are all different.",
+    "shows": "there is a rain exactly when for every cell among all cells, the digit of the cell is different"
+  },
+  {
+    "must": ["=", ["value", "rain"], ["distinct", "x", ["every", "cell"], ["value", "guess", "x"]]],
+    "says": "There is a rain exactly when (the guesses of all cells are all different, and none is missing).",
+    "shows": "there is a rain exactly when for every cell among all cells, the guess of the cell is different"
+  },
+  {
+    "must": ["=", ["value", "rain"], ["distinct", "x", ["where", "x", ["every", "cell"], ["value", "star", "x"]], ["value", "digit", "x"]]],
+    "says": "There is a rain exactly when the digits of the cells with star are all different.",
+    "shows": "there is a rain exactly when for every cell among those cells among all cells where the cell has a star, the digit of the cell is different"
+  },
+  {
+    "must": ["=", ["value", "rain"], ["connected", "x", ["every", "cell"], ["value", "star", "x"]]],
+    "says": "There is a rain exactly when the cells with star are in one piece.",
+    "shows": "there is a rain exactly when the cells among all cells where the cell has a star are in one piece, touching by side"
+  },
+  {
+    "must": ["=", ["value", "rain"], ["connected", "x", ["every", "cell"], ["value", "star", "x"], "by side or corner"]],
+    "says": "There is a rain exactly when (the cells with star are in one piece, touching by side or corner).",
+    "shows": "there is a rain exactly when the cells among all cells where the cell has a star are in one piece, touching by side or corner"
+  },
+  {
+    "must": ["=", ["value", "rain"], ["=", ["sum", "x", ["every", "cell"], ["value", "digit", "x"]], 9]],
+    "says": "There is a rain exactly when the sum of the digits of all cells is 9.",
+    "shows": "there is a rain exactly when the sum over every cell among all cells of the digit of the cell is 9"
+  },
+  {
+    "must": ["=", ["sum", "x", ["every", "cell"], ["value", "digit", "x"]], ["count", "x", ["every", "cell"], ["=", ["value", "digit", "x"], 3]]],
+    "says": "The sum of the digits of all cells equals the number of cells where the digit of the cell is 3.",
+    "shows": "the sum over every cell A among all cells of the digit of cell A is how many cells B among all cells where the digit of cell B is 3"
+  },
+  {
+    "each": ["c", ["every", "cell"]],
+    "must": ["=", ["sum", "x", ["where", "x", ["at", "c", "cell"], ["value", "star", "x"]], ["value", "digit", "x"]], ["sum", "x", ["where", "x", ["at", "c", "cell"], ["value", "moon", "x"]], ["value", "digit", "x"]]],
+    "says": "For every cell, the sum of the digits of the cells with star next to the cell equals the sum of the digits of the cells with moon next to the cell.",
+    "shows": "for every cell A among all cells, the sum over every cell B among those cells B among cells touching cell A by side where cell B has a star of the digit of cell B is the sum over every cell C among those cells C among cells touching cell A by side where cell C has a moon of the digit of cell C"
+  }
+]
