@@ -9,9 +9,11 @@ mod tests;
 mod webs;
 
 use builder::{Builder, NO, YES};
-use logic_grids_rules::{Answer, Entry, Halted, Links, Mode, Puzzle, Result, Walker, Watch, Way};
+use logic_grids_rules::{
+    Answer, Case, Entry, Halt, Halted, Kind, Links, Mode, Place, Puzzle, Result, Walker, Watch, Way,
+};
 use logic_grids_solver::{Condition, Literal, Model};
-use open::{Held, Open};
+use open::{Held, Open, Truth};
 
 /// A puzzle as the solver sees it.
 pub struct Translation<'a> {
@@ -46,6 +48,89 @@ pub fn translate_rules<'a>(
     short: bool,
     stop: &dyn Fn() -> bool,
 ) -> std::result::Result<Translation<'a>, Halted> {
+    let say = |open: &Open, walker: &Walker<Open>| {
+        for &k in hold {
+            let require = || -> Result<()> {
+                for case in walker.cases(&puzzle.rules()[k], Way::Required)? {
+                    open.require(&case.on, &case.holds)?;
+                }
+                Ok(())
+            };
+            require().map_err(about(k))?;
+        }
+        let Some(broken) = broken else { return Ok(()) };
+        let mut breaks = vec![];
+        for &k in broken {
+            let mut look = || -> Result<()> {
+                for case in walker.cases(&puzzle.rules()[k], Way::Refused)? {
+                    breaks.push(open.and(&[case.on, open.not(case.holds)])?);
+                }
+                Ok(())
+            };
+            look().map_err(about(k))?;
+        }
+        let any = open.or(&breaks);
+        any.and_then(|any| open.require(&open.truth(true), &any))
+            .map_err(|why| Halted { why, rule: None })
+    };
+    translate_with(puzzle, short, stop, say).map(|(translation, ())| translation)
+}
+
+/// What one rule says about one place, or about the whole puzzle. All that it says about areas is
+/// together, because nobody can tell which areas there are before there is an answer.
+pub struct Said {
+    pub rule: usize,
+    pub place: Option<Place>,
+    /// It has to hold only where the solver says yes to this.
+    pub when: Literal,
+}
+
+/// The same for some of the rules, which the solver can leave out one place at a time.
+///
+/// # Errors
+/// When `stop` says so, or a rule can't be said.
+pub fn translate_apart<'a>(
+    puzzle: &'a Puzzle,
+    rules: &[usize],
+    stop: &dyn Fn() -> bool,
+) -> std::result::Result<(Translation<'a>, Vec<Said>), Halted> {
+    translate_with(puzzle, true, stop, |open, walker| {
+        let mut said = vec![];
+        for &k in rules {
+            let mut wish = || -> Result<()> {
+                for Case { place, on, holds } in walker.cases(&puzzle.rules()[k], Way::Required)? {
+                    let place = place.filter(|place| !matches!(place.kind, Kind::Area(_)));
+                    let same = said.last();
+                    let same = same.filter(|one: &&Said| (one.rule, one.place) == (k, place));
+                    let when = same.map_or_else(|| open.model.bool(), |one| one.when);
+                    if same.is_none() {
+                        let rule = k;
+                        said.push(Said { rule, place, when });
+                    }
+                    open.require(&open.and(&[Truth::Is(when), on])?, &holds)?;
+                }
+                Ok(())
+            };
+            wish().map_err(about(k))?;
+        }
+        Ok(said)
+    })
+}
+
+fn about(rule: usize) -> impl Fn(Halt) -> Halted {
+    move |why| Halted {
+        why,
+        rule: Some(rule),
+    }
+}
+
+/// Says the grid, the layers and the areas, and then whatever `say` does.
+fn translate_with<'a, T>(
+    puzzle: &'a Puzzle,
+    short: bool,
+    stop: &dyn Fn() -> bool,
+    say: impl FnOnce(&Open, &Walker<Open>) -> std::result::Result<T, Halted>,
+) -> std::result::Result<(Translation<'a>, T), Halted> {
     let watch = Watch::new(stop);
     let open = Open::new(puzzle, Builder::new(&watch), short);
     let open = open.map_err(|why| Halted { why, rule: None })?;
@@ -57,37 +142,15 @@ pub fn translate_rules<'a>(
             exact.map_err(|why| Halted { why, rule: None })?;
         }
     }
-    for &k in hold {
-        let require = || -> Result<()> {
-            for case in walker.cases(&puzzle.rules()[k], Way::Required)? {
-                open.require(&case.on, &case.holds)?;
-            }
-            Ok(())
-        };
-        require().map_err(|why| Halted { why, rule: Some(k) })?;
-    }
-    if let Some(broken) = broken {
-        let mut breaks = vec![];
-        for &k in broken {
-            let mut look = || -> Result<()> {
-                for case in walker.cases(&puzzle.rules()[k], Way::Refused)? {
-                    breaks.push(open.and(&[case.on, open.not(case.holds)])?);
-                }
-                Ok(())
-            };
-            look().map_err(|why| Halted { why, rule: Some(k) })?;
-        }
-        let any = open.or(&breaks);
-        any.and_then(|any| open.require(&open.truth(true), &any))
-            .map_err(|why| Halted { why, rule: None })?;
-    }
+    let said = say(&open, &walker)?;
     drop(walker);
     let Open { model, held, .. } = open;
-    Ok(Translation {
+    let translation = Translation {
         model: simplify::finish(model),
         puzzle,
         held,
-    })
+    };
+    Ok((translation, said))
 }
 
 impl Translation<'_> {

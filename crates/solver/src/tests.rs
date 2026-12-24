@@ -645,6 +645,92 @@ fn a_search_that_is_stopped_never_looks_finished() {
     assert!(kept_one > 0);
 }
 
+/// Whether a model has an answer in which all of these hold, without any wishes.
+fn can_hold(model: &Model, literals: impl IntoIterator<Item = Literal>) -> bool {
+    let mut model = model.clone();
+    let wishes = literals.into_iter().map(|p| Or(vec![p]));
+    model.conditions.extend(wishes);
+    !solve_one(&model, &|| false).unwrap().answers.is_empty()
+}
+
+#[test]
+fn a_clash_names_the_fewest_groups_and_then_the_fewest_wishes() {
+    let mut rng = Random(0x71c3_55ab);
+    let (mut fine, mut hopeless, mut sizes) = (0, 0, [0; 5]);
+    for _ in 0..20_000 {
+        let model = rng.model();
+        if !can_hold(&model, []) {
+            hopeless += 1;
+            if hopeless < 100 {
+                let literals = vec![];
+                let found = clash(&model, &[vec![1], vec![2, 3]], &|| false).unwrap();
+                let least = true;
+                assert_eq!(found, Clash::Between { literals, least });
+            }
+            continue;
+        }
+        let mut groups = vec![vec![]; 3];
+        for p in 1..=4 {
+            let p = if rng.pick(2) == 0 { p } else { -p };
+            groups[rng.pick(3) as usize].push(p);
+        }
+        let Clash::Between { literals, least } = clash(&model, &groups, &|| false).unwrap() else {
+            assert!(can_hold(&model, groups.concat()));
+            fine += 1;
+            continue;
+        };
+        assert!(least && !can_hold(&model, literals.iter().copied()));
+        for left_out in &literals {
+            let others = literals.iter().filter(|&p| p != left_out);
+            assert!(can_hold(&model, others.copied()));
+        }
+        let blamed = |group: &&Vec<_>| group.iter().any(|p| literals.contains(p));
+        let blamed: Vec<_> = groups.iter().filter(blamed).collect();
+        for left_out in &blamed {
+            let others = blamed.iter().filter(|&group| group != left_out);
+            assert!(can_hold(&model, others.copied().flatten().copied()));
+        }
+        sizes[literals.len()] += 1;
+    }
+    let _ = STEPS_SEEN.take();
+    assert!(
+        fine > 500 && sizes[1] > 100 && sizes[2] > 100 && sizes[3] > 5,
+        "{fine} {sizes:?}"
+    );
+}
+
+#[test]
+fn a_clash_that_is_stopped_is_still_one() {
+    let mut rng = Random(0x3d11_9e02);
+    let (mut early, mut unknown) = (0, 0);
+    for _ in 0..40 {
+        let model = rng.model();
+        let groups: Vec<Vec<_>> = (0..3).map(|_| vec![rng.literal(), rng.literal()]).collect();
+        // Not at every moment, as each takes a new search.
+        for cutoff in (0..).step_by(7) {
+            let asked = Cell::new(0);
+            let stop = || {
+                asked.set(asked.get() + 1);
+                asked.get() > cutoff
+            };
+            let mut found = None;
+            // Ask at every single step.
+            let done = clash::look(&model, &groups, &Watch::new(&stop, 0), &mut found);
+            if let Some(literals) = found {
+                assert!(!can_hold(&model, literals));
+                early += usize::from(done.is_err());
+            } else if done.is_err() {
+                unknown += 1;
+            }
+            if done.is_ok() {
+                break;
+            }
+        }
+    }
+    let _ = STEPS_SEEN.take();
+    assert!(early > 0 && unknown > 0);
+}
+
 #[test]
 fn stops_soon_while_reading_a_huge_model() {
     let model = Model {

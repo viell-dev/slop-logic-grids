@@ -18,6 +18,7 @@
 //! # Ok::<(), logic_grids_solver::Invalid>(())
 //! ```
 mod areas;
+mod clash;
 mod encode;
 mod faces;
 mod graph;
@@ -30,10 +31,12 @@ mod shapes;
 mod together;
 mod watch;
 
+pub use clash::{Clash, clash};
 pub use model::{Comparison, Condition, Integer, Invalid, Link, Literal, Model, Op, Other, Spot};
 
 use batsat::{Callbacks, Lit, Solver, SolverInterface, SolverOpts, Theory, TheoryArg, Var, lbool};
 use propagate::{Rules, Step};
+use std::collections::HashSet;
 use watch::{Stopped, Watch};
 
 /// The caller is asked again after about this many steps, which is well under a millisecond.
@@ -109,6 +112,11 @@ struct Adapter<'a> {
     rules: Rules,
     steps: Vec<Step>,
     watch: &'a Watch<'a>,
+}
+impl Adapter<'_> {
+    fn lit(&self, x: i32) -> Lit {
+        Lit::new(self.order[x.unsigned_abs() as usize], x > 0)
+    }
 }
 impl Theory for Adapter<'_> {
     fn n_levels(&self) -> usize {
@@ -192,59 +200,94 @@ fn search(
     watch: &Watch,
     mut found: impl FnMut(Answer),
 ) -> Result<(), Stopped> {
-    let (cnf, rules) = encode::compile(model, watch)?;
-    let mut sat = Solver::new(SolverOpts::default(), Stopper(watch));
-    for i in 1..=cnf.n {
-        watch.step()?;
-        sat.new_var(lbool::UNDEF, i <= cnf.decisions);
-    }
-    let order = order(model, cnf.n, cnf.decisions);
-    let lit = |x: i32| Lit::new(order[x.unsigned_abs() as usize], x > 0);
-    let mut buf = Vec::new();
-    for c in cnf.clauses {
-        watch.steps(c.len() as u32)?;
-        buf.clear();
-        buf.extend(c.into_iter().map(lit));
-        if !sat.add_clause_reuse(&mut buf) {
-            break;
-        }
-    }
-    let mut th = Adapter {
-        order: order.clone(),
-        schedule: schedule::Schedule::new(&rules, &order),
-        reasons: vec![vec![]; cnf.n as usize],
-        rules,
-        steps: vec![],
-        watch,
-    };
+    let mut search = Search::new(model, watch)?;
     for attempt in 1..=most {
-        th.schedule.reset();
-        let res = sat.solve_limited_th(&mut th, &[]);
-        watch.check()?;
-        if res == lbool::FALSE {
+        if !search.ask(&[])? {
             break;
         }
-        assert_eq!(res, lbool::TRUE);
-        let on = |x: i32| sat.value_lit(lit(x)) == lbool::TRUE;
-        found(Answer {
-            bools: (1..=model.bools).map(on).collect(),
-            ints: th
-                .rules
-                .ints
-                .iter()
-                .map(|i| (i.low + i.bits.partition_point(|&b| on(b)) as i64) as i32)
-                .collect(),
-        });
+        found(search.answer());
         if attempt < most {
-            let mut block = model
-                .show
-                .iter()
-                .map(|&p| lit(if on(p) { -p } else { p }))
-                .collect();
-            sat.add_clause_reuse(&mut block);
+            search.block();
         }
     }
     Ok(())
+}
+
+/// A model that the solver is asked about several times. It keeps what it has learned.
+struct Search<'a> {
+    model: &'a Model,
+    sat: Solver<Stopper<'a>>,
+    theory: Adapter<'a>,
+}
+
+impl<'a> Search<'a> {
+    fn new(model: &'a Model, watch: &'a Watch<'a>) -> Result<Self, Stopped> {
+        let (cnf, rules) = encode::compile(model, watch)?;
+        let mut sat = Solver::new(SolverOpts::default(), Stopper(watch));
+        for i in 1..=cnf.n {
+            watch.step()?;
+            sat.new_var(lbool::UNDEF, i <= cnf.decisions);
+        }
+        let order = order(model, cnf.n, cnf.decisions);
+        let theory = Adapter {
+            schedule: schedule::Schedule::new(&rules, &order),
+            order,
+            reasons: vec![vec![]; cnf.n as usize],
+            rules,
+            steps: vec![],
+            watch,
+        };
+        let mut buf = Vec::new();
+        for c in cnf.clauses {
+            watch.steps(c.len() as u32)?;
+            buf.clear();
+            buf.extend(c.into_iter().map(|x| theory.lit(x)));
+            if !sat.add_clause_reuse(&mut buf) {
+                break;
+            }
+        }
+        Ok(Self { model, sat, theory })
+    }
+
+    /// Whether there is an answer in which all of these literals hold. If there is none, [`Search::why`]
+    /// says which of them are to blame.
+    fn ask(&mut self, literals: &[Literal]) -> Result<bool, Stopped> {
+        self.theory.schedule.reset();
+        let assumed: Vec<_> = literals.iter().map(|&p| self.theory.lit(p)).collect();
+        let found = self.sat.solve_limited_th(&mut self.theory, &assumed);
+        self.theory.watch.check()?;
+        assert_ne!(found, lbool::UNDEF);
+        Ok(found == lbool::TRUE)
+    }
+
+    /// Some of the literals from the last question that can't all hold together.
+    fn why(&self, literals: &[Literal]) -> Vec<Literal> {
+        let blamed = self.sat.unsat_core();
+        let blamed: HashSet<_> = blamed.iter().map(Lit::var).collect();
+        let is_blamed = |&&p: &&Literal| blamed.contains(&self.theory.lit(p).var());
+        literals.iter().filter(is_blamed).copied().collect()
+    }
+
+    /// Whether a literal holds in the answer that was just found.
+    fn on(&self, literal: Literal) -> bool {
+        self.sat.value_lit(self.theory.lit(literal)) == lbool::TRUE
+    }
+    fn answer(&self) -> Answer {
+        let ints = self.theory.rules.ints.iter();
+        Answer {
+            bools: (1..=self.model.bools).map(|p| self.on(p)).collect(),
+            ints: ints
+                .map(|i| (i.low + i.bits.partition_point(|&b| self.on(b)) as i64) as i32)
+                .collect(),
+        }
+    }
+    /// Rules out all answers that show the same as the one that was just found.
+    fn block(&mut self) {
+        let show = self.model.show.iter();
+        let other = show.map(|&p| self.theory.lit(if self.on(p) { -p } else { p }));
+        let mut clause = other.collect();
+        self.sat.add_clause_reuse(&mut clause);
+    }
 }
 
 /// The name in `BatSat` of every variable, by our number for it.

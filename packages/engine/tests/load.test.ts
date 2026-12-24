@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { loadEngine, type Check, type Offers, type Proof, type Sentences } from "../src/index.ts";
+import { loadEngine, type Check, type Clash, type Offers, type Proof, type Sentences } from "../src/index.ts";
 
 const at = (path: string) => new URL(path, import.meta.url);
 const wasm = readFileSync(at("../dist/engine.wasm"));
@@ -32,6 +32,7 @@ test("every call answers", () => {
   expect(engine.check(campers, proof.answers[0]!, long)).toEqual({ verdict: "right" });
   expect(engine.check(campers, { tent: {} }, long)).toEqual({ verdict: "wrong" });
   expect(engine.compare(campers, { one: [0], other: [0] }, long)).toEqual({ verdict: "same", one: null, other: null });
+  expect(engine.clash(campers, long)).toEqual({ verdict: "some" });
   // Letters outside of ASCII take more than one byte.
   expect(engine.check(campers, { "Zelt ⛺": {} }, long)).toEqual({
     problems: [{ text: "The answer speaks of 'Zelt ⛺', but there is no such layer." }],
@@ -53,9 +54,19 @@ test("an unfinished answer tells what it can", () => {
   expect(hurried).toEqual((engine.offer(campers, {}, long) as Offers).offers);
 });
 
+test("rules that can't hold together are named", () => {
+  const file = JSON.parse(campers) as { rules: unknown[] };
+  const count = file.rules.push({ must: ["not", ["some", "c", ["every", "cell"], ["value", "tent", "c"]]] });
+  const told = engine.clash(JSON.stringify(file), long) as Clash & { verdict: "none" };
+  expect(told).toMatchObject({ verdict: "none", least: true });
+  expect(told.rules).toContainEqual({ rule: count - 1, places: [] });
+  expect(told.rules.length).toBeGreaterThan(1);
+});
+
 test("the caller says when to stop, and hears why", () => {
   expect(engine.prove(campers, { ms: 0 })).toEqual({ verdict: "stopped", why: "time", answers: [] });
   expect(engine.check(campers, { tent: {} }, { ms: 0 })).toEqual({ verdict: "stopped", why: "time" });
+  expect(engine.clash(campers, { ms: 0 })).toEqual({ verdict: "stopped", why: "time" });
   expect(engine.prove(campers, { ...long, megabytes: 1 })).toEqual({ verdict: "stopped", why: "memory", answers: [] });
 });
 

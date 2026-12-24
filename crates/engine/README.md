@@ -1,8 +1,8 @@
 # Engine
 
-Proves how many answers a puzzle has: none, exactly one, or more. Also tells whether two rules mean
-the same. When it can't tell, it says why. [How the engine is put
-together](../../docs/plans/engine.md) says where it fits.
+Proves how many answers a puzzle has: none, exactly one, or more. Also names rules that can't hold
+together, and tells whether two rules mean the same. When it can't tell, it says why. [How the
+engine is put together](../../docs/plans/engine.md) says where it fits.
 
 ```rust
 use logic_grids_engine::rules::Puzzle;
@@ -22,6 +22,19 @@ match prove(&puzzle, &|| started.elapsed().as_secs() >= 10) {
 the player never sees. The crates [`rules`](../rules/README.md) and [`solver`](../solver/README.md)
 come with this one, as modules. The puzzles in [`puzzles/`](./puzzles/README.md) show what a file
 looks like. Test the crate with `cargo test -p logic-grids-engine`.
+
+## Rules that can't hold together
+
+When a puzzle has no answer, `clash` names a few rules that can't all hold, with the places where
+they get in each other's way. Leaving out any of these rules, or even any of these places, would
+give the others room. There can be other groups like that in the same puzzle, and it isn't always
+the smallest one. What is printed of the solution holds in any case. If it is impossible already, no
+rule is named. A rule about areas never names a place, because without an answer there are no areas.
+
+Finding out which rules can be left out takes several proofs. When there is no time for that,
+`least` is false, and the rules that are named still can't all hold.
+
+To learn whether one rule can hold at all, make a `claim` of the others.
 
 ## Two rules in other words
 
@@ -51,6 +64,7 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
 | `say`     | `rules` lists a plain sentence for every rule. `areas` has some for the areas, by name    |
 | `offer`   | `offers` lists the ready-made rules that can be about something in the puzzle             |
 | `prove`   | A `verdict`: `none`, `one` or `more`. `answers` holds what was found, up to two           |
+| `clash`   | A `verdict`: `none` with the `rules` that can't hold together, or `some`                  |
 | `check`   | A `verdict`: `right`, `wrong` or `open`. `broken` lists the broken rules, with the places |
 | `compare` | A `verdict`: `same` or `different`. `one` and `other` hold what tells the rules apart     |
 
@@ -78,6 +92,8 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
   `obeyed`, `broken` and still `open`, and the `places` where it is broken. A rule about the whole
   puzzle counts as one place and names none. `elsewhere` tells how often it would be `obeyed` and
   `broken` if the same marks lay in other places. There is no `fit` if nobody could tell.
+- In what `clash` says, each of the `rules` is written like the `broken` ones of `check`:
+  `{"rule": 2, "places": ["f:0,0"]}`. `least` tells whether all of them are needed.
 - `compare` takes a question with the positions of the rules:
   `{"one": [2], "other": [3, 4], "granted": [0]}`. `granted` can be left out. In what it says, `one`
   is an answer that obeys only the first wording. It is `null` if it is proven that there is none,
@@ -105,6 +121,7 @@ answer, which only tests can find.
 | Module                  | Holds                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------------ |
 | `prove.rs`              | The verdict, and judging a single answer                                                   |
+| `clash.rs`              | Which rules can't hold together                                                            |
 | `compare.rs`            | Whether two rules mean the same                                                            |
 | `translate/open.rs`     | The mode in which a yes or no and a number stand for something that the solver has to find |
 | `translate/builder.rs`  | The conditions made so far, and helper values. The same thing is never said twice          |

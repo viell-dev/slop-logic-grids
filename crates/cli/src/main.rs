@@ -10,6 +10,7 @@ Usage:
   logic-grids say <puzzle>                  Says its rules in plain words
   logic-grids offer <puzzle> <question>     Lists ready-made rules that can be about something
   logic-grids prove <puzzle>                Tells how many answers a puzzle has
+  logic-grids clash <puzzle>                Names rules that can't hold together
   logic-grids check <puzzle> <answer>       Tells whether an answer is right
   logic-grids compare <puzzle> <question>   Tells whether two rules mean the same
 
@@ -51,6 +52,7 @@ fn run(mut args: impl Iterator<Item = String>) -> Result<bool, String> {
         ["say", puzzle] => json::say(&open(puzzle)?),
         ["offer", puzzle, question] => json::offer(&open(puzzle)?, &open(question)?, &stop),
         ["prove", puzzle] => json::prove(&open(puzzle)?, &stop),
+        ["clash", puzzle] => json::clash(&open(puzzle)?, &stop),
         ["check", puzzle, answer] => json::check(&open(puzzle)?, &open(answer)?, &stop),
         ["compare", puzzle, question] => json::compare(&open(puzzle)?, &open(question)?, &stop),
         _ => return Err(USAGE.into()),

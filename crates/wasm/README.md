@@ -15,6 +15,7 @@ and passes the place and the size to a call. Each room is used once.
 | `offer`           | Lists ready-made rules. Takes a puzzle, and then a question               |
 | `check`           | Says whether an answer is right. Takes a puzzle, and then an answer       |
 | `prove`           | Says how many answers a puzzle has                                        |
+| `clash`           | Names rules that can't hold together, if a puzzle has no answer           |
 | `compare`         | Says whether two rules mean the same. Takes a puzzle, and then a question |
 
 | It needs from `env` | What for                                                                               |

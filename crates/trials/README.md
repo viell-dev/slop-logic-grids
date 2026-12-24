@@ -27,6 +27,8 @@ and compares:
 - the verdict, with and without shorter ways to say rules about few places
 - what `judge` says about right answers, and about those with one place changed
 - the verdict once more, with a part of one answer printed
+- when there is no answer, which rules can't hold together: everything else has to break one of
+  them, and no rule or place may be named without need
 - whether some of the rules mean the same as others
 
 When the rules allow nothing, it takes them away one by one until they allow something.

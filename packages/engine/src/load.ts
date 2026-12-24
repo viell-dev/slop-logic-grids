@@ -1,4 +1,4 @@
-import type { About, Check, Comparison, Draft, Offers, Problems, Proof, Question, Sentences } from "./said.ts";
+import type { About, Check, Clash, Comparison, Draft, Offers, Problems, Proof, Question, Sentences } from "./said.ts";
 
 export type Limit = {
   /** Milliseconds. */
@@ -21,6 +21,8 @@ export type Engine = {
   check(puzzle: string, answer: Draft, limit: Limit): Check | Problems;
   /** Tells how many answers a puzzle has. */
   prove(puzzle: string, limit: Limit): Proof | Problems;
+  /** Names a few rules that can't all hold together, if a puzzle has no answer. */
+  clash(puzzle: string, limit: Limit): Clash | Problems;
   /** Tells whether two rules mean the same. What is printed of the solution makes no difference. */
   compare(puzzle: string, question: Question, limit: Limit): Comparison | Problems;
 };
@@ -33,6 +35,7 @@ type Exports = {
   offer(at: number, size: number, about: number, aboutSize: number): void;
   check(at: number, size: number, answer: number, answerSize: number): void;
   prove(at: number, size: number): void;
+  clash(at: number, size: number): void;
   compare(at: number, size: number, question: number, questionSize: number): void;
 };
 
@@ -88,6 +91,7 @@ export async function loadEngine(wasm: BufferSource | WebAssembly.Module): Promi
     offer: (puzzle, about, limit) => call("offer", [puzzle, JSON.stringify(about)], limit),
     check: (puzzle, answer, limit) => call("check", [puzzle, JSON.stringify(answer)], limit),
     prove: (puzzle, limit) => call("prove", [puzzle], limit),
+    clash: (puzzle, limit) => call("clash", [puzzle], limit),
     compare: (puzzle, question, limit) => call("compare", [puzzle, JSON.stringify(question)], limit),
   };
 }

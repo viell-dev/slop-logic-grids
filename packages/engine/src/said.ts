@@ -79,6 +79,15 @@ export type Proof = ({ verdict: "none" | "one" | "more" } | Unknown) & { answers
 /** What a wrong answer breaks, and where. A rule about the whole puzzle names no places. */
 export type Broken = ({ rule: number } | { layer: string } | { areas: string }) & { places: string[] };
 
+/**
+ * Whether some rules can't all hold together. `least` tells that all of them are needed for that, with every place that
+ * is named. Otherwise there was no time to leave out more. If there are no rules, what is printed already can't be.
+ */
+export type Clash =
+  | { verdict: "some" }
+  | { verdict: "none"; rules: { rule: number; places: string[] }[]; least: boolean }
+  | Unknown;
+
 /** Rules by their position in the file. */
 export type Question = {
   one: number[];

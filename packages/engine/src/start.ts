@@ -47,6 +47,7 @@ export function startEngine(): BackgroundEngine {
     offer: (puzzle, about, limit, signal) => ask("offer", [puzzle, about, limit], signal),
     check: (puzzle, answer, limit, signal) => ask("check", [puzzle, answer, limit], signal),
     prove: (puzzle, limit, signal) => ask("prove", [puzzle, limit], signal),
+    clash: (puzzle, limit, signal) => ask("clash", [puzzle, limit], signal),
     compare: (puzzle, question, limit, signal) => ask("compare", [puzzle, question, limit], signal),
     close: () => close(new DOMException("The engine was closed.", "AbortError")),
   };

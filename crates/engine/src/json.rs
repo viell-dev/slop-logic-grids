@@ -1,5 +1,6 @@
 //! The same calls with text in and JSON out. The wrappers for other languages pass these on, so all
 //! of them say the same. The README describes what comes out.
+use crate::clash::Blame;
 use crate::compare::{Difference, Found, Wordings};
 use crate::prove::{Judgement, Verdict, judge};
 use logic_grids_rules::{
@@ -135,6 +136,21 @@ pub fn prove(file: &str, stop: &dyn Fn() -> bool) -> Value {
         };
         let answers: Vec<_> = answers.iter().map(|one| one.write(&puzzle)).collect();
         with(verdict, "answers", answers)
+    };
+    let said = Puzzle::read(file).map(ask);
+    said.unwrap_or_else(|problems| told(&problems))
+}
+
+/// Names a few rules that can't all hold together, with the places, if a puzzle has no answer.
+#[must_use]
+pub fn clash(file: &str, stop: &dyn Fn() -> bool) -> Value {
+    let ask = |puzzle: Puzzle| match crate::clash(&puzzle, stop) {
+        Blame::Nobody => json!({ "verdict": "some" }),
+        Blame::Rules { rules, least } => {
+            let rules: Vec<_> = rules.iter().map(|one| breaks(&puzzle, one)).collect();
+            json!({ "verdict": "none", "rules": rules, "least": least })
+        }
+        Blame::Unknown(why) => unknown(why),
     };
     let said = Puzzle::read(file).map(ask);
     said.unwrap_or_else(|problems| told(&problems))

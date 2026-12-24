@@ -42,6 +42,11 @@ fn it_reads_proves_and_checks() {
     assert_eq!((code, &told["verdict"]), (0, &json!("wrong")));
 }
 #[test]
+fn it_names_rules_that_cannot_hold_together() {
+    let some = json!({ "verdict": "some" });
+    assert_eq!(said(&["clash", CAMPERS]), (0, some));
+}
+#[test]
 fn it_says_the_rules() {
     let (code, told) = said(&["say", CAMPERS]);
     assert_eq!(code, 0);
@@ -59,7 +64,7 @@ fn without_an_answer_it_ends_with_1() {
     let (code, told) = said(&["prove", CAMPERS, "--seconds", "0"]);
     assert_eq!((code, &told["verdict"]), (1, &json!("stopped")));
     let broken = file("broken.json", &json!({}));
-    for call in ["read", "say", "prove"] {
+    for call in ["read", "say", "prove", "clash"] {
         let (code, told) = said(&[call, &broken]);
         assert_eq!((code, told["problems"].as_array().unwrap().len()), (1, 1));
     }
