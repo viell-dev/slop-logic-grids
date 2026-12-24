@@ -112,6 +112,36 @@ test("the same file has separate histories in Player and the designer's Play", a
   await expect(sheet).toHaveText("B");
 });
 
+test("a puzzle without any rules, written or for the engine, is drawn, saved, opened and solved", async ({ designer, page }) => {
+  const { button, sheet } = designer;
+  await designer.create("Squares", { Columns: 3, Rows: 1 });
+  await button("End").click();
+  await designer.tool("Text").click();
+  await designer.drag([[0.5, 0.5]]);
+  await page.keyboard.type("7");
+  // A look at Rules asks for nothing, and leaves nothing behind.
+  await button("Rules").click();
+  await expect(page.getByRole("button", { name: "Write the rules…" })).toBeVisible();
+  await button("End").click();
+  const { text: file } = await designer.save();
+  const { rules, meaning } = readDesign(file);
+  expect({ rules, meaning }).toEqual({ rules: "", meaning: undefined });
+
+  const solve = async () => {
+    await expect(page.getByRole("complementary", { name: "Puzzle" })).toContainText("This puzzle comes without written rules.");
+    await expect(sheet).toHaveText("");
+    await designer.drag([[0.5, 0.5]]);
+    await page.keyboard.type("7");
+    await button("Check").click();
+    await expect(page.getByText("Solved!", { exact: true })).toBeVisible();
+  };
+  await button("Play").click();
+  await solve();
+  await button("Player").click();
+  await designer.chooseFile(file);
+  await solve();
+});
+
 test("go straight to Play and resume with the view, answer and undo history", async ({ designer, page }, info) => {
   const { button, sheet } = designer;
   await page.goto("./?play");

@@ -19,6 +19,10 @@ On 24 December 2026:
 - **The website can be built without the engine.** Then the right side only lists what was drawn, as
   a reminder of what the text has to explain. It has no rules, no checks and no Prove.
 - **The owner tries the prototype and approves it before it is finished.**
+- **No puzzle needs rules,** neither the written ones nor those for the engine. That is a
+  requirement of the designer. Without rules, others can hardly play a puzzle, but that is up to the
+  author. So the example `cut-out-word-search` may [stay without rules in the
+  panel](../trials/rules-view/README.md#the-one-that-is-left-out).
 
 The owner [agreed to the rest of this
 plan](https://github.com/viell-dev/slop-logic-grids/issues/293) on the same day.
@@ -145,8 +149,9 @@ in any direction.
    who want that.
 3. **Play doesn't change.** It still compares with End. Judging a player's answer by the rules is
    possible after this, and belongs to a later prototype.
-4. **Drawing, sharing and playing never need a rule.** Only the Rules view judges anything. The
-   engine is loaded when somebody opens it, which is a download of 0.5 megabytes.
+4. **Drawing, sharing and playing never need a rule,** in words or for the engine. Only the Rules
+   view judges anything. The engine is loaded when somebody opens it, which is a download of 0.5
+   megabytes.
 5. **One setting decides about the engine when the website is built:** `VITE_ENGINE`, which is on
    unless it says `off`.
    - It isn't a path to the WebAssembly file. That file and the code that calls it belong together,
