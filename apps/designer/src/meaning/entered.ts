@@ -31,6 +31,8 @@ export interface Layer {
   numbers?: number[];
   /** What the numbers stand for, if they aren't meant as numbers. */
   names?: string[];
+  /** What the player writes, where a cell has it or not. */
+  only?: string;
   /** The paint, symbol or line that each of the names is for. */
   looks?: (Choice | PathLook)[];
   /** Whether a place may stay without a number. */
@@ -152,7 +154,7 @@ function writtenBy(write: Write, reading: Reading): Layer | string {
   const positions = new Map(names.map((name, i) => [same(name), i + 1]));
   const word = wordOf(reading, "Write", names.length > 1 && names.every((name) => /^\p{L}$/u.test(name)) ? "letter" : "symbol");
   // With one key a cell has it or not.
-  return names.length === 1 ? layerOf({ tool: "Write", word, on: "cell", places, empty: false }, asFound((text) => positions.has(same(text)) || null))
+  return names.length === 1 ? layerOf({ tool: "Write", word, on: "cell", places, only: names[0]!, empty: false }, asFound((text) => positions.has(same(text)) || null))
     : layerOf({ tool: "Write", word, on: "cell", places, numbers: range(1, names.length), names, empty: !!meaning.empty }, asFound((text) => positions.get(same(text)) ?? null));
 }
 

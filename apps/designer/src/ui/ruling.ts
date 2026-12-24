@@ -1,6 +1,6 @@
 /** What the Rules view shows: what was drawn, the rules, what End makes of them, and the verdict. */
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
-import type { Broken, Fit, Limit, Offers, Phrased, Problem, Problems, Proof } from "@logic-grids/engine";
+import type { Broken, Clash, Fit, Limit, Note, Offers, Phrased, Problem, Problems, Proof } from "@logic-grids/engine";
 import type { Key, MeantRule } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { same } from "../document/same";
@@ -8,6 +8,7 @@ import { plural } from "../geometry/kinds";
 import type { Cell, Place } from "../geometry/names";
 import { drawnIn, markLike, marksOfRule, printedIn, type Drawn } from "../meaning/drawn";
 import { cellsAt, enteredIn, type Layer, type Value } from "../meaning/entered";
+import { withAnswer } from "../meaning/onSheet";
 import { Puzzle, type Spot, type Values } from "../meaning/puzzle";
 import { wordFor } from "../meaning/sorts";
 import { propose } from "../play/proposal";
@@ -18,7 +19,12 @@ import { startEngine } from "#engine";
 
 /** Checking is quick, so this only ends a search that would never do. */
 const CHECK: Limit = { ms: 5_000 };
-const PROVE: Limit = { ms: 60_000 };
+/** Whether a rule can hold at all shows quickly or hardly ever. */
+const ALONE: Limit = { ms: 1_000 };
+/** Which rules can't hold together is worth waiting for a little, as there is a verdict already. */
+const BLAME: Limit = { ms: 20_000 };
+/** How long a proof takes at most, in minutes. When one wasn't enough, the author can ask for the next. */
+const MINUTES = [1, 10, 60];
 /** Up to so many numbers are told, as in `End has 2 and 4 there`. */
 const MOST_TOLD = 9;
 
@@ -29,8 +35,11 @@ export type State =
   | { is: "waiting" | "open" | "untold" }
   | { is: "obeyed" | "unfinished" | "wrong"; words: string }
   /** `nearly` when it fits most of the marks, as a slip in End would make it. */
-  | { is: "broken"; words: string; spots: Spot[]; nearly?: boolean };
-export interface Line { index: number; parts: readonly Phrased[]; state: State }
+  | { is: "broken"; words: string; spots: Spot[]; nearly?: boolean }
+  /** No answer can obey it, whatever End says. */
+  | { is: "hopeless"; words: string; spots: Spot[] };
+/** `note` tells what the rule leaves out. */
+export interface Line { index: number; parts: readonly Phrased[]; state: State; note?: { words: string; spots: Spot[] } }
 /** A ready-made rule that could be added. */
 export interface Choice { rule: MeantRule; parts: readonly Phrased[]; state: State }
 export interface Verdict {
@@ -39,7 +48,15 @@ export interface Verdict {
   words: string;
   /** Cells to look at. */
   cells: Cell[];
+  /** What the engine found, to look at in the place of End. */
+  answers: { name: string; values: Values }[];
+  /** Rules that can't hold together, by their position, with the places where they get in each other's way. */
+  clash: { index: number; spots: Spot[] }[];
+  /** So many minutes could be enough for what couldn't be told. */
+  longer?: number;
 }
+/** What no rule speaks about, and what has a number that no rule reads, in words. */
+export interface Silent { things: string[]; numbers: string[] }
 
 const WAITING: State = { is: "waiting" };
 
@@ -63,15 +80,22 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   const entered = computed(() => ("why" in reading.value.entered ? null : reading.value.entered));
   /** The rules about some marks, or without a name those about none. A rule about several stands with the first of them. */
   const linesOf = (id?: string): Line[] => lines.value.filter(({ index }) => marksOfRule(reading.value.rules[index]?.with ?? {})[0] === id);
-  const silent = computed(() => {
-    const spoken = new Set(reading.value.rules.flatMap((rule) => marksOfRule(rule.with)));
-    return rows.value.filter(({ id }) => !spoken.has(id) && !reading.value.puzzle?.sights.get(id)?.idle);
-  });
+  const silent = shallowRef<Silent>({ things: [], numbers: [] });
 
   /** What the engine can't do anything with, whatever the rules are, or why the engine itself doesn't answer. */
   const trouble = ref("");
   const lines = shallowRef<Line[]>([]);
+  /** The rules that no answer can obey, by their position, with the places where that shows. The others that were tried have none. */
+  const hopeless = new Map<number, Spot[] | null>();
   const verdict = shallowRef<Verdict | null>(null);
+  /** Which of the answers of the verdict is on the sheet, in the place of End. */
+  const answer = ref<number | null>(null);
+  watch(verdict, () => { answer.value = null; });
+  const onSheet = computed(() => {
+    const { proposal, puzzle } = reading.value;
+    const found = answer.value === null ? undefined : verdict.value?.answers[answer.value];
+    return found && puzzle ? withAnswer(document, proposal, puzzle.entered, found.values) : document;
+  });
   /** So many seconds the proof has been running. */
   const proving = ref<number | null>(null);
   /** The marks whose ready-made rules are listed, an empty name for the rules about none, and those rules once they are known. */
@@ -136,23 +160,43 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   function refresh(): Promise<void> {
     const { puzzle, rules } = reading.value;
     trouble.value = "";
+    silent.value = { things: [], numbers: [] };
+    hopeless.clear();
     if (!checker) return Promise.resolve();
     // Until the engine has answered, a rule keeps its sentence. One that is new has none for that moment.
     lines.value = rules.map((_, index) => ({ index, parts: lines.value[index]?.parts ?? [], state: WAITING }));
     if (!puzzle) return Promise.resolve();
     const file = puzzle.file(rules);
     return look(async (signal) => {
-      const [{ problems }, said] = await Promise.all([checker.read(file, signal), checker.say(file, signal)]);
+      const [{ problems, notes = [] }, said] = await Promise.all([checker.read(file, signal), checker.say(file, signal)]);
       const general = problems.filter(({ rule }) => rule === undefined);
       if ("problems" in said || general.length) {
         trouble.value = (general.length ? general : problems).map(({ text }) => text).join(" ");
         return;
       }
       lines.value = said.parts.map((parts, index) => ({ index, parts, state: WAITING }));
+      silent.value = silentIn(notes, puzzle);
       const states = await judge(rules, problems, signal);
-      lines.value = said.parts.map((parts, index) => ({ index, parts, state: states[index]! }));
+      const leftOut = new Map(notes.map(({ rule, places = [], text }) => [rule, { words: text, spots: places.map((place) => puzzle.spot(place)) }]));
+      lines.value = said.parts.map((parts, index) => ({ index, parts, state: states[index]!, note: leftOut.get(index) }));
       if (opened.value !== null) await fetchChoices(signal);
+      await findHopeless(signal);
     });
+  }
+
+  /** Tries every rule by itself that End doesn't obey. */
+  async function findHopeless(signal: AbortSignal): Promise<void> {
+    const { puzzle, rules } = reading.value;
+    for (const { index, state } of lines.value) {
+      if (state.is !== "open" && state.is !== "broken") continue;
+      if (!hopeless.has(index)) {
+        const told = await checker!.clash(puzzle!.file([rules[index]!]), ALONE, signal);
+        const [found] = "verdict" in told && told.verdict === "none" ? told.rules : [];
+        hopeless.set(index, found ? found.places.map((place) => puzzle!.spot(place)) : null);
+      }
+      const spots = hopeless.get(index);
+      if (spots) lines.value = lines.value.map((line) => (line.index === index ? { ...line, state: { is: "hopeless", words: "No answer can obey this rule.", spots } } : line));
+    }
   }
 
   async function fetchChoices(signal: AbortSignal): Promise<void> {
@@ -173,7 +217,12 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   function open(about: string | null): void {
     opened.value = about;
     choices.value = null;
-    if (about !== null && lines.value.every(({ state }) => state.is !== "waiting")) void look(fetchChoices);
+    if (about !== null && lines.value.every(({ state }) => state.is !== "waiting")) {
+      void look(async (signal) => {
+        await fetchChoices(signal);
+        await findHopeless(signal);
+      });
+    }
   }
 
   /** Why nothing can be proven yet. */
@@ -185,7 +234,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     return unsound ? `${unsound === 1 ? "A rule isn't" : `${unsound} rules aren't`} finished yet.` : "";
   });
 
-  async function prove(): Promise<void> {
+  async function prove(minutes = MINUTES[0]!): Promise<void> {
     const { puzzle, rules } = reading.value;
     if (!puzzle || !prover || hindrance.value || proving.value !== null) return;
     const { signal } = (running = new AbortController());
@@ -193,9 +242,14 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     proving.value = 0;
     const timer = setInterval(() => { proving.value!++; }, 1000);
     try {
-      const proof = await prover.prove(puzzle.file(rules), PROVE, signal);
+      const file = puzzle.file(rules);
+      const proof = await prover.prove(file, { ms: minutes * 60_000 }, signal);
       if ("problems" in proof) throw new Error(proof.problems.map(({ text }) => text).join(" "));
-      if (!signal.aborted) verdict.value = verdictOn(proof, puzzle);
+      if (signal.aborted) return;
+      verdict.value = verdictOn(proof, puzzle, minutes);
+      if (proof.verdict !== "none") return;
+      const told = await prover.clash(file, BLAME, signal);
+      if (!signal.aborted && "verdict" in told) verdict.value = { ...verdict.value, ...blameOf(told, puzzle) };
     } catch (error) {
       if (!signal.aborted) trouble.value = wordsOf(error);
     } finally {
@@ -205,7 +259,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   }
 
   return {
-    reading, rows, entered, unread, linesOf, silent, trouble, lines, verdict, proving, opened, choices, hindrance, open, prove,
+    reading, rows, entered, unread, linesOf, silent, trouble, lines, verdict, answer, onSheet, proving, opened, choices, hindrance, open, prove,
     stop: () => running?.abort(),
   };
 }
@@ -247,10 +301,23 @@ function fitOf(puzzle: Puzzle, rule: MeantRule, { obeyed, broken, open, places, 
   return { is: "obeyed", words: `✓ Fits ${here}, and ${there}` };
 }
 
+/** What no rule speaks about. Marks that only help the player to count need none. */
+function silentIn(notes: readonly Note[], puzzle: Puzzle): Silent {
+  const silent: Silent = { things: [], numbers: [] };
+  for (const { about, number } of notes) {
+    const meant = about === undefined ? null : puzzle.meant(about);
+    if (!meant || ("id" in meant && puzzle.sights.get(meant.id)!.idle)) continue;
+    const word = "id" in meant ? puzzle.word(meant.id) : meant.layer.area ?? meant.layer.word;
+    if (number === undefined) silent.things.push(word);
+    else if (number === "number" || number === about) silent.numbers.push(word);
+  }
+  return silent;
+}
+
 /** Some cells in words. */
 const cellsOf = (count: number): string => `${count} ${plural("cell", count)}`;
 
-function verdictOn(proof: Proof, puzzle: Puzzle): Verdict {
+function verdictOn(proof: Proof, puzzle: Puzzle, minutes: number): Verdict {
   const { grids, layers } = puzzle.entered;
   const [one, other] = proof.answers.map((answer) => puzzle.values(answer));
   /** The cells with a place where two answers differ, out of those that count. */
@@ -259,6 +326,7 @@ function verdictOn(proof: Proof, puzzle: Puzzle): Verdict {
       .filter((place) => counts(place) && (a[i]!.get(place) ?? false) !== (b[i]!.get(place) ?? false)));
     return [...new Set(places.flatMap((place) => cellsAt(grids, place)))];
   };
+  const verdict = { cells: [], answers: [], clash: [] };
   switch (proof.verdict) {
     case "one": {
       const mine = layers.map(({ printed, end }): ReadonlyMap<Place, Value> => new Map([...printed, ...end]));
@@ -268,19 +336,36 @@ function verdictOn(proof: Proof, puzzle: Puzzle): Verdict {
       const isBlank = layers.every((layer) => layer.open.length + layer.printed.size === layer.places.length);
       const words = isBlank ? "End is still empty." : apart.length ? `But End has something else in ${cellsOf(apart.length)}.`
         : !empty ? "It is the one in End." : `End agrees with it so far. ${cellsOf(empty)} of it ${empty === 1 ? "is" : "are"} still empty.`;
-      return { is: "one", title: "Exactly one answer", words, cells: apart };
+      return { ...verdict, is: "one", title: "Exactly one answer", words, cells: apart, answers: apart.length || empty ? [{ name: "The answer", values: one! }] : [] };
     }
     case "more": {
       const apart = differing(one!, other!);
-      return { is: "more", title: "More than one answer", words: `Two of them differ in ${cellsOf(apart.length)}.`, cells: apart };
+      const answers = [{ name: "One answer", values: one! }, { name: "Another", values: other! }];
+      return { ...verdict, is: "more", title: "More than one answer", words: `Two of them differ in ${cellsOf(apart.length)}.`, cells: apart, answers };
     }
-    case "none": return { is: "none", title: "No answer", words: "Nothing obeys all of these rules.", cells: [] };
-    case "cannot say": return { is: "unknown", title: "Couldn't tell", words: proof.text, cells: [] };
-    case "stopped": return {
-      is: "unknown", title: "Couldn't tell", cells: [],
-      words: `${proof.why === "time" ? "A minute wasn't enough." : "This needs more memory than there is."} That says nothing about the puzzle.`,
-    };
+    case "none": return { ...verdict, is: "none", title: "No answer", words: "Nothing obeys all of these rules." };
+    case "cannot say": return { ...verdict, is: "unknown", title: "Couldn't tell", words: proof.text };
+    case "stopped": {
+      const isTime = proof.why === "time";
+      const longer = isTime ? MINUTES.find((more) => more > minutes) : undefined;
+      const why = !isTime ? "This needs more memory than there is." : minutes === 1 ? "A minute wasn't enough." : `${minutes} minutes weren't enough.`;
+      return {
+        ...verdict, is: "unknown", title: "Couldn't tell", longer,
+        words: `${why} ${one ? "There is an answer, but maybe not only one." : "That says nothing about the puzzle."} It gets easier with more of the answer printed in Start.`,
+        answers: one ? [{ name: "The one found", values: one }] : [],
+      };
+    }
   }
+}
+
+/** Which rules are to blame when there is no answer. */
+function blameOf(told: Clash, puzzle: Puzzle): Pick<Verdict, "words" | "clash" | "cells"> {
+  if (told.verdict !== "none") return { words: "Nothing obeys all of these rules. It would take too long to find out which of them can't go together.", clash: [], cells: [] };
+  const clash = told.rules.map(({ rule, places }) => ({ index: rule, spots: places.map((place) => puzzle.spot(place)) }));
+  const cells = [...new Set(clash.flatMap(({ spots }) => spots.flatMap((spot) => spot.cells)))];
+  const words = !clash.length ? "What is printed in Start can't be part of any answer." : clash.length === 1 ? "This rule can't hold:"
+    : `These rules can't all hold:${told.least ? "" : " (There was no time to leave out those that don't matter.)"}`;
+  return { words, clash, cells };
 }
 
 /** The marks of a sort, with the texts that belong to them. */

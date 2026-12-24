@@ -31,7 +31,7 @@ export interface Progress {
   hideNotes: boolean;
   divide: { mode: Divider["mode"]; next: number };
 }
-const INK: TextLook = { ink: "#2f6fbf", face: "sans", weight: 400, size: 0.6, backing: "halo" };
+export const INK: TextLook = { ink: "#2f6fbf", face: "sans", weight: 400, size: 0.6, backing: "halo" };
 
 /** A game has its own sheet and history. Its upper drawing starts empty. The author's End never goes on it. */
 export class Game {

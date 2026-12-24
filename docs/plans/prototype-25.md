@@ -157,7 +157,8 @@ in any direction.
    - A design with rules can still be opened, changed and saved there. Its rules stay in the file,
      and the view says that they are there.
    - The view only knows the calls of the engine: read a file, say its rules in words, offer rules
-     for a mark, check End, prove, and compare. Whatever answers these could take its place later.
+     for a mark, check End, prove, name rules that can't hold together, and compare. Whatever
+     answers these could take its place later.
 6. **What is about rules stays in Rust, and what is about the drawing stays in the designer.** The
    designer turns a drawing into a file for the engine. Which rules and blocks there are, what fits
    into a gap and how a rule reads in words all come from the engine, so there is no second list of

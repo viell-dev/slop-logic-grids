@@ -389,6 +389,125 @@ test.describe("with the engine", () => {
     await expect(panel(page)).toContainText("Each is about all cells of its line.");
   });
 
+  /** The marks of End on the sheet, or those of an answer that is there in its place. */
+  const answerOn = (page: Page) => page.getByRole("region", { name: "Puzzle" }).locator('[data-layer^="end"] [data-key]');
+  /** Their texts. Firefox crashes after a proof when Playwright collects these elements to ask each of them. */
+  const textsOn = (page: Page) => page.getByRole("region", { name: "Puzzle" }).evaluate((host) => [...host.querySelectorAll('[data-layer^="end"] [data-key]')].map((mark) => mark.textContent));
+  const onSheet = (page: Page, name: string) => panel(page).getByRole("group", { name: "On the sheet" }).getByRole("button", { name, exact: true });
+  /** End is empty, but the author has said that digits from 1 to 5 go into it. */
+  const withoutEnd = (file: File) => {
+    file.end = {};
+    file.play = { answers: { Write: { choices: "12345" } } };
+    file.meaning!.numbers = { from: 1, to: 5 };
+  };
+  const clash = (page: Page) => panel(page).getByRole("list", { name: "Rules that can't hold together" });
+
+  test("two answers can be looked at in the place of End, with what tells them apart", async ({ designer, page }, info) => {
+    await open(designer, puzzle((file) => {
+      const end = { "text|g1/f:0,0": file.end["text|g1/f:0,0"]! };
+      withoutEnd(file);
+      file.end = end;
+      file.meaning!.rules.pop();
+    }));
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("More than one answer");
+    const lit = await outlines(page, "selection").count();
+    expect(lit).toBeGreaterThan(0);
+    await expect(answerOn(page)).toHaveCount(1);
+    await onSheet(page, "One answer").click();
+    await expect(answerOn(page)).toHaveCount(25);
+    await expect(outlines(page, "selection")).toHaveCount(lit);
+    const one = await textsOn(page);
+    await page.screenshot({ path: info.outputPath("one-of-two.png") });
+    await onSheet(page, "Another").click();
+    await expect(answerOn(page)).toHaveCount(25);
+    expect(await textsOn(page)).not.toEqual(one);
+    await page.getByRole("button", { name: "Hide the answer" }).click();
+    await expect(answerOn(page)).toHaveCount(0);
+    await onSheet(page, "End").click();
+    await expect(answerOn(page)).toHaveCount(1);
+    // Looking changes nothing.
+    await expect(page.locator(".title small")).toHaveText("Saved");
+    // A change of the puzzle takes the answers away.
+    await onSheet(page, "Another").click();
+    await rulesFor(page, "Cage").getByRole("button", { name: "Remove this rule" }).click();
+    await expect(answerOn(page)).toHaveCount(1);
+  });
+
+  test("the one answer shows where End has something else", async ({ designer, page }) => {
+    await open(designer, puzzle());
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("It is the one in End.");
+    await expect(onSheet(page, "End")).toHaveCount(0);
+    const right = await textsOn(page);
+    await designer.button("Start").click();
+    await open(designer, puzzle((file) => { file.end["text|g1/f:0,0"]!.text = "4"; }));
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("But End has something else in 1 cell.");
+    await expect(outlines(page, "selection")).toHaveCount(1);
+    expect(await textsOn(page)).not.toEqual(right);
+    await onSheet(page, "The answer").click();
+    await expect.poll(() => textsOn(page)).toEqual(right);
+  });
+
+  test("without an answer, a few rules are named that can't hold together", async ({ designer, page }, info) => {
+    await open(designer, puzzle((file) => {
+      // Both ends of a dot would have to be 2 and 4, next to a 4 in the same row.
+      file.start["text|g1/f:0,0"] = { ...file.end["text|g1/f:0,0"]!, text: "4" };
+      file.start["symbol|g1/e:2,0,W"] = file.start["symbol|g1/e:4,4,W"]!;
+      file.start["symbol|g1/e:3,0,W"] = file.start["symbol|g1/e:4,4,W"]!;
+      withoutEnd(file);
+    }));
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("No answer");
+    await expect(verdict(page)).toContainText("These rules can't all hold:");
+    await expect(clash(page).getByRole("listitem")).toHaveText(["No digit repeats in a line.", "Where there is a black dot between two cells, one digit is 2 times the other."]);
+    await expect(outlines(page, "selection")).not.toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("clash.png") });
+    const dots = clash(page).getByRole("button", { name: "black dot" });
+    await dots.hover();
+    await expect(outlines(page, "overlay")).toHaveCount(2);
+    await dots.click();
+    await expect(row(page, "Black dot")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("a rule that no answer can obey says so before there is an End", async ({ designer, page }, info) => {
+    await open(designer, puzzle((file) => {
+      file.start["text|g1/f:2,2"] = { ...file.end["text|g1/f:2,2"]!, text: "5" };
+      file.start["symbol|g1/e:2,2,W"] = file.start["symbol|g1/e:4,4,W"]!;
+      withoutEnd(file);
+    }));
+    await expect(rulesFor(page, "Black dot")).toContainText(["No answer can obey this rule."]);
+    await expect(rulesFor(page, "Cage")).toContainText(["End doesn't tell yet"]);
+    await rulesFor(page, "Black dot").hover();
+    await expect(outlines(page, "overlay")).toHaveCount(1);
+    await page.screenshot({ path: info.outputPath("hopeless.png") });
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("This rule can't hold:");
+    await expect(clash(page).getByRole("listitem")).toHaveCount(1);
+  });
+
+  test("a cage without a number and marks that no rule reads get a note", async ({ designer, page }, info) => {
+    await open(designer, puzzle((file) => {
+      const [first] = Object.keys(file.start).filter((key) => key.startsWith("text|"));
+      delete file.start[first!];
+      file.meaning!.rules = file.meaning!.rules.filter(({ use }) => use !== "so many times");
+    }));
+    const cages = rulesFor(page, "Cage");
+    await expect(cages).toContainText(["1 of 3 cages has no number, and this rule leaves it out."]);
+    await expect(cages).toContainText(["End obeys it"]);
+    await cages.hover();
+    await expect(outlines(page, "overlay")).toHaveCount(1);
+    await expect(panel(page)).toContainText("No rule speaks about: black dot.");
+    await page.screenshot({ path: info.outputPath("notes.png") });
+    // Another rule about the cages doesn't need their numbers.
+    await cages.getByRole("button", { name: "Remove this rule" }).click();
+    await expect(panel(page)).toContainText("No rule speaks about: black dot, cage.");
+    await row(page, "Cage").click();
+    await add(page, offers(page, "Cage"), "No digit repeats in a cage.");
+    await expect(panel(page)).toContainText("No rule reads the number of: cage.");
+  });
+
   /** Fourteen cells in a row, thirteen numbers, and a cage around any two cells. Nobody finds out quickly that this can't be. */
   const slow = puzzle((file) => {
     file.grids.g1!.cells = [[0, 0, 13]];
@@ -422,6 +541,11 @@ test.describe("with the engine", () => {
     await open(designer, slow);
     await prove(page).click();
     await expect(verdict(page)).toContainText("Couldn't tell");
-    await expect(verdict(page)).toContainText("That says nothing about the puzzle.");
+    await expect(verdict(page)).toContainText("A minute wasn't enough. That says nothing about the puzzle.");
+    await panel(page).getByRole("button", { name: "Search for 10 minutes" }).click();
+    await expect(panel(page).getByRole("button", { name: /^Stop/ })).toBeVisible();
+    await expect(verdict(page)).toBeHidden();
+    await expect(verdict(page)).toContainText("10 minutes weren't enough.", { timeout: 20_000 });
+    await expect(panel(page).getByRole("button", { name: "Search for 60 minutes" })).toBeVisible();
   });
 });
