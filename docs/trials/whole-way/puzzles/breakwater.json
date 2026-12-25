@@ -1,0 +1,54 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "6e3c6345-36d8-42b6-968e-38419254dd1f",
+  "title": "Breakwater",
+  "rules": "Draw walls only along shared sides to divide the grid into rooms of 3 to 5 cells. Cells in a room must be joined through open sides. Every drawn wall must separate two different rooms.\n\n1. Every room contains exactly one tan cell.\n2. A boxed number gives the number of different rows occupied by its room.\n3. Each room is as wide as it is tall, measured by the number of columns and rows it occupies. A room need not fill that square.",
+  "colours": ["#f7e1bc", "#222b3c", "#245bb2"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 2], [1, 0, 3], [2, 0, 3], [3, 1, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    }
+  },
+  "looks": {
+    "l1": { "paint": "#f7e1bc" },
+    "l2": { "ink": "#222b3c", "size": 0.4, "weight": 700, "face": "sans", "backing": "box" },
+    "l3": { "ink": "#245bb2", "width": 0.095, "dash": "solid" }
+  },
+  "tools": {},
+  "start": {
+    "fill|g1/f:0,2": { "look": "l1" },
+    "fill|g1/f:1,1": { "look": "l1" },
+    "fill|g1/f:2,2": { "look": "l1" },
+    "fill|g1/f:3,1": { "look": "l1" },
+    "text|g1/f:1,2": { "look": "l2", "text": "2" },
+    "text|g1/f:2,1": { "look": "l2", "text": "2" }
+  },
+  "end": {
+    "border|g1/e:0,2,N": { "look": "l3" },
+    "border|g1/e:1,2,N": { "look": "l3" },
+    "border|g1/e:2,0,W": { "look": "l3" },
+    "border|g1/e:2,1,W": { "look": "l3" },
+    "border|g1/e:2,2,N": { "look": "l3" },
+    "border|g1/e:2,2,W": { "look": "l3" },
+    "border|g1/e:2,3,W": { "look": "l3" },
+    "border|g1/e:3,2,N": { "look": "l3" }
+  },
+  "play": { "borders": "divide", "answers": { "Divide": { "grids": ["g1"], "on": ["side"], "added": true } } },
+  "meaning": {
+    "marks": {
+      "m2": { "kind": "fill", "look": "l1", "on": "cell" },
+      "m3": { "kind": "text", "look": "l2", "on": "cell" }
+    },
+    "rules": [
+      { "use": "one in each", "with": { "clue": "@m2", "group": ["areas", "@Divide"] } },
+      { "each": ["$a", ["given", "@m3"]], "must": ["=", ["count", "$b", ["lines", "row"], ["some", "$c", ["at", "$b", "cell"], ["in", "$c", ["area", "@Divide", "$a"]]]], ["value", "@m3", "$a"]] },
+      { "each": ["$a", ["areas", "@Divide"]], "must": [">=", ["count", "$b", ["at", "$a", "cell"]], 3] },
+      { "each": ["$a", ["areas", "@Divide"]], "must": ["<=", ["count", "$b", ["at", "$a", "cell"]], 5] },
+      { "each": ["$a", ["every", "cell"]], "must": ["=", ["count", "$b", ["lines", "row"], ["some", "$c", ["at", "$b", "cell"], ["in", "$c", ["area", "@Divide", "$a"]]]], ["count", "$d", ["lines", "column"], ["some", "$e", ["at", "$d", "cell"], ["in", "$e", ["area", "@Divide", "$a"]]]]] }
+    ]
+  }
+}

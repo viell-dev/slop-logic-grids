@@ -1,0 +1,62 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "5f0a0d99-c041-48c1-a695-47d8a69fb56c",
+  "title": "Paper Kite",
+  "rules": "Write a digit from 1 to 4 in every empty cell. Keep any printed digits.\n\n1. Digits do not repeat in any row or column.\n2. In each dashed cage, the digits add to the small total printed in its upper-left cell.\n3. On each arrow, the digit inside the ring equals the sum of the other digits along that arrow.",
+  "colours": ["#445270", "#222b3c", "#6d788c", "#245bb2"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    }
+  },
+  "looks": {
+    "l1": { "outline": "dashes", "ink": "#445270", "width": 0.045, "round": true },
+    "l2": { "ink": "#6d788c", "width": 0.065, "dash": "solid", "ends": ["ring", "arrow"] },
+    "l3": { "ink": "#222b3c", "size": 0.25, "weight": 700, "face": "sans", "backing": "halo" },
+    "l4": { "ink": "#245bb2", "size": 0.61, "weight": 400, "face": "sans" },
+    "l5": { "ink": "auto", "size": 0.61, "weight": 700, "face": "sans" }
+  },
+  "tools": {},
+  "start": {
+    "area|#1": { "look": "l1", "cells": ["g1/f:0,1", "g1/f:0,2"] },
+    "area|#2": { "look": "l1", "cells": ["g1/f:1,3", "g1/f:2,3"] },
+    "line|#3": { "look": "l2", "runs": [["g1/f:3,1", "g1/f:3,2", "g1/f:3,3"]] },
+    "line|#4": { "look": "l2", "runs": [["g1/f:0,0", "g1/f:0,1", "g1/f:1,1"]] },
+    "text|g1/f:0,1#0": { "look": "l3", "text": "6" },
+    "text|g1/f:1,3#0": { "look": "l3", "text": "7" }
+  },
+  "end": {
+    "text|g1/f:0,0": { "look": "l4", "text": "3" },
+    "text|g1/f:0,1": { "look": "l4", "text": "2" },
+    "text|g1/f:0,2": { "look": "l4", "text": "4" },
+    "text|g1/f:0,3": { "look": "l4", "text": "1" },
+    "text|g1/f:1,0": { "look": "l4", "text": "2" },
+    "text|g1/f:1,1": { "look": "l4", "text": "1" },
+    "text|g1/f:1,2": { "look": "l4", "text": "3" },
+    "text|g1/f:1,3": { "look": "l4", "text": "4" },
+    "text|g1/f:2,0": { "look": "l4", "text": "1" },
+    "text|g1/f:2,1": { "look": "l4", "text": "4" },
+    "text|g1/f:2,2": { "look": "l4", "text": "2" },
+    "text|g1/f:2,3": { "look": "l4", "text": "3" },
+    "text|g1/f:3,0": { "look": "l4", "text": "4" },
+    "text|g1/f:3,1": { "look": "l4", "text": "3" },
+    "text|g1/f:3,2": { "look": "l4", "text": "1" },
+    "text|g1/f:3,3": { "look": "l4", "text": "2" }
+  },
+  "play": { "answers": { "Write": { "grids": ["g1"], "on": ["cell"], "choices": "1234", "long": false, "locks": [{ "role": "given", "look": "l5" }] } } },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "area", "look": "l1" },
+      "m2": { "kind": "line", "look": "l2" }
+    },
+    "rules": [
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["lines", "any"] } },
+      { "use": "add up", "with": { "digit": "@Write", "group": ["given", "@m1"], "sum": "number" } },
+      { "use": "first is the sum", "with": { "digit": "@Write", "line": ["given", "@m2"] } }
+    ]
+  }
+}

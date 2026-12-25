@@ -14,9 +14,9 @@ Nothing is uploaded, and there is no account.
 | [What a solver can do and what Check compares](./docs/guide/answers.md) | Authors who want to change the tools that a solver gets                                          |
 
 **It is a prototype.** There is no stable release and no public site, and a new version may not open
-older files. [Prototype 25](./docs/plans/prototype-25.md) is the last one that is finished.
-[Prototype 26](./docs/plans/prototype-26.md) is in progress and smooths the way from a first idea to
-a puzzle that somebody else can solve.
+older files. [Prototype 26](./docs/plans/prototype-26.md) is the last one that is finished. [A
+trial](./docs/trials/whole-way/README.md) shows how newcomers got from a broken puzzle to one that
+somebody else could solve.
 
 ## Run it
 

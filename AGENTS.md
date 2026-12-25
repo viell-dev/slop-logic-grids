@@ -20,9 +20,10 @@ need an owner decision recorded in an issue.
   saving, sharing, exporting and playing work without either. Nothing may demand them or call a
   puzzle incomplete because they are missing. The [owner
   requires](https://github.com/viell-dev/slop-logic-grids/issues/299) this of the designer.
-- Only the Rules view judges a puzzle, as the [plan of Prototype 25](./docs/plans/prototype-25.md)
-  says. The website must also build, work and pass its tests without the engine, with
-  `VITE_ENGINE=off`. Import the engine through `#engine` only.
+- Only the Rules view judges a puzzle. Nothing of that shows while an author draws, not even with a
+  switch, as the [owner decided](./docs/plans/prototype-26.md#decided-by-the-owner). The website
+  must also build, work and pass its tests without the engine, with `VITE_ENGINE=off`. Import the
+  engine through `#engine` only.
 - `meaning/` turns a drawing into a file for the engine. Which rules there are, what fits into a
   blank and how a rule reads in words come from the engine. Don't make a second list in TypeScript.
 - The engine in `crates/` works on rules and never on puzzle types. It reads its own files and knows
@@ -69,9 +70,10 @@ need an owner decision recorded in an issue.
 
 ## Releases
 
-- [Prototype 23](https://github.com/viell-dev/slop-logic-grids/milestone/23), [Prototype
-  24](https://github.com/viell-dev/slop-logic-grids/milestone/24) and [Prototype
-  25](https://github.com/viell-dev/slop-logic-grids/milestone/25) are local prototypes. They have a
+- Prototypes [23](https://github.com/viell-dev/slop-logic-grids/milestone/23),
+  [24](https://github.com/viell-dev/slop-logic-grids/milestone/24),
+  [25](https://github.com/viell-dev/slop-logic-grids/milestone/25) and
+  [26](https://github.com/viell-dev/slop-logic-grids/milestone/26) are local prototypes. They have a
   tag, without a public site or prerelease, as the [owner
   decided](https://github.com/viell-dev/slop-logic-grids/issues/219#issuecomment-7957611078) for
   Prototype 23.
