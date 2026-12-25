@@ -15,8 +15,8 @@ export type File = {
   play?: object;
 };
 /** Without a name five by five with three cages, two dots, three rules and one answer. */
-export const puzzle = (change: (file: File) => void = () => {}, name = "dots-and-cages"): string => {
-  const file = JSON.parse(readFileSync(new URL(`../examples/${name}.json`, import.meta.url), "utf8")) as File;
+export const puzzle = (change: (file: File) => void = () => {}, name = "dots-and-cages", folder = "../examples"): string => {
+  const file = JSON.parse(readFileSync(new URL(`${folder}/${name}.json`, import.meta.url), "utf8")) as File;
   change(file);
   return JSON.stringify(file);
 };
