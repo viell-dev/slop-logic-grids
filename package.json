@@ -14,6 +14,7 @@
     "test": "npm run test -w @logic-grids/designer",
     "test:e2e": "playwright test",
     "test:engine": "npm test -w @logic-grids/engine && npm run test:browser -w @logic-grids/engine",
+    "drawings": "node scripts/drawings.mjs",
     "speed": "playwright test -c apps/designer/speed/playwright.config.ts",
     "format:md": "mdrefine format --write \"*.md\" \"docs/**/*.md\" \"{crates,packages}/*/*.md\" \"crates/*/{puzzles,speed}/*.md\"",
     "check:md": "mdrefine format --check \"*.md\" \"docs/**/*.md\" \"{crates,packages}/*/*.md\" \"crates/*/{puzzles,speed}/*.md\""

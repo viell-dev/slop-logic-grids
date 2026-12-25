@@ -9,12 +9,15 @@ export interface Rule<T> {
   holds: (values: readonly (T | undefined)[]) => boolean;
 }
 
-/** The ways to fill so many cells that keep every rule, up to two, as a puzzle has exactly one. `whole` has the last word on a way. */
-export function solve<T>(count: number, choices: readonly T[], rules: readonly Rule<T>[], whole: (values: readonly T[]) => boolean = () => true, most = 2): T[][] {
+/**
+ * The ways to fill so many cells that keep every rule, up to two, as a puzzle has exactly one. `whole` has the last word on
+ * a way. The choices can be others for each cell, and they are tried in their order.
+ */
+export function solve<T>(count: number, choices: readonly T[] | ((cell: number) => readonly T[]), rules: readonly Rule<T>[], whole: (values: readonly T[]) => boolean = () => true, most = 2): T[][] {
   const about = Array.from({ length: count }, (_, cell) => rules.filter(({ cells }) => cells.includes(cell)));
   const values = Array<T | undefined>(count).fill(undefined);
   const found: T[][] = [];
-  const left = (cell: number): T[] => choices.filter((choice) => {
+  const left = (cell: number): T[] => (typeof choices === "function" ? choices(cell) : choices).filter((choice) => {
     values[cell] = choice;
     const fits = about[cell]!.every(({ cells, holds }) => holds(cells.map((one) => values[one])));
     values[cell] = undefined;
