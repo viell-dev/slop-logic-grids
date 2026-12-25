@@ -5,6 +5,8 @@ part works, but the way through all of them has gaps. **In Prototype 26 an autho
 than one answer" to exactly one, and hands over a file that somebody else can finish.** Along the
 way, that whole journey gets tested much harder.
 
+**It is finished.** [What came out](../trials/whole-way/README.md) has the evidence for every goal.
+
 ## Decided by the owner
 
 On 25 December 2026 the owner [agreed to this

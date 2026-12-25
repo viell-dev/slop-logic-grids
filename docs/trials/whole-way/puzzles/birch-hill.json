@@ -1,0 +1,58 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "84c17acf-5f38-4820-9247-40cb30db622a",
+  "title": "Birch Hill",
+  "rules": "Draw one continuous line from the green dot to the rust dot. Join centres across shared sides and visit each cell at most once.\n\n1. The line passes through every gold dot.\n2. The line never enters a cell marked with a red cross.\n3. The line visits each hollow square. At a hollow square it goes straight if the square is in either of the two middle rows, and turns if the square is in the top or bottom row.",
+  "colours": ["#087d77", "#a74b29", "#a34335", "#653c94", "#a76516", "#245bb2"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 3], [1, 0, 3], [2, 0, 3], [3, 0, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    }
+  },
+  "looks": {
+    "l1": { "shape": "dot", "ink": "#087d77", "size": 0.47 },
+    "l2": { "shape": "cross", "ink": "#a34335", "size": 0.37 },
+    "l3": { "shape": "square", "ink": "#653c94", "size": 0.32, "open": true },
+    "l4": { "shape": "dot", "ink": "#a76516", "size": 0.26 },
+    "l5": { "shape": "dot", "ink": "#a74b29", "size": 0.47 },
+    "l6": { "ink": "#245bb2", "width": 0.12, "dash": "solid", "ends": ["none", "none"] }
+  },
+  "tools": {},
+  "start": {
+    "symbol|g1/f:0,0": { "look": "l1" },
+    "symbol|g1/f:0,1": { "look": "l2" },
+    "symbol|g1/f:0,3": { "look": "l2" },
+    "symbol|g1/f:1,0": { "look": "l3" },
+    "symbol|g1/f:1,3": { "look": "l4" },
+    "symbol|g1/f:2,1": { "look": "l3" },
+    "symbol|g1/f:3,0": { "look": "l2" },
+    "symbol|g1/f:3,3": { "look": "l5" }
+  },
+  "end": {
+    "line|#1": { "look": "l6", "runs": [["g1/f:0,0", "g1/f:1,0", "g1/f:1,1", "g1/f:2,1", "g1/f:3,1", "g1/f:3,2", "g1/f:2,2", "g1/f:1,2", "g1/f:1,3", "g1/f:2,3", "g1/f:3,3"]] }
+  },
+  "play": { "answers": { "Connect": { "grids": ["g1"], "on": ["cell"], "choices": [{ "look": "l6" }], "perLine": false } } },
+  "meaning": {
+    "marks": {
+      "m3": { "kind": "symbol", "look": "l1", "on": "cell" },
+      "m7": { "kind": "symbol", "look": "l5", "on": "cell" },
+      "m10": { "kind": "symbol", "look": "l4", "on": "cell" },
+      "m11": { "kind": "symbol", "look": "l2", "on": "cell" },
+      "m12": { "kind": "symbol", "look": "l3", "on": "cell" }
+    },
+    "rules": [
+      { "use": "one path", "with": { "line": "@Connect" } },
+      { "use": "ends at", "with": { "line": "@Connect", "place": ["given", "@m3"] } },
+      { "use": "ends at", "with": { "line": "@Connect", "place": ["given", "@m7"] } },
+      { "use": "passes", "with": { "line": "@Connect", "passes": "passes through every", "place": ["given", "@m10"] } },
+      { "use": "passes", "with": { "line": "@Connect", "passes": "never passes through a", "place": ["given", "@m11"] } },
+      { "use": "passes", "with": { "line": "@Connect", "passes": "passes through every", "place": ["given", "@m12"] } },
+      { "each": ["$c", ["where", "$a", ["given", "@m12"], ["or", ["=", ["count", "$b", ["ray", "$a", ["direction", "up"], "cell"]], 0], ["=", ["count", "$d", ["ray", "$a", ["direction", "down"], "cell"]], 0]]]], "must": ["and", ["=", 2, ["count", "$s", ["at", "$c", "inner side"], ["value", "@Connect", "$s"]]], ["=", false, ["some", "$s", ["at", "$c", "inner side"], ["and", ["value", "@Connect", "$s"], ["some", "$t", ["at", "$c", "inner side"], ["and", ["value", "@Connect", "$t"], ["in", "$t", ["opposite", "$s", "$c"]]]]]]]] },
+      { "each": ["$c", ["where", "$a", ["given", "@m12"], ["and", [">", ["count", "$b", ["ray", "$a", ["direction", "up"], "cell"]], 0], [">", ["count", "$d", ["ray", "$a", ["direction", "down"], "cell"]], 0]]]], "must": ["and", ["=", 2, ["count", "$s", ["at", "$c", "inner side"], ["value", "@Connect", "$s"]]], ["=", true, ["some", "$s", ["at", "$c", "inner side"], ["and", ["value", "@Connect", "$s"], ["some", "$t", ["at", "$c", "inner side"], ["and", ["value", "@Connect", "$t"], ["in", "$t", ["opposite", "$s", "$c"]]]]]]]] }
+    ]
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "fa89f748-c126-4664-9cdd-6befd24be3d5",
+  "title": "Tideline",
+  "rules": "Shade any number of cells teal. Leave the other cells unshaded.\n\n1. A number beside a row gives how many separate groups of shaded cells the row has. A blank cell or a gap in the grid separates groups.\n2. A gold corner number gives the number of unshaded cells that touch that corner. The hole is not a cell.",
+  "colours": ["#222b3c", "#fff2ce", "#78d2c2"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Main grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 0, 4], [1, 0, 4], [2, 0, 1], [2, 3, 4], [3, 0, 4], [4, 0, 4]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    },
+    "Left": {
+      "kind": "clues", "name": "Left", "of": "g1", "axis": "x", "end": "start",
+      "depth": 1, "slot": 1, "gap": 0.14, "shifts": false,
+      "look": { "lines": "none", "frame": "none" }
+    }
+  },
+  "looks": {
+    "l1": { "ink": "#222b3c", "size": 0.51, "weight": 700, "face": "sans" },
+    "l2": { "ink": "#222b3c", "size": 0.31, "weight": 700, "face": "sans", "backing": "disc", "backingPaint": "#fff2ce" },
+    "l3": { "paint": "#78d2c2" }
+  },
+  "tools": {},
+  "start": {
+    "text|Left/f:4;0": { "look": "l1", "text": "1" },
+    "text|g1/v:1,1": { "look": "l2", "text": "1" },
+    "text|g1/v:1,2": { "look": "l2", "text": "2" },
+    "text|g1/v:1,3": { "look": "l2", "text": "2" },
+    "text|g1/v:2,2": { "look": "l2", "text": "1" },
+    "text|g1/v:2,4": { "look": "l2", "text": "4" },
+    "text|g1/v:3,1": { "look": "l2", "text": "2" },
+    "text|g1/v:3,2": { "look": "l2", "text": "2" },
+    "text|g1/v:3,3": { "look": "l2", "text": "1" },
+    "text|g1/v:4,1": { "look": "l2", "text": "1" },
+    "text|g1/v:4,2": { "look": "l2", "text": "2" },
+    "text|g1/v:4,4": { "look": "l2", "text": "3" }
+  },
+  "end": {
+    "fill|g1/f:0,0": { "look": "l3" },
+    "fill|g1/f:0,3": { "look": "l3" },
+    "fill|g1/f:0,4": { "look": "l3" },
+    "fill|g1/f:1,0": { "look": "l3" },
+    "fill|g1/f:1,1": { "look": "l3" },
+    "fill|g1/f:1,2": { "look": "l3" },
+    "fill|g1/f:2,0": { "look": "l3" },
+    "fill|g1/f:3,0": { "look": "l3" },
+    "fill|g1/f:3,2": { "look": "l3" },
+    "fill|g1/f:3,3": { "look": "l3" },
+    "fill|g1/f:4,0": { "look": "l3" },
+    "fill|g1/f:4,1": { "look": "l3" }
+  },
+  "play": { "answers": { "Shade": { "grids": ["g1"], "on": ["cell"], "choices": [{ "look": "l3" }] } } },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "text", "look": "l2", "on": "corner" },
+      "m2": { "kind": "text", "look": "l1", "on": "clue" }
+    },
+    "rules": [
+      { "each": ["$v", ["given", "@m1"]], "must": ["=", ["value", "@m1", "$v"], ["count", "$x", ["at", "$v", "cell"], ["not", ["value", "@Shade", "$x"]]]] },
+      { "each": ["$a", ["given", "@m2"]], "must": ["=", ["value", "number", "$a"], ["count", "$b", ["at", "$a", "cell"], ["and", ["value", "@Shade", "$b"], ["not", ["some", "$c", ["at", "$b", "cell"], ["and", ["value", "@Shade", "$c"], ["in", "$c", ["ray", "$b", ["direction", "left"], "cell"]]]]]]]] }
+    ]
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "format": "logic-grids",
+  "version": 13,
+  "id": "workshop-p18-20261224",
+  "title": "Pumice Steps",
+  "rules": "Write a digit from 1 to 4 in every cell.\n\n1. Cells that share a side must have different digits.\n2. The small number in each dashed cage is the sum of its digits.\n3. A number on a grid corner is the sum of the top-left and bottom-right digits at that corner.",
+  "colours": ["#54606f"],
+  "grids": {
+    "g1": {
+      "kind": "square", "name": "Puzzle grid", "at": [0, 0], "unit": 1,
+      "cells": [[0, 1, 4], [1, 0, 3], [2, 0, 4], [3, 0, 0], [3, 2, 4], [4, 0, 3]],
+      "gaps": [],
+      "look": { "dots": false, "lines": "solid", "frame": "heavy" }
+    }
+  },
+  "looks": {
+    "l1": { "outline": "dashes", "ink": "#54606f", "width": 0.045 },
+    "l2": { "ink": "auto", "size": 0.3, "weight": 400, "face": "sans", "backing": "halo" },
+    "l3": { "ink": "auto", "size": 0.37, "weight": 400, "face": "sans", "backing": "disc" },
+    "l4": { "ink": "#2f6fbf", "size": 0.6, "weight": 400, "face": "sans", "backing": "halo" }
+  },
+  "tools": {},
+  "start": {
+    "area|#1": { "look": "l1", "cells": ["g1/f:1,1", "g1/f:2,1"] },
+    "area|#2": { "look": "l1", "cells": ["g1/f:0,2", "g1/f:0,3", "g1/f:0,4"] },
+    "area|#3": { "look": "l1", "cells": ["g1/f:3,0", "g1/f:4,0"] },
+    "area|#4": { "look": "l1", "cells": ["g1/f:1,4", "g1/f:2,4"] },
+    "area|#5": { "look": "l1", "cells": ["g1/f:3,3", "g1/f:3,4"] },
+    "area|#6": { "look": "l1", "cells": ["g1/f:3,2", "g1/f:4,2", "g1/f:4,3"] },
+    "area|#7": { "look": "l1", "cells": ["g1/f:1,0", "g1/f:2,0"] },
+    "text|g1/f:0,2#0": { "look": "l2", "text": "6" },
+    "text|g1/f:1,0#0": { "look": "l2", "text": "4" },
+    "text|g1/f:1,1#0": { "look": "l2", "text": "4" },
+    "text|g1/f:1,4#0": { "look": "l2", "text": "3" },
+    "text|g1/f:3,0#0": { "look": "l2", "text": "4" },
+    "text|g1/f:3,2#0": { "look": "l2", "text": "6" },
+    "text|g1/f:3,3#0": { "look": "l2", "text": "3" },
+    "text|g1/v:1,2": { "look": "l3", "text": "3" },
+    "text|g1/v:3,1": { "look": "l3", "text": "7" },
+    "text|g1/v:3,2": { "look": "l3", "text": "2" },
+    "text|g1/v:3,3": { "look": "l3", "text": "4" },
+    "text|g1/v:3,4": { "look": "l3", "text": "5" },
+    "text|g1/v:4,3": { "look": "l3", "text": "4" }
+  },
+  "end": {
+    "text|g1/f:0,1": { "look": "l4", "text": "2" },
+    "text|g1/f:0,2": { "look": "l4", "text": "3" },
+    "text|g1/f:0,3": { "look": "l4", "text": "1" },
+    "text|g1/f:0,4": { "look": "l4", "text": "2" },
+    "text|g1/f:1,0": { "look": "l4", "text": "1" },
+    "text|g1/f:1,1": { "look": "l4", "text": "3" },
+    "text|g1/f:1,2": { "look": "l4", "text": "1" },
+    "text|g1/f:1,4": { "look": "l4", "text": "1" },
+    "text|g1/f:2,0": { "look": "l4", "text": "3" },
+    "text|g1/f:2,1": { "look": "l4", "text": "1" },
+    "text|g1/f:2,2": { "look": "l4", "text": "2" },
+    "text|g1/f:2,3": { "look": "l4", "text": "4" },
+    "text|g1/f:2,4": { "look": "l4", "text": "2" },
+    "text|g1/f:3,0": { "look": "l4", "text": "1" },
+    "text|g1/f:3,1": { "look": "l4", "text": "4" },
+    "text|g1/f:3,2": { "look": "l4", "text": "1" },
+    "text|g1/f:3,3": { "look": "l4", "text": "2" },
+    "text|g1/f:3,4": { "look": "l4", "text": "1" },
+    "text|g1/f:4,0": { "look": "l4", "text": "3" },
+    "text|g1/f:4,2": { "look": "l4", "text": "2" },
+    "text|g1/f:4,3": { "look": "l4", "text": "3" }
+  },
+  "play": { "answers": { "Write": { "choices": "1234" } } },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "area", "look": "l1" },
+      "m2": { "kind": "text", "look": "l3", "on": "corner" }
+    },
+    "rules": [
+      { "use": "no repeats nearby", "with": { "digit": "@Write", "touch": "by side" } },
+      { "use": "add up", "with": { "digit": "@Write", "group": ["given", "@m1"], "sum": "number" } },
+      { "each": ["$v", ["given", "@m2"]], "must": ["=", ["value", "@m2", "$v"], ["+", ["value", "@Write", ["first", ["at", "$v", "cell"]]], ["value", "@Write", ["opposite", ["first", ["at", "$v", "cell"]], "$v"]]]] }
+    ]
+  }
+}

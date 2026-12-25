@@ -7,7 +7,7 @@ these rules.
 Press **Rules** beside Start, End and Play. On the left are the rules in your own words, as the
 player reads them. The program can't read those. On the right you tell it what your marks mean.
 
-![The Rules view with a puzzle of digits, cages and black dots. On the right stand a rule for each of them and the verdict: Exactly one answer. It is the one in End.](../images/rules.png)
+![The Rules view with a puzzle of digits, cages and black dots. On the right stand a rule for each of them and the verdict: Exactly one answer. It is the one in End. A solver can enter it, and Play says that it is solved.](../images/rules.png)
 
 1. **The player enters** says what goes into the grid: numbers, letters, paint, symbols, a line or
    walls. It comes from End. You can change which numbers there are. As long as End is empty, you
