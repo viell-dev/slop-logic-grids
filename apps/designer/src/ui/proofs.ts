@@ -6,6 +6,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef } from "vue";
 import type { Limit } from "@logic-grids/engine";
 import { joined, type Known } from "../meaning/survey";
+import { paced } from "./paced";
 import type { Found } from "./verdict";
 import { startEngine } from "#engine";
 
@@ -13,8 +14,6 @@ import { startEngine } from "#engine";
 const BLAME: Limit = { ms: 20_000 };
 /** So many are kept, for when the author takes a change back. */
 const MOST = 50;
-/** So many milliseconds a report of the engine stays, so that the sheet isn't drawn all the time. */
-const PAUSE = 250;
 
 /** What is known about all answers. `end` tells why there is no more of it, and is missing as long as the engine works. */
 export interface Surveyed { known: Known; minutes: number; end?: "all" | "author" | "time" | "memory" }
@@ -78,16 +77,11 @@ export function useProofs() {
     if (!engine) return;
     const before = surveys.value.get(question)?.known ?? {};
     let last: Known = {};
-    let next = 0;
     const keep = (known: Known, end?: Surveyed["end"]) => {
       surveys.value = kept(surveys.value, question, { known: joined(before, known), minutes, ...(end && { end }) });
     };
-    const hear = (known: Known) => {
-      last = known;
-      if (performance.now() < next) return;
-      keep(known);
-      next = performance.now() + PAUSE;
-    };
+    const draw = paced(keep);
+    const hear = (known: Known) => draw(last = known);
     keep({});
     await run(question, async (signal) => {
       let end: Surveyed["end"] = "author";
