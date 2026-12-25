@@ -70,6 +70,20 @@ npm exec -- playwright install chromium firefox
 npm run test:engine
 ```
 
+### Random drawings
+
+A test draws small random puzzles with every sort of mark that a rule can read. It adds rules to
+them as an author would, and compares the verdict with trying every answer. Every change gets a few
+hundred. A change to how marks are read, in `apps/designer/src/meaning/` or the answer tools, needs
+more of them. This takes 100 of each sort on each kind of grid, beginning with the number 5000:
+
+```sh
+npm run drawings -- 100 5000
+```
+
+A drawing with a wrong verdict is printed with its number. The same number gives the same drawing
+again, as long as nobody changes how they are made.
+
 ### Where things are
 
 The [plan](./docs/plans/prototype-22.md#11-code) says what belongs in which folder of

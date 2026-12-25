@@ -38,6 +38,10 @@ need an owner decision recorded in an issue.
   `strokes/`, once. A tool file with its own idea of erasing or replacing is a defect.
 - Only `geometry/<kind>.ts` knows the shape of a cell or looks inside the name of one. Every test of
   geometry, strokes and tools runs on all the grids in `src/testing/kinds.ts`.
+- `testing/random/` draws random puzzles and says itself what their marks mean, so that the designer
+  is compared with something. It has its own geometry and its own words for every rule, and only
+  `judge.ts` in there asks `meaning/` and the engine. Add every new sort of mark that a rule can
+  read, and every new ready-made rule, there too.
 - Vue draws the shell. `sheet/` draws the marks, without Vue.
 - A tool is finished when help shows it. The rows of help are data that the tool itself carries out.
 - The designer works locally with no private dependencies and no hosted service. It is made for a
