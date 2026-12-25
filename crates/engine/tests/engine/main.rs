@@ -16,6 +16,7 @@ mod puzzles;
 mod ready;
 mod recognise;
 mod together;
+mod why;
 
 use logic_grids_engine::rules::{Answer, Puzzle, every_answer};
 use logic_grids_engine::solver::{Model, solve};

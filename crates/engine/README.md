@@ -112,10 +112,15 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
   missing that has to be there, `broken` names the `layer` with the `places`. If there are hidden
   layers, `broken` goes by the choices that the answer holds there. It is left out when a hidden
   layer isn't named.
+- A broken rule can have `why`, with what is wrong at its first six `places`, in the same order:
+  `{"rule": 0, "places": ["cage 1"], "why": [{"text": "They add up to 6, not 10.", "places": []}]}`.
+  Its own `places` show where, such as the two cells with the same number. Of a rule about the whole
+  puzzle there is one reason. It is `null` where nothing can be told that isn't clear from the
+  `places`, and `why` is left out if that is so everywhere.
 - An unfinished answer has `null` where nothing is known yet: `{"digit": {"f:0,0": null}}`. As long
-  as there are any, `check` never says `right`. `broken` lists what is wrong already, however the
-  answer goes on. `open` lists the positions of the rules that nobody can tell yet, and is the
-  verdict if nothing is wrong so far.
+  as there are any that the player sees, `check` never says `right`. `broken` lists what is wrong
+  already, however the answer goes on. `open` lists the positions of the rules that nobody can tell
+  yet, and is the verdict if nothing is wrong so far.
 - In what `possible` says, `layers` names every place that isn't printed, by its layer:
   `{"digit": {"f:0,0": {"can": [1, 3], "open": [2]}, "f:1,0": {"can": [null, 2]}}}`. `can` lists
   what stands there in some answer, and `null` stands for an empty place. `open` lists what nobody

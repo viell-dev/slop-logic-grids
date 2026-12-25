@@ -6,7 +6,9 @@ use crate::form::{Given, Gives, Kind, Named, Place, Slot, Sort, Thing, missing_p
 use crate::say::{
     Frame, Many, Number, Parts, Phrase, Said, Truth, Words as SayWords, has, with_article, words,
 };
-use crate::walk::{Ask, Comparison, Mode, Read, Result, Value, ValueOf, Way, WebLink, bind};
+use crate::walk::{
+    Ask, Comparison, Fault, Mode, Read, Result, Seen, Value, ValueOf, Way, WebLink, bind,
+};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +77,78 @@ impl Meaning for Compare {
             truth
         })
     }
+    fn tell(self, of: &Parts, seen: &Seen, wanted: bool) -> Option<SayWords> {
+        let how = if wanted { self.0 } else { self.0.opposite() };
+        match *seen {
+            Seen::Nothing | Seen::Repeated(_) => None,
+            Seen::Truths(hold) => {
+                let phrase = |k: usize| {
+                    let truth = of.truth(k);
+                    let phrase = if hold[k] { Some(truth.yes) } else { truth.no };
+                    phrase.map(|phrase| phrase.tight())
+                };
+                let (first, link) = if how == Comparison::Equal {
+                    (usize::from(hold[1]), ", but ")
+                } else {
+                    (0, ", and ")
+                };
+                Some(words![phrase(first)?, link, phrase(1 - first)?])
+            }
+            Seen::Numbers { are, open } => {
+                let sides = [0, 1].map(|k| of.number(k));
+                let symbols = sides.iter().find_map(|side| side.symbols);
+                let show = |number: i64| {
+                    let symbol = symbols.and_then(|layer| of.symbol(layer, number));
+                    symbol.map_or_else(|| number.to_string(), Into::into)
+                };
+                if let Some(k) = (0..2).find(|&k| are[k].is_none()) {
+                    return Some(words![sides[k].is.tight(), " is missing"]);
+                }
+                let are = are.map(|number| number.map_or_default(show));
+                if open == [true; 2] {
+                    let [one, other] = sides.map(|side| side.is.tight());
+                    return Some(if are[0] == are[1] {
+                        words![one, " and ", other, " are both ", &are[0][..]]
+                    } else {
+                        words![
+                            one,
+                            " is ",
+                            &are[0][..],
+                            ", and ",
+                            other,
+                            " is ",
+                            &are[1][..]
+                        ]
+                    });
+                }
+                // What the answer can change is told, and then what it should be.
+                let (k, how) = if open[1] {
+                    (1, how.swapped())
+                } else {
+                    (0, how)
+                };
+                let instead = match how {
+                    Comparison::Unequal => String::new(),
+                    Comparison::Equal => format!(" instead of {}", are[1 - k]),
+                    _ => format!(" instead of{}{}", more_or_less(how), are[1 - k]),
+                };
+                Some(match &sides[k].count {
+                    Some(among) if are[k] == "1" && instead.is_empty() => {
+                        words!["there is 1 ", among.each(None)]
+                    }
+                    Some(among) => {
+                        let there = if are[k] == "1" {
+                            "there is "
+                        } else {
+                            "there are "
+                        };
+                        words![there, &are[k][..], instead, " ", among.bare()]
+                    }
+                    None => words![sides[k].is.tight(), " is ", &are[k][..], instead],
+                })
+            }
+        }
+    }
     fn block(self, of: &Parts) -> Frame {
         let word = match self.0 {
             Comparison::Equal if of.is_truth(0) && of.is_truth(1) => "exactly when",
@@ -122,6 +196,30 @@ impl Meaning for Compare {
             &left,
             &ask.number(1)?,
         )?))
+    }
+    fn fault<M: Mode>(self, ask: &Ask<M>, wanted: bool) -> Result<Fault> {
+        let &Ask { mode, node, .. } = ask;
+        let seen = if (0..2).all(|k| node.tree(k).sort == Sort::Truth) {
+            let holds = |k| ask.truth(k, Way::Asked).map(|is| mode.known(&is));
+            let holds = [holds(0)?, holds(1)?];
+            // What the answer can't change is right, so the other one should be like that.
+            let settled = (0..2).find(|&k| !node.tree(k).open);
+            if let Some((k, is)) = settled.and_then(|k| Some((k, holds[k]?))) {
+                let alike = wanted == (self.0 == Comparison::Equal);
+                return ask.fault(1 - k, is == alike);
+            }
+            match holds {
+                [Some(left), Some(right)] => Seen::Truths([left, right]),
+                _ => Seen::Nothing,
+            }
+        } else {
+            let number = |k| ask.number(k).map(|is| mode.printed(&is));
+            Seen::Numbers {
+                are: [number(0)?, number(1)?],
+                open: [0, 1].map(|k| node.tree(k).open),
+            }
+        };
+        Ok(Fault::here(seen, vec![]))
     }
 }
 
@@ -197,6 +295,24 @@ impl Meaning for Join {
             Self::Or => mode.or(&list)?,
         }))
     }
+    fn fault<M: Mode>(self, ask: &Ask<M>, wanted: bool) -> Result<Fault> {
+        let count = ask.node.parts().len();
+        // One part is enough to spoil it.
+        if count == 1 || wanted == (self == Self::And) {
+            for k in 0..count {
+                if ask.mode.known(&ask.truth(k, Way::Asked)?) == Some(!wanted) {
+                    return ask.fault(k, wanted);
+                }
+            }
+            return Ok(Fault::here(Seen::Nothing, vec![]));
+        }
+        // It takes all of them, so none is to blame alone.
+        let mut places = vec![];
+        for k in 0..count {
+            places.extend(ask.fault(k, wanted)?.places);
+        }
+        Ok(Fault::here(Seen::Nothing, places))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -222,6 +338,9 @@ impl Meaning for Not {
         let &Ask { mode, way, .. } = ask;
         let truth = ask.truth(0, way.opposite())?;
         Ok(Value::Truth(mode.not(truth)))
+    }
+    fn fault<M: Mode>(self, ask: &Ask<M>, wanted: bool) -> Result<Fault> {
+        ask.fault(0, !wanted)
     }
 }
 
@@ -254,6 +373,12 @@ impl Meaning for If {
         }
         let then = ask.truth(1, way)?;
         Ok(Value::Truth(mode.or(&[mode.not(when), then])?))
+    }
+    fn fault<M: Mode>(self, ask: &Ask<M>, wanted: bool) -> Result<Fault> {
+        if wanted {
+            return ask.fault(1, true);
+        }
+        Ok(Fault::here(Seen::Nothing, vec![]))
     }
 }
 
@@ -318,6 +443,15 @@ impl Meaning for All {
             Self::Some => mode.or(&list)?,
         }))
     }
+    fn fault<M: Mode>(self, ask: &Ask<M>, wanted: bool) -> Result<Fault> {
+        // One place is enough to spoil it.
+        let found = if wanted == (self == Self::All) {
+            ask.fault_among(wanted)?
+        } else {
+            None
+        };
+        Ok(found.unwrap_or_else(|| Fault::here(Seen::Nothing, vec![])))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -338,6 +472,16 @@ impl Meaning for Distinct {
         };
         Said::Truth(Truth::new(words, over.loose || !number.sure))
     }
+    fn tell(self, of: &Parts, seen: &Seen, _: bool) -> Option<SayWords> {
+        let Seen::Repeated(is) = *seen else {
+            return None;
+        };
+        let number = of.number(2);
+        let symbol = number.symbols.and_then(|layer| of.symbol(layer, is));
+        let is = symbol.map_or_else(|| is.to_string(), Into::into);
+        let over = number.over(of.name(0), &of.many(1));
+        Some(words![is, " comes more than once among ", over.words])
+    }
     fn block(self, _: &Parts) -> Frame {
         "for every {0} among {1}, {2} is different".into()
     }
@@ -351,6 +495,27 @@ impl Meaning for Distinct {
         let mode = ask.mode;
         let list = over(ask, false)?;
         Ok(Value::Truth(mode.distinct(&list)?))
+    }
+    fn fault<M: Mode>(self, ask: &Ask<M>, _: bool) -> Result<Fault> {
+        let mode = ask.mode;
+        let all = ask.each(None, |member, inside| {
+            let is = ask.walker.number(ask.node.tree(2), inside)?;
+            let counts = mode.known(&member.on) == Some(true);
+            let is = mode.printed(&is).filter(|_| counts);
+            Ok((member.place, is))
+        })?;
+        let with = |wanted: i64| {
+            let same = all.iter().filter(move |(_, is)| *is == Some(wanted));
+            same.map(|&(place, _)| place).collect::<Vec<_>>()
+        };
+        let numbers = all.iter().filter_map(|&(_, is)| is);
+        let repeated = numbers
+            .map(|is| (is, with(is)))
+            .find(|(_, places)| places.len() > 1);
+        Ok(match repeated {
+            Some((is, places)) => Fault::here(Seen::Repeated(is), places),
+            None => Fault::here(Seen::Nothing, vec![]),
+        })
     }
 }
 
@@ -613,6 +778,16 @@ fn is(how: Comparison, with_fixed: bool) -> &'static str {
         Comparison::AtMost => " is at most ",
         Comparison::More => " is more than ",
         Comparison::AtLeast => " is at least ",
+    }
+}
+fn more_or_less(how: Comparison) -> &'static str {
+    match how {
+        Comparison::Equal => " ",
+        Comparison::Unequal => " not ",
+        Comparison::Less => " less than ",
+        Comparison::AtMost => " at most ",
+        Comparison::More => " more than ",
+        Comparison::AtLeast => " at least ",
     }
 }
 /// `there are at most 2 cells with a star`

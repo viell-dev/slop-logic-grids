@@ -3,10 +3,12 @@
 //! was read from it.
 mod blocks;
 mod phrase;
+mod why;
 mod words;
 
 pub use blocks::{Bit, Block, Blocks, Choice, Frame, Hole, Named, Shows, at, numbered, slot_at};
 pub use phrase::{GAP, Many, Noun, Number, One, Phrase, ReadAt, Said, Truth, has, with_article};
+pub use why::{Reason, reasons};
 pub use words::Words;
 pub(crate) use words::words;
 
@@ -108,6 +110,12 @@ impl<'a> Rule<'a> {
             None => self.file.get("each"),
         }
     }
+    fn must(&self) -> &Value {
+        match &self.filled {
+            Some(filled) => &filled.must,
+            None => &self.file["must"],
+        }
+    }
 }
 
 /// `The digit is 3`
@@ -149,24 +157,32 @@ impl<'a> Teller<'a> {
         if let Some(filled) = &rule.filled {
             return self.ready(filled);
         }
+        let (each, scope) = self.each(rule);
+        let must = self.tree(rule.must(), &scope, 1).into_truth();
+        let outer = each.as_ref().map(|(name, _)| *name);
+        let said = match each {
+            None => must,
+            Some((name, among)) => must.over(Some(name), &among, true),
+        };
+        Sentence(vec![Phrased {
+            text: self.in_letters(rule, outer, &said.yes.words),
+            blank: None,
+        }])
+    }
+    /// The name for each of the places that a rule is said for, and which ones these are.
+    fn each(&self, rule: &'a Rule) -> (Option<(usize, Many)>, Scope<'a>) {
         let mut scope = Scope::new();
         let each = rule.each().map(|each| {
             let among = self.tree(&each[1], &scope, 1).into_many();
             let name = self.new_name(&each[0], &among, &mut scope);
             (name, among)
         });
-        let must = self.tree(&rule.file["must"], &scope, 1).into_truth();
-        let outer = each.as_ref().map(|(name, _)| *name);
-        let said = match each {
-            None => must,
-            Some((name, among)) => must.over(Some(name), &among, true),
-        };
+        (each, scope)
+    }
+    /// A sentence about a rule in its own words, with the letters that its blocks have.
+    fn in_letters(&self, rule: &'a Rule, outer: Option<usize>, words: &Words) -> String {
         let order = blocks::in_order(self, rule.file, outer);
-        let text = said.yes.words.finish(&self.names.borrow(), &order);
-        Sentence(vec![Phrased {
-            text: sentence(&text),
-            blank: None,
-        }])
+        sentence(&words.finish(&self.names.borrow(), &order))
     }
 
     /// The sentence of a ready-made rule, with its blanks filled in.

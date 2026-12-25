@@ -149,8 +149,17 @@ export type Options = {
 };
 export type Entry = boolean | number | null;
 
-/** What a wrong answer breaks, and where. A rule about the whole puzzle names no places. */
-export type Broken = ({ rule: number } | { layer: string } | { areas: string }) & { places: string[] };
+/** What is wrong at one place, in words. `places` are where it shows, such as the two cells with the same number. */
+export type Reason = { text: string; places: string[] };
+
+/**
+ * What a wrong answer breaks, and where. A rule about the whole puzzle names no places. `why` goes with the first few
+ * places, in the same order, or has one reason if there are none. It is `null` where the places say it all.
+ */
+export type Broken = ({ rule: number } | { layer: string } | { areas: string }) & {
+  places: string[];
+  why?: (Reason | null)[];
+};
 
 /**
  * Whether some rules can't all hold together. `least` tells that all of them are needed for that, with every place that

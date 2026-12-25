@@ -36,11 +36,12 @@ pub use offer::{About, Elsewhere, Fit, Lookalikes, Offer};
 pub use pieces::Piece;
 pub use random::Random;
 pub use say::{
-    Bit, Block, Blocks, Choice, Filling, Named as BlockName, Phrased, Sentence, Sentences, Shows,
+    Bit, Block, Blocks, Choice, Filling, Named as BlockName, Phrased, Reason, Sentence, Sentences,
+    Shows, reasons,
 };
 pub use walk::{
-    Ask, Asked, Case, Comparison, Count, Counted, ELSEWHERE, Extreme, Halt, Member, Mode,
-    Part as AskedPart, Read, Reads, Result, Step, Term, Value, ValueOf, Walker, Way, WebLink, bind,
-    firsts,
+    Ask, Asked, Case, Comparison, Count, Counted, ELSEWHERE, Extreme, Fault, Halt, Member, Mode,
+    Part as AskedPart, Read, Reads, Result, Seen, Step, Term, Value, ValueOf, Walker, Way, WebLink,
+    bind, firsts,
 };
 pub use watch::Watch;

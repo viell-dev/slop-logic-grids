@@ -6,9 +6,9 @@ use crate::possible::Options;
 use crate::prove::{Judgement, Verdict, judge};
 use crate::recognise::Likeness;
 use logic_grids_rules::{
-    About, Answer, Bit, Block, Blocks, Broken, Build, Choice, Draft, Elsewhere, Fill, Fit, Halt,
-    Halted, Layer, Note, Of, Offer, PathStep, Phrased, Place, Problem, Puzzle, Sentence, Sentences,
-    Shows, SoFar, What, check as find_broken, check_draft,
+    About, Bit, Block, Blocks, Broken, Build, Choice, Draft, Elsewhere, Fill, Fit, Halt, Halted,
+    Layer, Note, Of, Offer, PathStep, Phrased, Place, Problem, Puzzle, Reason, Sentence, Sentences,
+    Shows, SoFar, What, check_draft, reasons,
 };
 use serde_json::{Map, Value, json};
 
@@ -250,6 +250,9 @@ fn choices(choice: &Choice) -> Value {
     choice.all.iter().map(one).collect()
 }
 
+/// For so many places of each broken rule it is told why.
+const REASONS: usize = 6;
+
 /// Tells whether an answer is right, and what it breaks.
 #[must_use]
 pub fn check(file: &str, answer: &str, stop: &dyn Fn() -> bool) -> Value {
@@ -258,10 +261,11 @@ pub fn check(file: &str, answer: &str, stop: &dyn Fn() -> bool) -> Value {
         let draft = Draft::read(&puzzle, answer).map_err(|problem| vec![problem])?;
         let layers = puzzle.layers().iter().zip(&draft.open);
         let is_open = |(layer, open): (&Layer, &Vec<bool>)| !layer.hidden && open.contains(&true);
+        let why = |broken: &[Broken]| explained((file, &puzzle), &draft, broken, stop);
         Ok(if layers.into_iter().any(is_open) {
-            checked_so_far(&puzzle, &draft, stop)
+            checked_so_far(&puzzle, &draft, why, stop)
         } else {
-            checked(&puzzle, &draft.answer, stop)
+            checked(&puzzle, &draft, why, stop)
         })
     };
     ask().unwrap_or_else(|problems| told(&problems))
@@ -454,15 +458,19 @@ fn unknown(Halted { why, rule }: Halted) -> Value {
     }
 }
 
-fn checked(puzzle: &Puzzle, answer: &Answer, stop: &dyn Fn() -> bool) -> Value {
+fn checked(
+    puzzle: &Puzzle,
+    draft: &Draft,
+    explained: impl Fn(&[Broken]) -> Value,
+    stop: &dyn Fn() -> bool,
+) -> Value {
     // Only the solver can tell whether there is a hidden choice that goes with an answer. What a
     // wrong one breaks depends on the choice, so the answer has to hold one.
-    let mut hidden = puzzle
-        .layers()
-        .iter()
-        .filter(|layer| layer.hidden)
-        .peekable();
-    if hidden.peek().is_some() {
+    let layers = puzzle.layers().iter();
+    let mut hidden = layers.filter(|layer| layer.hidden).peekable();
+    let answer = &draft.answer;
+    let has_hidden = hidden.peek().is_some();
+    if has_hidden {
         match judge(puzzle, answer, stop) {
             Judgement::Right => return json!({ "verdict": "right" }),
             Judgement::Unknown(why) => return unknown(why),
@@ -476,24 +484,28 @@ fn checked(puzzle: &Puzzle, answer: &Answer, stop: &dyn Fn() -> bool) -> Value {
             return json!({ "verdict": "wrong" });
         }
     }
-    match find_broken(puzzle, answer, stop) {
-        Ok(broken) if broken.is_empty() => json!({ "verdict": "right" }),
-        Ok(broken) => {
-            let broken: Vec<_> = broken.iter().map(|one| breaks(puzzle, one)).collect();
-            json!({ "verdict": "wrong", "broken": broken })
+    // Some of the hidden choices can still be open.
+    match check_draft(puzzle, draft, stop) {
+        Ok(SoFar { broken, .. }) if broken.is_empty() && !has_hidden => {
+            json!({ "verdict": "right" })
         }
+        Ok(SoFar { broken, .. }) => json!({ "verdict": "wrong", "broken": explained(&broken) }),
         Err(why) => unknown(why),
     }
 }
 
-fn checked_so_far(puzzle: &Puzzle, draft: &Draft, stop: &dyn Fn() -> bool) -> Value {
+fn checked_so_far(
+    puzzle: &Puzzle,
+    draft: &Draft,
+    explained: impl Fn(&[Broken]) -> Value,
+    stop: &dyn Fn() -> bool,
+) -> Value {
     match check_draft(puzzle, draft, stop) {
         Ok(SoFar { broken, open }) if broken.is_empty() => {
             json!({ "verdict": "open", "open": open })
         }
         Ok(SoFar { broken, open }) => {
-            let broken: Vec<_> = broken.iter().map(|one| breaks(puzzle, one)).collect();
-            json!({ "verdict": "wrong", "broken": broken, "open": open })
+            json!({ "verdict": "wrong", "broken": explained(&broken), "open": open })
         }
         Err(why) => unknown(why),
     }
@@ -505,6 +517,27 @@ fn breaks(puzzle: &Puzzle, Broken { what, places }: &Broken) -> Value {
         What::Layer(layer) => json!({ "layer": puzzle.layers()[layer].name }),
         What::Areas(areas) => json!({ "areas": puzzle.areas()[areas].name }),
     };
-    let name = |place: &Place| puzzle.name(*place);
-    with(what, "places", places.iter().map(name).collect::<Vec<_>>())
+    with(what, "places", names(puzzle, places))
+}
+/// The same for all of them, with the reasons.
+fn explained(
+    (file, puzzle): (&str, &Puzzle),
+    draft: &Draft,
+    broken: &[Broken],
+    stop: &dyn Fn() -> bool,
+) -> Value {
+    let why = |Reason { text, places }| json!({ "text": text, "places": names(puzzle, &places) });
+    let all = reasons((file, puzzle), draft, broken, REASONS, stop);
+    let each = broken.iter().zip(all).map(|(one, reasons)| {
+        let told = breaks(puzzle, one);
+        if reasons.iter().all(Option::is_none) {
+            return told;
+        }
+        let reasons = reasons.into_iter().map(|one| one.map(why));
+        with(told, "why", reasons.collect::<Vec<_>>())
+    });
+    each.collect()
+}
+fn names(puzzle: &Puzzle, places: &[Place]) -> Vec<String> {
+    places.iter().map(|&place| puzzle.name(place)).collect()
 }

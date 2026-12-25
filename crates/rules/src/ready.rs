@@ -3,6 +3,11 @@
 //!
 //! In there, `{digit}` stands for what is filled in. New names begin with `$`, so that they don't
 //! get in the way of those in a file.
+//!
+//! A piece can end with words for an answer that breaks the rule right there: `{"fails": "…"}` if it
+//! should hold, and `{"holds": "…"}` if it shouldn't. They can speak about the two numbers that it
+//! compares, as `{left}` and `{right}`, `{left times}` or `{are left}`, and about the `{value}` that
+//! repeats.
 use crate::form::{Report, Step, missing, quote, step};
 use serde_json::{Map, Value};
 use std::sync::LazyLock;
@@ -55,6 +60,8 @@ pub struct Filled<'a> {
     pub must: Value,
     /// Where blanks were filled in, and which ones.
     blanks: Vec<(Vec<Step>, &'static str)>,
+    /// The words for an answer that breaks it at a piece.
+    words: Vec<(Vec<Step>, &'static Value)>,
 }
 
 impl<'a> Filled<'a> {
@@ -68,6 +75,7 @@ impl<'a> Filled<'a> {
             each: None,
             must: Value::Null,
             blanks: vec![],
+            words: vec![],
         };
         if let Some(ready) = ready {
             let each = ready.get("each");
@@ -99,8 +107,17 @@ impl<'a> Filled<'a> {
         let Value::Array(list) = tree else {
             return tree.clone();
         };
+        let (words, parts): (Vec<_>, Vec<_>) = list.iter().partition(|part| part.is_object());
+        self.words
+            .extend(words.into_iter().map(|words| (path.to_vec(), words)));
         let part = |(k, part)| self.fill(part, &step(path, k));
-        list.iter().enumerate().map(part).collect()
+        parts.into_iter().enumerate().map(part).collect()
+    }
+    /// The words for an answer that breaks it at this piece, in the parts of [`Self::says`].
+    pub fn told(&self, path: &[Step], wanted: bool) -> Option<impl Iterator<Item = Said> + use<>> {
+        let (_, words) = self.words.iter().find(|(at, _)| at == path)?;
+        let text = words[if wanted { "fails" } else { "holds" }].as_str()?;
+        Some(in_parts(text))
     }
 
     pub fn name(&self) -> String {
@@ -219,14 +236,20 @@ impl<'a> Filled<'a> {
 
     /// The parts of its sentence: some text, and the blank that follows it. `{many digit}` stands
     /// for the plural.
-    pub fn says(&self) -> impl Iterator<Item = (&'static str, Option<&'static str>)> {
+    pub fn says(&self) -> impl Iterator<Item = Said> {
         let says = self.ready.and_then(|ready| ready["says"].as_str());
-        let parts = says.unwrap_or("{}").split_inclusive('}');
-        parts.map(|part| match part.split_once('{') {
-            Some((text, blank)) => (text, Some(blank.trim_end_matches('}'))),
-            None => (part, None),
-        })
+        in_parts(says.unwrap_or("{}"))
     }
+}
+
+/// Some text, and the blank that follows it.
+type Said = (&'static str, Option<&'static str>);
+fn in_parts(text: &'static str) -> impl Iterator<Item = Said> {
+    let parts = text.split_inclusive('}');
+    parts.map(|part| match part.split_once('{') {
+        Some((text, blank)) => (text, Some(blank.trim_end_matches('}'))),
+        None => (part, None),
+    })
 }
 
 fn is_one_of(choices: &Map<String, Value>, given: &Value) -> bool {

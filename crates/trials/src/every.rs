@@ -7,7 +7,8 @@ use logic_grids_engine::rules::{
 };
 use logic_grids_engine::solver::{Model, solve};
 use logic_grids_engine::{
-    Blame, Found, Judgement, Options, Verdict, Wordings, judge, possible, prove, translate,
+    Blame, Found, Judgement, Options, Verdict, Wordings, json::check, judge, possible, prove,
+    translate,
 };
 use serde_json::{Value, json};
 use std::cell::Cell;
@@ -79,7 +80,7 @@ fn compare_file(file: &Value, by: &mut Chances) -> Result<(Outcome, Option<usize
     if every.is_empty() {
         return Ok((outcome, Some(0)));
     }
-    single_answers(&puzzle, &every, by)?;
+    single_answers(&file, &puzzle, &every, by)?;
     if every.len() > 1 {
         return Ok((print_answer(file, &puzzle, &every, by)?, Some(every.len())));
     }
@@ -284,7 +285,12 @@ fn two_wordings(file: &Value, puzzle: &Puzzle, by: &mut Chances) -> Result<(), S
 }
 
 /// Asks about some right answers, and about those that differ from them in one place.
-fn single_answers(puzzle: &Puzzle, every: &Every, by: &mut Chances) -> Result<(), String> {
+fn single_answers(
+    file: &Value,
+    puzzle: &Puzzle,
+    every: &Every,
+    by: &mut Chances,
+) -> Result<(), String> {
     let Ok(translation) = translate(puzzle, true, &within(SECONDS)) else {
         return Ok(());
     };
@@ -316,8 +322,46 @@ fn single_answers(puzzle: &Puzzle, every: &Every, by: &mut Chances) -> Result<()
         demand(found.is_none_or(|found| (found == 1) == expected), || {
             format!("the conditions find {found:?}, but {expected} is right for {answer:?}")
         })?;
+        if !expected {
+            reasons(file, puzzle, &answer, by)?;
+        }
     }
     Ok(())
+}
+
+/// What is wrong with an answer is said in whole sentences. While some of it is still open, nothing
+/// else is broken than what is broken in the end.
+fn reasons(file: &Value, puzzle: &Puzzle, answer: &Answer, by: &mut Chances) -> Result<(), String> {
+    let mut answer = answer.write(puzzle);
+    let told = |answer: &Value| check(&file.to_string(), &answer.to_string(), &|| false);
+    let one_by_one = |told: &Value| {
+        let mut all = BTreeSet::new();
+        for one in told["broken"].as_array().into_iter().flatten() {
+            let places = one["places"].as_array().into_iter().flatten();
+            all.extend(places.map(|place| format!("{} at {place}", one["rule"])));
+            for why in one["why"].as_array().into_iter().flatten() {
+                let Some(text) = why["text"].as_str() else {
+                    demand(why.is_null(), || format!("{why} is no reason"))?;
+                    continue;
+                };
+                let is_whole = text.ends_with('.') && !text.contains("___") && !text.contains('{');
+                demand(is_whole, || format!("{text:?} is no sentence"))?;
+            }
+        }
+        Ok::<_, String>(all)
+    };
+    let in_the_end = one_by_one(&told(&answer))?;
+    for layer in puzzle.layers() {
+        for place in layer.places() {
+            if layer.known[place.index].is_none() && by.percent(30) {
+                answer[&layer.name][puzzle.name(place)] = Value::Null;
+            }
+        }
+    }
+    let so_far = one_by_one(&told(&answer))?;
+    demand(so_far.is_subset(&in_the_end), || {
+        format!("{so_far:?} is broken in {answer}, but {in_the_end:?} in the end")
+    })
 }
 
 /// With one answer printed in part, others go away, until a single one is left at some point.

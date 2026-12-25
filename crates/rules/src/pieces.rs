@@ -10,8 +10,8 @@ mod touching;
 mod truths;
 
 use crate::form::{Given, Gives, Slot};
-use crate::say::{Frame, Parts, Said};
-use crate::walk::{Ask, Comparison, Extreme, Member, Mode, Result, ValueOf};
+use crate::say::{Frame, Parts, Said, Words};
+use crate::walk::{Ask, Comparison, Extreme, Fault, Member, Mode, Result, Seen, ValueOf};
 use numbers::{
     Apart, Count, Different, Digits, Divide, Either, Least, Minus, Plus, Position, Product,
     Reading, Sum, Times,
@@ -32,6 +32,13 @@ trait Meaning: Copy {
     fn name(self) -> &'static str;
     /// Its words around those of its parts.
     fn say(self, of: &Parts) -> Said;
+    /// What an answer has there that makes it hold although it shouldn't, or the other way round.
+    /// Nothing if there is no short way to say that.
+    fn tell(self, of: &Parts, _: &Seen, wanted: bool) -> Option<Words> {
+        let truth = self.say(of).into_truth();
+        let is = if wanted { truth.no } else { Some(truth.yes) };
+        is.map(|phrase| phrase.words)
+    }
     /// The words on its block, with a gap for each of its parts.
     fn block(self, of: &Parts) -> Frame;
     /// What it is for, in one sentence. There is none for those that one gets by exchanging a word
@@ -44,6 +51,11 @@ trait Meaning: Copy {
     }
 
     fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>>;
+    /// Where the mistake is if it doesn't hold although it should, or the other way round. Those that
+    /// have more to tell than that look into their parts.
+    fn fault<M: Mode>(self, _: &Ask<M>, _wanted: bool) -> Result<Fault> {
+        Ok(Fault::here(Seen::Nothing, vec![]))
+    }
     /// If it gives the cells in the area of one cell: the areas by their number, and that cell.
     fn area<M: Mode>(self, _: &Ask<M>) -> Result<Option<(usize, usize)>> {
         Ok(None)
@@ -74,6 +86,9 @@ macro_rules! pieces {
             pub(crate) fn say(self, of: &Parts) -> Said {
                 match self { $(Self::$piece(own) => own.say(of)),+ }
             }
+            pub(crate) fn tell(self, of: &Parts, seen: &Seen, wanted: bool) -> Option<Words> {
+                match self { $(Self::$piece(own) => own.tell(of, seen, wanted)),+ }
+            }
             pub(crate) fn block(self, of: &Parts) -> Frame {
                 match self { $(Self::$piece(own) => own.block(of)),+ }
             }
@@ -95,6 +110,9 @@ macro_rules! pieces {
             }
             pub(crate) fn mean<M: Mode>(self, ask: &Ask<M>) -> Result<ValueOf<M>> {
                 match self { $(Self::$piece(own) => own.mean(ask)),+ }
+            }
+            pub(crate) fn fault<M: Mode>(self, ask: &Ask<M>, wanted: bool) -> Result<Fault> {
+                match self { $(Self::$piece(own) => own.fault(ask, wanted)),+ }
             }
             pub(crate) fn area<M: Mode>(self, ask: &Ask<M>) -> Result<Option<(usize, usize)>> {
                 match self { $(Self::$piece(own) => own.area(ask)),+ }
