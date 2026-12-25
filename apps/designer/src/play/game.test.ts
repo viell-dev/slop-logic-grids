@@ -60,6 +60,22 @@ describe("proposing Write", () => {
     expect(propose(doc).write!.skip.size).toBe(0);
   });
 
+  it.each([
+    ["0", "1", false, "0123456789", "0"],
+    ["10", "12", true, "0123456789", "10"],
+    // Where every cell gets one digit, 10 is none that the player could enter.
+    ["10", "1", false, "123456789", undefined],
+    // Beside letters, a 0 says something else.
+    ["0", "A", false, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", undefined],
+  ])("reads a printed %s as what a player enters, or as a part of the drawing, when End has %s", (printed, entered, long, choices, given) => {
+    const doc = puzzle(entered);
+    doc.edit((draft) => { draft.set("start", "text|g1/f:1,0", text(printed)); });
+    const { write } = propose(doc);
+    expect(write!.long).toBe(long);
+    expect(write!.choices.join("")).toBe(choices);
+    expect(write!.given.get("g1/f:1,0")).toBe(given);
+  });
+
   it("counts a given put under an answer once, and reports conflicts, unseen places and extra texts", () => {
     const doc = puzzle("5", "2");
     doc.edit((draft) => {
