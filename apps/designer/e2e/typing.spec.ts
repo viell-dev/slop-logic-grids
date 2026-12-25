@@ -409,7 +409,8 @@ test("a long text runs on over the next cells, also upwards, and Free lands besi
   await page.keyboard.press("v");
   await designer.drag([[3.5, 1.5]]);
   await page.getByRole("group", { name: "Long texts" }).getByRole("radio", { name: "Shrink" }).check();
-  await expect.poll(async () => (await word.boundingBox())!.width).toBeLessThan((right - left) / 4);
+  // While the text is drawn anew it has no box.
+  await expect.poll(async () => (await word.boundingBox())?.width ?? Infinity).toBeLessThan((right - left) / 4);
   const { looks, start } = JSON.parse((await designer.save()).text) as { looks: Record<string, { runsOn?: true }>; start: Record<string, { look: string; text: string }> };
   expect(Object.values(start).map(({ look, text }) => [text, looks[look]!.runsOn])).toEqual([["Going up", true], ["Alexander Samson", undefined]]);
 });
