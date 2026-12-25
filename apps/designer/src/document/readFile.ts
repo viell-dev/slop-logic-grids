@@ -203,7 +203,9 @@ function readMeaning(value: unknown, looks: Source): Meaning {
     if (typeof value === "number") return readWhole(value, "A number in a rule");
     const text = readString(value, "A part of a rule");
     if (text.length > 200) throw new Error("A name in a rule is too long.");
-    return text;
+    // Marks that the file doesn't name leave a gap. Otherwise the rule would be about the next ones that get this name.
+    const [, id] = /^@(m\d+)(?: |$)/.exec(text) ?? [];
+    return id !== undefined && !Object.hasOwn(marks, id) ? null : text;
   };
   const rules = list.map((value): MeantRule => {
     const rule = asObject(value, "A rule for the engine");

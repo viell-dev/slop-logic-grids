@@ -469,6 +469,23 @@ test.describe("with the engine", () => {
     await expect.poll(() => textsOn(page)).toEqual(right);
   });
 
+  test("a rule about marks that the file doesn't know can be removed", async ({ designer, page }, info) => {
+    await open(designer, puzzle(undefined).replaceAll("@m1", "@m77"));
+    const lost = rulesFor(page, "everywhere").filter({ has: page.locator(".unfinished") });
+    await expect(lost).toHaveCount(1);
+    await expect(prove(page)).toBeDisabled();
+    await page.screenshot({ path: info.outputPath("lost.png") });
+    // Whatever is drawn next, that rule isn't about it.
+    await designer.button("Start").click();
+    await designer.tool("Line").click();
+    await designer.drag([[0.5, 0.5], [2.5, 0.5]]);
+    await show(designer);
+    await expect(lost).toHaveCount(1);
+    await lost.getByRole("button", { name: "Remove this rule" }).click();
+    await expect(lost).toHaveCount(0);
+    await expect(prove(page)).toBeEnabled();
+  });
+
   test("without an answer, a few rules are named that can't hold together", async ({ designer, page }, info) => {
     await open(designer, puzzle((file) => {
       // Both ends of a dot would have to be 2 and 4, next to a 4 in the same row.
