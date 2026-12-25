@@ -28,13 +28,15 @@ export function wasPlaying(id: string): boolean {
   catch { return false; }
 }
 
+/** So many milliseconds a tab that was just closed or loaded again can take to let go of its game. */
+const PARTING = 500;
+
 /** Hold the right to edit this game until the tab opens a different puzzle or closes. Never queue a stale save. */
 export function claimGame(key: string): Promise<(() => void) | null> {
+  const signal = AbortSignal.timeout(PARTING);
   return new Promise((resolve, reject) => {
-    void navigator.locks.request(key, { ifAvailable: true }, (lock) => {
-      if (!lock) return resolve(null);
-      return new Promise<void>((release) => resolve(release));
-    }).catch(reject);
+    navigator.locks.request(key, { signal }, () => new Promise<void>((release) => resolve(release)))
+      .catch((error: unknown) => (signal.aborted ? resolve(null) : reject(error)));
   });
 }
 
