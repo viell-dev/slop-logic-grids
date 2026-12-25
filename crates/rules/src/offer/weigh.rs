@@ -300,9 +300,12 @@ fn rank(count: &Count, others: Option<&Count>, one: &Try) -> Rank {
     let float = |number: usize| f64::from(u32::try_from(number).unwrap_or(u32::MAX));
     let (obeyed, told) = others.map_or((0, 0), |others| (others.obeyed, others.told()));
     let common = (float(obeyed) + 0.5) / (float(told) + 1.0);
+    let is_everywhere =
+        others.is_some_and(|others| others.told() > 0 && others.obeyed == others.told());
     if count.is_broken() {
         Rank::Broken(float(count.wrong()) / float(count.told().max(1)), common)
-    } else if count.told() == 0 {
+    } else if count.told() == 0 || is_everywhere {
+        // What is obeyed wherever the marks lie tells nothing about them either.
         Rank::Untold
     } else {
         let chance = float(count.obeyed.saturating_sub(one.numbers)) * common.ln();

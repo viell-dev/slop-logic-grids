@@ -349,6 +349,19 @@ fn a_rule_that_would_be_obeyed_anywhere_comes_after_one_that_would_not() {
 }
 
 #[test]
+fn a_rule_that_nothing_could_break_does_not_come_first() {
+    // Nothing lies between the ends of a line of two cells, whatever the answer turns out to be.
+    let line = |cells: [&str; 2]| json!({ "cells": cells });
+    let lines = json!({ "line": [line(["f:0,0", "f:1,0"]), line(["f:2,1", "f:3,1"])] });
+    let board = latin(&json!({}), &lines);
+    let usual = offers(&board, about("line"));
+    let empty = weighed(&board, about("line"), &digits(0));
+    let between = fit(&empty, "between the ends");
+    assert_eq!((between.obeyed, between.elsewhere.unwrap().broken), (2, 0));
+    assert_eq!(names(&empty), names(&usual));
+}
+
+#[test]
 fn what_the_answer_leaves_open_is_neither_right_nor_wrong() {
     let dots = json!({ "dot": { "on": "side", "at": ["e:1,0,W", "e:1,1,W", "e:1,3,W"] } });
     let board = latin(&dots, &json!({}));

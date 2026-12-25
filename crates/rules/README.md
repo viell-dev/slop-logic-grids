@@ -69,7 +69,8 @@ player enters. It goes by what a thing is, and fills in what is usual.
   the dots and hardly anywhere else comes first, then what the answer doesn't tell, and then what it
   breaks. A rule whose number was made to fit has explained one place fewer, and an unusual choice
   has to explain more than the usual one: one shape that is only turned doesn't say yet that none
-  may be flipped.
+  may be flipped. A rule that is obeyed wherever the marks lie counts as one that the answer doesn't
+  tell: nothing lies between the ends of a line of two cells.
 - **Where a thing can't lie elsewhere,** as with areas or the whole puzzle, it mixes up the answer
   instead.
 - **It is a guess about what the author means.** A mark that is there only once goes with many
