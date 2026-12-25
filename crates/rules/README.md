@@ -89,7 +89,7 @@ does](../engine/README.md#familiar-rules-in-disguise).
 | `pieces/` | Every piece of a rule: what it takes, what it gives, its words and its meaning                       |
 | `walk/`   | Goes through a rule and works out what it means, in one of several modes. `Reads` is one of them     |
 | `ready`   | The [ready-made rules](./READY.md) as data, and filling in their blanks                              |
-| `say/`    | Puts a rule into plain words, or on blocks. Each piece brings its own words for both                 |
+| `say/`    | Puts a rule into plain words, or on blocks, and says `why` one is broken. Each piece has its words   |
 | `build/`  | What fits into a gap of a rule: `fill` tries everything                                              |
 | `offer/`  | Ready-made rules for a thing: `shelf` fills them in, `weigh` sorts them. `like` finds similar ones   |
 | `check/`  | The mode of the checker, and `every_answer`, which tries everything and is the yardstick for solving |
@@ -121,7 +121,11 @@ large for 64 bits, `check` says so and claims nothing.
 
 1. Add it to `src/ready.json`: a sentence, its blanks, and the rule. Whatever has a sensible answer
    in most puzzles gets a `usual` one. If it only holds on one kind of grid, it names that as its
-   `grid`.
+   `grid`. Where an answer can break it in a way that is hard to see, such as a sum that is wrong,
+   put the words for that behind the piece that fails:
+   `{"fails": "They add up to {left}, not {right}"}`, and with `holds` for a piece that mustn't be
+   true. The words can use the blanks, `{left}` and `{right}` for the numbers of a comparison, and
+   `{value}` for what comes twice.
 2. Say it once more in other words, in `tests/engine/ready.json` of the engine. A test compares the
    two. Take a board that is large enough for the odd cases.
 3. Add it to [the page](./READY.md). A test fails until it is there.

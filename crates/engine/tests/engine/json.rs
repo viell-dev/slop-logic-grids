@@ -24,8 +24,14 @@ fn pair(change: &Value) -> String {
 fn prove(change: &Value) -> Value {
     json::prove(&pair(change), &|| false)
 }
+/// The reasons have tests of their own.
 fn check(change: &Value, answer: &Value) -> Value {
-    json::check(&pair(change), &answer.to_string(), &|| false)
+    let mut told = json::check(&pair(change), &answer.to_string(), &|| false);
+    let broken = told.get_mut("broken").and_then(Value::as_array_mut);
+    for one in broken.into_iter().flatten() {
+        one.as_object_mut().unwrap().remove("why");
+    }
+    told
 }
 
 #[test]
@@ -290,6 +296,14 @@ fn what_is_broken_depends_on_the_hidden_choices() {
         check(
             &change,
             &json!({ "star": both, "partner": { "f:0,0": true } })
+        ),
+        wrong(json!([{ "rule": 0, "places": [] }, { "rule": 1, "places": ["f:0,0"] }]))
+    );
+    // It isn't known yet whether the second cell has a hidden star, so nothing can be said there.
+    assert_eq!(
+        check(
+            &change,
+            &json!({ "star": both, "partner": { "f:0,0": true, "f:1,0": null } })
         ),
         wrong(json!([{ "rule": 0, "places": [] }, { "rule": 1, "places": ["f:0,0"] }]))
     );
