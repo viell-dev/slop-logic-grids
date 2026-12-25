@@ -160,8 +160,8 @@ player reads them. The program can't read those. On the right you tell it what y
    outline. End doesn't have to be finished for that. A rule that no answer can obey says so too,
    even when End is empty.
 5. **Prove** looks for a second answer. It says whether there is exactly one, more than one or none,
-   and shows you [where to look](#what-to-do-with-the-result). When you change the drawing or a
-   rule, the result goes away.
+   and shows you [where to look](#what-to-do-with-the-result). When you change the puzzle or a rule,
+   the result goes away. Undo brings it back.
 
 Some marks are about more than the place where they stand:
 
@@ -244,8 +244,13 @@ cell next to the cell has firefly."
 
 #### What to do with the result
 
-- **Exactly one answer.** If End has something else in it, or isn't finished, press **The answer**
-  to see the right one on the sheet. **End** goes back. Your drawing stays as it is.
+- **Exactly one answer.** Two more things have to be right before somebody else can solve the
+  puzzle, because Play compares with End and knows nothing of your rules:
+  - **End shows that answer.** If it lacks something or has something else, press **The answer** to
+    see the right one on the sheet, and **End** to go back. **Copy the answer to End** puts it
+    there. One Undo takes it back.
+  - **A solver can enter it.** If not, it says why, for example that the keypad in Play lacks a
+    digit. **Open the answer tools** leads to where you can change that.
 - **More than one answer.** Press **One answer** and **Another** to see two of them. The cells where
   they differ have an outline. A mark or a rule that only one of them obeys rules the other out.
 - **No answer.** The program names a few rules that can't hold together. Point at one to see the

@@ -1,13 +1,14 @@
 /** What the Rules view shows: what was drawn, the rules, what End makes of them, and the verdict. */
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
-import type { Broken, Clash, Fit, Limit, Note, Offers, Phrased, Problem, Problems, Proof } from "@logic-grids/engine";
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import type { Broken, Fit, Limit, Note, Offers, Phrased, Problem, Problems, Proof } from "@logic-grids/engine";
 import type { Key, MeantRule, ReadyRule } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { same } from "../document/same";
 import { plural } from "../geometry/kinds";
-import type { Cell, Place } from "../geometry/names";
+import type { Cell } from "../geometry/names";
 import { drawnIn, markLike, marksOfRule, printedIn, type Drawn } from "../meaning/drawn";
-import { cellsAt, enteredIn, type Layer, type Value } from "../meaning/entered";
+import { enteredIn, type Layer } from "../meaning/entered";
+import { copyToEnd, hurdlesFor } from "../meaning/handover";
 import { withAnswer } from "../meaning/onSheet";
 import { Puzzle, type Spot, type Values } from "../meaning/puzzle";
 import { wordFor } from "../meaning/sorts";
@@ -15,6 +16,7 @@ import { propose } from "../play/proposal";
 import type { Toolset } from "../tools/readyMade";
 import { groupOf, type Group } from "./adds";
 import { choiceWords, paintWords, plainColours, toolWords } from "./words";
+import { isBlank, MINUTES, verdictOn, type Found, type Verdict } from "./verdict";
 import { startEngine } from "#engine";
 
 /** Checking is quick, so this only ends a search that would never do. */
@@ -25,8 +27,8 @@ const ALONE: Limit = { ms: 1_000 };
 const FAMILIAR: Limit = { ms: 5_000 };
 /** Which rules can't hold together is worth waiting for a little, as there is a verdict already. */
 const BLAME: Limit = { ms: 20_000 };
-/** How long a proof takes at most, in minutes. When one wasn't enough, the author can ask for the next. */
-const MINUTES = [1, 10, 60];
+/** So many proofs are kept, for when the author takes a change back. */
+const MOST_FOUND = 50;
 /** Up to so many numbers are told, as in `End has 2 and 4 there`. */
 const MOST_TOLD = 9;
 
@@ -44,19 +46,6 @@ export type State =
 export interface Line { index: number; parts: readonly Phrased[]; state: State; note?: { words: string; spots: Spot[] }; familiar?: string }
 /** A ready-made rule that could be added. */
 export interface Choice { rule: ReadyRule; parts: readonly Phrased[]; state: State }
-export interface Verdict {
-  is: "one" | "more" | "none" | "unknown";
-  title: string;
-  words: string;
-  /** Cells to look at. */
-  cells: Cell[];
-  /** What the engine found, to look at in the place of End. */
-  answers: { name: string; values: Values }[];
-  /** Rules that can't hold together, by their position, with the places where they get in each other's way. */
-  clash: { index: number; spots: Spot[] }[];
-  /** So many minutes could be enough for what couldn't be told. */
-  longer?: number;
-}
 /** What no rule speaks about, and what has a number that no rule reads, in words. */
 export interface Silent { things: string[]; numbers: string[] }
 
@@ -110,10 +99,21 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   const lines = shallowRef<Line[]>([]);
   /** The rules that no answer can obey, by their position, with the places where that shows. The others that were tried have none. */
   const hopeless = new Map<number, Spot[] | null>();
-  const verdict = shallowRef<Verdict | null>(null);
+  /** What was proven, by the file of the puzzle. It holds for that puzzle, whatever happens to the drawing in between. */
+  const found = shallowRef<ReadonlyMap<string, Found>>(new Map());
+  const find = (file: string, one: Found | null): void => {
+    const others = [...found.value].filter(([other]) => other !== file);
+    found.value = new Map([...others, ...(one ? [[file, one] as const] : [])].slice(-MOST_FOUND));
+  };
+  const file = computed(() => reading.value.puzzle?.file(reading.value.rules) ?? null);
+  const proven = computed(() => (file.value === null ? undefined : found.value.get(file.value)));
+  /** What was proven about the puzzle as it is, and how End and Play go with that now. */
+  const verdict = computed((): Verdict | null => {
+    const { puzzle, proposal } = reading.value;
+    return proven.value && puzzle ? verdictOn(proven.value, puzzle, (values, isShown) => hurdlesFor(document, proposal, puzzle.entered, values, isShown)) : null;
+  });
   /** Which of the answers of the verdict is on the sheet, in the place of End. */
   const answer = ref<number | null>(null);
-  watch(verdict, () => { answer.value = null; });
   const onSheet = computed(() => {
     const { proposal, puzzle } = reading.value;
     const found = answer.value === null ? undefined : verdict.value?.answers[answer.value];
@@ -178,13 +178,13 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     const { puzzle, rules } = reading.value;
     return puzzle && JSON.stringify([puzzle.file(rules), puzzle.answer()]);
   });
-  // A change of the title or the text for the player leaves the verdict as it is.
+  watch(file, () => running?.abort());
+  // A change of the title or the text for the player leaves everything as it is.
   watch(watched, () => {
-    running?.abort();
     comparing?.abort();
-    verdict.value = null;
     void refresh();
   }, { immediate: true });
+  watch([watched, proven], () => { answer.value = null; });
 
   function refresh(): Promise<void> {
     const { puzzle, rules } = reading.value;
@@ -293,21 +293,20 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   });
 
   async function prove(minutes = MINUTES[0]!): Promise<void> {
-    const { puzzle, rules } = reading.value;
-    if (!puzzle || !prover || hindrance.value || proving.value !== null) return;
+    const asked = file.value;
+    if (asked === null || !prover || hindrance.value || proving.value !== null) return;
     const { signal } = (running = new AbortController());
-    verdict.value = null;
+    find(asked, null);
     proving.value = 0;
     const timer = setInterval(() => { proving.value!++; }, 1000);
     try {
-      const file = puzzle.file(rules);
-      const proof = await prover.prove(file, { ms: minutes * 60_000 }, signal);
+      const proof = await prover.prove(asked, { ms: minutes * 60_000 }, signal);
       if ("problems" in proof) throw new Error(proof.problems.map(({ text }) => text).join(" "));
       if (signal.aborted) return;
-      verdict.value = verdictOn(proof, puzzle, minutes);
+      find(asked, { proof, minutes });
       if (proof.verdict !== "none") return;
-      const told = await prover.clash(file, BLAME, signal);
-      if (!signal.aborted && "verdict" in told) verdict.value = { ...verdict.value, ...blameOf(told, puzzle) };
+      const told = await prover.clash(asked, BLAME, signal);
+      if (!signal.aborted && "verdict" in told) find(asked, { proof, minutes, clash: told });
     } catch (error) {
       if (!signal.aborted) trouble.value = wordsOf(error);
     } finally {
@@ -316,16 +315,27 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     }
   }
 
+  /**
+   * Puts the only answer into End. That can change what the puzzle is, as when no cell is left empty any more. Then it is
+   * proven again, for as long as it took before.
+   */
+  async function copy(): Promise<void> {
+    const { puzzle, proposal } = reading.value;
+    const now = proven.value;
+    if (!puzzle || now?.proof.verdict !== "one") return;
+    copyToEnd(document, proposal, puzzle.entered, puzzle.values(now.proof.answers[0]!));
+    await nextTick();
+    if (!proven.value) await prove(now.minutes);
+  }
+
   return {
-    reading, rows, entered, unread, linesOf, silent, trouble, lines, verdict, answer, onSheet, proving, opened, choices, hindrance, open, prove,
+    reading, rows, entered, unread, linesOf, silent, trouble, lines, verdict, answer, onSheet, proving, opened, choices, hindrance, open, prove, copy,
     stop: () => running?.abort(),
   };
 }
 
 const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Whether nothing at all is known about the answer besides what Start has. */
-const isBlank = ({ entered: { layers } }: Puzzle): boolean => layers.every((layer) => layer.open.length + layer.printed.size === layer.places.length);
 const openIn = (puzzle: Puzzle): State => ({ is: "open", words: isBlank(puzzle) ? "End is still empty, so it can't tell" : "End doesn't tell yet" });
 
 /** What End has in the places that break a rule. */
@@ -379,60 +389,6 @@ function silentIn(notes: readonly Note[], puzzle: Puzzle, rules: readonly MeantR
 }
 
 const RUNS: ReadonlySet<string> = new Set(["runs", "coloured runs"]);
-
-/** Some cells in words. */
-const cellsOf = (count: number): string => `${count} ${plural("cell", count)}`;
-
-function verdictOn(proof: Proof, puzzle: Puzzle, minutes: number): Verdict {
-  const { grids, layers } = puzzle.entered;
-  const [one, other] = proof.answers.map((answer) => puzzle.values(answer));
-  /** The cells with a place where two answers differ, out of those that count. */
-  const differing = (a: Values, b: Values, counts: (place: Place) => boolean = () => true): Cell[] => {
-    const places = layers.flatMap((_, i) => [...new Set([...a[i]!.keys(), ...b[i]!.keys()])]
-      .filter((place) => counts(place) && (a[i]!.get(place) ?? false) !== (b[i]!.get(place) ?? false)));
-    return [...new Set(places.flatMap((place) => cellsAt(grids, place)))];
-  };
-  const verdict = { cells: [], answers: [], clash: [] };
-  switch (proof.verdict) {
-    case "one": {
-      const mine = layers.map(({ printed, end }): ReadonlyMap<Place, Value> => new Map([...printed, ...end]));
-      const open = new Set(layers.flatMap((layer) => layer.open));
-      const odd = layers.flatMap((layer) => layer.odd).flatMap((place) => cellsAt(grids, place));
-      const apart = [...new Set([...differing(one!, mine, (place) => !open.has(place)), ...odd])];
-      const empty = new Set([...open].flatMap((place) => cellsAt(grids, place))).size;
-      const words = !odd.length && isBlank(puzzle) ? "End is still empty." : apart.length ? `But End has something else in ${cellsOf(apart.length)}.`
-        : !empty ? "It is the one in End." : `End agrees with it so far. ${cellsOf(empty)} of it ${empty === 1 ? "is" : "are"} still empty.`;
-      return { ...verdict, is: "one", title: "Exactly one answer", words, cells: apart, answers: apart.length || empty ? [{ name: "The answer", values: one! }] : [] };
-    }
-    case "more": {
-      const apart = differing(one!, other!);
-      const answers = [{ name: "One answer", values: one! }, { name: "Another", values: other! }];
-      return { ...verdict, is: "more", title: "More than one answer", words: `Two of them differ in ${cellsOf(apart.length)}.`, cells: apart, answers };
-    }
-    case "none": return { ...verdict, is: "none", title: "No answer", words: "Nothing obeys all of these rules." };
-    case "cannot say": return { ...verdict, is: "unknown", title: "Couldn't tell", words: proof.text };
-    case "stopped": {
-      const isTime = proof.why === "time";
-      const longer = isTime ? MINUTES.find((more) => more > minutes) : undefined;
-      const why = !isTime ? "This needs more memory than there is." : minutes === 1 ? "A minute wasn't enough." : `${minutes} minutes weren't enough.`;
-      return {
-        ...verdict, is: "unknown", title: "Couldn't tell", longer,
-        words: `${why} ${one ? "There is an answer, but maybe not only one." : "That says nothing about the puzzle."} It gets easier with more of the answer printed in Start.`,
-        answers: one ? [{ name: "The one found", values: one }] : [],
-      };
-    }
-  }
-}
-
-/** Which rules are to blame when there is no answer. */
-function blameOf(told: Clash, puzzle: Puzzle): Pick<Verdict, "words" | "clash" | "cells"> {
-  if (told.verdict !== "none") return { words: "Nothing obeys all of these rules. It would take too long to find out which of them can't go together.", clash: [], cells: [] };
-  const clash = told.rules.map(({ rule, places }) => ({ index: rule, spots: places.map((place) => puzzle.spot(place)) }));
-  const cells = [...new Set(clash.flatMap(({ spots }) => spots.flatMap((spot) => spot.cells)))];
-  const words = !clash.length ? "What is printed in Start can't be part of any answer." : clash.length === 1 ? "This rule can't hold:"
-    : `These rules can't all hold:${told.least ? "" : " (There was no time to leave out those that don't matter.)"}`;
-  return { words, clash, cells };
-}
 
 /** The marks of a sort, with the texts that belong to them. */
 export const keysOf = ({ keys, labels }: Drawn): Key[] => keys.flatMap((key) => (labels.has(key) ? [key, labels.get(key)!] : [key]));

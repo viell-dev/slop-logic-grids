@@ -39,6 +39,9 @@ export function needsReading({ questions, reading, division }: Proposal): boolea
   return [...questions].some((kind) => !reading[kind]) || !!division?.open.size;
 }
 
+/** Why the solver can't type what End has. */
+export const NOT_ON_KEYPAD = "A character is missing from the keypad";
+
 export const answerText = (text: string): string => visibleCharacters(text).trim();
 
 // Compare one key at a time. Even when ignoring case, one character cannot stand for two.
@@ -187,7 +190,7 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
     if (settings?.grids && !enabled.has(gridOf(cell)!)) miss("Write is off on this grid", keys.get(cell)!);
     else if (locked && !sameText(locked, text, ignoreCase)) miss("A different answer is locked in Start", keys.get(cell)!);
     else if (!long && parts.length > 1) miss("Write allows only one character per cell", keys.get(cell)!);
-    else if (!canType(parts)) miss("A character is missing from the keypad", keys.get(cell)!);
+    else if (!canType(parts)) miss(NOT_ON_KEYPAD, keys.get(cell)!);
     answer.set(cell, text);
   }
   const { greyAfter } = document.play;

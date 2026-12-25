@@ -21,7 +21,8 @@ export function withAnswer(document: DesignDocument, proposal: Proposal, { layer
   });
 }
 
-function marksOf(document: DesignDocument, proposal: Proposal, layer: Layer, values: Values[number]): [Key, Mark][] {
+/** The marks that a layer adds to Start for these values. */
+export function marksOf(document: DesignDocument, proposal: Proposal, layer: Layer, values: Values[number]): [Key, Mark][] {
   const { tool, names, only, looks, printed } = layer;
   const entered = [...values].filter(([place, value]) => value !== false && !printed.has(place));
   /** The look that a value stands for. Where there is only one, it is just there. */
