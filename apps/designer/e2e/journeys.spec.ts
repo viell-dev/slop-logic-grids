@@ -2,6 +2,7 @@
  * Whole journeys. An author draws a puzzle, gives it rules and proves it. Somebody else gets nothing but the file, stops
  * halfway, comes back, makes one mistake and finishes. Without the engine, the author has to know the answer.
  */
+import { readFileSync } from "node:fs";
 import type { Browser, Page } from "@playwright/test";
 import type { Point } from "../src/geometry/names";
 import { Designer, expect, test } from "./designer";
@@ -112,6 +113,9 @@ async function solve(browser: Browser, file: string, title: string, rules: strin
   expect(errors).toEqual([]);
 }
 
+/** The guides for authors and for solvers go this way too, and the solver's one hands out the file. */
+const GUIDE = JSON.parse(readFileSync(new URL("../../../docs/guide/two-thermometers.json", import.meta.url), "utf8")) as { id: string; title: string; rules: string };
+
 test("a new number puzzle: the engine finds the answer that the author hasn't written down", async ({ designer, page, browser }) => {
   const hand = new Hand(designer);
   await hand.create((dialog) => hand.size(dialog, 4, 4));
@@ -128,8 +132,9 @@ test("a new number puzzle: the engine finds the answer that the author hasn't wr
     await rule(page, "Thermometer", /^The digits along a thermometer rise/);
     await proven(page, true);
   } else await hand.answer(["2341", ".214", "41.3", ".432"]);
-  const rules = "Every row and column holds 1 to 4. Digits rise from the bulb of a thermometer.";
-  await solve(browser, await publish(designer, "Two thermometers", rules), "Two thermometers", rules, {
+  const file = await publish(designer, GUIDE.title, GUIDE.rules);
+  if (withEngine) expect({ ...(JSON.parse(file) as object), id: GUIDE.id }).toEqual(GUIDE);
+  await solve(browser, file, GUIDE.title, GUIDE.rules, {
     begin: (solver) => solver.write([[0, 0, "2"], [1, 0, "3"], [2, 0, "4"], [3, 0, "1"], [1, 1, "2"]]),
     rest: (solver) => solver.write([[2, 1, "1"], [3, 1, "4"], [0, 2, "4"], [1, 2, "1"], [3, 2, "2"], [1, 3, "4"], [2, 3, "3"], [3, 3, "2"]]),
     mend: (solver) => solver.write([[3, 2, "3"]]),

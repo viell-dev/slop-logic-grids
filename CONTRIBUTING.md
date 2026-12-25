@@ -89,7 +89,9 @@ again, as long as nobody changes how they are made.
 The [plan](./docs/plans/prototype-22.md#11-code) says what belongs in which folder of
 `apps/designer/src/`. Tests of geometry, strokes and tools run on every grid in
 `src/testing/kinds.ts`, so adding a kind there tests it. Browser tests are in `apps/designer/e2e/`
-and use real pointer and key events.
+and use real pointer and key events. They draw the sixteen proof puzzles of Prototype 22 from New,
+and the six exercises of its plan. Each of these has a script in `apps/designer/examples/` that
+finds its one solution and compares End with it.
 
 ### Speed
 
