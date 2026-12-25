@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 13,
   "id": "example-skyline",
   "title": "Skyline",
   "rules": "Every row and every column holds each of the heights 1 to 5 once.\n\nA number beside the grid says how many buildings show from there along its line. **A higher building hides all the lower ones behind it.**",
@@ -71,5 +71,14 @@
     "text|g1/f:4,2": { "look": "l2", "text": "1" },
     "text|g1/f:4,3": { "look": "l2", "text": "5" },
     "text|g1/f:4,4": { "look": "l2", "text": "4" }
+  },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "text", "look": "l1", "on": "clue" }
+    },
+    "rules": [
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["lines", "any"] } },
+      { "use": "visible from the start", "with": { "number": "number", "line": ["given", "@m1"], "digit": "@Write" } }
+    ]
   }
 }

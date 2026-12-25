@@ -56,7 +56,7 @@ test("a rule is built with the keyboard alone, while End tests it", async ({ des
 });
 
 test("a puzzle whose rule nobody has made ready gets its verdict", async ({ designer, page }, info) => {
-  await open(designer, puzzle(undefined, "fireflies"));
+  await open(designer, puzzle(bare, "fireflies"));
   await panel(page).getByRole("button", { name: "Add a rule" }).click();
   await add(page, offers(page, "everywhere"), "In every row or column, the number of cells with firefly is 1.");
   await panel(page).getByRole("button", { name: "Add a rule" }).click();

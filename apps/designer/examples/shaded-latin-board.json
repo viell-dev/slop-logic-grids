@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 8,
+  "version": 13,
   "id": "play-shaded-latin-board",
   "title": "Shaded Latin board",
   "rules": "Write the digits 1 to 4 once each in every row and every column.\n\n**Shade** every cell that holds a 2 or a 4, including any printed ones. Leave the 1s and 3s unshaded.",
@@ -47,5 +47,12 @@
     "text|g1/f:3,2": { "look": "l3", "text": "3" },
     "text|g1/f:3,3": { "look": "l3", "text": "1" }
   },
-  "play": { "answers": { "Write": { "choices": "1234" } } }
+  "play": { "answers": { "Write": { "choices": "1234" } } },
+  "meaning": {
+    "marks": {},
+    "rules": [
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["lines", "any"] } },
+      { "each": ["$a", ["every", "cell"]], "must": ["=", ["value", "@Shade", "$a"], ["or", ["=", ["value", "@Write", "$a"], 2], ["=", ["value", "@Write", "$a"], 4]]] }
+    ]
+  }
 }

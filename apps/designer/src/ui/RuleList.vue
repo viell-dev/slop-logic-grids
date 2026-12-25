@@ -2,16 +2,19 @@
 import { computed } from "vue";
 import Icon from "./Icon.vue";
 import RuleSentence from "./RuleSentence.vue";
+import type { MeantRule } from "../document/design";
 import type { Spot } from "../meaning/puzzle";
+import type { Copying } from "./copying";
 import { stateWords, type Choice, type Line } from "./ruling";
 
 /**
  * Some rules with what End says about each, and below them those that could be added, while `open`. `single` when they are
- * about one mark, which End can't tell much about. `own` tells which of the rules the author built, and `editing` is the
- * position of the one on the workbench.
+ * about one mark, which End can't tell much about. `own` tells which of the rules the author built, `editing` is the
+ * position of the one on the workbench, and `copying` tells what one of them could be copied for.
  */
 const props = defineProps<{
   lines: readonly Line[]; open: boolean; choices: readonly Choice[] | null; about: string; single?: boolean; own: ReadonlySet<number>; editing: number | null;
+  copying: Copying | null;
 }>();
 /** Those that End breaks in most places come last, and only on demand if there are others. */
 const groups = computed(() => {
@@ -22,7 +25,7 @@ const groups = computed(() => {
 });
 defineEmits<{
   fill: [line: Line, blank: string, value: string | number]; remove: [line: Line]; add: [choice: Choice]; point: [wrong: Spot[] | null];
-  edit: [line: Line]; quote: [line: Line]; build: [];
+  edit: [line: Line]; quote: [line: Line]; copy: [line: Line]; copyAs: [line: Line, rule?: MeantRule]; build: [];
 }>();
 
 /** Where to look for what is told about a rule. */
@@ -37,9 +40,21 @@ const editWords = ({ index }: Line) => (props.own.has(index) ? "Change this rule
       <span class="does">
         <button type="button" class="only-icon" aria-label="Put this sentence into the text for the player" title="Put this sentence into the text for the player" @click="$emit('quote', line)"><Icon name="text" /></button>
         <button type="button" class="only-icon" data-edit :aria-label="editWords(line)" :title="editWords(line)" @click="$emit('edit', line)"><Icon name="edit" /></button>
+        <button type="button" class="only-icon" aria-label="Copy this rule" title="Copy this rule" :aria-expanded="copying?.index === line.index" @click="$emit('copy', line)"><Icon name="duplicate" /></button>
         <button type="button" class="only-icon" aria-label="Remove this rule" title="Remove this rule" @click="$emit('remove', line)"><Icon name="close" /></button>
       </span>
+      <div v-if="copying?.index === line.index" class="copies" role="group" aria-label="Copy it for">
+        <span aria-hidden="true">Copy it for</span>
+        <button v-for="{ word, rule } in copying.others" :key="word" type="button" class="quiet small" @click="$emit('copyAs', line, rule)">{{ word }}</button>
+        <button type="button" class="quiet small" @click="$emit('copyAs', line)">the same marks</button>
+      </div>
       <small class="state" :class="line.state.is">{{ stateWords(line.state) }}</small>
+      <div v-if="'why' in line.state && line.state.why" class="reasons" role="group" aria-label="What is wrong">
+        <button
+          v-for="{ words, spots } in line.state.why" :key="words" type="button"
+          @pointerenter="$emit('point', spots)" @pointerleave="$emit('point', spotsOf(line))" @focus="$emit('point', spots)" @blur="$emit('point', null)"
+        >{{ words }}</button>
+      </div>
       <small v-if="line.familiar" class="state familiar">In this puzzle, this is the same as: {{ line.familiar }}</small>
       <small v-if="line.note" class="state left-out">{{ line.note.words }}</small>
     </li>

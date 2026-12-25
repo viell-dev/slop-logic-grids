@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 13,
   "id": "example-nine-boxes",
   "title": "Nine boxes",
   "rules": "Every row, every column and every box with a heavy rim holds each of the digits 1 to 9 once.",
@@ -14,7 +14,8 @@
     }
   },
   "looks": {
-    "l1": { "ink": "auto", "size": 0.6, "weight": 400, "face": "sans" }
+    "l1": { "ink": "auto", "size": 0.6, "weight": 400, "face": "sans" },
+    "l2": { "ink": "auto", "width": 0.065, "dash": "solid" }
   },
   "tools": {},
   "start": {
@@ -44,5 +45,16 @@
     "text|g1/f:8,3": { "look": "l1", "text": "5" },
     "text|g1/f:8,4": { "look": "l1", "text": "8" }
   },
-  "end": {}
+  "end": {},
+  "play": { "answers": { "Write": { "choices": "123456789" } } },
+  "meaning": {
+    "numbers": { "from": 1, "to": 9 },
+    "marks": {
+      "m1": { "kind": "border", "look": "l2", "on": "heavy" }
+    },
+    "rules": [
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["lines", "any"] } },
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["given", "@m1"] } }
+    ]
+  }
 }

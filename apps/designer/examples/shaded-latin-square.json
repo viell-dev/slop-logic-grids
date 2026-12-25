@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 13,
   "id": "example-shaded-latin-square",
   "title": "Shaded Latin square",
   "rules": "Every row and every column holds each of the digits 1 to 5 once.\n\nA sand cell holds an odd digit and a teal cell an even one. A cell without a colour can hold either.",
@@ -53,5 +53,16 @@
     "text|g1/f:4,2": { "look": "l3", "text": "2" },
     "text|g1/f:4,3": { "look": "l3", "text": "3" },
     "text|g1/f:4,4": { "look": "l3", "text": "5" }
+  },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "fill", "look": "l1", "on": "cell" },
+      "m2": { "kind": "fill", "look": "l2", "on": "cell" }
+    },
+    "rules": [
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["lines", "any"] } },
+      { "use": "even or odd", "with": { "place": ["given", "@m1"], "even": "odd", "digit": "@Write" } },
+      { "use": "even or odd", "with": { "place": ["given", "@m2"], "even": "even", "digit": "@Write" } }
+    ]
   }
 }

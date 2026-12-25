@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 13,
   "id": "example-one-star-per-region",
   "title": "One star per region",
   "rules": "Place one star in each row, each column and each outlined region. Stars may not touch, even at a corner.",
@@ -31,5 +31,15 @@
     "symbol|g1/f:2,2": { "look": "l2" },
     "symbol|g1/f:3,0": { "look": "l2" },
     "symbol|g1/f:4,3": { "look": "l2" }
+  },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "area", "look": "l1" }
+    },
+    "rules": [
+      { "use": "so many in each", "with": { "group": ["lines", "any"], "star": "@Place", "number": 1 } },
+      { "use": "so many in each", "with": { "group": ["given", "@m1"], "star": "@Place", "number": 1 } },
+      { "use": "never touch", "with": { "star": "@Place", "touch": "by side or corner" } }
+    ]
   }
 }

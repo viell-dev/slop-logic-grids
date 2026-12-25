@@ -1,15 +1,17 @@
 /**
  * Our own puzzles get their rules as an author would give them: with ready-made ones that the engine offers and fills in,
- * and with those that have to be built. That each of these can be built from what fits is tested with the engine.
+ * and with those that have to be built. That each of these can be built from what fits is tested with the engine. The files
+ * have the same rules. After a change here, `npx vitest run src/meaning/examples.test.ts -u` writes them anew.
  */
 import { describe, expect, it } from "vitest";
 import type { DesignDocument } from "../document/document";
 import { readFileSync } from "node:fs";
 import type { Check, Offer, Proof } from "@logic-grids/engine";
+import { writeDesign } from "../document/writeFile";
 import type { About, Meaning, OwnRule, Play, Tree } from "../document/design";
 import { engine, withEngine } from "../testing/engine";
 import { mean, meaningOf, offersFor, take } from "../testing/meaning";
-import { example } from "../testing/pictures";
+import { withoutRules } from "../testing/pictures";
 import { addRule, beginWith, setNumbers, type Entry } from "./edits";
 
 /** The name of a rule, and the mark that it is about. Without one it is about the answer. Then which of several offers is meant. */
@@ -19,6 +21,8 @@ type Meant = [about: string, subject: About];
 interface Given { rules: (Added | OwnRule)[]; play?: Play; meant?: Meant[] }
 /** For a puzzle whose End is still empty, what the author says that the player enters. */
 interface Begun { entry: Entry; numbers?: Meaning["numbers"]; rules: Added[] }
+
+const pathOf = (name: string) => `../../examples/${name}.json`;
 
 /** A cell is shaded exactly where this holds for it. */
 const shadedWhere = (holds: Tree): OwnRule => ({ each: ["$a", ["every", "cell"]], must: ["=", ["value", "@Shade", "$a"], holds] });
@@ -35,6 +39,7 @@ const PUZZLES: Record<string, Given> = {
   fireflies: { rules: [["so many in each"], shadedWhere(["some", "$b", ["at", "$a", "cell"], ["value", "@Write", "$b"]])] },
   "four-elements": { rules: [["no repeats"], ["no repeats", "border heavy"]] },
   "gutter-inequalities": { rules: [["no repeats"], ["points to", "symbol"]] },
+  "nine-boxes-play": { rules: [["no repeats"], ["no repeats", "border heavy"]] },
   "one-star-per-region": { rules: [["so many in each"], ["so many in each", "area"], ["never touch", undefined, { touch: "by side or corner" }]] },
   "pearl-loop": { rules: [
     ["one loop"],
@@ -94,8 +99,8 @@ function withChanges(offer: Offer): { offer: Offer; isOffered: boolean }[] {
 }
 
 describe.runIf(withEngine)("Our own puzzles", () => {
-  it.each(Object.entries(PUZZLES))("%s has the one answer in End", (name, { rules, play, meant = [] }) => {
-    const document = example(name);
+  it.each(Object.entries(PUZZLES))("%s has the one answer in End", async (name, { rules, play, meant = [] }) => {
+    const document = withoutRules(name);
     if (play) document.edit((draft) => draft.set("play", "settings", play));
     for (const [about, subject] of meant) mean(document, idOf(document, about), subject);
     // Whoever takes one of the first three gets the rule that was meant.
@@ -104,19 +109,20 @@ describe.runIf(withEngine)("Our own puzzles", () => {
       else addRule(document, rule, meaningOf(document).drawn, meaningOf(document).puzzle.sights);
     }
     const { puzzle, entered: { layers } } = meaningOf(document);
-    const file = puzzle.file(document.meaning.rules);
-    expect(engine.read(file).problems).toEqual([]);
-    expect(engine.check(file, puzzle.answer(), { ms: 20_000 })).toEqual({ verdict: "right" });
-    const proof = engine.prove(file, { ms: 20_000 });
+    const text = puzzle.file(document.meaning.rules);
+    expect(engine.read(text).problems).toEqual([]);
+    expect(engine.check(text, puzzle.answer(), { ms: 20_000 })).toEqual({ verdict: "right" });
+    const proof = engine.prove(text, { ms: 20_000 });
     if ("problems" in proof) throw new Error(JSON.stringify(proof.problems));
     expect(proof.verdict).toBe("one");
     const found = puzzle.values(proof.answers[0]!).map((values) => new Map([...values].filter(([, value]) => value !== false)));
     expect(found.map((values) => [...values].sort())).toEqual(layers.map(({ printed, end }) => [...printed, ...end].filter(([, value]) => value !== false).sort()));
+    await expect(writeDesign(document.toDesign())).toMatchFileSnapshot(pathOf(name));
   }, 60_000);
 
   /** Every rule on offer is one that somebody could take by mistake, and so is each with another choice or number in one of its blanks. */
   it.each(Object.entries(PUZZLES))("%s: End finds every wrong rule that it breaks", (name, { play }) => {
-    const document = example(name);
+    const document = withoutRules(name);
     if (play) document.edit((draft) => draft.set("play", "settings", play));
     const { drawn, entered: { layers }, puzzle } = meaningOf(document);
     const answer = puzzle.answer();
@@ -148,17 +154,18 @@ describe.runIf(withEngine)("Our own puzzles", () => {
     }
   }, 120_000);
 
-  it.each(Object.entries(WITHOUT_END))("%s has one answer before End holds it", (name, { entry, numbers, rules }) => {
-    const document = example(name);
+  it.each(Object.entries(WITHOUT_END))("%s has one answer before End holds it", async (name, { entry, numbers, rules }) => {
+    const document = withoutRules(name);
     beginWith(document, entry);
     if (numbers) setNumbers(document, numbers, true);
     for (const [use, about] of rules) take(document, use, about && idOf(document, about));
     const { puzzle } = meaningOf(document);
-    const file = puzzle.file(document.meaning.rules);
-    expect(engine.check(file, puzzle.answer(), { ms: 20_000 })).toMatchObject({ verdict: "open" });
-    const proof = engine.prove(file, { ms: 20_000 }) as Proof;
+    const text = puzzle.file(document.meaning.rules);
+    expect(engine.check(text, puzzle.answer(), { ms: 20_000 })).toMatchObject({ verdict: "open" });
+    const proof = engine.prove(text, { ms: 20_000 }) as Proof;
     expect(proof.verdict).toBe("one");
     const found = [...puzzle.values(proof.answers[0]!)[0]!].map(([cell, value]) => [cell.slice("g1/".length), value]);
     expect(Object.fromEntries(found)).toEqual(answerOf(name));
+    await expect(writeDesign(document.toDesign())).toMatchFileSnapshot(pathOf(name));
   }, 60_000);
 });

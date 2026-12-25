@@ -504,18 +504,20 @@ impl Meaning for Distinct {
             let is = mode.printed(&is).filter(|_| counts);
             Ok((member.place, is))
         })?;
-        let with = |wanted: i64| {
-            let same = all.iter().filter(move |(_, is)| *is == Some(wanted));
-            same.map(|&(place, _)| place).collect::<Vec<_>>()
-        };
-        let numbers = all.iter().filter_map(|&(_, is)| is);
-        let repeated = numbers
-            .map(|is| (is, with(is)))
-            .find(|(_, places)| places.len() > 1);
-        Ok(match repeated {
-            Some((is, places)) => Fault::here(Seen::Repeated(is), places),
-            None => Fault::here(Seen::Nothing, vec![]),
-        })
+        let mut with: HashMap<i64, Vec<Place>> = HashMap::new();
+        for &(place, is) in &all {
+            if let Some(is) = is {
+                with.entry(is).or_default().push(place);
+            }
+        }
+        let mut numbers = all.iter().filter_map(|&(_, is)| is);
+        let repeated = numbers.find(|is| with[is].len() > 1);
+        Ok(
+            match repeated.and_then(|is| Some((is, with.remove(&is)?))) {
+                Some((is, places)) => Fault::here(Seen::Repeated(is), places),
+                None => Fault::here(Seen::Nothing, vec![]),
+            },
+        )
     }
 }
 

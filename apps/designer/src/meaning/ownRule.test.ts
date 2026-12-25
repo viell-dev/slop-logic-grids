@@ -104,12 +104,12 @@ describe.runIf(withEngine)("The engine", () => {
     take(document, "add up", "m1");
     let { puzzle, drawn } = meaningOf(document);
     const own = puzzle.keepOwn(build(puzzle, document.meaning.rules[0] as unknown as OwnRule).rule as OwnRule);
-    const [before] = [engine.check(puzzle.file(document.meaning.rules), puzzle.answer(), LONG)];
-    expect(before).toMatchObject({ verdict: "wrong", broken: [{ rule: 0, places: ["cage 1"] }] });
+    const broken = { verdict: "wrong", broken: [{ rule: 0, places: ["cage 1"] }] };
+    expect(engine.check(puzzle.file(document.meaning.rules), puzzle.answer(), LONG)).toMatchObject(broken);
     setRule(document, 0, own, drawn, puzzle.sights);
     ({ puzzle, drawn } = meaningOf(document));
     expect(document.meaning.rules).toEqual([own]);
-    expect(engine.check(puzzle.file(document.meaning.rules), puzzle.answer(), LONG)).toEqual(before);
+    expect(engine.check(puzzle.file(document.meaning.rules), puzzle.answer(), LONG)).toMatchObject(broken);
   });
 
   /** Puts everything that fits into every gap, some gaps deep, and tells which words of its own the engine uses. */

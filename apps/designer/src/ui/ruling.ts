@@ -1,6 +1,6 @@
 /** What the Rules view shows: what was drawn, the rules, what End makes of them, and the verdict. */
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
-import type { Broken, Fit, Limit, Note, Offers, Phrased, Problem, Problems } from "@logic-grids/engine";
+import type { Broken, Fit, Limit, Note, Offers, Phrased, Problem, Problems, Reason } from "@logic-grids/engine";
 import type { Key, MeantRule, ReadyRule } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { same } from "../document/same";
@@ -30,6 +30,8 @@ const ALONE: Limit = { ms: 1_000 };
 const FAMILIAR: Limit = { ms: 5_000 };
 /** Up to so many numbers are told, as in `End has 2 and 4 there`. */
 const MOST_TOLD = 9;
+/** So many different reasons are told where a rule is broken in several places. */
+const MOST_REASONS = 3;
 
 /** One line of the list of what was drawn. */
 export interface Row extends Drawn { group: Group; word: string }
@@ -37,8 +39,8 @@ export interface Row extends Drawn { group: Group; word: string }
 export type State =
   | { is: "waiting" | "untold" }
   | { is: "open" | "obeyed" | "unfinished" | "wrong"; words: string }
-  /** `nearly` when it fits most of the marks, as a slip in End would make it. */
-  | { is: "broken"; words: string; spots: Spot[]; nearly?: boolean }
+  /** `nearly` when it fits most of the marks, as a slip in End would make it. `why` tells what is wrong in some of the `spots`. */
+  | { is: "broken"; words: string; spots: Spot[]; nearly?: boolean; why?: { words: string; spots: Spot[] }[] }
   /** No answer can obey it, whatever End says. */
   | { is: "hopeless"; words: string; spots: Spot[] };
 /** `note` tells what the rule leaves out. `familiar` is a ready-made rule that means the same here as one of the author's own. */
@@ -180,7 +182,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     const open = "open" in told ? told.open ?? [] : [];
     for (const [n, i] of sound.entries()) {
       const found = broken.find((one): one is Broken & { rule: number } => "rule" in one && one.rule === n);
-      states[i] = isUnknown ? { is: "untold" } : found ? brokenAt(puzzle, rules[i]!, found.places)
+      states[i] = isUnknown ? { is: "untold" } : found ? brokenAt(puzzle, rules[i]!, found.places, found.why)
         : open.includes(n) ? openIn(puzzle) : { is: "obeyed", words: "✓ End obeys it" };
     }
     return states;
@@ -299,6 +301,14 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     }
   }
 
+  /** Those of some rules that could be added. That something is still missing in one is no hindrance. */
+  async function readable(more: readonly MeantRule[]): Promise<MeantRule[]> {
+    const { puzzle, rules } = reading.value;
+    if (!puzzle || !checker || !more.length) return [];
+    const { problems } = await checker.read(puzzle.file([...rules, ...more]));
+    return more.filter((_, i) => !problems.some(({ rule, gap }) => rule === rules.length + i && !gap));
+  }
+
   /** Why nothing can be proven yet. */
   const hindrance = computed(() => {
     if (unread.value) return "Rules need to know what the player enters.";
@@ -336,7 +346,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   }
 
   return {
-    reading, rows, entered, unread, linesOf, silent, trouble: computed(() => trouble.value || unproven.value), lines, verdict, answer, survey, layer, onSheet, proving, opened, choices, hindrance, open, prove, showAll, goOn, copy,
+    reading, rows, entered, unread, linesOf, silent, trouble: computed(() => trouble.value || unproven.value), lines, verdict, answer, survey, layer, onSheet, proving, opened, choices, hindrance, open, readable, prove, showAll, goOn, copy,
     stop: proofs.stop,
   };
 }
@@ -345,17 +355,25 @@ const wordsOf = (error: unknown): string => (error instanceof Error ? error.mess
 
 const openIn = (puzzle: Puzzle): State => ({ is: "open", words: isBlank(puzzle) ? "End is still empty, so it can't tell" : "End doesn't tell yet" });
 
-/** What End has in the places that break a rule. */
-function brokenAt(puzzle: Puzzle, rule: MeantRule, places: readonly string[]): State & { is: "broken" } {
-  const spoken = puzzle.layersOf(rule).filter(({ on, numbers }) => on === "cell" && numbers);
+/** What is wrong in the places that break a rule, or else what End has there. */
+function brokenAt(puzzle: Puzzle, rule: MeantRule, places: readonly string[], reasons: Broken["why"] = []): State & { is: "broken" } {
   const spots = places.map((place) => puzzle.spot(place));
+  if (spots.length > 1) {
+    const found = reasons.flatMap((reason, i) => (reason ? [{ words: reason.text, spots: spotsOf(puzzle, reason, spots[i]) }] : []));
+    const alike = [...Map.groupBy(found, ({ words }) => words)].map(([words, all]) => ({ words, spots: all.flatMap((one) => one.spots) }));
+    return { is: "broken", words: `End breaks it in ${spots.length} places.`, spots, ...(alike.length && { why: alike.slice(0, MOST_REASONS) }) };
+  }
+  const [reason] = reasons;
+  if (reason) return { is: "broken", words: reason.text, spots: spotsOf(puzzle, reason, spots[0]) };
+  const spoken = puzzle.layersOf(rule).filter(({ on, numbers }) => on === "cell" && numbers);
   const cells = spots[0]?.cells ?? [];
   const told = spoken.length === 1 ? cells.flatMap((cell) => wordAt(spoken[0]!, cell)) : [];
-  const words = spots.length > 1 ? `End breaks it in ${spots.length} places.`
-    : told.length && told.length <= MOST_TOLD ? `End has ${new Intl.ListFormat("en").format(told)} there.`
+  const words = told.length && told.length <= MOST_TOLD ? `End has ${new Intl.ListFormat("en").format(told)} there.`
     : cells.length ? "End breaks it in one place." : "End breaks this rule.";
   return { is: "broken", words, spots };
 }
+/** Where to look for a reason: at what the rule is about, and in there at what is wrong. */
+const spotsOf = (puzzle: Puzzle, { places }: Reason, about?: Spot): Spot[] => [...(about ? [about] : []), ...places.map((place) => puzzle.spot(place))];
 
 /** What End has in a cell, in words, unless it is still missing. */
 function wordAt({ names, printed, end, empty }: Layer, cell: Cell): string[] {

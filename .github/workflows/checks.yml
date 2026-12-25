@@ -121,4 +121,4 @@ jobs:
         run: >-
           npm run test:e2e -- --project=firefox
           layouts.spec.ts keptGames.spec.ts openToPlay.spec.ts
-          notes.spec.ts player-proof.spec.ts painting.spec.ts meaning.spec.ts building.spec.ts survey.spec.ts
+          notes.spec.ts player-proof.spec.ts painting.spec.ts meaning.spec.ts building.spec.ts survey.spec.ts correcting.spec.ts

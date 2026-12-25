@@ -8,6 +8,7 @@ import { fill, text } from "./marks";
 test("the solver sees the author's names and keypad in Play, Check and picture help", async ({ designer, page }, info) => {
   const { button } = designer;
   const design = readDesign(readFileSync(new URL("../examples/four-elements.json", import.meta.url), "utf8"));
+  delete design.meaning;
   design.end.set("fill|g1/f:0,0", fill("#ffe08a"));
   design.rules += "\n\nShade the top left cell gold.";
   await designer.load(writeDesign(design));

@@ -10,7 +10,7 @@ import { divideRows } from "../help/pathRows";
 import { answerSelection } from "../sheet/answerSelection";
 import { mistakeCovers } from "../sheet/mistakes";
 import { lineOf, samples } from "../testing/kinds";
-import { example } from "../testing/pictures";
+import { example, withoutRules } from "../testing/pictures";
 import { Game } from "./game";
 import { extraDivision } from "./division";
 import { matches, propose } from "./proposal";
@@ -218,7 +218,7 @@ describe("which marks Divide compares", () => {
   });
 
   it("asks about a separating loop once, and saves the answer without changing the original drawing", () => {
-    const design = example("seven-by-seven-loop").toDesign();
+    const design = withoutRules("seven-by-seven-loop").toDesign();
     delete design.play;
     const doc = new DesignDocument(design);
     const before = writeDesign(doc.toDesign());

@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 13,
   "id": "example-diagonal-sums",
   "title": "Diagonal sums",
   "rules": "Write a digit from 1 to 9 in every white cell. The white cells that follow a number, to the right of the one above a cut and down from the one below it, add up to that number, as far as the next dark cell or the edge. No digit is repeated in a sum.",
@@ -76,5 +76,14 @@
     "text|g1/f:5,1": { "look": "l4", "text": "6" },
     "text|g1/f:5,2": { "look": "l4", "text": "3" },
     "text|g1/f:5,3": { "look": "l4", "text": "1" }
+  },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "text", "look": "l3", "on": "part" }
+    },
+    "rules": [
+      { "use": "add up", "with": { "digit": "@Write", "group": ["given", "@m1"], "sum": "number" } },
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["given", "@m1"] } }
+    ]
   }
 }

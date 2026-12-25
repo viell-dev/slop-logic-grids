@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 13,
   "id": "example-pearl-loop",
   "title": "Pearl loop",
   "rules": "Draw one closed loop from cell to cell, up, down and to the sides, through every pearl. It never crosses or touches itself.\n\n- It goes **straight** through a white pearl and turns in the cell before it, in the one behind it, or in both.\n- It **turns** on a black pearl and goes straight on through the next cell on both sides.",
@@ -28,5 +28,18 @@
   },
   "end": {
     "line|#1": { "look": "l3", "runs": [["g1/f:2,1", "g1/f:3,1", "g1/f:4,1", "g1/f:4,2", "g1/f:4,3", "g1/f:4,4", "g1/f:4,5", "g1/f:3,5", "g1/f:2,5", "g1/f:1,5", "g1/f:0,5", "g1/f:0,4", "g1/f:0,3", "g1/f:0,2", "g1/f:1,2", "g1/f:2,2", "g1/f:2,1"]] }
+  },
+  "meaning": {
+    "marks": {
+      "m2": { "kind": "symbol", "look": "l2", "on": "cell" },
+      "m3": { "kind": "symbol", "look": "l1", "on": "cell" }
+    },
+    "rules": [
+      { "use": "one loop", "with": { "line": "@Connect" } },
+      { "use": "turns or not", "with": { "line": "@Connect", "turns": "goes straight through", "place": ["given", "@m2"] } },
+      { "use": "turns beside", "with": { "line": "@Connect", "turns": "turns in at least one of", "place": ["given", "@m2"] } },
+      { "use": "turns or not", "with": { "line": "@Connect", "turns": "turns at", "place": ["given", "@m3"] } },
+      { "use": "turns beside", "with": { "line": "@Connect", "turns": "goes straight through both of", "place": ["given", "@m3"] } }
+    ]
   }
 }

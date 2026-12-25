@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 13,
   "id": "example-perforated-window",
   "title": "Perforated window",
   "rules": "Cut the window along its lines into pieces of four cells.\n\n- A block shape shows the shape of the piece that it lies in, which may be turned or turned over. No piece holds two of them.\n- The walls are cuts already.\n- The pieces on both sides of a **black** diamond have the same shape, turned or turned over. Those beside an **open** one do not.",
@@ -54,5 +54,23 @@
     "border|g1/e:6,0,W": { "look": "l7" },
     "border|g1/e:6,3,N": { "look": "l7" },
     "border|g1/e:6,4,W": { "look": "l7" }
+  },
+  "play": { "borders": "divide", "answers": { "Divide": { "locks": [{ "role": "given", "look": "l1" }] } } },
+  "meaning": {
+    "marks": {
+      "m3": { "kind": "symbol", "look": "l4", "on": "cell" },
+      "m6": { "kind": "symbol", "look": "l5", "on": "cell" },
+      "m9": { "kind": "symbol", "look": "l6", "on": "cell" },
+      "m10": { "kind": "symbol", "look": "l2", "on": "side" },
+      "m11": { "kind": "symbol", "look": "l3", "on": "side" }
+    },
+    "rules": [
+      { "use": "every size", "with": { "group": ["areas", "@Divide"], "size": 4 } },
+      { "use": "shape of the area", "with": { "clue": "@m3", "room": "@Divide", "how": "turned or flipped" } },
+      { "use": "shape of the area", "with": { "clue": "@m6", "room": "@Divide", "how": "turned or flipped" } },
+      { "use": "shape of the area", "with": { "clue": "@m9", "room": "@Divide", "how": "turned or flipped" } },
+      { "use": "shapes on both sides", "with": { "dot": "@m10", "room": "@Divide", "have": "have different shapes", "how": "turned or flipped" } },
+      { "use": "shapes on both sides", "with": { "dot": "@m11", "room": "@Divide", "have": "have the same shape", "how": "turned or flipped" } }
+    ]
   }
 }

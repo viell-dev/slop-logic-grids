@@ -4,7 +4,7 @@ import { newBlock } from "../document/clueBlocks";
 import { DesignDocument } from "../document/document";
 import type { Size } from "../document/newDesign";
 import { cage, digit, documentOf, fill, line, mean, meaningOf, rows, square, text } from "../testing/meaning";
-import { example } from "../testing/pictures";
+import { withoutRules } from "../testing/pictures";
 import { readText } from "./drawn";
 import { addRule } from "./edits";
 
@@ -86,7 +86,7 @@ describe("What a rule finds with", () => {
   });
 
   it("the heavier lines of a grid: the boxes between them", () => {
-    const document = example("four-elements");
+    const document = withoutRules("four-elements");
     const { drawn } = meaningOf(document);
     expect(drawn.map(({ sort: { on }, keys, parts }) => [on, keys, parts!.map((cells) => cells.length)])).toEqual([["heavy", [], [4, 4, 4, 4]]]);
     expect(sightsOf(document)[0]).toMatchObject({ way: "parts", word: "box", ordered: false, items: [["f:0,0 f:1,0 f:0,1 f:1,1", {}], {}, {}, {}] });

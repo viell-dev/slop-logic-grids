@@ -185,7 +185,7 @@ test("an open question, an uncovered answer or an empty puzzle reveals nothing a
     [writeDesign(loop), "Trace"],
     [writeDesign(colours), "Shade"],
     [writeDesign(missing), "Write"],
-    [example("nine-boxes"), null],
+    [example("perforated-grid"), null],
   ] as const;
   await page.goto("./?play");
   for (const [file, tool] of cases) {
