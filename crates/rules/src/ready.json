@@ -476,8 +476,10 @@
       "place": { "is": "cells" }
     },
     "each": ["$c", "{place}"],
-    "must": ["=", "{turns}", ["some", "$x", ["where", "$y", ["at", "$c", "cell"], ["some", "$s", ["at", "$c", "inner side"], ["and", ["value", "{line}", "$s"], ["in", "$y", ["at", "$s", "cell"]]]]],
-      ["not", ["some", "$s", ["at", "$x", "inner side"], ["and", ["value", "{line}", "$s"], ["value", "{line}", ["opposite", "$s", "$x"]]]]]]]
+    "must": ["and", ["=", 2, ["count", "$s", ["at", "$c", "inner side"], ["value", "{line}", "$s"]]],
+      ["=", "{turns}", ["some", "$x", ["where", "$y", ["at", "$c", "cell"], ["some", "$s", ["at", "$c", "inner side"], ["and", ["value", "{line}", "$s"], ["in", "$y", ["at", "$s", "cell"]]]]],
+        ["and", ["or", ["not", "{turns}"], ["=", 2, ["count", "$s", ["at", "$x", "inner side"], ["value", "{line}", "$s"]]]],
+          ["not", ["some", "$s", ["at", "$x", "inner side"], ["and", ["value", "{line}", "$s"], ["value", "{line}", ["opposite", "$s", "$x"]]]]]]]]]
   },
   "count the visits": {
     "says": "The {number} of a {group} is how many of its cells the {line} passes through",

@@ -612,15 +612,18 @@
       "layers": { "line": { "on": "inner side" } },
       "marks": { "ring": { "on": "cell", "at": ["f:1,1"] } },
       "with": { "line": "line", "place": ["given", "ring"] },
-      "same": [{ "each": ["c", ["given", "ring"]], "must": ["some", "s", ["at", "c", "inner side"], ["not", ["if", ["value", "line", "s"], ["value", "line", ["opposite", "s", ["first", ["where", "x", ["at", "s", "cell"], ["in", "x", ["at", "c", "cell"]]]]]]]]] }],
+      "same": [{ "each": ["c", ["given", "ring"]], "must": ["and", ["=", 2, ["count", "s", ["at", "c", "side"], ["value", "line", "s"]]],
+        ["some", "s", ["at", "c", "inner side"], ["and", ["value", "line", "s"], ["=", 2, ["count", "t", ["at", ["first", ["where", "x", ["at", "s", "cell"], ["in", "x", ["at", "c", "cell"]]]], "side"], ["value", "line", "t"]]],
+          ["not", ["value", "line", ["opposite", "s", ["first", ["where", "x", ["at", "s", "cell"], ["in", "x", ["at", "c", "cell"]]]]]]]]]] }],
       "granted": [{ "each": ["c", ["every", "cell"]], "must": [">", 3, ["count", "s", ["at", "c", "side"], ["value", "line", "s"]]] }]
     },
     {
-      "grids": [["square", 3, 3], ["square", 5, 5]],
+      "grids": [["square", 4, 4], ["square", 5, 5]],
       "layers": { "line": { "on": "inner side" } },
       "marks": { "ring": { "on": "cell", "at": ["f:1,1"] } },
       "with": { "line": "line", "place": ["given", "ring"], "turns": "goes straight through both of" },
-      "same": [{ "each": ["c", ["given", "ring"]], "must": ["all", "s", ["at", "c", "inner side"], ["if", ["value", "line", "s"], ["value", "line", ["opposite", "s", ["first", ["where", "x", ["at", "s", "cell"], ["in", "x", ["at", "c", "cell"]]]]]]]] }],
+      "same": [{ "each": ["c", ["given", "ring"]], "must": ["and", ["=", 2, ["count", "s", ["at", "c", "side"], ["value", "line", "s"]]],
+        ["all", "s", ["at", "c", "inner side"], ["if", ["value", "line", "s"], ["value", "line", ["opposite", "s", ["first", ["where", "x", ["at", "s", "cell"], ["in", "x", ["at", "c", "cell"]]]]]]]]] }],
       "granted": [{ "each": ["c", ["every", "cell"]], "must": [">", 3, ["count", "s", ["at", "c", "side"], ["value", "line", "s"]]] }]
     }
   ],
