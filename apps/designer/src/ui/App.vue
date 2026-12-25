@@ -26,6 +26,7 @@ import Player from "./Player.vue";
 import { EVERYWHERE } from "./everywhere";
 import type { DesignStore } from "./keptDesigns";
 import { PIPETTE } from "./pipette";
+import { useProofs } from "./proofs";
 import RulesView from "./RulesView.vue";
 import SelectedPanel from "./SelectedPanel.vue";
 import { Shapes } from "./Shapes";
@@ -63,6 +64,8 @@ const pageZoom = ref(1);
 const ruling = ref(false);
 const rulesView = ref<InstanceType<typeof RulesView>>();
 const rulesZoom = ref(1);
+/** They outlive the view of the rules, which has gone while the author looks at the drawing. */
+const proofs = useProofs();
 /** What shows in the place of the tools and the sheet. */
 const instead = computed(() => (exporting.value ? "export" : ruling.value ? "rules" : null));
 /** Whether the pointer gave the sheet the keyboard. Only Tab has to show where it has gone. */
@@ -273,6 +276,7 @@ async function begin(open: () => unknown) {
   if (studio.document !== document) {
     exporting.value = null;
     ruling.value = false;
+    proofs.stop();
     trial = undefined;
   }
 }
@@ -648,6 +652,7 @@ onBeforeUnmount(() => {
         :document="studio.document"
         :revision="state.revision"
         :rules="state.rules"
+        :proofs="proofs"
         :toolsets="sets"
         @write="studio.writeRules($event)"
         @done="studio.rulesWritten()"

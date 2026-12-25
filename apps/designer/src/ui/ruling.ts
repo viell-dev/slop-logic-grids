@@ -1,6 +1,6 @@
 /** What the Rules view shows: what was drawn, the rules, what End makes of them, and the verdict. */
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
-import type { Broken, Fit, Limit, Note, Offers, Phrased, Problem, Problems, Proof } from "@logic-grids/engine";
+import type { Broken, Fit, Limit, Note, Offers, Phrased, Problem, Problems } from "@logic-grids/engine";
 import type { Key, MeantRule, ReadyRule } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { same } from "../document/same";
@@ -15,8 +15,9 @@ import { wordFor } from "../meaning/sorts";
 import { propose } from "../play/proposal";
 import type { Toolset } from "../tools/readyMade";
 import { groupOf, type Group } from "./adds";
+import type { Proofs } from "./proofs";
+import { isBlank, MINUTES, verdictOn, type Verdict } from "./verdict";
 import { choiceWords, paintWords, plainColours, toolWords } from "./words";
-import { isBlank, MINUTES, verdictOn, type Found, type Verdict } from "./verdict";
 import { startEngine } from "#engine";
 
 /** Checking is quick, so this only ends a search that would never do. */
@@ -25,10 +26,6 @@ const CHECK: Limit = { ms: 5_000 };
 const ALONE: Limit = { ms: 1_000 };
 /** Whether a rule is a familiar one mostly shows at once. */
 const FAMILIAR: Limit = { ms: 5_000 };
-/** Which rules can't hold together is worth waiting for a little, as there is a verdict already. */
-const BLAME: Limit = { ms: 20_000 };
-/** So many proofs are kept, for when the author takes a change back. */
-const MOST_FOUND = 50;
 /** Up to so many numbers are told, as in `End has 2 and 4 there`. */
 const MOST_TOLD = 9;
 
@@ -72,7 +69,7 @@ function toldApart(rows: Row[]): Row[] {
 
 export type Ruling = ReturnType<typeof useRuling>;
 
-export function useRuling(document: DesignDocument, revision: () => number, toolsets: () => readonly Toolset[]) {
+export function useRuling(document: DesignDocument, revision: () => number, toolsets: () => readonly Toolset[], proofs: Proofs) {
   const reading = computed(() => {
     // The design itself is nothing that Vue sees.
     void revision();
@@ -99,14 +96,10 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   const lines = shallowRef<Line[]>([]);
   /** The rules that no answer can obey, by their position, with the places where that shows. The others that were tried have none. */
   const hopeless = new Map<number, Spot[] | null>();
-  /** What was proven, by the file of the puzzle. It holds for that puzzle, whatever happens to the drawing in between. */
-  const found = shallowRef<ReadonlyMap<string, Found>>(new Map());
-  const find = (file: string, one: Found | null): void => {
-    const others = [...found.value].filter(([other]) => other !== file);
-    found.value = new Map([...others, ...(one ? [[file, one] as const] : [])].slice(-MOST_FOUND));
-  };
-  const file = computed(() => reading.value.puzzle?.file(reading.value.rules) ?? null);
-  const proven = computed(() => (file.value === null ? undefined : found.value.get(file.value)));
+  /** What there is to prove. As long as it is the same, so is what was proven. */
+  const question = computed(() => reading.value.puzzle?.question(reading.value.rules) ?? null);
+  const proven = computed(() => (question.value === null ? undefined : proofs.all.value.get(question.value)));
+  const unproven = computed(() => (proofs.failed.value?.question === question.value ? proofs.failed.value?.why ?? "" : ""));
   /** What was proven about the puzzle as it is, and how End and Play go with that now. */
   const verdict = computed((): Verdict | null => {
     const { puzzle, proposal } = reading.value;
@@ -120,24 +113,20 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     return found && puzzle ? withAnswer(document, proposal, puzzle.entered, found.values) : document;
   });
   /** So many seconds the proof has been running. */
-  const proving = ref<number | null>(null);
+  const proving = computed(() => (proofs.asked.value === null ? null : proofs.seconds.value));
   /** The marks whose ready-made rules are listed, an empty name for the rules about none, and those rules once they are known. */
   const opened = ref<string | null>(null);
   const choices = shallowRef<Choice[] | null>(null);
 
   const checker = startEngine?.();
-  const prover = startEngine?.();
   /** This takes longer than checking, and nothing waits for it. */
   const comparer = startEngine?.();
   let looking: AbortController | undefined;
   let comparing: AbortController | undefined;
-  let running: AbortController | undefined;
   onBeforeUnmount(() => {
     looking?.abort();
     comparing?.abort();
-    running?.abort();
     checker?.close();
-    prover?.close();
     comparer?.close();
   });
 
@@ -178,7 +167,8 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     const { puzzle, rules } = reading.value;
     return puzzle && JSON.stringify([puzzle.file(rules), puzzle.answer()]);
   });
-  watch(file, () => running?.abort());
+  // The proof of a puzzle that is no more isn't worth waiting for. That is told when the author is back here.
+  watch(question, (now) => { if (proofs.asked.value !== null && proofs.asked.value !== now) proofs.stop(); }, { immediate: true });
   // A change of the title or the text for the player leaves everything as it is.
   watch(watched, () => {
     comparing?.abort();
@@ -293,26 +283,8 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   });
 
   async function prove(minutes = MINUTES[0]!): Promise<void> {
-    const asked = file.value;
-    if (asked === null || !prover || hindrance.value || proving.value !== null) return;
-    const { signal } = (running = new AbortController());
-    find(asked, null);
-    proving.value = 0;
-    const timer = setInterval(() => { proving.value!++; }, 1000);
-    try {
-      const proof = await prover.prove(asked, { ms: minutes * 60_000 }, signal);
-      if ("problems" in proof) throw new Error(proof.problems.map(({ text }) => text).join(" "));
-      if (signal.aborted) return;
-      find(asked, { proof, minutes });
-      if (proof.verdict !== "none") return;
-      const told = await prover.clash(asked, BLAME, signal);
-      if (!signal.aborted && "verdict" in told) find(asked, { proof, minutes, clash: told });
-    } catch (error) {
-      if (!signal.aborted) trouble.value = wordsOf(error);
-    } finally {
-      clearInterval(timer);
-      proving.value = null;
-    }
+    if (question.value === null || hindrance.value || proving.value !== null) return;
+    await proofs.prove(question.value, minutes);
   }
 
   /**
@@ -329,8 +301,8 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   }
 
   return {
-    reading, rows, entered, unread, linesOf, silent, trouble, lines, verdict, answer, onSheet, proving, opened, choices, hindrance, open, prove, copy,
-    stop: () => running?.abort(),
+    reading, rows, entered, unread, linesOf, silent, trouble: computed(() => trouble.value || unproven.value), lines, verdict, answer, onSheet, proving, opened, choices, hindrance, open, prove, copy,
+    stop: proofs.stop,
   };
 }
 

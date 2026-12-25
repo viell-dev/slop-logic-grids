@@ -669,6 +669,68 @@ test.describe("with the engine", () => {
     await expect(verdict(page)).toContainText("Exactly one answer");
   });
 
+  test("a look at the drawing leaves the verdict, and so does a change that it isn't about", async ({ designer, page }, info) => {
+    await open(designer, puzzle());
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("It is the one in End.");
+    for (const view of ["Start", "End", "Play"]) {
+      await designer.button(view).click();
+      await expect(panel(page)).toHaveCount(0);
+      await expect(page.getByText("Exactly one answer")).toBeHidden();
+      await show(designer);
+      await expect(verdict(page), view).toContainText("Exactly one answer");
+    }
+
+    // The dots get another colour, and their rule goes along.
+    await designer.button("Start").click();
+    await designer.tool("Select").click();
+    await designer.drag([[1.5, 4], [1.5, 4]]);
+    await page.keyboard.down("Shift");
+    await designer.drag([[4, 4.5], [4, 4.5]]);
+    await page.keyboard.up("Shift");
+    await page.getByRole("group", { name: "Ink", exact: true }).getByRole("button", { name: "Red", exact: true }).click();
+    // No rule speaks about this one.
+    await designer.tool("Symbol").click();
+    await designer.drag([[2.5, 2.5], [2.5, 2.5]]);
+    await show(designer);
+    await expect(row(page, "dot")).toHaveCount(2);
+    await expect(verdict(page)).toContainText("It is the one in End.");
+    await page.screenshot({ path: info.outputPath("kept.png") });
+
+    // How End goes with it is worked out again.
+    await designer.button("End").click();
+    await designer.tool("Text").click();
+    await designer.drag([[0.5, 0.5], [0.5, 0.5]]);
+    await page.keyboard.type("4");
+    await show(designer);
+    await expect(verdict(page)).toContainText("End has something else in 1 cell.");
+  });
+
+  test("a proof goes on while the author looks at the drawing", async ({ designer, page }) => {
+    await open(designer, slow);
+    const stop = panel(page).getByRole("button", { name: /^Stop/ });
+    await prove(page).click();
+    await designer.button("Start").click();
+    await expect(panel(page)).toHaveCount(0);
+    await page.waitForTimeout(2_100);
+    await show(designer);
+    await expect(stop).toHaveText(/[2-9] s$/);
+    // Not after a change that it is about.
+    await designer.button("Start").click();
+    await designer.tool("Text").click();
+    await designer.drag([[4.5, 0.5], [4.5, 0.5]]);
+    await page.keyboard.type("2");
+    await show(designer);
+    await expect(stop).toBeHidden();
+    await expect(verdict(page)).toBeHidden();
+    // Another design ends it as well.
+    await prove(page).click();
+    await expect(stop).toBeVisible();
+    await open(designer, puzzle());
+    await expect(prove(page)).toBeEnabled();
+    await expect(verdict(page)).toBeHidden();
+  });
+
   test("a change ends the proof that is running", async ({ designer, page }) => {
     await open(designer, slow);
     const stop = panel(page).getByRole("button", { name: /^Stop/ });

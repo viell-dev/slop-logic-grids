@@ -26,6 +26,13 @@ const OTHER_WORDS: ReadonlySet<string> = new Set(["puzzle", "where", "area"]);
 
 type Mark = { on: string; at: Place[] | Record<Place, number>; shape?: [line: number, first: number, last: number][] };
 type Item = { cells: Place[] } & Record<string, unknown>;
+/** What the file says about the drawing, by the names in the design. */
+interface Board {
+  layers: Map<string, { on: string | { given: string }; names?: string[]; values?: number[]; empty?: true }>;
+  marks: Map<string, Mark>;
+  sets: Map<string, Item[]>;
+  areas: Map<string, { walls: string }>;
+}
 
 /** What each layer holds, in the order of what is entered. */
 export type Values = ReadonlyMap<Place, Value>[];
@@ -39,57 +46,43 @@ const LINES: Record<string, Record<string, string>> = {
 export class Puzzle {
   /** Where the grids lie for the engine. */
   private readonly plane: Plane;
-  /** Everything but the rules. */
-  private readonly board: Record<string, unknown>;
+  private readonly board: Board = { layers: new Map(), marks: new Map(), sets: new Map(), areas: new Map() };
   /** The names in the file by those in the design, and the other way round. */
   private readonly names = new Map<string, string>();
   private readonly refs = new Map<string, string>();
   private readonly items = new Map<string, Spot>();
   /** How rules read the marks of each sort. */
   readonly sights = new Map<string, Sight>();
-  /** What the engine calls the layers, in the order of what is entered. */
-  private readonly layers: string[] = [];
 
   constructor(document: DesignDocument, readonly entered: Entered, drawn: readonly Named[]) {
     this.plane = new Plane(entered.grids);
     const short = (place: Place) => this.plane.name(place);
     const cells = entered.grids.reduce((sum, grid) => sum + grid.cells.size, 0);
-    const marks: Record<string, Mark> = {};
-    const sets: Record<string, Item[]> = {};
-    const layers: Record<string, unknown> = {};
-    const areas: Record<string, { walls: string }> = {};
+    const { layers, marks, sets, areas } = this.board;
     for (const { tool, word, on, places, numbers, names, empty, area } of entered.layers) {
       // Rules speak about the areas of the player, and never about their walls.
-      const name = this.name(`@${tool}${area === undefined ? "" : " walls"}`, word);
-      if (area !== undefined) areas[this.name(`@${tool}`, area)] = { walls: name };
+      const layer = this.name(`@${tool}${area === undefined ? "" : " walls"}`, word);
+      if (area !== undefined) areas.set(this.name(`@${tool}`, area), { walls: layer });
       const some = on === "cell" && places.length < cells ? this.name(`@${tool} cells`, `${word} cell`) : null;
-      if (some) marks[some] = { on, at: places.map(short) };
-      layers[name] = { on: some ? { given: some } : on, ...(names ? { names } : numbers && { values: numbers }), ...(empty && { empty }) };
-      this.layers.push(name);
+      if (some) marks.set(some, { on, at: places.map(short) });
+      layers.set(layer, { on: some ? { given: some } : on, ...(names ? { names } : numbers && { values: numbers }), ...(empty && { empty }) });
     }
     const sights = new Sights(document, entered, drawn);
     for (const one of drawn) {
-      const name = this.name(`@${one.id}`, one.word);
+      const ref = this.name(`@${one.id}`, one.word);
       const sight = sights.of(one);
       this.sights.set(one.id, sight);
-      if (sight.items) sets[name] = this.itemsOf(sight.items, name);
-      else marks[name] = this.markOf(sight);
-      const bare = `@${one.id} bare`;
+      if (sight.items) sets.set(ref, this.itemsOf(sight.items, ref));
+      else marks.set(ref, this.markOf(sight));
+      const bare = `${ref} bare`;
       if (!sight.bare && !JSON.stringify(document.meaning.rules).includes(`"${bare}"`)) continue;
-      const lines = this.name(bare, `line without ${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`);
-      sets[lines] = this.itemsOf((sight.bare ?? []).map((cells) => ({ keys: [], cells, numbers: {} })), lines);
+      const name = this.names.get(ref)!;
+      this.name(bare, `line without ${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`);
+      sets.set(bare, this.itemsOf((sight.bare ?? []).map((cells) => ({ keys: [], cells, numbers: {} })), bare));
     }
-    this.board = {
-      version: 1,
-      grid: { kind: entered.grids[0]!.grid.kind, cells: this.plane.cells },
-      layers,
-      marks,
-      sets,
-      areas,
-      known: this.answer(entered.layers.map(({ printed }) => printed)),
-    };
   }
 
+  /** Finds a name in the file for one in the design, and gives the latter back. */
   private name(ref: string, word: string): string {
     // A cage has a number too.
     let name = word === "number" && !ref.startsWith("@m") ? "value" : word;
@@ -97,14 +90,14 @@ export class Puzzle {
     for (let n = 2; isTaken(); n++) name = `${word} (${n})`;
     this.names.set(ref, name);
     this.refs.set(name, ref);
-    return name;
+    return ref;
   }
 
-  private itemsOf(items: NonNullable<Sight["items"]>, name: string): Item[] {
+  private itemsOf(items: NonNullable<Sight["items"]>, ref: string): Item[] {
     // A number that no item has is none that a rule could ask for.
     const told = [...new Set(items.flatMap(({ numbers }) => Object.keys(numbers).filter((field) => numbers[field] !== null)))];
     return items.map(({ cells, keys, numbers }, i) => {
-      this.items.set(`${name} ${i + 1}`, { cells, keys });
+      for (const name of [ref, this.names.get(ref)]) this.items.set(`${name} ${i + 1}`, { cells, keys });
       return { cells: cells.map((cell) => this.plane.name(cell)), ...Object.fromEntries(told.map((field) => [field, numbers[field] ?? null])) };
     });
   }
@@ -123,16 +116,22 @@ export class Puzzle {
    * about places that miss something or hold what the player couldn't enter.
    */
   answer(values?: Values): Draft {
+    return this.placed((ref) => this.names.get(ref)!, values);
+  }
+  private placed(nameOf: (ref: string) => string, values?: Values): Draft {
     const inEnd = ({ printed, end, open, odd, misprinted }: Layer): Iterable<[Place, Value | null]> =>
       [...end, ...[...open, ...odd, ...misprinted].filter((place) => !printed.has(place)).map((place): [Place, null] => [place, null])];
-    return Object.fromEntries(this.layers.map((name, i) => {
+    return Object.fromEntries([...this.board.layers.keys()].map((ref, i) => {
       const placed = [...(values?.[i] ?? inEnd(this.entered.layers[i]!))];
-      return [name, Object.fromEntries(placed.map(([place, value]) => [this.plane.name(place), value]))];
+      return [nameOf(ref), Object.fromEntries(placed.map(([place, value]) => [this.plane.name(place), value]))];
     }));
   }
-  /** What an answer from the engine holds. */
+  /** What an answer from the engine holds, be it to the file or to the question. */
   values(answer: Answer): Values {
-    return this.layers.map((name) => new Map(Object.entries(answer[name] ?? {}).map(([place, value]) => [this.plane.place(place), value])));
+    return [...this.board.layers.keys()].map((ref) => {
+      const held = answer[ref] ?? answer[this.names.get(ref)!] ?? {};
+      return new Map(Object.entries(held).map(([place, value]) => [this.plane.place(place), value]));
+    });
   }
   /** What the player enters that a rule speaks about. */
   layersOf(rule: MeantRule): Layer[] {
@@ -142,8 +141,36 @@ export class Puzzle {
 
   /** The text of the file with some rules, as they are in the design. */
   file(rules: readonly MeantRule[]): string {
-    const change = translation((word) => (word.startsWith("@") ? this.names.get(word) ?? null : word));
-    return JSON.stringify({ ...this.board, rules: rules.map((rule) => changed(rule, change)) });
+    return this.written(rules, (ref) => this.names.get(ref)!);
+  }
+  /**
+   * The same puzzle without anything that its answers don't depend on: what things are called, and marks that no rule speaks
+   * about. What is proven about it stays true for as long as this text is the same.
+   */
+  question(rules: readonly MeantRule[]): string {
+    return this.written(rules, null);
+  }
+  private written(rules: readonly MeantRule[], nameOf: ((ref: string) => string) | null): string {
+    const { layers, marks, sets, areas } = this.board;
+    const called = nameOf ?? ((ref: string) => ref);
+    const change = translation((word) => (!word.startsWith("@") ? word : this.names.has(word) ? called(word) : null));
+    const all = rules.map((rule) => changed(rule, change));
+    const spoken = nameOf ? null : JSON.stringify([all, [...layers.values()].map(({ on }) => on)]);
+    const named = <T, U>(things: ReadonlyMap<string, T>, say: (thing: T) => U) =>
+      Object.fromEntries([...things].filter(([ref]) => !spoken || spoken.includes(JSON.stringify(ref))).map(([ref, thing]) => [called(ref), say(thing)]));
+    return JSON.stringify({
+      version: 1,
+      grid: { kind: this.entered.grids[0]!.grid.kind, cells: this.plane.cells },
+      layers: Object.fromEntries([...layers].map(([ref, { on, names, ...layer }]) => [called(ref), {
+        on: typeof on === "string" ? on : { given: called(on.given) },
+        ...(names && { names: nameOf ? names : names.map((_, i) => `${i + 1}`) }), ...layer,
+      }])),
+      marks: named(marks, (mark) => mark),
+      sets: named(sets, (items) => items),
+      areas: Object.fromEntries([...areas].map(([ref, { walls }]) => [called(ref), { walls: called(walls) }])),
+      known: this.placed(called, this.entered.layers.map(({ printed }) => printed)),
+      rules: all,
+    });
   }
   /** What the engine says as the design keeps it. Marks can get another name later, and a rule still speaks about them. */
   private readonly kept = translation((word) => this.refs.get(word) ?? word);
