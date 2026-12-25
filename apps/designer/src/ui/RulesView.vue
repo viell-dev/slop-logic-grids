@@ -26,6 +26,7 @@ import AnswerSample from "./AnswerSample.vue";
 import BuildPanel from "./BuildPanel.vue";
 import { useBuilding, type Option } from "./building";
 import Icon from "./Icon.vue";
+import type { Proofs } from "./proofs";
 import RuleList from "./RuleList.vue";
 import RulesPanel from "./RulesPanel.vue";
 import { inWords, keysOf, useRuling, type Choice, type Line, type Row } from "./ruling";
@@ -39,11 +40,11 @@ import { startEngine } from "#engine";
  * The rules of the puzzle: on the left as the player reads them, and on the right what is entered and what the marks mean.
  * A website that is built without the engine only lists the marks. `revision` tells when the design has changed.
  */
-const props = defineProps<{ document: DesignDocument; revision: number; rules: string; toolsets: readonly Toolset[] }>();
+const props = defineProps<{ document: DesignDocument; revision: number; rules: string; toolsets: readonly Toolset[]; proofs: Proofs }>();
 const emit = defineEmits<{ write: [rules: string]; done: []; read: [kind: "fills" | "borders", divide: boolean]; setup: [] }>();
 const zoomed = defineModel<number>("zoom", { required: true });
 
-const ruling = useRuling(props.document, () => props.revision, () => props.toolsets);
+const ruling = useRuling(props.document, () => props.revision, () => props.toolsets, props.proofs);
 const { reading, rows, entered, unread, linesOf, silent, trouble, lines, verdict, answer, onSheet, proving, opened, choices, hindrance } = ruling;
 const building = useBuilding(props.document, ruling);
 const editing = building.index;

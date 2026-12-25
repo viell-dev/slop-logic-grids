@@ -160,8 +160,9 @@ player reads them. The program can't read those. On the right you tell it what y
    outline. End doesn't have to be finished for that. A rule that no answer can obey says so too,
    even when End is empty.
 5. **Prove** looks for a second answer. It says whether there is exactly one, more than one or none,
-   and shows you [where to look](#what-to-do-with-the-result). When you change the puzzle or a rule,
-   the result goes away. Undo brings it back.
+   and shows you [where to look](#what-to-do-with-the-result). You can go back to the drawing while
+   it searches. The result goes away when you change something that it is about, and Undo brings it
+   back. Another colour or a new title leaves it.
 
 Some marks are about more than the place where they stand:
 
