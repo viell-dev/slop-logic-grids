@@ -14,7 +14,7 @@ progress and designs stay in your browser. There is no public site.
 rules of a puzzle from a file and proves whether it has exactly one solution. Read [how to run
 it](./crates/cli/README.md) and [how well it works](./docs/trials/rules-engine/README.md).
 
-**[Prototype 25](./docs/plans/prototype-25.md) is being made.** It puts the engine into the
+**[Prototype 25](./docs/plans/prototype-25.md) is finished too.** It puts the engine into the
 designer. In [Rules](#rules-that-the-program-can-check) you say what your marks mean, and **Prove**
 tells you whether the puzzle has exactly one solution. Choose ready-made rules, or [build your
 own](#build-your-own-rule). Read [how newcomers got on with it](./docs/trials/rules-view/README.md).

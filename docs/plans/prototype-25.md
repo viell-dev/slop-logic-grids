@@ -18,7 +18,9 @@ On 24 December 2026:
     the right as a short sentence.
 - **The website can be built without the engine.** Then the right side only lists what was drawn, as
   a reminder of what the text has to explain. It has no rules, no checks and no Prove.
-- **The owner tries the prototype and approves it before it is finished.**
+- **The owner tries the prototype and approves it before it is finished.** On 25 December they
+  approved it and put off the try, which [is still
+  open](https://github.com/viell-dev/slop-logic-grids/issues/301) and holds nothing up.
 - **No puzzle needs rules,** neither the written ones nor those for the engine. That is a
   requirement of the designer. Without rules, others can hardly play a puzzle, but that is up to the
   author. So the example `cut-out-word-search` may [stay without rules in the

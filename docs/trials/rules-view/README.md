@@ -5,7 +5,9 @@ December 2026.
 
 **Seven of the eight goals are met,** one of them with an exception that the owner agreed to. An
 author gives a drawn puzzle its rules and learns whether it has exactly one answer, and newcomers
-manage that with nothing but the program and its help. The owner hasn't tried the prototype yet.
+manage that with nothing but the program and its help. The owner approved the prototype on 25
+December 2026. [Their own try](https://github.com/viell-dev/slop-logic-grids/issues/301) comes
+later, so nobody can say yet whether it makes sense to a person.
 
 ## The goals
 
@@ -14,7 +16,7 @@ manage that with nothing but the program and its help. The owner hasn't tried th
 | No one has to write a file  | **23 of 24.** So many examples get their rules in the panel, and the verdict is that of the rules written by hand. [One is left out](#the-one-that-is-left-out), as agreed with the owner                                                                         |
 | Most authors need no blocks | 21 of the 24 examples need ready-made rules only. The goal was 16                                                                                                                                                                                                 |
 | Someone new can do it       | [29 of 30 puzzles](#can-someone-new-do-it) got the right verdict, which is 97%. The goal was 90%. A first round had missed it with 87%                                                                                                                            |
-| It makes sense to a person  | **Still open.** The owner tries it with a puzzle of their own                                                                                                                                                                                                     |
+| It makes sense to a person  | **Still open.** The owner [tries it later](https://github.com/viell-dev/slop-logic-grids/issues/301) with a puzzle of their own                                                                                                                                   |
 | Suggestions help            | All 54 ready-made rules that our examples with an answer need are among the first three on offer for their mark                                                                                                                                                   |
 | It never claims too much    | Every change takes the verdict away, and a rule with a gap proves nothing. Of 476 rules that somebody could take by mistake, the answers of our examples break 289, and [the panel says so for each of them](../../../apps/designer/src/meaning/examples.test.ts) |
 | It sees through a disguise  | 19 of [20 familiar rules in other words](../../../crates/engine/tests/engine/disguised.json) are recognised, and none of 20 that only look the same                                                                                                               |
