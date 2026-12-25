@@ -30,8 +30,8 @@ export const undecided = (file: File) => {
 
 export const panel = (page: Page) => page.getByRole("complementary", { name: "What it means" });
 export const row = (page: Page, name: string) => panel(page).locator("button.row", { hasText: name });
-export const rulesFor = (page: Page, name: string) => panel(page).getByRole("list", { name: `Rules for ${name}` }).getByRole("listitem");
-export const offers = (page: Page, name: string) => panel(page).getByRole("list", { name: `Ready-made rules for ${name}` });
+export const rulesFor = (page: Page, name: string) => panel(page).getByRole("list", { name: `Rules for ${name}`, exact: true }).getByRole("listitem");
+export const offers = (page: Page, name: string) => panel(page).getByRole("list", { name: `Ready-made rules for ${name}`, exact: true });
 export const prove = (page: Page) => panel(page).getByRole("button", { name: "Prove", exact: true });
 export const verdict = (page: Page) => panel(page).getByRole("status").first();
 /** How many outlines there are on the sheet of the view, around marks or cells that are lit, and around those that are wrong. */
