@@ -187,6 +187,35 @@ impl Blocks {
         Some(block)
     }
 
+    /// Every word on a block that another one can take the place of: the way to it, what the file says
+    /// then, and all the words on the block then.
+    #[must_use]
+    pub fn exchanged(
+        &self,
+        block: &Block,
+        kept: Option<&[Step]>,
+    ) -> Vec<(Vec<Step>, Value, String)> {
+        let Shows::Parts { parts, .. } = &block.shows else {
+            return vec![];
+        };
+        let mut found = vec![];
+        for (k, part) in parts.iter().enumerate() {
+            let Bit::Choice(choice) = part else { continue };
+            for (with, word) in &choice.all {
+                if choice.text.as_ref() == Some(word) {
+                    continue;
+                }
+                let mut other = block.clone();
+                if let Shows::Parts { parts, .. } = &mut other.shows {
+                    parts[k] = Bit::Text(word.clone());
+                }
+                let text = self.text(&other, kept);
+                found.push((choice.path.clone(), with.clone(), text));
+            }
+        }
+        found
+    }
+
     /// All the words on it in a row, without what stands at `kept`.
     #[must_use]
     pub fn text(&self, block: &Block, kept: Option<&[Step]>) -> String {

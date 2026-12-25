@@ -21,6 +21,8 @@ export interface Option {
   marks: string[];
   /** What the rule gets at this path. Without it, the gap stays as it is, and the next one is selected. */
   part?: { path: Path; tree: Tree };
+  /** The same with another word on its block. They are only listed for someone who searches for such a word. */
+  alike?: Option[];
 }
 /** The groups in their order, each with a heading. */
 export const GROUPS = {
@@ -71,13 +73,21 @@ function nextGap(blocks: Built["blocks"], { path }: Selected): Selected {
   return found ? { path: found.path, ...(found.word && { word: found.word }) } : { path };
 }
 
+const ORDER = Object.keys(GROUPS);
+const inGroups = (options: readonly Option[]): Option[] => options.toSorted((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group));
+
 /** The options with all of these words. What is only like them, or explains itself with them, comes in when there is nothing better. */
-function like(options: readonly Option[], wanted: string): Option[] {
+export function like(options: readonly Option[], wanted: string): Option[] {
   // Someone who types a number means that number, and no text on a clue that has it somewhere.
   if (NUMBER.test(wanted)) return options.filter(({ text }) => text.split(/[\s()]+/).includes(wanted));
-  const words = wanted.split(/\s+/);
-  const has = (told: (option: Option) => string) => options.filter((option) => words.every((word) => told(option).toLowerCase().includes(word)));
-  const begins = has(({ text }) => ` ${text}`).filter(({ text }) => words.every((word) => ` ${text.toLowerCase()}`.includes(` ${word}`)));
+  const words = wanted.split(/\s+/).filter(Boolean);
+  // With another word on its block, an option only comes in where it hasn't the right ones already, and behind the others.
+  const has = (told: (option: Option) => string, before = "") => {
+    const isLike = (option: Option) => words.every((word) => (before + told(option).toLowerCase()).includes(before + word));
+    const [as, others] = [options.filter(isLike), options.filter((option) => !isLike(option))];
+    return inGroups([...as, ...others.flatMap(({ alike = [] }) => alike.filter(isLike))]);
+  };
+  const begins = has(({ text }) => text, " ");
   if (begins.length) return begins;
   const inside = has(({ text }) => text);
   return inside.length ? inside : has(({ text, help = "" }) => `${text} ${help}`);
@@ -192,19 +202,21 @@ export function useBuilding(document: DesignDocument, { reading, rows }: Ruling)
     const word = wordsIn(here).find(({ path }) => isAt(path, at.word));
     const words = word?.choices.filter(({ text }) => !("text" in word) || text !== word.text).map(({ with: tree, text }) => option("word", text, word.path, tree)) ?? [];
     // An empty place for the word itself says all that there is to say.
-    const found = word && "gap" in word ? [] : fits.value.fits.map(({ with: tree, text, of, help }) =>
-      option(of === "name" || of === "counted" || of === "part" ? of : text.includes("…") ? "around" : of, text, at.path, tree, help));
+    const found = word && "gap" in word ? [] : fits.value.fits.map(({ with: tree, text, of, help, alike }) => {
+      const group = of === "name" || of === "counted" || of === "part" ? of : text.includes("…") ? "around" : of;
+      const others = alike?.map((other) => option(group, other.text, at.path, other.with, help));
+      return { ...option(group, text, at.path, tree, help), ...(others && { alike: others }) };
+    });
     const leave: Option[] = "gap" in here && here.optional && !here.extra
       ? [{ group: "leave", text: isAt(here.path, ["each"]) ? "Say it once, for the whole puzzle" : "Leave it out", marks: [] }] : [];
-    const order = Object.keys(GROUPS);
-    return [...leave, ...words, ...found].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+    return inGroups([...leave, ...words, ...found]);
   });
   const wantsNumber = computed(() => !!fits.value?.number);
   /** What the author searches for. A number is there as soon as it is typed. */
   const found = computed((): Option[] => {
     const wanted = search.value.trim().toLowerCase();
-    const about = only.value;
-    const list = like(options.value.filter(({ marks }) => about === null || marks.includes(about)), wanted);
+    const isAbout = ({ marks }: Option) => only.value === null || marks.includes(only.value);
+    const list = like(options.value.filter(isAbout), wanted).filter(isAbout);
     const number = wantsNumber.value && NUMBER.test(wanted) && selected.value;
     return number ? [{ group: "number", text: String(Number(wanted)), marks: [], part: { path: number.path, tree: Number(wanted) } }, ...list] : list;
   });

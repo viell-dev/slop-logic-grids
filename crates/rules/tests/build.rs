@@ -5,6 +5,7 @@ mod cases;
 use cases::board;
 use logic_grids_rules::{Bit, Block, Build, Choice, Fills, Of, PathStep, Piece, Problem, Shows};
 use serde_json::{Value, json};
+use std::iter;
 
 fn path(steps: &Value) -> Vec<PathStep> {
     let step = |step: &Value| match step {
@@ -207,7 +208,7 @@ fn a_rule_that_is_far_too_deep_can_be_taken_out() {
 }
 
 #[test]
-fn every_piece_is_offered_or_can_be_exchanged_for_one_that_is() {
+fn every_piece_is_offered_or_comes_with_one_that_is() {
     let number = json!(["=", null, 1]);
     let gaps = [
         (json!(null), json!(["must"])),
@@ -224,7 +225,9 @@ fn every_piece_is_offered_or_can_be_exchanged_for_one_that_is() {
         let rules = json!([cells(&must), { "name": "calm", "each": ["$x", ["every", "side"]], "must": true }]);
         let fills = build(rules, 0).unwrap().fills(&path(&at)).unwrap();
         for fill in &fills.all {
-            names.extend(fill.with[0].as_str().map(str::to_owned));
+            let alike = fill.alike.iter().map(|(with, _)| with);
+            let all = iter::once(&fill.with).chain(alike);
+            names.extend(all.filter_map(|with| with[0].as_str().map(str::to_owned)));
             let is_told = fill.help.contains(' ') && fill.help.ends_with('.');
             assert!(
                 is_told || (fill.of == Of::Name && fill.help.is_empty()),
@@ -233,9 +236,7 @@ fn every_piece_is_offered_or_can_be_exchanged_for_one_that_is() {
         }
     }
     for piece in Piece::ALL {
-        let is_there = |name: &str| names.iter().any(|one| one == name);
-        let compares = ["!=", "<", "<=", ">", ">="].contains(&piece.name());
-        assert!(is_there(piece.name()) || compares, "{piece:?}");
+        assert!(names.iter().any(|name| name == piece.name()), "{piece:?}");
     }
     let blocks = build(json!([{ "must": ["=", 1, 2] }]), 0).unwrap().blocks();
     let Some(Block {
@@ -250,6 +251,56 @@ fn every_piece_is_offered_or_can_be_exchanged_for_one_that_is() {
     };
     let names: Vec<_> = choice.all.iter().map(|(with, _)| with.clone()).collect();
     assert_eq!(names, ["=", "!=", "<", "<=", ">", ">="]);
+}
+
+#[test]
+fn a_block_comes_with_the_other_words_that_it_can_have() {
+    let alike = |rule: &Value, at: Value, text: &str| {
+        let fills = fills(rule, &at);
+        let fill = fills.all.iter().find(|fill| fill.text == text);
+        fill.unwrap_or_else(|| panic!("{fills:?}")).alike.clone()
+    };
+    let compares = [
+        ("!=", "is not"),
+        ("<", "is less than"),
+        ("<=", "is at most"),
+        (">", "is more than"),
+        (">=", "is at least"),
+    ];
+    let compares =
+        compares.map(|(with, text)| (json!([with, null, null]), format!("___ {text} ___")));
+    assert_eq!(
+        alike(&cells(&json!(null)), json!(["must"]), "___ is ___"),
+        compares
+    );
+    // What stood there stays in each of them, and so does a new name.
+    let shaded = cells(&json!(["value", "shade", "$a"]));
+    let found = alike(
+        &shaded,
+        json!(["must"]),
+        "the cells B among cells touching cell A where … are in one piece",
+    );
+    let touching = json!(["at", "$a", "cell"]);
+    assert_eq!(
+        found[1],
+        (
+            json!(["connected", "$b", touching, shaded["must"], "by side or corner"]),
+            "the cells B among cells touching cell A where … are in one piece, touching by side or corner".into()
+        )
+    );
+    // It is only there if it fits. A digit lies on cells, and there is no other word for one on a side.
+    let side = json!({ "each": ["$s", ["every", "side"]], "must": null });
+    let fits = fills(&side, &json!(["must"]));
+    let fence = fits
+        .all
+        .iter()
+        .find(|fill| fill.text == "the side has a fence");
+    assert_eq!(fence.unwrap().alike, []);
+    // What is offered by itself doesn't come a second time.
+    for fill in &fits.all {
+        let is_new = |with: &Value| fits.all.iter().all(|other| other.with != *with);
+        assert!(fill.alike.iter().all(|(with, _)| is_new(with)), "{fill:?}");
+    }
 }
 
 #[test]

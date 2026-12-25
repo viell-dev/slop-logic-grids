@@ -124,6 +124,8 @@ export type Fitting = {
   of: "name" | "part" | "thing" | "piece" | "counted";
   /** What it is for, in one sentence. */
   help?: string;
+  /** The same with another word on its block. None of them is among the others that fit. */
+  alike?: { with: Tree; text: string }[];
 };
 
 /** Nobody can tell. That is never a verdict. */

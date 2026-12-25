@@ -156,7 +156,9 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
   has the `text` on its block, what it stands for in the file as `with`, and mostly a sentence of
   `help`. If it takes in what stands there now, that is `…` in the text. The likeliest come first.
   `of` sorts them into a `name`, a `part` of what stands there now, a `thing` in the puzzle, another
-  `piece`, and what is `counted`: a truth in place of a number.
+  `piece`, and what is `counted`: a truth in place of a number. If a word on the block can be
+  exchanged, `alike` lists what it says then, such as `"___ is more than ___"` with `"___ is ___"`.
+  Each has a `text` and a `with`, and an author who searches for one can get it.
 - In what `clash` says, each of the `rules` is written like the `broken` ones of `check`:
   `{"rule": 2, "places": ["f:0,0"]}`. `least` tells whether all of them are needed.
 - `compare` takes a question with the positions of the rules:

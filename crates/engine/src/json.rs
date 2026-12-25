@@ -169,12 +169,17 @@ fn fitting(fill: &Fill) -> Value {
         Of::Piece => "piece",
         Of::Counted => "counted",
     };
-    let told = json!({ "with": fill.with, "text": fill.text, "of": of });
-    if fill.help.is_empty() {
-        told
-    } else {
-        with(told, "help", fill.help)
+    let mut told = json!({ "with": fill.with, "text": fill.text, "of": of });
+    if !fill.help.is_empty() {
+        told["help"] = fill.help.into();
     }
+    if !fill.alike.is_empty() {
+        let alike = fill.alike.iter();
+        told["alike"] = alike
+            .map(|(with, text)| json!({ "with": with, "text": text }))
+            .collect();
+    }
+    told
 }
 
 fn number(at: &Value) -> Option<usize> {
