@@ -4,6 +4,15 @@ use super::puzzle::{Answer, Entry, Layer, Place, Puzzle};
 use super::read::{Read, find_place, names, read_entries};
 use serde_json::{Map, Value};
 
+impl From<Entry> for Value {
+    fn from(entry: Entry) -> Self {
+        match entry {
+            Entry::Truth(yes) => yes.into(),
+            Entry::Number(number) => number.into(),
+        }
+    }
+}
+
 impl Answer {
     /// Reads an answer to a puzzle. It names layers, and for each the places with what is on them,
     /// just as `known` does in the file of the puzzle. What is printed is part of every answer, so
@@ -22,11 +31,8 @@ impl Answer {
         let layer = |layer: &Layer| {
             let places = layer.places();
             let entry = |place: Place| {
-                let value = match self.at(layer.index, place.index)? {
-                    Entry::Truth(yes) => Value::from(yes),
-                    Entry::Number(number) => Value::from(number),
-                };
-                Some((puzzle.name(place), value))
+                let entry = self.at(layer.index, place.index)?;
+                Some((puzzle.name(place), entry.into()))
             };
             let entries: Map<_, _> = places.filter_map(entry).collect();
             (layer.name.clone(), Value::from(entries))

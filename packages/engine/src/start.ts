@@ -21,7 +21,12 @@ export function startEngine(): BackgroundEngine {
     fail?.(reason);
   }
 
-  function ask<Said>(name: keyof Engine, args: unknown[], signal?: AbortSignal): Promise<Said> {
+  function ask<Said, SoFar = never>(
+    name: keyof Engine,
+    args: unknown[],
+    signal?: AbortSignal,
+    hear?: (soFar: SoFar) => void,
+  ): Promise<Said> {
     const abort = () => close(signal?.reason);
     const run = () => new Promise<Said>((resolve, reject) => {
       signal?.throwIfAborted();
@@ -29,8 +34,9 @@ export function startEngine(): BackgroundEngine {
       fail = reject;
       worker ??= new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
       worker.onmessage = ({ data }: MessageEvent<Heard>) => {
+        if ("soFar" in data) hear?.(data.soFar as SoFar);
         // The next call gets a new worker, in case this one couldn't load the engine.
-        if ("error" in data) close(data.error);
+        else if ("error" in data) close(data.error);
         else resolve(data.said as Said);
       };
       worker.onerror = ({ message }) => close(new Error(message || "The engine could not be loaded."));
@@ -49,6 +55,7 @@ export function startEngine(): BackgroundEngine {
     fill: (puzzle, question, signal) => ask("fill", [puzzle, question], signal),
     check: (puzzle, answer, limit, signal) => ask("check", [puzzle, answer, limit], signal),
     prove: (puzzle, limit, signal) => ask("prove", [puzzle, limit], signal),
+    possible: (puzzle, limit, hear, signal) => ask("possible", [puzzle, limit], signal, hear),
     clash: (puzzle, limit, signal) => ask("clash", [puzzle, limit], signal),
     compare: (puzzle, question, limit, signal) => ask("compare", [puzzle, question, limit], signal),
     recognise: (puzzle, question, limit, signal) => ask("recognise", [puzzle, question, limit], signal),

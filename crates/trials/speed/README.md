@@ -45,9 +45,13 @@ checker on one thread. The limit is 10 seconds each. `trials speed 60 loop` give
 only takes the puzzles with `loop` in their name. Compare only runs on the same computer, with
 nothing else running.
 
-The goal is a verdict within the limit for at least 95% of them in a browser, where everything is
-slower, and never a wrong one. There the clock also runs while the file is read, and on the way to
-the worker and back:
+`trials possible` measures something else with the 42 puzzles that have several answers: how long it
+takes to know what each place holds in some of them. The goal is that this is known for at least 38
+of them within the limit, in a browser.
+
+The goal of the proofs is a verdict within the limit for at least 95% of them in a browser, where
+everything is slower, and never a wrong one. There the clock also runs while the file is read, and
+on the way to the worker and back:
 
 ```sh
 target/release/trials list > list.jsonl

@@ -10,6 +10,10 @@ unsafe extern "C" {
     safe fn stop() -> i32;
     /// Takes what a call has to say. The text is gone when the call ends.
     fn told(text: *const u8, size: usize);
+    /// Whether to tell what is known by now, if it isn't 0. It is asked whenever there is more.
+    safe fn listens() -> i32;
+    /// Takes what is known by now. The text is gone when this comes back.
+    fn so_far(text: *const u8, size: usize);
     /// Hears about a mistake in the engine. This must not come back, and nothing in here can be
     /// used again.
     fn failed(text: *const u8, size: usize) -> !;
@@ -138,6 +142,22 @@ unsafe extern "C" fn fill(file: *mut u8, size: usize, question: *mut u8, questio
 #[unsafe(no_mangle)]
 unsafe extern "C" fn prove(file: *mut u8, size: usize) {
     tell(|stop| json::prove(&unsafe { text(file, size) }, stop).to_string());
+}
+/// # Safety
+/// The text is in a room of just this size, and is used once.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn possible(file: *mut u8, size: usize) {
+    tell(|stop| {
+        let file = unsafe { text(file, size) };
+        let said = json::possible(&file, stop, &mut |known| {
+            if listens() != 0 {
+                let known = known().to_string();
+                // SAFETY: the text is there until this comes back.
+                unsafe { so_far(known.as_ptr(), known.len()) }
+            }
+        });
+        said.to_string()
+    });
 }
 /// # Safety
 /// The text is in a room of just this size, and is used once.

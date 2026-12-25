@@ -678,6 +678,52 @@ fn one_of_several_is_found_if_any_can_hold() {
 }
 
 #[test]
+fn many_questions_are_answered_as_if_each_was_the_only_one() {
+    let mut rng = Random(0x52e8_19c7);
+    let (mut never, mut hopeless) = (0, 0);
+    for round in 0..5_000 {
+        let model = rng.model();
+        // Sometimes more than are asked at once.
+        let count = if round % 10 == 0 { 40 } else { rng.pick(6) };
+        let mut question = || (0..rng.pick(4)).map(|_| rng.literal()).collect::<Vec<_>>();
+        let questions: Vec<_> = (0..count).map(|_| question()).collect();
+        let (mut answers, mut ruled_out) = (vec![], vec![]);
+        let done = solve_each(&model, &questions, &|| false, &mut |heard| {
+            match heard {
+                Heard::Found(answer) => answers.push(answer.clone()),
+                Heard::Never(k) => ruled_out.push(k),
+            }
+            true
+        });
+        assert!(done.unwrap());
+        for (k, question) in questions.iter().enumerate() {
+            let in_one = |answer: &Answer| question.iter().all(|&p| answer.holds(p));
+            let is_seen = answers.iter().any(in_one);
+            assert_ne!(is_seen, ruled_out.contains(&k));
+            assert_eq!(is_seen, can_hold(&model, question.iter().copied()));
+        }
+        // Each answer has something new, and is one to the model as well.
+        assert!(answers.len() <= questions.len() + 1);
+        for answer in &answers {
+            let own = (1..=model.bools).map(|p| if answer.holds(p) { p } else { -p });
+            assert!(can_hold(&model, own));
+        }
+        never += ruled_out.len();
+        hopeless += usize::from(answers.is_empty());
+        // Whoever doesn't want to hear more is left alone.
+        let mut heard = 0;
+        let done = solve_each(&model, &questions, &|| false, &mut |_| {
+            heard += 1;
+            false
+        });
+        assert_eq!(done.unwrap(), heard == 0);
+        assert!(heard <= 1);
+    }
+    let _ = STEPS_SEEN.take();
+    assert!(never > 100 && hopeless > 100, "{never} {hopeless}");
+}
+
+#[test]
 fn a_clash_names_the_fewest_groups_and_then_the_fewest_wishes() {
     let mut rng = Random(0x71c3_55ab);
     let (mut fine, mut hopeless, mut sizes) = (0, 0, [0; 5]);

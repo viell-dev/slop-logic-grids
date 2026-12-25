@@ -9,13 +9,15 @@ import type { Cell } from "../geometry/names";
 import { drawnIn, markLike, marksOfRule, printedIn, type Drawn } from "../meaning/drawn";
 import { enteredIn, type Layer } from "../meaning/entered";
 import { copyToEnd, hurdlesFor } from "../meaning/handover";
-import { withAnswer } from "../meaning/onSheet";
+import { marksOf, withAnswer } from "../meaning/onSheet";
 import { Puzzle, type Spot, type Values } from "../meaning/puzzle";
 import { wordFor } from "../meaning/sorts";
+import { drawnFrom, surveyOf } from "../meaning/survey";
 import { propose } from "../play/proposal";
 import type { Toolset } from "../tools/readyMade";
 import { groupOf, type Group } from "./adds";
 import type { Proofs } from "./proofs";
+import { surveyWords } from "./surveyWords";
 import { isBlank, MINUTES, verdictOn, type Verdict } from "./verdict";
 import { choiceWords, paintWords, plainColours, toolWords } from "./words";
 import { startEngine } from "#engine";
@@ -105,14 +107,35 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     const { puzzle, proposal } = reading.value;
     return proven.value && puzzle ? verdictOn(proven.value, puzzle, (values, isShown) => hurdlesFor(document, proposal, puzzle.entered, values, isShown)) : null;
   });
-  /** Which of the answers of the verdict is on the sheet, in the place of End. */
-  const answer = ref<number | null>(null);
+  /** Which of the answers of the verdict is on the sheet, in the place of End, or what all answers have together. */
+  const answer = ref<number | "all" | null>(null);
+  /** What is known about all answers, of one of the things that the player enters. */
+  const surveyed = computed(() => (question.value === null ? undefined : proofs.surveys.value.get(question.value)));
+  const layer = ref(0);
+  const survey = computed(() => {
+    const { proposal, puzzle } = reading.value;
+    const about = puzzle?.entered.layers[layer.value];
+    if (answer.value !== "all" || !surveyed.value || !about) return null;
+    const found = surveyOf(about, puzzle!.options(surveyed.value.known)[layer.value]!);
+    return {
+      ...surveyWords(surveyed.value, about, found), same: found.same, never: found.never,
+      some: marksOf(document, proposal, about, new Map(found.some.map((place) => [place, true]))),
+      several: found.several.map((one) => drawnFrom(document, proposal, about, one)),
+    };
+  });
+  /** What is the same in every answer. It stays the same thing for as long as nothing is new in it. */
+  const certain = computed<Values | undefined>((before) => {
+    if (!survey.value) return undefined;
+    const now = reading.value.puzzle!.entered.layers.map((_, i) => (i === layer.value ? survey.value!.same : new Map()));
+    const isSame = before?.length === now.length && now.every((one, i) => one.size === before[i]!.size && [...one].every(([place, value]) => before[i]!.get(place) === value));
+    return isSame ? before : now;
+  });
   const onSheet = computed(() => {
     const { proposal, puzzle } = reading.value;
-    const found = answer.value === null ? undefined : verdict.value?.answers[answer.value];
-    return found && puzzle ? withAnswer(document, proposal, puzzle.entered, found.values) : document;
+    const values = typeof answer.value === "number" ? verdict.value?.answers[answer.value]?.values : certain.value;
+    return values && puzzle ? withAnswer(document, proposal, puzzle.entered, values) : document;
   });
-  /** So many seconds the proof has been running. */
+  /** So many seconds the engine has been proving something, or going through all answers. */
   const proving = computed(() => (proofs.asked.value === null ? null : proofs.seconds.value));
   /** The marks whose ready-made rules are listed, an empty name for the rules about none, and those rules once they are known. */
   const opened = ref<string | null>(null);
@@ -174,7 +197,10 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     comparing?.abort();
     void refresh();
   }, { immediate: true });
-  watch([watched, proven], () => { answer.value = null; });
+  watch([watched, proven], () => {
+    answer.value = null;
+    layer.value = 0;
+  });
 
   function refresh(): Promise<void> {
     const { puzzle, rules } = reading.value;
@@ -287,6 +313,15 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     await proofs.prove(question.value, minutes);
   }
 
+  /** Shows what all answers have together. The engine begins to find that out as soon as somebody wants to know. */
+  async function showAll(): Promise<void> {
+    answer.value = "all";
+    if (!surveyed.value) await goOn(MINUTES[0]!);
+  }
+  async function goOn(minutes: number): Promise<void> {
+    if (question.value !== null && proving.value === null) await proofs.survey(question.value, minutes);
+  }
+
   /**
    * Puts the only answer into End. That can change what the puzzle is, as when no cell is left empty any more. Then it is
    * proven again, for as long as it took before.
@@ -301,7 +336,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   }
 
   return {
-    reading, rows, entered, unread, linesOf, silent, trouble: computed(() => trouble.value || unproven.value), lines, verdict, answer, onSheet, proving, opened, choices, hindrance, open, prove, copy,
+    reading, rows, entered, unread, linesOf, silent, trouble: computed(() => trouble.value || unproven.value), lines, verdict, answer, survey, layer, onSheet, proving, opened, choices, hindrance, open, prove, showAll, goOn, copy,
     stop: proofs.stop,
   };
 }

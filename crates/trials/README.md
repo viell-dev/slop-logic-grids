@@ -27,6 +27,8 @@ and compares:
 - the verdict, with and without shorter ways to say rules about few places
 - what `judge` says about right answers, and about those with one place changed
 - the verdict once more, with a part of one answer printed
+- what `possible` says about every place and everything that can stand there, in each of its
+  reports, at the end, and when it is stopped somewhere on the way
 - when there is no answer, which rules can't hold together: everything else has to break one of
   them, and no rule or place may be named without need
 - whether some of the rules mean the same as others
@@ -54,7 +56,8 @@ A new piece has to come up in `writer.rs`. A test fails until it does.
 
 ## Speed
 
-`trials speed` proves the puzzles of [the speed list](./speed/README.md).
+`trials speed` proves the puzzles of [the speed list](./speed/README.md). `trials possible` takes
+those of them that have several answers, and finds out what can stand where.
 
 ## Another build
 

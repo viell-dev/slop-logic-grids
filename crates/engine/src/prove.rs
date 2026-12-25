@@ -107,13 +107,17 @@ pub fn ask_one(model: &Model, stop: &dyn Fn() -> bool) -> Outcome {
 pub fn ask_any(model: &Model, any_of: &[Literal], stop: &dyn Fn() -> bool) -> Outcome {
     makes_sense(solve_any(model, any_of, stop))
 }
-fn makes_sense(outcome: Result<Outcome, Invalid>) -> Outcome {
+pub fn makes_sense<T>(outcome: Result<T, Invalid>) -> T {
     outcome.unwrap_or_else(|invalid| panic!("the solver was asked nonsense: {invalid}"))
 }
 
 /// An answer that the solver found, seen by the checker, which knows nothing of the conditions. If
 /// they don't agree, one of the two is wrong, and no verdict can be trusted.
-fn confirmed(puzzle: &Puzzle, answer: Answer, stop: &dyn Fn() -> bool) -> Result<Answer, Halted> {
+pub fn confirmed(
+    puzzle: &Puzzle,
+    answer: Answer,
+    stop: &dyn Fn() -> bool,
+) -> Result<Answer, Halted> {
     let broken = check(puzzle, &answer, stop)?;
     let what: Vec<_> = broken.iter().map(|one| one.what).collect();
     assert!(

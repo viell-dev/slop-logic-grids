@@ -17,6 +17,7 @@ and passes the place and the size to a call. Each room is used once.
 | `fill`            | Lists what fits into a gap of a rule. Takes a puzzle, and then a question |
 | `check`           | Says whether an answer is right. Takes a puzzle, and then an answer       |
 | `prove`           | Says how many answers a puzzle has                                        |
+| `possible`        | Says what stands on each place in some answer                             |
 | `clash`           | Names rules that can't hold together, if a puzzle has no answer           |
 | `compare`         | Says whether two rules mean the same. Takes a puzzle, and then a question |
 
@@ -24,6 +25,8 @@ and passes the place and the size to a call. Each room is used once.
 | ------------------- | -------------------------------------------------------------------------------------- |
 | `stop`              | It asks often. Anything but 0 stops it, for example when time or memory is running out |
 | `told`              | Takes [what the call says](../engine/README.md#as-json), before the call comes back    |
+| `listens`           | `possible` asks it whenever it knows more. Anything but 0 asks for a report            |
+| `so_far`            | Takes such a report: the `layers` as they are known by then                            |
 | `failed`            | Hears about a mistake in the engine, as text                                           |
 | `out_of_memory`     | Hears that no memory is left                                                           |
 

@@ -1,5 +1,5 @@
 /** Turns a drawing into the file of a puzzle for the engine, and what the engine says back into marks and cells. */
-import type { Answer, Draft, Offer } from "@logic-grids/engine";
+import type { Answer, Draft, Offer, Options } from "@logic-grids/engine";
 import type { Key, MeantRule, OwnRule, ReadyRule, Tree } from "../document/design";
 import type { DesignDocument } from "../document/document";
 import { gridOf, type Cell, type Place } from "../geometry/names";
@@ -8,6 +8,7 @@ import type { Drawn } from "./drawn";
 import { cellsAt, type Entered, type Layer, type Value } from "./entered";
 import { Plane } from "./plane";
 import { Sights, type Sight } from "./sight";
+import type { Known } from "./survey";
 
 /** Some marks with the word for one of them, as it stands in the sentence of a rule. */
 export interface Named extends Drawn { word: string }
@@ -128,8 +129,15 @@ export class Puzzle {
   }
   /** What an answer from the engine holds, be it to the file or to the question. */
   values(answer: Answer): Values {
+    return this.byPlace(answer);
+  }
+  /** What the engine knows about all answers, by the layers. */
+  options(known: Known): ReadonlyMap<Place, Options>[] {
+    return this.byPlace(known);
+  }
+  private byPlace<T>(told: Record<string, Record<string, T>>): Map<Place, T>[] {
     return [...this.board.layers.keys()].map((ref) => {
-      const held = answer[ref] ?? answer[this.names.get(ref)!] ?? {};
+      const held = told[ref] ?? told[this.names.get(ref)!] ?? {};
       return new Map(Object.entries(held).map(([place, value]) => [this.plane.place(place), value]));
     });
   }

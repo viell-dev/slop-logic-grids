@@ -198,14 +198,27 @@ impl Translation<'_> {
                 continue;
             }
             for (k, held) in held.iter().enumerate() {
-                let Some(held) = held else { continue };
-                let says = says(layer.values.as_deref(), held, answer.at(layer.index, k));
+                if held.is_none() {
+                    continue;
+                }
+                let says = self.says(layer.index, k, answer.at(layer.index, k));
                 model
                     .conditions
                     .extend(says.into_iter().map(|lit| Condition::Or(vec![lit])));
             }
         }
         model
+    }
+
+    /// What holds when this stands on a place of a layer.
+    ///
+    /// # Panics
+    /// When the layer has no such place.
+    #[must_use]
+    pub fn says(&self, layer: usize, place: usize, entry: Option<Entry>) -> Vec<Literal> {
+        let numbers = self.puzzle.layers()[layer].values.as_deref();
+        let held = self.held[layer][place].as_ref();
+        says(numbers, held.expect("it holds something"), entry)
     }
 }
 

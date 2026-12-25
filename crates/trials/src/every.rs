@@ -6,8 +6,11 @@ use logic_grids_engine::rules::{
     Answer, Broken, Halt, Kind, Place, Puzzle, What, check_rules, every_answer,
 };
 use logic_grids_engine::solver::{Model, solve};
-use logic_grids_engine::{Blame, Found, Judgement, Verdict, Wordings, judge, prove, translate};
+use logic_grids_engine::{
+    Blame, Found, Judgement, Options, Verdict, Wordings, judge, possible, prove, translate,
+};
 use serde_json::{Value, json};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What the checker finds by trying everything: what the player sees, with the whole answer.
@@ -68,6 +71,7 @@ fn compare_file(file: &Value, by: &mut Chances) -> Result<(Outcome, Option<usize
         })?;
     }
     said_the_long_way(&puzzle, every.len())?;
+    possibilities(&puzzle, &every, by)?;
     blame(&file, &puzzle, every.is_empty())?;
     if by.percent(30) {
         two_wordings(&file, &puzzle, by)?;
@@ -114,6 +118,52 @@ fn said_the_long_way(puzzle: &Puzzle, count: usize) -> Result<(), String> {
     let found = solutions(&translation.model)?;
     demand(found.is_none_or(|found| found == count.min(2)), || {
         format!("{count} answers, but {found:?} without shorter ways")
+    })
+}
+
+/// What is said about every place has to be what some answer has there, from the first time that
+/// something is known, and also when the search is stopped somewhere.
+fn possibilities(puzzle: &Puzzle, every: &Every, by: &mut Chances) -> Result<(), String> {
+    let mut right = BTreeSet::new();
+    for answer in every.values() {
+        for layer in puzzle.layers() {
+            let seen = layer.places().map(|place| place.index);
+            right.extend(seen.map(|k| (layer.index, k, answer.at(layer.index, k))));
+        }
+    }
+    let agree = |told: &[Options]| {
+        told.iter().try_for_each(|Options { layer, place, all }| {
+            all.iter().try_for_each(|&(entry, known)| {
+                let is = right.contains(&(*layer, place.index, entry));
+                demand(known.is_none_or(|known| known == is), || {
+                    format!("{entry:?} in layer {layer} at {place:?} is {is}, not {known:?}")
+                })
+            })
+        })
+    };
+    let ask = |stop: &dyn Fn() -> bool| {
+        let mut heard = Ok(());
+        let (told, why) = possible(puzzle, stop, &mut |told| {
+            if heard.is_ok() {
+                heard = agree(told);
+            }
+        });
+        heard.and_then(|()| agree(&told))?;
+        let is_all = told
+            .iter()
+            .all(|one| one.all.iter().all(|(_, known)| known.is_some()));
+        demand(is_all || why.is_some(), || "something is left open".into())
+    };
+    let count = Cell::new(0);
+    ask(&|| {
+        count.set(count.get() + 1);
+        false
+    })?;
+    let last = by.below(count.get());
+    count.set(0);
+    ask(&|| {
+        count.set(count.get() + 1);
+        count.get() > last
     })
 }
 

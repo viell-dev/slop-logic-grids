@@ -42,6 +42,14 @@ holds. It asks about one after the other and keeps what it learns. A question su
 anywhere that these two differ?" falls apart like that. As a single condition it can take a hundred
 times as long, because the search wanders between places that have nothing to do with each other.
 
+## Many questions about one model
+
+`solve_each(&model, &questions, &stop, &mut hear)` takes a list of questions: can all literals of
+this one hold together? It tells `hear` whatever it finds out, as soon as it does. Each answer to
+the model settles every question that holds in it, so there are far fewer searches than questions.
+It asks about sixteen open ones at once: is there an answer to any of them? If not, all of them are
+settled too.
+
 ## What can't be together
 
 `clash(&model, &groups, &stop)` takes groups of literals, all of which are wished to be true. If

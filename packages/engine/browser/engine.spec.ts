@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import type { Proof } from "../src/index.ts";
+import type { Possible, Proof } from "../src/index.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../../crates/${path}.json`, import.meta.url), "utf8");
 /** Fourteen cells and thirteen numbers. That takes far longer than any of these tests waits, but little memory. */
@@ -12,6 +12,14 @@ const slow = JSON.stringify({
     each: ["a", ["every", "cell"]],
     must: ["all", "b", ["after", "a", ["every", "cell"]], ["!=", ["value", "x", "a"], ["value", "x", "b"]]],
   }],
+});
+
+/** Twelve numbers in every row and column. Every cell can hold all of them, and that takes hundreds of milliseconds. */
+const wide = JSON.stringify({
+  version: 1,
+  grid: { kind: "square", wide: 12, high: 12 },
+  layers: { x: { on: "cell", from: 1, to: 12 } },
+  rules: ["row", "column"].map((line) => ({ use: "no repeats", with: { digit: "x", group: ["lines", line] } })),
 });
 
 test.beforeEach(async ({ page }) => {
@@ -54,6 +62,22 @@ test("the page keeps working during a proof", async ({ page }) => {
   }, slow);
   expect(proof).toEqual({ verdict: "stopped", why: "time", answers: [] });
   expect(longest).toBeLessThan(500);
+});
+
+test("a page hears what is known while the engine works", async ({ page }) => {
+  const { told, reports, early } = await page.evaluate(async (file) => {
+    const reports: { at: number; layers: Possible["layers"] }[] = [];
+    const told = (await window.engine.possible(file, { ms: 60_000 }, (layers) => reports.push({ at: performance.now(), layers }))) as Possible;
+    return { told, reports, early: performance.now() - reports[0]!.at };
+  }, wide);
+  const count = (layers: Possible["layers"]) => Object.values(layers.x!).reduce((sum, { can }) => sum + can.length, 0);
+  expect(told.verdict).toBe("known");
+  expect(count(told.layers)).toBe(12 ** 3);
+  // The first came well before the end, and each knew more than the one before it.
+  expect(early).toBeGreaterThan(100);
+  const known = reports.map(({ layers }) => count(layers));
+  expect(known.length).toBeGreaterThan(1);
+  expect(known).toEqual([...new Set(known)].sort((a, b) => a - b));
 });
 
 test("a signal ends a proof at once, and the next call works", async ({ page }) => {

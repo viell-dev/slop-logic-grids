@@ -19,6 +19,7 @@
 //! ```
 mod areas;
 mod clash;
+mod each;
 mod encode;
 mod faces;
 mod graph;
@@ -32,6 +33,7 @@ mod together;
 mod watch;
 
 pub use clash::{Clash, clash};
+pub use each::{Heard, solve_each};
 pub use model::{Comparison, Condition, Integer, Invalid, Link, Literal, Model, Op, Other, Spot};
 
 use batsat::{Callbacks, Lit, Solver, SolverInterface, SolverOpts, Theory, TheoryArg, Var, lbool};
@@ -111,7 +113,7 @@ pub fn solve_any(
             if search.ask(&[one])? {
                 return Ok(Some(search.answer()));
             }
-            search.rule_out(one);
+            search.rule_out(&[one]);
         }
         Ok(None)
     };
@@ -289,12 +291,45 @@ impl<'a> Search<'a> {
     /// Whether there is an answer in which all of these literals hold. If there is none, [`Search::why`]
     /// says which of them are to blame.
     fn ask(&mut self, literals: &[Literal]) -> Result<bool, Stopped> {
-        self.theory.schedule.reset();
         let assumed: Vec<_> = literals.iter().map(|&p| self.theory.lit(p)).collect();
-        let found = self.sat.solve_limited_th(&mut self.theory, &assumed);
+        self.assume(&assumed)
+    }
+    fn assume(&mut self, assumed: &[Lit]) -> Result<bool, Stopped> {
+        self.theory.schedule.reset();
+        let found = self.sat.solve_limited_th(&mut self.theory, assumed);
         self.theory.watch.check()?;
         assert_ne!(found, lbool::UNDEF);
         Ok(found == lbool::TRUE)
+    }
+
+    /// Whether there is an answer in which at least one of these holds.
+    fn ask_any(&mut self, any_of: &[Lit]) -> Result<bool, Stopped> {
+        // The clause counts for this question only.
+        let now = self.helper();
+        let mut clause = any_of.to_vec();
+        clause.push(!now);
+        self.sat.add_clause_reuse(&mut clause);
+        let found = self.assume(&[now])?;
+        self.sat.add_clause_reuse(&mut vec![!now]);
+        Ok(found)
+    }
+    /// Something that can only hold when all of these do.
+    fn all_of(&mut self, literals: &[Literal]) -> Lit {
+        if let &[one] = literals {
+            return self.theory.lit(one);
+        }
+        let helper = self.helper();
+        for &p in literals {
+            let p = self.theory.lit(p);
+            self.sat.add_clause_reuse(&mut vec![!helper, p]);
+        }
+        helper
+    }
+    /// One more thing that can hold or not. No condition of the model is about it.
+    fn helper(&mut self) -> Lit {
+        self.theory.schedule.add();
+        self.theory.reasons.push(vec![]);
+        Lit::new(self.sat.new_var(lbool::UNDEF, true), true)
     }
 
     /// Some of the literals from the last question that can't all hold together.
@@ -318,10 +353,10 @@ impl<'a> Search<'a> {
                 .collect(),
         }
     }
-    /// Takes down that there is no answer in which this holds.
-    fn rule_out(&mut self, literal: Literal) {
-        self.sat
-            .add_clause_reuse(&mut vec![self.theory.lit(-literal)]);
+    /// Takes down that there is no answer in which all of these hold.
+    fn rule_out(&mut self, literals: &[Literal]) {
+        let mut clause = literals.iter().map(|&p| self.theory.lit(-p)).collect();
+        self.sat.add_clause_reuse(&mut clause);
     }
     /// Rules out all answers that show the same as the one that was just found.
     fn block(&mut self) {
