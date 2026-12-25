@@ -19,6 +19,9 @@ designer. In [Rules](#rules-that-the-program-can-check) you say what your marks 
 tells you whether the puzzle has exactly one solution. Choose ready-made rules, or [build your
 own](#build-your-own-rule). Read [how newcomers got on with it](./docs/trials/rules-view/README.md).
 
+**[Prototype 26](./docs/plans/prototype-26.md) is in progress.** It smooths the way from a first
+idea to a puzzle that somebody else can solve, and tests that way much harder.
+
 ![A number puzzle in the designer with a thermometer, three dashed cages, black dots, inequality signs and a ringed number, and the settings for lines beside it](./docs/images/designer.png)
 
 ## Run it
