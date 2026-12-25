@@ -14,12 +14,12 @@ const PIECE = wedgeAt(design().fields.get("g1")!.lattice, "g1/f:1,1", [1.5, 1.1]
 const PLACES = { cell: "g1/f:1,1", piece: PIECE, side: "g1/e:1,1,W", corner: "g1/v:1,1", spot: "g1/f:1,1#0", free: "@2.5,2.5" };
 
 /** The caret on a place with a text that waits there, one that is written, or none. */
-function caretAt(place: string, state: "empty" | "waits" | "written" | "held", mark: Partial<TextMark> = {}, heading: Point | null = [1, 0]) {
+function caretAt(place: string, state: "empty" | "waits" | "written" | "held", mark: Partial<TextMark> = {}, heading: Point | null = [1, 0], taken = false) {
   const document = design();
   const target = place.startsWith("@") ? { place, key: "text|#1" } : { place };
   const text: TextMark = { look: LOOK, text: "12", ...(target.key ? { at: place } : {}), ...mark };
   if (state !== "empty") document.edit((draft) => draft.set("start", target.key ?? `text|${place}`, text));
-  const caret = { field: document.fields.get("g1")!, target, heading, held: state === "held" };
+  const caret = { field: document.fields.get("g1")!, target, heading, held: state === "held", taken };
   return caretPicture(document, "start", caret, state === "waits", LOOK);
 }
 
@@ -51,6 +51,17 @@ describe("the caret of Text", () => {
         expect(Math.max(...box.map(([, y]) => y)), name).toBeGreaterThan(bar.at[1] + bar.height / 2);
       }
     }
+  });
+
+  it("lays a wash over a text that the next key replaces, in place of the bar", () => {
+    for (const [name, place] of Object.entries(PLACES)) {
+      const { shapes } = caretAt(place, "waits", {}, [1, 0], true);
+      // The outline with its halo, and the wash.
+      expect(shapes, name).toHaveLength(3);
+      expect(shapes[2]!.attributes.class, name).toBe("taken");
+    }
+    // There is nothing to take in an empty place.
+    expect(caretAt(PLACES.cell, "empty", {}, [1, 0], true).shapes.some((shape) => shape.attributes.class === "taken")).toBe(false);
   });
 
   it("waits in an empty box for a label, which goes nowhere from its place", () => {

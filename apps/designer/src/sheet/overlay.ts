@@ -99,9 +99,9 @@ export function cursorShapes(field: Field, place: Place, stop: Point | null, dra
 
 /**
  * A text that stands at the caret, on the sheet: the box around it, and how far it is turned around its middle. An empty
- * one is the box for a text that is yet to be typed.
+ * one is the box for a text that is yet to be typed. One that is taken lies under a wash, and the next key replaces it.
  */
-export interface Standing { box: Point[]; at: Point; turn: number; empty?: true }
+export interface Standing { box: Point[]; at: Point; turn: number; empty?: true; taken?: true }
 
 /** The bar of the caret: its middle on the sheet, its height, and how far it is turned around its middle. */
 export interface Bar { at: Point; height: number; turn: number }
@@ -136,6 +136,7 @@ export function caretShapes(field: Field, place: Place, way: Point | null, bar: 
     shapes.push(path(shaft, halo), path(shaft, line));
     shapes.push(path(head, { fill: HIGHLIGHT, stroke: "#ffffff", "stroke-width": pixels(0.02 * unit), "stroke-linejoin": "round" }));
   }
+  if (text?.taken) shapes.push(path(closedPath(text.box), { fill: HIGHLIGHT, "fill-opacity": "0.35", class: "taken", ...turned(text) }));
   if (!bar) return shapes;
   const [x, y] = bar.at;
   shapes.push(path(openPath([[x, y - bar.height / 2], [x, y + bar.height / 2]]), {

@@ -70,9 +70,12 @@ const guides = [
 ];
 const dividing = computed(() => active.value === "Divide");
 const names = gridNames(game.sheet.grids);
+const onlyGrid = [...game.sheet.grids].filter(([, grid]) => grid.kind !== "clues").map(([id]) => id);
+/** Where the tool works, unless it is the only grid and nothing else. */
 const gridList = computed(() => {
-  if (!active.value || names.size < 2) return "";
+  if (!active.value) return "";
   const { grids } = whereFor(game.proposal, active.value);
+  if (onlyGrid.length === 1 && grids.length === 1 && grids[0] === onlyGrid[0]) return "";
   return list.format(grids.map((id) => names.get(id)!));
 });
 function aimAt(event: Event) {
@@ -221,7 +224,7 @@ function check() {
             <p v-else-if="brush"><b>Right button</b> · Mark ✕ for “not here”. Start on a ✕ to clear it.</p>
             <p v-else><b>Right button</b> · Erase or cross out a clue.</p>
             <p v-if="pen" class="note">Right-click a clue to cross it out. Close to a side, the side takes priority.</p>
-            <p v-else-if="brush && game.sheet.marks('start').size" class="note">Right-click a clue outside the answer places to cross it out.</p>
+            <p v-else-if="brush && game.sheet.marks('start').size" class="note">A right click also crosses out a clue, except where an answer can go.</p>
             <p v-if="several" class="note">Help follows the selected tool.</p>
             <button type="button" class="quiet" :aria-expanded="help" :title="'Picture help for ' + nameOf(active) + ' (F1)'" @mousedown.prevent @click="help = !help"><Icon name="help" />Show me</button>
           </template>

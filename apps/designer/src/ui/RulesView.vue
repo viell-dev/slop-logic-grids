@@ -384,7 +384,7 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
               </p>
               <p v-else>{{ layerWords(layer) }}</p>
               <label v-if="isWritten(layer)" class="check"><input type="checkbox" :checked="layer.empty" @change="mayBeEmpty" /><span>Cells may stay empty</span></label>
-              <p v-else-if="layer.empty" class="why">Some places stay empty.</p>
+              <p v-else-if="layer.empty" class="why">Not every place gets one.</p>
               <p v-if="printedWords(layer)" class="why">{{ printedWords(layer) }}</p>
               <button v-if="isWritten(layer) && document.meaning.numbers && !keypad" type="button" class="quiet small" @click="setNumbers(document, undefined, false)">Read from End again</button>
             </template>

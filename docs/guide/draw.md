@@ -80,18 +80,18 @@ such as a bracket. Click a ready-made tool to change tools while typing.
 
 ### Digits, letters and texts
 
-| To do this               | Do this                                                                                                        |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| Type digits and letters  | Press 1 for **Given digit** in **Number grids**, click a place and type. The place keeps one character         |
-| Type a run of digits     | Switch on **Continue in the next place**. The caret moves on, Space skips a place, Enter starts the next line  |
-| Turn the way typing goes | With **Continue**, drag out of the place that way, slantwise too. Arrow keys move and turn the caret           |
-| Type longer text         | Choose **Text** (T). Enter or a click elsewhere writes it, Shift+Enter breaks the line                         |
-| Write long labels        | Set **Long texts** to **Run on**. The text then begins at the edge of its cell and goes on over the next ones  |
-| Type on a side or corner | Click near it, or Shift and an arrow. Shift-click writes in a corner of the cell, Alt-click anywhere           |
-| Edit a text              | Double-click it, with **Text** or **Select**. The panel changes its look meanwhile. Enter or Tab writes it     |
-| Paste rows of givens     | Click with **Text** and paste. Each line fills a line of cells, and tabs separate places                       |
-| Type stacks of clues     | With a clue tool of **Picture clues**, click where a stack starts. Space is the next clue, Enter the next line |
-| Leave out clue numbers   | With a clue tool, press Space in an empty slot. Later, double-click the clue and delete its number             |
+| To do this               | Do this                                                                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Type digits and letters  | Press 1 for **Given digit** in **Number grids**, click a place and type. The place keeps one character                                      |
+| Type a run of digits     | Switch on **Continue in the next place**. The caret moves on, Space skips a place, Enter starts the next line                               |
+| Turn the way typing goes | With **Continue**, drag out of the place that way, slantwise too. Arrow keys move and turn the caret                                        |
+| Type longer text         | Choose **Text** (T). Enter or a click elsewhere writes it, Shift+Enter breaks the line                                                      |
+| Write long labels        | Set **Long texts** to **Run on**. The text then begins at the edge of its cell and goes on over the next ones                               |
+| Type on a side or corner | Click near it, or Shift and an arrow. Shift-click writes in a corner of the cell, Alt-click anywhere                                        |
+| Edit a text              | Double-click it, with **Text** or **Select**. The panel changes its look meanwhile. Ctrl+A takes the whole text, and Enter or Tab writes it |
+| Paste rows of givens     | Click with **Text** and paste. Each line fills a line of cells, and tabs separate places                                                    |
+| Type stacks of clues     | With a clue tool of **Picture clues**, click where a stack starts. Space is the next clue, Enter the next line                              |
+| Leave out clue numbers   | With a clue tool, press Space in an empty slot. Later, double-click the clue and delete its number                                          |
 
 ### Symbols
 
