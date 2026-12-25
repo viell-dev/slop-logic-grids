@@ -192,6 +192,11 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     const { puzzle, rules } = reading.value;
     return puzzle && JSON.stringify([puzzle.file(rules), puzzle.answer()]);
   });
+  // A sort of marks that nothing is said about any more can get another name. What is open stays open.
+  watch(rows, (now, before) => {
+    const was = before.find(({ id }) => id === opened.value);
+    if (was) opened.value = now.find(({ sort, keys }) => (was.sort.on === "heavy" ? sort.on === "heavy" : keys.some((key) => was.keys.includes(key))))?.id ?? null;
+  });
   // The proof of a puzzle that is no more isn't worth waiting for. That is told when the author is back here.
   watch(question, (now) => { if (proofs.asked.value !== null && proofs.asked.value !== now) proofs.stop(); }, { immediate: true });
   // A change of the title or the text for the player leaves everything as it is.

@@ -417,6 +417,23 @@ test.describe("with the engine", () => {
     await expect(panel(page)).toContainText("Each is about all cells of its line, seen from there.");
   });
 
+  test("a mark stays open when the author takes back what it is about", async ({ designer, page }) => {
+    await open(designer, puzzle(bare, "crowded-board"));
+    const clue = row(page, "Clue").filter({ hasText: "beside the grid" });
+    await clue.click();
+    const about = panel(page).getByLabel("What Clue is about");
+    await about.selectOption("the first 2 cells");
+    await expect(offers(page, "Clue").getByRole("listitem").first()).toContainText("Fits all 4");
+    await row(page, "Clue in a ring").click();
+    await add(page, offers(page, "Clue in a ring"), "The number on a clue in a ring is the sum of the digits around it.");
+    await clue.click();
+    await about.selectOption("all cells");
+    await expect(offers(page, "Clue").getByRole("listitem")).not.toHaveCount(0);
+    await expect(offers(page, "Clue")).not.toContainText("add up to its number");
+    await expect(clue).toHaveAttribute("aria-expanded", "true");
+    await expect(panel(page).getByRole("alert")).toHaveCount(0);
+  });
+
   /** The marks of End on the sheet, or those of an answer that is there in its place. */
   const answerOn = (page: Page) => page.getByRole("region", { name: "Puzzle" }).locator('[data-layer^="end"] [data-key]');
   /** Their texts. Firefox crashes after a proof when Playwright collects these elements to ask each of them. */
