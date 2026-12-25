@@ -119,11 +119,13 @@ test.describe("with the engine", () => {
     expect(version).toBe(13);
     expect(meaning!.rules.map(({ use }) => use)).toEqual(["no repeats", "so many times", "add up"]);
     await expect(page.locator(".title small")).toHaveText("Saved");
+    // What was proven before a change holds again once it is taken back.
     await page.keyboard.press("Control+z");
     await expect(rulesFor(page, "Cage")).toHaveCount(0);
-    await expect(verdict(page)).toBeHidden();
+    await expect(verdict(page)).toContainText("More than one answer");
     await page.keyboard.press("Control+y");
     await expect(rulesFor(page, "Cage")).toHaveCount(1);
+    await expect(verdict(page)).toContainText("Exactly one answer");
     // The browser keeps the rules like everything else.
     await expect(page.locator(".title small")).toHaveText("Kept in this browser");
     await page.reload();
@@ -318,7 +320,7 @@ test.describe("with the engine", () => {
     await expect(rulesFor(page, "Cage")).toContainText(["End has 4 and 5 there."]);
     await expect(rulesFor(page, "Black dot")).toContainText(["End obeys it"]);
     await prove(page).click();
-    await expect(verdict(page)).toContainText("But End has something else in 2 cells.");
+    await expect(verdict(page)).toContainText("End has something else in 2 cells.");
   });
 
   test("a number that the player can't enter is no part of a verdict", async ({ designer, page }) => {
@@ -333,7 +335,7 @@ test.describe("with the engine", () => {
     await expect(rulesFor(page, "Cage")).toContainText(["End doesn't tell yet"]);
     await prove(page).click();
     await expect(verdict(page)).toContainText("Exactly one answer");
-    await expect(verdict(page)).toContainText("But End has something else in 1 cell.");
+    await expect(verdict(page)).toContainText("End has something else in 1 cell.");
 
     // Printed, it is a clue that the rules know nothing of.
     await designer.button("Start").click();
@@ -386,7 +388,12 @@ test.describe("with the engine", () => {
     await add(page, offers(page, "Clue"), "Every clue is the length of a run of its colour, in order along its line.");
     await prove(page).click();
     await expect(verdict(page)).toContainText("Exactly one answer");
+    await expect(verdict(page)).toContainText("Play has nothing to check yet.");
     await page.screenshot({ path: info.outputPath("empty.png") });
+    await copy(page).click();
+    await expect(verdict(page)).toContainText("It is the one in End.");
+    await expect(verdict(page)).toContainText("A solver can enter it, and Play says that it is solved.");
+    await expect(copy(page)).toHaveCount(0);
     await designer.button("Play").click();
     await expect(page.getByRole("toolbar").or(page.getByRole("complementary")).getByText("Shade").first()).toBeVisible();
   });
@@ -419,6 +426,7 @@ test.describe("with the engine", () => {
     file.play = { answers: { Write: { choices: "12345" } } };
     file.meaning!.numbers = { from: 1, to: 5 };
   };
+  const copy = (page: Page) => panel(page).getByRole("button", { name: "Copy the answer to End" });
   const clash = (page: Page) => panel(page).getByRole("list", { name: "Rules that can't hold together" });
 
   test("two answers can be looked at in the place of End, with what tells them apart", async ({ designer, page }, info) => {
@@ -462,11 +470,52 @@ test.describe("with the engine", () => {
     await designer.button("Start").click();
     await open(designer, puzzle((file) => { file.end["text|g1/f:0,0"]!.text = "4"; }));
     await prove(page).click();
-    await expect(verdict(page)).toContainText("But End has something else in 1 cell.");
+    await expect(verdict(page)).toContainText("End has something else in 1 cell.");
+    await expect(verdict(page)).toContainText("Play goes by End, so it would refuse this answer.");
     await expect(outlines(page, "selection")).toHaveCount(1);
     expect(await textsOn(page)).not.toEqual(right);
     await onSheet(page, "The answer").click();
     await expect.poll(() => textsOn(page)).toEqual(right);
+
+    // It can be copied there, and undo takes that back.
+    await copy(page).click();
+    await expect(verdict(page)).toContainText("It is the one in End.");
+    await expect(onSheet(page, "End")).toHaveCount(0);
+    await expect.poll(() => textsOn(page)).toEqual(right);
+    await page.keyboard.press("Control+z");
+    await expect(verdict(page)).toContainText("End has something else in 1 cell.");
+    await expect.poll(() => textsOn(page)).not.toEqual(right);
+  });
+
+  test("a wrong shade shows although the digit in the same cell is missing", async ({ designer, page }, info) => {
+    await open(designer, puzzle((file) => {
+      delete file.end["text|g1/f:1,0"];
+      file.end["fill|g1/f:1,0"] = { look: Object.entries(file.looks).find(([, look]) => "paint" in look)![0] };
+    }, "stonefruit", "../../../docs/trials/rules-view/puzzles"));
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("End has something else in 1 cell. End lacks something in 1 cell.");
+    await page.screenshot({ path: info.outputPath("both.png") });
+    await copy(page).click();
+    await expect(verdict(page)).toContainText("It is the one in End.");
+  });
+
+  test("a digit that the solver has no key for is named, and leads to the keypad", async ({ designer, page }, info) => {
+    await open(designer, puzzle((file) => {
+      file.play = { answers: { Write: { choices: "1234" } } };
+      file.meaning!.numbers = { from: 1, to: 5 };
+    }));
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("It is the one in End.");
+    await expect(verdict(page)).toContainText("The keypad in Play lacks 5.");
+    await expect(verdict(page)).not.toContainText("A solver can enter it");
+    await page.screenshot({ path: info.outputPath("keypad.png") });
+    await panel(page).getByRole("button", { name: "Open the answer tools" }).click();
+    const tools = page.getByRole("region", { name: "Answer tools" });
+    await expect(tools).toBeFocused();
+    await tools.getByRole("button", { name: "Use characters from End" }).click();
+    await show(designer);
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("A solver can enter it, and Play says that it is solved.");
   });
 
   test("a rule about marks that the file doesn't know can be removed", async ({ designer, page }, info) => {
@@ -567,7 +616,7 @@ test.describe("with the engine", () => {
     await expect(verdict(page)).toBeHidden();
   });
 
-  test("every change takes the verdict away, and only a proof brings it back", async ({ designer, page }) => {
+  test("a change takes the verdict away, and only undo or a proof brings it back", async ({ designer, page }) => {
     await open(designer, puzzle(({ meaning }) => meaning!.rules.push({ use: "no repeats nearby", with: { digit: "@Write", touch: "by side" } })));
     const remove = (name: string) => rulesFor(page, name).first().getByRole("button", { name: "Remove this rule" }).click();
     const highest = async (number: string) => {
@@ -583,36 +632,38 @@ test.describe("with the engine", () => {
     const undo = () => page.keyboard.press("Control+z");
     const changes: [what: string, does: () => Promise<unknown>][] = [
       ["other numbers", () => highest("6")],
-      ["undo", undo],
       ["another word in a rule", () => rulesFor(page, "everywhere").getByRole("combobox").selectOption("by side or corner")],
-      ["undo", undo],
-      ["redo", () => page.keyboard.press("Control+y")],
-      ["undo", undo],
       ["another number in a rule", async () => {
         await rulesFor(page, "Black dot").getByRole("spinbutton").fill("3");
         await page.keyboard.press("Enter");
       }],
-      ["undo", undo],
       ["a rule less", () => remove("Cage")],
       ["a rule more", async () => {
         await row(page, "Cage").click();
-        await add(page, offers(page, "Cage"), "add up to its number");
+        await add(page, offers(page, "Cage"), "No digit repeats in a cage.");
       }],
-      ["a mark less in Start", () => draw("Start", "Symbol", [4, 4.5])],
-      ["undo", undo],
-      ["a digit less in End", () => draw("End", "Text", [0.5, 0.5])],
-      ["undo", undo],
     ];
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("Exactly one answer");
     for (const [what, does] of changes) {
-      await prove(page).click();
-      await expect(verdict(page), `before ${what}`).toBeVisible();
       await does();
       await expect(verdict(page), what).toBeHidden();
       await expect(prove(page), what).toBeEnabled();
+      await undo();
+      await expect(verdict(page), `${what}, taken back`).toContainText("Exactly one answer");
     }
-    // What the player reads is nothing that the program proves anything about.
+    // Another proof for the changed puzzle doesn't touch the first one.
+    await remove("Cage");
     await prove(page).click();
+    await expect(verdict(page)).toContainText("More than one answer");
+    await undo();
     await expect(verdict(page)).toContainText("Exactly one answer");
+    await draw("Start", "Symbol", [4, 4.5]);
+    await expect(verdict(page)).toBeHidden();
+    await undo();
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("It is the one in End.");
+    // What the player reads is nothing that the program proves anything about.
     await rulesFor(page, "Cage").getByRole("button", { name: "Put this sentence into the text for the player" }).click();
     await expect(page.getByRole("complementary", { name: "Rules for the player" })).toContainText("add up to its number");
     await expect(verdict(page)).toContainText("Exactly one answer");

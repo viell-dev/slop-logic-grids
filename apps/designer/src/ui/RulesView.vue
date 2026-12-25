@@ -40,7 +40,7 @@ import { startEngine } from "#engine";
  * A website that is built without the engine only lists the marks. `revision` tells when the design has changed.
  */
 const props = defineProps<{ document: DesignDocument; revision: number; rules: string; toolsets: readonly Toolset[] }>();
-const emit = defineEmits<{ write: [rules: string]; done: []; read: [kind: "fills" | "borders", divide: boolean] }>();
+const emit = defineEmits<{ write: [rules: string]; done: []; read: [kind: "fills" | "borders", divide: boolean]; setup: [] }>();
 const zoomed = defineModel<number>("zoom", { required: true });
 
 const ruling = useRuling(props.document, () => props.revision, () => props.toolsets);
@@ -430,8 +430,14 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
 
       <section v-if="startEngine" class="prove">
         <div v-if="verdict" class="verdict" :class="verdict.is" role="status">
-          <strong>{{ verdict.title }}</strong><span>{{ verdict.words }}{{ proving === null ? "" : " Looking for those that can't go together …" }}</span>
+          <strong>{{ verdict.title }}</strong>
+          <span v-if="verdict.words">{{ verdict.words }}{{ proving === null ? "" : " Looking for those that can't go together …" }}</span>
+          <ul v-if="verdict.checks.length">
+            <li v-for="{ isRight, words } in verdict.checks" :key="words" :class="{ right: isRight }"><Icon :name="isRight ? 'check' : 'warning'" /><span>{{ words }}</span></li>
+          </ul>
         </div>
+        <button v-if="verdict?.copies" type="button" class="quiet" title="Undo takes it back" @click="ruling.copy()">Copy the answer to End</button>
+        <button v-if="verdict?.setup" type="button" class="quiet" title="Shows End with what the solver can enter" @click="$emit('setup')">Open the answer tools</button>
         <ul v-if="clash.length" class="clash" aria-label="Rules that can't hold together">
           <li v-for="{ index, spots, words } in clash" :key="index">
             <button type="button" class="quiet" @click="openRule(index)" @pointerenter="point(null, spots)" @pointerleave="point(null)" @focus="point(null, spots)" @blur="point(null)">{{ words }}</button>
@@ -524,6 +530,9 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
   .verdict { display: grid; gap: 0.125rem; padding: 0.5rem 0.625rem; border-left: 4px solid var(--quiet); border-radius: 0.1875rem; background: var(--raised); }
   .verdict strong { font-size: 1rem; }
   .verdict.one { border-color: #5fc27e; }
+  .verdict li { display: flex; gap: 0.375rem; color: #ffcf85; }
+  .verdict li.right { color: #7fd69a; }
+  .verdict .icon { flex: none; width: 0.875rem; height: 1.25em; }
   .verdict:is(.more, .none) { border-color: #ff9a8d; }
 }
 /* A narrow window has no room for the text of the player beside the blocks. */
