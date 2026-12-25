@@ -63,6 +63,15 @@ export function choicesOf(used: Set<string>): string[] {
   return [...choices].sort();
 }
 
+/** A 0 in Start is a digit like the others, also if End adds none. Without another digit in End, nobody knows that it is one. */
+function printsZero(document: DesignDocument, grids: ReadonlySet<string>, long: boolean): boolean {
+  return [...document.marks("start")].some(([key, mark]) => {
+    if (!("text" in mark) || !(long ? /^\d*0\d*$/ : /^0$/).test(answerText(mark.text))) return false;
+    const cell = placeOf(key);
+    return grids.has(gridOf(cell) ?? "") && !!document.fields.of(cell)?.cells.has(cell);
+  });
+}
+
 /** Both panels show the same buttons. Only a full set of digits puts zero below eight. */
 export function keypadFor(choices: string[]) {
   const sequence = choices.join("");
@@ -170,7 +179,8 @@ export function propose(document: DesignDocument, repeated?: ReadonlySet<Key>): 
   const grids = gridsFor(document, "Write", on);
   const enabled = new Set(grids);
   long = settings?.long ?? long;
-  const choices = settings?.choices ? [...new Set(characters(visibleCharacters(settings.choices)))].sort() : choicesOf(used);
+  const choices = settings?.choices ? [...new Set(characters(visibleCharacters(settings.choices)))].sort()
+    : choicesOf([...used].some((key) => /^\d$/.test(key)) && printsZero(document, enabled, long) ? new Set([...used, "0"]) : used);
   const ignoreCase = !!settings?.ignoreCase;
   const compare = ignoreCase ? fold : (key: string) => key;
   const offered = new Set(choices.map(compare));
