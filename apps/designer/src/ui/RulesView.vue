@@ -405,6 +405,7 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
                 <option v-for="(words, entry) in ENTRIES" :key="entry" :value="entry">{{ words }}</option>
               </select>
             </label>
+            <p v-if="startEngine && unread && reading.rules.length" class="why">{{ counted(reading.rules.length, "rule") }} can't be shown until that is clear.</p>
           </template>
         </section>
 

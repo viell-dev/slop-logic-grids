@@ -224,6 +224,8 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
       const general = problems.filter(({ rule }) => rule === undefined);
       if ("problems" in said || general.length) {
         trouble.value = (general.length ? general : problems).map(({ text }) => text).join(" ");
+        // Without a sentence, the author still sees which rules there are, and can take them out.
+        lines.value = lines.value.map(({ index, parts }) => ({ index, parts: parts.length ? parts : [nameOfRule(rules[index]!)], state: { is: "open", words: "" } }));
         return;
       }
       lines.value = said.parts.map((parts, index) => ({ index, parts, state: WAITING }));
@@ -356,6 +358,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
   };
 }
 
+const nameOfRule = (rule: MeantRule): string => ("use" in rule ? `“${rule.use}”` : "A rule of your own");
 const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const openIn = (puzzle: Puzzle): State => ({ is: "open", words: isBlank(puzzle) ? "End is still empty, so it can't tell" : "End doesn't tell yet" });

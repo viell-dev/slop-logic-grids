@@ -118,7 +118,7 @@ fn what_does_not_exist_is_named() {
         ),
         (
             json!(["not", true, false]),
-            "must: 'not' takes 1 parts, not 2.",
+            "must: 'not' takes 1 part, not 2.",
         ),
         (
             json!(["=", 1, 1.5]),
