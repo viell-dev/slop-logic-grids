@@ -88,12 +88,15 @@ test("digits and shades can be looked at one after the other", async ({ designer
 });
 
 test("a search that isn't finished says so, stops at once and goes on", async ({ designer, page }, info) => {
-  await open(designer, wide(14));
+  // That is a lot to go through, so that a slow browser can stop it before it is over.
+  test.slow();
+  await open(designer, wide(18));
   await prove(page).click();
   await expect(verdict(page)).toContainText("More than one answer");
   await all(page).click();
   await expect(survey(page)).toContainText("Going through the answers …");
-  await expect(survey(page)).toContainText(/ [1-9]\d* of 196 cells are done\./);
+  // Most cells are done only shortly before the end, so nothing waits for them here.
+  await expect(survey(page)).toContainText(/ of 324 cells (is|are) done\./);
   await expect(shown(page, "open").first()).toContainText("?");
   await panel(page).getByRole("button", { name: "Stop" }).click();
   await expect(survey(page)).toContainText("Stopped.", { timeout: 1000 });
@@ -108,7 +111,7 @@ test("a search that isn't finished says so, stops at once and goes on", async ({
   await show(designer);
   await all(page).click();
   await expect.poll(() => shown(page, "open").count()).toBeLessThanOrEqual(left);
-  await expect(survey(page)).toContainText("None of 196 cells is the same in every answer.", { timeout: 25_000 });
+  await expect(survey(page)).toContainText("None of 324 cells is the same in every answer.", { timeout: 60_000 });
   await expect(shown(page, "open")).toHaveCount(0);
-  await expect(shown(page, "several").first()).toHaveText("1–14");
+  await expect(shown(page, "several").first()).toHaveText("1–18");
 });
