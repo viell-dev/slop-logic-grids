@@ -5,7 +5,8 @@ import { newDesign, type Size } from "../document/newDesign";
 import { sidesOf } from "../geometry/shape";
 import { Plane } from "./plane";
 
-const sizes: Size[] = [{ kind: "square", columns: 5, rows: 3 }, { kind: "triangle", side: 3 }];
+/** The second of them would meet itself at a corner if the next grid only had lines of its own. */
+const sizes: Size[] = [{ kind: "square", columns: 5, rows: 3 }, { kind: "square", columns: 4, rows: 2 }, { kind: "triangle", side: 3 }];
 
 describe.each(sizes)("Grids of a $kind", (size) => {
   const [entry] = newDesign(size).grids.values();
