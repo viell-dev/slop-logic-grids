@@ -16,6 +16,9 @@ pub struct Fill {
     pub of: Of,
     /// What it is for. Nothing if the words say that already.
     pub help: &'static str,
+    /// The same with another word on its block, as an author may look for that one: how the file says
+    /// it, and the words on the block.
+    pub alike: Vec<(Value, String)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -57,8 +60,10 @@ impl Build {
         let places = &at(self.rule(), path)[1];
         let rule = put(self.rule(), path, json!([name, places]));
         let mut fills = self.fills_in(&rule, &["each".into(), 1.into()])?;
+        let named = |with: &mut Value| *with = json!([name, with]);
         for fill in &mut fills.all {
-            fill.with = json!([name, fill.with]);
+            named(&mut fill.with);
+            fill.alike.iter_mut().for_each(|(with, _)| named(with));
         }
         Ok(fills)
     }
@@ -149,6 +154,9 @@ impl Gap<'_> {
             known.push(fill.with.clone());
             is_new
         });
+        for fill in &mut all {
+            fill.alike.retain(|(with, _)| !known.contains(with));
+        }
         Fills {
             all,
             number: symbols.is_empty() && self.fits(&1.into()),
@@ -178,6 +186,7 @@ impl Gap<'_> {
                         text: format!("{} is {symbol}", self.called(cell)),
                         of: Of::Thing,
                         help: "It holds this one of the symbols or colours.",
+                        alike: vec![],
                     });
                 }
             }
@@ -193,6 +202,7 @@ impl Gap<'_> {
                         ),
                         of: Of::Thing,
                         help: "Both cells lie in one area.",
+                        alike: vec![],
                     });
                 }
             }
@@ -203,6 +213,7 @@ impl Gap<'_> {
                 text: format!("___ is {word}"),
                 of: Of::Piece,
                 help: "What is left of the number when it is divided by 2 tells that.",
+                alike: vec![],
             });
         }
         let is_wall = |layer: &Layer| {
@@ -232,12 +243,14 @@ impl Gap<'_> {
                     text: format!("the {line} passes through {place}"),
                     of: Of::Thing,
                     help: "It is on at least one of the sides there.",
+                    alike: vec![],
                 });
                 phrases.push(Fill {
                     with: json!(["=", ["count", one, sides, on], 1]),
                     text: format!("the {line} ends at {place}"),
                     of: Of::Thing,
                     help: "It is on exactly one of the sides there.",
+                    alike: vec![],
                 });
             }
         }
@@ -263,6 +276,12 @@ impl Gap<'_> {
         let kept = kept.map(|k| step(self.path, k));
         let block = blocks.find(self.path);
         let text = block.map(|block| blocks.text(block, kept.as_deref()));
+        let alike = block.map_or_default(|block| blocks.exchanged(block, kept.as_deref()));
+        let alike = alike.into_iter().map(|(path, word, text)| {
+            let path = &path[self.path.len()..];
+            (put(&with, path, word), text)
+        });
+        let alike = alike.filter(|(with, _)| self.fits(with)).collect();
         // The other side of a comparison tells what is likely here.
         let beside = self.beside().and_then(|path| blocks.find(&path));
         let is_counted = match (self.hole.slot.is, block, beside) {
@@ -277,6 +296,7 @@ impl Gap<'_> {
             text: text.unwrap_or_default(),
             of: if is_counted { Of::Counted } else { of },
             help,
+            alike,
         }
     }
 
