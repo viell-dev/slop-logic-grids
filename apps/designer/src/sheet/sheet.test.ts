@@ -509,6 +509,22 @@ describe("the look at the next mark", () => {
     expect(number).toEqual(markShapes(scene, "text|g1/f:0,0", bare)!.shapes);
   });
 
+  it("shows a symbol faintly in the corner of a cell, and paler where a click would take it away", () => {
+    const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }));
+    const scene = sceneOf(document);
+    const spot = "g1/f:0,0#0";
+    const dot: Mark = { look: { shape: "circle", ink: "#1a1a1a", size: 0.24 } };
+    const key = `symbol|${spot}`;
+    const [added] = previewShapes(scene, [{ key, value: dot }], spot).shapes;
+    expect(added!.children).toEqual(markShapes(scene, key, dot)!.shapes);
+    expect(added!.attributes.opacity).toBeLessThan(0.5);
+    document.edit((draft) => draft.set("start", key, dot));
+    const { shapes: [going], hides } = previewShapes(sceneOf(document), [{ key, value: undefined }], spot);
+    expect(hides).toEqual([key]);
+    expect(going!.children).toEqual(added!.children);
+    expect(going!.attributes.opacity).toBeLessThan(added!.attributes.opacity as number);
+  });
+
   it("shows only what a click does to its own piece, not the rest of the fill that it writes again", () => {
     const document = new DesignDocument(newDesign({ kind: "square", columns: 2, rows: 2 }));
     const scene = sceneOf(document);

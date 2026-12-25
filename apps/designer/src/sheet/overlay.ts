@@ -36,7 +36,7 @@ export function previewShapes(scene: Scene, edits: readonly Edit[], place: Place
   const added = edits.filter((edit): edit is { key: string; value: Mark } => edit.value !== undefined && covers(scene, placeOfMark(edit.key, edit.value), place));
   const kind = readPlace(place)?.kind;
   const after = edits.some(({ key }) => kindOf(key) === "symbol" || kindOf(key) === "text") ? sceneAfter(scene, drawing, edits) : null;
-  if (after && (kind === "side" || kind === "corner" || rowsOn(after, drawing, place).some(({ keys }) => keys.length > 1))) {
+  if (after && (kind === "side" || kind === "corner" || kind === "spot" || rowsOn(after, drawing, place).some(({ keys }) => keys.length > 1))) {
     const [now, then] = [marksOf(scene, drawing)!, marksOf(after, drawing)!];
     const own = new Set(added.map(({ key }) => key));
     const staying = after.row(drawing, place);
@@ -52,14 +52,14 @@ export function previewShapes(scene: Scene, edits: readonly Edit[], place: Place
     ];
     return { shapes, hides: [...borders, ...scene.row(drawing, place)] };
   }
-  const pale = field && kind !== "free" ? [path(closedPath(pieceOutline(field, place)), { fill: paperOf(field, slicesAt(field.lattice, place).cell) ?? SHEET, "fill-opacity": 0.55 })] : [];
+  const pale = field && (kind === "cell" || kind === "part") ? [path(closedPath(pieceOutline(field, place)), { fill: paperOf(field, slicesAt(field.lattice, place).cell) ?? SHEET, "fill-opacity": 0.55 })] : [];
   if (added.length) {
     // A clue that only loses its paint keeps its number, which stays as it is over the place that grows pale.
     const bared = added.filter(({ key, value }) => "text" in value && !fillsPlace(key, value) && loses(scene, drawing, key));
     if (bared.length) return { shapes: [...pale, ...bared.flatMap(({ key, value }) => markShapes(scene, key, value, drawing)?.shapes ?? [])], hides: [] };
     return { shapes: [group(added.flatMap(({ key, value }) => markShapes(scene, key, value, drawing)?.shapes ?? []), { opacity: FAINT })], hides: [] };
   }
-  return { shapes: kind === "cell" || kind === "part" ? pale : [], hides: [] };
+  return { shapes: pale, hides: [] };
 }
 
 /** Whether a text fills its place with a paint as it is now. */
