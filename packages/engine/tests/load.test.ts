@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { loadEngine, type Built, type Check, type Clash, type Fits, type Offers, type Proof, type Sentences } from "../src/index.ts";
+import { loadEngine, type Built, type Check, type Clash, type Fits, type Offers, type Possible, type Proof, type Sentences } from "../src/index.ts";
 
 const at = (path: string) => new URL(path, import.meta.url);
 const wasm = readFileSync(at("../dist/engine.wasm"));
@@ -87,10 +87,40 @@ test("rules that can't hold together are named", () => {
   expect(told.rules.length).toBeGreaterThan(1);
 });
 
+/** Everything that a report knows is in the end, and it leaves nothing out without saying so. */
+function isPartOf(known: Possible["layers"], end: Possible["layers"]): boolean {
+  return Object.entries(end).every(([layer, places]) => Object.entries(places).every(([place, { can: all }]) => {
+    const { can, open = [] } = known[layer]![place]!;
+    return can.every((one) => all.includes(one)) && all.every((one) => can.includes(one) || open.includes(one));
+  }));
+}
+
+test("what each place can hold is told while it is found out", () => {
+  const { answers: [answer] } = engine.prove(campers, long) as Proof;
+  const { verdict, layers } = engine.possible(campers, long) as Possible;
+  expect(verdict).toBe("known");
+  // With one answer, every place that isn't printed has what is in there.
+  expect(Object.keys(layers)).toEqual(["tent"]);
+  for (const [place, options] of Object.entries(layers.tent!)) expect(options).toEqual({ can: [answer!.tent![place]] });
+
+  const file = JSON.parse(campers) as { rules: unknown[] };
+  file.rules.pop();
+  const text = JSON.stringify(file);
+  const reports: Possible["layers"][] = [];
+  const all = engine.possible(text, long, (soFar) => reports.push(soFar)) as Possible;
+  expect(Object.values(all.layers.tent!).some(({ can }) => can.length > 1)).toBe(true);
+  expect(reports.length).toBeGreaterThan(0);
+  for (const report of reports) expect(isPartOf(report, all.layers)).toBe(true);
+  expect(engine.possible("{}", long)).toEqual(engine.read("{}"));
+});
+
 test("the caller says when to stop, and hears why", () => {
   expect(engine.prove(campers, { ms: 0 })).toEqual({ verdict: "stopped", why: "time", answers: [] });
   expect(engine.check(campers, { tent: {} }, { ms: 0 })).toEqual({ verdict: "stopped", why: "time" });
   expect(engine.clash(campers, { ms: 0 })).toEqual({ verdict: "stopped", why: "time" });
+  const { layers, ...told } = engine.possible(campers, { ms: 0 }) as Possible;
+  expect(told).toEqual({ verdict: "stopped", why: "time" });
+  expect(Object.values(layers.tent!).every(({ can, open }) => !can.length && open!.length === 2)).toBe(true);
   expect(engine.prove(campers, { ...long, megabytes: 1 })).toEqual({ verdict: "stopped", why: "memory", answers: [] });
 });
 
@@ -105,6 +135,7 @@ test("nothing is left over after memory ran out", () => {
   });
   const all = { ms: Infinity, megabytes: Infinity };
   expect(engine.prove(huge, all)).toEqual({ verdict: "stopped", why: "memory", answers: [] });
+  expect(engine.possible(huge, all)).toEqual({ verdict: "stopped", why: "memory", layers: {} });
   expect((engine.prove(campers, long) as Proof).verdict).toBe("one");
 }, 120_000);
 
@@ -115,7 +146,7 @@ test("a mistake in the engine is told in words", async () => {
     heard.push(read(from, size));
     throw new Error("failed");
   };
-  const env = { stop: () => 0, told() {}, out_of_memory() {}, failed };
+  const env = { stop: () => 0, told() {}, listens: () => 0, so_far() {}, out_of_memory() {}, failed };
   const { instance } = await WebAssembly.instantiate(wasm, { env });
   const exports = instance.exports as {
     memory: WebAssembly.Memory; room(size: number): number; read(at: number, size: number): void;

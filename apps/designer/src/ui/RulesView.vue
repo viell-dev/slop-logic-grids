@@ -15,6 +15,7 @@ import type { Subject } from "../meaning/sight";
 import { toolName } from "../play/proposal";
 import { HIGHLIGHT } from "../sheet/overlay";
 import { marksAt } from "../sheet/hits";
+import { surveyShapes } from "../sheet/surveyShapes";
 import { extentOf } from "../sheet/picture";
 import { sceneOf } from "../sheet/scene";
 import { covered, coveredBy, outlineShapes } from "../sheet/selected";
@@ -45,7 +46,7 @@ const emit = defineEmits<{ write: [rules: string]; done: []; read: [kind: "fills
 const zoomed = defineModel<number>("zoom", { required: true });
 
 const ruling = useRuling(props.document, () => props.revision, () => props.toolsets, props.proofs);
-const { reading, rows, entered, unread, linesOf, silent, trouble, lines, verdict, answer, onSheet, proving, opened, choices, hindrance } = ruling;
+const { reading, rows, entered, unread, linesOf, silent, trouble, lines, verdict, answer, survey, layer, onSheet, proving, opened, choices, hindrance } = ruling;
 const building = useBuilding(props.document, ruling);
 const editing = building.index;
 
@@ -118,7 +119,9 @@ const broken = computed(() => {
   const told = editing.value === null ? lines.value : edited.value ? [edited.value] : [];
   return told.flatMap(({ state }) => ("spots" in state ? state.spots.map(({ cells }) => cells) : []));
 });
-const marked = computed(() => (pointed.value || opened.value || editing.value !== null ? [] : verdict.value?.cells ?? []));
+const marked = computed(() => (pointed.value || opened.value || editing.value !== null || answer.value === "all" ? [] : verdict.value?.cells ?? []));
+/** What all answers have together, as far as it isn't the same in each of them. */
+const spread = computed(() => (survey.value && visible.value ? surveyShapes(sceneOf(onSheet.value, shown.value), survey.value) : []));
 
 const around = (cells: readonly Cell[]) => {
   const field = cells.length ? props.document.fields.get(gridOf(cells[0]!)!) : undefined;
@@ -140,9 +143,9 @@ const covers = computed(() => {
 function outline() {
   const one = 1 / (UNIT * view.value.zoom);
   sheet?.setSelection([...covers.value.lit, ...covers.value.marked].flatMap((cover) => outlineShapes(cover, one, false, HIGHLIGHT)));
-  sheet?.setOverlay(covers.value.broken.flatMap((cover) => outlineShapes(cover, one, false, RED, PINK)));
+  sheet?.setOverlay([...spread.value, ...covers.value.broken.flatMap((cover) => outlineShapes(cover, one, false, RED, PINK))]);
 }
-watch([covers, scale], outline);
+watch([covers, spread, scale], outline);
 
 // ---- The panel ---------------------------------------------------------------------------------------------------------
 
@@ -239,11 +242,14 @@ function makeWalls(row: Row) {
   countAsWalls(props.document, row);
 }
 
-/** Puts End on the sheet, or one of the answers that the engine found. */
-function look(at: number | null) {
-  answer.value = at;
+/** Puts End on the sheet, or one of the answers that the engine found, or what all answers have together. */
+function look(at: number | "all" | null) {
+  if (at === "all") void ruling.showAll();
+  else answer.value = at;
   visible.value = true;
 }
+/** What the player enters, to look at one of them in all answers. */
+const layers = computed(() => (survey.value && entered.value ? entered.value.layers.map(({ word }) => upper(plural(word, 2))) : []));
 const toggle = (about: string) => ruling.open(opened.value === about ? null : about);
 function add({ rule }: Choice) {
   ruling.open(null);
@@ -447,6 +453,15 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
         <div v-if="verdict?.answers.length" class="found" role="group" aria-label="On the sheet">
           <button type="button" :aria-pressed="answer === null" @click="look(null)">End</button>
           <button v-for="({ name }, i) in verdict.answers" :key="i" type="button" :aria-pressed="answer === i" @click="look(i)">{{ name }}</button>
+          <button v-if="verdict.hasMore" type="button" :aria-pressed="answer === 'all'" title="Shows what is the same in every answer, and what isn't" @click="look('all')">All answers</button>
+        </div>
+        <div v-if="survey" class="survey">
+          <div v-if="layers.length > 1" class="found" role="group" aria-label="What to look at in all answers">
+            <button v-for="(words, i) in layers" :key="i" type="button" :aria-pressed="layer === i" @click="layer = i">{{ words }}</button>
+          </div>
+          <p :role="proving === null ? 'status' : undefined">{{ survey.words }}</p>
+          <p v-if="survey.signs" class="why">{{ survey.signs }}</p>
+          <button v-if="proving === null && survey.longer" type="button" class="quiet" @click="ruling.goOn(survey.longer)">{{ survey.goesOn }}</button>
         </div>
         <template v-if="reading.rules.length">
           <p v-if="silent.things.length" class="why">No rule speaks about: {{ silent.things.join(", ") }}.</p>
@@ -524,9 +539,10 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
   /* With large letters, these rules leave room for the lists above them. */
   .clash { max-height: min(9rem, 16vh); overflow-y: auto; }
   .clash button { justify-content: flex-start; width: 100%; padding: 0.25rem 0.5rem; border: 0; border-left: 2px solid #ff9a8d; border-radius: 0; text-align: left; }
-  .found { display: flex; gap: 0.25rem; }
-  .found button { flex: 1; }
+  .found { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+  .found button { flex: 1 0 auto; padding-inline: 0.5rem; }
   .found [aria-pressed="true"] { border-color: var(--end); background: var(--end); color: var(--ink); }
+  .survey { display: grid; gap: 0.25rem; }
   .seconds { min-width: 2.5rem; color: var(--quiet); font-variant-numeric: tabular-nums; text-align: right; }
   .verdict { display: grid; gap: 0.125rem; padding: 0.5rem 0.625rem; border-left: 4px solid var(--quiet); border-radius: 0.1875rem; background: var(--raised); }
   .verdict strong { font-size: 1rem; }

@@ -10,6 +10,7 @@ mod mixed;
 mod offers;
 mod order;
 mod pieces;
+mod possible;
 mod prove;
 mod puzzles;
 mod ready;

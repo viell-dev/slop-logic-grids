@@ -10,6 +10,7 @@ const USAGE: &str = "Usage:
   trials every [seconds] [first seed]            compares with trying every answer
   trials judge [seconds] [first seed] [solver]   compares with a solver of MiniZinc
   trials speed [seconds for each] [part of a name]
+  trials possible [seconds for each] [part of a name]
   trials lines [count] [first seed]              prints random puzzles with what the engine says
   trials list                                    prints those that are kept in files, the same way";
 
@@ -21,7 +22,7 @@ fn main() -> ExitCode {
         None => Some(otherwise),
     };
     let Some((amount, first)) = number(1, 60).zip(match args.first() {
-        Some(&"speed") => Some(0),
+        Some(&("speed" | "possible")) => Some(0),
         _ => number(2, 1),
     }) else {
         eprintln!("{USAGE}");
@@ -39,6 +40,10 @@ fn main() -> ExitCode {
             })
         }
         Some(&"speed") => speed::run(amount, args.get(2).unwrap_or(&"")),
+        Some(&"possible") => {
+            speed::run_possible(amount, args.get(2).unwrap_or(&""));
+            0
+        }
         Some(&"lines") => {
             print_lines(amount, first);
             0

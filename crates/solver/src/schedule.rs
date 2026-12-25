@@ -92,6 +92,11 @@ impl Schedule {
         }
     }
 
+    /// There is one more variable. No condition is about it.
+    pub fn add(&mut self) {
+        // Number 0 stands for nothing, so nobody watches it.
+        self.owner.push(0);
+    }
     pub fn levels(&self) -> usize {
         self.guesses.len()
     }

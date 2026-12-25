@@ -28,6 +28,8 @@ export interface Verdict {
   cells: Cell[];
   /** What the engine found, to look at in the place of End. */
   answers: { name: string; values: Values }[];
+  /** Whether there is more to know about what all answers have together. */
+  hasMore: boolean;
   /** Rules that can't hold together, by their position, with the places where they get in each other's way. */
   clash: { index: number; spots: Spot[] }[];
   /** So many minutes could be enough for what couldn't be told. */
@@ -37,7 +39,7 @@ export interface Verdict {
 /** `hurdlesOf` tells what is in a solver's way, for an End that shows the answer or for one that will. */
 export function verdictOn({ proof, minutes, clash }: Found, puzzle: Puzzle, hurdlesOf: (values: Values, isShown: boolean) => Hurdle[]): Verdict {
   const [one, other] = proof.answers.map((answer) => puzzle.values(answer));
-  const verdict = { words: "", checks: [], copies: false, setup: false, cells: [], answers: [], clash: [] };
+  const verdict = { words: "", checks: [], copies: false, setup: false, cells: [], answers: [], hasMore: false, clash: [] };
   switch (proof.verdict) {
     case "one": return { ...verdict, is: "one", title: "Exactly one answer", ...handedOver(puzzle, one!, hurdlesOf) };
     case "more": {
@@ -46,23 +48,26 @@ export function verdictOn({ proof, minutes, clash }: Found, puzzle: Puzzle, hurd
       const cells = around(puzzle, apart);
       return {
         ...verdict, is: "more", title: "More than one answer", words: `Two of them differ in ${counted(apart)}.`, cells,
-        answers: [{ name: "One answer", values: one! }, { name: "Another", values: other! }],
+        answers: [{ name: "One answer", values: one! }, { name: "Another", values: other! }], hasMore: true,
       };
     }
     case "none": return { ...verdict, is: "none", title: "No answer", ...blamed(clash, puzzle) };
     case "cannot say": return { ...verdict, is: "unknown", title: "Couldn't tell", words: proof.text };
     case "stopped": {
-      const isTime = proof.why === "time";
-      const longer = isTime ? MINUTES.find((more) => more > minutes) : undefined;
-      const why = !isTime ? "This needs more memory than there is." : minutes === 1 ? "A minute wasn't enough." : `${minutes} minutes weren't enough.`;
+      const longer = proof.why === "time" ? longerThan(minutes) : undefined;
       return {
         ...verdict, is: "unknown", title: "Couldn't tell", ...(longer !== undefined && { longer }),
-        words: `${why} ${one ? "There is an answer, but maybe not only one." : "That says nothing about the puzzle."} It gets easier with more of the answer printed in Start.`,
-        answers: one ? [{ name: "The one found", values: one }] : [],
+        words: `${notEnough(proof.why, minutes)} ${one ? "There is an answer, but maybe not only one." : "That says nothing about the puzzle."} It gets easier with more of the answer printed in Start.`,
+        answers: one ? [{ name: "The one found", values: one }] : [], hasMore: !!one,
       };
     }
   }
 }
+
+/** What to try when so many minutes weren't enough. */
+export const longerThan = (minutes: number): number | undefined => MINUTES.find((more) => more > minutes);
+export const notEnough = (why: "time" | "memory", minutes: number): string =>
+  why === "memory" ? "This needs more memory than there is." : minutes === 1 ? "A minute wasn't enough." : `${minutes} minutes weren't enough.`;
 
 const around = ({ entered: { grids } }: Puzzle, places: readonly Place[]): Cell[] => [...new Set(places.flatMap((place) => cellsAt(grids, place)))];
 /** Some cells in words, or some places if not all of them are cells. A digit and its shade are in one cell. */

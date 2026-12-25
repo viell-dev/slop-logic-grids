@@ -135,6 +135,20 @@ export type Unknown =
 /** How many answers a puzzle has, with up to two of them. */
 export type Proof = ({ verdict: "none" | "one" | "more" } | Unknown) & { answers: Answer[] };
 
+/**
+ * What stands on every place that the player fills, in some answer. It is `known` when every place is finished. Those that
+ * are missing after it was stopped are places that nothing is known about.
+ */
+export type Possible = ({ verdict: "known" } | Unknown) & { layers: Record<string, Record<string, Options>> };
+/** `null` stands for an empty place. Without any answer, every place ends with nothing. */
+export type Options = {
+  /** What it holds in some answer. Two of these at different places needn't go together. */
+  can: Entry[];
+  /** What nobody knows yet. It is missing when the place is finished. */
+  open?: Entry[];
+};
+export type Entry = boolean | number | null;
+
 /** What a wrong answer breaks, and where. A rule about the whole puzzle names no places. */
 export type Broken = ({ rule: number } | { layer: string } | { areas: string }) & { places: string[] };
 

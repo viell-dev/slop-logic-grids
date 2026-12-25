@@ -60,8 +60,5 @@ fn demand(holds: bool, text: impl FnOnce() -> String) -> Result<(), String> {
 }
 /// Prints something in the file of a puzzle.
 fn print(file: &mut Value, layer: &str, place: &str, entry: Entry) {
-    file["known"][layer][place] = match entry {
-        Entry::Truth(yes) => yes.into(),
-        Entry::Number(number) => number.into(),
-    };
+    file["known"][layer][place] = entry.into();
 }

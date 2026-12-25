@@ -2,6 +2,7 @@
 //! of them say the same. The README describes what comes out.
 use crate::clash::Blame;
 use crate::compare::{Difference, Found, Wordings};
+use crate::possible::Options;
 use crate::prove::{Judgement, Verdict, judge};
 use crate::recognise::Likeness;
 use logic_grids_rules::{
@@ -281,6 +282,47 @@ pub fn prove(file: &str, stop: &dyn Fn() -> bool) -> Value {
     };
     let said = Puzzle::read(file).map(ask);
     said.unwrap_or_else(|problems| told(&problems))
+}
+
+/// Tells for every place what it holds in some answer. `hear` is called whenever more is known, and can
+/// have it as the `layers` of the last result.
+#[must_use]
+pub fn possible(
+    file: &str,
+    stop: &dyn Fn() -> bool,
+    hear: &mut dyn FnMut(&dyn Fn() -> Value),
+) -> Value {
+    let ask = |puzzle: Puzzle| {
+        let mut hear = |told: &[Options]| hear(&|| options(&puzzle, told));
+        let (told, why) = crate::possible(&puzzle, stop, &mut hear);
+        let verdict = match why {
+            Some(why) => unknown(why),
+            None => json!({ "verdict": "known" }),
+        };
+        with(verdict, "layers", options(&puzzle, &told))
+    };
+    let said = Puzzle::read(file).map(ask);
+    said.unwrap_or_else(|problems| told(&problems))
+}
+fn options(puzzle: &Puzzle, told: &[Options]) -> Value {
+    let mut layers = Map::new();
+    for layer in puzzle.layers().iter().filter(|layer| !layer.hidden) {
+        layers.insert(layer.name.clone(), json!({}));
+    }
+    for Options { layer, place, all } in told {
+        let those = |wanted: Option<bool>| -> Vec<Value> {
+            let some = all.iter().filter(|(_, known)| *known == wanted);
+            some.map(|(entry, _)| json!(entry.map(Value::from)))
+                .collect()
+        };
+        let mut one = json!({ "can": those(Some(true)) });
+        let open = those(None);
+        if !open.is_empty() {
+            one["open"] = open.into();
+        }
+        layers[&puzzle.layers()[*layer].name][puzzle.name(*place)] = one;
+    }
+    layers.into()
 }
 
 /// Names a few rules that can't all hold together, with the places, if a puzzle has no answer.

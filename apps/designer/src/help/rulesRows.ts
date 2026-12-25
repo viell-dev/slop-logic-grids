@@ -20,6 +20,7 @@ export const MEANING_HELP: readonly { caption: string; text: string }[] = [
   { caption: "End tests every rule at once.", text: "Where it breaks one, the cells have a red outline." },
   { caption: "Prove looks for a second answer.", text: "It says whether the puzzle has exactly one answer, more than one, or none. After any change it has to be proven again." },
   { caption: "The result shows where to look.", text: "Two answers can be put on the sheet, with an outline around what differs. If there is none, a few rules are named that can't hold together." },
+  { caption: "“All answers” shows what is still open.", text: "What is the same in every answer stands there as usual, and what only some have is small or pale. So you see where another clue would help. What stands small in two cells needn't go together. As long as a place has a “?”, nobody knows all of it yet." },
 ];
 
 export const RULES_HELP: readonly RulesRow[] = [

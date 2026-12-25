@@ -23,6 +23,20 @@ the player never sees. The crates [`rules`](../rules/README.md) and [`solver`](.
 come with this one, as modules. The puzzles in [`puzzles/`](./puzzles/README.md) show what a file
 looks like. Test the crate with `cargo test -p logic-grids-engine`.
 
+## What stands where in some answer
+
+`possible` goes through every place that isn't printed, and tells for everything that its layer can
+hold whether some answer has it there. So it shows what all answers have in common, and where they
+differ. That says more than the two answers of `prove`.
+
+- **It tells what it knows while it works.** Every report stays true, also when it is stopped after
+  that. What nobody knows yet is marked as such, so an unfinished search never looks like a result.
+- **What can be there was seen** in a whole answer that the checker confirmed. What can't be is
+  proven.
+- **Two of these at different places needn't go together.** They can come from two answers.
+- A place that stays empty in some answer has that as one more possibility.
+- If the puzzle has no answer, every place ends with nothing.
+
 ## Rules that can't hold together
 
 When a puzzle has no answer, `clash` names a few rules that can't all hold, with the places where
@@ -86,6 +100,7 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
 | `build`     | A `rule` in its own words, and its `blocks`                                               |
 | `fill`      | `fits` lists what can go into a gap of a rule. `number` tells whether any number can      |
 | `prove`     | A `verdict`: `none`, `one` or `more`. `answers` holds what was found, up to two           |
+| `possible`  | A `verdict`: `known`. `layers` holds what stands on each place in some answer             |
 | `clash`     | A `verdict`: `none` with the `rules` that can't hold together, or `some`                  |
 | `check`     | A `verdict`: `right`, `wrong` or `open`. `broken` lists the broken rules, with the places |
 | `compare`   | A `verdict`: `same` or `different`. `one` and `other` hold what tells the rules apart     |
@@ -101,6 +116,11 @@ The module `json` offers the same with text in and JSON out. The [command](../cl
   as there are any, `check` never says `right`. `broken` lists what is wrong already, however the
   answer goes on. `open` lists the positions of the rules that nobody can tell yet, and is the
   verdict if nothing is wrong so far.
+- In what `possible` says, `layers` names every place that isn't printed, by its layer:
+  `{"digit": {"f:0,0": {"can": [1, 3], "open": [2]}, "f:1,0": {"can": [null, 2]}}}`. `can` lists
+  what stands there in some answer, and `null` stands for an empty place. `open` lists what nobody
+  knows yet. A place without `open` is finished, and the verdict is `known` when all of them are.
+  Hidden layers are left out. The caller can get the same `layers` while it works.
 - `say` also works for unfinished rules. What is missing, or doesn't fit, is written as `___`.
   `parts` holds every sentence again as a list. In that of a ready-made rule, each blank stands on
   its own: `{"blank": "times", "text": "2", "number": true}`. `number` says that any number can go
@@ -168,6 +188,7 @@ answer, which only tests can find.
 | Module                  | Holds                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------------ |
 | `prove.rs`              | The verdict, and judging a single answer                                                   |
+| `possible.rs`           | What stands on each place in some answer                                                   |
 | `clash.rs`              | Which rules can't hold together                                                            |
 | `compare.rs`            | Whether two rules mean the same                                                            |
 | `recognise.rs`          | Which ready-made rule means the same as a rule of the author                               |

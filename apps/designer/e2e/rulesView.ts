@@ -30,7 +30,7 @@ export const row = (page: Page, name: string) => panel(page).locator("button.row
 export const rulesFor = (page: Page, name: string) => panel(page).getByRole("list", { name: `Rules for ${name}` }).getByRole("listitem");
 export const offers = (page: Page, name: string) => panel(page).getByRole("list", { name: `Ready-made rules for ${name}` });
 export const prove = (page: Page) => panel(page).getByRole("button", { name: "Prove", exact: true });
-export const verdict = (page: Page) => panel(page).getByRole("status");
+export const verdict = (page: Page) => panel(page).getByRole("status").first();
 /** How many outlines there are on the sheet of the view, around marks or cells that are lit, and around those that are wrong. */
 export const outlines = (page: Page, layer: "selection" | "overlay") => page.getByRole("region", { name: "Puzzle" }).locator(`[data-layer="${layer}"] > g`);
 

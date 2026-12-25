@@ -2,7 +2,7 @@
 //! takes, or prints them for something else that does.
 use crate::boards::read;
 use crate::{Outcome, within};
-use logic_grids_engine::{json, prove};
+use logic_grids_engine::{Options, json, possible, prove};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -94,6 +94,41 @@ pub fn run(seconds: u64, only: &str) -> usize {
         json!({ "all": count, "without a verdict": slow, "wrong": wrong })
     );
     wrong
+}
+
+/// Goes through what can stand where in the puzzles with `only` in their name, each without some
+/// clues. Prints how long that takes, for how many places everything was known, and how many of them
+/// are the same in every answer.
+pub fn run_possible(seconds: u64, only: &str) {
+    for (id, [_, (_, file), _]) in list(only) {
+        let puzzle = read(&file);
+        let start = Instant::now();
+        let mut first = None;
+        let (told, why) = possible(&puzzle, &within(seconds), &mut |told| {
+            if told.iter().any(is_known) {
+                first.get_or_insert_with(|| start.elapsed().as_millis());
+            }
+        });
+        let ms = start.elapsed().as_millis();
+        let known = told.iter().filter(|&one| is_known(one));
+        let sure = known
+            .clone()
+            .filter(|one| one.all.iter().filter(|(_, can)| *can == Some(true)).count() == 1);
+        println!(
+            "{id:<18}{:<10}{} of {} places known, {} the same in every answer, the first after {first:?} ms",
+            if why.is_some() {
+                "-".into()
+            } else {
+                format!("{ms} ms")
+            },
+            known.count(),
+            told.len(),
+            sure.count(),
+        );
+    }
+}
+fn is_known(one: &Options) -> bool {
+    one.all.iter().all(|(_, can)| can.is_some())
 }
 
 /// Every puzzle below a folder, in the same order each time.

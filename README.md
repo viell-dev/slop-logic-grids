@@ -254,11 +254,31 @@ cell next to the cell has firefly."
     digit. **Open the answer tools** leads to where you can change that.
 - **More than one answer.** Press **One answer** and **Another** to see two of them. The cells where
   they differ have an outline. A mark or a rule that only one of them obeys rules the other out.
+  **All answers** shows [what is still open](#see-what-is-still-open).
 - **No answer.** The program names a few rules that can't hold together. Point at one to see the
   marks that are to blame. One of these rules, or one of these marks, has to change.
 - **Couldn't tell.** The program stops after a minute. You can let it search for 10 minutes, and
   then for an hour. If it has found an answer by then, you can look at it, but there may be others.
   It gets easier when more of the answer is printed in Start.
+
+#### See what is still open
+
+Two answers don't tell you what the others have. Press **All answers** to see all of them together:
+
+- A digit, a symbol or a paint **as you know it** is the same in every answer.
+- **Small ones** next to each other are what different answers have there. From ten numbers on,
+  `3–9` stands for all from 3 to 9.
+- Where something can only be there or not, such as a shade, a line or a wall, it is **pale** if
+  only some answers have it.
+- **×** is a place where nothing stands.
+- **?** is a place that the program hasn't finished. There can be more than what you see so far.
+
+So you see where another clue would help. What stands small or pale in two different places needn't
+go together, because it can come from two different answers.
+
+If the player enters several things, such as digits and shades, you choose which one to look at. It
+takes from less than a second to some minutes. You can stop at any time, and what is there then
+stays true. **Go on** adds to it. None of this is part of the drawing, and the player never sees it.
 
 Above **Prove** stands what the rules leave out: marks that no rule speaks about, and numbers that
 no rule reads. If a rule about cages and their numbers skips a cage without one, it says so.
