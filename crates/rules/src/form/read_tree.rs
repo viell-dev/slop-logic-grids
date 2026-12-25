@@ -172,9 +172,10 @@ impl TreeReader<'_> {
         let last = takes[takes.len() - 1];
         if given.len() > takes.len() && !last.many {
             let text = format!(
-                "'{}' takes {} parts, not {}.",
+                "'{}' takes {} part{}, not {}.",
                 piece.name(),
                 takes.len(),
+                if takes.len() == 1 { "" } else { "s" },
                 given.len()
             );
             return self.report.fail(text, path);

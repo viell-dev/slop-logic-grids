@@ -554,6 +554,27 @@ test.describe("with the engine", () => {
     await expect(prove(page)).toBeEnabled();
   });
 
+  test("rules stay in sight, or are told about, where the engine can't read the puzzle", async ({ designer, page }, info) => {
+    // More cells than the engine takes.
+    await open(designer, puzzle((file) => { file.grids.g1!.cells = Array.from({ length: 101 }, (_, row) => [row, 0, 100]); }));
+    await expect(panel(page).getByRole("alert")).toContainText("10000 cells");
+    const lines = panel(page).locator("[data-rule]");
+    await expect(lines).toHaveCount(3);
+    await expect(rulesFor(page, "everywhere")).toHaveText("“no repeats”");
+    await page.screenshot({ path: info.outputPath("large.png") });
+    await rulesFor(page, "everywhere").getByRole("button", { name: "Remove this rule" }).click();
+    await expect(lines).toHaveCount(2);
+
+    // Nothing in End tells what the player enters.
+    await open(designer, puzzle((file) => { file.end = {}; }));
+    await expect(panel(page)).toContainText("3 rules can't be shown until that is clear.");
+    await expect(lines).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("unread.png") });
+    await panel(page).getByRole("combobox").selectOption("numbers");
+    await expect(lines).toHaveCount(3);
+    await expect(panel(page)).not.toContainText("can't be shown");
+  });
+
   test("without an answer, a few rules are named that can't hold together", async ({ designer, page }, info) => {
     await open(designer, puzzle((file) => {
       // Both ends of a dot would have to be 2 and 4, next to a 4 in the same row.
