@@ -463,6 +463,17 @@
         { "each": ["c", ["given", "empty"]], "must": ["not", ["value", "star", "c"]] },
         { "must": ["some", "c", ["every", "cell"], ["value", "star", "c"]] }
       ]
+    },
+    {
+      "grids": [["square", 4, 1]],
+      "layers": { "star": { "on": "cell" } },
+      "marks": { "one": { "on": "cell", "at": ["f:0,0", "f:1,0"] }, "last": { "on": "cell", "at": ["f:3,0"] } },
+      "sets": { "clue": [{ "cells": ["f:0,0", "f:1,0", "f:3,0"], "run number": 1, "number of runs": 2, "number": 1 }, { "cells": ["f:0,0", "f:1,0", "f:3,0"], "run number": 2, "number of runs": 2, "number": 1 }] },
+      "with": { "star": "star", "clue": ["given", "clue"] },
+      "same": [
+        { "each": ["c", ["given", "last"]], "must": ["value", "star", "c"] },
+        { "must": ["=", 1, ["count", "c", ["given", "one"], ["value", "star", "c"]]] }
+      ]
     }
   ],
   "coloured runs": [
@@ -495,6 +506,18 @@
         { "each": ["c", ["given", "empty"]], "must": ["not", ["has", "paint", "c"]] },
         { "must": ["some", "c", ["every", "cell"], ["has", "paint", "c"]] },
         { "each": ["c", ["given", "middle"]], "must": ["all", "e", ["given", "end"], ["or", ["not", ["has", "paint", "c"]], ["or", ["not", ["has", "paint", "e"]], ["=", ["value", "paint", "c"], ["value", "paint", "e"]]]]] }
+      ]
+    },
+    {
+      "grids": [["square", 4, 1]],
+      "layers": { "paint": { "on": "cell", "from": 1, "to": 2, "empty": true } },
+      "marks": { "one": { "on": "cell", "at": ["f:0,0", "f:1,0"] }, "last": { "on": "cell", "at": ["f:3,0"] } },
+      "sets": { "clue": [{ "cells": ["f:0,0", "f:1,0", "f:3,0"], "run number": 1, "number of runs": 2, "number": 1, "clue colour": 1 }, { "cells": ["f:0,0", "f:1,0", "f:3,0"], "run number": 2, "number of runs": 2, "number": 1, "clue colour": 1 }] },
+      "with": { "colour": "paint", "clue": ["given", "clue"] },
+      "same": [
+        { "each": ["c", ["given", "last"]], "must": ["=", 1, ["value", "paint", "c"]] },
+        { "must": ["=", 1, ["count", "c", ["given", "one"], ["=", 1, ["value", "paint", "c"]]]] },
+        { "each": ["c", ["given", "one"]], "must": ["not", ["=", 2, ["value", "paint", "c"]]] }
       ]
     }
   ],
@@ -618,9 +641,9 @@
       "granted": [{ "each": ["c", ["every", "cell"]], "must": [">", 3, ["count", "s", ["at", "c", "side"], ["value", "line", "s"]]] }]
     },
     {
-      "grids": [["square", 4, 4], ["square", 5, 5]],
+      "grids": [["square", 5, 2], ["square", 5, 5]],
       "layers": { "line": { "on": "inner side" } },
-      "marks": { "ring": { "on": "cell", "at": ["f:1,1"] } },
+      "marks": { "ring": { "on": "cell", "at": ["f:2,0"] } },
       "with": { "line": "line", "place": ["given", "ring"], "turns": "goes straight through both of" },
       "same": [{ "each": ["c", ["given", "ring"]], "must": ["and", ["=", 2, ["count", "s", ["at", "c", "side"], ["value", "line", "s"]]],
         ["all", "s", ["at", "c", "inner side"], ["if", ["value", "line", "s"], ["value", "line", ["opposite", "s", ["first", ["where", "x", ["at", "s", "cell"], ["in", "x", ["at", "c", "cell"]]]]]]]]] }],

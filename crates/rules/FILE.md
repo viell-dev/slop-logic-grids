@@ -160,7 +160,8 @@ across a triangle, or across a corner where three hexagons meet. Hexagons also n
 corner. A rule that asks for any of this gets a message.
 
 There is no piece for a run of equal cells. It begins at a cell that differs from the one before it,
-and goes on while the cells are the same.
+and goes on while the cells are the same. A line goes on behind a hole in the grid, and a run
+doesn't, so a rule also has to ask whether two cells touch.
 
 ### Numbers
 
