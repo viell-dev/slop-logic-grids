@@ -362,11 +362,11 @@
       "star": { "is": "a layer of yes or no on the cells" }
     },
     "each": ["$g", "{clue}"],
-    "must": ["and", ["=", ["value", "number of runs", "$g"], ["count", "$x", ["at", "$g", "cell"], ["and", ["value", "{star}", "$x"], ["not", ["value", "{star}", ["last", ["before", "$x", ["at", "$g", "cell"]]]]]]],
+    "must": ["and", ["=", ["value", "number of runs", "$g"], ["count", "$x", ["at", "$g", "cell"], ["and", ["value", "{star}", "$x"], ["not", ["and", ["value", "{star}", ["last", ["before", "$x", ["at", "$g", "cell"]]]], ["in", ["last", ["before", "$x", ["at", "$g", "cell"]]], ["at", "$x", "cell"]]]]]],
       { "fails": "The number of runs is {right}, not {left}" }],
-      ["or", ["=", 0, ["value", "number of runs", "$g"]], ["some", "$x", ["at", "$g", "cell"], ["and", ["and", ["value", "{star}", "$x"], ["not", ["value", "{star}", ["last", ["before", "$x", ["at", "$g", "cell"]]]]]],
-        ["=", ["value", "run number", "$g"], ["+", 1, ["count", "$y", ["before", "$x", ["at", "$g", "cell"]], ["and", ["value", "{star}", "$y"], ["not", ["value", "{star}", ["last", ["before", "$y", ["at", "$g", "cell"]]]]]]]]],
-        ["or", ["not", ["has", "number", "$g"]], ["=", ["value", "number", "$g"], ["+", 1, ["count", "$y", ["while", "$z", ["after", "$x", ["at", "$g", "cell"]], ["value", "{star}", "$z"]]]]]]]],
+      ["or", ["=", 0, ["value", "number of runs", "$g"]], ["some", "$x", ["at", "$g", "cell"], ["and", ["and", ["value", "{star}", "$x"], ["not", ["and", ["value", "{star}", ["last", ["before", "$x", ["at", "$g", "cell"]]]], ["in", ["last", ["before", "$x", ["at", "$g", "cell"]]], ["at", "$x", "cell"]]]]],
+        ["=", ["value", "run number", "$g"], ["+", 1, ["count", "$y", ["before", "$x", ["at", "$g", "cell"]], ["and", ["value", "{star}", "$y"], ["not", ["and", ["value", "{star}", ["last", ["before", "$y", ["at", "$g", "cell"]]]], ["in", ["last", ["before", "$y", ["at", "$g", "cell"]]], ["at", "$y", "cell"]]]]]]]],
+        ["or", ["not", ["has", "number", "$g"]], ["=", ["value", "number", "$g"], ["+", 1, ["count", "$y", ["while", "$z", ["after", "$x", ["at", "$g", "cell"]], ["and", ["value", "{star}", "$z"], ["in", ["last", ["before", "$z", ["at", "$g", "cell"]]], ["at", "$z", "cell"]]]]]]]]]],
       { "fails": "The run at this position has another length" }]]
   },
   "coloured runs": {
@@ -376,12 +376,12 @@
       "colour": { "is": "a layer of numbers or names on the cells" }
     },
     "each": ["$g", "{clue}"],
-    "must": ["and", ["=", ["value", "number of runs", "$g"], ["count", "$x", ["at", "$g", "cell"], ["and", ["has", "{colour}", "$x"], ["not", ["=", ["value", "{colour}", "$x"], ["value", "{colour}", ["last", ["before", "$x", ["at", "$g", "cell"]]]]]]]],
+    "must": ["and", ["=", ["value", "number of runs", "$g"], ["count", "$x", ["at", "$g", "cell"], ["and", ["has", "{colour}", "$x"], ["not", ["and", ["=", ["value", "{colour}", "$x"], ["value", "{colour}", ["last", ["before", "$x", ["at", "$g", "cell"]]]]], ["in", ["last", ["before", "$x", ["at", "$g", "cell"]]], ["at", "$x", "cell"]]]]]],
       { "fails": "The number of runs is {right}, not {left}" }],
-      ["or", ["=", 0, ["value", "number of runs", "$g"]], ["some", "$x", ["at", "$g", "cell"], ["and", ["and", ["has", "{colour}", "$x"], ["not", ["=", ["value", "{colour}", "$x"], ["value", "{colour}", ["last", ["before", "$x", ["at", "$g", "cell"]]]]]]],
-        ["=", ["value", "run number", "$g"], ["+", 1, ["count", "$y", ["before", "$x", ["at", "$g", "cell"]], ["and", ["has", "{colour}", "$y"], ["not", ["=", ["value", "{colour}", "$y"], ["value", "{colour}", ["last", ["before", "$y", ["at", "$g", "cell"]]]]]]]]]],
+      ["or", ["=", 0, ["value", "number of runs", "$g"]], ["some", "$x", ["at", "$g", "cell"], ["and", ["and", ["has", "{colour}", "$x"], ["not", ["and", ["=", ["value", "{colour}", "$x"], ["value", "{colour}", ["last", ["before", "$x", ["at", "$g", "cell"]]]]], ["in", ["last", ["before", "$x", ["at", "$g", "cell"]]], ["at", "$x", "cell"]]]]],
+        ["=", ["value", "run number", "$g"], ["+", 1, ["count", "$y", ["before", "$x", ["at", "$g", "cell"]], ["and", ["has", "{colour}", "$y"], ["not", ["and", ["=", ["value", "{colour}", "$y"], ["value", "{colour}", ["last", ["before", "$y", ["at", "$g", "cell"]]]]], ["in", ["last", ["before", "$y", ["at", "$g", "cell"]]], ["at", "$y", "cell"]]]]]]]],
         ["or", ["not", ["has", "clue colour", "$g"]], ["=", ["value", "clue colour", "$g"], ["value", "{colour}", "$x"]]],
-        ["or", ["not", ["has", "number", "$g"]], ["=", ["value", "number", "$g"], ["+", 1, ["count", "$y", ["while", "$z", ["after", "$x", ["at", "$g", "cell"]], ["=", ["value", "{colour}", "$z"], ["value", "{colour}", "$x"]]]]]]]]],
+        ["or", ["not", ["has", "number", "$g"]], ["=", ["value", "number", "$g"], ["+", 1, ["count", "$y", ["while", "$z", ["after", "$x", ["at", "$g", "cell"]], ["and", ["=", ["value", "{colour}", "$z"], ["value", "{colour}", "$x"]], ["in", ["last", ["before", "$z", ["at", "$g", "cell"]]], ["at", "$z", "cell"]]]]]]]]]],
       { "fails": "The run at this position has another length or colour" }]]
   },
   "none in it": {
