@@ -2,7 +2,7 @@
 import type { Page } from "@playwright/test";
 import type { Point } from "../src/geometry/names";
 import { expect, test } from "./designer";
-import { add, bare, clickAt, offers, open, outlines, panel, prove, puzzle, row, rulesFor, show, verdict, withEngine, type File } from "./rulesView";
+import { add, bare, clickAt, offers, open, outlines, panel, prove, puzzle, row, rulesFor, show, undecided, verdict, withEngine, type File } from "./rulesView";
 
 test("the text for the player is written in the view and not beside the tools", async ({ designer, page }) => {
   await expect(page.getByRole("region", { name: "Rules" })).toHaveCount(0);
@@ -162,7 +162,7 @@ test.describe("with the engine", () => {
   });
 
   test("a puzzle can be about walls and areas", async ({ designer, page }, info) => {
-    await open(designer, puzzle(undefined, "rectangle-division"));
+    await open(designer, puzzle(bare, "rectangle-division"));
     await expect(panel(page)).toContainText("Walls that divide the grid into areas");
     await panel(page).getByRole("button", { name: "Add a rule" }).click();
     await add(page, offers(page, "everywhere"), "Every area is a rectangle.");
@@ -183,7 +183,7 @@ test.describe("with the engine", () => {
   });
 
   test("borders in End are a line or walls, as the author says", async ({ designer, page }, info) => {
-    await open(designer, puzzle(undefined, "edge-loop"));
+    await open(designer, puzzle(bare, "edge-loop"));
     await expect(panel(page)).toContainText("Line: along the sides of cells");
     await panel(page).getByRole("button", { name: "Add a rule" }).click();
     await expect(offers(page, "everywhere").getByRole("listitem").first()).toContainText("The line is one loop along the sides of cells.");
@@ -196,7 +196,7 @@ test.describe("with the engine", () => {
   });
 
   test("printed walls can be a part of the answer, and a block of cells shows the shape of its area", async ({ designer, page }, info) => {
-    await open(designer, puzzle(undefined, "perforated-window"));
+    await open(designer, puzzle(undecided, "perforated-window"));
     await panel(page).getByLabel("The borders in End are").selectOption({ label: "walls between areas" });
     await expect(panel(page)).not.toContainText("are printed.");
     await row(page, "Border").click();
@@ -223,7 +223,7 @@ test.describe("with the engine", () => {
   });
 
   test("the heavy lines of a grid make boxes that a rule can be about", async ({ designer, page }, info) => {
-    await open(designer, puzzle(undefined, "four-elements"));
+    await open(designer, puzzle(bare, "four-elements"));
     await panel(page).getByRole("button", { name: "Add a rule" }).click();
     await add(page, offers(page, "everywhere"), "No symbol repeats in a row or column.");
     await expect(panel(page)).toContainText("No rule speaks about: box.");
@@ -238,7 +238,7 @@ test.describe("with the engine", () => {
   });
 
   test("clues beside a picture count its runs, whatever their colour", async ({ designer, page }, info) => {
-    await open(designer, puzzle(undefined, "split-colour-picture"));
+    await open(designer, puzzle(bare, "split-colour-picture"));
     await expect(panel(page).locator(".enters").getByRole("img")).toHaveCount(4);
     await expect(row(page, "Clue")).toContainText("69");
     await expect(panel(page)).toContainText("Each is about all cells of its line, seen from there.");
@@ -254,7 +254,7 @@ test.describe("with the engine", () => {
   });
 
   test("clues that look the same can mean something else at each side", async ({ designer, page }, info) => {
-    await open(designer, puzzle(undefined, "skyline"));
+    await open(designer, puzzle(bare, "skyline"));
     await row(page, "Clue").click();
     await add(page, offers(page, "Clue"), "The number of a clue is how many of its digits are larger than all before them.");
     await row(page, "Clue").click();
@@ -271,6 +271,7 @@ test.describe("with the engine", () => {
 
   test("marks with the same word go by their colour, if they have two", async ({ designer, page }) => {
     await open(designer, puzzle((file) => {
+      bare(file);
       file.looks.rust = { ...file.looks.l1 as object, ink: "#a14a22" };
       file.start["text|g1.top/f:4;0"]!.look = "rust";
     }, "skyline"));
@@ -280,6 +281,7 @@ test.describe("with the engine", () => {
 
   test("what a line without a clue means is a rule of its own", async ({ designer, page }, info) => {
     await open(designer, puzzle((file) => {
+      undecided(file);
       delete file.start["text|g1.left/f:1;0"];
     }, "coloured-picture"));
     await panel(page).getByLabel("The player enters").selectOption("paint in cells");
@@ -317,7 +319,7 @@ test.describe("with the engine", () => {
       file.end["text|g1/f:0,0"]!.text = "4";
       file.end["text|g1/f:1,0"]!.text = "2";
     }));
-    await expect(rulesFor(page, "Cage")).toContainText(["End has 4 and 5 there."]);
+    await expect(rulesFor(page, "Cage")).toContainText(["They add up to 9, not 7."]);
     await expect(rulesFor(page, "Black dot")).toContainText(["End obeys it"]);
     await prove(page).click();
     await expect(verdict(page)).toContainText("End has something else in 2 cells.");
@@ -326,7 +328,7 @@ test.describe("with the engine", () => {
   test("a number that the player can't enter is no part of a verdict", async ({ designer, page }) => {
     await open(designer, puzzle((file) => { file.end["text|g1/f:0,0"]!.text = "7"; }));
     // Without a range from the author, End widens it.
-    await expect(rulesFor(page, "Cage")).toContainText(["End has 7 and 5 there."]);
+    await expect(rulesFor(page, "Cage")).toContainText(["They add up to 12, not 7."]);
     await panel(page).getByLabel("Highest number").fill("5");
     await page.keyboard.press("Enter");
     const odd = panel(page).getByRole("button", { name: "1 cell has something else." });
@@ -355,7 +357,7 @@ test.describe("with the engine", () => {
       file.end["text|g1/f:3,3"]!.text = "2";
     }));
     await expect(rulesFor(page, "Black dot")).toContainText(["End doesn't tell yet"]);
-    await expect(rulesFor(page, "Cage")).toContainText(["End has 2 and 2 there."]);
+    await expect(rulesFor(page, "Cage")).toContainText(["They add up to 4, not 3."]);
 
     await designer.button("Start").click();
     await open(designer, puzzle((file) => { file.end = {}; }));
@@ -375,7 +377,7 @@ test.describe("with the engine", () => {
   });
 
   test("a puzzle can have rules and a verdict before it has an End", async ({ designer, page }, info) => {
-    await open(designer, puzzle(undefined, "coloured-picture"));
+    await open(designer, puzzle(undecided, "coloured-picture"));
     const enters = panel(page).getByLabel("The player enters");
     await enters.selectOption("walls between areas");
     await expect(panel(page)).toContainText("Walls that divide the grid into areas");
@@ -399,7 +401,7 @@ test.describe("with the engine", () => {
   });
 
   test("the author can say what a mark is about", async ({ designer, page }, info) => {
-    await open(designer, puzzle(undefined, "crowded-board"));
+    await open(designer, puzzle(bare, "crowded-board"));
     await expect(panel(page)).toContainText("Each is about all cells of its line, seen from there.");
     await row(page, "Clue").filter({ hasText: "beside the grid" }).click();
     // No sum of a whole line is as small as these numbers.

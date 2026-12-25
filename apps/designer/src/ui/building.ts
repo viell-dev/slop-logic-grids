@@ -118,6 +118,10 @@ export function useBuilding(document: DesignDocument, { reading, rows }: Ruling)
   let shown: string | null = null;
   /** After something was put in, the next gap is selected as soon as the blocks are known. */
   let from: Selected | null = null;
+  /** What was selected in each form that the rule had, so that undo leads back to it. */
+  const selectedIn = new Map<string, Selected | null>();
+  /** The form that the last change in here made, or that is shown. */
+  let made = "";
   let isAsking = false;
   let isStale = false;
   /** Asks until there is an answer to the last change. The one before it stays in sight for that moment. */
@@ -138,7 +142,7 @@ export function useBuilding(document: DesignDocument, { reading, rows }: Ruling)
     }
   }
   async function askOnce(builder: ReturnType<NonNullable<typeof engine>>): Promise<void> {
-    const [text, position] = [file.value, index.value];
+    const [text, position, form] = [file.value, index.value, JSON.stringify(rule.value)];
     trouble.value = "";
     if (text === null || position === null) return;
     if (shown !== `${position} ${text}`) {
@@ -147,10 +151,13 @@ export function useBuilding(document: DesignDocument, { reading, rows }: Ruling)
       if ("problems" in told) throw new Error(told.problems.map((one) => one.text).join(" "));
       built.value = told;
       shown = `${position} ${text}`;
-      if (from && !selected.value || from && startsWith(selected.value!.path, from.path)) select(nextGap(told.blocks, from));
+      if (form !== made && selectedIn.has(form)) select(selectedIn.get(form)!);
+      else if (from && (!selected.value || startsWith(selected.value.path, from.path))) select(nextGap(told.blocks, from));
       from = null;
+      made = form;
       if (selected.value && ![...blocksIn(told.blocks)].some(({ path }) => isAt(path, selected.value!.path))) select(null);
     }
+    selectedIn.set(form, selected.value);
     if (selected.value) {
       const told = await builder.fill(text, { rule: position, path: selected.value.path });
       if (isStale) return;
@@ -222,7 +229,10 @@ export function useBuilding(document: DesignDocument, { reading, rows }: Ruling)
     const now = rule.value!;
     return "use" in now ? reading.value.puzzle!.keepOwn(built.value!.rule as OwnRule) : now;
   }
-  const change = (next: OwnRule) => setRule(document, index.value!, next, rows.value, reading.value.puzzle!.sights);
+  function change(next: OwnRule): void {
+    made = JSON.stringify(next);
+    setRule(document, index.value!, next, rows.value, reading.value.puzzle!.sights);
+  }
   function pick({ part }: Option): void {
     const at = selected.value;
     if (!at || !built.value) return;
@@ -260,6 +270,8 @@ export function useBuilding(document: DesignDocument, { reading, rows }: Ruling)
     built.value = null;
     shown = null;
     early = null;
+    selectedIn.clear();
+    made = "";
     select(null);
     from = { path: [] };
   }
@@ -284,13 +296,15 @@ export function useBuilding(document: DesignDocument, { reading, rows }: Ruling)
 
   /** The rule as it was last. When rules before it come or go, it is still the same one. */
   let mine: MeantRule | undefined;
-  watch([rules, index], ([now, at], [, before]) => {
+  watch([rules, index], ([now, at], [then, before]) => {
     if (at === null || at !== before) {
       mine = at === null ? undefined : now[at];
       return;
     }
-    if (mine && !same(now[at], mine)) {
-      const moved = now.findIndex((one) => same(one, mine));
+    // A copy of it can stand elsewhere, and only becomes a rule of its own with the first change.
+    if (mine && now.length !== then.length && !same(now[at], mine)) {
+      const near = at + now.length - then.length;
+      const moved = same(now[near], mine) ? near : now.findIndex((one) => same(one, mine));
       if (moved >= 0) index.value = moved;
     }
     mine = now[index.value!];

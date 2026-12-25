@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 13,
   "id": "example-split-sums",
   "title": "Split sums",
   "rules": "Write a digit from 1 to 9 in every white cell. The white cells that follow a number, to the right of the one above a cut and down from the one below it, add up to that number, as far as the next dark cell or the edge. No digit is repeated in a sum.",
@@ -66,5 +66,16 @@
     "text|g1/p:3,3,4-7": { "look": "l3", "text": "9" },
     "text|g1/p:4,0,4-7": { "look": "l3", "text": "20" }
   },
-  "end": {}
+  "end": {},
+  "play": { "answers": { "Write": { "choices": "123456789" } } },
+  "meaning": {
+    "numbers": { "from": 1, "to": 9 },
+    "marks": {
+      "m1": { "kind": "text", "look": "l3", "on": "part" }
+    },
+    "rules": [
+      { "use": "add up", "with": { "digit": "@Write", "group": ["given", "@m1"], "sum": "number" } },
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["given", "@m1"] } }
+    ]
+  }
 }

@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 13,
   "id": "play-up-and-away",
   "title": "Up and away",
   "rules": "Colour cells to make a picture. The clues beside a row or a column are its runs of cells that look the same, in order.\n\n- A number says how many cells its run has. A clue without one is a single cell.\n- A clue in two colours is a cell cut from corner to corner, the same way round as the clue.\n- At least one cell stays empty between two runs that look the same. Others may touch.",
@@ -31,7 +31,8 @@
     "l5": { "paint": "#e6533e" },
     "l6": { "paint": "#126579" },
     "l7": { "paint": { "split": ["#ffca57", "#e6533e"] } },
-    "l8": { "paint": "#ffca57" }
+    "l8": { "paint": "#ffca57" },
+    "l9": { "ink": "auto", "size": 0.5, "weight": 400, "face": "sans", "backing": "place" }
   },
   "tools": {},
   "start": {
@@ -302,5 +303,13 @@
     "fill|g1/f:13,7": { "look": "l7", "from": 4 },
     "fill|g1/f:14,5": { "look": "l5" },
     "fill|g1/f:14,6": { "look": "l6" }
+  },
+  "meaning": {
+    "marks": {
+      "m2": { "kind": "text", "look": "l9", "on": "clue" }
+    },
+    "rules": [
+      { "use": "coloured runs", "with": { "clue": ["given", "@m2"], "colour": "@Shade" } }
+    ]
   }
 }

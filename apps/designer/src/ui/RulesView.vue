@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import type { Key } from "../document/design";
+import type { Key, MeantRule } from "../document/design";
 import type { DesignDocument, Drawing } from "../document/document";
 import { toSheet } from "../geometry/fields";
 import { plural } from "../geometry/kinds";
@@ -26,6 +26,7 @@ import type { Toolset } from "../tools/readyMade";
 import AnswerSample from "./AnswerSample.vue";
 import BuildPanel from "./BuildPanel.vue";
 import { useBuilding, type Option } from "./building";
+import { useCopying } from "./copying";
 import Icon from "./Icon.vue";
 import type { Proofs } from "./proofs";
 import RuleList from "./RuleList.vue";
@@ -49,6 +50,8 @@ const ruling = useRuling(props.document, () => props.revision, () => props.tools
 const { reading, rows, entered, unread, linesOf, silent, trouble, lines, verdict, answer, survey, layer, onSheet, proving, opened, choices, hindrance } = ruling;
 const building = useBuilding(props.document, ruling);
 const editing = building.index;
+const copies = useCopying(props.document, ruling);
+const { copying } = copies;
 
 // ---- The sheet ---------------------------------------------------------------------------------------------------------
 
@@ -261,6 +264,22 @@ function remove({ index }: Line) {
   if (index === editing.value) building.close();
   removeRule(props.document, index);
 }
+/** Copies a rule. Where it can be about several things, the first click asks for which, and another one doesn't any more. */
+async function copy({ index }: Line) {
+  if (copying.value?.index === index) return copies.stop();
+  const at = await copies.begin(index);
+  if (at !== null) await leadTo(at, true);
+}
+const copyAs = ({ index }: Line, other?: MeantRule) => leadTo(copies.finish(other ?? reading.value.rules[index]!), !other);
+/** Goes on at a copy. One that says the same again is there to be changed. */
+async function leadTo(index: number, isSame: boolean) {
+  ruling.open(null);
+  point(null);
+  await nextTick();
+  if (isSame && own.value.has(index)) return building.open(index);
+  const line = document.querySelector<HTMLElement>(`[data-rule="${index}"]`);
+  line?.querySelector<HTMLElement>("button[data-edit]")?.focus();
+}
 /** Puts the sentence of a rule on a line of its own at the end of the text for the player. */
 function quote(line: Line) {
   emit("write", [props.rules, inWords(line.parts)].filter((text) => text.trim()).join("\n"));
@@ -295,7 +314,7 @@ const own = computed(() => new Set(reading.value.rules.flatMap((rule, index) => 
 /** What a list of rules asks for. `row` are the marks that it is about. */
 const changes = (row: Row | null) => ({
   fill: ({ index }: Line, blank: string, value: string | number) => fillIn(props.document, index, blank, value),
-  remove, add, edit, quote, build: () => build(row), point: (wrong: Spot[] | null) => point(wrong && row, wrong),
+  remove, add, edit, quote, copy, copyAs, build: () => build(row), point: (wrong: Spot[] | null) => point(wrong && row, wrong),
 });
 /** The rules that can't hold together, with their sentences. A click opens the marks that one is about. */
 const clash = computed(() => (verdict.value?.clash ?? []).map(({ index, spots }) => ({
@@ -306,6 +325,7 @@ const openRule = (index: number) => ruling.open(marksOfRule(reading.value.rules[
 /** The first Esc closes what is open in the view, and tells so. */
 function escape(): boolean {
   if (editing.value !== null) return void finish(), true;
+  if (copying.value) return copies.stop(), true;
   if (opened.value === null) return false;
   ruling.open(null);
   return true;
@@ -392,7 +412,7 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
 
         <section v-if="startEngine && entered" class="everywhere-rules">
           <h3 class="eyebrow">Everywhere</h3>
-          <RuleList :lines="linesOf()" :open="opened === ''" :choices="choices" about="everywhere" :own="own" :editing="editing" v-on="changes(null)" />
+          <RuleList :lines="linesOf()" :open="opened === ''" :choices="choices" about="everywhere" :own="own" :editing="editing" :copying="copying" v-on="changes(null)" />
           <button type="button" class="add" :aria-expanded="opened === ''" @click="toggle('')"><Icon name="plus" />Add a rule</button>
         </section>
 
@@ -426,7 +446,7 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
                 <button v-if="row.sides" type="button" class="quiet small" @click="tellApart(document, row, rows)">{{ inList(row.sides) }} mean different things</button>
                 <button v-else-if="row.sort.side" type="button" class="quiet small" @click="bringTogether(document, row)">All sides mean the same</button>
               </template>
-              <RuleList v-if="startEngine && entered" :lines="linesOf(row.id)" :open="opened === row.id" :choices="choices" :about="nameOf(row)" :single="countOf(row) === 1" :own="own" :editing="editing" v-on="changes(row)" />
+              <RuleList v-if="startEngine && entered" :lines="linesOf(row.id)" :open="opened === row.id" :choices="choices" :about="nameOf(row)" :single="countOf(row) === 1" :own="own" :editing="editing" :copying="copying" v-on="changes(row)" />
             </li>
           </ul>
           <p v-if="!startEngine && reading.rules.length" class="why">
@@ -521,6 +541,10 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
   .drawn li > .small { margin: 0.25rem 0 0.125rem 0.375rem; }
   .sentence { line-height: 1.6; overflow-wrap: anywhere; }
   .state { grid-column: 1 / -1; color: var(--quiet); }
+  .copies { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem; margin-block: 0.125rem; font-size: 0.75rem; }
+  .reasons { grid-column: 1 / -1; display: grid; justify-items: start; }
+  .reasons button { padding: 0 0.375rem; border: 0; border-left: 2px solid #ff9a8d; border-radius: 0; background: none; color: #ffc4bc; font-size: smaller; text-align: left; }
+  .reasons button:hover { background: var(--raised); color: var(--text); }
   .state.obeyed { color: #7fd69a; }
   .state:is(.broken, .wrong, .hopeless) { color: #ff9a8d; }
   .state:is(.unfinished, .nearly, .left-out) { color: #ffcf85; }

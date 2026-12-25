@@ -4,6 +4,9 @@
  */
 import { readFile } from "node:fs/promises";
 import type { Locator } from "@playwright/test";
+import type { Design } from "../src/document/design";
+import { readDesign } from "../src/document/readFile";
+import { writeDesign } from "../src/document/writeFile";
 import type { Point } from "../src/geometry/names";
 import { expect, test, type Designer } from "./designer";
 
@@ -115,8 +118,11 @@ export class Hand {
   async finishes(example: string, limit = Infinity): Promise<void> {
     const { designer } = this;
     const text = await readFile(new URL(`../examples/${example}.json`, import.meta.url), "utf8");
-    const [saved, kept] = [(await designer.save()).text, text].map((file) => JSON.parse(file) as Record<string, unknown>);
-    expect({ ...saved, id: kept!.id, title: kept!.title, rules: kept!.rules }).toEqual(kept);
+    const [saved, kept] = [(await designer.save()).text, text].map((file) => readDesign(file)) as [Design, Design];
+    // The rules for the engine, and what they need of Play, aren't drawn. What the hand has chosen for Play is the same.
+    const drawing = ({ meaning: _, play: __, ...design }: Design): string => writeDesign({ ...design, id: kept.id, title: kept.title, rules: kept.rules });
+    expect(drawing(saved)).toBe(drawing(kept));
+    expect({ ...kept.play }).toMatchObject({ ...saved.play });
     expect(this.actions).toBeLessThanOrEqual(limit);
     test.info().annotations.push({ type: "actions", description: `${this.actions} actions, no pointing` });
     await designer.load(text);

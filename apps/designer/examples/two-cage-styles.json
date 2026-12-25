@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 13,
   "id": "example-two-cage-styles",
   "title": "Two cage styles",
   "rules": "Every row and every column holds each of the digits 1 to 5 once.\n\n- The digits in a **dashed** cage add up to its number.\n- The digits in a **red** cage multiplied give its number.\n\nA digit may be repeated in a cage.",
@@ -57,5 +57,16 @@
     "text|g1/f:4,2": { "look": "l5", "text": "5" },
     "text|g1/f:4,3": { "look": "l5", "text": "3" },
     "text|g1/f:4,4": { "look": "l5", "text": "4" }
+  },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "area", "look": "l1" },
+      "m2": { "kind": "area", "look": "l2" }
+    },
+    "rules": [
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["lines", "any"] } },
+      { "use": "add up", "with": { "digit": "@Write", "group": ["given", "@m1"], "sum": "number" } },
+      { "use": "multiply", "with": { "digit": "@Write", "group": ["given", "@m2"], "product": "number" } }
+    ]
   }
 }

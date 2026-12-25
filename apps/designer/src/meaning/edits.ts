@@ -113,7 +113,7 @@ export function setSubject(document: DesignDocument, { id, sort: { about: _, ...
 }
 
 /** A rule about other marks, wherever it speaks about some of these. */
-const aboutOthers = (rule: MeantRule, from: string, to: string): MeantRule =>
+export const aboutOthers = (rule: MeantRule, from: string, to: string): MeantRule =>
   changed(rule, translation((word) => word.replace(new RegExp(`^@${from}(?= |$)`), `@${to}`)));
 
 /** Makes the clues at each side a sort of their own. Until the author changes them, all of them keep the rules that they have. */

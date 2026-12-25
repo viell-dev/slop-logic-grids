@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 13,
   "id": "example-rectangle-division",
   "title": "Rectangle division",
   "rules": "Divide the grid into rectangles. Each holds one number, which says how many cells it has.",
@@ -33,5 +33,15 @@
     "area|#4": { "look": "l2", "cells": ["g1/f:0,2", "g1/f:0,3", "g1/f:0,4", "g1/f:0,5", "g1/f:1,2", "g1/f:1,3", "g1/f:1,4", "g1/f:1,5", "g1/f:2,2", "g1/f:2,3", "g1/f:2,4", "g1/f:2,5"] },
     "area|#5": { "look": "l2", "cells": ["g1/f:5,3", "g1/f:5,4", "g1/f:5,5"] },
     "area|#6": { "look": "l2", "cells": ["g1/f:3,4", "g1/f:3,5", "g1/f:4,4", "g1/f:4,5"] }
+  },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "text", "look": "l1", "on": "cell" }
+    },
+    "rules": [
+      { "use": "rectangles", "with": { "room": "@Divide" } },
+      { "use": "one in each", "with": { "clue": "@m1", "group": ["areas", "@Divide"] } },
+      { "use": "size of the area", "with": { "clue": "@m1", "room": "@Divide" } }
+    ]
   }
 }

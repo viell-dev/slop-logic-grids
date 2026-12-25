@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 13,
   "id": "example-crowded-board",
   "title": "Crowded board",
   "rules": "Every row and every column holds each of the digits 1 to 5 once.\n\n- Digits rise along the thermometer from its bulb.\n- The digits in the dashed cage add up to its number.\n- A ringed number is the sum of the four cells around it.\n- A number beside the grid is the sum of the first two cells seen from there.\n- The two digits in the pill follow each other.\n- The digits beside a wall differ by two or more, a sign points to the smaller of its two, and with a black dot one is twice the other.",
@@ -87,5 +87,28 @@
     "text|g1/f:4,2": { "look": "l10", "text": "5" },
     "text|g1/f:4,3": { "look": "l10", "text": "3" },
     "text|g1/f:4,4": { "look": "l10", "text": "2" }
+  },
+  "meaning": {
+    "marks": {
+      "m6": { "kind": "text", "look": "l7", "on": "clue", "about": 2 },
+      "m9": { "kind": "line", "look": "l4" },
+      "m10": { "kind": "area", "look": "l1" },
+      "m14": { "kind": "text", "look": "l9", "on": "corner" },
+      "m15": { "kind": "area", "look": "l2" },
+      "m18": { "kind": "border", "look": "l3", "on": "side" },
+      "m19": { "kind": "symbol", "look": "l5", "on": "side" },
+      "m20": { "kind": "symbol", "look": "l6", "on": "side" }
+    },
+    "rules": [
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["lines", "any"] } },
+      { "use": "in order", "with": { "digit": "@Write", "line": ["given", "@m9"], "rise": "rise" } },
+      { "use": "add up", "with": { "digit": "@Write", "group": ["given", "@m10"], "sum": "number" } },
+      { "use": "add up around", "with": { "clue": "@m14", "digit": "@Write" } },
+      { "use": "add up", "with": { "digit": "@Write", "group": ["given", "@m6"], "sum": "number" } },
+      { "use": "without a gap", "with": { "digit": "@Write", "group": ["given", "@m15"] } },
+      { "use": "at least apart", "with": { "dot": "@m18", "digit": "@Write", "far": 2 } },
+      { "use": "points to", "with": { "sign": ["given", "@m19"], "smaller": "smaller", "digit": "@Write" } },
+      { "use": "so many times", "with": { "where": "where", "dot": "@m20", "digit": "@Write", "times": 2 } }
+    ]
   }
 }

@@ -156,9 +156,9 @@ player reads them. The program can't read those. On the right you tell it what y
 3. **What you drew** lists your marks, sorted by how they look. Click a line, or a mark on the
    sheet, to see the rules that such marks can have. All marks of that line get the rule together.
    The [likeliest ones](#which-rules-come-first) come first.
-4. **End tests every rule at once.** If End breaks one, the rule says so and the cells get a red
-   outline. End doesn't have to be finished for that. A rule that no answer can obey says so too,
-   even when End is empty.
+4. **End tests every rule at once.** If End breaks one, the cells get a red outline, and the rule
+   says [what is wrong](#when-a-rule-is-broken). End doesn't have to be finished for that. A rule
+   that no answer can obey says so too, even when End is empty.
 5. **Prove** looks for a second answer. It says whether there is exactly one, more than one or none,
    and shows you [where to look](#what-to-do-with-the-result). You can go back to the drawing while
    it searches. The result goes away when you change something that it is about, and Undo brings it
@@ -193,11 +193,11 @@ Marks that look the same have the same meaning. If some mean something else, giv
 as the player has to tell them apart too. A rule stays with its marks when all of them get another
 look, for example another colour.
 
-Try it with `one-of-each.json`, `dots-and-cages.json`, `four-elements.json`, `edge-loop.json` or
-`split-colour-picture.json` from [the examples](./apps/designer/examples/). Several grids are one
-puzzle, as in `two-grids.json`: a rule holds in all of them, but a row ends with its grid. All of
-them need the same kind of cells. Drawing, sharing and playing never need these rules, and the
-player doesn't see them.
+Most of [the examples](./apps/designer/examples/) have such rules. Try `one-of-each.json`,
+`dots-and-cages.json`, `four-elements.json`, `edge-loop.json` or `split-colour-picture.json`.
+Several grids are one puzzle, as in `two-grids.json`: a rule holds in all of them, but a row ends
+with its grid. All of them need the same kind of cells. Drawing, sharing and playing never need
+these rules, and the player doesn't see them.
 
 #### Which rules come first
 
@@ -211,6 +211,21 @@ how well it fits:
 - If there is only one mark of a kind, many rules fit it by chance.
 
 It is only a guess. The program can't know what you mean, so read the sentence before you choose.
+
+#### When a rule is broken
+
+The rule says what is wrong with the numbers in End, as in "They add up to 9, not 7." or "There is
+more than one 4." Point at that to see the cells. Then either End or the rule has a slip. Where the
+cells say enough, such as two stars that touch, it only counts the places.
+
+If many rules are wrong in the same way, the marks may be [about something
+else](#rules-that-the-program-can-check) than you think.
+
+#### Copy a rule
+
+The two sheets beside a rule copy it. If other marks can have the same rule, you choose which: the
+rule for black dots is then there for white dots as well, and you only change what differs. Choose
+**the same marks** to say something similar about them. A rule that you built opens for that.
 
 #### Build your own rule
 
@@ -227,9 +242,9 @@ under the puzzle. The pencil beside a rule opens it too, and takes a ready-made 
 - **Delete takes a block out.** Press it again to take out what is around the gap.
 
 Below the blocks stands the whole rule in words, with what End says about it. Read whether that is
-what you mean. Every change counts at once, and Ctrl+Z takes it back. **Done** or Esc closes the
-panel, and so does Enter when nothing is missing. A rule with gaps is kept as it is, and **Prove**
-tells you what is missing.
+what you mean. Every change counts at once. Ctrl+Z takes it back and leads to the gap where you
+were. **Done** or Esc closes the panel, and so does Enter when nothing is missing. A rule with gaps
+is kept as it is, and **Prove** tells you what is missing.
 
 Solvers like to find a familiar rule behind unusual words, and sometimes an author doesn't notice
 that there is one. If your rule comes to the same as a ready-made one, the program tells you: "In
@@ -239,9 +254,9 @@ seconds, it says nothing.
 
 The **T** beside a rule puts its sentence into the text for the player, where you can change it.
 
-In `fireflies.json` a cell is yellow exactly where a firefly is next to it. No ready-made rule says
-that, but blocks do. The rule is then "For every cell, the cell has shade exactly when at least one
-cell next to the cell has firefly."
+Open `fireflies.json` for an example. A cell is yellow exactly where a firefly is next to it. No
+ready-made rule says that, but blocks do: "For every cell, the cell has shade exactly when at least
+one cell next to the cell has firefly."
 
 #### What to do with the result
 

@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 6,
+  "version": 13,
   "id": "example-four-elements",
   "title": "Four elements",
   "rules": "Every row, every column and every box with a heavy rim holds each of the four symbols once: 🜁 air, 🜂 fire, 🜃 earth and 🜄 water.",
@@ -15,7 +15,8 @@
   },
   "looks": {
     "l1": { "ink": "auto", "size": 0.6, "weight": 400, "face": "sans" },
-    "l2": { "ink": "#2f6fbf", "size": 0.6, "weight": 400, "face": "sans" }
+    "l2": { "ink": "#2f6fbf", "size": 0.6, "weight": 400, "face": "sans" },
+    "l3": { "ink": "auto", "width": 0.065, "dash": "solid" }
   },
   "tools": {},
   "start": {
@@ -37,5 +38,14 @@
     "text|g1/f:3,1": { "look": "l2", "text": "🜁" },
     "text|g1/f:3,2": { "look": "l2", "text": "🜃" },
     "text|g1/f:3,3": { "look": "l2", "text": "🜂" }
+  },
+  "meaning": {
+    "marks": {
+      "m1": { "kind": "border", "look": "l3", "on": "heavy" }
+    },
+    "rules": [
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["lines", "any"] } },
+      { "use": "no repeats", "with": { "digit": "@Write", "group": ["given", "@m1"] } }
+    ]
   }
 }

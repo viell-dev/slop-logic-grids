@@ -23,6 +23,13 @@ export type Picture = ReadonlyMap<Cell, Tile>;
 export const example = (name: string): DesignDocument =>
   new DesignDocument(readDesign(readFileSync(new URL(`../../examples/${name}.json`, import.meta.url), "utf8")));
 
+/** The same as it was before it got rules for the engine. */
+export function withoutRules(name: string): DesignDocument {
+  const document = example(name);
+  document.edit((draft) => draft.set("meaning", "all", undefined), null);
+  return document;
+}
+
 /** Every line of a grid that a clue block describes, with its cells and its clues in the order they are read. */
 export function linesWithClues(document: DesignDocument, grid: string): PictureLine[] {
   const { lattice, cells, blocks } = document.fields.get(grid)!;

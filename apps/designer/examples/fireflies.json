@@ -1,6 +1,6 @@
 {
   "format": "logic-grids",
-  "version": 8,
+  "version": 13,
   "id": "play-fireflies",
   "title": "Fireflies",
   "rules": "Put **exactly one** firefly (★) in each row and each column. One is already in place.\n\nA firefly lights the cells that share a side with it. Several fireflies may light the same cell. Some cells can stay dark.\n\n**Shade** every lit cell yellow. Leave all other cells unshaded. Each of the two yellow clues must have a firefly one cell above, below, to the left or to the right.",
@@ -37,5 +37,12 @@
     "text|g1/f:2,1": { "look": "l3", "text": "★" },
     "text|g1/f:3,3": { "look": "l3", "text": "★" }
   },
-  "play": { "answers": { "Write": { "name": "Firefly" } } }
+  "play": { "answers": { "Write": { "name": "Firefly" } } },
+  "meaning": {
+    "marks": {},
+    "rules": [
+      { "use": "so many in each", "with": { "group": ["lines", "any"], "star": "@Write", "number": 1 } },
+      { "each": ["$a", ["every", "cell"]], "must": ["=", ["value", "@Shade", "$a"], ["some", "$b", ["at", "$a", "cell"], ["value", "@Write", "$b"]]] }
+    ]
+  }
 }

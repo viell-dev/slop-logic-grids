@@ -20,9 +20,12 @@ export const puzzle = (change: (file: File) => void = () => {}, name = "dots-and
   change(file);
   return JSON.stringify(file);
 };
-export const bare = (file: File) => {
-  delete file.meaning;
-  file.version = 6;
+/** Takes the rules out. */
+export const bare = (file: File) => { delete file.meaning; };
+/** Takes out what the player enters as well, where only the author can say that. */
+export const undecided = (file: File) => {
+  bare(file);
+  delete file.play;
 };
 
 export const panel = (page: Page) => page.getByRole("complementary", { name: "What it means" });
