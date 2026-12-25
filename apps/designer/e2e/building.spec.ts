@@ -1,23 +1,11 @@
 /** The workbench of the Rules view: a rule that nobody has made ready is built from blocks. */
 import type { Page } from "@playwright/test";
 import { expect, test } from "./designer";
-import { add, bare, clickAt, offers, open, outlines, panel, prove, puzzle, row, rulesFor, verdict, withEngine, type File } from "./rulesView";
+import { add, bare, bench, clickAt, fits, offers, open, outlines, panel, prove, put, puzzle, row, rulesFor, says, search, verdict, withEngine, type File } from "./rulesView";
 
-const bench = (page: Page) => page.getByRole("region", { name: "Build a rule" });
-const search = (page: Page) => bench(page).getByRole("combobox", { name: "What goes there" });
-const fits = (page: Page) => bench(page).getByRole("listbox", { name: "What fits" }).getByRole("option");
 const blocks = (page: Page) => bench(page).getByRole("group", { name: "The rule" });
-const says = (page: Page) => bench(page).getByRole("group", { name: "What it says" });
 const own = (page: Page) => panel(page).getByRole("button", { name: "Build your own rule" });
 const zoom = (page: Page) => page.getByRole("region", { name: "Puzzle" }).evaluate((host) => new DOMMatrix(getComputedStyle(host.querySelector(".world")!).transform).a);
-/** Types what is searched for, and takes the first thing that fits. */
-async function put(page: Page, words: string, text: string | RegExp) {
-  await expect(search(page)).toBeFocused();
-  await page.keyboard.type(words);
-  await expect(fits(page).first()).toHaveText(text);
-  await page.keyboard.press("Enter");
-  await expect(search(page)).toHaveValue("");
-}
 
 test.skip(!withEngine, "Blocks are what the engine offers.");
 

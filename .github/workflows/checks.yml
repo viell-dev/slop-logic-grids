@@ -152,7 +152,7 @@ jobs:
         run: >-
           npm run test:e2e -- --project=firefox
           layouts.spec.ts keptGames.spec.ts openToPlay.spec.ts
-          notes.spec.ts player-proof.spec.ts painting.spec.ts meaning.spec.ts building.spec.ts survey.spec.ts correcting.spec.ts
+          notes.spec.ts player-proof.spec.ts painting.spec.ts meaning.spec.ts building.spec.ts journeys.spec.ts survey.spec.ts correcting.spec.ts
       - name: Keep the pictures and traces of what failed
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -10,12 +10,15 @@ export class Designer {
   }
 
   async open(): Promise<void> {
+    await this.goTo("./?design");
+    await expect(this.sheet).toBeVisible();
+  }
+  async goTo(address: string): Promise<void> {
     // Without the browser's own file windows Save gives a download and Open an upload, which a test can handle.
     await this.page.addInitScript(() => {
       for (const name of ["showOpenFilePicker", "showSaveFilePicker"]) Object.defineProperty(window, name, { value: undefined });
     });
-    await this.page.goto("./?design");
-    await expect(this.sheet).toBeVisible();
+    await this.page.goto(address);
   }
 
   button = (name: string): Locator => this.page.getByRole("button", { name, exact: true });

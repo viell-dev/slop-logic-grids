@@ -34,8 +34,22 @@ export const rulesFor = (page: Page, name: string) => panel(page).getByRole("lis
 export const offers = (page: Page, name: string) => panel(page).getByRole("list", { name: `Ready-made rules for ${name}`, exact: true });
 export const prove = (page: Page) => panel(page).getByRole("button", { name: "Prove", exact: true });
 export const verdict = (page: Page) => panel(page).getByRole("status").first();
+/** The workbench, and what is in it. */
+export const bench = (page: Page) => page.getByRole("region", { name: "Build a rule" });
+export const search = (page: Page) => bench(page).getByRole("combobox", { name: "What goes there" });
+export const fits = (page: Page) => bench(page).getByRole("listbox", { name: "What fits" }).getByRole("option");
+export const says = (page: Page) => bench(page).getByRole("group", { name: "What it says" });
 /** How many outlines there are on the sheet of the view, around marks or cells that are lit, and around those that are wrong. */
 export const outlines = (page: Page, layer: "selection" | "overlay") => page.getByRole("region", { name: "Puzzle" }).locator(`[data-layer="${layer}"] > g`);
+
+/** Types what is searched for, and takes the first thing that fits. */
+export async function put(page: Page, words: string, text: string | RegExp): Promise<void> {
+  await expect(search(page)).toBeFocused();
+  await page.keyboard.type(words);
+  await expect(fits(page).first()).toHaveText(text);
+  await page.keyboard.press("Enter");
+  await expect(search(page)).toHaveValue("");
+}
 
 export async function open(designer: Designer, text: string): Promise<void> {
   await designer.load(text);

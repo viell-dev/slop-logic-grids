@@ -43,7 +43,7 @@ need Chromium's debugging or clipboard controls.
 
 ```sh
 npm exec -- playwright install firefox
-npm run test:e2e -- --project=firefox layouts.spec.ts keptGames.spec.ts openToPlay.spec.ts notes.spec.ts player-proof.spec.ts painting.spec.ts meaning.spec.ts building.spec.ts
+npm run test:e2e -- --project=firefox layouts.spec.ts keptGames.spec.ts openToPlay.spec.ts notes.spec.ts player-proof.spec.ts painting.spec.ts meaning.spec.ts building.spec.ts journeys.spec.ts survey.spec.ts correcting.spec.ts
 ```
 
 Where browser tests fail in CI, the summary of the run offers a file `failed-…` for two weeks. It
