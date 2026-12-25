@@ -65,8 +65,9 @@ need an owner decision recorded in an issue.
 
 ## Releases
 
-- [Prototype 23](https://github.com/viell-dev/slop-logic-grids/milestone/23) and [Prototype
-  24](https://github.com/viell-dev/slop-logic-grids/milestone/24) are local prototypes. They have a
+- [Prototype 23](https://github.com/viell-dev/slop-logic-grids/milestone/23), [Prototype
+  24](https://github.com/viell-dev/slop-logic-grids/milestone/24) and [Prototype
+  25](https://github.com/viell-dev/slop-logic-grids/milestone/25) are local prototypes. They have a
   tag, without a public site or prerelease, as the [owner
   decided](https://github.com/viell-dev/slop-logic-grids/issues/219#issuecomment-7957611078) for
   Prototype 23.
