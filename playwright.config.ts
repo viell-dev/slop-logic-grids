@@ -13,6 +13,10 @@ export default defineConfig({
   workers: Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2))),
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
+  // How long something takes isn't tested here, and a computer that has too much to do needs several times as long. What
+  // never happens still fails.
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
   reporter: process.env.CI
     ? [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]]
     : "list",

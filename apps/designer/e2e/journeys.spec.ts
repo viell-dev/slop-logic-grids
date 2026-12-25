@@ -9,8 +9,6 @@ import { Designer, expect, test } from "./designer";
 import { Hand } from "./hand";
 import { add, offers, open, panel, prove, put, puzzle, row, rulesFor, says, show, verdict, withEngine } from "./rulesView";
 
-test.describe.configure({ timeout: 90_000 });
-
 const centre = (x: number, y: number): Point => [x + 0.5, y + 0.5];
 
 // ---- The author --------------------------------------------------------------------------------------------------------
