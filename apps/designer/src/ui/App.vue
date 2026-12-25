@@ -337,6 +337,8 @@ function onKeydown(event: KeyboardEvent) {
     if (takesText(event.target)) return;
     if (key === "z") return run(() => (event.shiftKey ? studio.redo() : studio.undo()));
     if (key === "y") return run(() => studio.redo());
+    // While a text is typed, it is taken and not the drawing.
+    if (key === "a" && studio.typingKeys) return run(() => { if (studio.keysToCaret()) studio.takeText(); });
     if (key === "a" && state.tool === "select") return run(() => studio.takeAll());
     if (key === "d" && state.tool === "select") return run(() => studio.duplicate());
     return;

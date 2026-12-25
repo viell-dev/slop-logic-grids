@@ -160,6 +160,28 @@ test("longer text waits at its place until Enter writes it", async ({ designer, 
   await expectTexts(designer, {});
 });
 
+test("Ctrl+A takes the text that is edited, and what is typed next replaces it", async ({ designer, page }) => {
+  await chooseText(designer, page);
+  await clickAt(designer, page, 1, 0);
+  await page.keyboard.type("5");
+  await clickAt(designer, page, 0, 0);
+  await page.keyboard.type("4");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("v");
+  await page.mouse.dblclick(...(await designer.at([0.5, 0.5])));
+  const taken = designer.sheet.locator(".taken");
+  await page.keyboard.press("Control+a");
+  await expect(taken).toBeVisible();
+  await page.keyboard.type("12");
+  await expect(taken).toBeHidden();
+  await expectTexts(designer, { "f:0,0": "12", "f:1,0": "5" });
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("7");
+  await page.keyboard.press("Enter");
+  await expectTexts(designer, { "f:0,0": "7", "f:1,0": "5" });
+});
+
 test("a paste fills a line for each line, and is one step", async ({ designer, page }) => {
   await chooseText(designer, page);
   await clickAt(designer, page, 0, 0);

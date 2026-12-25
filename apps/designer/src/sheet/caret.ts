@@ -74,18 +74,18 @@ function boxFor(document: DesignDocument, drawing: Drawing, field: Field, target
  * The caret on its place, pointing the way typing goes, with its bar. Once its text waits there or is written, the caret
  * goes round it, so that it can be read. A place that keeps the character written there shows no bar, since nothing more
  * is typed into it. A label goes nowhere from its place: without a heading the caret goes round the text that stands there
- * already, or shows an empty box.
+ * already, or shows an empty box. A text that is `taken` as a whole is replaced by the next key, so there is no bar either.
  */
 export function caretPicture(
   document: DesignDocument,
   drawing: Drawing,
-  caret: { field: Field; target: Target; heading: Point | null; held?: boolean },
+  caret: { field: Field; target: Target; heading: Point | null; held?: boolean; taken?: boolean },
   waits: boolean,
   next: NextText,
 ): { shapes: Shape[]; bar: Bar } {
-  const { field, target, heading, held } = caret;
+  const { field, target, heading, held, taken } = caret;
   const bar = caretBar(document, drawing, field, target, waits, next);
   const written = waits || held || !heading ? standingAt(document, drawing, field, target) : null;
   const text = written ?? (heading ? null : boxFor(document, drawing, field, target, next.size));
-  return { shapes: caretShapes(field, target.place, heading, held ? null : bar, text), bar };
+  return { shapes: caretShapes(field, target.place, heading, held || taken ? null : bar, text && taken ? { ...text, taken } : text), bar };
 }

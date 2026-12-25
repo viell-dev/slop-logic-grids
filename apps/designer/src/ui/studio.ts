@@ -1399,7 +1399,7 @@ export class Studio {
     }
     const { field, target, way, held } = caret;
     const heading = state.tool === "text" ? headingOf(field.lattice, way) : null;
-    const { shapes, bar } = caretPicture(this.document, state.drawing, { field, target, held, heading }, typing.behind, this.nextText);
+    const { shapes, bar } = caretPicture(this.document, state.drawing, { field, target, held, heading, taken: this.tookText }, typing.behind, this.nextText);
     state.where = this.whereWords(field, target.place);
     state.content = contentWords(this.document, state.drawing, field, target.place, "text", false);
     // Where the caret is in words is worth announcing once keys have moved it.
@@ -1455,6 +1455,18 @@ export class Studio {
   keysToCaret(): boolean {
     this.focusField(true);
     return this.field !== null && window.document.activeElement === this.field;
+  }
+
+  /** Takes the whole text at the caret, so that the next key replaces it. */
+  takeText(): void {
+    this.field?.select();
+    this.refreshOverlay();
+  }
+
+  /** Whether the next key replaces the whole text at the caret. */
+  private get tookText(): boolean {
+    const { field } = this;
+    return !!field?.value && field.selectionStart === 0 && field.selectionEnd === field.value.length;
   }
 
   /** The hidden field holds the text that waits, and nothing while characters go one to a place. */
