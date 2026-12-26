@@ -40,8 +40,10 @@ export function openedBefore(): string | null | undefined {
 export async function goesOnWith(store: DesignStore): Promise<Awaited<ReturnType<DesignStore["open"]>> | null> {
   try {
     const before = openedBefore();
-    if (before !== undefined) return before === null ? null : await store.open(before);
+    // The store is opened in any case, so that a page that is closed right after the first step can hand it over.
+    if (before) return await store.open(before);
     const [last] = await store.list();
+    if (before === null) return null;
     return last && !(await openedElsewhere(null)).has(last.id) ? await store.open(last.id) : null;
   } catch {
     // The list of designs says what is wrong with one that does not open.
