@@ -776,7 +776,11 @@ test.describe("with the engine", () => {
     const stop = panel(page).getByRole("button", { name: /^Stop/ });
     await prove(page).click();
     await expect(stop).toBeVisible();
-    await panel(page).getByLabel("Highest number").fill("14");
+    // The seconds go on beside a number that is being typed, and leave it alone.
+    const highest = panel(page).getByLabel("Highest number");
+    await highest.fill("14");
+    await expect(stop).toHaveText(/[2-9] s$/);
+    await expect(highest).toHaveValue("14");
     await page.keyboard.press("Enter");
     await expect(stop).toBeHidden();
     await expect(verdict(page)).toBeHidden();

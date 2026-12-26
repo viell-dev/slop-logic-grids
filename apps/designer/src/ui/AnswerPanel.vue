@@ -9,6 +9,7 @@ import { choiceWords } from "./words";
 import AnswerSample from "./AnswerSample.vue";
 import AnswerWhere from "./AnswerWhere.vue";
 import StartLooks from "./StartLooks.vue";
+import { vWritten } from "./written";
 
 const props = defineProps<{ proposal: Proposal; using: Using | null; repeats: number; names: ReadonlyMap<string, string> }>();
 const emit = defineEmits<{
@@ -162,9 +163,9 @@ function grey(event: Event) {
         <span v-else-if="'choices' in tool">{{ tool.choices.length }} {{ tool.choices.length === 1 ? "choice" : "choices" }}</span>
       </summary>
       <div class="settings">
-        <label>Name <input type="text" :aria-label="tool.name + ' name'" :value="toolName(proposal, tool.name)" @change="rename(tool.name, $event)" /></label>
+        <label>Name <input type="text" :aria-label="tool.name + ' name'" v-written="toolName(proposal, tool.name)" @change="rename(tool.name, $event)" /></label>
         <template v-if="tool.name === 'Write' && write">
-          <label>Characters <input type="text" spellcheck="false" :value="settings?.choices ?? write.choices.join('')" @change="characters" /></label>
+          <label>Characters <input type="text" spellcheck="false" v-written="settings?.choices ?? write.choices.join('')" @change="characters" /></label>
           <div class="keys" :class="{ phone: layout.phone }" aria-label="Keypad in Play">
             <span v-for="key in keypad" :key="key" :class="{ zero: layout.withZero && key === '0' }">
               {{ key === " " ? "␣" : key }}<kbd v-if="layout.shortcuts.has(key)">{{ layout.shortcuts.get(key) }}</kbd>
@@ -182,7 +183,7 @@ function grey(event: Event) {
               <option value="long">Longer answers</option>
             </select>
           </label>
-          <label>Grey out after <input type="number" min="1" max="250000" :value="write.greyAfter" placeholder="Off" @change="grey" /></label>
+          <label>Grey out after <input type="number" min="1" max="250000" v-written="write.greyAfter" placeholder="Off" @change="grey" /></label>
           <p class="note">How many of each character, including givens. The solver can switch this hint on.</p>
           <label class="check"><input type="checkbox" :checked="settings?.ignoreCase" @change="setWrite('ignoreCase', settings?.ignoreCase ? undefined : true)" />Ignore upper and lower case</label>
           <p class="note">{{ write.given.size }} given · {{ write.skip.size }} cells left out</p>

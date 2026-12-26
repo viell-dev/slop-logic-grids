@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Phrased } from "@logic-grids/engine";
+import { vWritten } from "./written";
 
 /** The sentence of a rule. What stands in its blanks can be changed where there is a choice, unless it is `fixed`. */
 const props = defineProps<{ parts: readonly Phrased[]; fixed?: boolean }>();
@@ -26,7 +27,7 @@ const words = (part: Phrased) => (typeof part === "string" ? part : part.text);
       <select v-else-if="part.choices" :aria-label="part.blank" :value="chosen(part)" @change="emit('fill', part.blank, written($event))">
         <option v-for="choice in part.choices" :key="choice" :value="choice">{{ choice === chosen(part) ? part.text : choice }}</option>
       </select>
-      <input v-else-if="part.number" type="number" step="1" :aria-label="part.blank" :value="numberIn(part)" @change="count(part, $event)" />
+      <input v-else-if="part.number" type="number" step="1" :aria-label="part.blank" v-written="numberIn(part)" @change="count(part, $event)" />
       <b v-else>{{ part.text }}</b>
     </template>
   </span>
