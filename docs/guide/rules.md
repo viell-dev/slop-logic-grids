@@ -36,8 +36,9 @@ Some marks are about more than the place where they stand:
 - **Heavy lines of the grid,** and borders that divide it, are about the parts between them.
 - **Clues beside the grid** are about the cells of their line, seen from there. Several on one line
   can be its runs, in order, and so can several numbers in one clue, such as `3 1`. The paint of a
-  clue says which colour it counts. A line without a clue means nothing until you give it a rule,
-  for example that it stays empty.
+  clue says which colour it counts. If the clues are runs, a second rule comes along: a line without
+  a clue stays empty. Take that out if such a line means something else. It doesn't come along if
+  End has something there.
 - **A small block of cells** as a symbol shows a shape, which the area around it can have.
 - **A number in half of a dark cell** is about the cells that follow, up to the next dark one.
 - **A number in a cell** is about its region if there is one in the first cell of each region, and
@@ -160,4 +161,5 @@ takes from less than a second to some minutes. You can stop at any time, and wha
 stays true. **Go on** adds to it. None of this is part of the drawing, and the player never sees it.
 
 Above **Prove** stands what the rules leave out: marks that no rule speaks about, and numbers that
-no rule reads. If a rule about cages and their numbers skips a cage without one, it says so.
+no rule reads. Such a gap is often why there is more than one answer. Click a mark's name to see the
+rules for it. If a rule about cages and their numbers skips a cage without one, it says so.

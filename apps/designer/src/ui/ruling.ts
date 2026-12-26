@@ -48,10 +48,10 @@ export type State =
   | { is: "hopeless"; words: string; spots: Spot[] };
 /** `note` tells what the rule leaves out. `familiar` is a ready-made rule that means the same here as one of the author's own. */
 export interface Line { index: number; parts: readonly Phrased[]; state: State; note?: { words: string; spots: Spot[] }; familiar?: string }
-/** A ready-made rule that could be added. */
-export interface Choice { rule: ReadyRule; parts: readonly Phrased[]; state: State }
-/** What no rule speaks about, and what has a number that no rule reads, in words. */
-export interface Silent { things: string[]; numbers: string[] }
+/** A ready-made rule that could be added, and one that comes `along` with it, as every player takes that for granted. */
+export interface Choice { rule: ReadyRule; parts: readonly Phrased[]; state: State; along?: Choice }
+/** What no rule speaks about, with the marks whose rules would do, and what has a number that no rule reads, in words. */
+export interface Silent { things: { word: string; about: string }[]; numbers: string[] }
 
 const WAITING: State = { is: "waiting" };
 const WORDS = { waiting: "…", untold: "Couldn't check End in time" } as const;
@@ -298,7 +298,8 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
       const words = new Set(offer.parts.flatMap((part) => (typeof part === "object" && part.choices ? [part.blank] : [])));
       return { rule: puzzle.keep(offer, words), parts: offer.parts, state: offer.fit ? fitOf(puzzle, offer, offer.fit) : { is: "untold" } };
     });
-    choices.value = found.filter(({ rule }) => !rules.some((other) => same(rule, other)));
+    const others = found.filter(({ rule }) => !rules.some((other) => same(rule, other)));
+    choices.value = others.map((choice) => ({ ...choice, along: others.find((other) => goesAlong(other, choice)) }));
   }
 
   /** Opens the ready-made rules about some marks, with an empty name those about none, and with null closes them. */
@@ -415,18 +416,24 @@ function fitOf(puzzle: Puzzle, rule: MeantRule, { obeyed, broken, open, places, 
 function silentIn(notes: readonly Note[], puzzle: Puzzle, rules: readonly MeantRule[]): Silent {
   const silent: Silent = { things: [], numbers: [] };
   /** Whether the clues are runs, as a player then asks what a line without a clue is. */
-  const areRuns = (id: string) => rules.some((rule) => "use" in rule && RUNS.has(rule.use) && marksOfRule(rule).includes(id));
+  const areRuns = (id: string) => rules.some((rule) => "use" in rule && Object.hasOwn(NO_RUNS, rule.use) && marksOfRule(rule).includes(id));
   for (const { about, number } of notes) {
     const meant = about === undefined ? null : puzzle.meant(about);
     if (!meant || ("id" in meant && (puzzle.sights.get(meant.id)!.idle || (about !== puzzle.word(meant.id) && !areRuns(meant.id))))) continue;
     const word = "id" in meant ? about! : meant.layer.area ?? meant.layer.word;
-    if (number === undefined) silent.things.push(word);
+    if (number === undefined) silent.things.push({ word, about: "id" in meant ? meant.id : "" });
     else if (number === "number" || number === about) silent.numbers.push(word);
   }
   return silent;
 }
 
-const RUNS: ReadonlySet<string> = new Set(["runs", "coloured runs"]);
+/** For the runs of each sort: the rule that a line without a clue has none, and the blank of both with what the player enters. */
+const NO_RUNS: Readonly<Record<string, readonly [use: string, blank: string]>> = { runs: ["none in it", "star"], "coloured runs": ["nothing in it", "colour"] };
+/** Whether this says that the lines without a clue stay empty, for clues that are runs. It doesn't go along if End has something there. */
+function goesAlong({ rule, state }: Choice, { rule: runs }: Choice): boolean {
+  const [use, blank] = NO_RUNS[runs.use] ?? [];
+  return use === rule.use && same(rule.with[blank!], runs.with[blank!]) && JSON.stringify(rule.with.group).endsWith(` bare"]`) && (state.is === "obeyed" || state.is === "open");
+}
 
 /** The marks of a sort, with the texts that belong to them. */
 export const keysOf = ({ keys, labels }: Drawn): Key[] => keys.flatMap((key) => (labels.has(key) ? [key, labels.get(key)!] : [key]));

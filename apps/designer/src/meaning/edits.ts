@@ -94,14 +94,15 @@ function tidy(meaning: Meaning): Meaning | undefined {
 }
 
 /** Puts a rule in the place of another one, or adds it. */
-export const setRule = (document: DesignDocument, index: number, rule: MeantRule, drawn: readonly Drawn[], sights: ReadonlyMap<string, Sight>): void =>
+export const setRule = (document: DesignDocument, index: number, rule: MeantRule, drawn: readonly Drawn[], sights: ReadonlyMap<string, Sight>, ...along: MeantRule[]): void =>
   changeMeaning(document, (meaning) => ({
     ...meaning,
     marks: { ...meaning.marks, ...Object.fromEntries(drawn.map(({ id, sort }) => [id, withSubject(sort, sights.get(id)?.subjects)])) },
-    rules: meaning.rules.toSpliced(index, 1, rule),
+    rules: meaning.rules.toSpliced(index, 1, rule, ...along),
   }));
-export const addRule = (document: DesignDocument, rule: MeantRule, drawn: readonly Drawn[], sights: ReadonlyMap<string, Sight>): void =>
-  setRule(document, document.meaning.rules.length, rule, drawn, sights);
+/** Adds a rule, and in the same step those that come `along` with it. */
+export const addRule = (document: DesignDocument, rule: MeantRule, drawn: readonly Drawn[], sights: ReadonlyMap<string, Sight>, ...along: MeantRule[]): void =>
+  setRule(document, document.meaning.rules.length, rule, drawn, sights, ...along);
 
 /** What a number is usually about depends on where the others stand. For a rule it stays, whatever is drawn later. */
 const withSubject = (sort: Sort, [subject]: readonly Subject[] = []): Sort =>

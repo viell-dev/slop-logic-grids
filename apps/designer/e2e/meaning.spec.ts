@@ -297,19 +297,50 @@ test.describe("with the engine", () => {
     await add(page, offers(page, "Brown clue"), "The number of a brown clue is how many of its digits are larger than all before them.");
   });
 
-  test("what a line without a clue means is a rule of its own", async ({ designer, page }, info) => {
+  test("with clues that are runs, a line without a clue stays empty, by a rule of its own", async ({ designer, page }, info) => {
     await open(designer, puzzle((file) => {
       undecided(file);
-      delete file.start["text|g1.left/f:1;0"];
+      // A row and a column more, without clues. Without a rule about them, their common cell can be anything.
+      file.grids.g1!.cells = [0, 1, 2, 3, 4, 5].map((row) => [row, 0, 5]);
     }, "coloured-picture"));
     await panel(page).getByLabel("The player enters").selectOption("paint in cells");
     await row(page, "Clue").click();
-    await add(page, offers(page, "Clue"), "Every clue is the length of a run of its colour, in order along its line.");
-    await expect(panel(page)).toContainText("No rule speaks about: line without a clue.");
-    await row(page, "Clue").click();
-    await page.screenshot({ path: info.outputPath("without.png") });
-    await add(page, offers(page, "Clue"), "No cell of a line without a clue has a colour.");
+    const [runs, empty] = ["Every clue is the length of a run of its colour, in order along its line.", "No cell of a line without a clue has a colour."];
+    const offered = offers(page, "Clue").getByRole("button", { name: runs });
+    await expect(offered).toContainText(`Adds this too: ${empty}`);
+    await page.screenshot({ path: info.outputPath("along.png") });
+    await add(page, offers(page, "Clue"), runs);
+    await expect(rulesFor(page, "Clue")).toContainText([runs, empty]);
     await expect(panel(page)).not.toContainText("No rule speaks about");
+    // Both came in one step.
+    await designer.button("Undo").click();
+    await expect(rulesFor(page, "Clue")).toHaveCount(0);
+    await designer.button("Redo").click();
+
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("Exactly one answer");
+
+    // Without the second one, more goes than a player would think, and that is told.
+    await rulesFor(page, "Clue").nth(1).getByRole("button", { name: "Remove this rule" }).click();
+    await prove(page).click();
+    await expect(verdict(page)).toContainText("More than one answer");
+    await expect(panel(page)).toContainText("No rule speaks about: line without a clue. That can be why there are several answers.");
+    await page.screenshot({ path: info.outputPath("without.png") });
+    await panel(page).getByRole("button", { name: "line without a clue", exact: true }).click();
+    await add(page, offers(page, "Clue"), empty);
+    await expect(panel(page)).not.toContainText("No rule speaks about");
+  });
+
+  test("lines without a clue don't have to stay empty where End has something", async ({ designer, page }) => {
+    await open(designer, puzzle((file) => {
+      bare(file);
+      delete file.start["text|g1.left/f:1;0"];
+      const picture = ["R.R.R", "RRRRR", ".RRR.", "..T.T", "..TT."];
+      for (const [y, row] of picture.entries()) for (const [x, paint] of [...row].entries()) if (paint !== ".") file.end[`fill|g1/f:${x},${y}`] = { look: paint === "R" ? "l3" : "l4" };
+    }, "coloured-picture"));
+    await row(page, "Clue").click();
+    await expect(offers(page, "Clue").getByRole("button", { name: "Every clue is the length" })).toBeVisible();
+    await expect(offers(page, "Clue")).not.toContainText("Adds this too");
   });
 
   test("a wrong rule shows at once where End breaks it, and has no answer", async ({ designer, page }, info) => {
