@@ -87,6 +87,11 @@ const DESIGNS = "designs";
  * during one of its own writes would stand in its own way.
  */
 const LEFT = "left";
+/**
+ * Under which keys closing pages leave their designs as text, which they try first. A browser with too much to do drops
+ * what a page has asked of the database just before it closed, but not this. It only has room for a few million characters.
+ */
+const textKeys = (database: string) => `${database}/left/`;
 const GONE = "It is not in this browser any more.";
 
 type Work<T> = (entries: IDBObjectStore, designs: IDBObjectStore) => Promise<T>;
@@ -130,7 +135,11 @@ export class KeptDesigns implements DesignStore {
   }
 
   leave(keep: Keep): void {
-    if (this.database) atOnce(this.database, (left) => left.add(keep));
+    try {
+      localStorage.setItem(textKeys(this.name) + keep.stamp, JSON.stringify({ ...keep, known: [...keep.known] }));
+    } catch {
+      if (this.database) atOnce(this.database, (left) => left.add(keep));
+    }
   }
 
   async keepFile({ design, stamp, copyId }: { design: Design; stamp: string; copyId: string }): Promise<{ stamp: string; split: boolean }> {
@@ -217,12 +226,27 @@ async function inOneGo<T>(database: IDBDatabase, work: Work<T>): Promise<T> {
 /** Keeps the designs that closed pages have left. */
 async function takeLeft(database: IDBDatabase): Promise<void> {
   const left = (await result(atOnce(database, (all) => all.getAll()))) as Keep[];
-  if (!left.length) return;
+  const texts = leftAsText(textKeys(database.name));
+  if (!left.length && !texts.size) return;
   await inOneGo(database, async (entries, designs) => {
     // One page can have left a design more than once, as it may stay after all.
-    for (const keep of left.sort((a, b) => a.changed - b.changed)) await take(entries, designs, keep);
+    for (const keep of [...left, ...texts.values()].sort((a, b) => a.changed - b.changed)) await take(entries, designs, keep);
   });
-  atOnce(database, (all) => left.forEach(({ stamp }) => all.delete(stamp)));
+  for (const key of texts.keys()) localStorage.removeItem(key);
+  if (left.length) atOnce(database, (all) => left.forEach(({ stamp }) => all.delete(stamp)));
+}
+
+/** The designs that closed pages have left as text, by their keys. */
+function leftAsText(prefix: string): Map<string, Keep> {
+  try {
+    return new Map(Object.keys(localStorage).filter((key) => key.startsWith(prefix)).map((key) => {
+      const keep = JSON.parse(localStorage.getItem(key)!) as Omit<Keep, "known"> & { known: string[] };
+      return [key, { ...keep, known: new Set(keep.known) }];
+    }));
+  } catch {
+    // The browser gives no access to it, so nothing was left there either.
+    return new Map();
+  }
 }
 
 const result = <T>(request: IDBRequest<T>): Promise<T> =>

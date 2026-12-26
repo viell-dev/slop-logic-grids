@@ -149,6 +149,30 @@ test("a tab that is loaded again right after the first step of a new design goes
   await designer.expectMarks(["fill|g1/f:0,0"]);
 });
 
+test("the last step stays also where the browser drops what a closing page asks of the database", async ({ designer, page }) => {
+  await title(designer, "Kept");
+  await designer.drag([[0.5, 0.5]]);
+  await settled(page);
+  await page.evaluate(() => { IDBDatabase.prototype.transaction = () => { throw new DOMException("The page closes.", "InvalidStateError"); }; });
+  await designer.drag([[1.5, 0.5]]);
+  await page.reload();
+  await designer.expectMarks(["fill|g1/f:0,0", "fill|g1/f:1,0"]);
+  // It is the same design still, and nothing of it is left over.
+  await page.keyboard.press("Control+o");
+  await expect(names(page)).toHaveText(["Kept"]);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("left")))).toEqual([]);
+});
+
+test("a tab that was loaded again while it was empty can hand over its first step", async ({ designer, page }) => {
+  await page.reload();
+  let asked = false;
+  page.on("dialog", (dialog) => { asked = true; void dialog.accept(); });
+  await designer.drag([[0.5, 0.5]]);
+  await page.reload();
+  await designer.expectMarks(["fill|g1/f:0,0"]);
+  expect(asked).toBe(false);
+});
+
 test("a design can be deleted from the list, and brought back as long as the list shows", async ({ designer, page }) => {
   await title(designer, "Gone");
   await settled(page);
