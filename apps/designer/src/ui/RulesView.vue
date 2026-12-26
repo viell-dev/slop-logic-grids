@@ -36,6 +36,7 @@ import { thumbOf } from "./sample";
 import { counted } from "./selected";
 import { Shapes } from "./Shapes";
 import { useView } from "./viewing";
+import { vWritten } from "./written";
 import { startEngine } from "#engine";
 
 /**
@@ -376,8 +377,8 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
             <template v-for="layer in entered.layers" :key="layer.tool">
               <p v-if="isWritten(layer) && range" class="range">
                 {{ upper(layer.word) }}s from
-                <input type="number" step="1" min="0" aria-label="Lowest number" :value="range.from" @change="setRange('from', $event)" /> to
-                <input type="number" step="1" min="0" aria-label="Highest number" :value="range.to" @change="setRange('to', $event)" />
+                <input type="number" step="1" min="0" aria-label="Lowest number" v-written="range.from" @change="setRange('from', $event)" /> to
+                <input type="number" step="1" min="0" aria-label="Highest number" v-written="range.to" @change="setRange('to', $event)" />
               </p>
               <p v-else-if="layer.looks" class="looks">
                 {{ plural(upper(layer.word), 2) }}: <AnswerSample v-for="(choice, i) in layer.looks" :key="i" :choice="choice" />

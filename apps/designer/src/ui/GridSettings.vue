@@ -12,6 +12,7 @@ import {
   type ClueChange, type GridEdit, type GridMix,
 } from "./gridEdits";
 import Icon from "./Icon.vue";
+import { vWritten } from "./written";
 
 const props = defineProps<{
   grid: GridPanel;
@@ -84,20 +85,20 @@ function change(next: ClueChange, event?: Event): void {
     </ul>
     <label>
       <span>Name</span>
-      <input type="text" maxlength="60" :value="grid.name" @change="settle(renameGrid(typed($event)), $event, () => grid.name)" />
+      <input type="text" maxlength="60" v-written="grid.name" @change="settle(renameGrid(typed($event)), $event, () => grid.name)" />
     </label>
     <label title="1 is the usual size. The upper left corner of the grid stays where it is">
       <span>Size of a cell</span>
-      <input type="number" :min="UNIT_SIZE.least" :max="UNIT_SIZE.most" :step="UNIT_SIZE.step" :value="grid.unit" @change="settle(sizeCells(sized($event)), $event, () => grid.unit)" />
+      <input type="number" :min="UNIT_SIZE.least" :max="UNIT_SIZE.most" :step="UNIT_SIZE.step" v-written="grid.unit" @change="settle(sizeCells(sized($event)), $event, () => grid.unit)" />
     </label>
     <template v-if="beside">
       <label :title="`In cells of ${beside.name}, between the upper left corners`">
         <span>Right of {{ beside.name }}</span>
-        <input type="number" step="0.5" :value="beside.right" @change="settle(placeGrid({ right: sized($event) }), $event, () => beside?.right ?? 0)" />
+        <input type="number" step="0.5" v-written="beside.right" @change="settle(placeGrid({ right: sized($event) }), $event, () => beside?.right ?? 0)" />
       </label>
       <label :title="`In rows of ${beside.name}, between the upper left corners`">
         <span>Below {{ beside.name }}</span>
-        <input type="number" step="0.5" :value="beside.down" @change="settle(placeGrid({ down: sized($event) }), $event, () => beside?.down ?? 0)" />
+        <input type="number" step="0.5" v-written="beside.down" @change="settle(placeGrid({ down: sized($event) }), $event, () => beside?.down ?? 0)" />
       </label>
     </template>
     <div class="buttons">
@@ -199,11 +200,11 @@ function change(next: ClueChange, event?: Event): void {
       </div>
       <label title="In cells, along the line. Longer slots have room for words">
         <span>Length of a slot</span>
-        <input type="number" :min="CLUES.slot.least" :max="CLUES.slot.most" :step="CLUES.slot.step" :value="clues.slot" @change="change({ slot: sized($event) }, $event)" />
+        <input type="number" :min="CLUES.slot.least" :max="CLUES.slot.most" :step="CLUES.slot.step" v-written="clues.slot" @change="change({ slot: sized($event) }, $event)" />
       </label>
       <label title="In cells, between the grid and its clues">
         <span>Gap to the grid</span>
-        <input type="number" min="0" :max="CLUES.gap.most" :step="CLUES.gap.step" :value="clues.gap" @change="change({ gap: sized($event) }, $event)" />
+        <input type="number" min="0" :max="CLUES.gap.most" :step="CLUES.gap.step" v-written="clues.gap" @change="change({ gap: sized($event) }, $event)" />
       </label>
       <label class="check" title="When a clue that you type finds no slot left, the others move out for it, and when you delete one they close up. Off, every slot stays where it is">
         <input type="checkbox" :checked="clues.shifts" @change="emit('edit', makeRoom(clues.id, ($event.target as HTMLInputElement).checked))" />
