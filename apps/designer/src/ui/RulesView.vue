@@ -100,8 +100,12 @@ function openAt(at: readonly [number, number]) {
   const row = under.map((key) => rows.value.find((one) => keysOf(one).includes(key))).find((one) => one !== undefined);
   if (!row) return;
   if (editing.value !== null) return building.aim(row.id);
-  if (startEngine && !unread.value) ruling.open(row.id);
-  document.getElementById(`drawn-${row.id}`)?.scrollIntoView({ block: "nearest" });
+  lookUp(row.id);
+}
+/** Opens the rules for some marks, or with an empty name those for the whole grid, wherever the list stands. */
+function lookUp(id: string) {
+  if (startEngine && !unread.value) ruling.open(id);
+  document.getElementById(`drawn-${id}`)?.scrollIntoView({ block: "nearest" });
 }
 
 // ---- What lights up ----------------------------------------------------------------------------------------------------
@@ -261,10 +265,10 @@ function look(at: number | "all" | null) {
 /** What the player enters, to look at one of them in all answers. */
 const layers = computed(() => (survey.value && entered.value ? entered.value.layers.map(({ word }) => upper(plural(word, 2))) : []));
 const toggle = (about: string) => ruling.open(opened.value === about ? null : about);
-function add({ rule }: Choice) {
+function add({ rule, along }: Choice) {
   ruling.open(null);
   point(null);
-  addRule(props.document, rule, rows.value, reading.value.puzzle!.sights);
+  addRule(props.document, rule, rows.value, reading.value.puzzle!.sights, ...(along ? [along.rule] : []));
 }
 function remove({ index }: Line) {
   point(null);
@@ -471,6 +475,12 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
             <li v-for="{ isRight, words } in verdict.checks" :key="words" :class="{ right: isRight }"><Icon :name="isRight ? 'check' : 'warning'" /><span>{{ words }}</span></li>
           </ul>
         </div>
+        <template v-if="reading.rules.length">
+          <p v-if="silent.things.length" class="why silent" :class="{ cause: verdict?.is === 'more' }">
+            No rule speaks about: <template v-for="({ word, about }, i) in silent.things" :key="word">{{ i ? ", " : "" }}<button type="button" title="Show the rules for it" @click="lookUp(about)">{{ word }}</button></template>.{{ verdict?.is === "more" ? " That can be why there are several answers." : "" }}
+          </p>
+          <p v-if="silent.numbers.length" class="why">No rule reads the number of: {{ silent.numbers.join(", ") }}.</p>
+        </template>
         <button v-if="verdict?.copies" type="button" class="quiet" title="Undo takes it back" @click="ruling.copy()">Copy the answer to End</button>
         <button v-if="verdict?.setup" type="button" class="quiet" title="Shows End with what the solver can enter" @click="$emit('setup')">Open the answer tools</button>
         <ul v-if="clash.length" class="clash" aria-label="Rules that can't hold together">
@@ -491,10 +501,6 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
           <p v-if="survey.signs" class="why">{{ survey.signs }}</p>
           <button v-if="proving === null && survey.longer" type="button" class="quiet" @click="ruling.goOn(survey.longer)">{{ survey.goesOn }}</button>
         </div>
-        <template v-if="reading.rules.length">
-          <p v-if="silent.things.length" class="why">No rule speaks about: {{ silent.things.join(", ") }}.</p>
-          <p v-if="silent.numbers.length" class="why">No rule reads the number of: {{ silent.numbers.join(", ") }}.</p>
-        </template>
         <p v-if="hindrance" class="why">{{ hindrance }}</p>
         <button v-if="proving === null && verdict?.longer" type="button" class="quiet" @click="ruling.prove(verdict.longer)">Search for {{ verdict.longer }} minutes</button>
         <button v-if="proving === null" type="button" class="main" :disabled="hindrance !== ''" title="Finds out whether the puzzle has exactly one answer" @click="ruling.prove()">Prove</button>
@@ -564,10 +570,14 @@ defineExpose({ fit, zoom, escape, isBuilding: computed(() => editing.value !== n
   .looks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
   .looks svg { width: 1.375rem; height: 1.375rem; }
   .choices .own { display: flex; align-items: center; gap: 0.375rem; border-style: dashed; border-color: var(--edge); background: none; }
+  .choices .along { color: var(--quiet); }
   .choices button:not(.own) { display: grid; place-content: start; gap: 0.125rem; width: 100%; padding: 0.375rem 0.5rem; border-color: var(--line); background: var(--deep); text-align: left; }
 
   .prove { flex: none; border-top: 1px solid var(--line); border-bottom: 0; background: var(--deep); }
   .prove > button { padding-block: 0.5rem; }
+  .silent.cause { color: #ffcf85; }
+  .silent button { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+  .silent button:hover { color: var(--text); }
   /* With large letters, these rules leave room for the lists above them. */
   .clash { max-height: min(9rem, 16vh); overflow-y: auto; }
   .clash button { justify-content: flex-start; width: 100%; padding: 0.25rem 0.5rem; border: 0; border-left: 2px solid #ff9a8d; border-radius: 0; text-align: left; }

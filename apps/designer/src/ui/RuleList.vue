@@ -77,7 +77,7 @@ const editWords = ({ index }: Line) => (props.own.has(index) ? "Change this rule
                 @pointerleave="$emit('point', null)"
                 @focus="$emit('point', spotsOf(choice))"
                 @blur="$emit('point', null)"
-              ><RuleSentence :parts="choice.parts" fixed /><small class="state" :class="[choice.state.is, { nearly: 'nearly' in choice.state && choice.state.nearly }]">{{ stateWords(choice.state) }}</small></button>
+              ><RuleSentence :parts="choice.parts" fixed /><small class="state" :class="[choice.state.is, { nearly: 'nearly' in choice.state && choice.state.nearly }]">{{ stateWords(choice.state) }}</small><small v-if="choice.along" class="along">Adds this too: <RuleSentence :parts="choice.along.parts" fixed /></small></button>
             </li>
           </ul>
         </component>
