@@ -12,7 +12,8 @@ import type { Known } from "./survey";
 
 /** Some marks with the word for one of them, as it stands in the sentence of a rule. */
 export interface Named extends Drawn { word: string }
-export interface Spot { cells: Cell[]; keys: Key[] }
+/** Where to look: some cells and the marks that are about them. `apart` tells that the marks don't stand on those cells. */
+export interface Spot { cells: Cell[]; keys: Key[]; apart?: true }
 
 /** The words of the engine. Nothing can be called by them, so that a word in a rule stands for one thing. */
 export const ENGINE_WORDS: ReadonlySet<string> = new Set([
@@ -73,7 +74,7 @@ export class Puzzle {
       const ref = this.name(`@${one.id}`, one.word);
       const sight = sights.of(one);
       this.sights.set(one.id, sight);
-      if (sight.items) sets.set(ref, this.itemsOf(sight.items, ref));
+      if (sight.items) sets.set(ref, this.itemsOf(sight.items, ref, sight.way === "along" || sight.way === "after"));
       else marks.set(ref, this.markOf(sight));
       const bare = `${ref} bare`;
       if (!sight.bare && !JSON.stringify(document.meaning.rules).includes(`"${bare}"`)) continue;
@@ -94,11 +95,11 @@ export class Puzzle {
     return ref;
   }
 
-  private itemsOf(items: NonNullable<Sight["items"]>, ref: string): Item[] {
+  private itemsOf(items: NonNullable<Sight["items"]>, ref: string, apart = false): Item[] {
     // A number that no item has is none that a rule could ask for.
     const told = [...new Set(items.flatMap(({ numbers }) => Object.keys(numbers).filter((field) => numbers[field] !== null)))];
     return items.map(({ cells, keys, numbers }, i) => {
-      for (const name of [ref, this.names.get(ref)]) this.items.set(`${name} ${i + 1}`, { cells, keys });
+      for (const name of [ref, this.names.get(ref)]) this.items.set(`${name} ${i + 1}`, { cells, keys, ...(apart && { apart }) });
       return { cells: cells.map((cell) => this.plane.name(cell)), ...Object.fromEntries(told.map((field) => [field, numbers[field] ?? null])) };
     });
   }

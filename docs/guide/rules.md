@@ -76,8 +76,10 @@ It is only a guess. The program can't know what you mean, so read the sentence b
 ## When a rule is broken
 
 The rule says what is wrong with the numbers in End, as in "They add up to 9, not 7." or "There is
-more than one 4." Point at that to see the cells. Then either End or the rule has a slip. Where the
-cells say enough, such as two stars that touch, it only counts the places.
+more than one 4." Point at that to see the cells, and the clue if it stands beside the grid. Then
+End, one of your marks or the rule has a slip. If no other answer obeys the rule either, it says so,
+and changing End won't help. Where the cells say enough, such as two stars that touch, it only
+counts the places.
 
 If many rules are wrong in the same way, the marks may be [about something
 else](#what-your-marks-are-about) than you think.
@@ -131,8 +133,9 @@ one cell next to the cell has firefly."
 - **More than one answer.** Press **One answer** and **Another** to see two of them. The cells where
   they differ have an outline. A mark or a rule that only one of them obeys rules the other out.
   **All answers** shows [what is still open](#see-what-is-still-open).
-- **No answer.** The program names a few rules that can't hold together. Point at one to see the
-  marks that are to blame. One of these rules, or one of these marks, has to change.
+- **No answer.** The program names a few rules that can't hold together. One of them, or one of the
+  marks that they are about, has to change. Look first at what has a red outline, as End breaks a
+  rule there. Point at one of the rules to see everything that can't go together.
 - **Couldn't tell.** The program stops after a minute. You can let it search for 10 minutes, and
   then for an hour. If it has found an answer by then, you can look at it, but there may be others.
   It gets easier when more of the answer is printed in Start.

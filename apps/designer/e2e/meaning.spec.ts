@@ -253,6 +253,24 @@ test.describe("with the engine", () => {
     await expect(panel(page)).not.toContainText("No rule speaks about");
   });
 
+  test("one wrong clue is outlined with its line, also when no answer obeys it", async ({ designer, page }, info) => {
+    await open(designer, puzzle((file) => { file.start["text|g1.left/f:0;0"]!.text = "5"; }, "split-colour-picture"));
+    const [clues] = await rulesFor(page, "Clue").all();
+    await expect(clues!).toContainText("The run for this clue has another length or colour.");
+    await expect(outlines(page, "overlay")).toHaveCount(2);
+    await page.screenshot({ path: info.outputPath("slip.png") });
+    await prove(page).click();
+    const blamed = panel(page).getByRole("list", { name: "Rules that can't hold together" }).getByRole("button");
+    await expect(blamed).toHaveCount(1);
+    await expect(outlines(page, "overlay")).toHaveCount(2);
+    await expect(outlines(page, "selection")).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("proven.png") });
+    // Everything that can't go together shows on demand.
+    await blamed.hover();
+    await expect(outlines(page, "overlay")).not.toHaveCount(2);
+    await page.screenshot({ path: info.outputPath("blamed.png") });
+  });
+
   test("clues that look the same can mean something else at each side", async ({ designer, page }, info) => {
     await open(designer, puzzle(bare, "skyline"));
     await row(page, "Clue").click();
@@ -610,6 +628,16 @@ test.describe("with the engine", () => {
     await prove(page).click();
     await expect(verdict(page)).toContainText("This rule can't hold:");
     await expect(clash(page).getByRole("listitem")).toHaveCount(1);
+  });
+
+  test("a rule that End breaks and no other answer obeys says both", async ({ designer, page }) => {
+    await open(designer, puzzle((file) => {
+      file.start["text|g1/f:2,2"] = { ...file.end["text|g1/f:2,2"]!, text: "5" };
+      file.start["symbol|g1/e:2,2,W"] = file.start["symbol|g1/e:4,4,W"]!;
+    }));
+    const [dots] = await rulesFor(page, "Black dot").all();
+    await expect(dots!).toContainText("No other answer obeys it either, so the slip is in Start or in this rule.");
+    await expect(dots!.locator(".state").first()).toHaveText("Neither is 2 times the other.");
   });
 
   test("a cage without a number and marks that no rule reads get a note", async ({ designer, page }, info) => {

@@ -39,9 +39,12 @@ export interface Row extends Drawn { group: Group; word: string }
 export type State =
   | { is: "waiting" | "untold" }
   | { is: "open" | "obeyed" | "unfinished" | "wrong"; words: string }
-  /** `nearly` when it fits most of the marks, as a slip in End would make it. `why` tells what is wrong in some of the `spots`. */
-  | { is: "broken"; words: string; spots: Spot[]; nearly?: boolean; why?: { words: string; spots: Spot[] }[] }
-  /** No answer can obey it, whatever End says. */
+  /**
+   * `nearly` when it fits most of the marks, as a slip in End would make it. `why` tells what is wrong in some of the `spots`,
+   * and `beyond` that no other answer can obey it either.
+   */
+  | { is: "broken"; words: string; spots: Spot[]; nearly?: boolean; why?: { words: string; spots: Spot[] }[]; beyond?: true }
+  /** No answer can obey it, and End doesn't tell where the slip is. */
   | { is: "hopeless"; words: string; spots: Spot[] };
 /** `note` tells what the rule leaves out. `familiar` is a ready-made rule that means the same here as one of the author's own. */
 export interface Line { index: number; parts: readonly Phrased[]; state: State; note?: { words: string; spots: Spot[] }; familiar?: string }
@@ -239,7 +242,7 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
     });
   }
 
-  /** Tries every rule by itself that End doesn't obey. */
+  /** Tries every rule by itself that End doesn't obey. Where End breaks one is nearer to the slip than all that can't go together. */
   async function findHopeless(signal: AbortSignal): Promise<void> {
     const { puzzle, rules } = reading.value;
     for (const { index, state } of lines.value) {
@@ -250,7 +253,9 @@ export function useRuling(document: DesignDocument, revision: () => number, tool
         hopeless.set(index, found ? found.places.map((place) => puzzle!.spot(place)) : null);
       }
       const spots = hopeless.get(index);
-      if (spots) lines.value = lines.value.map((line) => (line.index === index ? { ...line, state: { is: "hopeless", words: "No answer can obey this rule.", spots } } : line));
+      if (!spots) continue;
+      const now: State = state.is === "broken" ? { ...state, beyond: true } : { is: "hopeless", words: "No answer can obey this rule.", spots };
+      lines.value = lines.value.map((line) => (line.index === index ? { ...line, state: now } : line));
     }
   }
 

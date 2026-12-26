@@ -55,6 +55,7 @@ const editWords = ({ index }: Line) => (props.own.has(index) ? "Change this rule
           @pointerenter="$emit('point', spots)" @pointerleave="$emit('point', spotsOf(line))" @focus="$emit('point', spots)" @blur="$emit('point', null)"
         >{{ words }}</button>
       </div>
+      <small v-if="'beyond' in line.state && line.state.beyond" class="state broken">No other answer obeys it either, so the slip is in Start or in this rule.</small>
       <small v-if="line.familiar" class="state familiar">In this puzzle, this is the same as: {{ line.familiar }}</small>
       <small v-if="line.note" class="state left-out">{{ line.note.words }}</small>
     </li>

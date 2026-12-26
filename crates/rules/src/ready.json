@@ -367,7 +367,7 @@
       ["or", ["=", 0, ["value", "number of runs", "$g"]], ["some", "$x", ["at", "$g", "cell"], ["and", ["and", ["value", "{star}", "$x"], ["not", ["and", ["value", "{star}", ["last", ["before", "$x", ["at", "$g", "cell"]]]], ["in", ["last", ["before", "$x", ["at", "$g", "cell"]]], ["at", "$x", "cell"]]]]],
         ["=", ["value", "run number", "$g"], ["+", 1, ["count", "$y", ["before", "$x", ["at", "$g", "cell"]], ["and", ["value", "{star}", "$y"], ["not", ["and", ["value", "{star}", ["last", ["before", "$y", ["at", "$g", "cell"]]]], ["in", ["last", ["before", "$y", ["at", "$g", "cell"]]], ["at", "$y", "cell"]]]]]]]],
         ["or", ["not", ["has", "number", "$g"]], ["=", ["value", "number", "$g"], ["+", 1, ["count", "$y", ["while", "$z", ["after", "$x", ["at", "$g", "cell"]], ["and", ["value", "{star}", "$z"], ["in", ["last", ["before", "$z", ["at", "$g", "cell"]]], ["at", "$z", "cell"]]]]]]]]]],
-      { "fails": "The run at this position has another length" }]]
+      { "fails": "The run for this clue has another length" }]]
   },
   "coloured runs": {
     "says": "Every {clue} is the length of a run of its {colour}, in order along its line",
@@ -382,7 +382,7 @@
         ["=", ["value", "run number", "$g"], ["+", 1, ["count", "$y", ["before", "$x", ["at", "$g", "cell"]], ["and", ["has", "{colour}", "$y"], ["not", ["and", ["=", ["value", "{colour}", "$y"], ["value", "{colour}", ["last", ["before", "$y", ["at", "$g", "cell"]]]]], ["in", ["last", ["before", "$y", ["at", "$g", "cell"]]], ["at", "$y", "cell"]]]]]]]],
         ["or", ["not", ["has", "clue colour", "$g"]], ["=", ["value", "clue colour", "$g"], ["value", "{colour}", "$x"]]],
         ["or", ["not", ["has", "number", "$g"]], ["=", ["value", "number", "$g"], ["+", 1, ["count", "$y", ["while", "$z", ["after", "$x", ["at", "$g", "cell"]], ["and", ["=", ["value", "{colour}", "$z"], ["value", "{colour}", "$x"]], ["in", ["last", ["before", "$z", ["at", "$g", "cell"]]], ["at", "$z", "cell"]]]]]]]]]],
-      { "fails": "The run at this position has another length or colour" }]]
+      { "fails": "The run for this clue has another length or colour" }]]
   },
   "none in it": {
     "says": "No cell of a {group} has {star}",
