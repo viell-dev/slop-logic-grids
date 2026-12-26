@@ -106,24 +106,29 @@ function openAt(at: readonly [number, number]) {
 
 // ---- What lights up ----------------------------------------------------------------------------------------------------
 
-/** What the pointer or the keyboard is on in the panel, as marks, and as cells where something is wrong. */
-const pointed = shallowRef<{ rows: Row[]; wrong: Cell[][] } | null>(null);
+/** What the pointer or the keyboard is on in the panel, as marks, and where something is wrong. */
+const pointed = shallowRef<{ rows: Row[]; wrong: readonly Spot[] } | null>(null);
 const point = (row: Row | null, wrong: readonly Spot[] | null = null) => {
-  pointed.value = row || wrong ? { rows: row ? [row] : [], wrong: wrong?.map(({ cells }) => cells) ?? [] } : null;
+  pointed.value = row || wrong ? { rows: row ? [row] : [], wrong: wrong ?? [] } : null;
 };
 const rowsOf = (ids: readonly string[]) => rows.value.filter(({ id }) => ids.includes(id));
 /** The rule on the workbench, as the list on the right has it. */
 const edited = computed(() => lines.value.find(({ index }) => index === editing.value));
 /** The marks of a line that is open, or of the rule that is being built, stay lit. */
 const lit = computed(() => pointed.value?.rows ?? rowsOf(building.rule.value ? marksOfRule(building.rule.value) : [opened.value ?? ""]));
+/** What the verdict is about, unless End breaks one of the rules that can't hold. That is nearer to the slip. */
+const judged = computed(() => {
+  const { cells = [], clash = [] } = verdict.value ?? {};
+  return clash.some(({ index }) => lines.value[index]?.state.is === "broken") ? [] : cells;
+});
 /** Otherwise everything shows where End breaks a rule, or what the verdict is about. */
 const broken = computed(() => {
   if (pointed.value) return pointed.value.wrong;
-  if (editing.value === null && (opened.value || verdict.value?.cells.length)) return [];
+  if (editing.value === null && (opened.value || judged.value.length)) return [];
   const told = editing.value === null ? lines.value : edited.value ? [edited.value] : [];
-  return told.flatMap(({ state }) => ("spots" in state ? state.spots.map(({ cells }) => cells) : []));
+  return told.flatMap(({ state }) => ("spots" in state ? state.spots : []));
 });
-const marked = computed(() => (pointed.value || opened.value || editing.value !== null || answer.value === "all" ? [] : verdict.value?.cells ?? []));
+const marked = computed(() => (pointed.value || opened.value || editing.value !== null || answer.value === "all" ? [] : judged.value));
 /** What all answers have together, as far as it isn't the same in each of them. */
 const spread = computed(() => (survey.value && visible.value ? surveyShapes(sceneOf(onSheet.value, shown.value), survey.value) : []));
 
@@ -134,14 +139,15 @@ const around = (cells: readonly Cell[]) => {
 const covers = computed(() => {
   void props.revision;
   const keys = lit.value.flatMap(keysOf);
+  const marksIn = (some: readonly Key[]) => (some.length ? coveredBy(sceneOf(props.document, shown.value), "start", some) : []);
   return {
     // The heavier lines of a grid are no marks, so the boxes between them light up.
     lit: [
-      ...(keys.length ? coveredBy(sceneOf(props.document, shown.value), "start", keys) : []),
+      ...marksIn(keys),
       ...lit.value.flatMap((row) => (row.keys.length ? [] : row.parts ?? [])).flatMap(around),
     ],
     marked: around(marked.value),
-    broken: broken.value.flatMap(around),
+    broken: broken.value.flatMap(({ cells, keys, apart }) => [...around(cells), ...(apart ? marksIn(keys) : [])]),
   };
 });
 function outline() {
@@ -234,7 +240,7 @@ const odd = computed(() => {
   const { grids, layers } = entered.value!;
   return [...new Set(layers.flatMap((layer) => [...layer.misprinted, ...layer.odd]).flatMap((place) => cellsAt(grids, place)))];
 });
-const pointAtOdd = () => { pointed.value = { rows: [], wrong: odd.value.map((cell) => [cell]) }; };
+const pointAtOdd = () => { pointed.value = { rows: [], wrong: odd.value.map((cell) => ({ cells: [cell], keys: [] })) }; };
 const mayBeEmpty = (event: Event) => changeMeaning(props.document, ({ empty: _, ...meaning }) => ({ ...meaning, ...((event.target as HTMLInputElement).checked && { empty: true as const }) }));
 
 /** Printed walls in another look than those in End can be walls of the answer too. */
